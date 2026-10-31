@@ -10,7 +10,7 @@
 | البند | الحالة |
 |---|---|
 | التوزيع | نسخة `direct` عبر https://yahooyahoo99.github.io/download/ وتحديث تلقائي داخل التطبيق |
-| المستخدمون | 12 حسابًا، منهم 5 على آخر نسخة خلال 24 ساعة |
+| المستخدمون | 14 حسابًا (5 مشترك، 2 تجربة، 3 منتهٍ، 4 بلا اشتراك)، منهم 5 على آخر نسخة خلال 24 ساعة |
 | الدليل الميداني على آخر نسخة | طلبان فقط: قبول واحد مؤكد، ورفض واحد بشرط السائق. لا أي فشل في القراءة |
 | تطبيقات الرحلات | Jeeny لها بيانات ميدانية. Bolt وPetraRide مختبرة آليًا فقط |
 | الدفع | أكواد تفعيل يصدرها المدير يدويًا (19 ر.س / 30 يومًا)، وتجربة 3 أيام |
@@ -176,7 +176,7 @@ group by 1,2 order by n desc;
 
 ### ب. معدل فشل القراءة
 ```sql
-select round(100.0 * sum(event_count) filter (where stage='OFFER_NOT_PARSED' and reason_code <> 'online_screen')
+select round(100.0 * coalesce(sum(event_count) filter (where stage='OFFER_NOT_PARSED' and reason_code <> 'online_screen'), 0)
        / nullif(sum(event_count) filter (where stage in ('OFFER_DETECTED','OFFER_NOT_PARSED') and coalesce(reason_code,'') <> 'online_screen'),0), 2) pct
 from public.offer_telemetry_events where app_version = :latest;
 ```
