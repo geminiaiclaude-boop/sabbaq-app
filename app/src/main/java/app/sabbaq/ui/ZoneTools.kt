@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -311,13 +312,24 @@ internal fun SharedZonesCard(zonesJson: String, draft: FilterDraft, onDraftChang
                 color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("zones-shared-no-city"))
             return@SabbaqCard
         }
-        Text(stringResource(R.string.zp_shared_city, if (LocaleManager.isArabic()) pack.name_ar else pack.name_en, listed.size),
+        val onCount = if (draft.globalZonesOptOut) 0 else listed.count { SharedZones.key(it.city, it.name) !in off }
+        Text(stringResource(R.string.zp_shared_city, if (LocaleManager.isArabic()) pack.name_ar else pack.name_en, onCount, listed.size),
             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("zones-shared-city"))
         if (listed.isEmpty()) {
             Text(stringResource(R.string.zp_shared_none_city), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             return@SabbaqCard
         }
+        if (draft.globalZonesOptOut) {
+            Text(stringResource(R.string.zp_shared_all_off), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("zones-shared-all-off"))
+        }
+        // Folded by default: the summary says what applies; the list opens only when the driver wants it.
+        var open by rememberSaveable { mutableStateOf(false) }
+        TextButton(onClick = { open = !open }, modifier = Modifier.testTag("zones-shared-toggle")) {
+            Text(if (open) stringResource(R.string.zp_shared_hide) else stringResource(R.string.zp_shared_show, listed.size))
+        }
+        if (!open) return@SabbaqCard
         // A long list scrolls inside the card, so the rest of the page stays within reach on small screens.
         Column(
             Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()).testTag("zones-shared-list"),

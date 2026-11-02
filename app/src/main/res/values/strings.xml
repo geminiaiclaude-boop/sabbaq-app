@@ -1056,7 +1056,10 @@ Write your problem or question and our team will reply here during working hours
     <string name="zp_suggest_added">The selected words were added.</string>
     <string name="zp_shared_title">Default exclude zones</string>
     <string name="zp_shared_body">Sabbaq administration sets these for every driver in your country as default exclusions. They apply while «%1$s» is on. You can switch them off for yourself.</string>
-    <string name="zp_shared_city">Your city: %1$s · %2$d places</string>
+    <string name="zp_shared_city">Your city: %1$s · %2$d of %3$d on</string>
+    <string name="zp_shared_all_off">You switched these places off; switch «Apply them to me» on to use them again.</string>
+    <string name="zp_shared_show">Show the places (%1$d)</string>
+    <string name="zp_shared_hide">Hide the places</string>
     <string name="zp_shared_no_city">Allow location access so the default places of your city show here.</string>
     <string name="zp_shared_none_city">No default places in your city yet.</string>
     <string name="zp_cat_airport">Airports</string>

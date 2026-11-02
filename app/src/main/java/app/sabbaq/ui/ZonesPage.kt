@@ -244,7 +244,6 @@ internal fun ZonesPage(
         onEdit = { editing = ZoneRef(false, it) },
         onDelete = { deleting = ZoneRef(false, it) },
     )
-    SharedZonesCard(policy.zonesJson, draft, onDraftChange) { viewing = it }
     ZoneListCard(
         exclude = true, zones = exclude, listOn = draft.excludeZonesEnabled, farLimitKm = farLimit, error = errors["excludeZones"], warming = warming,
         onListOn = { onDraftChange(draft.copy(excludeZonesEnabled = it)) },
@@ -256,6 +255,8 @@ internal fun ZonesPage(
         onEdit = { editing = ZoneRef(true, it) },
         onDelete = { deleting = ZoneRef(true, it) },
     )
+    // The administration's default places are exclusions too, so they come right after the driver's own.
+    SharedZonesCard(policy.zonesJson, draft, onDraftChange) { viewing = it }
 
     var moreOpen by rememberSaveable { mutableStateOf(errors.keys.any { it in ZONE_ADVANCED_KEYS }) }
     SabbaqCard(
