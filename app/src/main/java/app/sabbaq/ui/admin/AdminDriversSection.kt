@@ -367,6 +367,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                     Text(if (ar) "أكثر أسباب الرفض (7 أيام)" else "Top rejection reasons (7 days)", style = MaterialTheme.typography.labelLarge)
                     d.rejectReasons.forEach { AdminFact(AdminConsole.reasonLabel(it.code), it.count.toString()) }
                 }
+                RejectionVerdict(d.rejectInsight, ar)
             }
         }
         item(key = "account") {
@@ -465,4 +466,51 @@ private fun FlagsRow(flags: Map<String, Boolean>) {
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 3.dp))
         }
     }
+}
+
+/**
+ * Is the driver's rejection rate normal or a reading problem? From the side, distance and fare
+ * source of each rejection (no fare value reaches the server), with what to do next.
+ */
+@Composable
+private fun RejectionVerdict(insight: List<app.sabbaq.admin.AdminReason>, ar: Boolean) {
+    val tallies = insight.map { app.sabbaq.core.engine.RejectionInsight.Tally(it.code, it.count) }
+    val (title, body) = when (app.sabbaq.core.engine.RejectionInsight.verdict(tallies)) {
+        app.sabbaq.core.engine.RejectionInsight.Verdict.NOT_ENOUGH ->
+            (if (ar) "تحليل الرفض: لا يكفي بعد" else "Rejection check: not enough yet") to
+                (if (ar) "يظهر بعد 5 رفضات بالسعر أو الوقت من نسخة تسجّل التفاصيل." else "Shows after 5 price or time rejections from an app version that records the details.")
+        app.sabbaq.core.engine.RejectionInsight.Verdict.READING_SUSPECT ->
+            (if (ar) "تحليل الرفض: يُشتبه في القراءة" else "Rejection check: reading suspected") to
+                (if (ar) "ربع الرفض أو أكثر بأجرة قُرئت بلا رمز عملة أو لم تُقرأ. راجع عيّنات «check_price» في بطاقة التعلم: آخر عقدة SabbaqRead فيها ما قرأه سبّاق، قارنه بالشاشة."
+                 else "A quarter or more of the rejections used a fare read without a currency sign or not read. Check the «check_price» samples in the learning card: their last node, SabbaqRead, holds what Sabbaq read; compare it with the screen.")
+        app.sabbaq.core.engine.RejectionInsight.Verdict.NEAR_LIMIT ->
+            (if (ar) "تحليل الرفض: طبيعي، لكنه قريب من حدّه" else "Rejection check: normal, close to the limit") to
+                (if (ar) "أغلب الطلبات المرفوضة على بعد 10% أو أقل من حدّ السائق. تعديل بسيط في حدّه يزيد القبول." else "Most rejected offers were within 10% of the driver's limit. A small change to the limit would accept more.")
+        app.sabbaq.core.engine.RejectionInsight.Verdict.NORMAL ->
+            (if (ar) "تحليل الرفض: طبيعي" else "Rejection check: normal") to
+                (if (ar) "الأجرة والوقت قُرئا من مصدر موثوق، والطلبات المرفوضة بعيدة عن حدود السائق." else "Fare and time were read from a reliable source, and the rejected offers were far from the driver's limits.")
+    }
+    Text(title, style = MaterialTheme.typography.labelLarge)
+    Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    insight.take(6).forEach { AdminFact(insightLabel(it.code, ar), it.count.toString()) }
+}
+
+/** "failed_price.p-lo-25-cur" → «الأجرة أقل من الحد بنسبة حتى 25% · برمز العملة». */
+private fun insightLabel(code: String, ar: Boolean): String = code.split('.').drop(1).joinToString(" · ") { part ->
+    val bits = part.split('-')
+    val what = if (bits.firstOrNull() == "p") (if (ar) "الأجرة" else "Fare") else (if (ar) "الوقت" else "Time")
+    val side = when (bits.getOrNull(1)) {
+        "lo" -> if (ar) "أقل من الحد" else "below the limit"
+        "hi" -> if (ar) "أعلى من الحد" else "above the limit"
+        else -> if (ar) "لم يُقرأ" else "not read"
+    }
+    val gap = bits.getOrNull(2)?.toIntOrNull()?.let { if (it >= 99) (if (ar) "بأكثر من 50%" else "by over 50%") else (if (ar) "بحتى $it%" else "by up to $it%") }.orEmpty()
+    val src = when (bits.getOrNull(3)) {
+        "cur" -> if (ar) "برمز العملة" else "with the currency sign"
+        "near" -> if (ar) "بجانب رمز العملة" else "beside the currency sign"
+        "bare" -> if (ar) "بلا رمز عملة" else "without a currency sign"
+        "id" -> if (ar) "من حقل الأجرة المتعلَّم" else "from the learned fare field"
+        else -> ""
+    }
+    listOf(what, side, gap, src).filter { it.isNotBlank() }.joinToString(" ")
 }

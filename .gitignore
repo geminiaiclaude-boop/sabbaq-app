@@ -14,7 +14,6 @@ local.properties
 .env
 .env.*
 !.env.example
-admin/config.js
 .gradle/
 build/
 */build/

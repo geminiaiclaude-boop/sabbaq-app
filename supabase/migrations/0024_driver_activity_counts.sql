@@ -5,6 +5,10 @@
 -- offer is now counted once: the app sends OFFER_DETECTED "new_offer" once per distinct offer, and
 -- for app versions that do not, the decided offers (rejected + matched, or confirmed when more)
 -- are the count. The frames stay available as "frames".
+--
+-- The page also gets "reject_insight": the 7-day tally of rejections with their side of the limit,
+-- distance band and fare source (no fare or limit value ever reaches the server), from which the
+-- app tells a normal rejection from a reading problem (RejectionInsight.verdict).
 
 create or replace function private.driver_activity(p_driver uuid, p_window interval) returns jsonb
 language sql stable security definer set search_path = pg_catalog, public as $$
@@ -63,11 +67,18 @@ begin
         'activity', jsonb_build_object(
             'day', private.driver_activity(d.id, interval '24 hours'),
             'week', private.driver_activity(d.id, interval '7 days'),
-            'reject_reasons', coalesce((select jsonb_agg(jsonb_build_object('reason', reason_code, 'count', total) order by total desc)
-                                        from (select reason_code, sum(event_count) total from public.offer_telemetry_events
+            -- A current app appends the side, distance and fare source to the reason ("failed_price.p-lo-25-cur"):
+            -- the reasons list groups by the plain reason, the insight keeps the detail for the verdict.
+            'reject_reasons', coalesce((select jsonb_agg(jsonb_build_object('reason', reason, 'count', total) order by total desc)
+                                        from (select split_part(reason_code, '.', 1) reason, sum(event_count) total from public.offer_telemetry_events
                                               where ingested_by = d.id and stage = 'REJECTED' and received_at >= now() - interval '7 days'
                                                 and reason_code is not null
-                                              group by reason_code order by sum(event_count) desc limit 5) r), '[]'::jsonb)),
+                                              group by 1 order by sum(event_count) desc limit 5) r), '[]'::jsonb),
+            'reject_insight', coalesce((select jsonb_agg(jsonb_build_object('reason', reason_code, 'count', total) order by total desc)
+                                        from (select reason_code, sum(event_count) total from public.offer_telemetry_events
+                                              where ingested_by = d.id and stage = 'REJECTED' and received_at >= now() - interval '7 days'
+                                                and reason_code like 'failed\_%.%'
+                                              group by 1 order by 2 desc limit 40) r), '[]'::jsonb)),
         'referrals', jsonb_build_object(
             'referred_by', (select jsonb_build_object('id', r.id, 'full_name', r.full_name) from public.drivers r where r.id = d.referred_by),
             'invited', (select count(*) from public.referral_claims where referrer_id = d.id),

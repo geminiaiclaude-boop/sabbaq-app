@@ -67,6 +67,8 @@ data class AdminDriverDetail(
     val dayOffers: Long, val dayMatched: Long, val dayRejected: Long, val dayTaps: Long, val dayConfirmed: Long,
     val weekOffers: Long, val weekConfirmed: Long, val weekRejected: Long = 0,
     val rejectReasons: List<AdminReason>,
+    /** 7-day rejections with side, distance band and fare source (0024): the input of RejectionInsight.verdict. */
+    val rejectInsight: List<AdminReason> = emptyList(),
     val referredById: String?, val referredByName: String?,
     val invited: Int, val rewarded: Int,
     val supportStatus: String?, val supportUnread: Int, val supportLastAt: Instant?, val supportMessages: Int,
@@ -194,6 +196,10 @@ object AdminConsole {
             dayTaps = long(day, "taps"), dayConfirmed = long(day, "confirmed"),
             weekOffers = long(week, "offers"), weekConfirmed = long(week, "confirmed"), weekRejected = long(week, "rejected"),
             rejectReasons = (activity?.get("reject_reasons") as? JsonArray).orEmpty().mapNotNull { e ->
+                val r = e as? JsonObject ?: return@mapNotNull null
+                AdminReason(r.str("reason") ?: return@mapNotNull null, (r.int("count") ?: 0).toLong())
+            },
+            rejectInsight = (activity?.get("reject_insight") as? JsonArray).orEmpty().mapNotNull { e ->
                 val r = e as? JsonObject ?: return@mapNotNull null
                 AdminReason(r.str("reason") ?: return@mapNotNull null, (r.int("count") ?: 0).toLong())
             },

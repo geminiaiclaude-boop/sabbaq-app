@@ -47,6 +47,33 @@ object ScreenSamples {
 
     fun eligibleMiss(reason: String): Boolean = reason !in NOT_OFFERS
 
+    /**
+     * One rejected offer's screen a day per kind ("check_price", "check_time"), with a last node
+     * "SabbaqRead" holding what the reader took (`p=6.33,m=4`): the administration compares it
+     * with the screen to see whether the fare and time were read right.
+     */
+    fun captureRejected(provider: String, packageName: String?, kind: String, screen: UiNode?, read: String) {
+        val app = appContext ?: return
+        screen ?: return
+        val key = "check_$kind"
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val dayKey = "${key}_day"
+        if (prefs.getString(dayKey, null) == today() || !budgetLeft(app)) return
+        prefs.edit().putString(dayKey, today()).apply()
+        runCatching {
+            walker.execute {
+                runCatching {
+                    val base = ScreenSampler.capture(screen, ScreenSampler.vocabulary(FleetRepository.lexicon().words))
+                    val nodes = base.nodes.take(149) + ScreenSampler.Node("SabbaqRead", "", intArrayOf(0, 0, 0, 0), false, true, read.take(40), 0)
+                    val sample = ScreenSampler.Sample(nodes, ScreenSampler.signature(nodes))
+                    if (!markSent(app, sample.signature)) return@runCatching
+                    val body = encode(provider, targetVersion(app, packageName), key, sample)
+                    scope.launch { SupabaseClient.ingestScreenSample(body) }
+                }
+            }
+        }
+    }
+
     private class Remembered(val at: Long, val provider: String, val packageName: String?, val reason: String, val sample: ScreenSampler.Sample)
     @Volatile private var remembered: Remembered? = null
     @Volatile private var lastRememberAt = 0L

@@ -38,6 +38,11 @@ data class ParsedRide(
     val acceptWord: Int = -1,
     /** Which ride app the screen came from: "jeeny", "bolt" or "petra" (telemetry and the decision log). */
     val provider: String = "jeeny",
+    /**
+     * Where the fare came from: "cur" a number with its currency sign, "near" a number beside the
+     * sign, "bare" a number without one (the weakest), "id" the learned fare view; "" unknown.
+     */
+    val priceSource: String = "",
 ) {
     /** The reference engine's screen-offer hash: same values at the same tap point = same frame. */
     val screenHash: Int get() = identityHash(price, minutes, destination) * 31 * 31 + clickX * 31 + clickY
@@ -102,7 +107,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         return ParsedRide(
             price = price, minutes = minutes, acceptNode = accept, addressAmbiguous = true,
             clickX = cx, clickY = cy, acceptViewId = ids.acceptId, priceViewId = ids.priceId,
-            timeViewId = ids.timeId, fromFastIds = true,
+            timeViewId = ids.timeId, fromFastIds = true, priceSource = if (price != null) "id" else "",
         )
     }
 
@@ -357,6 +362,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 nodesVisited = visited,
                 markers = markers.map { intArrayOf((it shr 32).toInt(), it.toInt()) },
                 acceptWord = acceptWord,
+                priceSource = when { price != null -> "cur"; fallbackPrice != null -> "near"; finalPrice != null -> "bare"; else -> "" },
             )
         }
         val sawPrice = finalPrice != null || currencySeen

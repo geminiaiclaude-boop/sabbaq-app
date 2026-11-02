@@ -44,12 +44,9 @@ select id from auth.users
 where email = 'YOUR_ADMIN_EMAIL@example.com';
 ```
 
-## إعداد لوحة الإدارة
+## لوحة الإدارة
 
-لوحة الإدارة تستخدم ملفاً محلياً غير متعقب:
-
-1. انسخ `admin/config.example.js` إلى `admin/config.js`.
-2. ضع رابط المشروع ومفتاح `anon` فقط. لا تستخدم مفتاح `service_role` في JavaScript يعمل داخل المتصفح.
+لوحة الإدارة داخل التطبيق فقط (نسخة direct)، وتدخلها بحساب مدير. لا توجد لوحة ويب (حُذفت 2026-11-02).
 
 ## توقيع إصدار Android
 
@@ -123,7 +120,7 @@ git add gradle/verification-metadata.xml
 
 ## ملفات ممنوعة من Git
 
-يتجاهل `.gitignore` مفاتيح التوقيع الشائعة وملفات خصائص التوقيع و`local.properties` وملفات `.env` و`admin/config.js`. راجع أيضاً `git status --ignored` قبل أي commit وتأكد من أن قيمة حقيقية لم تُدرج في ملف متعقب.
+يتجاهل `.gitignore` مفاتيح التوقيع الشائعة وملفات خصائص التوقيع و`local.properties` وملفات `.env`. راجع أيضاً `git status --ignored` قبل أي commit وتأكد من أن قيمة حقيقية لم تُدرج في ملف متعقب.
 
 راجع [قائمة الاعتماد الإنتاجي واختبارات القبول](PRODUCTION_READINESS.md) قبل أي إطلاق. بناء release لا يثبت موافقة Google Play أو نجاح التشغيل على الأجهزة والتكامل الحي.
 

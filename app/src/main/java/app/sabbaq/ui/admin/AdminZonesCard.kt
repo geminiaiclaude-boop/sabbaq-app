@@ -165,7 +165,7 @@ internal fun AdminZonesCard(session: AdminSession) {
             // The ready list (docs/default-zones-sa.json): airports and the Diplomatic Quarter, each with its city and type.
             SabbaqButton(if (ar) "إضافة القائمة الجاهزة (مطارات وحي السفارات)" else "Add the ready list (airports and the Diplomatic Quarter)",
                 style = SabbaqButtonStyle.Secondary, enabled = policy != null && !busy, modifier = Modifier.testTag("admin-zones-ready"), onClick = {
-                    val ready = runCatching { context.assets.open("admin/default_zones_sa.json").bufferedReader().use { it.readText() } }
+                    val ready = runCatching { context.assets.open("zones/default_zones_sa.json").bufferedReader().use { it.readText() } }
                         .getOrNull()?.let(ZoneJson::parse).orEmpty()
                     val have = zones.map { it.city to it.name.trim() }.toSet()
                     val added = ready.filter { (it.city to it.name.trim()) !in have }.take(AdminZones.MAX_ZONES - zones.size)

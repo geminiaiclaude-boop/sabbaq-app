@@ -9,7 +9,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 
 /**
- * A country's default zones edited as text, as the web panel allowed before it was retired
+ * A country's default zones edited as text, as the removed web panel allowed
  * (2026-11-02): the same rules as the server's `private.zones_ok`, so a bad paste is refused
  * here with the zone and the reason instead of a bare server rejection.
  */

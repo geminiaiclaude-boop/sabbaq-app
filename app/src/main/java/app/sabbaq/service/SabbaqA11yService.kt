@@ -24,6 +24,7 @@ import app.sabbaq.core.engine.DecisionEngine
 import app.sabbaq.core.engine.JeenyScreenReader
 import app.sabbaq.core.engine.MissedOfferWatch
 import app.sabbaq.core.engine.PartialFrame
+import app.sabbaq.core.engine.RejectionInsight
 import app.sabbaq.core.engine.ParsedRide
 import app.sabbaq.core.engine.PendingOutcome
 import app.sabbaq.core.engine.PendingRide
@@ -158,11 +159,23 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         val now = SystemClock.elapsedRealtime()
         liveness.decision(now)
         runtimeStatus.decision(now, report(ride, decision))
-        record(DiagnosticStage.REJECTED, now, decision.reason?.take(40))
-        missedOffers.rejected(now)
         val reason = decision.reason.orEmpty()
+        val config = Settings.engineConfig
+        // The server gets the side and distance from the limit and the fare's source, never a value (RejectionInsight).
+        record(DiagnosticStage.REJECTED, now, decision.reason?.take(40), telemetryReason = RejectionInsight.telemetryReason(reason, ride, config))
+        missedOffers.rejected(now)
         provider = ride.provider
-        runCatching { OfferDecisionLogStore.recordDecision(fingerprint(ride), ride.provider, reason) }
+        val note = RejectionInsight.localNote(reason, ride, config, app.sabbaq.LocaleManager.isArabic())
+        runCatching { OfferDecisionLogStore.recordDecision(fingerprint(ride), ride.provider, reason, note) }
+        if (reason.startsWith("failed_")) {
+            val kind = if ("price" in reason) "price" else "time"
+            val read = "p=${ride.price?.let { if (it % 1.0 == 0.0) it.toLong().toString() else String.format(java.util.Locale.ROOT, "%.2f", it) } ?: "-"},m=${ride.minutes ?: "-"},s=${ride.priceSource.ifEmpty { "na" }}"
+            // The server keeps sample text under 7 digits: keep the fare alone when both would pass it.
+            val safe = if (read.count { it.isDigit() } >= 7) read.substringBefore(",m=") + ",s=" + ride.priceSource.ifEmpty { "na" } else read
+            runCatching { rootInActiveWindow }.getOrNull()?.let { root ->
+                ScreenSamples.captureRejected(provider, root.packageName?.toString(), kind, LiveNode(root), safe)
+            }
+        }
         runCatching { OfferStatsStore.recordRejected(fingerprint(ride), reason) }
     }
 
@@ -351,7 +364,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
 
     fun diagnosticSnapshot(): List<DiagnosticEntry> = diagnostics.snapshot()
 
-    private fun record(stage: DiagnosticStage, nowMs: Long, reason: String? = null, detail: String? = null, latencyMs: Long? = null) {
+    private fun record(stage: DiagnosticStage, nowMs: Long, reason: String? = null, detail: String? = null, latencyMs: Long? = null,
+                       telemetryReason: String? = reason) {
         if (stage != DiagnosticStage.EVENT_RECEIVED) {
             diagnostics.record(stage, nowMs, reason)
             runtimeStatus.diagnostic(DiagnosticEntry(stage, nowMs, reason))
@@ -375,7 +389,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
             DiagnosticStage.ROOT_UNAVAILABLE -> TelemetryStage.ROOT_UNAVAILABLE
             DiagnosticStage.TREE_REJECTED -> TelemetryStage.TREE_REJECTED
         }
-        TelemetryRepository.trace(telemetryStage, reasonCode = reason, detail = detail, provider = provider, latencyMs = latencyMs)
+        TelemetryRepository.trace(telemetryStage, reasonCode = telemetryReason, detail = detail, provider = provider, latencyMs = latencyMs)
     }
 
     private var excludeWarning: android.view.View? = null

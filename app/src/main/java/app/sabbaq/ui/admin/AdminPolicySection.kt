@@ -136,7 +136,7 @@ internal fun AdminPolicySection(session: AdminSession) {
             PolicyPart.REFERRALS -> { AdminReferralCard(session); return@Column }
             PolicyPart.RELEASES -> { AdminReleaseCard(session); AdminVersionReportCard(session); return@Column }
             PolicyPart.PLACES -> { AdminGeocodeCard(session); AdminZonesCard(session); return@Column }
-            PolicyPart.LEARNING -> { AdminLearningCard(session); return@Column }
+            PolicyPart.LEARNING -> { AdminLearningCard(session); AdminSamplesCard(session); return@Column }
         }
         SabbaqSectionTitle((if (LocaleManager.isArabic()) "العرض والاشتراك" else "Offer and subscription"), (if (LocaleManager.isArabic()) "ما يراه السائق عند التجربة والشراء. يُحفظ كله معًا بزر واحد بعد مراجعته." else "What a driver sees for the trial and purchase. Everything saves together with one button after review."))
         if (confirmed == null) Text(if (everLoaded) (if (LocaleManager.isArabic()) "لا توجد سياسة مؤكدة حاليًا." else "No confirmed policy currently.") else (if (LocaleManager.isArabic()) "لم تُحمّل سياسة مؤكدة بعد." else "No confirmed policy loaded yet."),

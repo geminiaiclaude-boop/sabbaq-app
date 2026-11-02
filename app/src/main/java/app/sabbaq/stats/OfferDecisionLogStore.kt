@@ -14,6 +14,8 @@ data class OfferDecisionLogEntry(
     val outcome: DecisionLogOutcome,
     /** The reference engine decision reason keys (`failed_price`, `dest_excluded`, …). */
     val reasons: List<String> = emptyList(),
+    /** The values read and the limit they missed («الأجرة 6.33 أقل من حدّك 10»); kept on the phone only. */
+    val note: String? = null,
 )
 
 @Serializable
@@ -52,7 +54,7 @@ object OfferDecisionLogStore {
     }
 
     /** Dedupe material is transient, process-local only, and never serialized. */
-    fun recordDecision(fingerprint: String, profileId: String, rejectedReason: String) = synchronized(lock) {
+    fun recordDecision(fingerprint: String, profileId: String, rejectedReason: String, note: String? = null) = synchronized(lock) {
         val rejectedReasons = listOf(rejectedReason).filter { it.isNotBlank() }
         val hash = fingerprint.hashCode()
         if (!observedFingerprintHashes.add(hash)) return@synchronized
@@ -62,6 +64,7 @@ object OfferDecisionLogStore {
             profileId = safeProfile(profileId),
             outcome = if (rejectedReasons.isEmpty()) DecisionLogOutcome.MATCHED else DecisionLogOutcome.REJECTED,
             reasons = rejectedReasons.distinct().take(16),
+            note = note?.take(160),
         ))
     }
 

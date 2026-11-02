@@ -8,7 +8,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * The web panel was retired (2026-11-02): editing a country's zones as text moved into the app's
+ * The web panel was removed (2026-11-02): editing a country's zones as text moved into the app's
  * administration with the server's own rules (private.zones_ok, 0022), and the ready Saudi list
  * ships with the app.
  */
@@ -36,7 +36,7 @@ class AdminZoneTextTest {
     }
 
     @Test fun the_ready_list_ships_unchanged_and_passes_the_rules() {
-        val shipped = File("src/main/assets/admin/default_zones_sa.json").readText()
+        val shipped = File("src/main/assets/zones/default_zones_sa.json").readText()
         assertEquals("the app carries docs/default-zones-sa.json as it is", File("../docs/default-zones-sa.json").readText(), shipped)
         assertNull(AdminZoneText.problem(shipped, true))
         assertTrue(shipped.contains("\"category\": \"airport\"") || shipped.contains("\"category\":\"airport\""))
