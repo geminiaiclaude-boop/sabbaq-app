@@ -87,6 +87,15 @@ class MissedOffersTest {
         assertFalse("no consent", PausedReminderPolicy.due(false, 0L, 10L, wall + 1, wall, false))
     }
 
+    @Test fun an_offer_read_in_many_frames_is_new_once() {
+        // The driver page showed 575 «offers» for 60 offers: every frame was counted (2026-11-02).
+        var now = 0L
+        val funnel = AcceptanceFunnel { now }
+        val firsts = (1..10).count { now += 500; funnel.offer("same-card") }
+        assertEquals(1, firsts)
+        assertTrue(funnel.offer("next-card"))
+    }
+
     @Test fun a_manual_accept_sample_has_its_own_signature() {
         val sig = "0123456789abcdef"
         val manual = ScreenSampler.manualSignature(sig)

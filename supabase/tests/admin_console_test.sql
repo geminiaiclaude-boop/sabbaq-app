@@ -120,7 +120,19 @@ end $$;
 select pg_temp.expect(public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000002') #>> '{account,email}' = 'console-paid@example.test', 'email on the page');
 select pg_temp.expect(public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000002') #>> '{plan,state}' = 'subscribed', 'plan on the page');
 select pg_temp.expect(jsonb_array_length(public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000002') #> '{plan,codes}') = 1, 'its redeemed code');
-select pg_temp.expect((public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000002') #>> '{activity,day,offers}')::int = 7, 'offers today');
+-- 7 frames of 6 offers (4 rejected, 2 confirmed): an offer counts once, not once per screen read (0024).
+select pg_temp.expect((public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000002') #>> '{activity,day,offers}')::int = 6, 'offers today');
+select pg_temp.expect((public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000002') #>> '{activity,day,frames}')::int = 7, 'screen reads today');
+select pg_temp.expect((public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000002') #>> '{activity,week,rejected}')::int = 4, 'rejected this week');
+-- A current app sends one "new_offer" per distinct offer: 9 offers seen in 30 screen reads, 3 rejected.
+reset role;
+insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage, reason_code, detail, event_count, ingested_by, received_at) values
+    (gen_random_uuid(), now(), 'cececececececececececececececece', 'sabbaq', '2.0.5-x', 34, 'jeeny', 'OFFER_DETECTED', 'complete', 'src=root,n=40', 30, 'ac0e0000-0000-0000-0000-000000000004', now() - interval '1 hour'),
+    (gen_random_uuid(), now(), 'cececececececececececececececece', 'sabbaq', '2.0.5-x', 34, 'jeeny', 'OFFER_DETECTED', 'new_offer', null, 9, 'ac0e0000-0000-0000-0000-000000000004', now() - interval '1 hour'),
+    (gen_random_uuid(), now(), 'cececececececececececececececece', 'sabbaq', '2.0.5-x', 34, 'jeeny', 'REJECTED', 'failed_price', null, 3, 'ac0e0000-0000-0000-0000-000000000004', now() - interval '1 hour');
+set role authenticated;
+select pg_temp.expect((public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000004') #>> '{activity,day,offers}')::int = 9, 'distinct offers from new_offer');
+select pg_temp.expect((public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000004') #>> '{activity,day,frames}')::int = 30, 'frames counted apart');
 select pg_temp.expect((public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000002') #>> '{activity,day,confirmed}')::int = 2, 'accepted today');
 select pg_temp.expect(public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000002') #>> '{activity,reject_reasons,0,reason}' = 'failed_price', 'top rejection reason');
 select pg_temp.expect(public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000002') #>> '{live,state}' = 'monitoring', 'live state on the page');

@@ -65,7 +65,7 @@ data class AdminDriverDetail(
     val androidApi: Int?,
     val rideAppVersion: String?,
     val dayOffers: Long, val dayMatched: Long, val dayRejected: Long, val dayTaps: Long, val dayConfirmed: Long,
-    val weekOffers: Long, val weekConfirmed: Long,
+    val weekOffers: Long, val weekConfirmed: Long, val weekRejected: Long = 0,
     val rejectReasons: List<AdminReason>,
     val referredById: String?, val referredByName: String?,
     val invited: Int, val rewarded: Int,
@@ -192,7 +192,7 @@ object AdminConsole {
             rideAppVersion = live?.str("ride_app_version"),
             dayOffers = long(day, "offers"), dayMatched = long(day, "matched"), dayRejected = long(day, "rejected"),
             dayTaps = long(day, "taps"), dayConfirmed = long(day, "confirmed"),
-            weekOffers = long(week, "offers"), weekConfirmed = long(week, "confirmed"),
+            weekOffers = long(week, "offers"), weekConfirmed = long(week, "confirmed"), weekRejected = long(week, "rejected"),
             rejectReasons = (activity?.get("reject_reasons") as? JsonArray).orEmpty().mapNotNull { e ->
                 val r = e as? JsonObject ?: return@mapNotNull null
                 AdminReason(r.str("reason") ?: return@mapNotNull null, (r.int("count") ?: 0).toLong())

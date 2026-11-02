@@ -361,7 +361,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                     Stat(if (ar) "نقرات قبول" else "Accept taps", d.dayTaps)
                     Stat(if (ar) "قبول مؤكد" else "Confirmed", d.dayConfirmed)
                 }
-                Text(if (ar) "آخر 7 أيام: ${d.weekOffers} طلب، ${d.weekConfirmed} قبول مؤكد" else "Last 7 days: ${d.weekOffers} offers, ${d.weekConfirmed} confirmed",
+                Text(if (ar) "آخر 7 أيام: ${d.weekOffers} طلب، رُفض ${d.weekRejected}، ${d.weekConfirmed} قبول مؤكد" else "Last 7 days: ${d.weekOffers} offers, ${d.weekRejected} rejected, ${d.weekConfirmed} confirmed",
                     style = MaterialTheme.typography.bodyMedium)
                 if (d.rejectReasons.isNotEmpty()) {
                     Text(if (ar) "أكثر أسباب الرفض (7 أيام)" else "Top rejection reasons (7 days)", style = MaterialTheme.typography.labelLarge)

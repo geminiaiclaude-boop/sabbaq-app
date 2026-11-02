@@ -146,7 +146,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         runtimeStatus.offer(now)
         record(DiagnosticStage.OFFER_DETECTED, now, if (ride.price == null) "price_missing" else "complete", detail = "src=$source,n=${ride.nodesVisited}")
         missedOffers.offerSeen(now)
-        DiagnosisRepository.funnel.offer(fingerprint(ride))
+        // OFFER_DETECTED above is per screen read (about ten per offer); "new_offer" counts each offer once (0024).
+        if (DiagnosisRepository.funnel.offer(fingerprint(ride))) TelemetryRepository.trace(TelemetryStage.OFFER_DETECTED, "new_offer", provider = provider)
         runCatching { OfferStatsStore.recordVisible(fingerprint(ride)) }
     }
 
