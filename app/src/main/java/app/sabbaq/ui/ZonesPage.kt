@@ -198,6 +198,22 @@ internal fun ZonesPage(
         }
     }
 
+    /** Caches a just-saved zone's street names in the background; the zone already works meanwhile. */
+    fun warmNames(zone: EditableZone) {
+        warming = zone.points
+        // Retried in the background after a failure (ZoneWarmer.warmUntilDone); each attempt reports here.
+        ZoneWarmer.warmUntilDone(zone.corners()) { result ->
+            scope.launch {
+                if (warming == zone.points) warming = null
+                notice = when {
+                    !ZoneCacheWarm.warmDone(result.ok, result.complete) -> context.getString(R.string.zp_warm_failed, zone.name) to false
+                    result.names > 0 -> context.getString(R.string.zp_warm_done, zone.name, result.names) to false
+                    else -> context.getString(R.string.zp_warm_empty, zone.name) to true
+                }
+            }
+        }
+    }
+
     BackRow(onBack)
     SabbaqPageHeader(stringResource(R.string.zone_group_title), stringResource(R.string.zp_intro)) {
         val activeNow = ZoneLimit.activeCount(draft.zonesJson, draft.excludeZonesJson)
@@ -295,9 +311,9 @@ internal fun ZonesPage(
             onSave = { drawn, toExclude ->
                 editing = null
                 val before = ref.index?.let { list.getOrNull(it) }
-                // A new or redrawn zone waits switched off until its streets and places are cached.
+                // A new or redrawn zone works at once; its street names are cached in the background.
                 val redrawn = before == null || before.points != drawn.points || before.pending
-                val zone = if (redrawn) drawn.copy(active = false, pending = true) else drawn
+                val zone = if (redrawn) drawn.copy(active = false, pending = false) else drawn
                 var next = draft
                 val from = list.toMutableList()
                 if (ref.index != null && toExclude == ref.exclude) {
@@ -310,8 +326,15 @@ internal fun ZonesPage(
                 // A first zone switches its list on: drawing it is the driver turning the condition on.
                 if (toExclude && !next.excludeZonesEnabled && next.zones(true).size == 1) next = next.copy(excludeZonesEnabled = true)
                 if (!toExclude && !next.zonesEnabled && next.zones(false).size == 1) next = next.copy(zonesEnabled = true)
+                if (redrawn) {
+                    val on = ZoneLimit.onSave(ZoneLimit.activeCount(next.zonesJson, next.excludeZonesJson), policy.maxActiveZones)
+                    val l = next.zones(toExclude).toMutableList()
+                    val k = l.indexOfFirst { it.points == zone.points }
+                    if (on && k >= 0) { l[k] = l[k].copy(active = true); next = next.withZones(toExclude, l) }
+                    notice = if (on) context.getString(R.string.zp_saved_on, zone.name) to false else limitText() to true
+                }
                 onDraftChange(next)
-                if (redrawn) warmThenActivate(toExclude, zone)
+                if (redrawn) warmNames(zone)
             },
         )
     }
@@ -326,6 +349,8 @@ internal fun ZonesPage(
             confirmButton = {
                 TextButton(onClick = {
                     deleting = null
+                    // A deleted zone's names are no longer worth retrying.
+                    ZoneStore.setNamesPending(ZoneCacheWarm.cornersKey(zone.corners()), false)
                     var next = draft.withZones(ref.exclude, list.toMutableList().also { it.removeAt(ref.index!!) })
                     // An empty list cannot stay on (it would fail validation and block every save).
                     if (ref.exclude && next.zones(true).isEmpty()) next = next.copy(excludeZonesEnabled = false)
@@ -486,7 +511,7 @@ private fun ZoneRow(
                     color = if (zone.pending || farKm != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = if (zone.pending) Modifier.testTag("$tag-pending") else Modifier)
             }
-            Switch(checked = zone.active, onCheckedChange = onToggle, enabled = !warmingNow, modifier = Modifier.testTag("$tag-switch"))
+            Switch(checked = zone.active, onCheckedChange = onToggle, enabled = !(warmingNow && zone.pending), modifier = Modifier.testTag("$tag-switch"))
             // The reference keeps «edit» on the row itself; the rarer actions stay in the menu.
             IconButton(onClick = onEdit, modifier = Modifier.testTag("$tag-quick-edit")) {
                 Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.zp_edit))

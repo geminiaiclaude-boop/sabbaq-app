@@ -34,7 +34,8 @@ import java.net.URLEncoder
  */
 object ZoneWarmer {
     /** Outcome of one warming: [ok] false when it could not run; [names] the cached names now inside the zone. */
-    data class Result(val ok: Boolean, val added: Int, val names: Int)
+    /** [complete]: the map servers answered; a warming they did not answer is retried. */
+    data class Result(val ok: Boolean, val added: Int, val names: Int, val complete: Boolean = true)
 
     private val lock = Mutex()
 
@@ -48,6 +49,38 @@ object ZoneWarmer {
      * closed; the zone then stays waiting and its next «تكييش وتفعيل» finds the names at once.
      */
     fun warmAsync(polygon: List<DoubleArray>): Deferred<Result> = scope.async { warm(polygon) }
+
+    /**
+     * [warm], then again after each of [ZoneCacheWarm.RETRY_DELAYS_MS] while the map servers did not
+     * answer, so a first failure never leaves a zone without its names. A zone still incomplete stays
+     * remembered and is retried after the app restarts ([retryPending]). [onEach] sees every attempt.
+     */
+    fun warmUntilDone(polygon: List<DoubleArray>, onEach: (Result) -> Unit = {}): Job = scope.launch {
+        val key = ZoneCacheWarm.cornersKey(polygon)
+        ZoneStore.setNamesPending(key, true)
+        var r = warm(polygon)
+        onEach(r)
+        for (wait in ZoneCacheWarm.RETRY_DELAYS_MS) {
+            if (ZoneCacheWarm.warmDone(r.ok, r.complete)) break
+            delay(wait)
+            r = warm(polygon)
+            onEach(r)
+        }
+        if (ZoneCacheWarm.warmDone(r.ok, r.complete)) ZoneStore.setNamesPending(key, false)
+    }
+
+    @Volatile private var lastPendingRetry = 0L
+
+    /** Zones left incomplete before, warmed again at most every 30 minutes (called on each location fix). */
+    fun retryPending() {
+        val now = System.currentTimeMillis()
+        if (now - lastPendingRetry < 30 * 60_000L) return
+        lastPendingRetry = now
+        for (key in ZoneStore.namesPending()) {
+            val polygon = ZoneCacheWarm.parseCornersKey(key)
+            if (polygon == null) ZoneStore.setNamesPending(key, false) else warmUntilDone(polygon)
+        }
+    }
 
     suspend fun warm(polygon: List<DoubleArray>): Result = withContext(Dispatchers.IO) {
         if (polygon.size < 3) return@withContext Result(false, 0, 0)
@@ -89,7 +122,7 @@ object ZoneWarmer {
                     delay(1_100L)
                 }
             }
-            Result(true, added, ZoneCacheWarm.namesInside(ZoneStore.cache(), polygon).size)
+            Result(true, added, ZoneCacheWarm.namesInside(ZoneStore.cache(), polygon).size, complete = found != null)
         } finally {
             if (locked) lock.unlock()
         }

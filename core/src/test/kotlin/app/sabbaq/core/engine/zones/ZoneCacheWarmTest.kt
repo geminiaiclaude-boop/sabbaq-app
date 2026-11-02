@@ -107,6 +107,24 @@ class ZoneCacheWarmTest {
         assertFalse(ZoneGeo.hasDrawn("[]"))
     }
 
+    @Test fun a_first_failure_is_retried_and_remembered() {
+        assertFalse("the map servers did not answer", ZoneCacheWarm.warmDone(ran = true, serversAnswered = false))
+        assertFalse("another warming held the lock too long", ZoneCacheWarm.warmDone(ran = false, serversAnswered = false))
+        assertTrue(ZoneCacheWarm.warmDone(ran = true, serversAnswered = true))
+        assertEquals(listOf(30_000L, 120_000L, 600_000L), ZoneCacheWarm.RETRY_DELAYS_MS)
+        val polygon = listOf(doubleArrayOf(24.7, 46.6), doubleArrayOf(24.7, 46.7), doubleArrayOf(24.8, 46.65))
+        val back = ZoneCacheWarm.parseCornersKey(ZoneCacheWarm.cornersKey(polygon))!!
+        assertEquals(3, back.size)
+        assertEquals(46.65, back[2][1], 1e-9)
+        assertEquals(null, ZoneCacheWarm.parseCornersKey("24.7,46.6;bad"))
+    }
+
+    @Test fun a_saved_zone_works_at_once_within_the_limit() {
+        assertTrue("no limit", ZoneLimit.onSave(activeOthers = 5, max = 0))
+        assertTrue(ZoneLimit.onSave(activeOthers = 1, max = 2))
+        assertFalse("the limit is reached, so it is saved switched off", ZoneLimit.onSave(activeOthers = 2, max = 2))
+    }
+
     @Test fun the_header_counts_against_the_limit_else_every_zone() {
         assertEquals(30, ZoneLimit.countOf(30, 4))
         assertEquals(4, ZoneLimit.countOf(0, 4))
