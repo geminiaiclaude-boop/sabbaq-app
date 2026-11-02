@@ -1005,6 +1005,9 @@
     <string name="zp_active_of">%1$d مفعّلة من %2$d</string>
     <string name="zp_active_count">%1$d مفعّلة</string>
     <string name="zp_state_corners">%1$s · %2$d نقطة في المضلّع</string>
+    <string name="zp_state_corners_km">%1$s · %2$d نقطة في المضلّع · بُعد ~%3$d كم</string>
+    <string name="zp_shared_meta">%1$d نقطة في المضلّع</string>
+    <string name="zp_shared_meta_km">%1$d نقطة في المضلّع · بُعد ~%2$d كم</string>
     <string name="zp_unknown_reject">رفض فوري</string>
     <string name="zp_unknown_accept">قبول</string>
     <string name="zp_unknown_reject_b">موصى به: يقتصر القبول على الطلبات التي تنتهي داخل مناطقك.</string>

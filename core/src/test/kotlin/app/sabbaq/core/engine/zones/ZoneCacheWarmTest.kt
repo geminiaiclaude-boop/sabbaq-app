@@ -107,6 +107,16 @@ class ZoneCacheWarmTest {
         assertFalse(ZoneGeo.hasDrawn("[]"))
     }
 
+    @Test fun the_header_counts_against_the_limit_else_every_zone() {
+        assertEquals(30, ZoneLimit.countOf(30, 4))
+        assertEquals(4, ZoneLimit.countOf(0, 4))
+        assertEquals(null, ZoneLimit.countOf(0, 0))
+        val square = listOf(doubleArrayOf(24.0, 46.0), doubleArrayOf(24.0, 46.2), doubleArrayOf(24.2, 46.2), doubleArrayOf(24.2, 46.0))
+        assertEquals(0.0, ZoneGeo.centreKm(square, 24.1, 46.1)!!, 0.01)
+        assertTrue("one degree of longitude at 24°N is about 101.6 km", ZoneGeo.centreKm(square, 24.1, 47.1)!! in 100.0..103.0)
+        assertEquals(null, ZoneGeo.centreKm(emptyList(), 24.1, 46.1))
+    }
+
     @Test fun the_diagnosis_reports_the_map_and_the_engine() {
         val cache = PoiIndex(Json.parseToJsonElement("""{"${DecisionEngine.fold("مستشفى الحبيب")}":{"lat":24.69,"lng":46.68}}""").jsonObject)
         val me = doubleArrayOf(24.70, 46.70)

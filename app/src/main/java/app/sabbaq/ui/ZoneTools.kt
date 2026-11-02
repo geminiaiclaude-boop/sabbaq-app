@@ -295,8 +295,14 @@ internal fun SharedZonesCard(zonesJson: String, draft: FilterDraft, onDraftChang
         }
         zones.forEach { z ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)) {
-                Text(z.name.ifBlank { stringResource(R.string.zp_unnamed) }, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.weight(1f)) {
+                    Text(z.name.ifBlank { stringResource(R.string.zp_unnamed) }, style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val km = distanceKm(z)
+                    Text(if (km != null) stringResource(R.string.zp_shared_meta_km, z.points.size, Math.round(km).toInt())
+                        else stringResource(R.string.zp_shared_meta, z.points.size),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 TextButton(onClick = { onShowMap(z) }) { Text(stringResource(R.string.zp_show_map)) }
             }
         }

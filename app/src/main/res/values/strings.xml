@@ -998,6 +998,9 @@ Write your problem or question and our team will reply here during working hours
     <string name="zp_active_of">%1$d on of %2$d</string>
     <string name="zp_active_count">%1$d on</string>
     <string name="zp_state_corners">%1$s · %2$d corners</string>
+    <string name="zp_state_corners_km">%1$s · %2$d corners · ~%3$d km away</string>
+    <string name="zp_shared_meta">%1$d corners</string>
+    <string name="zp_shared_meta_km">%1$d corners · ~%2$d km away</string>
     <string name="zp_unknown_reject">Reject at once</string>
     <string name="zp_unknown_accept">Accept</string>
     <string name="zp_unknown_reject_b">Recommended: only orders ending inside your zones are accepted.</string>

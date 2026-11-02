@@ -248,6 +248,13 @@ object ZoneLimit {
     /** Switching one more zone on is allowed with [activeNow] already on. */
     fun canActivate(activeNow: Int, max: Int): Boolean = max <= 0 || activeNow < max
 
+    /** The «N on of M» total, as the reference shows it: the limit when one is set, else every zone the driver has; null with none. */
+    fun countOf(max: Int, total: Int): Int? = when {
+        max > 0 -> max
+        total > 0 -> total
+        else -> null
+    }
+
     fun activeCount(vararg zonesJson: String): Int = zonesJson.sumOf { j ->
         runCatching {
             Json.parseToJsonElement(j).jsonArray.count { z ->

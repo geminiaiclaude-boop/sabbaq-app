@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.sabbaq.R
+import app.sabbaq.core.engine.zones.ZoneGeo
 import app.sabbaq.core.engine.zones.ZoneLimit
 import app.sabbaq.fleet.ZonePolicyRepository
 import app.sabbaq.core.engine.DecisionEngine
@@ -114,15 +115,9 @@ private fun FilterDraft.withZones(exclude: Boolean, zones: List<EditableZone>): 
     if (exclude) copy(excludeZonesJson = ZoneJson.write(zones)) else copy(zonesJson = ZoneJson.write(zones))
 
 /** Kilometres from the driver's last saved position to the zone's centre, or null when either is unknown. */
-private fun distanceKm(zone: EditableZone): Double? {
+internal fun distanceKm(zone: EditableZone): Double? {
     val me = ZoneStore.driverLocation() ?: return null
-    if (zone.points.isEmpty()) return null
-    val lat = zone.points.sumOf { it.latitude } / zone.points.size
-    val lng = zone.points.sumOf { it.longitude } / zone.points.size
-    val r = Math.toRadians(1.0)
-    val dLat = (lat - me[0]) * r; val dLng = (lng - me[1]) * r
-    val a = Math.sin(dLat / 2).let { it * it } + Math.cos(me[0] * r) * Math.cos(lat * r) * Math.sin(dLng / 2).let { it * it }
-    return 6371.0 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+    return ZoneGeo.centreKm(zone.points.map { doubleArrayOf(it.latitude, it.longitude) }, me[0], me[1])
 }
 
 /**
@@ -206,8 +201,9 @@ internal fun ZonesPage(
     BackRow(onBack)
     SabbaqPageHeader(stringResource(R.string.zone_group_title), stringResource(R.string.zp_intro)) {
         val activeNow = ZoneLimit.activeCount(draft.zonesJson, draft.excludeZonesJson)
+        val of = ZoneLimit.countOf(policy.maxActiveZones, include.size + exclude.size)
         Text(
-            if (policy.maxActiveZones > 0) stringResource(R.string.zp_active_of, activeNow, policy.maxActiveZones)
+            if (of != null) stringResource(R.string.zp_active_of, activeNow, of)
             else stringResource(R.string.zp_active_count, activeNow),
             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.testTag("zones-active-count"),
@@ -438,7 +434,8 @@ private fun ZoneListCard(
         }
         zones.forEachIndexed { i, zone ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            ZoneRow(zone, accent, listOn, distanceKm(zone)?.takeIf { it > farLimitKm }, warming == zone.points,
+            val km = distanceKm(zone)
+            ZoneRow(zone, accent, listOn, km?.takeIf { it > farLimitKm }, km, warming == zone.points,
                 { onToggle(i, it) }, { onWarm(i) }, { onShowMap(i) }, { onNames(i) }, { onEdit(i) }, { onDelete(i) },
                 tag = (if (exclude) "zone-exclude-" else "zone-include-") + i)
         }
@@ -459,6 +456,7 @@ private fun ZoneRow(
     accent: Color,
     listOn: Boolean,
     farKm: Double?,
+    km: Double?,
     warmingNow: Boolean,
     onToggle: (Boolean) -> Unit,
     onWarm: () -> Unit,
@@ -483,11 +481,16 @@ private fun ZoneRow(
                     zone.active -> stringResource(R.string.zp_state_on)
                     else -> stringResource(R.string.zp_state_off)
                 }
-                Text(stringResource(R.string.zp_state_corners, state, zone.points.size), style = MaterialTheme.typography.bodySmall,
+                Text(if (km != null && farKm == null) stringResource(R.string.zp_state_corners_km, state, zone.points.size, Math.round(km).toInt())
+                    else stringResource(R.string.zp_state_corners, state, zone.points.size), style = MaterialTheme.typography.bodySmall,
                     color = if (zone.pending || farKm != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = if (zone.pending) Modifier.testTag("$tag-pending") else Modifier)
             }
             Switch(checked = zone.active, onCheckedChange = onToggle, enabled = !warmingNow, modifier = Modifier.testTag("$tag-switch"))
+            // The reference keeps «edit» on the row itself; the rarer actions stay in the menu.
+            IconButton(onClick = onEdit, modifier = Modifier.testTag("$tag-quick-edit")) {
+                Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.zp_edit))
+            }
             Box {
                 IconButton(onClick = { menu = true }, modifier = Modifier.testTag("$tag-menu")) {
                     Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.zp_zone_actions))
