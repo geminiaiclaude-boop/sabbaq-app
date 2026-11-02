@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,6 +32,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sabbaq.LocaleManager
+import app.sabbaq.admin.AdminZoneText
 import app.sabbaq.admin.AdminZones
 import app.sabbaq.core.engine.zones.SharedZones
 import app.sabbaq.core.maps.MapPack
@@ -69,6 +71,9 @@ internal fun AdminZonesCard(session: AdminSession) {
     var cityFilter by remember { mutableStateOf<String?>(null) }
     var describing by remember { mutableStateOf<Int?>(null) }
     var proximity by remember { mutableStateOf("") }
+    // The whole country's list as text (what the retired web panel offered): paste, edit, apply.
+    var textDraft by remember { mutableStateOf<String?>(null) }
+    var textError by remember { mutableStateOf<String?>(null) }
 
     fun show(p: AdminZones.Policy) {
         policy = p
@@ -156,6 +161,22 @@ internal fun AdminZonesCard(session: AdminSession) {
         }
         SabbaqButton(if (ar) "منطقة جديدة" else "New zone", onClick = { adding = true }, style = SabbaqButtonStyle.Secondary,
             enabled = policy != null && !busy && zones.size < AdminZones.MAX_ZONES, modifier = Modifier.testTag("admin-zones-new"))
+        if (country == "SA") {
+            // The ready list (docs/default-zones-sa.json): airports and the Diplomatic Quarter, each with its city and type.
+            SabbaqButton(if (ar) "إضافة القائمة الجاهزة (مطارات وحي السفارات)" else "Add the ready list (airports and the Diplomatic Quarter)",
+                style = SabbaqButtonStyle.Secondary, enabled = policy != null && !busy, modifier = Modifier.testTag("admin-zones-ready"), onClick = {
+                    val ready = runCatching { context.assets.open("admin/default_zones_sa.json").bufferedReader().use { it.readText() } }
+                        .getOrNull()?.let(ZoneJson::parse).orEmpty()
+                    val have = zones.map { it.city to it.name.trim() }.toSet()
+                    val added = ready.filter { (it.city to it.name.trim()) !in have }.take(AdminZones.MAX_ZONES - zones.size)
+                    zones = zones + added
+                    message = if (ar) "أُضيفت ${added.size} منطقة (الموجود مسبقًا لم يتكرر). راجعها ثم اضغط «تحديث استثناءات الوجهة الافتراضية» للنشر."
+                        else "${added.size} zones added (existing ones were not repeated). Review them, then press «Update the default destination exclusions» to publish."
+                })
+        }
+        SabbaqButton(if (ar) "تحرير القائمة نصًا (JSON)" else "Edit the list as text (JSON)", style = SabbaqButtonStyle.Secondary,
+            enabled = policy != null && !busy, modifier = Modifier.testTag("admin-zones-text"),
+            onClick = { textDraft = ZoneJson.write(zones); textError = null })
         SabbaqButton(if (ar) "تحديث استثناءات الوجهة الافتراضية" else "Update the default destination exclusions",
             enabled = policy != null && !busy, busy = busy, busyText = if (ar) "جارٍ الحفظ…" else "Saving…",
             modifier = Modifier.testTag("admin-zones-save"), onClick = {
@@ -211,6 +232,36 @@ internal fun AdminZonesCard(session: AdminSession) {
                 }
                 adding = false; editing = null
             },
+        )
+    }
+    textDraft?.let { draft ->
+        AlertDialog(
+            onDismissRequest = { textDraft = null },
+            title = { Text(if (ar) "مناطق الدولة نصًا" else "The country's zones as text") },
+            text = {
+                Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(if (ar) "قائمة JSON حتى ${AdminZones.MAX_ZONES} منطقة: [{\"name\":\"…\",\"city\":\"riyadh\",\"category\":\"airport\",\"active\":true,\"points\":[[خط العرض, خط الطول], …]}]. city معرّف مدينة خريطة المدينة (احذفه لكل الدولة)، وcategory أحد: ${AdminZoneText.CATEGORIES.joinToString(" أو ")}. «تطبيق» يستبدل القائمة الظاهرة، ولا يُنشر شيء قبل «تحديث استثناءات الوجهة الافتراضية»."
+                        else "A JSON list of up to ${AdminZones.MAX_ZONES} zones: [{\"name\":\"…\",\"city\":\"riyadh\",\"category\":\"airport\",\"active\":true,\"points\":[[latitude, longitude], …]}]. city is a city map id (leave it out for the whole country); category is one of ${AdminZoneText.CATEGORIES.joinToString(", ")}. «Apply» replaces the list shown; nothing is published before «Update the default destination exclusions».",
+                        style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(draft, { textDraft = it; textError = null }, minLines = 8,
+                        textStyle = MaterialTheme.typography.bodySmall.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
+                        modifier = Modifier.fillMaxWidth().testTag("admin-zones-text-field"))
+                    textError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                }
+            },
+            confirmButton = {
+                TextButton(modifier = Modifier.testTag("admin-zones-text-apply"), onClick = {
+                    val problem = AdminZoneText.problem(draft, ar)
+                    if (problem != null) textError = problem
+                    else {
+                        zones = ZoneJson.parse(draft.trim().ifEmpty { "[]" })
+                        textDraft = null
+                        message = if (ar) "طُبّقت ${zones.size} منطقة. اضغط «تحديث استثناءات الوجهة الافتراضية» للنشر."
+                            else "${zones.size} zones applied. Press «Update the default destination exclusions» to publish."
+                    }
+                }) { Text(if (ar) "تطبيق" else "Apply") }
+            },
+            dismissButton = { TextButton(onClick = { textDraft = null }) { Text(if (ar) "إلغاء" else "Cancel") } },
         )
     }
     describing?.let { i ->
