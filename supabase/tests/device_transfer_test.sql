@@ -107,3 +107,6 @@ reset role;
 
 -- Review fixes (kept here so the existing CI step runs it).
 \ir review_fixes_test.sql
+
+-- Default zones by city and category (0022).
+\ir zone_cities_test.sql

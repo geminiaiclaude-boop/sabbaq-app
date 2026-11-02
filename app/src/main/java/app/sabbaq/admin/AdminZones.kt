@@ -29,6 +29,9 @@ object AdminZones {
     data class Policy(val version: Int, val defaultMax: Int, val proximityKm: Double, val countries: Map<String, Country>)
     data class DriverLimit(val own: Int?, val default: Int, val country: String?)
 
+    /** Zones per country the server accepts (private.zones_ok, migration 0022). */
+    const val MAX_ZONES = 500
+
     suspend fun policy(): Result<Policy> = SupabaseClient.adminRpc("admin_zone_policy").mapCatching { parse(it) }
 
     suspend fun saveCountry(country: String, enabled: Boolean, zonesJson: String): Result<Policy> {

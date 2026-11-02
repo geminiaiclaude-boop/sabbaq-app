@@ -2,6 +2,8 @@ package app.sabbaq.fleet
 
 import android.content.Context
 import app.sabbaq.core.engine.EngineConfig
+import app.sabbaq.core.engine.zones.SharedZones
+import app.sabbaq.service.maps.MapPackStore
 import app.sabbaq.network.SupabaseClient
 import app.sabbaq.notifications.NotificationCenter
 import app.sabbaq.notifications.NotificationTemplates
@@ -48,11 +50,19 @@ object ZonePolicyRepository {
             ?.let { state.value = parse(it) }
     }
 
-    /** The driver's settings with the shared zones applied (the engine opts out by itself when asked). */
-    fun applyTo(config: EngineConfig): EngineConfig {
+    /** The driver's city (its map pack id), or null while the location or the city list is unknown. */
+    fun city(): String? = appContext?.let { MapPackStore.currentCity(it)?.id }
+
+    /**
+     * The driver's settings with the shared zones applied: their city's and the country-wide ones
+     * (all of the country while the city is unknown), without those switched off one by one. The
+     * engine drops them all by itself when the driver opted out of the whole list.
+     */
+    fun applyTo(config: EngineConfig, city: String? = city()): EngineConfig {
         val p = state.value
-        if (p.zonesJson == config.globalDestExcludeZonesJson && p.proximityKm == config.globalZoneProximityKm) return config
-        return config.copy(globalDestExcludeZonesJson = p.zonesJson, globalZoneProximityKm = p.proximityKm)
+        val zones = SharedZones.withoutOff(SharedZones.forCity(p.zonesJson, city), config.globalDestExcludeOffJson)
+        if (zones == config.globalDestExcludeZonesJson && p.proximityKm == config.globalZoneProximityKm) return config
+        return config.copy(globalDestExcludeZonesJson = zones, globalZoneProximityKm = p.proximityKm)
     }
 
     suspend fun refresh() {

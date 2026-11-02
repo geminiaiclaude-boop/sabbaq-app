@@ -33,7 +33,7 @@ object FleetRepository {
     private val releaseState = MutableStateFlow(AppRelease())
     @Volatile private var lexicon = SharedLexicon()
     @Volatile private var shadow = SharedLexicon()
-    private class Merged(val own: EngineConfig, val lexicon: Int, val zones: ZonePolicyRepository.Policy, val result: EngineConfig)
+    private class Merged(val own: EngineConfig, val lexicon: Int, val zones: ZonePolicyRepository.Policy, val result: EngineConfig, val city: String?)
     @Volatile private var merged: Merged? = null
 
     val release: StateFlow<AppRelease> = releaseState.asStateFlow()
@@ -66,9 +66,11 @@ object FleetRepository {
     fun effectiveConfig(own: EngineConfig): EngineConfig {
         val lex = lexicon
         val zones = ZonePolicyRepository.policy.value
-        merged?.let { m -> if (m.own === own && m.lexicon == lex.version && m.zones === zones) return m.result }
-        val result = ZonePolicyRepository.applyTo(lex.applyTo(own))
-        merged = Merged(own, lex.version, zones, result)
+        // The default zones follow the driver's city, so a new city recomputes the merge.
+        val city = ZonePolicyRepository.city()
+        merged?.let { m -> if (m.own === own && m.lexicon == lex.version && m.zones === zones && m.city == city) return m.result }
+        val result = ZonePolicyRepository.applyTo(lex.applyTo(own), city)
+        merged = Merged(own, lex.version, zones, result, city)
         return result
     }
 

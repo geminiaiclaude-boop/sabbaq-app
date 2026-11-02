@@ -1139,3 +1139,9 @@ td,
 
     td.empty-cell::before { content: none; }
 }
+
+/* Default zones (0022): a long list scrolls inside its box on small screens. */
+.zone-list {
+    max-height: 420px;
+    overflow-y: auto;
+}

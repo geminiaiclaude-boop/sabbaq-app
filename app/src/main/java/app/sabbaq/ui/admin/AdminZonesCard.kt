@@ -1,6 +1,10 @@
 package app.sabbaq.ui.admin
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -22,11 +26,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sabbaq.LocaleManager
 import app.sabbaq.admin.AdminZones
+import app.sabbaq.core.engine.zones.SharedZones
+import app.sabbaq.core.maps.MapPack
+import app.sabbaq.service.maps.MapPackStore
 import app.sabbaq.ui.EditableZone
 import app.sabbaq.ui.SabbaqButton
 import app.sabbaq.ui.SabbaqButtonStyle
@@ -55,6 +63,11 @@ internal fun AdminZonesCard(session: AdminSession) {
     var adding by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Int?>(null) }
     var maxZones by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    var cities by remember { mutableStateOf<List<MapPack>>(emptyList()) }
+    // The city the list shows: null = every zone, "" = the country-wide ones, else a city id.
+    var cityFilter by remember { mutableStateOf<String?>(null) }
+    var describing by remember { mutableStateOf<Int?>(null) }
     var proximity by remember { mutableStateOf("") }
 
     fun show(p: AdminZones.Policy) {
@@ -64,7 +77,19 @@ internal fun AdminZonesCard(session: AdminSession) {
         maxZones = p.defaultMax.toString(); proximity = p.proximityKm.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }
     }
 
-    LaunchedEffect(country) { policy?.let(::show) }
+    LaunchedEffect(country) { policy?.let(::show); cityFilter = null }
+    LaunchedEffect(Unit) { cities = runCatching { MapPackStore.cities(context) }.getOrDefault(emptyList()) }
+    fun cityName(id: String): String = when {
+        id.isBlank() -> if (ar) "كل الدولة" else "Whole country"
+        else -> cities.firstOrNull { it.id == id }?.let { if (ar) it.name_ar else it.name_en } ?: id
+    }
+    fun categoryName(c: String): String = when (c) {
+        "airport" -> if (ar) "مطار" else "Airport"
+        "hospital" -> if (ar) "مستشفى" else "Hospital"
+        "embassy" -> if (ar) "سفارة" else "Embassy"
+        "government" -> if (ar) "جهة حكومية" else "Government"
+        else -> if (ar) "أخرى" else "Other"
+    }
     LaunchedEffect(reload) {
         busy = true
         AdminZones.policy().fold({ show(it); message = null }, {
@@ -97,15 +122,40 @@ internal fun AdminZonesCard(session: AdminSession) {
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (zones.isEmpty()) Text(if (ar) "لا توجد مناطق بعد" else "No zones yet", style = MaterialTheme.typography.bodySmall)
-        zones.forEachIndexed { i, z ->
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
-                Text(z.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                TextButton(onClick = { editing = i }, enabled = !busy) { Text(if (ar) "تعديل" else "Edit") }
-                TextButton(onClick = { deleting = i }, enabled = !busy) { Text(if (ar) "حذف" else "Delete", color = MaterialTheme.colorScheme.error) }
+        // By city: every city that has zones, and the country-wide ones; a driver sees only their city's.
+        val usedCities = zones.map { it.city }.distinct().sortedBy { cityName(it) }
+        if (zones.isNotEmpty()) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = cityFilter == null, onClick = { cityFilter = null },
+                    label = { Text((if (ar) "الكل" else "All") + " (" + zones.size + ")") }, modifier = Modifier.testTag("admin-zones-city-all"))
+                usedCities.forEach { c ->
+                    FilterChip(selected = cityFilter == c, onClick = { cityFilter = c },
+                        label = { Text(cityName(c) + " (" + zones.count { it.city == c } + ")") }, modifier = Modifier.testTag("admin-zones-city-$c"))
+                }
+            }
+        }
+        val shown = zones.withIndex().filter { cityFilter == null || it.value.city == cityFilter }
+        Column(Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()).testTag("admin-zones-list")) {
+            SharedZones.CATEGORIES.forEach { cat ->
+                val group = shown.filter { (it.value.category.takeIf { c -> c in SharedZones.CATEGORIES } ?: "other") == cat }
+                if (group.isEmpty()) return@forEach
+                Text(categoryName(cat) + " (" + group.size + ")", style = MaterialTheme.typography.titleSmall)
+                group.forEach { (i, z) ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(z.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(cityName(z.city) + " · " + z.points.size + (if (ar) " نقطة" else " corners"),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(onClick = { describing = i }, enabled = !busy) { Text(if (ar) "المدينة والنوع" else "City & type") }
+                        TextButton(onClick = { editing = i }, enabled = !busy) { Text(if (ar) "الحدود" else "Shape") }
+                        TextButton(onClick = { deleting = i }, enabled = !busy) { Text(if (ar) "حذف" else "Delete", color = MaterialTheme.colorScheme.error) }
+                    }
+                }
             }
         }
         SabbaqButton(if (ar) "منطقة جديدة" else "New zone", onClick = { adding = true }, style = SabbaqButtonStyle.Secondary,
-            enabled = policy != null && !busy && zones.size < 50, modifier = Modifier.testTag("admin-zones-new"))
+            enabled = policy != null && !busy && zones.size < AdminZones.MAX_ZONES, modifier = Modifier.testTag("admin-zones-new"))
         SabbaqButton(if (ar) "تحديث استثناءات الوجهة الافتراضية" else "Update the default destination exclusions",
             enabled = policy != null && !busy, busy = busy, busyText = if (ar) "جارٍ الحفظ…" else "Saving…",
             modifier = Modifier.testTag("admin-zones-save"), onClick = {
@@ -152,9 +202,42 @@ internal fun AdminZonesCard(session: AdminSession) {
             kindChoice = false,
             onDismiss = { adding = false; editing = null },
             onSave = { zone, _ ->
-                zones = if (index == null) zones + zone.copy(active = true, pending = false)
-                    else zones.toMutableList().also { it[index] = zone.copy(pending = false) }
+                if (index == null) {
+                    zones = zones + zone.copy(active = true, pending = false, city = cityFilter.orEmpty(), category = "other")
+                    describing = zones.lastIndex
+                } else {
+                    val before = zones[index]
+                    zones = zones.toMutableList().also { it[index] = zone.copy(pending = false, city = before.city, category = before.category) }
+                }
                 adding = false; editing = null
+            },
+        )
+    }
+    describing?.let { i ->
+        val z = zones.getOrNull(i)
+        if (z == null) { describing = null; return@let }
+        var city by remember(i) { mutableStateOf(z.city) }
+        var category by remember(i) { mutableStateOf(z.category.ifBlank { "other" }) }
+        AlertDialog(
+            onDismissRequest = { describing = null },
+            title = { Text(z.name) },
+            text = {
+                Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(if (ar) "المدينة: السائق يرى أماكن مدينته فقط" else "City: a driver sees only their own city's places", style = MaterialTheme.typography.titleSmall)
+                    (listOf("") + cities.map { it.id }).forEach { c ->
+                        FilterChip(selected = city == c, onClick = { city = c }, label = { Text(cityName(c)) }, modifier = Modifier.testTag("admin-zone-city-$c"))
+                    }
+                    Text(if (ar) "النوع" else "Type", style = MaterialTheme.typography.titleSmall)
+                    SharedZones.CATEGORIES.forEach { c ->
+                        FilterChip(selected = category == c, onClick = { category = c }, label = { Text(categoryName(c)) }, modifier = Modifier.testTag("admin-zone-cat-$c"))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(modifier = Modifier.testTag("admin-zone-describe-ok"), onClick = {
+                    zones = zones.toMutableList().also { it[i] = z.copy(city = city, category = category) }
+                    describing = null
+                }) { Text(if (ar) "تم" else "Done") }
             },
         )
     }

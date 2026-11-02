@@ -190,7 +190,7 @@
                                 <button id="zone-country-save" type="submit">نشر مناطق الدولة</button>
                             </div>
                             <ul id="zone-country-list" class="zone-list"></ul>
-                            <div class="field"><label for="zone-country-json">المناطق (JSON): [{"name":"…","active":true,"points":[[خط العرض, خط الطول], …]}]</label><textarea id="zone-country-json" dir="ltr" rows="12" spellcheck="false"></textarea></div>
+                            <div class="field"><label for="zone-country-json">المناطق (JSON، حتى 500): [{"name":"…","city":"riyadh","category":"airport","active":true,"points":[[خط العرض, خط الطول], …]}] — city معرّف مدينة خريطة المدينة (احذفه لكل الدولة)، وcategory أحد: airport أو hospital أو embassy أو government أو other. السائق يرى أماكن مدينته فقط.</label><textarea id="zone-country-json" dir="ltr" rows="12" spellcheck="false"></textarea></div>
                         </form>
                         <form id="zone-driver-form" class="toolbar toolbar--form" novalidate>
                             <div class="field batch-field"><label for="zone-driver-id">معرّف السائق</label><input id="zone-driver-id" dir="ltr" autocomplete="off" maxlength="36"></div>

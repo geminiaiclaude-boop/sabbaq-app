@@ -84,6 +84,8 @@ data class EngineConfig(
     /** Shared exclude zones published to every driver; [globalDestExcludeOptOut] ignores them. */
     val globalDestExcludeZonesJson: String = "[]",
     val globalDestExcludeOptOut: Boolean = false,
+    /** The default zones the driver switched off one by one ([zones.SharedZones.key] of each, as a JSON list). */
+    val globalDestExcludeOffJson: String = "[]",
     val globalZoneProximityKm: Double = 0.0,
     /** Smart destination ("heading home"): accept only destinations within [smartDestAngle]° of this point's bearing. */
     val smartDestActive: Boolean = false,

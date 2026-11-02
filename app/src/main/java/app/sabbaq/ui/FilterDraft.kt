@@ -56,6 +56,8 @@ data class FilterDraft(
     val excludeZonesRejectOnUnknown: Boolean = false,
     /** The driver switched the administration’s shared exclude zones off for themselves. */
     val globalZonesOptOut: Boolean = false,
+    /** The administration's default zones the driver switched off one by one. */
+    val globalZonesOffJson: String = "[]",
     val smartDestActive: Boolean = false,
     val smartDestLat: Double = 0.0,
     val smartDestLng: Double = 0.0,
@@ -127,6 +129,7 @@ data class FilterDraft(
             destZonesOnTheWayEnabled = zonesOnTheWay,
             destExcludeZonesEnabled = excludeZonesEnabled, destExcludeZonesJson = excludeZonesJson,
             destExcludeZonesRejectOnUnknown = excludeZonesRejectOnUnknown, globalDestExcludeOptOut = globalZonesOptOut,
+            globalDestExcludeOffJson = globalZonesOffJson,
             smartDestActive = smartDestActive, smartDestLat = smartDestLat, smartDestLng = smartDestLng,
             smartDestAngle = (angle ?: 45).toDouble(),
             destZonesBearingEnabled = zonesBearingEnabled, destZonesBearingMarginDeg = bearingMargin,
@@ -180,7 +183,7 @@ data class FilterDraft(
             zonesEnabled = c.destZonesEnabled, zonesJson = c.destZonesJson, zonesRejectOnUnknown = c.destZonesRejectOnUnknown,
             zonesOnTheWay = c.destZonesOnTheWayEnabled, excludeZonesEnabled = c.destExcludeZonesEnabled,
             excludeZonesJson = c.destExcludeZonesJson, excludeZonesRejectOnUnknown = c.destExcludeZonesRejectOnUnknown,
-            globalZonesOptOut = c.globalDestExcludeOptOut,
+            globalZonesOptOut = c.globalDestExcludeOptOut, globalZonesOffJson = c.globalDestExcludeOffJson,
             smartDestActive = c.smartDestActive, smartDestLat = c.smartDestLat, smartDestLng = c.smartDestLng,
             smartDestAngle = c.smartDestAngle.toInt().toString(),
             zonesBearingEnabled = c.destZonesBearingEnabled, zonesBearingMargin = plain(c.destZonesBearingMarginDeg),

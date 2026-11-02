@@ -1063,6 +1063,14 @@
     <string name="zp_suggest_added">أُضيفت الكلمات المختارة.</string>
     <string name="zp_shared_title">مناطق الاستثناء الافتراضية</string>
     <string name="zp_shared_body">تضعها إدارة سبّاق لكل السائقين في بلدك كاستثناء افتراضي، وتُطبَّق حين يكون «%1$s» مفعّلًا. يمكنك إيقافها لنفسك.</string>
+    <string name="zp_shared_city">مدينتك: %1$s · %2$d مكانًا</string>
+    <string name="zp_shared_no_city">اسمح بالوصول إلى الموقع لتظهر هنا الأماكن الافتراضية في مدينتك.</string>
+    <string name="zp_shared_none_city">لا توجد أماكن افتراضية في مدينتك بعد.</string>
+    <string name="zp_cat_airport">المطارات</string>
+    <string name="zp_cat_hospital">المستشفيات</string>
+    <string name="zp_cat_embassy">السفارات</string>
+    <string name="zp_cat_government">جهات حكومية</string>
+    <string name="zp_cat_other">أماكن أخرى</string>
     <string name="zp_shared_apply">تطبيقها عليّ</string>
     <string name="zp_diag_open">تشخيص المناطق</string>
     <string name="zp_diag_title">تشخيص المناطق الجغرافية</string>

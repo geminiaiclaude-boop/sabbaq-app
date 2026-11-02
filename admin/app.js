@@ -524,18 +524,23 @@
     // ---- Zones (0017 zone policy, 0018 Places)
     const ZONE_COUNTRIES = new Set(['SA', 'JO']);
 
+    const ZONE_CATEGORIES = ['airport', 'hospital', 'embassy', 'government', 'other'];
+    const ZONE_CATEGORY_NAMES = { airport: 'مطار', hospital: 'مستشفى', embassy: 'سفارة', government: 'جهة حكومية', other: 'أخرى' };
+
     // Mirrors private.zones_ok so a bad edit is refused before it reaches the server.
     function validateZonesDraft(text) {
         let zones;
         try { zones = JSON.parse(text.trim() || '[]'); } catch (_) { return { error: 'المحتوى ليس JSON صالحًا.' }; }
         if (!Array.isArray(zones)) return { error: 'المناطق يجب أن تكون قائمة JSON.' };
-        if (zones.length > 50) return { error: '50 منطقة على الأكثر لكل دولة.' };
+        if (zones.length > 500) return { error: '500 منطقة على الأكثر لكل دولة.' };
         for (let i = 0; i < zones.length; i++) {
             const z = zones[i];
             const label = `المنطقة ${i + 1}`;
             if (!z || typeof z !== 'object' || Array.isArray(z)) return { error: `${label}: يجب أن تكون كائنًا.` };
             if (typeof z.name !== 'string' || z.name.trim().length < 1 || z.name.trim().length > 60) return { error: `${label}: الاسم من 1 إلى 60 حرفًا.` };
             if ('active' in z && typeof z.active !== 'boolean') return { error: `${label}: active يجب أن تكون true أو false.` };
+            if ('city' in z && (typeof z.city !== 'string' || !/^[a-z0-9_-]{1,40}$/.test(z.city))) return { error: `${label}: city معرّف المدينة بحروف إنجليزية صغيرة مثل riyadh، أو احذفه لكل الدولة.` };
+            if ('category' in z && !ZONE_CATEGORIES.includes(z.category)) return { error: `${label}: category واحد من ${ZONE_CATEGORIES.join(' أو ')}.` };
             if (!Array.isArray(z.points) || z.points.length < 3 || z.points.length > 100) return { error: `${label}: من 3 إلى 100 نقطة.` };
             for (const p of z.points) {
                 if (!Array.isArray(p) || p.length !== 2 || !p.every(v => typeof v === 'number' && Number.isFinite(v))
@@ -595,7 +600,16 @@
         const item = (message) => { const li = document.createElement('li'); li.textContent = message; el.zoneCountryList.append(li); };
         if (draft.error) { item(draft.error); return; }
         if (draft.zones.length === 0) { item('لا مناطق لهذه الدولة.'); return; }
-        draft.zones.forEach((z) => item(`${z.name.trim()} · ${z.points.length} نقطة${z.active === false ? ' · متوقفة' : ''}`));
+        // By city, then by type: what each city's drivers get (a driver sees only their own city's places).
+        const cities = [...new Set(draft.zones.map((z) => z.city || ''))].sort();
+        for (const city of cities) {
+            const inCity = draft.zones.filter((z) => (z.city || '') === city);
+            item(`— ${city || 'كل الدولة'} (${inCity.length})`);
+            for (const cat of ZONE_CATEGORIES) {
+                inCity.filter((z) => (ZONE_CATEGORIES.includes(z.category) ? z.category : 'other') === cat)
+                    .forEach((z) => item(`${ZONE_CATEGORY_NAMES[cat]} · ${z.name.trim()} · ${z.points.length} نقطة${z.active === false ? ' · متوقفة' : ''}`));
+            }
+        }
     }
 
     async function handleZoneLimitsSave(event) {

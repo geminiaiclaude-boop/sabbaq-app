@@ -78,6 +78,10 @@ test('التحقق والتصدير محميان من قيم غير صالحة �
     const app = read(sourceAdmin, 'app.js');
     assert.match(app, /ALLOWED_CODE_DAYS/);
     assert.match(app, /count < 1 \|\| count > 500/);
+    // Default zones (0022): 500 per country, with an optional city id and category, listed by city.
+    assert.match(app, /zones\.length > 500/);
+    assert.match(app, /\^\[a-z0-9_-\]\{1,40\}\$/);
+    assert.match(app, /'airport', 'hospital', 'embassy', 'government', 'other'/);
     assert.match(app, /MAX_BATCH_LENGTH/);
     assert.match(app, /UUID_PATTERN/);
     assert.match(app, /MAX_EXPORT_ROWS/);

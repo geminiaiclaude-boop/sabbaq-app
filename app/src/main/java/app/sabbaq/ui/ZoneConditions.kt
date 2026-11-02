@@ -70,7 +70,11 @@ import kotlinx.serialization.json.jsonPrimitive
  * One zone being edited: the reference engine's `{"name","active","points":[[lat,lng],…]}`, plus
  * `"pending"` while it waits for its streets and places to be cached before it is switched on.
  */
-internal data class EditableZone(val name: String, val active: Boolean, val points: List<GeoPoint>, val pending: Boolean = false)
+internal data class EditableZone(
+    val name: String, val active: Boolean, val points: List<GeoPoint>, val pending: Boolean = false,
+    /** The administration's default zones only: the city map pack id (blank = the whole country) and the category. */
+    val city: String = "", val category: String = "",
+)
 
 internal enum class ZoneMapMode { INCLUDE, EXCLUDE, HOME }
 
@@ -88,7 +92,8 @@ internal object ZoneJson {
             }.orEmpty()
             if (pts.size < 3) null
             else EditableZone((o["name"] as? JsonPrimitive)?.contentOrNull.orEmpty(), (o["active"] as? JsonPrimitive)?.booleanOrNull ?: true, pts,
-                (o["pending"] as? JsonPrimitive)?.booleanOrNull ?: false)
+                (o["pending"] as? JsonPrimitive)?.booleanOrNull ?: false,
+                (o["city"] as? JsonPrimitive)?.contentOrNull.orEmpty(), (o["category"] as? JsonPrimitive)?.contentOrNull.orEmpty())
         }
     }.getOrDefault(emptyList())
 
@@ -98,6 +103,8 @@ internal object ZoneJson {
             put("active", JsonPrimitive(z.active))
             put("points", JsonArray(z.points.map { JsonArray(listOf(JsonPrimitive(it.latitude), JsonPrimitive(it.longitude))) }))
             if (z.pending) put("pending", JsonPrimitive(true))
+            if (z.city.isNotBlank()) put("city", JsonPrimitive(z.city))
+            if (z.category.isNotBlank()) put("category", JsonPrimitive(z.category))
         })
     }).toString()
 
