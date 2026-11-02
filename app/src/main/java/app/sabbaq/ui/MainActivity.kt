@@ -249,7 +249,7 @@ class MainActivity : AppCompatActivity() {
             }
             val endSession = {
                 // Signing out ends automatic resume too; clearSession() also wipes the saved session.
-                Settings.monitoringWanted = false
+                Settings.stopMonitoring("signed_out")
                 Settings.isActive = false
                 Settings.a11yDisclosureAccepted = false
                 // C-06: the paid period and the admin flag belong to the account that signed out.
@@ -334,12 +334,12 @@ class MainActivity : AppCompatActivity() {
                                     Settings.isActive = true
                                     startForegroundService(intent)
                                 } else {
-                                    Settings.monitoringWanted = false
+                                    Settings.stopMonitoring("driver_stop")
                                     Settings.isActive = false
                                     stopService(intent)
                                 }
                                 Unit
-                            }.onFailure { if (start) { Settings.isActive = false; Settings.monitoringWanted = false } } },
+                            }.onFailure { if (start) { Settings.isActive = false; Settings.stopMonitoring("start_failed") } } },
                             onFilterSaveStateChanged = { saving, unpersisted ->
                                 filterSavePending = saving
                                 hasUnpersistedFilterChanges = unpersisted

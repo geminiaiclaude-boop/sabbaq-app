@@ -78,6 +78,18 @@ object Settings {
         set(value) { runCatching { prefs().edit().putBoolean(KEY_MONITORING_WANTED, value).apply() } }
 
     /**
+     * Turns monitoring off and records why (`PAUSED monitoring_off:<cause>`): a driver's offers met
+     * «service_paused» for a night with nothing saying what had stopped it (2026-11-02).
+     */
+    fun stopMonitoring(cause: String) {
+        val was = monitoringWanted
+        monitoringWanted = false
+        if (was) runCatching {
+            app.sabbaq.telemetry.TelemetryRepository.trace(app.sabbaq.core.TelemetryStage.PAUSED, "monitoring_off:$cause")
+        }
+    }
+
+    /**
      * Subscription end (wall-clock epoch ms) saved from the last licence answer; 0 = not known
      * yet. With [newestSeenMs] it is all the tap gate needs (the reference engine's isSnipingAllowedNow).
      */

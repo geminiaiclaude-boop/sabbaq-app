@@ -98,7 +98,7 @@ class KeeperService : Service() {
         if (intent?.action == ACTION_STOP) {
             enterForegroundBeforeExit()
             // The driver stopped it: do not resume after a restart either.
-            Settings.monitoringWanted = false
+            Settings.stopMonitoring("notification_stop")
             Settings.isActive = false
             KeepAlive.schedule(this)
             stoppingOnPurpose = true
@@ -113,6 +113,11 @@ class KeeperService : Service() {
             )
         ) {
             Log.w(TAG, "تم رفض تشغيل خدمة أمامية غير مفعلة أو غير مرئية")
+            TelemetryRepository.trace(TelemetryStage.PAUSED, when {
+                !Settings.monitoringWanted -> "keeper_start_not_wanted"
+                !Settings.a11yDisclosureAccepted -> "keeper_start_no_disclosure"
+                else -> "keeper_start_no_notifications"
+            })
             enterForegroundBeforeExit()
             Settings.isActive = false
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -138,12 +143,14 @@ class KeeperService : Service() {
             START_STICKY
         } catch (e: SecurityException) {
             Log.e(TAG, "رفض النظام تشغيل الخدمة الأمامية")
+            TelemetryRepository.trace(TelemetryStage.PAUSED, "keeper_start_refused:security")
             Settings.isActive = false
             stoppingOnPurpose = true
             stopSelf(startId)
             START_NOT_STICKY
         } catch (e: IllegalStateException) {
             Log.e(TAG, "لم تعد حالة التطبيق تسمح بخدمة أمامية")
+            TelemetryRepository.trace(TelemetryStage.PAUSED, "keeper_start_refused:background")
             Settings.isActive = false
             stoppingOnPurpose = true
             stopSelf(startId)

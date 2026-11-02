@@ -485,7 +485,7 @@ object SupabaseClient {
                 refreshToken = null
                 appContext?.let(SessionVault::clear)
                 app.sabbaq.Settings.subscriptionEndsAtMs = 1L
-                app.sabbaq.Settings.monitoringWanted = false
+                app.sabbaq.Settings.stopMonitoring("session_refused")
             }
             return@renewMutex false
         }

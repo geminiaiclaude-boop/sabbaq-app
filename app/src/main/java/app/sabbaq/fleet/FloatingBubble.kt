@@ -328,7 +328,7 @@ object FloatingBubble {
     private fun toggleEngine(ctx: Context) {
         val ar = LocaleManager.isArabic()
         if (Settings.isActive && Settings.monitoringWanted) {
-            Settings.monitoringWanted = false
+            Settings.stopMonitoring("bubble_stop")
             Settings.isActive = false
             runCatching { ctx.stopService(Intent(ctx, KeeperService::class.java)) }
             Toast.makeText(ctx, if (ar) "⏸️ تم إيقاف العمل" else "⏸️ Everything paused", Toast.LENGTH_SHORT).show()
@@ -342,7 +342,7 @@ object FloatingBubble {
         Settings.isActive = true
         if (!KeeperService.resumeIfWanted(ctx)) {
             Settings.isActive = false
-            Settings.monitoringWanted = false
+            Settings.stopMonitoring("bubble_start_failed")
             Toast.makeText(ctx, if (ar) "افتح سبّاق لبدء العمل" else "Open Sabbaq to start", Toast.LENGTH_LONG).show()
             openApp(ctx, admin = false)
         }
