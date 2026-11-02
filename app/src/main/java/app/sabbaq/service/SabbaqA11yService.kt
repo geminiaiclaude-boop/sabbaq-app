@@ -22,6 +22,8 @@ import app.sabbaq.core.TelemetryStage
 import app.sabbaq.core.engine.Decision
 import app.sabbaq.core.engine.DecisionEngine
 import app.sabbaq.core.engine.JeenyScreenReader
+import app.sabbaq.core.engine.MissedOfferWatch
+import app.sabbaq.core.engine.PartialFrame
 import app.sabbaq.core.engine.ParsedRide
 import app.sabbaq.core.engine.PendingOutcome
 import app.sabbaq.core.engine.PendingRide
@@ -50,6 +52,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     private val diagnostics = BoundedDiagnostics()
     private val liveness = LivenessState()
     private val runtimeStatus = RuntimeStatusRepository
+    /** Offers the driver accepted by hand after Sabbaq missed or never saw them. */
+    private val missedOffers = MissedOfferWatch()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -109,8 +113,10 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
             liveness.pause(gate.reason)
             runtimeStatus.lifecycle(false, gate.reason)
             record(DiagnosticStage.GATE_BLOCKED, now, gate.reason)
+            if (gate.reason == "service_paused") runCatching { PausedOfferReminder.onBlockedEvent(this, event.source) }
             return
         }
+        PausedOfferReminder.monitoringRunning()
         runtimeStatus.lifecycle(true, null)
         liveness.targetEvent(now)
         if (::host.isInitialized) runCatching { host.onEvent(event) }.onFailure {
@@ -139,6 +145,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         liveness.offerDetected(now)
         runtimeStatus.offer(now)
         record(DiagnosticStage.OFFER_DETECTED, now, if (ride.price == null) "price_missing" else "complete", detail = "src=$source,n=${ride.nodesVisited}")
+        missedOffers.offerSeen(now)
         DiagnosisRepository.funnel.offer(fingerprint(ride))
         runCatching { OfferStatsStore.recordVisible(fingerprint(ride)) }
     }
@@ -151,6 +158,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         liveness.decision(now)
         runtimeStatus.decision(now, report(ride, decision))
         record(DiagnosticStage.REJECTED, now, decision.reason?.take(40))
+        missedOffers.rejected(now)
         val reason = decision.reason.orEmpty()
         provider = ride.provider
         runCatching { OfferDecisionLogStore.recordDecision(fingerprint(ride), ride.provider, reason) }
@@ -159,6 +167,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
 
     override fun onTap(ride: ParsedRide, decision: Decision, pending: PendingRide, method: String, latencyMs: Long) {
         val now = SystemClock.elapsedRealtime()
+        missedOffers.tapped(now)
         liveness.decision(now)
         liveness.click(now)
         runtimeStatus.decision(now, report(ride, decision))
@@ -225,7 +234,14 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
 
     override fun onIdle(reason: String) {
         if (reason == "no_offer") return
-        if (reason == "active_ride") DiagnosisRepository.funnel.activeRide()
+        if (reason == "active_ride") {
+            DiagnosisRepository.funnel.activeRide()
+            missedOffers.tripScreen(SystemClock.elapsedRealtime())?.let { missed ->
+                // A trip the driver began by hand: the offer before it is what the reader must learn.
+                TelemetryRepository.trace(TelemetryStage.OFFER_NOT_PARSED, missed.reason, detail = missed.detail, provider = provider)
+                if (!missed.reason.endsWith(":unseen")) ScreenSamples.sendManualAccept(MissedOfferWatch.WINDOW_MS)
+            }
+        }
         if (reason in HELD_REASONS) DiagnosisRepository.funnel.held(reason)
         record(DiagnosticStage.STALE, SystemClock.elapsedRealtime(), reason)
     }
@@ -252,7 +268,13 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
             DiagnosisRepository.funnel.readFailed(reason)
             record(DiagnosticStage.ROOT_UNAVAILABLE, now, reason)
         } else {
-            val onTrip = DiagnosisRepository.funnel.readMiss(reason)
+            val partial = PartialFrame.worthRereading(reason, detail)
+            val onTrip = DiagnosisRepository.funnel.readMiss(reason, partialOffer = partial)
+            if (!onTrip) {
+                // Only an offer seen in part counts as a missed offer; a wallet or map screen does not.
+                missedOffers.screen(now, if (partial) reason else "not_offer_screen", detail)
+                if (partial) ScreenSamples.remember(provider, packageName, reason, screen)
+            }
             // A plain map or menu screen is normal; only half-read offers go to telemetry.
             when {
                 onTrip -> record(DiagnosticStage.STALE, now, "trip_screen", detail = detail)

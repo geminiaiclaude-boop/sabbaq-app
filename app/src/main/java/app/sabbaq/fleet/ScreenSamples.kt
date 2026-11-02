@@ -47,6 +47,53 @@ object ScreenSamples {
 
     fun eligibleMiss(reason: String): Boolean = reason !in NOT_OFFERS
 
+    private class Remembered(val at: Long, val provider: String, val packageName: String?, val reason: String, val sample: ScreenSampler.Sample)
+    @Volatile private var remembered: Remembered? = null
+    @Volatile private var lastRememberAt = 0L
+
+    /**
+     * Keeps, in memory only, the redacted structure of the last half-read offer (at most every
+     * 2 s): if the driver then accepts it by hand, [sendManualAccept] sends exactly that screen.
+     */
+    fun remember(provider: String, packageName: String?, reason: String, screen: UiNode?) {
+        screen ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastRememberAt < 2_000L) return
+        lastRememberAt = now
+        runCatching {
+            walker.execute {
+                runCatching {
+                    val sample = ScreenSampler.capture(screen, ScreenSampler.vocabulary(FleetRepository.lexicon().words))
+                    remembered = Remembered(now, provider, packageName, reason, sample)
+                }
+            }
+        }
+    }
+
+    /**
+     * The driver accepted by hand the offer Sabbaq could not read: its remembered screen goes to
+     * the learning samples as "manual_<reason>", the strongest proof that the screen was an offer.
+     * Counted against the daily budget; nothing is sent when no offer was remembered in [maxAgeMs].
+     */
+    fun sendManualAccept(maxAgeMs: Long) {
+        val app = appContext ?: return
+        runCatching {
+            // The same single thread as remember(), so a capture still running is finished first.
+            walker.execute {
+                runCatching {
+                    val r = remembered ?: return@runCatching
+                    remembered = null
+                    if (SystemClock.elapsedRealtime() - r.at > maxAgeMs || !budgetLeft(app)) return@runCatching
+                    val sample = ScreenSampler.Sample(r.sample.nodes, ScreenSampler.manualSignature(r.sample.signature))
+                    if (!markSent(app, sample.signature)) return@runCatching
+                    val key = ("manual_" + r.reason.lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '_' }).take(32)
+                    val body = encode(r.provider, targetVersion(app, r.packageName), key, sample)
+                    scope.launch { SupabaseClient.ingestScreenSample(body) }
+                }
+            }
+        }
+    }
+
     /** Captures [screen] off the main thread when the reason is due; never throws. */
     fun capture(provider: String, packageName: String?, reason: String, screen: UiNode?) {
         val app = appContext ?: return

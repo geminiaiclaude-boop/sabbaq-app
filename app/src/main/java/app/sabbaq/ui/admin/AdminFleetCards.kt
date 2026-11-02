@@ -164,7 +164,8 @@ internal fun AdminLearningCard(session: AdminSession) {
                 "reverted" -> if (ar) "سُحبت" else "reverted"
                 else -> if (ar) "انتهت" else "expired"
             }
-            Text("«${p.word}» · $category · $status · ${if (ar) "سائقون" else "drivers"} ${p.drivers} · ${if (ar) "قراءات ناجحة" else "successful reads"} ${p.shadowHits}/${p.shadowDrivers}",
+            Text("«${p.word}» · $category · $status · ${if (ar) "سائقون" else "drivers"} ${p.drivers} · ${if (ar) "قراءات ناجحة" else "successful reads"} ${p.shadowHits}/${p.shadowDrivers}" +
+                if (p.fromManualAccept) (if (ar) " · من طلب قبله السائق بيده بعد أن فات سبّاق" else " · from an offer a driver accepted by hand after Sabbaq missed it") else "",
                 style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 fun decide(d: String) { scope.launch { busy = true; AdminFleet.decide(p.id, d).onFailure {

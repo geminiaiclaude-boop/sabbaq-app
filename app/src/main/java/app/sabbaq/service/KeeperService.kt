@@ -453,21 +453,7 @@ class KeeperService : Service() {
         screenReceiver = receiver
     }
 
-    private fun createChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = getSystemService(NotificationManager::class.java) ?: return
-            manager.createNotificationChannel(NotificationChannel(
-                CHANNEL_ID,
-                (if (LocaleManager.isArabic()) "حالة سبّاق الطلبات" else "Sabbaq order status"),
-                NotificationManager.IMPORTANCE_LOW
-            ).apply { description = (if (LocaleManager.isArabic()) "إشعار دائم يوضح أن مراقبة العروض مفعلة." else "A persistent notification showing that order monitoring is on.") })
-            manager.createNotificationChannel(NotificationChannel(
-                ALERT_CHANNEL_ID,
-                (if (LocaleManager.isArabic()) "تنبيهات سبّاق" else "Sabbaq alerts"),
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply { description = (if (LocaleManager.isArabic()) "تنبيه عندما تتوقف المتابعة أو يُغلق إذن تحتاجه." else "An alert when monitoring stops or a permission you need is turned off.") })
-        }
-    }
+    private fun createChannel() = createChannels(this)
 
     private fun updateNotification() {
         getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, buildNotification(resuming = false))
@@ -583,7 +569,26 @@ class KeeperService : Service() {
     companion object {
         private const val TAG = "KeeperService"
         private const val CHANNEL_ID = "sabbaq_monitoring"
-        private const val ALERT_CHANNEL_ID = "sabbaq_alerts"
+        /** The alerts channel, also used outside this service (PausedOfferReminder). */
+        const val ALERT_CHANNEL_ID = "sabbaq_alerts"
+
+        /** Creates the monitoring and alerts channels; safe to call any time, also without this service. */
+        fun createChannels(context: Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val manager = context.applicationContext.getSystemService(NotificationManager::class.java) ?: return
+                manager.createNotificationChannel(NotificationChannel(
+                    CHANNEL_ID,
+                    (if (LocaleManager.isArabic()) "حالة سبّاق الطلبات" else "Sabbaq order status"),
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply { description = (if (LocaleManager.isArabic()) "إشعار دائم يوضح أن مراقبة العروض مفعلة." else "A persistent notification showing that order monitoring is on.") })
+                manager.createNotificationChannel(NotificationChannel(
+                    ALERT_CHANNEL_ID,
+                    (if (LocaleManager.isArabic()) "تنبيهات سبّاق" else "Sabbaq alerts"),
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply { description = (if (LocaleManager.isArabic()) "تنبيه عندما تتوقف المتابعة أو يُغلق إذن تحتاجه." else "An alert when monitoring stops or a permission you need is turned off.") })
+            }
+        }
+
         private const val NOTIFICATION_ID = 1001
         private const val STOP_NOTIFICATION_ID = 1002
         private const val A11Y_NOTIFICATION_ID = 1003

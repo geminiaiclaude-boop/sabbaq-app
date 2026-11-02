@@ -110,3 +110,6 @@ reset role;
 
 -- Default zones by city and category (0022).
 \ir zone_cities_test.sql
+
+-- Learning from offers accepted by hand (0023).
+\ir manual_accept_learning_test.sql

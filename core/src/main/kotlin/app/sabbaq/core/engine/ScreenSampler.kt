@@ -109,6 +109,20 @@ object ScreenSampler {
         return java.lang.Long.toHexString(h).padStart(16, '0')
     }
 
+    /**
+     * The signature of a layout sent again because the driver accepted its offer by hand: distinct
+     * from [signature], so the once-a-day rule (phone and server) does not drop it after the miss
+     * sample of the same layout.
+     */
+    fun manualSignature(signature: String): String {
+        var h = -0x340d631b7bdddcdbL
+        for (c in "manual|$signature") {
+            h = h xor c.code.toLong()
+            h *= 0x100000001b3L
+        }
+        return java.lang.Long.toHexString(h).padStart(16, '0')
+    }
+
     private val WHITESPACE = Regex("\\s+")
     private const val MAX_DIGITS = 7
     private const val KEPT_MARKS = ".,:/%+-$€⃁﷼₡()"

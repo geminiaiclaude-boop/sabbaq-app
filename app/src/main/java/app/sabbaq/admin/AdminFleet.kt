@@ -39,12 +39,15 @@ object AdminFleet {
     data class Proposal(
         val id: Long, val category: String, val word: String, val status: String,
         val drivers: Long, val samples: Long, val shadowHits: Long, val shadowDrivers: Long,
+        /** Proposed from an offer a driver accepted by hand after Sabbaq missed it (0023). */
+        val fromManualAccept: Boolean = false,
     )
 
     suspend fun proposals(): Result<List<Proposal>> = SupabaseClient.adminRpc("admin_lexicon_proposals").mapCatching { body ->
         (json.parseToJsonElement(body) as? JsonArray ?: throw FeatureException(FeatureFailure.UNAVAILABLE)).mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
-            Proposal(o.l("id"), o.s("category"), o.s("word"), o.s("status"), o.l("drivers"), o.l("samples"), o.l("shadow_hits"), o.l("shadow_drivers"))
+            Proposal(o.l("id"), o.s("category"), o.s("word"), o.s("status"), o.l("drivers"), o.l("samples"), o.l("shadow_hits"), o.l("shadow_drivers"),
+                (o["confirmed_by_manual"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true")
         }
     }
 

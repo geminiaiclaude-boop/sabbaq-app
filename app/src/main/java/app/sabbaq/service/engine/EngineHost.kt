@@ -18,6 +18,7 @@ import app.sabbaq.core.engine.JeenyScreenReader
 import app.sabbaq.core.engine.RideApp
 import app.sabbaq.core.engine.RideApps
 import app.sabbaq.core.engine.OfferFlow
+import app.sabbaq.core.engine.PartialFrame
 import app.sabbaq.core.engine.ParsedRide
 import app.sabbaq.core.engine.PendingOutcome
 import app.sabbaq.core.engine.PendingRide
@@ -70,8 +71,13 @@ class EngineHost(
     private var lastEventProcessedMs = 0L
     private var toneGenerator: ToneGenerator? = null
 
-    private data class Frame(val detectedAtMs: Long, val abandons: Int)
-    private class BookedResult(val root: AccessibilityNodeInfo?, val parsed: ParsedRide?, val startUptime: Long, val elapsedMs: Long, val aborted: Boolean)
+    /** [rereads]: how many extra reads of a half-read offer this frame already is (PartialFrame). */
+    private data class Frame(val detectedAtMs: Long, val abandons: Int, val rereads: Int = 0)
+    private class Miss(val reason: String, val detail: String?, val screen: UiNode, val packageName: String?)
+    private class BookedResult(
+        val root: AccessibilityNodeInfo?, val parsed: ParsedRide?, val startUptime: Long, val elapsedMs: Long, val aborted: Boolean,
+        val miss: Miss? = null,
+    )
 
     /** The driver saved settings: forget zone verdicts made with the old lists, follow the location need. */
     fun onConfigSaved() {
@@ -198,6 +204,7 @@ class EngineHost(
         synchronized(bookingLock) { bookedFrame = null }
         var root: AccessibilityNodeInfo? = null
         var parsed: ParsedRide? = null
+        var miss: Miss? = null
         if (!abort.get()) {
             root = runCatching { service.rootInActiveWindow }.getOrNull()
             val app = root?.let { appOf(it.packageName?.toString(), cfg) }
@@ -206,13 +213,7 @@ class EngineHost(
                 parsed = runCatching {
                     RideApps.read(app, LiveNode(root), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() },
                         idleDeadline = idle, abort = abort,
-                        onMiss = { r, d ->
-                            if (!abort.get()) {
-                                val screen = LiveNode(root)
-                                val pkg = root.packageName?.toString()
-                                main.post { listener.onReadMiss("miss", r, d, screen, pkg) }
-                            }
-                        })
+                        onMiss = { r, d -> if (!abort.get()) miss = Miss(r, d, LiveNode(root), root.packageName?.toString()) })
                 }.getOrNull()
             } else {
                 val why = if (root == null) "root_unavailable" else "other_app"
@@ -222,25 +223,37 @@ class EngineHost(
         }
         val aborted = abort.get() || parsed?.aborted == true
         synchronized(bookingLock) { inFlight.remove(abort) }
-        val result = BookedResult(root, parsed, start, SystemClock.uptimeMillis() - start, aborted)
+        val result = BookedResult(root, parsed, start, SystemClock.uptimeMillis() - start, aborted, miss)
         main.post { finishBookedRead(frame, result) }
     }
 
-    /** `finishBookedRead` (§7): drop stale reads, re-book an aborted one once, else decide. */
+    /**
+     * `finishBookedRead` (§7): drop stale reads, re-book an aborted one once, else decide. A
+     * half-read offer is read again after a short pause (PartialFrame) and reported as a miss
+     * only when no further read follows.
+     */
     private fun finishBookedRead(frame: Frame, result: BookedResult) {
         if (result.root == null) return
         if (!result.aborted) {
+            val miss = result.miss
+            val reread = miss != null && result.parsed?.acceptNode == null && frame.rereads < PartialFrame.REREAD_DELAYS_MS.size &&
+                PartialFrame.worthRereading(miss.reason, miss.detail)
+            if (miss != null && !reread) listener.onReadMiss("miss", miss.reason, miss.detail, miss.screen, miss.packageName)
             if (result.startUptime < newestDecidedReadStart) return
             newestDecidedReadStart = result.startUptime
             if (!allowed()) return
-            processFrame(frame.detectedAtMs, null, allowAsyncBook = false, booked = result)
+            processFrame(frame.detectedAtMs, null, allowAsyncBook = false, booked = result, rereads = frame.rereads)
+            if (reread) {
+                val next = Frame(frame.detectedAtMs, 0, frame.rereads + 1)
+                main.postDelayed({ if (allowed() && flow.pending == null) bookRootRead(next) }, PartialFrame.REREAD_DELAYS_MS[frame.rereads])
+            }
             return
         }
-        bookRootRead(Frame(frame.detectedAtMs, frame.abandons + 1))
+        bookRootRead(Frame(frame.detectedAtMs, frame.abandons + 1, frame.rereads))
     }
 
     /** `processOfferFrame` (§11): read, then let the flow decide, then act. */
-    private fun processFrame(detectedAtMs: Long, subtree: AccessibilityNodeInfo?, allowAsyncBook: Boolean, booked: BookedResult?) {
+    private fun processFrame(detectedAtMs: Long, subtree: AccessibilityNodeInfo?, allowAsyncBook: Boolean, booked: BookedResult?, rereads: Int = 0) {
         val cfg = config()
         val height = service.resources.displayMetrics.heightPixels
         val started = SystemClock.uptimeMillis()
@@ -279,6 +292,8 @@ class EngineHost(
                 onMiss = { r, d -> listener.onReadMiss("miss", r, d, LiveNode(active), active.packageName?.toString()) })
         }
         if (parsed?.fromFastIds == true) source = "fast_ids"
+        // Measures what the extra reads of half-read offers catch (OFFER_DETECTED src=reread).
+        if (rereads > 0 && source == "root") source = "reread"
         val parseMs = booked?.elapsedMs ?: (SystemClock.uptimeMillis() - started)
         if (parsed != null && parsed.acceptNode != null) listener.onOffer(parsed, source)
         val verifyRoot = root
