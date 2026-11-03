@@ -62,6 +62,8 @@ data class EngineConfig(
     val targetApp: TargetApp = TargetApp.JEENY,
     /** The reference engine turbo: tap the saved point the instant an offer word appears. */
     val turboModeEnabled: Boolean = false,
+    /** The reference engine's `stealth_gestures_enabled` (off by default): a jittered, human-length gesture tap (TapStyle). */
+    val stealthGesturesEnabled: Boolean = false,
     val clickX: Int? = null,
     val clickY: Int? = null,
     /** Geographic zones (the reference engine `dest_zones_*`): accept only destinations inside these polygons. */

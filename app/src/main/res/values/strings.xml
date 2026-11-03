@@ -508,7 +508,7 @@
     <string name="afe_highfare_body">When the order price is shown and reaches this amount, Sabbaq ignores only the time-to-rider limit. The price limits and the destination words still apply.</string>
     <string name="afe_understood">Got it</string>
     <string name="afe_no_dest_title">Snipe orders with no destination</string>
-    <string name="afe_no_dest_on">Accept orders whose destination is not shown; the other conditions still apply</string>
+    <string name="afe_no_dest_on">On from the start: an order with no visible destination is not refused for that, and your other conditions still apply. Switch it off to refuse every order without a destination</string>
     <string name="afe_group_selected">Selected: %1$s</string>
     <string name="afe_hide_options">Hide the options</string>
     <string name="afe_show_options">Show the options</string>
@@ -811,6 +811,8 @@ Write your problem or question and our team will reply here during working hours
     <string name="afe_waitsave_title">Skip «wait &amp; save» orders (Bolt)</string>
     <string name="afe_waitsave_sub">Bolt economy orders that make you wait are rejected</string>
     <string name="afe_turbo_title">Turbo accept</string>
+    <string name="afe_stealth_title">Human-like tap</string>
+    <string name="afe_stealth_sub">When the tap is a gesture, it lands slightly off-centre and lasts like a finger (5–15 ms with turbo, 70–250 ms without)</string>
     <string name="afe_turbo_sub">Taps the saved accept position the instant an order appears; it works while no condition is switched on</string>
     <string name="afe_turbo_use_last">Use the position of the last confirmed accept</string>
     <string name="zone_group_title">Places and zones</string>

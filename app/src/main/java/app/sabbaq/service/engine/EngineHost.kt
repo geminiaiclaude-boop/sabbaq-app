@@ -19,6 +19,7 @@ import app.sabbaq.core.engine.RideApp
 import app.sabbaq.core.engine.RideApps
 import app.sabbaq.core.engine.OfferFlow
 import app.sabbaq.core.engine.PartialFrame
+import app.sabbaq.core.engine.TapStyle
 import app.sabbaq.core.engine.ParsedRide
 import app.sabbaq.core.engine.PendingOutcome
 import app.sabbaq.core.engine.PendingRide
@@ -340,13 +341,25 @@ class EngineHost(
         }
         val x = point?.first ?: b!!.centerX
         val y = point?.second ?: b!!.centerY
-        return if (gestureAt(x.toFloat(), y.toFloat())) "gesture" else "not_dispatched:gesture_refused"
+        // A blind point has no node: the reference sizes its jitter box 200 × 120.
+        val w = if (point == null && b != null) b.right - b.left else TapStyle.BLIND_WIDTH
+        val h = if (point == null && b != null) b.bottom - b.top else TapStyle.BLIND_HEIGHT
+        return if (styledGesture(x.toFloat(), y.toFloat(), w, h)) "gesture" else "not_dispatched:gesture_refused"
     }
+
+    /** The reference's gesture: a plain 40 ms point, or with stealth gestures a jittered human-length tap (TapStyle). */
+    private fun styledGesture(x: Float, y: Float, width: Int, height: Int): Boolean {
+        val cfg = config()
+        val t = TapStyle.tap(x, y, width, height, cfg.stealthGesturesEnabled, cfg.turboModeEnabled,
+            gauss = { random.nextGaussian() }, uniform = { Math.random() })
+        return gestureAt(t.x, t.y, t.holdMs)
+    }
+    private val random = java.util.Random()
 
     /** Turbo's instant tap: the saved point, 40 ms hold, then the late capture fills the report. */
     private fun turboTap(pending: PendingRide, cfg: EngineConfig, packageName: String?) {
         main.postDelayed({ flow.onWatchdog(pending)?.let(::handleOutcome) }, OfferFlow.WATCHDOG_MS)
-        val method = if (gestureAt(pending.tapX.toFloat(), pending.tapY.toFloat())) "turbo" else "not_dispatched:gesture_refused"
+        val method = if (styledGesture(pending.tapX.toFloat(), pending.tapY.toFloat(), TapStyle.BLIND_WIDTH, TapStyle.BLIND_HEIGHT)) "turbo" else "not_dispatched:gesture_refused"
         val ride = ParsedRide(clickX = pending.tapX, clickY = pending.tapY, provider = pending.provider)
         listener.onTap(ride, Decision(true, true, true, true, null), pending, method, System.currentTimeMillis() - pending.detectedAtMs)
         val app = RideApps.of(packageName, cfg.targetApp)

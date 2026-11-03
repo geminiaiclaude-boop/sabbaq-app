@@ -515,7 +515,7 @@
     <string name="afe_highfare_body">حين يظهر سعر الطلب ويبلغ هذا المبلغ، يتجاهل سبّاق حد وقت الوصول للراكب فقط. حدود السعر وكلمات الوجهة تبقى سارية.</string>
     <string name="afe_understood">فهمت</string>
     <string name="afe_no_dest_title">قنص الطلبات بدون وجهة</string>
-    <string name="afe_no_dest_on">اقبل الطلبات التي لا تظهر وجهتها؛ بقية الشروط تبقى سارية</string>
+    <string name="afe_no_dest_on">مفعّل من البداية: الطلب الذي لا تظهر وجهته لا يُرفض لهذا السبب، وبقية شروطك تبقى سارية. أطفئه لترفض كل طلب بلا وجهة</string>
     <string name="afe_group_selected">المحدد: %1$s</string>
     <string name="afe_hide_options">إخفاء الخيارات</string>
     <string name="afe_show_options">عرض الخيارات</string>
@@ -818,6 +818,8 @@
     <string name="afe_waitsave_title">تجاهل طلبات «انتظر ووفّر» (بولت)</string>
     <string name="afe_waitsave_sub">تُرفض طلبات بولت الاقتصادية التي تتطلب الانتظار</string>
     <string name="afe_turbo_title">القبول التيربو</string>
+    <string name="afe_stealth_title">ضغطة تشبه الإصبع</string>
+    <string name="afe_stealth_sub">حين يكون الضغط لمسة على الشاشة، تقع قريبًا من المنتصف بفارق بسيط وتدوم كإصبع (5–15 مللي ثانية مع التيربو، 70–250 دونه)</string>
     <string name="afe_turbo_sub">يضغط موضع زر القبول المحفوظ لحظة ظهور الطلب؛ يعمل حين لا يكون أي شرط مفعّلًا</string>
     <string name="afe_turbo_use_last">استخدم موضع آخر قبول مؤكد</string>
     <string name="zone_group_title">الأماكن والمناطق</string>

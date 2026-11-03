@@ -106,6 +106,7 @@ internal fun AdvancedFiltersEditor(
         }
         SmartDelayCondition(draft, errors, onDraftChange)
         TurboCondition(draft, errors, onDraftChange)
+        StealthGesturesCondition(draft, onDraftChange)
     }
 }
 
@@ -388,6 +389,18 @@ internal fun BoltOnlyConditions(draft: FilterDraft, errors: Map<String, String>,
  * It fires only while no condition is switched on; with conditions, the point is used when the
  * accept control cannot be read. The point comes from the last confirmed tap or is typed.
  */
+/** The reference engine's stealth gestures: a jittered, human-length tap (TapStyle); off by default. */
+@Composable
+internal fun StealthGesturesCondition(draft: FilterDraft, onDraftChange: (FilterDraft) -> Unit) {
+    ProConditionCard(
+        title = stringResource(R.string.afe_stealth_title),
+        subtitle = stringResource(R.string.afe_stealth_sub),
+        enabled = draft.stealthGestures,
+        testKey = "stealth",
+        onEnabledChange = { onDraftChange(draft.copy(stealthGestures = it)) },
+    ) { }
+}
+
 @Composable
 internal fun TurboCondition(draft: FilterDraft, errors: Map<String, String>, onDraftChange: (FilterDraft) -> Unit) {
     ProConditionCard(
