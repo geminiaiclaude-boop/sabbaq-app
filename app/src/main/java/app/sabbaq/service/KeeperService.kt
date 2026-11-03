@@ -210,11 +210,8 @@ class KeeperService : Service() {
             false
         }
         if (!synced) return
-        val recent = System.currentTimeMillis() - INBOX_ALERT_MAX_AGE_MILLIS
-        NotificationCenter.state.value.items
-            .filter { it.fromServer && !it.read && it.id !in known && it.createdAtEpochMs >= recent }
-            .take(3)
-            .forEach { notifyAlert(SERVER_MESSAGE_NOTIFICATION_BASE + (it.id.hashCode() and 0xFFF), it.title, it.body) }
+        // Shared with NotificationSyncJob (app closed), so each message is raised once.
+        app.sabbaq.notifications.SystemAlerts.raiseNew(this, known)
     }
 
     /**
@@ -594,9 +591,7 @@ class KeeperService : Service() {
 
         private const val NOTIFICATION_ID = 1001
         private const val STOP_NOTIFICATION_ID = 1002
-        private const val SERVER_MESSAGE_NOTIFICATION_BASE = 20_000
         private const val INBOX_SYNC_MILLIS = 5L * 60 * 1000
-        private const val INBOX_ALERT_MAX_AGE_MILLIS = 24L * 60 * 60 * 1000
         private const val OFFLINE_GRACE_MILLIS = 20_000L
         private const val RESTORE_FIRST_RETRY_MILLIS = 5_000L
         private const val RESTORE_MAX_RETRY_MILLIS = 60_000L

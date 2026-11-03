@@ -80,7 +80,13 @@ object Settings {
             runCatching { prefs().edit().putBoolean(KEY_MONITORING_WANTED, value).apply() }
             // The administration sees the new state now, not at the next 5-minute heartbeat.
             if (changed) runCatching { app.sabbaq.telemetry.TelemetryRepository.heartbeatNow() }
+            if (changed && value) lastMonitoringStartedAtMs = System.currentTimeMillis()
         }
+
+    /** When the driver last switched monitoring on; 0 = never (SetupReminders). */
+    var lastMonitoringStartedAtMs: Long
+        get() = runCatching { prefs().getLong("monitoring_last_started_at", 0L) }.getOrDefault(0L)
+        set(value) { runCatching { prefs().edit().putLong("monitoring_last_started_at", value).apply() } }
 
     /**
      * Turns monitoring off and records why (`PAUSED monitoring_off:<cause>`): a driver's offers met

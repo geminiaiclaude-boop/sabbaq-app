@@ -115,6 +115,12 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- Notifications with the app closed: inbox, account changes, setup reminders (NotificationSyncJob). -->
+        <service
+            android:name=".notifications.NotificationSyncJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- Keep-alive watchdog (KeepAlive): restarts monitoring the system or a cleaner killed. -->
         <receiver
             android:name=".receiver.WatchdogReceiver"
