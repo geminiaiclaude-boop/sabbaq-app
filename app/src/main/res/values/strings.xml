@@ -4,7 +4,7 @@
      sync: every key here must exist there. -->
 <resources>
     <string name="app_name">Sabbaq</string>
-    <string name="accessibility_service_description">Sabbaq reads the offers shown in supported ride apps only and taps accept on the offer that matches your conditions, after you turn it on. It does nothing without a valid subscription, and you can stop it from the app or the notification at any time.</string>
+    <string name="accessibility_service_description">Sabbaq is not an accessibility tool for people with disabilities. It uses this service to tap for you: while the Jeeny, Bolt or Petra driver app is open, it reads the fare, arrival time, distance and destination shown in the ride offer, compares them with the conditions you set, and taps Accept on your behalf when they match. It reads no other app, never reads passwords or messages, and can be turned off here at any time.</string>
     <string name="live_accept_test_title">Live accept test</string>
 
     <!-- Language -->
@@ -484,7 +484,6 @@
     <string name="sub_play_sub">Follow your trial and subscription from here.</string>
     <string name="sub_play_1">Your trial or subscription status appears above.</string>
     <string name="sub_play_2">To use Sabbaq, you need a valid trial or subscription with your conditions set and the permissions granted.</string>
-    <string name="sub_play_3">Buying the subscription inside the app is not available currently.</string>
     <string name="afe_group_fare_time">Fare and pickup time</string>
     <string name="afe_group_destination">Destination</string>
     <string name="afe_group_payment">Payment and rating</string>
@@ -1100,4 +1099,37 @@ Write your problem or question and our team will reply here during working hours
     <string name="zp_diag_warm_done">Preparation finished. New names: %1$d.</string>
     <string name="zp_close">Close</string>
     <string name="zp_diag_dest">Destination</string>
+    <string name="pay_title">Subscribe by bank transfer</string>
+    <string name="pay_sub">Pick a length, transfer the amount, then send the transfer reference</string>
+    <string name="pay_currency_sar">SAR</string>
+    <string name="pay_pending">Your activation request is under review: %1$d month(s) · %2$s %3$s · reference %4$s. You will be notified when it is approved.</string>
+    <string name="pay_refresh">Refresh the request</string>
+    <string name="pay_rejected">The transfer with reference %1$s was not accepted: %2$s</string>
+    <string name="pay_choose">Choose a plan</string>
+    <string name="pay_custom">Other length</string>
+    <string name="pay_custom_months">Number of months (1–24)</string>
+    <string name="pay_discount">Special discount: %1$d%%</string>
+    <string name="pay_bank_title">Bank transfer details</string>
+    <string name="pay_bank_name">Bank: %1$s</string>
+    <string name="pay_account_name">Beneficiary: %1$s</string>
+    <string name="pay_copy_iban">Copy the IBAN</string>
+    <string name="pay_iban_copied">IBAN copied.</string>
+    <string name="pay_steps">Transfer the amount from your bank app to the IBAN above, then type the transfer reference and send the request.</string>
+    <string name="pay_reference">Transfer reference</string>
+    <string name="pay_send">Send the activation request</string>
+    <string name="pay_whatsapp">Activate via WhatsApp</string>
+    <string name="pay_whatsapp_message">Hello, I would like to activate my Sabbaq subscription. My registered account: %1$s</string>
+    <string name="pay_whatsapp_failed">Could not open WhatsApp. Make sure it is installed.</string>
+    <string name="pay_plan_month">1 month</string>
+    <string name="pay_plan_quarter">3 months</string>
+    <string name="pay_plan_year">1 year</string>
+    <string name="pay_plan_months">%1$d months</string>
+    <string name="pay_sent">Your activation request was sent and is under review.</string>
+    <string name="pay_err_reference">Type the transfer reference as on the bank receipt (3–40 letters and digits).</string>
+    <string name="pay_err_pending">You already have a request under review.</string>
+    <string name="pay_err_used">This reference is already used in another request.</string>
+    <string name="pay_err_too_many">Too many requests today. Try tomorrow or use WhatsApp.</string>
+    <string name="pay_err_off">Bank transfer is not available now.</string>
+    <string name="pay_err_network">Could not send. Check the connection and try again.</string>
+    <string name="pay_err_unknown">Could not send the request. Contact support.</string>
 </resources>

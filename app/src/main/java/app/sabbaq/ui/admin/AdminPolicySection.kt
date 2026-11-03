@@ -132,7 +132,7 @@ internal fun AdminPolicySection(session: AdminSession) {
             }
         }
         when (part) {
-            PolicyPart.OFFER -> Unit
+            PolicyPart.OFFER -> { AdminPaymentRequestsCard(session); AdminPaymentSettingsCard(session) }
             PolicyPart.REFERRALS -> { AdminReferralCard(session); return@Column }
             PolicyPart.RELEASES -> { AdminReleaseCard(session); AdminVersionReportCard(session); return@Column }
             PolicyPart.PLACES -> { AdminGeocodeCard(session); AdminZonesCard(session); return@Column }

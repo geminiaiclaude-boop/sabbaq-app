@@ -40,6 +40,8 @@ end $$;
 select pg_temp.expect_pay(public.admin_set_payment_settings('{"transfer_enabled":true,"iban":"sa03 8000 0000 6080 1016 7519",
     "account_name":"إدارة سبّاق","bank_name":"الراجحي","discount_quarter":10,"discount_year":20}') ->> 'iban' = 'SA0380000000608010167519',
     'IBAN saved without spaces, upper case');
+select pg_temp.expect_pay((public.admin_payment_settings() ->> 'discount_year')::int = 20
+    and (public.admin_payment_settings() ->> 'pending')::int = 0, 'the administration reads its settings');
 
 -- Prices: monthly x months less the plan discount; a running promo wins when larger.
 select set_config('request.jwt.claim.sub', 'fa400000-0000-0000-0000-000000000002', false);
@@ -97,6 +99,15 @@ select pg_temp.expect_pay((select count(*) from public.audit_log where action in
 set role authenticated;
 select set_config('request.jwt.claim.sub', 'fa400000-0000-0000-0000-000000000002', false);
 select pg_temp.expect_pay(public.submit_payment_request(1, 'REF-202611') ->> 'error' = 'reference_used', 'reference used once');
+reset role;
+-- The database itself refuses a second live request with the same reference (concurrent sends).
+do $$ begin
+    insert into public.payment_requests (driver_id, months, amount_minor, transfer_reference)
+    values ('fa400000-0000-0000-0000-000000000002', 1, 100, 'REF-202611');
+    raise exception 'EXPECTATION FAILED: the same reference was stored twice';
+exception when unique_violation then null;
+end $$;
+set role authenticated;
 select pg_temp.expect_pay((public.submit_payment_request(1, 'NEWREF1') ->> 'ok')::boolean, 'second request');
 select set_config('request.jwt.claim.sub', 'fa400000-0000-0000-0000-000000000001', false);
 select pg_temp.expect_pay((public.admin_review_payment((public.admin_payment_requests('pending') -> 0 ->> 'id')::bigint, false, 'لم تصل الحوالة') ->> 'ok')::boolean, 'rejected');

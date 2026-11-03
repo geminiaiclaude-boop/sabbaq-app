@@ -14,6 +14,9 @@
     <!-- Keep-alive parity with the reference engine: a partial wake lock while monitoring runs
          and the optional floating «سبّاق ●» button (display over other apps). -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- One tap asks Android to stop battery optimization for Sabbaq, so monitoring keeps running.
+         Both builds: the reference app holds it on Google Play (owner, 2026-11-03). -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- Phone makers' auto-start screens that PowerSetup opens (package visibility, Android 11+). -->

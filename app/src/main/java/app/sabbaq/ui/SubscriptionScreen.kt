@@ -359,6 +359,8 @@ internal fun SubscriptionScreen(
         } else {
             PlayInformationCard()
         }
+        // Both builds: the reference app's bank transfer, once the administration switches it on (0029).
+        TransferPaymentCard(accountLabel = profile?.identity, onMessage = onMessage)
 
         AccountSectionHeader(stringResource(R.string.sub_sec_device))
         DeviceCard(leaseInMemory = licenseInMemory, state = snapshot?.state)
@@ -828,10 +830,6 @@ private fun PlayInformationCard() {
         )
         Text(
             stringResource(R.string.sub_play_2),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            stringResource(R.string.sub_play_3),
             style = MaterialTheme.typography.bodyMedium,
         )
     }

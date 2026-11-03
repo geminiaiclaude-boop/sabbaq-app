@@ -35,6 +35,8 @@ create table if not exists public.payment_requests (
     reviewed_by        uuid references auth.users (id) on delete set null
 );
 create unique index if not exists payment_requests_one_pending on public.payment_requests (driver_id) where status = 'pending';
+-- A transfer reference pays once: two requests sent at the same moment cannot both hold it.
+create unique index if not exists payment_requests_reference_once on public.payment_requests (transfer_reference) where status <> 'rejected';
 create index if not exists payment_requests_status_time on public.payment_requests (status, created_at desc);
 alter table public.payment_requests enable row level security;
 revoke all on public.payment_requests from public, anon, authenticated;
@@ -103,9 +105,15 @@ begin
     if exists (select 1 from public.payment_requests where transfer_reference = v_ref and status <> 'rejected') then
         return jsonb_build_object('ok', false, 'error', 'reference_used');
     end if;
-    insert into public.payment_requests (driver_id, months, amount_minor, currency, discount_pct, transfer_reference)
-    values (v_uid, p_months, private.plan_amount(p, p_months), p.currency, private.plan_discount(p, p_months), v_ref)
-    returning id into v_id;
+    begin
+        insert into public.payment_requests (driver_id, months, amount_minor, currency, discount_pct, transfer_reference)
+        values (v_uid, p_months, private.plan_amount(p, p_months), p.currency, private.plan_discount(p, p_months), v_ref)
+        returning id into v_id;
+    exception when unique_violation then
+        -- The checks above raced a concurrent request; the indexes decide.
+        return jsonb_build_object('ok', false, 'error', case when exists (select 1 from public.payment_requests
+            where transfer_reference = v_ref and status <> 'rejected') then 'reference_used' else 'pending_exists' end);
+    end;
     insert into public.audit_log (actor, action, target, detail)
     values (v_uid, 'payment_requested', v_id::text, jsonb_build_object('months', p_months));
     return jsonb_build_object('ok', true, 'id', v_id);
@@ -167,6 +175,25 @@ end $$;
 revoke all on function public.admin_review_payment(bigint, boolean, text) from public, anon;
 grant execute on function public.admin_review_payment(bigint, boolean, text) to authenticated;
 
+create or replace function private.payment_settings() returns jsonb
+language sql stable security definer set search_path = pg_catalog, public as $$
+    select jsonb_build_object('transfer_enabled', transfer_enabled, 'iban', bank_iban, 'account_name', bank_account_name,
+        'bank_name', bank_name, 'note', bank_note, 'discount_month', discount_month, 'discount_quarter', discount_quarter,
+        'discount_year', discount_year, 'promo_pct', promo_pct, 'promo_ends_at', promo_ends_at, 'promo_message', promo_message,
+        'pending', (select count(*) from public.payment_requests where status = 'pending'))
+    from public.commercial_policy where singleton
+$$;
+revoke all on function private.payment_settings() from public, anon, authenticated;
+
+create or replace function public.admin_payment_settings() returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+begin
+    perform public.require_admin();
+    return private.payment_settings();
+end $$;
+revoke all on function public.admin_payment_settings() from public, anon;
+grant execute on function public.admin_payment_settings() to authenticated;
+
 -- The administration's payment settings (bank, plans, promo), validated by the table's own checks.
 create or replace function public.admin_set_payment_settings(p jsonb) returns jsonb
 language plpgsql security definer set search_path = pg_catalog, public as $$
@@ -188,10 +215,7 @@ begin
         updated_at        = now()
     where singleton;
     insert into public.audit_log (actor, action, target, detail) values (auth.uid(), 'set_payment_settings', 'commercial_policy', p - 'iban');
-    return (select jsonb_build_object('transfer_enabled', transfer_enabled, 'iban', bank_iban, 'account_name', bank_account_name,
-        'bank_name', bank_name, 'note', bank_note, 'discount_month', discount_month, 'discount_quarter', discount_quarter,
-        'discount_year', discount_year, 'promo_pct', promo_pct, 'promo_ends_at', promo_ends_at, 'promo_message', promo_message)
-        from public.commercial_policy where singleton);
+    return private.payment_settings();
 end $$;
 revoke all on function public.admin_set_payment_settings(jsonb) from public, anon;
 grant execute on function public.admin_set_payment_settings(jsonb) to authenticated;

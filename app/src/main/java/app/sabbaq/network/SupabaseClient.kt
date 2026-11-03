@@ -361,6 +361,16 @@ object SupabaseClient {
 
     private val ADMIN_NAME = Regex("^[a-z_]{3,48}$")
 
+    /** The signed-in driver's own RPCs the payment page uses (0029); anything else is refused here. */
+    private val DRIVER_RPCS = setOf("payment_offer", "submit_payment_request")
+
+    suspend fun driverRpc(function: String, body: JsonObject = buildJsonObject { }): Result<String> {
+        if (function !in DRIVER_RPCS) return Result.failure(FeatureException(FeatureFailure.REJECTED))
+        return supportCall("rpc/$function", body) { response ->
+            if (response.isSuccessful) Result.success(response.body) else Result.failure(FeatureException.fromStatus(response.code))
+        }
+    }
+
     /**
      * An administration RPC for the native admin screens. The server's require_admin() decides;
      * the body comes back raw for the admin repository to parse.

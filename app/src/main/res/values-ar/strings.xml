@@ -3,7 +3,7 @@
      values/strings.xml must exist here too. -->
 <resources>
     <string name="app_name">سبّاق</string>
-    <string name="accessibility_service_description">يقرأ سبّاق العروض الظاهرة في تطبيقات الرحلات المدعومة فقط ويضغط قبول العرض المطابق لشروطك بعد موافقتك على التشغيل. لا يعمل دون اشتراك صالح، ويمكنك إيقافه من التطبيق أو الإشعار في أي وقت.</string>
+    <string name="accessibility_service_description">سبّاق ليس أداة إتاحة لذوي الإعاقة. يستخدم هذه الخدمة ليضغط عنك: حين يكون تطبيق السائق في جيني أو بولت أو بترا مفتوحًا، يقرأ من عرض الرحلة الأجرة ووقت الوصول والمسافة والوجهة، ويقارنها بالشروط التي ضبطتها، ويضغط «قبول» نيابةً عنك إذا طابقتها. لا يقرأ أي تطبيق آخر، ولا يقرأ كلمات المرور أو الرسائل، ويمكنك إيقافه من هنا في أي وقت.</string>
     <string name="live_accept_test_title">اختبار القبول الحي</string>
 
     <!-- Language -->
@@ -491,7 +491,6 @@
     <string name="sub_play_sub">تابع تجربتك واشتراكك من هنا.</string>
     <string name="sub_play_1">تظهر حالة تجربتك أو اشتراكك أعلاه.</string>
     <string name="sub_play_2">لاستخدام سبّاق، تحتاج تجربة أو اشتراكًا ساريًا مع ضبط شروطك ومنح الأذونات.</string>
-    <string name="sub_play_3">شراء الاشتراك داخل التطبيق غير متاح حاليًا.</string>
     <string name="afe_group_fare_time">الأجرة ووقت الوصول</string>
     <string name="afe_group_destination">الوجهة</string>
     <string name="afe_group_payment">الدفع والتقييم</string>
@@ -1107,4 +1106,37 @@
     <string name="zp_diag_warm_done">اكتمل التجهيز. أسماء جديدة: %1$d.</string>
     <string name="zp_close">إغلاق</string>
     <string name="zp_diag_dest">الوجهة</string>
+    <string name="pay_title">الاشتراك بالتحويل البنكي</string>
+    <string name="pay_sub">اختر المدة، حوّل المبلغ، ثم أرسل رقم مرجع التحويل</string>
+    <string name="pay_currency_sar">ر.س</string>
+    <string name="pay_pending">طلب التفعيل قيد المراجعة: %1$d شهر · %2$s %3$s · المرجع %4$s. سيصلك إشعار عند الموافقة.</string>
+    <string name="pay_refresh">تحديث حالة الطلب</string>
+    <string name="pay_rejected">لم تُقبل الحوالة ذات المرجع %1$s: %2$s</string>
+    <string name="pay_choose">اختر الخطة</string>
+    <string name="pay_custom">مدة أخرى</string>
+    <string name="pay_custom_months">عدد الأشهر (1–24)</string>
+    <string name="pay_discount">خصم خاص بنسبة %1$d٪</string>
+    <string name="pay_bank_title">تفاصيل التحويل البنكي</string>
+    <string name="pay_bank_name">البنك: %1$s</string>
+    <string name="pay_account_name">اسم المستفيد: %1$s</string>
+    <string name="pay_copy_iban">نسخ رقم الآيبان</string>
+    <string name="pay_iban_copied">نُسخ رقم الآيبان.</string>
+    <string name="pay_steps">حوّل المبلغ من تطبيق البنك إلى الآيبان أعلاه، ثم اكتب رقم مرجع التحويل وأرسل الطلب.</string>
+    <string name="pay_reference">رقم مرجع التحويل</string>
+    <string name="pay_send">إرسال طلب التفعيل</string>
+    <string name="pay_whatsapp">التفعيل عبر واتساب</string>
+    <string name="pay_whatsapp_message">السلام عليكم، أريد تفعيل اشتراكي في سبّاق. حسابي المسجل: %1$s</string>
+    <string name="pay_whatsapp_failed">تعذّر فتح واتساب. تأكد من تثبيته.</string>
+    <string name="pay_plan_month">شهر</string>
+    <string name="pay_plan_quarter">3 أشهر</string>
+    <string name="pay_plan_year">سنة</string>
+    <string name="pay_plan_months">%1$d أشهر</string>
+    <string name="pay_sent">تم إرسال طلب التفعيل، وهو قيد المراجعة.</string>
+    <string name="pay_err_reference">اكتب رقم مرجع التحويل كما في إيصال البنك (3–40 حرفًا ورقمًا).</string>
+    <string name="pay_err_pending">لديك طلب قيد المراجعة.</string>
+    <string name="pay_err_used">رقم المرجع هذا مستخدم في طلب آخر.</string>
+    <string name="pay_err_too_many">أرسلت طلبات كثيرة اليوم. حاول غدًا أو تواصل عبر واتساب.</string>
+    <string name="pay_err_off">التحويل البنكي غير متاح الآن.</string>
+    <string name="pay_err_network">تعذّر الإرسال. تحقق من الاتصال وأعد المحاولة.</string>
+    <string name="pay_err_unknown">تعذّر إرسال الطلب. تواصل مع الدعم.</string>
 </resources>
