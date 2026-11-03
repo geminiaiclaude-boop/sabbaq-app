@@ -95,3 +95,22 @@ object RejectionInsight {
         return if (near * 2 >= total) Verdict.NEAR_LIMIT else Verdict.NORMAL
     }
 }
+
+/**
+ * Which of the driver's conditions are on, as 0/1 flags and no value (DEVICE_INFO "conditions"):
+ * the administration sees why offers are rejected without asking the driver (2026-11-03: a
+ * driver's offers were all refused by his own «reject when the destination is unknown» switch).
+ */
+object ConditionFlags {
+    fun of(c: EngineConfig): String = listOf(
+        "pr" to c.priceFilterOn, "tm" to c.timeFilterOn, "inc" to c.includeOn, "exc" to c.excludeOn,
+        "zi" to c.destZonesEnabled, "ze" to c.destExcludeZonesEnabled, "sd" to c.smartDestActive,
+        "nd" to c.snipingNoDest, "pay" to (c.paymentFilterMode != PaymentMode.ALL), "or" to (c.logicMode == LogicMode.OR),
+        "iu" to c.destIncludeRejectOnUnknown, "eu" to c.destExcludeRejectOnUnknown,
+        "zu" to c.destZonesRejectOnUnknown, "zxu" to c.destExcludeZonesRejectOnUnknown, "gzo" to c.globalDestExcludeOptOut,
+    ).joinToString(",") { (k, on) -> "$k=${if (on) 1 else 0}" }
+
+    /** The switches that turn a missing value into a rejection (the only exception to rule 5). */
+    val REJECT_ON_UNKNOWN = listOf("iu", "eu", "zu", "zxu")
+}
+

@@ -142,6 +142,14 @@ insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id
 set role authenticated;
 select pg_temp.expect((public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000004') #>> '{activity,reject_reasons,0,count}')::int = 8, 'insight rejections count under failed_price');
 select pg_temp.expect((public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000004') #>> '{activity,reject_insight,0,reason}') = 'failed_price.p-lo-25-cur', 'insight tally');
+-- The driver's conditions (flags only) are on the page, apart from the device info.
+reset role;
+insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage, reason_code, detail, event_count, ingested_by, received_at) values
+    (gen_random_uuid(), now(), 'cececececececececececececececece', 'sabbaq', '2.0.5-x', 34, 'jeeny', 'DEVICE_INFO', 'periodic', 'mk=samsung,api=34', 1, 'ac0e0000-0000-0000-0000-000000000004', now() - interval '2 hours'),
+    (gen_random_uuid(), now(), 'cececececececececececececececece', 'sabbaq', '2.0.5-x', 34, 'jeeny', 'DEVICE_INFO', 'conditions', 'pr=1,tm=0,ze=1,zxu=1', 1, 'ac0e0000-0000-0000-0000-000000000004', now() - interval '1 hour');
+set role authenticated;
+select pg_temp.expect((public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000004') #>> '{live,conditions,flags}') = 'pr=1,tm=0,ze=1,zxu=1', 'conditions on the page');
+select pg_temp.expect((public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000004') #>> '{live,device}') = 'mk=samsung,api=34', 'device info not replaced by the conditions');
 select pg_temp.expect((public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000002') #>> '{activity,day,confirmed}')::int = 2, 'accepted today');
 select pg_temp.expect(public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000002') #>> '{activity,reject_reasons,0,reason}' = 'failed_price', 'top rejection reason');
 select pg_temp.expect(public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000002') #>> '{live,state}' = 'monitoring', 'live state on the page');

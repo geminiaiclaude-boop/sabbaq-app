@@ -62,6 +62,8 @@ data class AdminDriverDetail(
     val licenceCheckAt: Instant?,
     val flags: Map<String, Boolean>,
     val device: Map<String, String>,
+    /** The driver's conditions as 0/1 flags (ConditionFlags), empty before an app that sends them. */
+    val conditions: Map<String, String> = emptyMap(),
     val androidApi: Int?,
     val rideAppVersion: String?,
     val dayOffers: Long, val dayMatched: Long, val dayRejected: Long, val dayTaps: Long, val dayConfirmed: Long,
@@ -190,6 +192,7 @@ object AdminConsole {
             licenceCheckAt = live?.instant("licence_check_at"),
             flags = flags(live?.str("flags")),
             device = pairs(live?.str("device")),
+            conditions = pairs((live?.get("conditions") as? JsonObject)?.str("flags")),
             androidApi = live?.int("android_api"),
             rideAppVersion = live?.str("ride_app_version"),
             dayOffers = long(day, "offers"), dayMatched = long(day, "matched"), dayRejected = long(day, "rejected"),

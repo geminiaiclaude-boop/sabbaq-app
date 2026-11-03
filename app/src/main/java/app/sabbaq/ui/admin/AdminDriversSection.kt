@@ -351,6 +351,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 }
             }
         }
+        if (d.conditions.isNotEmpty()) item(key = "conditions") { DriverConditions(d.conditions, ar) }
         item(key = "activity") {
             SabbaqCard(title = if (ar) "النشاط" else "Activity") {
                 Text(if (ar) "آخر 24 ساعة" else "Last 24 hours", style = MaterialTheme.typography.labelLarge)
@@ -513,4 +514,36 @@ private fun insightLabel(code: String, ar: Boolean): String = code.split('.').dr
         else -> ""
     }
     listOf(what, side, gap, src).filter { it.isNotBlank() }.joinToString(" ")
+}
+
+/** The driver's conditions as the phone reports them (no values), and the switches that reject on a missing value. */
+@Composable
+private fun DriverConditions(c: Map<String, String>, ar: Boolean) {
+    fun on(k: String) = c[k] == "1"
+    val names = linkedMapOf(
+        "pr" to (if (ar) "شرط السعر" else "Fare condition"), "tm" to (if (ar) "شرط وقت الوصول" else "Pickup-time condition"),
+        "inc" to (if (ar) "وجهات أريدها (كلمات)" else "Wanted destinations (words)"), "exc" to (if (ar) "وجهات أتجنبها (كلمات)" else "Avoided destinations (words)"),
+        "zi" to (if (ar) "مناطق أذهب إليها" else "Zones I go to"), "ze" to (if (ar) "مناطق أتجنبها" else "Zones I avoid"),
+        "sd" to (if (ar) "الوجهة الذكية" else "Smart destination"), "pay" to (if (ar) "شرط طريقة الدفع" else "Payment condition"),
+    )
+    val unknown = linkedMapOf(
+        "iu" to (if (ar) "يرفض إذا لم تُعرف الوجهة (وجهات أريدها)" else "Rejects when the destination is unknown (wanted)"),
+        "eu" to (if (ar) "يرفض إذا لم تُعرف الوجهة (وجهات أتجنبها)" else "Rejects when the destination is unknown (avoided)"),
+        "zu" to (if (ar) "يرفض إذا لم تُعرف الوجهة (مناطق أذهب إليها)" else "Rejects when the destination is unknown (zones I go to)"),
+        "zxu" to (if (ar) "يرفض إذا لم تُعرف الوجهة قرب منطقة يتجنبها" else "Rejects when the destination is unknown near a zone they avoid"),
+    )
+    SabbaqCard(title = if (ar) "شروط السائق" else "Driver's conditions") {
+        val active = names.filterKeys(::on).values
+        Text(if (active.isEmpty()) (if (ar) "لا شرط مفعّل: يقبل كل طلب." else "No condition on: accepts every offer.")
+             else active.joinToString(if (ar) "، " else ", "), style = MaterialTheme.typography.bodyMedium)
+        Text((if (ar) "الربط بين الشروط: " else "Conditions combine with: ") + if (on("or")) (if (ar) "أيّها (أو)" else "any (OR)") else (if (ar) "كلها (و)" else "all (AND)"),
+            style = MaterialTheme.typography.bodySmall)
+        if (!on("nd")) Text(if (ar) "لا يقبل الطلبات بلا وجهة." else "Does not take offers without a destination.", style = MaterialTheme.typography.bodySmall)
+        unknown.filterKeys(::on).values.forEach {
+            // Jeeny often hides the destination: these switches can refuse most offers.
+            Text("⚠ $it — " + (if (ar) "جيني تُخفي الوجهة كثيرًا، فقد يُرفض أغلب الطلبات." else "Jeeny often hides the destination, so most offers may be refused."),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+        if (on("gzo")) Text(if (ar) "أوقف مناطق الإدارة الافتراضية لنفسه." else "Switched the default zones off for themselves.", style = MaterialTheme.typography.bodySmall)
+    }
 }

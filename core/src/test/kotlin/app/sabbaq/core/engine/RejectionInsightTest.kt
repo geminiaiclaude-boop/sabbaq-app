@@ -44,4 +44,12 @@ class RejectionInsightTest {
         assertEquals(RejectionInsight.Verdict.READING_SUSPECT, RejectionInsight.verdict(listOf(t("failed_price.p-lo-99-bare", 20), t("failed_price.p-lo-50-cur", 20))))
         assertEquals(RejectionInsight.Verdict.READING_SUSPECT, RejectionInsight.verdict(listOf(t("failed_price.p-none-cur", 6))))
     }
+
+    @Test fun the_conditions_are_flags_that_fit_the_telemetry_contract() {
+        val flags = ConditionFlags.of(EngineConfig(priceEnabled = true, minPrice = 25.0, destExcludeZonesEnabled = true, destExcludeZonesRejectOnUnknown = true))
+        assertTrue(flags, Regex("[a-z0-9_.:=,-]{1,96}").matches(flags))
+        assertTrue("price on", "pr=1" in flags)
+        assertTrue("reject on unknown near an avoided zone", "zxu=1" in flags)
+        assertFalse("no limit value leaves the phone", "25" in flags)
+    }
 }

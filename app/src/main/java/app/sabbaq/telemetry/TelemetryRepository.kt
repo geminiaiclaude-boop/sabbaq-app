@@ -130,6 +130,11 @@ object TelemetryRepository {
      * The device heartbeat at once, not in up to 5 minutes: the administration's «monitoring now»
      * follows the driver's switch within seconds (2026-11-03: a driver showed stopped while working).
      */
+    /** Which conditions are on (flags only, no value): sent every 6 hours and when the driver saves them. */
+    fun conditionsNow() {
+        runCatching { trace(TelemetryStage.DEVICE_INFO, "conditions", detail = app.sabbaq.core.engine.ConditionFlags.of(app.sabbaq.Settings.engineConfig)) }
+    }
+
     fun heartbeatNow() {
         worker.launch { runCatching { heartbeat(); drainCounters(); flush() } }
     }
@@ -179,6 +184,7 @@ object TelemetryRepository {
                     if (lastDeviceInfo == 0L || now - lastDeviceInfo >= DEVICE_INFO_INTERVAL_MS) {
                         lastDeviceInfo = now
                         appContext?.let { trace(TelemetryStage.DEVICE_INFO, "periodic", detail = KeepAlive.deviceInfo(it)) }
+                        conditionsNow()
                     }
                     drainCounters()
                     flush()

@@ -128,6 +128,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     /** Called on the main thread after the driver saves settings. */
     fun onConfigSaved() {
         applyTargetPackages()
+        TelemetryRepository.conditionsNow()
         if (::host.isInitialized) host.onConfigSaved()
     }
 

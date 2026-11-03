@@ -59,7 +59,12 @@ begin
             'flags', (select e.detail from public.offer_telemetry_events e
                       where e.ingested_by = d.id and e.stage = 'HEARTBEAT' and e.detail ~ '(^|,)act=[01](,|$)' order by e.received_at desc limit 1),
             'device', (select e.detail from public.offer_telemetry_events e
-                       where e.ingested_by = d.id and e.stage = 'DEVICE_INFO' order by e.received_at desc limit 1),
+                       where e.ingested_by = d.id and e.stage = 'DEVICE_INFO' and e.reason_code is distinct from 'conditions'
+                       order by e.received_at desc limit 1),
+            -- Which of the driver's conditions are on, flags only (ConditionFlags), so a rejection is explained without asking.
+            'conditions', (select jsonb_build_object('flags', e.detail, 'at', e.received_at) from public.offer_telemetry_events e
+                           where e.ingested_by = d.id and e.stage = 'DEVICE_INFO' and e.reason_code = 'conditions'
+                           order by e.received_at desc limit 1),
             'android_api', (select e.android_api from public.offer_telemetry_events e
                             where e.ingested_by = d.id order by e.received_at desc limit 1),
             'ride_app_version', (select e.target_app_version from public.offer_telemetry_events e
