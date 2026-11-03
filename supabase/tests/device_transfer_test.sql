@@ -113,3 +113,6 @@ reset role;
 
 -- Learning from offers accepted by hand (0023).
 \ir manual_accept_learning_test.sql
+
+-- Instant notifications (0026).
+\ir instant_push_test.sql

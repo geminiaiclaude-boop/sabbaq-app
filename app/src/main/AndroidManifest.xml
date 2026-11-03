@@ -115,6 +115,15 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- Instant notifications: a push from Sabbaq's server makes the phone sync at once (PushSetup). -->
+        <service
+            android:name=".notifications.SabbaqMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
         <!-- Notifications with the app closed: inbox, account changes, setup reminders (NotificationSyncJob). -->
         <service
             android:name=".notifications.NotificationSyncJob"

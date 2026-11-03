@@ -225,6 +225,19 @@ object SupabaseClient {
         }
     }
 
+    /** Saves this phone's instant-notification token for the signed-in driver (`register_push_token`, 0026). */
+    suspend fun registerPushToken(token: String): Result<Unit> {
+        val session = sessions.snapshot()
+            ?: return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد"))
+        return networkCall {
+            val request = authenticatedRequest(endpoint("rest/v1/rpc/register_push_token"), session.token,
+                buildJsonObject { put("p_token", token) }.toString().toRequestBody(jsonMediaType))
+            val response = execute(request)
+            if (!response.isSuccessful) return@networkCall httpFailure("تسجيل الإشعارات", response)
+            Result.success(Unit)
+        }
+    }
+
     /** The signed-in driver's support conversation (`support_my_thread`); reading it clears the reply badge. */
     suspend fun fetchSupportThread(): Result<String> = supportCall("rpc/support_my_thread", buildJsonObject { put("p_limit", 100) }) { response ->
         if (response.isSuccessful) Result.success(response.body) else Result.failure(FeatureException.fromStatus(response.code))

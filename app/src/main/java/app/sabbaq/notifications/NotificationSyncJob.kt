@@ -68,6 +68,8 @@ class NotificationSyncJob : JobService() {
             if (SupabaseClient.accountKey() != null) {
                 val known = NotificationCenter.state.value.items.mapTo(HashSet()) { it.id }
                 if (runCatching { NotificationCenter.refresh() }.getOrDefault(false)) SystemAlerts.raiseNew(context, known)
+                // A driver who signed in since the last run gets their instant-notification token saved.
+                runCatching { PushSetup.register(context) }
             }
             SystemAlerts.remind(context)
         }

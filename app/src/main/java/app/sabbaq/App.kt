@@ -39,5 +39,6 @@ class App : Application() {
         runCatching { app.sabbaq.fleet.KeepAlive.schedule(this) }
         runCatching { app.sabbaq.fleet.UpdateCheckJob.schedule(this) }
         runCatching { app.sabbaq.notifications.NotificationSyncJob.schedule(this) }
+        runCatching { app.sabbaq.notifications.PushSetup.init(this) }
     }
 }
