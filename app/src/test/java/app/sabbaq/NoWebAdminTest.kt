@@ -24,6 +24,8 @@ class NoWebAdminTest {
             .filter { it.isFile && it.extension.lowercase() in setOf("html", "htm", "js", "jsx", "ts", "tsx", "vue", "css") }
             .map { it.relativeTo(repo).invariantSeparatorsPath }
             .filterNot { it.startsWith("app/src/main/assets/map/") }
+            // Server code (Supabase Edge Functions), not a page anyone opens.
+            .filterNot { it.startsWith("supabase/functions/") }
             .toList()
         assertTrue("web files are not allowed (the administration is in the app only): $pages", pages.isEmpty())
     }
