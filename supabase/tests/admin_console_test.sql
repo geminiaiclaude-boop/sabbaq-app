@@ -45,6 +45,8 @@ update public.drivers set full_name = 'Console New', phone = '+966500000105', pr
 -- Paid driver monitoring now; trial driver online with monitoring off; old driver last seen hours ago.
 insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage, reason_code, detail, event_count, ingested_by, received_at) values
     (gen_random_uuid(), now(), 'acacacacacacacacacacacacacacacac', 'sabbaq', '2.0.4-x', 34, 'jeeny', 'HEARTBEAT', 'ok', 'a11y=1,svc=1,act=1', 1, 'ac0e0000-0000-0000-0000-000000000002', now() - interval '2 minutes'),
+    -- A newer diagnosis heartbeat has no device flags: it must not turn «monitoring now» into «monitoring off» (0024).
+    (gen_random_uuid(), now(), 'acacacacacacacacacacacacacacacac', 'sabbaq', '2.0.4-x', 34, 'jeeny', 'HEARTBEAT', 'diag:on_trip', null, 1, 'ac0e0000-0000-0000-0000-000000000002', now() - interval '1 minute'),
     (gen_random_uuid(), now(), 'acacacacacacacacacacacacacacacac', 'sabbaq', '2.0.4-x', 34, 'jeeny', 'OFFER_DETECTED', null, null, 7, 'ac0e0000-0000-0000-0000-000000000002', now() - interval '1 hour'),
     (gen_random_uuid(), now(), 'acacacacacacacacacacacacacacacac', 'sabbaq', '2.0.4-x', 34, 'jeeny', 'REJECTED', 'failed_price', null, 4, 'ac0e0000-0000-0000-0000-000000000002', now() - interval '1 hour'),
     (gen_random_uuid(), now(), 'acacacacacacacacacacacacacacacac', 'sabbaq', '2.0.4-x', 34, 'jeeny', 'CONFIRMATION_CONFIRMED', null, null, 2, 'ac0e0000-0000-0000-0000-000000000002', now() - interval '1 hour'),

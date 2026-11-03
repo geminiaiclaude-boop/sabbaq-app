@@ -33,7 +33,9 @@ internal object DeviceHealthProbe {
         return DeviceHealth(
             accessibilityEnabled = runCatching { accessibilityEnabled(app) }.getOrDefault(false),
             serviceConnected = serviceConnected,
-            monitoringActive = Settings.isActive,
+            // What the tap gate itself reads (SnipingGate): isActive drops while the keeper waits for the
+            // network or restores the licence, though offers are still taken, and showed a working driver as stopped.
+            monitoringActive = Settings.monitoringWanted,
             disclosureAccepted = Settings.a11yDisclosureAccepted,
             signedIn = runCatching { SupabaseClient.hasSavedSession() }.getOrDefault(false),
             // What the accept gate itself checks: the saved subscription end date (the server's

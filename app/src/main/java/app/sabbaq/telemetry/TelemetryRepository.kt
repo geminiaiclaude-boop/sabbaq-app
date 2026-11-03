@@ -126,6 +126,14 @@ object TelemetryRepository {
         worker.launch { runCatching { drainCounters(); flush() } }
     }
 
+    /**
+     * The device heartbeat at once, not in up to 5 minutes: the administration's «monitoring now»
+     * follows the driver's switch within seconds (2026-11-03: a driver showed stopped while working).
+     */
+    fun heartbeatNow() {
+        worker.launch { runCatching { heartbeat(); drainCounters(); flush() } }
+    }
+
     /** What a manual send achieved, for the button that asked for it. */
     sealed interface SendResult {
         data class Sent(val events: Int) : SendResult

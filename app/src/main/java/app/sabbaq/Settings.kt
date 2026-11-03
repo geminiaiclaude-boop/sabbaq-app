@@ -75,7 +75,12 @@ object Settings {
      */
     var monitoringWanted: Boolean
         get() = runCatching { prefs().getBoolean(KEY_MONITORING_WANTED, false) }.getOrDefault(false)
-        set(value) { runCatching { prefs().edit().putBoolean(KEY_MONITORING_WANTED, value).apply() } }
+        set(value) {
+            val changed = runCatching { prefs().getBoolean(KEY_MONITORING_WANTED, false) != value }.getOrDefault(true)
+            runCatching { prefs().edit().putBoolean(KEY_MONITORING_WANTED, value).apply() }
+            // The administration sees the new state now, not at the next 5-minute heartbeat.
+            if (changed) runCatching { app.sabbaq.telemetry.TelemetryRepository.heartbeatNow() }
+        }
 
     /**
      * Turns monitoring off and records why (`PAUSED monitoring_off:<cause>`): a driver's offers met

@@ -57,7 +57,7 @@ begin
             'last_seen', v_row.last_seen, 'licence_check_at', d.last_seen_at,
             'version_code', d.app_version, 'version_name', v_row.version_name,
             'flags', (select e.detail from public.offer_telemetry_events e
-                      where e.ingested_by = d.id and e.stage = 'HEARTBEAT' order by e.received_at desc limit 1),
+                      where e.ingested_by = d.id and e.stage = 'HEARTBEAT' and e.detail ~ '(^|,)act=[01](,|$)' order by e.received_at desc limit 1),
             'device', (select e.detail from public.offer_telemetry_events e
                        where e.ingested_by = d.id and e.stage = 'DEVICE_INFO' order by e.received_at desc limit 1),
             'android_api', (select e.android_api from public.offer_telemetry_events e
@@ -91,3 +91,29 @@ begin
 end $$;
 revoke all on function public.admin_driver_detail(uuid) from public, anon;
 grant execute on function public.admin_driver_detail(uuid) to authenticated;
+
+-- «Monitoring now» read the newest HEARTBEAT of any kind, but the phone also sends HEARTBEAT
+-- "diag:<code>" rows without the device flags: when one of those was newest, a monitoring driver
+-- showed «connected, monitoring off» (123 such rows in three days, 2026-11-03). Only the device
+-- health heartbeat (with act=) tells the state.
+-- One row per driver with everything the table shows; the list, its counts and the page share it.
+create or replace function private.admin_driver_rows() returns table (
+    id uuid, full_name text, phone text, status text, created_at timestamptz,
+    trial_until timestamptz, pro_until timestamptz, plan text,
+    device_linked boolean, version_code integer, version_name text,
+    heartbeat_at timestamptz, live text, issue text, last_seen timestamptz)
+language sql stable security definer set search_path = pg_catalog, public as $$
+    select d.id, d.full_name, d.phone, d.status::text, d.created_at,
+           d.trial_until, d.pro_until, private.plan_state(d.trial_until, d.pro_until),
+           d.device_id is not null, d.app_version, hb.app_version,
+           hb.received_at, private.live_state(hb.received_at, hb.detail), hb.reason_code,
+           greatest(d.last_seen_at, hb.received_at)
+    from public.drivers d
+    left join lateral (
+        select e.received_at, e.detail, e.reason_code, e.app_version
+        from public.offer_telemetry_events e
+        where e.ingested_by = d.id and e.stage = 'HEARTBEAT' and e.detail ~ '(^|,)act=[01](,|$)'
+        order by e.received_at desc limit 1
+    ) hb on true
+$$;
+revoke all on function private.admin_driver_rows() from public, anon, authenticated;
