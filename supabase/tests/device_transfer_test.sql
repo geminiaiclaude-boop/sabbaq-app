@@ -97,6 +97,7 @@ reset role;
 \ir fleet_learning_test.sql
 
 -- Destination zone policy (kept here so the existing CI step runs it).
+\ir default_zones_test.sql
 \ir zone_policy_test.sql
 
 -- Paid Places for zone warming (kept here so the existing CI step runs it).

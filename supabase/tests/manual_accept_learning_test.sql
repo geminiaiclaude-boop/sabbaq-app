@@ -8,6 +8,7 @@ begin
     end if;
 end;
 $$;
+grant execute on function pg_temp.expect_manual(boolean, text) to authenticated, anon;
 
 insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data)
 values ('f1ea0000-0000-0000-0000-000000000001', 'manual-1@example.test', '{"provider":"google","providers":["google"]}'::jsonb, '{}'::jsonb),

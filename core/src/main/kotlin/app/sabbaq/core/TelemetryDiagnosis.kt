@@ -45,7 +45,7 @@ object TelemetryDiagnosis {
         }
         val accepted = total(TelemetryStage.DECISION_ACCEPTED)
         if (accepted == 0L) return Verdict.OFFERS_REJECTED_BY_RULES
-        val dispatched = total(TelemetryStage.CLICK_RESULT, "semantic") + total(TelemetryStage.CLICK_RESULT, "gesture")
+        val dispatched = rows.filter { it.key.stage == TelemetryStage.CLICK_RESULT && it.key.reason?.startsWith("not_dispatched") == false }.sumOf { it.total }
         if (dispatched == 0L) return Verdict.ACCEPT_NOT_DISPATCHED
         val confirmed = total(TelemetryStage.CONFIRMATION_CONFIRMED)
         if (confirmed == 0L && total(TelemetryStage.CONFIRMATION_TIMEOUT) > 0) return Verdict.ACCEPT_NOT_CONFIRMED

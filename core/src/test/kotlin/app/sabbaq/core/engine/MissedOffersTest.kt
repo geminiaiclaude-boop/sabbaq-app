@@ -68,10 +68,11 @@ class MissedOffersTest {
     }
 
     @Test fun a_half_read_offer_ends_a_trip_in_the_funnel() {
-        var now = 0L
+        // The clock starts after zero, as uptime does on a phone: 0 is the funnel's "no trip" mark.
+        var now = 1_000L
         val funnel = AcceptanceFunnel { now }
         funnel.activeRide()
-        now = 60_000
+        now = 61_000
         assertTrue("a plain screen during a trip is a trip screen", funnel.readMiss("not_offer_screen"))
         // Before: every half-read offer after a trip counted as a trip screen until a full read.
         assertFalse(funnel.readMiss("no_minutes", partialOffer = true))

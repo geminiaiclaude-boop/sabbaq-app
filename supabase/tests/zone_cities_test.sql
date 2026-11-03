@@ -8,6 +8,7 @@ begin
     end if;
 end;
 $$;
+grant execute on function pg_temp.expect_zones(boolean, text) to authenticated, anon;
 
 -- A city and a category are accepted; a zone without them still is (it covers the whole country).
 select pg_temp.expect_zones(private.zones_ok(

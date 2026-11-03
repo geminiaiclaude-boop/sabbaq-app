@@ -202,7 +202,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         runCatching { OfferDecisionLogStore.recordDecision(fingerprint(ride), provider, "") }
         if (!method.startsWith("not_dispatched")) runCatching {
             OfferDecisionLogStore.recordOutcome(provider,
-                if (method == "gesture" || method == "turbo") DecisionLogOutcome.GESTURE_CLICK_SENT else DecisionLogOutcome.SEMANTIC_CLICK_SENT)
+                if (method == "gesture" || method == "turbo" || method == "root") DecisionLogOutcome.GESTURE_CLICK_SENT else DecisionLogOutcome.SEMANTIC_CLICK_SENT)
         }
     }
 

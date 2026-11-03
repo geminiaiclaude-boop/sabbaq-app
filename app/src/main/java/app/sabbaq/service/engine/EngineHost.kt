@@ -92,6 +92,7 @@ class EngineHost(
         corridorJob = app.sabbaq.service.zones.ZoneWarmer.corridorLoop(config, allowed)
         runCatching { toneGenerator = ToneGenerator(AudioManager.STREAM_ALARM, 100) }
         warmUpGesture()
+        RootShell.checkAsync()
     }
 
     fun onDestroy() {
@@ -320,13 +321,15 @@ class EngineHost(
         main.postDelayed({ flow.onWatchdog(pending)?.let(::handleOutcome) }, OfferFlow.WATCHDOG_MS + pending.delayMs)
         val tap = Runnable {
             val point = if (cfg.hasBlindCoords) pending.tapX to pending.tapY else null
-            val method = when {
-                !allowed() -> "not_dispatched:gate"
-                target != null && !isRideAppNode(target) -> "not_dispatched:foreign_node"
-                else -> clickLadder(target, point)
+            val finish = { method: String ->
+                listener.onTap(action.ride, action.decision, pending, method, System.currentTimeMillis() - detectedAtMs)
+                if (isJeeny && action.ride.destination == null) lateCapture(pending, cfg, height)
             }
-            listener.onTap(action.ride, action.decision, pending, method, System.currentTimeMillis() - detectedAtMs)
-            if (isJeeny && action.ride.destination == null) lateCapture(pending, cfg, height)
+            when {
+                !allowed() -> finish("not_dispatched:gate")
+                target != null && !isRideAppNode(target) -> finish("not_dispatched:foreign_node")
+                else -> rootThenLadder(target, point, cfg, finish)
+            }
         }
         if (pending.delayMs > 0) main.postDelayed(tap, pending.delayMs) else tap.run()
     }
@@ -347,6 +350,19 @@ class EngineHost(
         return if (styledGesture(x.toFloat(), y.toFloat(), w, h)) "gesture" else "not_dispatched:gesture_refused"
     }
 
+    /** On a rooted phone the reference first writes the touch into the screen (RootTap), and climbs the ladder only if that fails. */
+    private fun rootThenLadder(node: UiNode?, point: Pair<Int, Int>?, cfg: EngineConfig, finish: (String) -> Unit) {
+        val b = node?.bounds()
+        if (!RootShell.rooted || (point == null && (b == null || b.isEmpty))) { finish(clickLadder(node, point)); return }
+        val x = point?.first ?: b!!.centerX
+        val y = point?.second ?: b!!.centerY
+        val w = if (point == null && b != null) b.right - b.left else TapStyle.BLIND_WIDTH
+        val h = if (point == null && b != null) b.bottom - b.top else TapStyle.BLIND_HEIGHT
+        RootShell.tap(x, y, w, h, cfg.turboModeEnabled) { sent ->
+            main.post { finish(if (sent) "root" else clickLadder(node, point)) }
+        }
+    }
+
     /** The reference's gesture: a plain 40 ms point, or with stealth gestures a jittered human-length tap (TapStyle). */
     private fun styledGesture(x: Float, y: Float, width: Int, height: Int): Boolean {
         val cfg = config()
@@ -359,11 +375,20 @@ class EngineHost(
     /** Turbo's instant tap: the saved point, 40 ms hold, then the late capture fills the report. */
     private fun turboTap(pending: PendingRide, cfg: EngineConfig, packageName: String?) {
         main.postDelayed({ flow.onWatchdog(pending)?.let(::handleOutcome) }, OfferFlow.WATCHDOG_MS)
-        val method = if (styledGesture(pending.tapX.toFloat(), pending.tapY.toFloat(), TapStyle.BLIND_WIDTH, TapStyle.BLIND_HEIGHT)) "turbo" else "not_dispatched:gesture_refused"
-        val ride = ParsedRide(clickX = pending.tapX, clickY = pending.tapY, provider = pending.provider)
-        listener.onTap(ride, Decision(true, true, true, true, null), pending, method, System.currentTimeMillis() - pending.detectedAtMs)
-        val app = RideApps.of(packageName, cfg.targetApp)
-        if (app == RideApp.JEENY) lateCapture(pending, cfg, service.resources.displayMetrics.heightPixels)
+        val finish = { method: String ->
+            val ride = ParsedRide(clickX = pending.tapX, clickY = pending.tapY, provider = pending.provider)
+            listener.onTap(ride, Decision(true, true, true, true, null), pending, method, System.currentTimeMillis() - pending.detectedAtMs)
+            val app = RideApps.of(packageName, cfg.targetApp)
+            if (app == RideApp.JEENY) lateCapture(pending, cfg, service.resources.displayMetrics.heightPixels)
+        }
+        val gesture = {
+            if (styledGesture(pending.tapX.toFloat(), pending.tapY.toFloat(), TapStyle.BLIND_WIDTH, TapStyle.BLIND_HEIGHT)) "turbo" else "not_dispatched:gesture_refused"
+        }
+        // Rooted: the reference's turbo writes the touch into the screen first (A11y 816), the gesture only if that fails.
+        if (!RootShell.rooted) { finish(gesture()); return }
+        RootShell.tap(pending.tapX, pending.tapY, TapStyle.BLIND_WIDTH, TapStyle.BLIND_HEIGHT, turbo = true) { sent ->
+            main.post { finish(if (sent) "root" else gesture()) }
+        }
     }
 
     private fun gestureAt(x: Float, y: Float, holdMs: Long = OfferFlow.MIN_TAP_HOLD_MS): Boolean {

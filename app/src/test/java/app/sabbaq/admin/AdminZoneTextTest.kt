@@ -41,4 +41,12 @@ class AdminZoneTextTest {
         assertNull(AdminZoneText.problem(shipped, true))
         assertTrue(shipped.contains("\"category\": \"airport\"") || shipped.contains("\"category\":\"airport\""))
     }
+
+    /** The owner (2026-11-03): the ready list is live with the new app, seeded by migration 0028 from the same file. */
+    @Test fun the_server_seeds_the_same_ready_list() {
+        val seeded = File("../supabase/migrations/0028_default_zones_sa.sql").readText()
+            .substringAfter("\$z\$").substringBefore("\$z\$")
+        val compact = { s: String -> s.replace(Regex("\\s"), "") }
+        assertEquals(compact(File("../docs/default-zones-sa.json").readText()), compact(seeded))
+    }
 }
