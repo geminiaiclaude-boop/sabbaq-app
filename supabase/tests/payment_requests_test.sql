@@ -166,3 +166,19 @@ select pg_temp.expect_pay((select currency = 'JOD' and country = 'JO' from publi
 
 update public.payment_settings set enabled = false, iban = null, cliq = null, account_name = null, bank_name = null,
     price_quarter = null, discount_year = 0, promo_pct = 0, promo_ends_at = null, promo_message = null;
+
+-- The administration ends access now; a driver cannot.
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'fa400000-0000-0000-0000-000000000002', false);
+do $$ begin
+    perform public.admin_end_access('fa400000-0000-0000-0000-000000000002');
+    raise exception 'EXPECTATION FAILED: a driver ended access';
+exception when insufficient_privilege then null;
+end $$;
+select set_config('request.jwt.claim.sub', 'fa400000-0000-0000-0000-000000000001', false);
+select public.admin_end_access('fa400000-0000-0000-0000-000000000002', 'حوالة مستردة');
+reset role;
+select pg_temp.expect_pay((select pro_until <= now() from public.drivers where id = 'fa400000-0000-0000-0000-000000000002'), 'access ended now');
+select pg_temp.expect_pay((select body like 'حوالة مستردة%' from public.driver_notifications
+    where driver_id = 'fa400000-0000-0000-0000-000000000002' and kind = 'account' order by created_at desc limit 1), 'the driver is told why');
+select pg_temp.expect_pay((select count(*) from public.audit_log where action = 'end_access') = 1, 'ending access is audited');

@@ -146,6 +146,30 @@ object AdminRepository {
         return SupabaseClient.adminRpc("admin_reset_device", buildJsonObject { put("p_driver", driverId) }).map { }
     }
 
+    // ---- A driver's access: extend, end now, suspend or reactivate (all audited on the server)
+
+    /** Adds [days] (1-3650) to the subscription, from the later of now and its current end. */
+    suspend fun grantDays(driverId: String, days: Int): Result<Unit> {
+        if (!UUID_PATTERN.matches(driverId) || days !in 1..3650) return rejected()
+        return SupabaseClient.adminRpc("admin_grant_days", buildJsonObject { put("p_driver", driverId); put("p_days", days) }).map { }
+    }
+
+    /** Ends the trial and the subscription now (0029); [note] reaches the driver. */
+    suspend fun endAccess(driverId: String, note: String?): Result<Unit> {
+        if (!UUID_PATTERN.matches(driverId)) return rejected()
+        return SupabaseClient.adminRpc("admin_end_access", buildJsonObject {
+            put("p_driver", driverId); put("p_note", note?.trim()?.take(200)?.ifBlank { null })
+        }).map { }
+    }
+
+    /** «active» lets the driver work again; «banned» suspends the account (the app shows «حسابك موقوف»). */
+    suspend fun setStatus(driverId: String, status: String, note: String?): Result<Unit> {
+        if (!UUID_PATTERN.matches(driverId) || status !in setOf("active", "banned")) return rejected()
+        return SupabaseClient.adminRpc("admin_set_status", buildJsonObject {
+            put("p_driver", driverId); put("p_status", status); put("p_note", note?.trim()?.take(500)?.ifBlank { null })
+        }).map { }
+    }
+
     // ---- Complaint diagnosis
 
     suspend fun diagnose(driverId: String): Result<AdminDiagnosis> {

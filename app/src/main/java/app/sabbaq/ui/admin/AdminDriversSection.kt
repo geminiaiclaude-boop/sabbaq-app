@@ -408,6 +408,10 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 }
             }
         }
+        item(key = "access") {
+            AdminDriverAccessCard(session, d.row.id, d.row.name, d.row.status, onChanged = { message -> notice = success(message); reload++ },
+                onFailed = { notice = it })
+        }
     }
 
     if (zoneLimit) detail?.let { d -> AdminDriverZoneLimitDialog(session, d.row.id, d.row.name) { zoneLimit = false; reload++ } }
@@ -545,5 +549,67 @@ private fun DriverConditions(c: Map<String, String>, ar: Boolean) {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
         if (on("gzo")) Text(if (ar) "أوقف مناطق الإدارة الافتراضية لنفسه." else "Switched the default zones off for themselves.", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/**
+ * Full control of one driver's access from the app's administration (owner, 2026-11-03): extend
+ * the subscription, end it now, suspend the account or reactivate it. Each change is audited on
+ * the server and reaches the driver's phone at once (push, then a licence check).
+ */
+@androidx.compose.runtime.Composable
+private fun AdminDriverAccessCard(
+    session: AdminSession, driverId: String, name: String, status: String,
+    onChanged: (String) -> Unit, onFailed: (AdminNotice) -> Unit,
+) {
+    val ar = LocaleManager.isArabic()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var days by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("30") }
+    var note by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var busy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var confirm by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    fun run(done: String, failed: String, call: suspend () -> Result<Unit>) = scope.launch {
+        busy = true
+        call().fold({ onChanged(done) }, { onFailed(session.failureOf(it, failed)) })
+        busy = false
+    }
+    SabbaqCard(title = if (ar) "التحكم في الاشتراك" else "Access control", modifier = Modifier.testTag("admin-access")) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("7", "30", "90", "365").forEach { v ->
+                androidx.compose.material3.FilterChip(selected = days == v, onClick = { days = v }, label = { Text(v) })
+            }
+        }
+        AdminField(if (ar) "أيام التمديد (1–3650)" else "Days to add (1–3650)", days, { days = it.filter(Char::isDigit).take(4) }, enabled = !busy)
+        SabbaqButton(if (ar) "تمديد الاشتراك" else "Extend the subscription", enabled = !busy, modifier = Modifier.testTag("admin-extend"), onClick = {
+            val n = days.toIntOrNull()
+            if (n == null || n !in 1..3650) { onFailed(AdminNotice(if (ar) "أيام التمديد بين 1 و3650." else "Days must be 1–3650.", app.sabbaq.ui.SabbaqTone.Error)); return@SabbaqButton }
+            run(if (ar) "مُدّد اشتراك $name $n يومًا." else "$name's subscription was extended by $n days.",
+                if (ar) "تعذر التمديد." else "Could not extend.") { AdminRepository.grantDays(driverId, n) }
+        })
+        AdminField(if (ar) "سبب للسائق عند الإنهاء أو الإيقاف (اختياري)" else "Reason for the driver when ending or suspending (optional)",
+            note, { note = it.take(200) }, enabled = !busy)
+        SabbaqButton(if (ar) "إنهاء الاشتراك الآن" else "End the subscription now", style = SabbaqButtonStyle.Destructive, enabled = !busy,
+            onClick = { confirm = "end" })
+        if (status == "banned") SabbaqButton(if (ar) "إعادة تفعيل الحساب" else "Reactivate the account", enabled = !busy, style = SabbaqButtonStyle.Secondary,
+            onClick = { run(if (ar) "أُعيد تفعيل حساب $name." else "$name's account was reactivated.", if (ar) "تعذرت إعادة التفعيل." else "Could not reactivate.") {
+                AdminRepository.setStatus(driverId, "active", note) } })
+        else SabbaqButton(if (ar) "إيقاف الحساب" else "Suspend the account", style = SabbaqButtonStyle.Destructive, enabled = !busy,
+            onClick = { confirm = "ban" })
+    }
+    confirm?.let { what ->
+        AdminConfirm(
+            title = if (what == "end") (if (ar) "إنهاء الاشتراك" else "End the subscription") else (if (ar) "إيقاف الحساب" else "Suspend the account"),
+            text = if (what == "end") (if (ar) "سينتهي اشتراك $name وتجربته الآن، ويتوقف القبول على جواله فورًا." else "$name's trial and subscription end now; accepting stops on their phone at once.")
+                else (if (ar) "لن يعمل سبّاق على حساب $name حتى تعيد تفعيله." else "Sabbaq will not run on $name's account until you reactivate it."),
+            confirm = if (what == "end") (if (ar) "إنهاء" else "End") else (if (ar) "إيقاف" else "Suspend"),
+            onConfirm = {
+                confirm = null
+                if (what == "end") run(if (ar) "أُنهي اشتراك $name." else "$name's subscription was ended.", if (ar) "تعذر الإنهاء." else "Could not end it.") {
+                    AdminRepository.endAccess(driverId, note) }
+                else run(if (ar) "أُوقف حساب $name." else "$name's account was suspended.", if (ar) "تعذر الإيقاف." else "Could not suspend.") {
+                    AdminRepository.setStatus(driverId, "banned", note) }
+            },
+            onDismiss = { confirm = null },
+        )
     }
 }

@@ -141,6 +141,9 @@ class SessionNavigationViewModel : ViewModel() {
                         KeeperService.resumeIfWanted(appContext)
                         sessionRestoreFinished(restored = true)
                     }
+                    // Signed in but without access (trial or subscription ended): the driver stays
+                    // in, and the work page shows «انتهى اشتراكك» with the ways to subscribe.
+                    result.getOrNull() == false && SupabaseClient.accountId() != null -> sessionRestoreFinished(restored = true)
                     result.isFailure && SupabaseClient.hasSavedSession() -> sessionRestoreUnavailable()
                     else -> sessionRestoreFinished(restored = false)
                 }
@@ -401,7 +404,12 @@ class MainActivity : AppCompatActivity() {
                 }
                 // Access just granted (code or trial): celebrate over everything, once.
                 val celebration by Celebrations.current.collectAsState()
-                celebration?.let { ActivationCelebration(it, onDone = Celebrations::dismiss) }
+                celebration?.let {
+                    ActivationCelebration(it, onDone = Celebrations::dismiss, onSubscribe = {
+                        Celebrations.dismiss()
+                        driverDestinationRequest = DriverDestination.Account
+                    })
+                }
                 if (showVideoOpening) {
                     SabbaqVideoOpening(onFinished = {
                         LaunchVideoPreferences.markSeen(this@MainActivity)

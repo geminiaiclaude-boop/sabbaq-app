@@ -132,6 +132,8 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
     // The driver's choice before signing in (trial / subscribe / existing subscription).
     var accessIntent by rememberSaveable { mutableStateOf(initialIntent) }
     val knownSubscriber = remember { Settings.knownSubscriber }
+    // Set when a new driver signs in with a trial on offer; the trial then starts by itself.
+    var autoTrial by remember { mutableStateOf(false) }
 
     // Device move: kept only for the signed-in session that hit «مرتبط بجهاز آخر».
     var transferToken by remember { mutableStateOf<String?>(null) }
@@ -144,8 +146,8 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
         journey != AuthJourney.DeviceTransfer
     val awaitingAccess = journey == AuthJourney.AwaitingAccess ||
         journey == AuthJourney.StartingTrial || journey == AuthJourney.ActivatingCode
-    // A returning subscriber goes straight to sign-in; everyone else chooses first.
-    val choosing = accessIntent == AccessIntent.None && !knownSubscriber
+    // The owner's sequence (2026-11-03): welcome, then sign-in straight away; no choice page first.
+    val choosing = false
     BackHandler(enabled = !choosing && !knownSubscriber && !awaitingAccess && journey != AuthJourney.DeviceTransfer) {
         accessIntent = AccessIntent.None
     }
@@ -218,6 +220,19 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
         onLoginSuccess(admin)
     }
 
+    /**
+     * A signed-in driver without access (trial used up, subscription ended, or no trial offered)
+     * enters the app as the reference app lets them: the work page then shows «انتهى اشتراكك»
+     * with the ways to subscribe, and the engine stays off until the server grants access.
+     */
+    fun enterWithoutAccess(admin: Boolean) {
+        Settings.isActive = false
+        activationCode = ""
+        clearPhoneInput()
+        journey = AuthJourney.Idle
+        onLoginSuccess(admin)
+    }
+
     fun completeDirectAdminLogin() {
         Settings.isActive = false
         activationCode = ""
@@ -274,10 +289,13 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
                         admin = accountIsAdmin
                     )
                     licenseResult.isSuccess -> {
-                        // pending/expired لا يفتح أي لوحة؛ يبقى القرار النهائي للخادم.
+                        // No access yet: a new driver's trial starts by itself and is celebrated;
+                        // anyone else enters to the subscription page. The server decides access.
                         isAdmin = accountIsAdmin
                         journey = AuthJourney.AwaitingAccess
                         refreshPublicOffer()
+                        if (canStartTrial(SupabaseClient.subscriptionSnapshot(), offer)) autoTrial = true
+                        else if (offer != null) enterWithoutAccess(accountIsAdmin)
                     }
                     else -> {
                         val failure = licenseResult.exceptionOrNull()
@@ -456,6 +474,10 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
         }
     }
 
+    LaunchedEffect(autoTrial) {
+        if (autoTrial) { autoTrial = false; startTrial() }
+    }
+
     fun submitActivationCode() {
         if (journey != AuthJourney.AwaitingAccess) return
         activationValidationRequested = true
@@ -598,17 +620,6 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         SupportedPlatformsRow()
                     } else Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        if (!knownSubscriber) {
-                            TextButton(
-                                onClick = { accessIntent = AccessIntent.None; resetMessages() },
-                                enabled = !isBusy,
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            ) {
-                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.size(6.dp))
-                                Text(stringResource(R.string.login_change_choice))
-                            }
-                        }
                         AccessIntentBanner(accessIntent, offer)
                         AuthenticationCard(
                             title = when (accessIntent) {

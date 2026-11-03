@@ -98,7 +98,6 @@
     <string name="login_err_otp_format">أدخل رمز التحقق المكوّن من 6 أرقام.</string>
     <string name="login_err_open_contact">تعذر فتح قناة التواصل. أعد المحاولة أو تواصل مع الإدارة.</string>
     <string name="login_works_with">يعمل مع</string>
-    <string name="login_change_choice">تغيير اختيارك</string>
     <string name="login_title_trial">أنشئ حسابك وابدأ تجربتك</string>
     <string name="login_title_subscribe">سجّل الدخول أو أنشئ حسابك</string>
     <string name="login_title_signin">تسجيل الدخول</string>
@@ -1157,4 +1156,9 @@
     <string name="pay_expired_title">انتهى اشتراكك</string>
     <string name="pay_expired_body">يجب عليك الاشتراك لاستخدام المحرك. للمتابعة في استخدام سبّاق، جدّد الاشتراك.</string>
     <string name="pay_renew">تجديد الاشتراك</string>
+    <string name="pay_required_title">يجب عليك الاشتراك لاستخدام المحرك</string>
+    <string name="pay_closed_title">حسابك موقوف</string>
+    <string name="pay_closed_body">لا يمكن تشغيل سبّاق على هذا الحساب. يرجى التواصل مع إدارة التطبيق.</string>
+    <string name="pay_contact_admin">التواصل مع الإدارة عبر واتساب</string>
+    <string name="cel_subscribe">اشترك الآن</string>
 </resources>

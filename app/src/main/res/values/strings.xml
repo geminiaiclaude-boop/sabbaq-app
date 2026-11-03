@@ -95,7 +95,6 @@
     <string name="login_err_otp_format">Enter the 6-digit verification code.</string>
     <string name="login_err_open_contact">Could not open the contact channel. Try again or contact the administration.</string>
     <string name="login_works_with">Works with</string>
-    <string name="login_change_choice">Change your choice</string>
     <string name="login_title_trial">Create your account and start your trial</string>
     <string name="login_title_subscribe">Sign in or create your account</string>
     <string name="login_title_signin">Sign in</string>
@@ -1150,4 +1149,9 @@ Write your problem or question and our team will reply here during working hours
     <string name="pay_expired_title">Your subscription has ended</string>
     <string name="pay_expired_body">You must subscribe to use the engine. To keep using Sabbaq, renew the subscription.</string>
     <string name="pay_renew">Renew the subscription</string>
+    <string name="pay_required_title">You must subscribe to use the engine</string>
+    <string name="pay_closed_title">Your account is suspended</string>
+    <string name="pay_closed_body">Sabbaq cannot run on this account. Please contact the app administration.</string>
+    <string name="pay_contact_admin">Contact the administration on WhatsApp</string>
+    <string name="cel_subscribe">Subscribe now</string>
 </resources>

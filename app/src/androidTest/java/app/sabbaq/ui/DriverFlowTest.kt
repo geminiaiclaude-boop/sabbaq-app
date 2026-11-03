@@ -217,17 +217,13 @@ class DriverFlowTest {
     }
 
     @Test
-    fun sign_in_choice_opens_its_own_sign_in_page() {
+    fun sign_in_opens_straight_after_the_welcome() {
         show { LoginScreen(onLoginSuccess = {}) }
 
-        // Page 1 is only the choice; choosing opens the sign-in page shaped by it.
-        waitForText("كيف تريد أن تبدأ؟")
-        compose.onNodeWithText("اشترك الآن").performScrollTo().performClick()
-        waitForText("سجّل الدخول أو أنشئ حسابك")
-        compose.onNodeWithText("تغيير اختيارك").performScrollTo().performClick()
-        waitForText("كيف تريد أن تبدأ؟")
-        compose.onNodeWithText("لدي اشتراك").performScrollTo().performClick()
+        // The owner's sequence (2026-11-03): welcome, then sign-in; no choice page before it.
         waitForText("تسجيل الدخول")
+        compose.onAllNodesWithText("كيف تريد أن تبدأ؟").assertCountEquals(0)
+        compose.onAllNodesWithText("تغيير اختيارك").assertCountEquals(0)
     }
 
     @Test

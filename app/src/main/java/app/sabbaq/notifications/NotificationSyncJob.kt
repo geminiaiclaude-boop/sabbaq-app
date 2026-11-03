@@ -67,7 +67,10 @@ class NotificationSyncJob : JobService() {
             if (SupabaseClient.accountKey() == null && SupabaseClient.hasSavedSession()) runCatching { SupabaseClient.restoreSession() }
             if (SupabaseClient.accountKey() != null) {
                 val known = NotificationCenter.state.value.items.mapTo(HashSet()) { it.id }
-                if (runCatching { NotificationCenter.refresh() }.getOrDefault(false)) SystemAlerts.raiseNew(context, known)
+                // An administration change (suspension, extension, approval) reaches the access at once:
+            // the push that announced it runs this sync, so the licence is asked again here.
+            runCatching { SupabaseClient.revalidateLicense() }
+            if (runCatching { NotificationCenter.refresh() }.getOrDefault(false)) SystemAlerts.raiseNew(context, known)
                 // A driver who signed in since the last run gets their instant-notification token saved.
                 runCatching { PushSetup.register(context) }
             }

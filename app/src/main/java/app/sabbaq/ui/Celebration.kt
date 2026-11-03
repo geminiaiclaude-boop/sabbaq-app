@@ -163,7 +163,7 @@ private data class Confetto(val x: Float, val delay: Float, val speed: Float, va
  * With reduced motion the same content appears without movement.
  */
 @Composable
-internal fun ActivationCelebration(event: CelebrationEvent, onDone: () -> Unit) {
+internal fun ActivationCelebration(event: CelebrationEvent, onDone: () -> Unit, onSubscribe: (() -> Unit)? = null) {
     val brand = LocalSabbaqBrand.current
     val reduced = LocalReducedMotion.current
     val haptics = LocalHapticFeedback.current
@@ -296,6 +296,13 @@ internal fun ActivationCelebration(event: CelebrationEvent, onDone: () -> Unit) 
                 onClick = onDone,
                 modifier = Modifier.widthIn(max = 420.dp),
                 icon = Icons.Outlined.Bolt,
+            )
+            // The trial's card offers the subscription right away, like the subscription's card.
+            if (event.kind == CelebrationKind.TrialStarted && onSubscribe != null) SabbaqButton(
+                stringResource(R.string.cel_subscribe),
+                onClick = onSubscribe,
+                style = SabbaqButtonStyle.Secondary,
+                modifier = Modifier.widthIn(max = 420.dp),
             )
         }
     }

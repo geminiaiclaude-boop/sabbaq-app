@@ -306,3 +306,24 @@ begin
             using (bucket_id = 'receipts' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin()));
     end if;
 end $$;
+
+-- The administration ends a driver's access now (trial and subscription), e.g. a refunded or
+-- disputed transfer; the driver is told, and the work page turns into «انتهى اشتراكك».
+create or replace function public.admin_end_access(p_driver uuid, p_note text default null) returns void
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_note text := nullif(btrim(coalesce(p_note, '')), '');
+begin
+    perform public.require_admin();
+    if v_note is not null and char_length(v_note) > 200 then raise exception 'bad_note' using errcode = '22023'; end if;
+    update public.drivers set pro_until = least(coalesce(pro_until, now()), now()),
+        trial_until = case when trial_until is null then null else least(trial_until, now()) end
+    where id = p_driver;
+    if not found then raise exception 'no_driver' using errcode = '22023'; end if;
+    insert into public.driver_notifications (driver_id, title, body, kind, action, created_by)
+    values (p_driver, 'انتهى اشتراكك', coalesce(v_note, 'أنهت الإدارة اشتراكك. للمتابعة جدّد الاشتراك من صفحة حسابي.') || ' Your access was ended.',
+        'account', 'open_account', auth.uid());
+    insert into public.audit_log (actor, action, target, detail)
+    values (auth.uid(), 'end_access', p_driver::text, jsonb_build_object('note', v_note));
+end $$;
+revoke all on function public.admin_end_access(uuid, text) from public, anon;
+grant execute on function public.admin_end_access(uuid, text) to authenticated;
