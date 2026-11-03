@@ -22,9 +22,10 @@ import app.sabbaq.LocaleManager
  */
 object A11yLostAlert {
     const val NOTIFICATION_ID = 1003
-    private const val TONE_MIN_GAP_MS = 120_000L
-    /** The reference's tone number (ToneGenerator id 93). */
-    private const val A11Y_LOST_TONE = 93
+    internal const val TONE_MIN_GAP_MS = 120_000L
+    /** The reference's tone number (ToneGenerator id 93) and length. */
+    internal const val A11Y_LOST_TONE = 93
+    internal const val TONE_MS = 900
     @Volatile private var lastToneAtMs = 0L
 
     fun show(context: Context) {
@@ -60,13 +61,16 @@ object A11yLostAlert {
         return manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK).any { it.id == expectedId }
     }
 
+    /** The alarm sounds again only after [TONE_MIN_GAP_MS]; a clock set back counts as due. */
+    internal fun toneDue(lastAtMs: Long, nowMs: Long): Boolean = lastAtMs == 0L || nowMs < lastAtMs || nowMs - lastAtMs >= TONE_MIN_GAP_MS
+
     private fun playTone() {
         val now = System.currentTimeMillis()
-        if (now - lastToneAtMs < TONE_MIN_GAP_MS) return
+        if (!toneDue(lastToneAtMs, now)) return
         lastToneAtMs = now
         runCatching {
             val tone = ToneGenerator(AudioManager.STREAM_ALARM, 100)
-            tone.startTone(A11Y_LOST_TONE, 900)
+            tone.startTone(A11Y_LOST_TONE, TONE_MS)
             Handler(Looper.getMainLooper()).postDelayed({ runCatching { tone.release() } }, 1500L)
         }
     }
