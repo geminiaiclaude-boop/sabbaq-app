@@ -409,7 +409,7 @@ class EngineHost(
         app.sabbaq.service.AlarmBoost.raise(service)
         runCatching {
             val tone = toneGenerator ?: ToneGenerator(AudioManager.STREAM_ALARM, 100).also { toneGenerator = it }
-            tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 800)
+            tone.startTone(ACCEPT_TONE, 800)
         }
         main.postDelayed(::restoreAlarmVolume, 1000)
     }
@@ -430,6 +430,8 @@ class EngineHost(
         (node as? LiveNode)?.let { appOf(it.packageName, config()) != null } ?: true
 
     private companion object {
+        /** The reference engine's accept tone id (A11y 1103: startTone(86, 800)). */
+        const val ACCEPT_TONE = 86
         val NOISE_WIDGETS = listOf("scrollbar", "edittext", "progressbar", "seekbar", "switch", "toast")
         val PROBE_WORDS = listOf("jod", "sar", "$", "د.أ", "﷼", "ريال", "mins", "min ", "دقيق", "away",
             "accept", "reject", "قبول", "رفض", "عرض")

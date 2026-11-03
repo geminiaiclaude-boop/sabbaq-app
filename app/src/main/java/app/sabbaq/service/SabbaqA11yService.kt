@@ -69,6 +69,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         instance = this
         applyTargetPackages()
         TelemetryRepository.trace(TelemetryStage.SERVICE_CONNECTED, reasonCode = "ready", detail = "engine=v3")
+        A11yLostAlert.cancel(this)
         // Android rebinds the accessibility service after killing the process: bring the
         // foreground service back with it when the driver left monitoring on.
         if (Settings.monitoringWanted && !KeeperService.isRunning) KeeperService.resumeIfWanted(this)
@@ -464,6 +465,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         DiagnosisRepository.funnel.serviceConnected(false)
         DiagnosisRepository.refresh()
         TelemetryRepository.trace(TelemetryStage.SERVICE_DESTROYED, "destroyed")
+        // The reference sends ACTION_A11Y_LOST here: alert and alarm at once while monitoring is on.
+        if (Settings.monitoringWanted) runCatching { A11yLostAlert.show(this) }
         TelemetryRepository.flushNow()
         if (instance === this) instance = null
         if (::host.isInitialized) host.onDestroy()

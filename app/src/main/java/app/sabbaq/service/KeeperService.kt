@@ -356,11 +356,11 @@ class KeeperService : Service() {
         accessibilityWasOn = on
         if (!on && before != false) {
             VoiceAnnouncer.announce(VoiceKind.Problem, VoiceLines.ACCESSIBILITY_OFF)
-            notifyAlert(A11Y_NOTIFICATION_ID, (if (LocaleManager.isArabic()) "إذن متابعة الطلبات مغلق" else "Order-monitoring permission is off"), (if (LocaleManager.isArabic()) "لن يقبل سبّاق أي طلب حتى تفعّله. اضغط لفتح التطبيق." else "Sabbaq will not accept any order until you enable it. Tap to open the app."))
+            A11yLostAlert.show(this)
             NotificationCenter.post(NotificationTemplates.accessibilityOff(System.currentTimeMillis()))
         } else if (on && before == false) {
             VoiceAnnouncer.announce(VoiceKind.Problem, VoiceLines.ACCESSIBILITY_BACK)
-            runCatching { getSystemService(NotificationManager::class.java)?.cancel(A11Y_NOTIFICATION_ID) }
+            A11yLostAlert.cancel(this)
         }
     }
 
@@ -570,7 +570,9 @@ class KeeperService : Service() {
         private const val TAG = "KeeperService"
         private const val CHANNEL_ID = "sabbaq_monitoring"
         /** The alerts channel, also used outside this service (PausedOfferReminder). */
-        const val ALERT_CHANNEL_ID = "sabbaq_alerts"
+        // High importance like the reference's engine_alerts; a channel's importance cannot change, so a new id.
+        const val ALERT_CHANNEL_ID = "sabbaq_engine_alerts"
+        private const val OLD_ALERT_CHANNEL_ID = "sabbaq_alerts"
 
         /** Creates the monitoring and alerts channels; safe to call any time, also without this service. */
         fun createChannels(context: Context) {
@@ -584,14 +586,14 @@ class KeeperService : Service() {
                 manager.createNotificationChannel(NotificationChannel(
                     ALERT_CHANNEL_ID,
                     (if (LocaleManager.isArabic()) "تنبيهات سبّاق" else "Sabbaq alerts"),
-                    NotificationManager.IMPORTANCE_DEFAULT
+                    NotificationManager.IMPORTANCE_HIGH
                 ).apply { description = (if (LocaleManager.isArabic()) "تنبيه عندما تتوقف المتابعة أو يُغلق إذن تحتاجه." else "An alert when monitoring stops or a permission you need is turned off.") })
+                runCatching { manager.deleteNotificationChannel(OLD_ALERT_CHANNEL_ID) }
             }
         }
 
         private const val NOTIFICATION_ID = 1001
         private const val STOP_NOTIFICATION_ID = 1002
-        private const val A11Y_NOTIFICATION_ID = 1003
         private const val SERVER_MESSAGE_NOTIFICATION_BASE = 20_000
         private const val INBOX_SYNC_MILLIS = 5L * 60 * 1000
         private const val INBOX_ALERT_MAX_AGE_MILLIS = 24L * 60 * 60 * 1000
