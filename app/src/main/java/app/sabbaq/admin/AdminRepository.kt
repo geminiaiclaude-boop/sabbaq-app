@@ -170,6 +170,83 @@ object AdminRepository {
         }).map { }
     }
 
+    /** Sets the driver's own invite code (4-20 letters, digits or '-'), e.g. a marketer's code. */
+    suspend fun setReferralCode(driverId: String, code: String): Result<String> {
+        val clean = code.trim().uppercase()
+        if (!UUID_PATTERN.matches(driverId) || !REFERRAL_CODE.matches(clean)) return rejected()
+        return SupabaseClient.adminRpc("admin_set_referral_code", buildJsonObject { put("p_driver", driverId); put("p_code", clean) })
+            .mapCatching { body -> (json.parseToJsonElement(body) as? JsonPrimitive)?.contentOrNull ?: clean }
+    }
+
+    val REFERRAL_CODE = Regex("^[A-Z0-9-]{4,20}$")
+
+    // ---- Full control (0030): home, revenue, audit log, administrators, groups, the drivers file
+
+    suspend fun home(): Result<AdminHome> = SupabaseClient.adminRpc("admin_home")
+        .mapCatching { body -> AdminControl.home(json.parseToJsonElement(body) as JsonObject) }
+
+    suspend fun revenue(months: Int): Result<List<AdminRevenueMonth>> {
+        if (months !in 1..24) return rejected()
+        return SupabaseClient.adminRpc("admin_revenue_report", buildJsonObject { put("p_months", months) })
+            .mapCatching { body -> AdminControl.revenue(json.parseToJsonElement(body) as? JsonArray) }
+    }
+
+    /** Newest first; [before] is the last id of the previous page, [action] one action or null for all. */
+    suspend fun auditLog(before: Long?, action: String?, limit: Int = 50): Result<AdminAuditPage> {
+        if (action != null && !Regex("^[a-z_]{1,48}$").matches(action)) return rejected()
+        return SupabaseClient.adminRpc("admin_audit_log", buildJsonObject {
+            put("p_before", before); put("p_limit", limit.coerceIn(1, 100)); put("p_action", action)
+        }).mapCatching { body -> AdminControl.audit(json.parseToJsonElement(body) as JsonObject) }
+    }
+
+    suspend fun admins(): Result<List<AdminAccount>> = SupabaseClient.adminRpc("admin_list_admins")
+        .mapCatching { body -> AdminControl.admins(json.parseToJsonElement(body) as? JsonArray) }
+
+    /** null on success, otherwise the server's reason: no_account, already_admin, bad_identity. */
+    suspend fun addAdmin(identity: String): Result<String?> {
+        if (!AdminControl.identityOk(identity)) return rejected()
+        return SupabaseClient.adminRpc("admin_add_admin", buildJsonObject { put("p_identity", identity.trim()) })
+            .mapCatching { body -> okOrError(body) }
+    }
+
+    /** null on success, otherwise self, last_admin or not_admin. */
+    suspend fun removeAdmin(userId: String): Result<String?> {
+        if (!UUID_PATTERN.matches(userId)) return rejected()
+        return SupabaseClient.adminRpc("admin_remove_admin", buildJsonObject { put("p_user", userId) })
+            .mapCatching { body -> okOrError(body) }
+    }
+
+    suspend fun segmentCount(segment: DriverSegment): Result<Int> =
+        SupabaseClient.adminRpc("admin_segment_count", buildJsonObject { put("p_segment", segment.wire) })
+            .mapCatching { body -> (json.parseToJsonElement(body) as JsonPrimitive).content.toInt() }
+
+    /** How many drivers it reached, or a failure; one push wakes the whole group. */
+    suspend fun notifySegment(segment: DriverSegment, title: String, body: String, kind: String, action: String, expiryDays: Int): Result<Int> {
+        val cleanTitle = title.trim(); val cleanBody = body.trim()
+        if (cleanTitle.length !in 2..80 || cleanBody.length !in 2..500 || kind !in notificationKinds() || action !in notificationActions() ||
+            expiryDays !in notificationExpiry()) return rejected()
+        val expiresAt = expiryDays.takeIf { it > 0 }?.let { Instant.now().plusSeconds(it * 86_400L).toString() }
+        return SupabaseClient.adminRpc("admin_notify_segment", buildJsonObject {
+            put("p_segment", segment.wire); put("p_title", cleanTitle); put("p_body", cleanBody)
+            put("p_kind", kind); put("p_action", action.ifEmpty { null }); put("p_expires_at", expiresAt)
+        }).mapCatching { text ->
+            val o = json.parseToJsonElement(text) as JsonObject
+            if (o.bool("ok") != true) throw FeatureException(FeatureFailure.REJECTED)
+            o.int("count") ?: 0
+        }
+    }
+
+    /** The drivers file as CSV, and how many rows it holds. */
+    suspend fun exportDrivers(): Result<Pair<String, Int>> = SupabaseClient.adminRpc("admin_export_drivers").mapCatching { body ->
+        val rows = json.parseToJsonElement(body) as JsonArray
+        AdminControl.driversCsv(rows) to rows.size
+    }
+
+    private fun okOrError(body: String): String? {
+        val o = json.parseToJsonElement(body) as JsonObject
+        return if (o.bool("ok") == true) null else o.str("error") ?: "failed"
+    }
+
     // ---- Complaint diagnosis
 
     suspend fun diagnose(driverId: String): Result<AdminDiagnosis> {
@@ -231,6 +308,12 @@ object AdminRepository {
                 (element as? JsonPrimitive)?.contentOrNull ?: (element as? JsonObject)?.values?.firstOrNull()?.let { (it as? JsonPrimitive)?.contentOrNull }
             }
         }
+    }
+
+    /** Only an unused code can be revoked; the server refuses a redeemed one. */
+    suspend fun revokeCode(code: String): Result<Unit> {
+        if (!Regex("^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}$").matches(code)) return rejected()
+        return SupabaseClient.adminRpc("admin_revoke_code", buildJsonObject { put("p_code", code) }).map { }
     }
 
     sealed interface ExportResult {
@@ -383,6 +466,14 @@ object AdminRepository {
             val row = json.parseToJsonElement(body) as? JsonObject ?: throw FeatureException(FeatureFailure.UNAVAILABLE)
             PlacesSettings(row.bool("places_enabled") ?: throw FeatureException(FeatureFailure.UNAVAILABLE), row.int("cells") ?: 0)
         }
+
+    /** Forgets one stored address so the next lookup asks the map services again. */
+    suspend fun geocodeForget(text: String): Result<Boolean> {
+        val clean = text.trim()
+        if (clean.length !in 2..200) return rejected()
+        return SupabaseClient.adminRpc("admin_geocode_forget", buildJsonObject { put("p_text", clean) })
+            .mapCatching { body -> (json.parseToJsonElement(body) as? JsonPrimitive)?.booleanOrNull == true }
+    }
 
     /** The policy was saved but the WhatsApp number was not confirmed. */
     class WhatsappNotSaved(val reason: Throwable) : Exception("whatsapp_not_saved")

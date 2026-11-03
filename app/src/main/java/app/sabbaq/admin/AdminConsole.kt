@@ -15,7 +15,8 @@ enum class LiveState { MONITORING, ONLINE, OFFLINE, NEVER }
 /** The drivers table's filters, as admin_driver_list names them. */
 enum class DriverFilter(val wire: String) {
     ALL("all"), MONITORING("monitoring"), ONLINE("online"), OFFLINE("offline"),
-    SUBSCRIBED("subscribed"), TRIAL("trial"), EXPIRED("expired"), NONE("none"), PENDING("pending"), BANNED("banned"),
+    SUBSCRIBED("subscribed"), TRIAL("trial"), EXPIRING("expiring"), EXPIRED("expired"), NONE("none"),
+    AWAITING_PAYMENT("awaiting_payment"), PENDING("pending"), BANNED("banned"),
 }
 
 data class AdminDriverRow(
@@ -259,6 +260,8 @@ object AdminConsole {
         DriverFilter.OFFLINE -> if (ar) "غير متصل" else "Offline"
         DriverFilter.SUBSCRIBED -> if (ar) "مشترك" else "Subscribed"
         DriverFilter.TRIAL -> if (ar) "تجربة" else "Trial"
+        DriverFilter.EXPIRING -> if (ar) "ينتهي خلال 3 أيام" else "Ending in 3 days"
+        DriverFilter.AWAITING_PAYMENT -> if (ar) "تحويل بانتظار المراجعة" else "Transfer to review"
         DriverFilter.EXPIRED -> if (ar) "منتهٍ" else "Expired"
         DriverFilter.NONE -> if (ar) "بلا اشتراك" else "No plan"
         DriverFilter.PENDING -> if (ar) "بانتظار التفعيل" else "Pending"

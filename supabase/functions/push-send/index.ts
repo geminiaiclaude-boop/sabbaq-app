@@ -40,31 +40,37 @@ Deno.serve(async () => {
   const raw = Deno.env.get("FCM_SERVICE_ACCOUNT");
   if (!raw) return new Response(JSON.stringify({ sent: 0, reason: "no_service_account" }), { status: 200 });
   const sa = JSON.parse(raw);
-  const { data: queue } = await supabase.from("push_queue").select("id, driver_id, reason")
-    .is("sent_at", null).gte("created_at", new Date(Date.now() - 3600_000).toISOString()).order("id").limit(50);
-  if (!queue || queue.length === 0) return new Response(JSON.stringify({ sent: 0 }), { status: 200 });
-
-  const token = await accessToken(sa);
+  const started = Date.now();
+  let token: string | null = null;
   let sent = 0;
-  for (const item of queue) {
-    let q = supabase.from("push_tokens").select("token").limit(2000);
-    if (item.driver_id) q = q.eq("driver_id", item.driver_id);
-    const { data: tokens } = await q;
-    let ok = 0;
-    for (const t of tokens ?? []) {
-      const res = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ message: { token: t.token, data: { type: "sync", reason: item.reason }, android: { priority: "high" } } }),
-      });
-      if (res.ok) ok++;
-      else if (res.status === 404 || res.status === 400) {
-        // An uninstalled app or a stale token: forget it.
-        await supabase.from("push_tokens").delete().eq("token", t.token);
+  // A message to a group of drivers (0030) queues one row per driver and wakes this function once:
+  // it keeps taking batches until the queue is empty, inside a time budget; the minute job sends the rest.
+  while (Date.now() - started < 100_000) {
+    const { data: queue } = await supabase.from("push_queue").select("id, driver_id, reason")
+      .is("sent_at", null).gte("created_at", new Date(Date.now() - 3600_000).toISOString()).order("id").limit(50);
+    if (!queue || queue.length === 0) break;
+    token ??= await accessToken(sa);
+    const results = await Promise.all(queue.map(async (item) => {
+      let q = supabase.from("push_tokens").select("token").limit(2000);
+      if (item.driver_id) q = q.eq("driver_id", item.driver_id);
+      const { data: tokens } = await q;
+      let ok = 0;
+      for (const t of tokens ?? []) {
+        const res = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ message: { token: t.token, data: { type: "sync", reason: item.reason }, android: { priority: "high" } } }),
+        });
+        if (res.ok) ok++;
+        else if (res.status === 404 || res.status === 400) {
+          // An uninstalled app or a stale token: forget it.
+          await supabase.from("push_tokens").delete().eq("token", t.token);
+        }
       }
-    }
-    sent += ok;
-    await supabase.from("push_queue").update({ sent_at: new Date().toISOString(), result: `ok=${ok}/${(tokens ?? []).length}` }).eq("id", item.id);
+      await supabase.from("push_queue").update({ sent_at: new Date().toISOString(), result: `ok=${ok}/${(tokens ?? []).length}` }).eq("id", item.id);
+      return ok;
+    }));
+    sent += results.reduce((a, b) => a + b, 0);
   }
   return new Response(JSON.stringify({ sent }), { status: 200 });
 });

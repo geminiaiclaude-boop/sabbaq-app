@@ -765,6 +765,10 @@ Write your problem or question and our team will reply here during working hours
     <string name="adm_sec_policy">Offer policy</string>
     <string name="adm_sec_telemetry">Complaint diagnosis</string>
     <string name="adm_sec_profiles">App profiles</string>
+    <string name="adm_sec_home">Home</string>
+    <string name="adm_sec_payments">Payments</string>
+    <string name="adm_sec_comms">Messages</string>
+    <string name="adm_sec_settings">Settings</string>
     <string name="adm_checking">Verifying admin access…</string>
     <string name="adm_denied_session">Your sign-in session ended. Sign out from the menu, then sign in with the admin account.</string>
     <string name="adm_denied">This account is not authorized to access the admin panel.</string>
@@ -773,7 +777,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="adm_continue">Continue</string>
     <string name="adm_panel_title">Admin panel</string>
     <string name="adm_panel_sub">Review the status before taking any action. The panel locks after 15 minutes of inactivity.</string>
-    <string name="adm_support_unread_cd">Support, %1$d unread messages</string>
+    <string name="adm_section_waiting_cd">%1$s, %2$d waiting</string>
     <string name="adm_prev">Previous</string>
     <string name="adm_page">Page %1$d</string>
     <string name="adm_next">Next</string>

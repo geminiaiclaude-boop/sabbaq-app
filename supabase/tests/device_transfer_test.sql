@@ -120,3 +120,6 @@ reset role;
 
 -- Paying by bank transfer (0029).
 \ir payment_requests_test.sql
+
+-- The administration's full control (0030).
+\ir admin_console_v2_test.sql

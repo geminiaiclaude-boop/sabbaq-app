@@ -29,7 +29,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.sabbaq.LocaleManager
+import app.sabbaq.admin.AdminControl
 import app.sabbaq.admin.AdminNotification
+import app.sabbaq.admin.DriverSegment
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.FilterChip
 import app.sabbaq.admin.AdminRepository
 import app.sabbaq.network.SupabaseClient
 import app.sabbaq.network.SupabaseClient.FeatureFailure
@@ -63,13 +68,21 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
     var listFailed by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var confirmDelete by remember { mutableStateOf<AdminNotification?>(null) }
+    var segment by rememberSaveable { mutableStateOf<DriverSegment?>(null) }
+    var segmentSize by remember { mutableStateOf<Int?>(null) }
+    var confirmSegment by remember { mutableStateOf(false) }
+    LaunchedEffect(segment) {
+        segmentSize = null
+        segment?.let { s -> AdminRepository.segmentCount(s).onSuccess { segmentSize = it }.onFailure { session.failureOf(it, "") } }
+    }
     var deleting by remember { mutableStateOf<String?>(null) }
 
     val titleFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
-        (consume() as? AdminRequest.NotifyDriver)?.let {
-            targetId = it.driverId; targetName = it.name
-            runCatching { titleFocus.requestFocus() }
+        when (val r = consume()) {
+            is AdminRequest.NotifyDriver -> { targetId = r.driverId; targetName = r.name; segment = null; runCatching { titleFocus.requestFocus() } }
+            AdminRequest.NotifyGroup -> { targetId = null; targetName = null; segment = DriverSegment.EXPIRING }
+            else -> Unit
         }
     }
     LaunchedEffect(reload) {
@@ -78,6 +91,24 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
             onSuccess = { sent = it },
             onFailure = { session.failureOf(it, ""); listFailed = true },
         )
+    }
+
+    fun sendSegment(s: DriverSegment) {
+        scope.launch {
+            sending = true
+            AdminRepository.notifySegment(s, title, body, kind, action, expiry).fold(
+                onSuccess = { n ->
+                    notice = success(if (LocaleManager.isArabic()) "أُرسل الإشعار إلى $n سائق (${AdminControl.segmentLabel(s)})." else "Sent to $n drivers (${AdminControl.segmentLabel(s)}).")
+                    title = ""; body = ""; kind = "info"; action = ""; expiry = 0
+                    reload++
+                },
+                onFailure = {
+                    notice = if (SupabaseClient.featureFailureOf(it) == FeatureFailure.REJECTED) failure(if (LocaleManager.isArabic()) "رفض الخادم الإشعار: تحقق من العنوان والنص." else "The server rejected the notification: check the title and text.")
+                    else session.failureOf(it, if (LocaleManager.isArabic()) "تعذر إرسال الإشعار." else "Could not send the notification.")
+                },
+            )
+            sending = false
+        }
     }
 
     fun send() {
@@ -104,8 +135,16 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
             SabbaqCard(title = (if (LocaleManager.isArabic()) "إرسال إشعار" else "Send a notification"), subtitle = (if (LocaleManager.isArabic()) "أرسل رسالة تظهر في مركز إشعارات التطبيق لكل السائقين أو لسائق واحد، وتصل كتنبيه على الجوال أثناء المتابعة." else "Send a message that appears in the app's notification center to all drivers or one driver, and arrives as a phone alert while monitoring runs."), icon = Icons.Outlined.Campaign) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text((if (LocaleManager.isArabic()) "المستلم:" else "Recipient:"), style = MaterialTheme.typography.labelLarge)
-                    Text(targetName ?: (if (LocaleManager.isArabic()) "كل السائقين" else "All drivers"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Text(targetName ?: segment?.let { AdminControl.segmentLabel(it) + (segmentSize?.let { n -> if (LocaleManager.isArabic()) " ($n سائق)" else " ($n drivers)" } ?: "") }
+                        ?: (if (LocaleManager.isArabic()) "كل السائقين" else "All drivers"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                     if (targetId != null) TextButton(onClick = { targetId = null; targetName = null }) { Text((if (LocaleManager.isArabic()) "إرسال للجميع بدلًا من ذلك" else "Send to everyone instead")) }
+                }
+                if (targetId == null) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = segment == null, onClick = { segment = null }, label = { Text(if (LocaleManager.isArabic()) "كل السائقين" else "All drivers") })
+                    DriverSegment.entries.forEach { s ->
+                        FilterChip(selected = segment == s, onClick = { segment = s }, label = { Text(AdminControl.segmentLabel(s), maxLines = 1) },
+                            modifier = Modifier.testTag("admin-segment-${s.wire}"))
+                    }
                 }
                 Text((if (LocaleManager.isArabic()) "لاختيار سائق واحد اضغط «إرسال إشعار» بجانبه في قسم السائقين." else "To choose one driver, press \u00ab Send notification \u00bb next to them in the drivers section."), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -117,14 +156,22 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
                 AdminChoice((if (LocaleManager.isArabic()) "ينتهي بعد" else "Expires after"), AdminRepository.notificationExpiry().toList(), expiry, onSelect = { expiry = it })
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 SabbaqButton(
-                    if (targetId != null) (if (LocaleManager.isArabic()) "إرسال إلى $targetName" else "Send to $targetName") else (if (LocaleManager.isArabic()) "إرسال لكل السائقين" else "Send to all drivers"),
+                    when {
+                        targetId != null -> if (LocaleManager.isArabic()) "إرسال إلى $targetName" else "Send to $targetName"
+                        segment != null -> if (LocaleManager.isArabic()) "إرسال إلى ${AdminControl.segmentLabel(segment!!)}" else "Send to ${AdminControl.segmentLabel(segment!!)}"
+                        else -> if (LocaleManager.isArabic()) "إرسال لكل السائقين" else "Send to all drivers"
+                    },
                     onClick = {
                         error = when {
                             title.trim().length !in 2..80 -> (if (LocaleManager.isArabic()) "العنوان بين حرفين و80 حرفًا." else "The title must be between 2 and 80 characters.")
                             body.trim().length !in 2..500 -> (if (LocaleManager.isArabic()) "النص بين حرفين و500 حرف." else "The text must be between 2 and 500 characters.")
                             else -> null
                         }
-                        if (error == null) { if (targetId == null) confirmBroadcast = true else send() }
+                        if (error == null) when {
+                            targetId != null -> send()
+                            segment != null -> if (segmentSize == 0) notice = info(if (LocaleManager.isArabic()) "لا يوجد سائق في هذه المجموعة الآن." else "No driver is in this group now.") else confirmSegment = true
+                            else -> confirmBroadcast = true
+                        }
                     },
                     busy = sending, busyText = (if (LocaleManager.isArabic()) "جارٍ الإرسال…" else "Sending…"), modifier = Modifier.testTag("admin-notification-send"),
                 )
@@ -165,6 +212,16 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
         onConfirm = ::send,
         onDismiss = { confirmBroadcast = false },
     )
+    if (confirmSegment) segment?.let { s ->
+        AdminConfirm(
+            title = if (LocaleManager.isArabic()) "إرسال إلى مجموعة" else "Send to a group",
+            text = if (LocaleManager.isArabic()) "سيصل هذا الإشعار إلى ${segmentSize ?: "كل"} سائق في «${AdminControl.segmentLabel(s)}» (عدا الموقوفين). هل تريد الإرسال؟"
+                else "This notification will reach ${segmentSize ?: "every"} driver(s) in «${AdminControl.segmentLabel(s)}» (suspended accounts excluded). Send it?",
+            confirm = if (LocaleManager.isArabic()) "إرسال" else "Send",
+            onConfirm = { sendSegment(s) },
+            onDismiss = { confirmSegment = false },
+        )
+    }
     confirmDelete?.let { item ->
         AdminConfirm(
             title = (if (LocaleManager.isArabic()) "حذف الإشعار" else "Delete the notification"),

@@ -32,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -124,19 +125,26 @@ private fun LiveDot(state: LiveState, size: Int = 10) {
 @Composable
 internal fun AdminDriversSection(session: AdminSession, consume: () -> AdminRequest?, open: (AdminRequest) -> Unit) {
     var openDriver by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { (consume() as? AdminRequest.OpenDriver)?.let { openDriver = it.driverId } }
+    var preset by remember { mutableStateOf<AdminRequest.OpenDrivers?>(null) }
+    LaunchedEffect(Unit) {
+        when (val r = consume()) {
+            is AdminRequest.OpenDriver -> openDriver = r.driverId
+            is AdminRequest.OpenDrivers -> { preset = r; openDriver = null }
+            else -> Unit
+        }
+    }
     BackHandler(enabled = openDriver != null) { openDriver = null }
     val id = openDriver
     if (id != null) {
         AdminDriverPage(session, id, open, onBack = { openDriver = null })
     } else {
-        DriversTable(session, onOpen = { openDriver = it })
+        DriversTable(session, preset, onOpen = { openDriver = it })
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DriversTable(session: AdminSession, onOpen: (String) -> Unit) {
+private fun DriversTable(session: AdminSession, preset: AdminRequest.OpenDrivers?, onOpen: (String) -> Unit) {
     val ar = LocaleManager.isArabic()
     var offset by rememberSaveable { mutableIntStateOf(0) }
     var filter by rememberSaveable { mutableStateOf(DriverFilter.ALL) }
@@ -145,6 +153,26 @@ private fun DriversTable(session: AdminSession, onOpen: (String) -> Unit) {
     var loading by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<AdminNotice?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    var exporting by remember { mutableStateOf(false) }
+    var pendingCsv by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // A number on the home page opens its list here.
+    LaunchedEffect(preset) { preset?.let { filter = it.filter; query = it.query; offset = 0 } }
+    val saveFile = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        val export = pendingCsv
+        pendingCsv = null
+        if (uri == null || export == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val written = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(export.first.toByteArray(Charsets.UTF_8)) } != null }
+                    .getOrDefault(false)
+            }
+            notice = if (written) success(if (ar) "حُفظ ملف فيه ${export.second} سائقًا. فيه أرقام جوالات: احفظه في مكان آمن." else "Saved a file with ${export.second} drivers. It holds phone numbers: keep it safe.")
+                else failure(if (ar) "تعذر حفظ الملف في الموقع المختار." else "Could not save the file at the chosen location.")
+        }
+    }
 
     LaunchedEffect(query, filter, offset, reload) {
         // Typing waits a moment so every letter is not a request.
@@ -180,6 +208,16 @@ private fun DriversTable(session: AdminSession, onOpen: (String) -> Unit) {
                     }
                 }
                 SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
+                OutlinedButton(enabled = !exporting, modifier = Modifier.testTag("admin-drivers-export"), onClick = {
+                    scope.launch {
+                        exporting = true
+                        AdminRepository.exportDrivers().fold(
+                            onSuccess = { csv -> pendingCsv = csv; saveFile.launch("sabbaq_drivers.csv") },
+                            onFailure = { notice = session.failureOf(it, if (ar) "تعذر تصدير السائقين." else "Could not export the drivers.") },
+                        )
+                        exporting = false
+                    }
+                }) { Text(if (exporting) (if (ar) "جارٍ التصدير…" else "Exporting…") else (if (ar) "تصدير كل السائقين (CSV)" else "Export every driver (CSV)")) }
                 page?.let { p ->
                     Text(
                         if (ar) "${p.total} سائق" + (if (loading) " · جارٍ التحديث…" else "") else "${p.total} drivers" + (if (loading) " · updating…" else ""),
@@ -266,6 +304,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
     var confirmReset by remember { mutableStateOf(false) }
     var resetting by remember { mutableStateOf(false) }
     var zoneLimit by remember { mutableStateOf(false) }
+    var editCode by remember { mutableStateOf(false) }
 
     LaunchedEffect(driverId, reload) {
         loading = true
@@ -379,7 +418,10 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 AdminFact(if (ar) "تاريخ التسجيل" else "Registered", formatDate(r.createdAt))
                 AdminFact(if (ar) "الجهاز المرتبط" else "Linked device", d.deviceId ?: (if (ar) "غير مرتبط" else "Not linked"), ltr = d.deviceId != null)
                 d.deviceBoundAt?.let { AdminFact(if (ar) "رُبط في" else "Linked on", formatDate(it)) }
-                d.referralCode?.let { AdminFact(if (ar) "رمز الدعوة" else "Invite code", it, ltr = true) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { AdminFact(if (ar) "رمز الدعوة" else "Invite code", d.referralCode ?: (if (ar) "لا يوجد" else "None"), ltr = d.referralCode != null) }
+                    TextButton(onClick = { editCode = true }) { Text(if (ar) "تعديل" else "Edit") }
+                }
                 d.referredByName?.let { AdminFact(if (ar) "دعاه" else "Invited by", it) }
                 AdminFact(if (ar) "دعوات" else "Invites", if (ar) "${d.invited} (كوفئ عن ${d.rewarded})" else "${d.invited} (${d.rewarded} rewarded)")
                 AdminFact(if (ar) "حدّ المناطق" else "Zone limit", d.maxActiveZones?.let { if (it == 0) (if (ar) "بلا حد" else "No limit") else it.toString() }
@@ -415,6 +457,10 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
     }
 
     if (zoneLimit) detail?.let { d -> AdminDriverZoneLimitDialog(session, d.row.id, d.row.name) { zoneLimit = false; reload++ } }
+    if (editCode) detail?.let { d ->
+        AdminReferralCodeDialog(session, d.row.id, d.referralCode.orEmpty(), onDone = { message -> editCode = false; message?.let { notice = it }; reload++ },
+            onDismiss = { editCode = false })
+    }
     if (confirmReset) detail?.let { d ->
         AdminConfirm(
             title = if (ar) "فك ربط الجهاز" else "Unlink the device",
@@ -612,4 +658,37 @@ private fun AdminDriverAccessCard(
             onDismiss = { confirm = null },
         )
     }
+}
+
+/** Sets one driver's invite code (for example a marketer's own code); the server refuses a taken code. */
+@androidx.compose.runtime.Composable
+private fun AdminReferralCodeDialog(session: AdminSession, driverId: String, current: String, onDone: (AdminNotice?) -> Unit, onDismiss: () -> Unit) {
+    val ar = LocaleManager.isArabic()
+    val scope = rememberCoroutineScope()
+    var code by remember { mutableStateOf(current) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(if (ar) "رمز الدعوة" else "Invite code") },
+        text = {
+            AdminField(if (ar) "الرمز (4–20 حرفًا إنجليزيًا أو رقمًا)" else "Code (4-20 letters or digits)", code,
+                { code = it.uppercase().filter { c -> c.isLetterOrDigit() || c == '-' }.take(20); error = null }, error = error, ltr = true, enabled = !busy)
+        },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = {
+                val clean = code.trim().uppercase()
+                if (!AdminRepository.REFERRAL_CODE.matches(clean)) { error = if (ar) "من 4 إلى 20 حرفًا إنجليزيًا أو رقمًا." else "4 to 20 letters, digits or '-'."; return@TextButton }
+                scope.launch {
+                    busy = true
+                    AdminRepository.setReferralCode(driverId, clean).fold(
+                        onSuccess = { onDone(success(if (ar) "صار رمز الدعوة $it." else "The invite code is now $it.")) },
+                        onFailure = { error = session.failureOf(it, if (ar) "تعذر الحفظ: قد يكون الرمز مستخدمًا لسائق آخر." else "Could not save: the code may belong to another driver.").text },
+                    )
+                    busy = false
+                }
+            }) { Text(if (ar) "حفظ" else "Save") }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(if (ar) "إلغاء" else "Cancel") } },
+    )
 }

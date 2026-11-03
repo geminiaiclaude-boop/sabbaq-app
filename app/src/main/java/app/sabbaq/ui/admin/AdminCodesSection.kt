@@ -85,6 +85,8 @@ internal fun AdminCodesSection(session: AdminSession) {
     var notice by remember { mutableStateOf<AdminNotice?>(null) }
     var kept by remember { mutableStateOf<AdminNotice?>(null) }
     var stats by remember { mutableStateOf<AdminCodeStats?>(null) }
+    var confirmRevoke by remember { mutableStateOf<String?>(null) }
+    var revoking by remember { mutableStateOf<String?>(null) }
     val copy: (String) -> Unit = { code ->
         clipboard.setText(AnnotatedString(code))
         notice = success(if (LocaleManager.isArabic()) "نُسخ الكود $code." else "Copied $code.")
@@ -197,12 +199,30 @@ internal fun AdminCodesSection(session: AdminSession) {
             list.isEmpty() -> item(key = "empty") { Text((if (LocaleManager.isArabic()) "لا توجد أكواد في هذه الصفحة." else "No codes on this page."), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             else -> {
                 item(key = "table-head") { CodeTableHeader() }
-                items(list, key = { it.code }) { code -> CodeRow(code, copy) }
+                items(list, key = { it.code }) { code -> CodeRow(code, copy, onRevoke = { confirmRevoke = it }, revoking = revoking == code.code) }
             }
         }
         if ((codes?.size ?: 0) > 5) item(key = "foot") {
             AdminPager(offset, AdminRepository.PAGE_SIZE, hasMore, loading) { offset = (offset + it * AdminRepository.PAGE_SIZE).coerceAtLeast(0) }
         }
+    }
+    confirmRevoke?.let { code ->
+        AdminConfirm(
+            title = if (LocaleManager.isArabic()) "إلغاء الكود" else "Revoke the code",
+            text = if (LocaleManager.isArabic()) "لن يُفعِّل الكود $code أي حساب بعد الإلغاء، ولا يمكن التراجع." else "Code $code will activate no account after this; it cannot be undone.",
+            confirm = if (LocaleManager.isArabic()) "إلغاء الكود" else "Revoke",
+            onConfirm = {
+                scope.launch {
+                    revoking = code
+                    AdminRepository.revokeCode(code).fold(
+                        onSuccess = { kept = success(if (LocaleManager.isArabic()) "أُلغي الكود $code." else "Code $code was revoked."); notice = kept; reload++ },
+                        onFailure = { notice = session.failureOf(it, if (LocaleManager.isArabic()) "تعذر الإلغاء: الكود مستخدم أو غير موجود." else "Could not revoke: the code is used or unknown.") },
+                    )
+                    revoking = null
+                }
+            },
+            onDismiss = { confirmRevoke = null },
+        )
     }
 }
 
@@ -271,7 +291,7 @@ private fun CodeTableHeader() {
 
 /** One code per row: the code, its days, its state in one word, and a copy button. */
 @Composable
-private fun CodeRow(code: AdminCode, copy: (String) -> Unit) {
+private fun CodeRow(code: AdminCode, copy: (String) -> Unit, onRevoke: (String) -> Unit, revoking: Boolean) {
     val ar = LocaleManager.isArabic()
     val (state, color) = when {
         code.revoked -> (if (ar) "ملغى" else "Revoked") to MaterialTheme.colorScheme.error
@@ -285,6 +305,11 @@ private fun CodeRow(code: AdminCode, copy: (String) -> Unit) {
                 SelectionContainer { Text(code.code, style = monoStyle, maxLines = 1) }
                 Text(listOfNotNull(code.batch, formatDate(code.createdAt)).joinToString(" · "), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                if (code.available) androidx.compose.material3.TextButton(onClick = { onRevoke(code.code) }, enabled = !revoking,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                    Text(if (revoking) (if (ar) "جارٍ الإلغاء…" else "Revoking…") else (if (ar) "إلغاء الكود" else "Revoke"),
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                }
             }
             Text(code.days?.toString() ?: "-", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(48.dp))
             Text(state, style = MaterialTheme.typography.labelMedium, color = color, modifier = Modifier.width(64.dp))

@@ -8,7 +8,8 @@ create table if not exists auth.users (
     phone_confirmed_at timestamptz,
     raw_app_meta_data jsonb not null default '{}'::jsonb,
     raw_user_meta_data jsonb not null default '{}'::jsonb,
-    encrypted_password text
+    encrypted_password text,
+    last_sign_in_at timestamptz
 );
 create or replace function auth.uid() returns uuid language sql stable as $$
     select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
