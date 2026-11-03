@@ -117,3 +117,6 @@ reset role;
 
 -- Instant notifications (0026).
 \ir instant_push_test.sql
+
+-- Paying by bank transfer (0029).
+\ir payment_requests_test.sql
