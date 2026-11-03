@@ -38,12 +38,12 @@ import app.sabbaq.R
 /**
  * The setup video in «لنجهّز سبّاق معًا» for a driver who would rather watch than read (owner,
  * 2026-11-03): the whole setup in about a minute and a half, in the app's language. It streams
- * from Sabbaq's public storage (720p, about 6–7 MB, `faststart` so it plays while it loads); a
+ * from Sabbaq's public `media` bucket (migration 0025; 720p, about 6–7 MB, `faststart` so it plays while it loads); a
  * failed load says so and offers another try instead of a blank screen.
  */
 object SetupVideo {
     fun url(arabic: Boolean): String =
-        BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/public/releases/guides/setup-guide-" + (if (arabic) "ar" else "en") + ".mp4"
+        BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/public/media/guides/setup-guide-" + (if (arabic) "ar" else "en") + ".mp4"
 }
 
 @Composable
