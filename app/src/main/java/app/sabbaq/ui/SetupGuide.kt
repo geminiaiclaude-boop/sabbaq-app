@@ -108,6 +108,9 @@ internal fun SetupGuidePage(
 
     SabbaqAnimatedMessage(successMessage, SabbaqTone.Success, Modifier.sabbaqEntrance(1))
 
+    // For a driver who would rather watch: the whole setup in a short video, before the steps.
+    if (!allDone) SetupVideoCard(Modifier.sabbaqEntrance(1))
+
     if (allDone) {
         SabbaqCard(title = stringResource(R.string.sg_all_ready), subtitle = stringResource(R.string.sg_all_ready_sub),
             icon = Icons.Outlined.Celebration, modifier = Modifier.sabbaqEntrance(1)) {

@@ -718,6 +718,13 @@ Write your problem or question and our team will reply here during working hours
     <string name="cel_go">Go now</string>
     <string name="sg_ready_title">Sabbaq is ready for you</string>
     <string name="sg_prepare_title">Let\'s set up Sabbaq together</string>
+    <string name="sv_title">Watch how to set it up</string>
+    <string name="sv_sub">A short video (a minute and a half) shows every step; then finish the steps below.</string>
+    <string name="sv_watch">Watch the video</string>
+    <string name="sv_loading">Loading the video…</string>
+    <string name="sv_failed">The video could not play. Check your internet connection, then try again.</string>
+    <string name="sv_retry">Try again</string>
+    <string name="sv_close">Close</string>
     <string name="sg_ready_sub">You have completed every step. Start monitoring orders whenever you like.</string>
     <string name="sg_prepare_sub">We arrange the settings by importance and guide you one step at a time.</string>
     <string name="sg_progress_cd">Completed %1$d of %2$d</string>
