@@ -17,6 +17,12 @@ insert into auth.users (id, email, phone, raw_app_meta_data, raw_user_meta_data)
     ('fa500000-0000-0000-0000-000000000004', null, '966500000532', '{}'::jsonb, '{}'::jsonb),
     ('fa500000-0000-0000-0000-000000000005', null, '966500000533', '{}'::jsonb, '{}'::jsonb),
     ('fa500000-0000-0000-0000-000000000006', null, '966500000534', '{}'::jsonb, '{}'::jsonb);
+-- Signed in: the administrator, the helper and the first driver; the twin addresses make one ambiguous e-mail.
+update auth.users set last_sign_in_at = now() where id in ('fa500000-0000-0000-0000-000000000001', 'fa500000-0000-0000-0000-000000000002',
+    'fa500000-0000-0000-0000-000000000003');
+insert into auth.users (id, email, last_sign_in_at, raw_app_meta_data, raw_user_meta_data) values
+    ('fa500000-0000-0000-0000-000000000007', 'v2-twin@example.test', now(), '{}'::jsonb, '{}'::jsonb),
+    ('fa500000-0000-0000-0000-000000000008', 'V2-Twin@example.test', now(), '{}'::jsonb, '{}'::jsonb);
 insert into public.admins (user_id) values ('fa500000-0000-0000-0000-000000000001');
 insert into public.drivers (id, full_name, status, trial_until, pro_until, phone) values
     ('fa500000-0000-0000-0000-000000000003', 'زد ينتهي قريبا', 'active', now() + interval '2 days', null, '+966500000531'),
@@ -91,7 +97,11 @@ end $$;
 select pg_temp.expect_v2(public.admin_add_admin('nobody@example.test') ->> 'error' = 'no_account', 'unknown account');
 select pg_temp.expect_v2((public.admin_add_admin('V2-Helper@example.test') ->> 'ok')::boolean, 'added by e-mail, any case');
 select pg_temp.expect_v2(public.admin_add_admin('v2-helper@example.test') ->> 'error' = 'already_admin', 'already an administrator');
-select pg_temp.expect_v2(public.admin_add_admin('0500000531') ->> 'ok' = 'true', 'added by a local phone number');
+select pg_temp.expect_v2(public.admin_add_admin('0500000532') ->> 'error' = 'no_account', 'an account that never signed in is not found');
+select pg_temp.expect_v2(public.admin_add_admin('0790000043') ->> 'error' = 'bad_identity', 'a local number other than Saudi needs its country code');
+select pg_temp.expect_v2(public.admin_add_admin('500000531') ->> 'error' = 'bad_identity', 'a partial number never matches');
+select pg_temp.expect_v2(public.admin_add_admin('v2-twin@example.test') ->> 'error' = 'ambiguous', 'two accounts, none chosen');
+select pg_temp.expect_v2(public.admin_add_admin('0500000531') ->> 'phone' = '966500000531', 'added by a Saudi local number, the account named back');
 select pg_temp.expect_v2((select count(*) from jsonb_array_elements(public.admin_list_admins()) a
         where a ->> 'user_id' like 'fa500000%') = 3
     and (select bool_or((a ->> 'me')::boolean) from jsonb_array_elements(public.admin_list_admins()) a), 'list of administrators');

@@ -154,7 +154,12 @@ object AdminControl {
     /** An administrator is added by the e-mail or phone of an account that already signed in. */
     fun identityOk(text: String): Boolean {
         val t = text.trim()
-        return t.length in 5..120 && (EMAIL.matches(t) || t.filter(Char::isDigit).length in 8..15 && PHONE.matches(t))
+        if (t.length !in 5..120) return false
+        if (EMAIL.matches(t)) return true
+        if (!PHONE.matches(t)) return false
+        val digits = t.filter(Char::isDigit).removePrefix("00")
+        // The server takes a Saudi 05XXXXXXXX or a full Saudi or Jordanian number, nothing partial.
+        return Regex("^05[0-9]{8}$").matches(digits) || Regex("^(966|962)[0-9]{8,9}$").matches(digits)
     }
 
     private val CURRENCIES = setOf("SAR", "JOD")

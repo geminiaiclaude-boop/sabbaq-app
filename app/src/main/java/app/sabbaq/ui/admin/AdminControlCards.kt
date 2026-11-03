@@ -324,6 +324,8 @@ internal fun AdminAdminsCard(session: AdminSession) {
     fun reason(code: String): String = when (code) {
         "no_account" -> if (ar) "لا يوجد حساب بهذا البريد أو الجوال. يجب أن يسجّل الدخول في سبّاق مرة أولًا." else "No account with this e-mail or phone. They must sign in to Sabbaq once first."
         "already_admin" -> if (ar) "هذا الحساب مدير بالفعل." else "This account is already an administrator."
+        "ambiguous" -> if (ar) "أكثر من حساب بهذا البريد؛ استخدم الجوال." else "More than one account has this e-mail; use the phone."
+        "bad_identity" -> if (ar) "اكتب الجوال كاملًا: 05XXXXXXXX أو +966… أو +962…" else "Write the full phone: 05XXXXXXXX, +966… or +962…"
         "self" -> if (ar) "لا يمكنك إزالة نفسك." else "You cannot remove yourself."
         "last_admin" -> if (ar) "لا يمكن إزالة آخر مدير." else "The last administrator cannot be removed."
         else -> if (ar) "رفض الخادم العملية." else "The server refused the operation."
@@ -365,8 +367,9 @@ internal fun AdminAdminsCard(session: AdminSession) {
         onConfirm = {
             scope.launch {
                 busy = true
-                AdminRepository.addAdmin(identity).fold({ err ->
-                    notice = if (err == null) success(if (ar) "أُضيف المدير." else "Administrator added.").also { identity = ""; reload++ } else failure(reason(err))
+                AdminRepository.addAdmin(identity).fold({ r ->
+                    notice = if (r.error == null) success(if (ar) "أُضيف المدير: ${r.added ?: ""}" else "Administrator added: ${r.added ?: ""}").also { identity = ""; reload++ }
+                        else failure(reason(r.error))
                 }, { notice = session.failureOf(it, if (ar) "تعذرت الإضافة." else "Could not add.") })
                 busy = false
             }

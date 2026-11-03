@@ -202,11 +202,16 @@ object AdminRepository {
     suspend fun admins(): Result<List<AdminAccount>> = SupabaseClient.adminRpc("admin_list_admins")
         .mapCatching { body -> AdminControl.admins(json.parseToJsonElement(body) as? JsonArray) }
 
-    /** null on success, otherwise the server's reason: no_account, already_admin, bad_identity. */
-    suspend fun addAdmin(identity: String): Result<String?> {
+    /** The account the server added (named back for the record), or its reason: no_account, ambiguous, already_admin, bad_identity. */
+    data class AddAdminResult(val error: String?, val added: String?)
+
+    suspend fun addAdmin(identity: String): Result<AddAdminResult> {
         if (!AdminControl.identityOk(identity)) return rejected()
-        return SupabaseClient.adminRpc("admin_add_admin", buildJsonObject { put("p_identity", identity.trim()) })
-            .mapCatching { body -> okOrError(body) }
+        return SupabaseClient.adminRpc("admin_add_admin", buildJsonObject { put("p_identity", identity.trim()) }).mapCatching { body ->
+            val o = json.parseToJsonElement(body) as JsonObject
+            if (o.bool("ok") == true) AddAdminResult(null, o.str("email") ?: o.str("phone")?.let { "+$it" })
+            else AddAdminResult(o.str("error") ?: "failed", null)
+        }
     }
 
     /** null on success, otherwise self, last_admin or not_admin. */

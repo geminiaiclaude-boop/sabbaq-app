@@ -184,21 +184,32 @@ grant execute on function public.admin_list_admins() to authenticated;
 -- A new administrator by the e-mail or phone of an account that has signed in at least once.
 create or replace function public.admin_add_admin(p_identity text) returns jsonb
 language plpgsql security definer set search_path = pg_catalog, public as $$
-declare v_id text := btrim(coalesce(p_identity, '')); v_digits text; v_user uuid;
+declare v_id text := btrim(coalesce(p_identity, '')); v_phone text; v_ids uuid[]; v_user uuid; v_email text; v_found_phone text;
 begin
     perform public.require_admin();
     if char_length(v_id) not between 5 and 120 then return jsonb_build_object('ok', false, 'error', 'bad_identity'); end if;
-    v_digits := regexp_replace(v_id, '[^0-9]', '', 'g');
-    select id into v_user from auth.users
-    where (position('@' in v_id) > 0 and lower(email) = lower(v_id))
-       or (position('@' in v_id) = 0 and char_length(v_digits) >= 8 and regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g')
-           in (v_digits, '966' || ltrim(v_digits, '0'), '962' || ltrim(v_digits, '0')))
-    limit 1;
-    if v_user is null then return jsonb_build_object('ok', false, 'error', 'no_account'); end if;
+    -- Exactly one account, matched exactly: the e-mail in any case, or the phone in full
+    -- international form (a Saudi 05XXXXXXXX is the only local form taken). The account must
+    -- have signed in, so the address or number is one its owner proved.
+    if position('@' in v_id) = 0 then
+        v_phone := regexp_replace(v_id, '[^0-9]', '', 'g');
+        if v_phone like '00%' then v_phone := substr(v_phone, 3); end if;
+        if v_phone ~ '^05[0-9]{8}$' then v_phone := '966' || substr(v_phone, 2); end if;
+        if v_phone !~ '^(966|962)[0-9]{8,9}$' then return jsonb_build_object('ok', false, 'error', 'bad_identity'); end if;
+    end if;
+    select array_agg(id) into v_ids from auth.users
+    where last_sign_in_at is not null
+      and case when v_phone is null then lower(email) = lower(v_id)
+               else regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g') = v_phone end;
+    if v_ids is null then return jsonb_build_object('ok', false, 'error', 'no_account'); end if;
+    if cardinality(v_ids) > 1 then return jsonb_build_object('ok', false, 'error', 'ambiguous'); end if;
+    v_user := v_ids[1];
     if exists (select 1 from public.admins where user_id = v_user) then return jsonb_build_object('ok', false, 'error', 'already_admin'); end if;
+    select email, phone into v_email, v_found_phone from auth.users where id = v_user;
     insert into public.admins (user_id) values (v_user);
-    insert into public.audit_log (actor, action, target, detail) values (auth.uid(), 'add_admin', v_user::text, '{}'::jsonb);
-    return jsonb_build_object('ok', true, 'user_id', v_user);
+    insert into public.audit_log (actor, action, target, detail)
+    values (auth.uid(), 'add_admin', v_user::text, jsonb_build_object('identity', coalesce(v_email, v_found_phone)));
+    return jsonb_build_object('ok', true, 'user_id', v_user, 'email', v_email, 'phone', v_found_phone);
 end $$;
 revoke all on function public.admin_add_admin(text) from public, anon;
 grant execute on function public.admin_add_admin(text) to authenticated;
