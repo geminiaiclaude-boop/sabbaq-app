@@ -131,6 +131,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.input.KeyboardType
@@ -1068,9 +1069,42 @@ private fun ActiveSubscriptionStatusCard(
                         trackColor = colors.primary.copy(alpha = 0.18f),
                     )
                 }
+                if (state == LicenseState.EXPIRED) ExpiredRenewal(onOpenAccount)
             }
         }
     }
+}
+
+/**
+ * The reference app's «انتهى اشتراكك»: the engine stays off (the sniping gate refuses without a
+ * valid licence) and the two ways back are right here: renew on the account page, or on WhatsApp.
+ */
+@Composable
+private fun ExpiredRenewal(onOpenAccount: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val missing = stringResource(R.string.pay_whatsapp_missing)
+    val failed = stringResource(R.string.pay_whatsapp_failed)
+    val text = stringResource(R.string.pay_whatsapp_renew_message, app.sabbaq.network.SupabaseClient.accountLabel() ?: "—")
+    Text(stringResource(R.string.pay_expired_body), style = MaterialTheme.typography.bodySmall)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SabbaqButton(stringResource(R.string.pay_renew), onClick = onOpenAccount, modifier = Modifier.weight(1f).testTag("expired-renew"))
+        SabbaqButton(stringResource(R.string.pay_whatsapp_renew), style = SabbaqButtonStyle.Secondary, modifier = Modifier.weight(1f),
+            onClick = {
+                scope.launch {
+                    val number = app.sabbaq.payments.Payments.offer().getOrNull()?.validWhatsapp
+                    if (number == null) { runtimeToast(context, missing); return@launch }
+                    val url = "https://wa.me/$number?text=" + java.net.URLEncoder.encode(text, "UTF-8").replace("+", "%20")
+                    if (runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }.isFailure) {
+                        runtimeToast(context, failed)
+                    }
+                }
+            })
+    }
+}
+
+private fun runtimeToast(context: android.content.Context, text: String) {
+    runCatching { android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show() }
 }
 
 /** «PRO» in gold for members, «تجربة» for trial users, a warning mark otherwise. */

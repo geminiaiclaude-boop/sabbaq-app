@@ -326,31 +326,44 @@ internal fun SubscriptionScreen(
             hasBoundSession = SupabaseClient.hasRedeemableSession(),
             onStart = ::beginTrial,
         )
-        DirectDistributionCard(
-            offer = offer,
-            subscribed = subscribed,
-            subscribedUntil = snapshot?.proUntil ?: snapshot?.validUntil,
-            isLoadingOffer = isLoadingOffer,
-            isBusy = isRefreshingLicense || isStartingTrial || isRedeemingCode,
+        val busy = isRefreshingLicense || isStartingTrial || isRedeemingCode
+        // The reference app's way to subscribe and renew: plans, bank transfer, reference, review (0029).
+        // The older WhatsApp/page steps show only while transfers are off for the driver's country.
+        RenewalGate(subscribed = subscribed, subscribedUntil = snapshot?.proUntil ?: snapshot?.validUntil) {
+            TransferPaymentCard(
+                accountLabel = SupabaseClient.accountLabel() ?: profile?.identity,
+                expired = snapshot?.state == LicenseState.EXPIRED,
+                onMessage = onMessage,
+                onApproved = { scope.launch { refreshLicense(showResult = true) } },
+                fallback = {
+                    PurchaseOfferCard(
+                        offer = offer,
+                        subscribed = subscribed,
+                        isLoadingOffer = isLoadingOffer,
+                        isBusy = busy,
+                        onRetryOffer = { scope.launch { loadOffer() } },
+                        onOpenContact = { contactUrl ->
+                            val contactUri = Uri.parse(contactUrl)
+                            val isSafeContact = contactUri.scheme == "https" &&
+                                !contactUri.host.isNullOrBlank() && contactUri.userInfo.isNullOrBlank()
+                            val opened = isSafeContact && runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, contactUri))
+                            }.isSuccess
+                            if (!opened) onMessage((if (LocaleManager.isArabic()) "تعذر فتح قناة التواصل. أعد المحاولة أو تواصل مع الإدارة." else "Could not open the contact channel. Try again or contact the administration."), true)
+                        },
+                    )
+                },
+            )
+        }
+        ActivationCodeCard(
+            isBusy = busy,
             activationCode = activationCode,
             onCodeChange = {
                 activationCode = UiFormValidation.normalizeActivationCode(it.take(128))
                 onMessage(null, false)
             },
             onRedeem = ::redeemDirectCode,
-            onRetryOffer = { scope.launch { loadOffer() } },
-            onOpenContact = { contactUrl ->
-                val contactUri = Uri.parse(contactUrl)
-                val isSafeContact = contactUri.scheme == "https" &&
-                    !contactUri.host.isNullOrBlank() && contactUri.userInfo.isNullOrBlank()
-                val opened = isSafeContact && runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, contactUri))
-                }.isSuccess
-                if (!opened) onMessage((if (LocaleManager.isArabic()) "تعذر فتح قناة التواصل. أعد المحاولة أو تواصل مع الإدارة." else "Could not open the contact channel. Try again or contact the administration."), true)
-            },
         )
-        // The reference app's bank transfer, once the administration switches it on (0029).
-        TransferPaymentCard(accountLabel = profile?.identity, onMessage = onMessage)
 
         AccountSectionHeader(stringResource(R.string.sub_sec_device))
         DeviceCard(leaseInMemory = licenseInMemory, state = snapshot?.state)
@@ -725,21 +738,12 @@ private fun TrialCard(
     }
 }
 
+/**
+ * Subscribers see their membership, not an offer. Renewal stays one tap away, and opens by itself
+ * in the last days so access never lapses by surprise.
+ */
 @Composable
-private fun DirectDistributionCard(
-    offer: PublicOffer?,
-    subscribed: Boolean,
-    subscribedUntil: Instant?,
-    isLoadingOffer: Boolean,
-    isBusy: Boolean,
-    activationCode: String,
-    onCodeChange: (String) -> Unit,
-    onRedeem: () -> Unit,
-    onRetryOffer: () -> Unit,
-    onOpenContact: (String) -> Unit,
-) {
-    // Subscribers see their membership, not an offer. Renewal stays one tap away, and opens
-    // by itself in the last days so access never lapses by surprise.
+private fun RenewalGate(subscribed: Boolean, subscribedUntil: Instant?, content: @Composable () -> Unit) {
     val daysLeft = subscribedUntil?.let { CelebrationCopy.daysLeft(it, Instant.now()) }
     var renewOpen by rememberSaveable { mutableStateOf(false) }
     val showRenewal = !subscribed || renewOpen || (daysLeft != null && daysLeft <= RENEWAL_WINDOW_DAYS)
@@ -754,7 +758,19 @@ private fun DirectDistributionCard(
         }
         return
     }
+    content()
+}
 
+/** The older purchase steps (WhatsApp or a page), while bank transfer is off for the driver's country. */
+@Composable
+private fun PurchaseOfferCard(
+    offer: PublicOffer?,
+    subscribed: Boolean,
+    isLoadingOffer: Boolean,
+    isBusy: Boolean,
+    onRetryOffer: () -> Unit,
+    onOpenContact: (String) -> Unit,
+) {
     SabbaqCard(
         title = if (subscribed) stringResource(R.string.sub_renew_title) else stringResource(R.string.sub_subscribe_title),
         subtitle = stringResource(R.string.sub_subscribe_sub),
@@ -784,7 +800,15 @@ private fun DirectDistributionCard(
             }
         }
     }
+}
 
+@Composable
+private fun ActivationCodeCard(
+    isBusy: Boolean,
+    activationCode: String,
+    onCodeChange: (String) -> Unit,
+    onRedeem: () -> Unit,
+) {
     SabbaqCard(
         title = stringResource(R.string.sub_have_code_title),
         subtitle = stringResource(R.string.sub_have_code_sub),

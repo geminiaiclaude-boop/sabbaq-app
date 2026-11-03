@@ -75,10 +75,11 @@ object NotificationTemplates {
         if (ar) "يمتد اشتراكك الآن حتى ${day(until)}." else "Your subscription now extends until ${day(until)}.",
         NotificationKind.SUCCESS, null, now)
 
-    fun endingSoon(trial: Boolean, until: Instant, now: Long) = local("sub-ending:${until.epochSecond}",
+    /** [stage] 3 or 1: the reminders three days and one day before the end, each once per end date. */
+    fun endingSoon(trial: Boolean, until: Instant, now: Long, stage: Int = 1) = local("sub-ending:${until.epochSecond}:$stage",
         if (trial) (if (ar) "تنتهي تجربتك قريبًا" else "Your trial ends soon") else (if (ar) "ينتهي اشتراكك قريبًا" else "Your subscription ends soon"),
-        if (trial) (if (ar) "تنتهي التجربة في ${day(until)}. اشترك قبلها حتى لا تتوقف متابعة الطلبات." else "The trial ends on ${day(until)}. Subscribe before then so order monitoring does not stop.")
-            else (if (ar) "ينتهي اشتراكك في ${day(until)}. جدّده قبلها حتى لا تتوقف متابعة الطلبات." else "Your subscription ends on ${day(until)}. Renew it before then so order monitoring does not stop."),
+        if (trial) (if (ar) "تنتهي التجربة بتاريخ ${day(until)}. اشترك قبلها حتى لا تتوقف متابعة الطلبات." else "The trial ends on ${day(until)}. Subscribe before then so order monitoring does not stop.")
+            else (if (ar) "اشتراكك في سبّاق ينتهي بتاريخ ${day(until)}. جدّده قبلها حتى لا تتوقف متابعة الطلبات." else "Your Sabbaq subscription ends on ${day(until)}. Renew it before then so order monitoring does not stop."),
         NotificationKind.ACCOUNT, NotificationAction.OPEN_ACCOUNT, now)
 
     fun expired(wasTrial: Boolean, now: Long) = local("expired:${now / DAY_MS}",
@@ -149,7 +150,7 @@ data class AccountFacts(
 )
 
 object NotificationRules {
-    private const val ENDING_SOON_MS = 2L * NotificationTemplates.DAY_MS
+    private const val ENDING_SOON_MS = 3L * NotificationTemplates.DAY_MS
 
     /**
      * Compares the account with what was last seen and returns the notifications due now plus
@@ -194,12 +195,16 @@ object NotificationRules {
         )
     }
 
-    /** A reminder while the trial or subscription has two days or less left; one per end date. */
+    /**
+     * The reference app's reminders before the end: one when three days or less are left, another
+     * when one day or less is left; each once per end date (a renewal moves the date).
+     */
     fun endingSoon(state: LicenseState?, validUntil: Instant?, now: Long): AppNotification? {
         if (state == null || validUntil == null || !state.isValidState) return null
         val left = validUntil.toEpochMilli() - now
         if (left <= 0 || left > ENDING_SOON_MS) return null
-        return NotificationTemplates.endingSoon(trial = state == LicenseState.TRIAL, until = validUntil, now = now)
+        val stage = if (left <= NotificationTemplates.DAY_MS) 1 else 3
+        return NotificationTemplates.endingSoon(trial = state == LicenseState.TRIAL, until = validUntil, now = now, stage = stage)
     }
 
     /** Yesterday's activity, once per day, only when the app actually saw offers. */

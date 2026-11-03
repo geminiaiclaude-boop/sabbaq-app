@@ -361,6 +361,112 @@ object SupabaseClient {
 
     private val ADMIN_NAME = Regex("^[a-z_]{3,48}$")
 
+    /** The signed-in account's id (the token's subject), for paths in its own storage folder. */
+    fun accountId(): String? {
+        val token = sessions.snapshot()?.token ?: return null
+        val payload = token.split('.').getOrNull(1) ?: return null
+        return runCatching {
+            val claims = json.parseToJsonElement(String(java.util.Base64.getUrlDecoder().decode(payload.padEnd((payload.length + 3) / 4 * 4, '=')), Charsets.UTF_8))
+            (claims as? JsonObject)?.get("sub")?.jsonPrimitive?.contentOrNull
+        }.getOrNull()?.takeIf { RECEIPT_FOLDER.matches(it) }
+    }
+
+    /**
+     * The registered phone (or Google e-mail) from the token, unmasked: the WhatsApp activation
+     * message carries it so the administration finds the account, as the reference app does.
+     */
+    fun accountLabel(): String? {
+        val token = sessions.snapshot()?.token ?: return null
+        val payload = token.split('.').getOrNull(1) ?: return null
+        val claims = runCatching {
+            json.parseToJsonElement(String(java.util.Base64.getUrlDecoder().decode(payload.padEnd((payload.length + 3) / 4 * 4, '=')), Charsets.UTF_8)) as? JsonObject
+        }.getOrNull() ?: return null
+        val phone = claims["phone"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { if (it.startsWith("+")) it else "+$it" }
+        return phone ?: claims["email"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+    }
+
+    private val RECEIPT_FOLDER = Regex("^[0-9a-f-]{36}$")
+    private val RECEIPT_PATH = Regex("^[0-9a-f-]{36}/[0-9a-f-]{36}\\.jpg$")
+    private const val MAX_RECEIPT_BYTES = 2 * 1024 * 1024
+
+    /**
+     * Uploads a receipt photo (JPEG, at most 2 MB) into the driver's own folder of the private
+     * «receipts» bucket (0029) and returns its path for the payment request.
+     */
+    suspend fun uploadReceipt(jpeg: ByteArray): Result<String> {
+        if (jpeg.isEmpty() || jpeg.size > MAX_RECEIPT_BYTES) return Result.failure(FeatureException(FeatureFailure.REJECTED))
+        val folder = accountId() ?: return Result.failure(FeatureException(FeatureFailure.SESSION))
+        val path = "$folder/${java.util.UUID.randomUUID()}.jpg"
+        val body = jpeg.toRequestBody("image/jpeg".toMediaType())
+        return featureCall({ token ->
+            requestBuilder(endpoint("storage/v1/object/receipts/$path"))
+                .header("Authorization", "Bearer $token").header("x-upsert", "false").post(body).build()
+        }) { response -> if (response.isSuccessful) Result.success(path) else Result.failure(FeatureException.fromStatus(response.code)) }
+    }
+
+    /**
+     * Deletes every receipt photo in the driver's own folder; called before the account is deleted,
+     * since deleting database rows does not remove stored files. Success when there is none.
+     */
+    suspend fun deleteMyReceipts(): Result<Unit> {
+        val folder = accountId() ?: return Result.failure(FeatureException(FeatureFailure.SESSION))
+        val listBody = buildJsonObject { put("prefix", folder); put("limit", 1000); put("offset", 0) }.toString().toRequestBody(jsonMediaType)
+        val names = featureCall({ token -> authenticatedRequest(endpoint("storage/v1/object/list/receipts"), token, listBody) }) { response ->
+            when {
+                response.code == 400 || response.code == 404 -> Result.success(emptyList())
+                !response.isSuccessful -> Result.failure(FeatureException.fromStatus(response.code))
+                else -> runCatching {
+                    (json.parseToJsonElement(response.body) as? JsonArray).orEmpty()
+                        .mapNotNull { (it as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull }
+                        .map { "$folder/$it" }.filter { RECEIPT_PATH.matches(it) }
+                }
+            }
+        }.getOrElse { return Result.failure(it) }
+        if (names.isEmpty()) return Result.success(Unit)
+        val deleteBody = buildJsonObject { put("prefixes", JsonArray(names.map { JsonPrimitive(it) })) }.toString().toRequestBody(jsonMediaType)
+        return featureCall({ token ->
+            requestBuilder(endpoint("storage/v1/object/receipts")).header("Authorization", "Bearer $token").delete(deleteBody).build()
+        }) { response -> if (response.isSuccessful) Result.success(Unit) else Result.failure(FeatureException.fromStatus(response.code)) }
+    }
+
+    /** A receipt photo for the administration (the bucket's policy lets only admins read others'). */
+    suspend fun downloadReceipt(path: String): Result<ByteArray> {
+        if (!RECEIPT_PATH.matches(path)) return Result.failure(FeatureException(FeatureFailure.REJECTED))
+        if (refreshToken != null && SystemClock.elapsedRealtime() - accessIssuedAt > RENEW_AFTER_MILLIS) renewAccessToken()
+        val session = sessions.snapshot() ?: return Result.failure(FeatureException(FeatureFailure.SESSION))
+        val request = requestBuilder(endpoint("storage/v1/object/authenticated/receipts/$path"))
+            .header("Authorization", "Bearer ${session.token}").header("Accept", "image/jpeg").get().build()
+        return withContext(Dispatchers.IO) {
+            try {
+                client.newCall(request).execute().use { response ->
+                    val body = response.body
+                    when {
+                        !response.isSuccessful -> Result.failure(FeatureException.fromStatus(response.code))
+                        body == null || body.contentLength() > MAX_RECEIPT_BYTES -> Result.failure(FeatureException(FeatureFailure.REJECTED))
+                        else -> {
+                            // InputStream.readNBytes needs Android 13; read in chunks up to one byte past the limit.
+                            val bytes = body.byteStream().use { input ->
+                                val out = ByteArrayOutputStream()
+                                val buffer = ByteArray(16 * 1024)
+                                while (out.size() <= MAX_RECEIPT_BYTES) {
+                                    val n = input.read(buffer)
+                                    if (n < 0) break
+                                    out.write(buffer, 0, n)
+                                }
+                                out.toByteArray()
+                            }
+                            if (bytes.size > MAX_RECEIPT_BYTES) Result.failure(FeatureException(FeatureFailure.REJECTED)) else Result.success(bytes)
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: IOException) {
+                Result.failure(FeatureException(FeatureFailure.OFFLINE))
+            }
+        }
+    }
+
     /** The signed-in driver's own RPCs the payment page uses (0029); anything else is refused here. */
     private val DRIVER_RPCS = setOf("payment_offer", "submit_payment_request")
 
@@ -753,6 +859,11 @@ object SupabaseClient {
     suspend fun deleteAccount(): Result<Unit> {
         val session = sessions.snapshot()
             ?: return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد"))
+        // Receipt photos first: the account's rows go with it, stored files do not (0029).
+        if (deleteMyReceipts().isFailure) {
+            return Result.failure(ClientRequestException(if (LocaleManager.isArabic()) "تعذر حذف صور الإيصالات. تحقق من الاتصال ثم أعد المحاولة."
+                else "Could not delete the receipt photos. Check the connection and try again."))
+        }
         return networkCall {
             val request = authenticatedRequest(
                 endpoint("rest/v1/rpc/delete_my_account"),

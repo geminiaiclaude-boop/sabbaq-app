@@ -489,6 +489,20 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
         }
     }
 
+    /** A bank transfer approved by the administration (0029): confirm the account and enter. */
+    fun confirmPaidAccess() {
+        if (journey != AuthJourney.AwaitingAccess) return
+        scope.launch {
+            val revalidated = runCatching { SupabaseClient.revalidateLicense() }.getOrNull()
+            if (revalidated?.getOrNull() == true && SupabaseClient.hasValidLicense()) {
+                Celebrations.accessGranted(SupabaseClient.subscriptionSnapshot())
+                completeLogin(isAdmin)
+            } else {
+                activationError = licenseErrorMessage(context, revalidated?.exceptionOrNull())
+            }
+        }
+    }
+
     val phoneError = if (phoneValidationRequested && !SaudiLoginInput.isSaudiMobile(phone)) {
         stringResource(R.string.login_err_phone_format)
     } else {
@@ -549,6 +563,7 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
                                 activationError = null
                             },
                             onActivateCode = ::submitActivationCode,
+                            onPaidAccess = ::confirmPaidAccess,
                             onOpenPurchaseContact = { url ->
                                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                                     .onFailure {
@@ -852,6 +867,7 @@ private fun PendingAccessCard(
     onStartTrial: () -> Unit,
     onActivationCodeChange: (String) -> Unit,
     onActivateCode: () -> Unit,
+    onPaidAccess: () -> Unit,
     onOpenPurchaseContact: (String) -> Unit,
     onCancel: () -> Unit
 ) {
@@ -899,17 +915,30 @@ private fun PendingAccessCard(
                     SabbaqButton(stringResource(R.string.login_show_subscription), onClick = { tab = AccessTab.Subscribe }, style = SabbaqButtonStyle.Secondary)
                 }
             }
-            AccessTab.Subscribe -> DirectAccessOptions(
-                offer = offer,
-                isBusy = isBusy,
-                journey = journey,
-                activationCode = activationCode,
-                activationCodeError = activationCodeError,
-                actionError = actionError,
-                onActivationCodeChange = onActivationCodeChange,
-                onActivateCode = onActivateCode,
-                onOpenPurchaseContact = onOpenPurchaseContact
-            )
+            AccessTab.Subscribe -> {
+                var message by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+                TransferPaymentCard(
+                    accountLabel = SupabaseClient.accountLabel(),
+                    expired = false,
+                    onMessage = { text, isError -> message = text?.let { it to isError } },
+                    onApproved = onPaidAccess,
+                    fallback = {
+                        DirectAccessOptions(
+                            offer = offer,
+                            isBusy = isBusy,
+                            journey = journey,
+                            activationCode = activationCode,
+                            activationCodeError = activationCodeError,
+                            actionError = actionError,
+                            onActivationCodeChange = onActivationCodeChange,
+                            onActivateCode = onActivateCode,
+                            onOpenPurchaseContact = onOpenPurchaseContact
+                        )
+                    },
+                )
+                message?.let { (text, isError) -> SabbaqMessage(message = text, isError = isError) }
+                actionError?.let { SabbaqMessage(message = it, isError = true) }
+            }
             AccessTab.Code -> {
                 SabbaqSectionTitle(
                     title = stringResource(R.string.login_code_title),
