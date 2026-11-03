@@ -64,7 +64,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.saveable.rememberSaveable
-import app.sabbaq.BuildConfig
 import app.sabbaq.Settings
 import app.sabbaq.network.DeviceTransferLimitException
 import app.sabbaq.network.LicenseState
@@ -216,12 +215,10 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
         activationCode = ""
         clearPhoneInput()
         journey = AuthJourney.Idle
-        // حتى لو بلغ حساب إداري lease صالحًا في play، يظل انتقاله انتقال عميل.
-        onLoginSuccess(admin && BuildConfig.DIRECT_DISTRIBUTION)
+        onLoginSuccess(admin)
     }
 
     fun completeDirectAdminLogin() {
-        // أدوات الإدارة المحلية معزولة في direct فقط؛ لا يصل هذا المسار إلى play.
         Settings.isActive = false
         activationCode = ""
         clearPhoneInput()
@@ -256,7 +253,7 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
                     return@launch
                 }
                 val accountIsAdmin = adminResult.getOrThrow()
-                if (accountIsAdmin && BuildConfig.DIRECT_DISTRIBUTION) {
+                if (accountIsAdmin) {
                     completeDirectAdminLogin()
                     return@launch
                 }
@@ -274,7 +271,7 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
                 val licenseResult = SupabaseClient.checkLicenseAndBindDevice(token, deviceId)
                 when {
                     licenseResult.getOrNull() == true -> completeLogin(
-                        admin = accountIsAdmin && BuildConfig.DIRECT_DISTRIBUTION
+                        admin = accountIsAdmin
                     )
                     licenseResult.isSuccess -> {
                         // pending/expired لا يفتح أي لوحة؛ يبقى القرار النهائي للخادم.
@@ -460,7 +457,7 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
     }
 
     fun submitActivationCode() {
-        if (!BuildConfig.DIRECT_DISTRIBUTION || journey != AuthJourney.AwaitingAccess) return
+        if (journey != AuthJourney.AwaitingAccess) return
         activationValidationRequested = true
         if (UiFormValidation.activationCodeError(activationCode) != null) return
 
@@ -859,7 +856,7 @@ private fun PendingAccessCard(
     onCancel: () -> Unit
 ) {
     // Every way in is one tap away; the first page's choice only decides which tab opens first.
-    val tabs = if (BuildConfig.DIRECT_DISTRIBUTION) AccessTab.entries.toList() else listOf(AccessTab.Trial)
+    val tabs = AccessTab.entries.toList()
     var tab by rememberSaveable { mutableStateOf(intent.toTab().takeIf { it in tabs } ?: tabs.first()) }
     SabbaqCard(
         title = stringResource(R.string.login_start_title),
@@ -899,11 +896,7 @@ private fun PendingAccessCard(
                         if (offer?.trialEnabled == false) stringResource(R.string.login_trial_unavailable)
                         else stringResource(R.string.login_trial_used)
                     )
-                    if (BuildConfig.DIRECT_DISTRIBUTION) {
-                        SabbaqButton(stringResource(R.string.login_show_subscription), onClick = { tab = AccessTab.Subscribe }, style = SabbaqButtonStyle.Secondary)
-                    } else {
-                        SabbaqMessage(stringResource(R.string.login_no_purchase))
-                    }
+                    SabbaqButton(stringResource(R.string.login_show_subscription), onClick = { tab = AccessTab.Subscribe }, style = SabbaqButtonStyle.Secondary)
                 }
             }
             AccessTab.Subscribe -> DirectAccessOptions(

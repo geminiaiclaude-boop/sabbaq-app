@@ -22,8 +22,7 @@ internal object PowerSetup {
     }.getOrDefault(true)
 
     /**
-     * Both builds ask Android directly (one tap: «سماح»), as the reference app does on Google Play
-     * (owner, 2026-11-03).
+     * Asks Android directly (one tap: «سماح»).
      */
     @SuppressLint("BatteryLife")
     fun batteryIntent(context: Context): Intent =

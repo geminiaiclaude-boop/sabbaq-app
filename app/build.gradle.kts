@@ -113,18 +113,6 @@ android {
         }
     }
 
-    flavorDimensions += "distribution"
-    productFlavors {
-        create("direct") {
-            dimension = "distribution"
-            buildConfigField("boolean", "DIRECT_DISTRIBUTION", "true")
-        }
-        create("play") {
-            dimension = "distribution"
-            buildConfigField("boolean", "DIRECT_DISTRIBUTION", "false")
-        }
-    }
-
     signingConfigs {
         create("release") {
             releaseStoreFile?.let { storeFile = it }
@@ -168,7 +156,7 @@ android {
 
     packaging {
         resources.excludes += setOf("META-INF/AL2.0", "META-INF/LGPL2.1", "META-INF/*.kotlin_module")
-        // Native libraries (the map's, 26.7 MB for two CPU types) are stored compressed: the direct
+        // Native libraries (the map's, 26.7 MB for two CPU types) are stored compressed: the
         // APK drops from about 33.6 MB to about 16 MB per download, and Android extracts only the
         // phone's own CPU type at install, so space on the phone stays about the same.
         jniLibs.useLegacyPackaging = true
@@ -248,10 +236,7 @@ val releaseArtifactTasks = setOf(
     "validateSigningRelease"
 )
 tasks.configureEach {
-    if (name in releaseArtifactTasks || name.matches(Regex(
-            "(assemble|bundle|package|validateSigning)(Direct|Play)Release|sign(Direct|Play)ReleaseBundle"))) {
-        dependsOn(verifyReleaseConfiguration)
-    }
+    if (name in releaseArtifactTasks) dependsOn(verifyReleaseConfiguration)
 }
 
 dependencies {

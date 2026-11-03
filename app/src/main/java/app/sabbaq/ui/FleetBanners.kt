@@ -62,10 +62,8 @@ internal fun UpdateBanner(modifier: Modifier = Modifier) {
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                 else -> Unit
             }
-            if (BuildConfig.DIRECT_DISTRIBUTION) {
-                Text(stringResource(R.string.upd_install_hint), style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Text(stringResource(R.string.upd_install_hint), style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(
                 onClick = { scope.launch { ApkUpdater.update(context, release) } },
                 enabled = progress !is ApkUpdater.State.Downloading,

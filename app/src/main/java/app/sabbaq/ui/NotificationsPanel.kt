@@ -262,7 +262,7 @@ internal fun featureFailureText(failure: app.sabbaq.network.SupabaseClient.Featu
     }
 }
 
-/** Every action has a target: the update opens the in-app update (direct) or the store page (Play). */
+/** Every action has a target: the update opens the in-app update. */
 @Suppress("UNUSED_PARAMETER")
 internal fun actionAvailable(action: NotificationAction): Boolean = true
 

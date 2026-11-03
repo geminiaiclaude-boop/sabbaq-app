@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings as AndroidSettings
 import androidx.core.content.FileProvider
-import app.sabbaq.BuildConfig
 import app.sabbaq.core.AppRelease
 import app.sabbaq.ui.PublicLinks
 import kotlinx.coroutines.Dispatchers
@@ -23,9 +22,9 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
- * Installs the published release. The direct build downloads the APK, checks its size, SHA-256,
- * package name, version code and that it is signed with the same certificate as the installed
- * app, then hands it to Android's installer (the driver confirms). The Play build opens the store.
+ * Installs the published release: downloads the APK, checks its size, SHA-256, package name,
+ * version code and that it is signed with the same certificate as the installed app, then hands
+ * it to Android's installer (the driver confirms).
  */
 object ApkUpdater {
     sealed interface State {
@@ -44,8 +43,9 @@ object ApkUpdater {
 
     /** Starts the update the way this build allows; returns false when nothing could be started. */
     suspend fun update(context: Context, release: AppRelease): Boolean {
-        if (!BuildConfig.DIRECT_DISTRIBUTION || !release.downloadable) {
-            PublicLinks.open(context, "https://play.google.com/store/apps/details?id=${BuildConfig.APPLICATION_ID}")
+        if (!release.downloadable) {
+            // No file to fetch: the permanent download page always has the newest APK.
+            PublicLinks.open(context, "https://yahooyahoo99.github.io/download/")
             return true
         }
         val ready = (state.value as? State.Ready)?.takeIf { it.code == release.latestCode && it.file.isFile }

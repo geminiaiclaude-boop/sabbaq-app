@@ -48,7 +48,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sabbaq.R
 import androidx.compose.ui.res.stringResource
-import app.sabbaq.BuildConfig
 import app.sabbaq.network.PublicOffer
 import app.sabbaq.ui.theme.SabbaqMotion
 import app.sabbaq.ui.theme.sabbaqEntrance
@@ -63,7 +62,7 @@ enum class AccessIntent { None, Trial, Subscribe, SignIn }
 /**
  * The first decision on the sign-in screen: try free, subscribe, or continue an existing
  * subscription. A device that has already held a paid subscription is not offered the
- * trial again. The Play build shows no purchase path until Play Billing is integrated.
+ * trial again.
  */
 @Composable
 internal fun AccessChoiceCard(
@@ -74,7 +73,7 @@ internal fun AccessChoiceCard(
     modifier: Modifier = Modifier,
 ) {
     val showTrial = !knownSubscriber && offer?.trialEnabled != false
-    val showSubscribe = BuildConfig.DIRECT_DISTRIBUTION && !knownSubscriber
+    val showSubscribe = !knownSubscriber
     SabbaqCard(
         title = if (knownSubscriber) stringResource(R.string.ac_welcome_back) else stringResource(R.string.ac_how_start),
         subtitle = if (knownSubscriber) stringResource(R.string.ac_welcome_back_sub) else stringResource(R.string.ac_how_start_sub),

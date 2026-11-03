@@ -106,7 +106,7 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
       - name: Run deterministic Android checks
-        run: ./gradlew --no-daemon :core:test :app:testDirectDebugUnitTest :app:testPlayDebugUnitTest :app:lintDirectDebug :app:lintPlayDebug :app:assembleDirectDebug :app:assemblePlayDebug :app:assembleDirectDebugAndroidTest
+        run: ./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Run admin regression tests
         run: node --test admin/tests/admin-static.test.mjs
       - name: Upload debug APK and validation reports
@@ -115,8 +115,8 @@ jobs:
         with:
           name: sabbaq-validation-${{ github.sha }}
           path: |
-            app/build/outputs/apk/*/debug/*.apk
-            app/build/outputs/apk/androidTest/direct/debug/*.apk
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/androidTest/debug/*.apk
             app/build/reports/lint-results-*.txt
             app/build/reports/tests/*/index.html
             core/build/reports/tests/*/index.html
@@ -137,12 +137,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - suite: direct-screens
-            command: python3 scripts/android_ui_smoke.py --apk ci-input/app/build/outputs/apk/direct/debug/app-direct-debug.apk --package app.sabbaq.driver.debug --distribution direct --out ui-screenshots/direct
-          - suite: direct-flows
-            command: python3 scripts/android_flow_tests.py --apk ci-input/app/build/outputs/apk/direct/debug/app-direct-debug.apk --test-apk ci-input/app/build/outputs/apk/androidTest/direct/debug/app-direct-debug-androidTest.apk --out ui-screenshots/flow-tests
-          - suite: play-screens
-            command: python3 scripts/android_ui_smoke.py --apk ci-input/app/build/outputs/apk/play/debug/app-play-debug.apk --package app.sabbaq.driver.debug --distribution play --out ui-screenshots/play
+          - suite: screens
+            command: python3 scripts/android_ui_smoke.py --apk ci-input/app/build/outputs/apk/debug/app-debug.apk --package app.sabbaq.driver.debug --out ui-screenshots/screens
+          - suite: flows
+            command: python3 scripts/android_flow_tests.py --apk ci-input/app/build/outputs/apk/debug/app-debug.apk --test-apk ci-input/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk --out ui-screenshots/flow-tests
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -357,18 +355,11 @@ jobs:
       - name: Run release configuration preflight
         run: ./gradlew --no-daemon :app:verifyReleaseConfiguration
       - name: Build signed release artifacts
-        run: ./gradlew --no-daemon :app:assembleDirectRelease :app:bundleDirectRelease :app:assemblePlayRelease :app:bundlePlayRelease
+        run: ./gradlew --no-daemon :app:assembleRelease
       - name: Upload APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: sabbaq-release-apk-${{ github.sha }}
-          path: app/build/outputs/apk/*/release/*.apk
-          if-no-files-found: error
-          retention-days: 14
-      - name: Upload AAB
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: sabbaq-release-aab-${{ github.sha }}
-          path: app/build/outputs/bundle/*Release/*.aab
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14

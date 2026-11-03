@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The direct APK is downloaded in full by every driver on every update, mostly over mobile data.
+ * The APK is downloaded in full by every driver on every update, mostly over mobile data.
  * Native libraries (the map's, 26.7 MB for two CPU types) must stay compressed in it: about 16 MB
  * per download instead of 33.6 MB, with the same space on the phone. Owner's decision, 2026-10-30.
  */

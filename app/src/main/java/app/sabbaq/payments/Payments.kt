@@ -52,7 +52,7 @@ object Payments {
     fun cleanIban(raw: String): String? = raw.filterNot(Char::isWhitespace).uppercase().takeIf { Regex("^SA[0-9]{2}[0-9A-Z]{20}$").matches(it) }
 
     /** 18.75 for 1875 halalas; whole riyals without decimals. */
-    fun money(minor: Int): String = if (minor % 100 == 0) (minor / 100).toString() else "%d.%02d".format(minor / 100, minor % 100)
+    fun money(minor: Int): String = if (minor % 100 == 0) (minor / 100).toString() else String.format(java.util.Locale.US, "%d.%02d", minor / 100, minor % 100)
 
     /** «SA03 8000 0000 …» grouped by four for reading and copying by eye. */
     fun groupedIban(iban: String): String = iban.chunked(4).joinToString(" ")

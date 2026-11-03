@@ -156,15 +156,15 @@ class SessionNavigationViewModel : ViewModel() {
         }
     }
     fun authenticated(isAdmin: Boolean) {
-        Settings.lastSignedInAdmin = isAdmin && BuildConfig.DIRECT_DISTRIBUTION
+        Settings.lastSignedInAdmin = isAdmin
         app.sabbaq.fleet.FloatingBubble.refresh()
         sessionRestoreStatus = SessionRestoreStatus.NONE
-        route = if (isAdmin && BuildConfig.DIRECT_DISTRIBUTION) AppState.ADMIN_PANEL else AppState.DRIVER_PANEL
+        route = if (isAdmin) AppState.ADMIN_PANEL else AppState.DRIVER_PANEL
     }
     /** The floating control asks for the admin or the driver panel; the panel itself re-checks the role. */
     fun openRoute(admin: Boolean) {
         when {
-            admin && route == AppState.DRIVER_PANEL && Settings.lastSignedInAdmin && BuildConfig.DIRECT_DISTRIBUTION -> route = AppState.ADMIN_PANEL
+            admin && route == AppState.DRIVER_PANEL && Settings.lastSignedInAdmin -> route = AppState.ADMIN_PANEL
             !admin && route == AppState.ADMIN_PANEL -> route = AppState.DRIVER_PANEL
         }
     }
@@ -302,10 +302,7 @@ class MainActivity : AppCompatActivity() {
                             navigation.welcomeFinished(SupabaseClient.hasSavedSession())
                         })
                         AppState.LOGIN -> LoginScreen(onLoginSuccess = navigation::authenticated)
-                        AppState.ADMIN_PANEL -> {
-                            if (BuildConfig.DIRECT_DISTRIBUTION) app.sabbaq.ui.admin.AdminPanel()
-                            else Text(stringResource(R.string.ma_admin_unavailable))
-                        }
+                        AppState.ADMIN_PANEL -> app.sabbaq.ui.admin.AdminPanel()
                         AppState.DRIVER_PANEL -> {
                         InviteCodePrompt()
                         SettingsScreen(
@@ -579,9 +576,7 @@ internal fun SabbaqShell(
                 NotificationAction.OPEN_SETUP -> onOpenDriverDestination(DriverDestination.Setup)
                 NotificationAction.OPEN_FILTERS -> onOpenDriverDestination(DriverDestination.Filters)
                 NotificationAction.OPEN_SUPPORT -> onOpenDriverDestination(DriverDestination.Support)
-                NotificationAction.UPDATE_APP ->
-                    if (BuildConfig.DIRECT_DISTRIBUTION) onOpenDriverDestination(DriverDestination.Dashboard)
-                    else PublicLinks.open(context, "https://play.google.com/store/apps/details?id=${BuildConfig.APPLICATION_ID}")
+                NotificationAction.UPDATE_APP -> onOpenDriverDestination(DriverDestination.Dashboard)
             }
         },
     )

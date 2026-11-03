@@ -52,8 +52,6 @@
     <!-- Onboarding offer copy and decision preview -->
     <string name="onboarding_cta_start">Start your trial</string>
     <string name="onboarding_cta_continue">Continue to sign in</string>
-    <string name="onboarding_offer_store_headline">Discover Sabbaq from the store</string>
-    <string name="onboarding_offer_store_detail">Sign in to explore the service. Subscription options appear inside the store when available.</string>
     <string name="onboarding_offer_discover_headline">Discover it first</string>
     <string name="onboarding_offer_discover_detail">Continue after signing in to see your account options. Price and trial details are not available right now.</string>
     <string name="onboarding_offer_trial_headline">Try it before subscribing</string>
@@ -137,7 +135,6 @@
     <string name="login_trial_unavailable">The free trial is not available right now.</string>
     <string name="login_trial_used">The free trial has already been used on this account or this device, so it cannot be started again.</string>
     <string name="login_show_subscription">Show subscription</string>
-    <string name="login_no_purchase">No in-app purchase method is available right now.</string>
     <string name="login_code_title">Activate with a code</string>
     <string name="login_code_subtitle">Paste the activation code you received from the administration and press «Activate access».</string>
     <string name="login_activate">Activate access</string>
@@ -480,10 +477,6 @@
     <string name="sub_have_code_title">Have an activation code?</string>
     <string name="sub_have_code_sub">Enter the code you received to activate your subscription.</string>
     <string name="sub_activate_btn">Activate my subscription</string>
-    <string name="sub_play_title">Your subscription in the app</string>
-    <string name="sub_play_sub">Follow your trial and subscription from here.</string>
-    <string name="sub_play_1">Your trial or subscription status appears above.</string>
-    <string name="sub_play_2">To use Sabbaq, you need a valid trial or subscription with your conditions set and the permissions granted.</string>
     <string name="afe_group_fare_time">Fare and pickup time</string>
     <string name="afe_group_destination">Destination</string>
     <string name="afe_group_payment">Payment and rating</string>
@@ -511,7 +504,6 @@
     <string name="afe_group_selected">Selected: %1$s</string>
     <string name="afe_hide_options">Hide the options</string>
     <string name="afe_show_options">Show the options</string>
-    <string name="ma_admin_unavailable">The admin panel is not available in this version</string>
     <string name="ma_notice">Notice</string>
     <string name="ma_ok">OK</string>
     <string name="ma_logout_q">Sign out?</string>

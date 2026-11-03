@@ -89,9 +89,6 @@ import androidx.compose.ui.text.style.TextOverflow
 /**
  * شاشة اشتراك لا تنشئ صلاحية محلية: كل الحالة والتواريخ المعروضة صادرة من آخر
  * `license_status` للخادم، وكل منح تجربة/كود يعاد فحصه عبر العميل الشبكي.
- *
- * يفصل شرط [BuildConfig.DIRECT_DISTRIBUTION] مسار APK المباشر عن Play عند البناء؛
- * نسخة Play لا تركّب حقول الأكواد أو رابطًا خارجيًا أو سعرًا من خادم APK.
  */
 @Composable
 internal fun SubscriptionScreen(
@@ -149,7 +146,6 @@ internal fun SubscriptionScreen(
         )
     }
     val context = LocalContext.current
-    val isDirectDistribution = BuildConfig.DIRECT_DISTRIBUTION
     var snapshot by remember { mutableStateOf(SupabaseClient.subscriptionSnapshot()) }
     var offer by remember { mutableStateOf<PublicOffer?>(null) }
     var isLoadingOffer by remember { mutableStateOf(false) }
@@ -194,7 +190,7 @@ internal fun SubscriptionScreen(
     }
 
     suspend fun loadOffer() {
-        if (!isDirectDistribution || isLoadingOffer) return
+        if (isLoadingOffer) return
         isLoadingOffer = true
         offer = null // لا نُبقي سعرًا أو مدة قديمين عند فشل طلب الخادم.
         try {
@@ -239,7 +235,7 @@ internal fun SubscriptionScreen(
     }
 
     fun redeemDirectCode() {
-        if (isRedeemingCode || isRefreshingLicense || !isDirectDistribution) return
+        if (isRedeemingCode || isRefreshingLicense) return
         val validationError = UiFormValidation.activationCodeError(activationCode)
         when {
             validationError != null -> {
@@ -296,9 +292,7 @@ internal fun SubscriptionScreen(
         // لا يوجد تجاوز مصادقة: العميل الشبكي يرفض الجلسة أو الجهاز غير المربوط.
         refreshLicense(showResult = false)
     }
-    LaunchedEffect(isDirectDistribution) {
-        if (isDirectDistribution) loadOffer()
-    }
+    LaunchedEffect(Unit) { loadOffer() }
 
     // A paying subscriber is never sold to: no trial, no purchase steps. Until the server
     // answers, a device that already saw this account subscribed is treated as subscribed.
@@ -332,34 +326,30 @@ internal fun SubscriptionScreen(
             hasBoundSession = SupabaseClient.hasRedeemableSession(),
             onStart = ::beginTrial,
         )
-        if (isDirectDistribution) {
-            DirectDistributionCard(
-                offer = offer,
-                subscribed = subscribed,
-                subscribedUntil = snapshot?.proUntil ?: snapshot?.validUntil,
-                isLoadingOffer = isLoadingOffer,
-                isBusy = isRefreshingLicense || isStartingTrial || isRedeemingCode,
-                activationCode = activationCode,
-                onCodeChange = {
-                    activationCode = UiFormValidation.normalizeActivationCode(it.take(128))
-                    onMessage(null, false)
-                },
-                onRedeem = ::redeemDirectCode,
-                onRetryOffer = { scope.launch { loadOffer() } },
-                onOpenContact = { contactUrl ->
-                    val contactUri = Uri.parse(contactUrl)
-                    val isSafeContact = contactUri.scheme == "https" &&
-                        !contactUri.host.isNullOrBlank() && contactUri.userInfo.isNullOrBlank()
-                    val opened = isSafeContact && runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, contactUri))
-                    }.isSuccess
-                    if (!opened) onMessage((if (LocaleManager.isArabic()) "تعذر فتح قناة التواصل. أعد المحاولة أو تواصل مع الإدارة." else "Could not open the contact channel. Try again or contact the administration."), true)
-                },
-            )
-        } else {
-            PlayInformationCard()
-        }
-        // Both builds: the reference app's bank transfer, once the administration switches it on (0029).
+        DirectDistributionCard(
+            offer = offer,
+            subscribed = subscribed,
+            subscribedUntil = snapshot?.proUntil ?: snapshot?.validUntil,
+            isLoadingOffer = isLoadingOffer,
+            isBusy = isRefreshingLicense || isStartingTrial || isRedeemingCode,
+            activationCode = activationCode,
+            onCodeChange = {
+                activationCode = UiFormValidation.normalizeActivationCode(it.take(128))
+                onMessage(null, false)
+            },
+            onRedeem = ::redeemDirectCode,
+            onRetryOffer = { scope.launch { loadOffer() } },
+            onOpenContact = { contactUrl ->
+                val contactUri = Uri.parse(contactUrl)
+                val isSafeContact = contactUri.scheme == "https" &&
+                    !contactUri.host.isNullOrBlank() && contactUri.userInfo.isNullOrBlank()
+                val opened = isSafeContact && runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, contactUri))
+                }.isSuccess
+                if (!opened) onMessage((if (LocaleManager.isArabic()) "تعذر فتح قناة التواصل. أعد المحاولة أو تواصل مع الإدارة." else "Could not open the contact channel. Try again or contact the administration."), true)
+            },
+        )
+        // The reference app's bank transfer, once the administration switches it on (0029).
         TransferPaymentCard(accountLabel = profile?.identity, onMessage = onMessage)
 
         AccountSectionHeader(stringResource(R.string.sub_sec_device))
@@ -816,24 +806,6 @@ private fun DirectDistributionCard(
 }
 
 private const val RENEWAL_WINDOW_DAYS = 5L
-
-@Composable
-private fun PlayInformationCard() {
-    SabbaqCard(
-        title = stringResource(R.string.sub_play_title),
-        subtitle = stringResource(R.string.sub_play_sub),
-        icon = Icons.Outlined.Info,
-    ) {
-        Text(
-            stringResource(R.string.sub_play_1),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            stringResource(R.string.sub_play_2),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-    }
-}
 
 internal data class CustomerTrialPresentation(
     val detail: String,

@@ -51,8 +51,6 @@
     <!-- Onboarding offer copy and decision preview -->
     <string name="onboarding_cta_start">ابدأ تجربتك</string>
     <string name="onboarding_cta_continue">متابعة لتسجيل الدخول</string>
-    <string name="onboarding_offer_store_headline">اكتشف سبّاق من المتجر</string>
-    <string name="onboarding_offer_store_detail">سجّل الدخول لاكتشاف الخدمة. خيارات الاشتراك داخل المتجر تظهر عند توفرها.</string>
     <string name="onboarding_offer_discover_headline">اكتشفه أولًا</string>
     <string name="onboarding_offer_discover_detail">تابع بعد تسجيل الدخول لمعرفة خيارات حسابك. تفاصيل السعر والتجربة غير متاحة الآن.</string>
     <string name="onboarding_offer_trial_headline">جرّبه قبل الاشتراك</string>
@@ -140,7 +138,6 @@
     <string name="login_trial_unavailable">التجربة المجانية غير متاحة حاليًا.</string>
     <string name="login_trial_used">استُخدمت التجربة المجانية من قبل على هذا الحساب أو هذا الجهاز، فلا يمكن بدؤها مرة أخرى.</string>
     <string name="login_show_subscription">عرض الاشتراك</string>
-    <string name="login_no_purchase">لا تتوفر طريقة شراء داخل التطبيق حاليًا.</string>
     <string name="login_code_title">تفعيل برمز</string>
     <string name="login_code_subtitle">الصق رمز التفعيل الذي وصلك من الإدارة واضغط «تفعيل الوصول».</string>
     <string name="login_activate">تفعيل الوصول</string>
@@ -487,10 +484,6 @@
     <string name="sub_have_code_title">لديك رمز تفعيل؟</string>
     <string name="sub_have_code_sub">أدخل الرمز الذي استلمته لتفعيل اشتراكك.</string>
     <string name="sub_activate_btn">تفعيل اشتراكي</string>
-    <string name="sub_play_title">اشتراكك في التطبيق</string>
-    <string name="sub_play_sub">تابع تجربتك واشتراكك من هنا.</string>
-    <string name="sub_play_1">تظهر حالة تجربتك أو اشتراكك أعلاه.</string>
-    <string name="sub_play_2">لاستخدام سبّاق، تحتاج تجربة أو اشتراكًا ساريًا مع ضبط شروطك ومنح الأذونات.</string>
     <string name="afe_group_fare_time">الأجرة ووقت الوصول</string>
     <string name="afe_group_destination">الوجهة</string>
     <string name="afe_group_payment">الدفع والتقييم</string>
@@ -518,7 +511,6 @@
     <string name="afe_group_selected">المحدد: %1$s</string>
     <string name="afe_hide_options">إخفاء الخيارات</string>
     <string name="afe_show_options">عرض الخيارات</string>
-    <string name="ma_admin_unavailable">لوحة الإدارة غير متاحة في هذه النسخة</string>
     <string name="ma_notice">تنبيه</string>
     <string name="ma_ok">حسنًا</string>
     <string name="ma_logout_q">تسجيل الخروج؟</string>
