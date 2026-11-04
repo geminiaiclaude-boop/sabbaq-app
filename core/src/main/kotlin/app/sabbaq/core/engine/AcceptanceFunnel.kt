@@ -62,9 +62,12 @@ class AcceptanceFunnel(private val nowMs: () -> Long) {
     /**
      * A screen of the ride app gave no offer; [reason] from the reader ("no_accept", "not_offer_screen"…).
      * During a trip (after a confirmed accept, until the next offer) such screens are trip screens,
-     * not offers that failed to read.
+     * not offers that failed to read. A [partialOffer] (an offer seen in part, see PartialFrame)
+     * ends the trip: otherwise every half-read offer after a trip was counted as a trip screen
+     * until an offer was read in full.
      */
-    fun readMiss(reason: String): Boolean = synchronized(lock) {
+    fun readMiss(reason: String, partialOffer: Boolean = false): Boolean = synchronized(lock) {
+        if (partialOffer) tripSinceMs = 0L
         val onTrip = onTripLocked()
         add(if (onTrip) "trip_screen" else "miss:$reason")
         onTrip
@@ -74,15 +77,16 @@ class AcceptanceFunnel(private val nowMs: () -> Long) {
     fun activeRide() = synchronized(lock) { if (tripSinceMs == 0L) tripSinceMs = nowMs(); add("trip_screen") }
     /** The window could not be read at all ("root_unavailable", "other_app", "read_aborted"). */
     fun readFailed(reason: String) = synchronized(lock) { add("miss:$reason") }
-    /** An offer was read; [key] identifies it so its repeated frames count once. */
-    fun offer(key: String? = null) = synchronized(lock) {
+    /** An offer was read; [key] identifies it so its repeated frames count once. True for a new offer. */
+    fun offer(key: String? = null): Boolean = synchronized(lock) {
         tripSinceMs = 0L
         val now = nowMs()
         // M-03: the same key only within a card's lifetime is the same offer.
-        if (key != null && key == lastOfferKey && now - lastOfferAtMs in 0..60_000L) return@synchronized
+        if (key != null && key == lastOfferKey && now - lastOfferAtMs in 0..60_000L) return@synchronized false
         lastOfferKey = key
         lastOfferAtMs = now
         add("offer")
+        true
     }
     fun rejected(reason: String) = synchronized(lock) { add("reject:$reason") }
     /** The flow held a decided offer back (cooldowns, post-tap suppression). */

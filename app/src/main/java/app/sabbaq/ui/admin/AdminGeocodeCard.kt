@@ -43,6 +43,7 @@ internal fun AdminGeocodeCard(session: AdminSession) {
     var key by remember { mutableStateOf("") }
     var monthly by remember { mutableStateOf("") }
     var daily by remember { mutableStateOf("") }
+    var forget by remember { mutableStateOf("") }
 
     fun show(s: AdminRepository.GeocodeSettings) {
         state = s; enabled = s.enabled; monthly = s.monthlyCap.toString(); daily = s.driverDailyCap.toString(); key = ""
@@ -117,5 +118,19 @@ internal fun AdminGeocodeCard(session: AdminSession) {
                 }
             })
         SabbaqButton(if (ar) "إعادة التحميل" else "Reload", onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
+        AdminField(if (ar) "عنوان موقعه خاطئ (يُنسى ويُبحث عنه من جديد)" else "An address placed wrongly (forgotten and looked up again)", forget,
+            { forget = it }, maxLength = 200, enabled = !busy, modifier = Modifier.testTag("admin-geocode-forget"))
+        SabbaqButton(if (ar) "نسيان هذا العنوان" else "Forget this address", style = SabbaqButtonStyle.Secondary, enabled = !busy && forget.trim().length >= 2,
+            onClick = {
+                scope.launch {
+                    busy = true
+                    AdminRepository.geocodeForget(forget).fold({ found ->
+                        message = if (found) (if (ar) "نُسي العنوان؛ سيُحدَّد من جديد عند ظهوره." else "Forgotten; it will be placed again next time.")
+                            else (if (ar) "هذا العنوان غير محفوظ." else "This address is not stored.")
+                        if (found) forget = ""
+                    }, { message = session.failureOf(it, if (ar) "تعذر النسيان." else "Could not forget it.").text })
+                    busy = false
+                }
+            })
     }
 }

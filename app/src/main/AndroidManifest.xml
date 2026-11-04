@@ -14,7 +14,15 @@
     <!-- Keep-alive parity with the reference engine: a partial wake lock while monitoring runs
          and the optional floating «سبّاق ●» button (display over other apps). -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- One tap asks Android to stop battery optimization for Sabbaq, so monitoring keeps running. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Sabbaq updates itself (ApkUpdater): the verified APK is handed to Android's installer and
+         the driver confirms. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Voice notes in the support conversation only, asked when the driver first taps the microphone. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <!-- Phone makers' auto-start screens that PowerSetup opens (package visibility, Android 11+). -->
     <queries>
@@ -115,6 +123,21 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- Instant notifications: a push from Sabbaq's server makes the phone sync at once (PushSetup). -->
+        <service
+            android:name=".notifications.SabbaqMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <!-- Notifications with the app closed: inbox, account changes, setup reminders (NotificationSyncJob). -->
+        <service
+            android:name=".notifications.NotificationSyncJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- Keep-alive watchdog (KeepAlive): restarts monitoring the system or a cleaner killed. -->
         <receiver
             android:name=".receiver.WatchdogReceiver"
@@ -142,5 +165,14 @@
                 android:name="autoStoreLocales"
                 android:value="false" />
         </service>
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
     </application>
 </manifest>

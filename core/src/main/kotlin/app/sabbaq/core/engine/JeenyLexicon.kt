@@ -13,15 +13,37 @@ class JeenyLexicon(
     timeExtra: String = "",
     currencyExtra: String = "",
     noiseExtra: String = "",
+    /** The administration's engine policy (0031); its default is exactly the lists below. */
+    policy: EnginePolicy = EnginePolicy.DEFAULT,
 ) {
-    val accept: Pattern = anyOf(ACCEPT + split(acceptExtra))
-    val currency: Pattern = anyOf(CURRENCY_SAR + CURRENCY_JOD + split(currencyExtra))
-    val noise: Pattern = anyOf(NOISE + split(noiseExtra))
+    /** The accept words in their order, for [acceptWordIndex]. */
+    private val acceptWords: List<String> = policy.list("jeeny.accept")
+    private val strongWords: List<String> = policy.list("jeeny.strong_accept")
+    val accept: Pattern = anyOf(acceptWords + split(acceptExtra))
+    val currency: Pattern = anyOf(policy.list("jeeny.currency") + split(currencyExtra))
+    val noise: Pattern = anyOf(policy.list("jeeny.noise") + split(noiseExtra))
     val time: Pattern = Pattern.compile(
-        "(?<!\\d)(\\d+)\\s*(?:" + (TIME_WORDS + split(timeExtra).map(Pattern::quote)).joinToString("|") + ")",
+        "(?<!\\d)(\\d+)\\s*(?:" + (policy.list("jeeny.time_words") + split(timeExtra)).joinToString("|") { Pattern.quote(it) } + ")",
         FLAGS,
     )
     val hasTimeExtra: Boolean = split(timeExtra).isNotEmpty()
+    val timeHints: List<String> = policy.list("jeeny.time_hints").map { it.lowercase() }
+    val strongAccept: Pattern = anyOf(strongWords)
+    val reject: Pattern = anyOf(policy.list("jeeny.reject"))
+    val rule: Pattern = anyOf(policy.list("jeeny.rule"))
+    val online: Pattern = anyOf(policy.list("jeeny.online"))
+    val activeRide: Pattern = anyOf(policy.list("jeeny.active_ride"))
+    val unit: Pattern = anyOf(policy.list("jeeny.unit"))
+    val card: Pattern = anyOf(policy.list("jeeny.card"))
+    val cash: Pattern = anyOf(policy.list("jeeny.cash"))
+    val network: Pattern = anyOf(policy.list("jeeny.network"))
+
+    /** Index of the accept word in [lower] (privacy-safe telemetry), explicit words first, or -1. */
+    fun acceptWordIndex(lower: String): Int {
+        val lowered = acceptWords.map { it.lowercase() }
+        return strongWords.firstOrNull { it.lowercase() in lower }?.let { lowered.indexOf(it.lowercase()) }?.takeIf { it >= 0 }
+            ?: lowered.indexOfFirst { it in lower }
+    }
 
     companion object {
         const val FLAGS = Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE
@@ -69,11 +91,9 @@ class JeenyLexicon(
          * control: trip screens carry "عرض الاتجاهات" / confirm-pickup buttons whose words ("عرض",
          * "تأكيد", "استلام") are in [ACCEPT] too (field session 2026-10-29).
          */
-        val STRONG_ACCEPT_PATTERN: Pattern = anyOf(listOf("قبول", "accept"))
+        val STRONG_ACCEPT = listOf("قبول", "accept")
+        val STRONG_ACCEPT_PATTERN: Pattern = anyOf(STRONG_ACCEPT)
 
-        /** Index of the [ACCEPT] word in [lower] (privacy-safe telemetry), explicit words first, or -1. */
-        fun acceptWordIndex(lower: String): Int =
-            listOf("قبول", "accept").firstOrNull { it in lower }?.let { ACCEPT.indexOf(it) } ?: ACCEPT.indexOfFirst { it in lower }
         val NETWORK_PATTERN: Pattern = anyOf(NETWORK_ERRORS)
         val CARD_PATTERN: Pattern = anyOf(CARD)
         val CASH_PATTERN: Pattern = anyOf(CASH)

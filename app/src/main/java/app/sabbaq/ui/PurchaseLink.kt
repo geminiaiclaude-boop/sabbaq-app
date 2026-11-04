@@ -22,6 +22,10 @@ internal object PurchaseLink {
     fun supportChatUrl(number: String): String? =
         chatUrl(number, if (LocaleManager.isArabic()) "مرحبًا، أحتاج إلى نقل حسابي في سبّاق إلى جهاز جديد." else "Hello, I need to move my Sabbaq account to a new device.")
 
+    /** A WhatsApp chat with the administration from the support page. */
+    fun supportQuestionUrl(number: String): String? =
+        chatUrl(number, if (LocaleManager.isArabic()) "مرحبًا، أحتاج مساعدة من دعم سبّاق." else "Hello, I need help from Sabbaq support.")
+
     private fun chatUrl(number: String, message: String): String? {
         if (!whatsappDigits.matches(number)) return null
         val text = URLEncoder.encode(message, "UTF-8").replace("+", "%20")

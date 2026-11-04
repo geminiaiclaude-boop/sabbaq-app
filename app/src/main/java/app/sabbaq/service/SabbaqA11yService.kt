@@ -22,6 +22,9 @@ import app.sabbaq.core.TelemetryStage
 import app.sabbaq.core.engine.Decision
 import app.sabbaq.core.engine.DecisionEngine
 import app.sabbaq.core.engine.JeenyScreenReader
+import app.sabbaq.core.engine.MissedOfferWatch
+import app.sabbaq.core.engine.PartialFrame
+import app.sabbaq.core.engine.RejectionInsight
 import app.sabbaq.core.engine.ParsedRide
 import app.sabbaq.core.engine.PendingOutcome
 import app.sabbaq.core.engine.PendingRide
@@ -50,6 +53,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     private val diagnostics = BoundedDiagnostics()
     private val liveness = LivenessState()
     private val runtimeStatus = RuntimeStatusRepository
+    /** Offers the driver accepted by hand after Sabbaq missed or never saw them. */
+    private val missedOffers = MissedOfferWatch()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -64,6 +69,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         instance = this
         applyTargetPackages()
         TelemetryRepository.trace(TelemetryStage.SERVICE_CONNECTED, reasonCode = "ready", detail = "engine=v3")
+        A11yLostAlert.cancel(this)
         // Android rebinds the accessibility service after killing the process: bring the
         // foreground service back with it when the driver left monitoring on.
         if (Settings.monitoringWanted && !KeeperService.isRunning) KeeperService.resumeIfWanted(this)
@@ -109,8 +115,12 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
             liveness.pause(gate.reason)
             runtimeStatus.lifecycle(false, gate.reason)
             record(DiagnosticStage.GATE_BLOCKED, now, gate.reason)
+            if (gate.reason == "service_paused" && app.sabbaq.fleet.EnginePolicyRepository.policy().switches.pausedReminder) {
+                runCatching { PausedOfferReminder.onBlockedEvent(this, event.source) }
+            }
             return
         }
+        PausedOfferReminder.monitoringRunning()
         runtimeStatus.lifecycle(true, null)
         liveness.targetEvent(now)
         if (::host.isInitialized) runCatching { host.onEvent(event) }.onFailure {
@@ -121,6 +131,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     /** Called on the main thread after the driver saves settings. */
     fun onConfigSaved() {
         applyTargetPackages()
+        TelemetryRepository.conditionsNow()
         if (::host.isInitialized) host.onConfigSaved()
     }
 
@@ -139,7 +150,9 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         liveness.offerDetected(now)
         runtimeStatus.offer(now)
         record(DiagnosticStage.OFFER_DETECTED, now, if (ride.price == null) "price_missing" else "complete", detail = "src=$source,n=${ride.nodesVisited}")
-        DiagnosisRepository.funnel.offer(fingerprint(ride))
+        missedOffers.offerSeen(now)
+        // OFFER_DETECTED above is per screen read (about ten per offer); "new_offer" counts each offer once (0024).
+        if (DiagnosisRepository.funnel.offer(fingerprint(ride))) TelemetryRepository.trace(TelemetryStage.OFFER_DETECTED, "new_offer", provider = provider)
         runCatching { OfferStatsStore.recordVisible(fingerprint(ride)) }
     }
 
@@ -150,15 +163,29 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         val now = SystemClock.elapsedRealtime()
         liveness.decision(now)
         runtimeStatus.decision(now, report(ride, decision))
-        record(DiagnosticStage.REJECTED, now, decision.reason?.take(40))
         val reason = decision.reason.orEmpty()
+        val config = Settings.engineConfig
+        // The server gets the side and distance from the limit and the fare's source, never a value (RejectionInsight).
+        record(DiagnosticStage.REJECTED, now, decision.reason?.take(40), telemetryReason = RejectionInsight.telemetryReason(reason, ride, config))
+        missedOffers.rejected(now)
         provider = ride.provider
-        runCatching { OfferDecisionLogStore.recordDecision(fingerprint(ride), ride.provider, reason) }
+        val note = RejectionInsight.localNote(reason, ride, config, app.sabbaq.LocaleManager.isArabic())
+        runCatching { OfferDecisionLogStore.recordDecision(fingerprint(ride), ride.provider, reason, note) }
+        if (reason.startsWith("failed_")) {
+            val kind = if ("price" in reason) "price" else "time"
+            val read = "p=${ride.price?.let { if (it % 1.0 == 0.0) it.toLong().toString() else String.format(java.util.Locale.ROOT, "%.2f", it) } ?: "-"},m=${ride.minutes ?: "-"},s=${ride.priceSource.ifEmpty { "na" }}"
+            // The server keeps sample text under 7 digits: keep the fare alone when both would pass it.
+            val safe = if (read.count { it.isDigit() } >= 7) read.substringBefore(",m=") + ",s=" + ride.priceSource.ifEmpty { "na" } else read
+            runCatching { rootInActiveWindow }.getOrNull()?.let { root ->
+                ScreenSamples.captureRejected(provider, root.packageName?.toString(), kind, LiveNode(root), safe)
+            }
+        }
         runCatching { OfferStatsStore.recordRejected(fingerprint(ride), reason) }
     }
 
     override fun onTap(ride: ParsedRide, decision: Decision, pending: PendingRide, method: String, latencyMs: Long) {
         val now = SystemClock.elapsedRealtime()
+        missedOffers.tapped(now)
         liveness.decision(now)
         liveness.click(now)
         runtimeStatus.decision(now, report(ride, decision))
@@ -177,7 +204,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         runCatching { OfferDecisionLogStore.recordDecision(fingerprint(ride), provider, "") }
         if (!method.startsWith("not_dispatched")) runCatching {
             OfferDecisionLogStore.recordOutcome(provider,
-                if (method == "gesture" || method == "turbo") DecisionLogOutcome.GESTURE_CLICK_SENT else DecisionLogOutcome.SEMANTIC_CLICK_SENT)
+                if (method == "gesture" || method == "turbo" || method == "root") DecisionLogOutcome.GESTURE_CLICK_SENT else DecisionLogOutcome.SEMANTIC_CLICK_SENT)
         }
     }
 
@@ -188,6 +215,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         when (outcome) {
             is PendingOutcome.Confirmed -> {
                 DiagnosisRepository.funnel.confirmed()
+                // The first accept and each milestone are celebrated, later, never over the ride app.
+                runCatching { app.sabbaq.celebrate.CelebrationCenter.acceptConfirmed() }
                 // One aggregation key per signature, so two signatures never merge their counts.
                 lastTapSignature?.let {
                     TelemetryRepository.trace(TelemetryStage.ACCEPT_LEARNED, "confirmed:" + Integer.toHexString(it.hashCode()), detail = it, provider = provider)
@@ -225,7 +254,14 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
 
     override fun onIdle(reason: String) {
         if (reason == "no_offer") return
-        if (reason == "active_ride") DiagnosisRepository.funnel.activeRide()
+        if (reason == "active_ride") {
+            DiagnosisRepository.funnel.activeRide()
+            missedOffers.tripScreen(SystemClock.elapsedRealtime())?.takeIf { app.sabbaq.fleet.EnginePolicyRepository.policy().switches.missedOfferWatch }?.let { missed ->
+                // A trip the driver began by hand: the offer before it is what the reader must learn.
+                TelemetryRepository.trace(TelemetryStage.OFFER_NOT_PARSED, missed.reason, detail = missed.detail, provider = provider)
+                if (!missed.reason.endsWith(":unseen")) ScreenSamples.sendManualAccept(MissedOfferWatch.WINDOW_MS)
+            }
+        }
         if (reason in HELD_REASONS) DiagnosisRepository.funnel.held(reason)
         record(DiagnosticStage.STALE, SystemClock.elapsedRealtime(), reason)
     }
@@ -252,7 +288,13 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
             DiagnosisRepository.funnel.readFailed(reason)
             record(DiagnosticStage.ROOT_UNAVAILABLE, now, reason)
         } else {
-            val onTrip = DiagnosisRepository.funnel.readMiss(reason)
+            val partial = PartialFrame.worthRereading(reason, detail)
+            val onTrip = DiagnosisRepository.funnel.readMiss(reason, partialOffer = partial)
+            if (!onTrip) {
+                // Only an offer seen in part counts as a missed offer; a wallet or map screen does not.
+                missedOffers.screen(now, if (partial) reason else "not_offer_screen", detail)
+                if (partial) ScreenSamples.remember(provider, packageName, reason, screen)
+            }
             // A plain map or menu screen is normal; only half-read offers go to telemetry.
             when {
                 onTrip -> record(DiagnosticStage.STALE, now, "trip_screen", detail = detail)
@@ -328,7 +370,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
 
     fun diagnosticSnapshot(): List<DiagnosticEntry> = diagnostics.snapshot()
 
-    private fun record(stage: DiagnosticStage, nowMs: Long, reason: String? = null, detail: String? = null, latencyMs: Long? = null) {
+    private fun record(stage: DiagnosticStage, nowMs: Long, reason: String? = null, detail: String? = null, latencyMs: Long? = null,
+                       telemetryReason: String? = reason) {
         if (stage != DiagnosticStage.EVENT_RECEIVED) {
             diagnostics.record(stage, nowMs, reason)
             runtimeStatus.diagnostic(DiagnosticEntry(stage, nowMs, reason))
@@ -352,7 +395,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
             DiagnosticStage.ROOT_UNAVAILABLE -> TelemetryStage.ROOT_UNAVAILABLE
             DiagnosticStage.TREE_REJECTED -> TelemetryStage.TREE_REJECTED
         }
-        TelemetryRepository.trace(telemetryStage, reasonCode = reason, detail = detail, provider = provider, latencyMs = latencyMs)
+        TelemetryRepository.trace(telemetryStage, reasonCode = telemetryReason, detail = detail, provider = provider, latencyMs = latencyMs)
     }
 
     private var excludeWarning: android.view.View? = null
@@ -426,6 +469,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         DiagnosisRepository.funnel.serviceConnected(false)
         DiagnosisRepository.refresh()
         TelemetryRepository.trace(TelemetryStage.SERVICE_DESTROYED, "destroyed")
+        // The reference sends ACTION_A11Y_LOST here: alert and alarm at once while monitoring is on.
+        if (Settings.monitoringWanted) runCatching { A11yLostAlert.show(this) }
         TelemetryRepository.flushNow()
         if (instance === this) instance = null
         if (::host.isInitialized) host.onDestroy()

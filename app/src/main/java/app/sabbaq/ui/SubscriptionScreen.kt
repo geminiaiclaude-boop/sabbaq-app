@@ -89,9 +89,6 @@ import androidx.compose.ui.text.style.TextOverflow
 /**
  * شاشة اشتراك لا تنشئ صلاحية محلية: كل الحالة والتواريخ المعروضة صادرة من آخر
  * `license_status` للخادم، وكل منح تجربة/كود يعاد فحصه عبر العميل الشبكي.
- *
- * يفصل شرط [BuildConfig.DIRECT_DISTRIBUTION] مسار APK المباشر عن Play عند البناء؛
- * نسخة Play لا تركّب حقول الأكواد أو رابطًا خارجيًا أو سعرًا من خادم APK.
  */
 @Composable
 internal fun SubscriptionScreen(
@@ -149,7 +146,6 @@ internal fun SubscriptionScreen(
         )
     }
     val context = LocalContext.current
-    val isDirectDistribution = BuildConfig.DIRECT_DISTRIBUTION
     var snapshot by remember { mutableStateOf(SupabaseClient.subscriptionSnapshot()) }
     var offer by remember { mutableStateOf<PublicOffer?>(null) }
     var isLoadingOffer by remember { mutableStateOf(false) }
@@ -194,7 +190,7 @@ internal fun SubscriptionScreen(
     }
 
     suspend fun loadOffer() {
-        if (!isDirectDistribution || isLoadingOffer) return
+        if (isLoadingOffer) return
         isLoadingOffer = true
         offer = null // لا نُبقي سعرًا أو مدة قديمين عند فشل طلب الخادم.
         try {
@@ -239,7 +235,7 @@ internal fun SubscriptionScreen(
     }
 
     fun redeemDirectCode() {
-        if (isRedeemingCode || isRefreshingLicense || !isDirectDistribution) return
+        if (isRedeemingCode || isRefreshingLicense) return
         val validationError = UiFormValidation.activationCodeError(activationCode)
         when {
             validationError != null -> {
@@ -296,9 +292,7 @@ internal fun SubscriptionScreen(
         // لا يوجد تجاوز مصادقة: العميل الشبكي يرفض الجلسة أو الجهاز غير المربوط.
         refreshLicense(showResult = false)
     }
-    LaunchedEffect(isDirectDistribution) {
-        if (isDirectDistribution) loadOffer()
-    }
+    LaunchedEffect(Unit) { loadOffer() }
 
     // A paying subscriber is never sold to: no trial, no purchase steps. Until the server
     // answers, a device that already saw this account subscribed is treated as subscribed.
@@ -332,33 +326,44 @@ internal fun SubscriptionScreen(
             hasBoundSession = SupabaseClient.hasRedeemableSession(),
             onStart = ::beginTrial,
         )
-        if (isDirectDistribution) {
-            DirectDistributionCard(
-                offer = offer,
-                subscribed = subscribed,
-                subscribedUntil = snapshot?.proUntil ?: snapshot?.validUntil,
-                isLoadingOffer = isLoadingOffer,
-                isBusy = isRefreshingLicense || isStartingTrial || isRedeemingCode,
-                activationCode = activationCode,
-                onCodeChange = {
-                    activationCode = UiFormValidation.normalizeActivationCode(it.take(128))
-                    onMessage(null, false)
-                },
-                onRedeem = ::redeemDirectCode,
-                onRetryOffer = { scope.launch { loadOffer() } },
-                onOpenContact = { contactUrl ->
-                    val contactUri = Uri.parse(contactUrl)
-                    val isSafeContact = contactUri.scheme == "https" &&
-                        !contactUri.host.isNullOrBlank() && contactUri.userInfo.isNullOrBlank()
-                    val opened = isSafeContact && runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, contactUri))
-                    }.isSuccess
-                    if (!opened) onMessage((if (LocaleManager.isArabic()) "تعذر فتح قناة التواصل. أعد المحاولة أو تواصل مع الإدارة." else "Could not open the contact channel. Try again or contact the administration."), true)
+        val busy = isRefreshingLicense || isStartingTrial || isRedeemingCode
+        // The reference app's way to subscribe and renew: plans, bank transfer, reference, review (0029).
+        // The older WhatsApp/page steps show only while transfers are off for the driver's country.
+        RenewalGate(subscribed = subscribed, subscribedUntil = snapshot?.proUntil ?: snapshot?.validUntil) {
+            TransferPaymentCard(
+                accountLabel = SupabaseClient.accountLabel() ?: profile?.identity,
+                expired = snapshot?.state == LicenseState.EXPIRED,
+                onMessage = onMessage,
+                onApproved = { scope.launch { refreshLicense(showResult = true) } },
+                fallback = {
+                    PurchaseOfferCard(
+                        offer = offer,
+                        subscribed = subscribed,
+                        isLoadingOffer = isLoadingOffer,
+                        isBusy = busy,
+                        onRetryOffer = { scope.launch { loadOffer() } },
+                        onOpenContact = { contactUrl ->
+                            val contactUri = Uri.parse(contactUrl)
+                            val isSafeContact = contactUri.scheme == "https" &&
+                                !contactUri.host.isNullOrBlank() && contactUri.userInfo.isNullOrBlank()
+                            val opened = isSafeContact && runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, contactUri))
+                            }.isSuccess
+                            if (!opened) onMessage((if (LocaleManager.isArabic()) "تعذر فتح قناة التواصل. أعد المحاولة أو تواصل مع الإدارة." else "Could not open the contact channel. Try again or contact the administration."), true)
+                        },
+                    )
                 },
             )
-        } else {
-            PlayInformationCard()
         }
+        ActivationCodeCard(
+            isBusy = busy,
+            activationCode = activationCode,
+            onCodeChange = {
+                activationCode = UiFormValidation.normalizeActivationCode(it.take(128))
+                onMessage(null, false)
+            },
+            onRedeem = ::redeemDirectCode,
+        )
 
         AccountSectionHeader(stringResource(R.string.sub_sec_device))
         DeviceCard(leaseInMemory = licenseInMemory, state = snapshot?.state)
@@ -733,21 +738,12 @@ private fun TrialCard(
     }
 }
 
+/**
+ * Subscribers see their membership, not an offer. Renewal stays one tap away, and opens by itself
+ * in the last days so access never lapses by surprise.
+ */
 @Composable
-private fun DirectDistributionCard(
-    offer: PublicOffer?,
-    subscribed: Boolean,
-    subscribedUntil: Instant?,
-    isLoadingOffer: Boolean,
-    isBusy: Boolean,
-    activationCode: String,
-    onCodeChange: (String) -> Unit,
-    onRedeem: () -> Unit,
-    onRetryOffer: () -> Unit,
-    onOpenContact: (String) -> Unit,
-) {
-    // Subscribers see their membership, not an offer. Renewal stays one tap away, and opens
-    // by itself in the last days so access never lapses by surprise.
+private fun RenewalGate(subscribed: Boolean, subscribedUntil: Instant?, content: @Composable () -> Unit) {
     val daysLeft = subscribedUntil?.let { CelebrationCopy.daysLeft(it, Instant.now()) }
     var renewOpen by rememberSaveable { mutableStateOf(false) }
     val showRenewal = !subscribed || renewOpen || (daysLeft != null && daysLeft <= RENEWAL_WINDOW_DAYS)
@@ -762,7 +758,19 @@ private fun DirectDistributionCard(
         }
         return
     }
+    content()
+}
 
+/** The older purchase steps (WhatsApp or a page), while bank transfer is off for the driver's country. */
+@Composable
+private fun PurchaseOfferCard(
+    offer: PublicOffer?,
+    subscribed: Boolean,
+    isLoadingOffer: Boolean,
+    isBusy: Boolean,
+    onRetryOffer: () -> Unit,
+    onOpenContact: (String) -> Unit,
+) {
     SabbaqCard(
         title = if (subscribed) stringResource(R.string.sub_renew_title) else stringResource(R.string.sub_subscribe_title),
         subtitle = stringResource(R.string.sub_subscribe_sub),
@@ -792,7 +800,15 @@ private fun DirectDistributionCard(
             }
         }
     }
+}
 
+@Composable
+private fun ActivationCodeCard(
+    isBusy: Boolean,
+    activationCode: String,
+    onCodeChange: (String) -> Unit,
+    onRedeem: () -> Unit,
+) {
     SabbaqCard(
         title = stringResource(R.string.sub_have_code_title),
         subtitle = stringResource(R.string.sub_have_code_sub),
@@ -814,28 +830,6 @@ private fun DirectDistributionCard(
 }
 
 private const val RENEWAL_WINDOW_DAYS = 5L
-
-@Composable
-private fun PlayInformationCard() {
-    SabbaqCard(
-        title = stringResource(R.string.sub_play_title),
-        subtitle = stringResource(R.string.sub_play_sub),
-        icon = Icons.Outlined.Info,
-    ) {
-        Text(
-            stringResource(R.string.sub_play_1),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            stringResource(R.string.sub_play_2),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            stringResource(R.string.sub_play_3),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-    }
-}
 
 internal data class CustomerTrialPresentation(
     val detail: String,

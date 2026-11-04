@@ -30,8 +30,8 @@ class OnboardingModelsTest {
     }
 
     @Test
-    fun `direct copy uses the current offer rather than a built-in trial`() {
-        val copy = onboardingOfferCopy(isDirectDistribution = true, offer = availableOffer)
+    fun `the copy uses the current offer rather than a built-in trial`() {
+        val copy = onboardingOfferCopy(availableOffer)
 
         assertEquals(OnboardingOfferKind.TRIAL, copy.kind)
         assertTrue(copy.hasServerOffer)
@@ -43,7 +43,7 @@ class OnboardingModelsTest {
 
     @Test
     fun `unavailable offer stays general and does not invent a trial`() {
-        val copy = onboardingOfferCopy(isDirectDistribution = true, offer = null)
+        val copy = onboardingOfferCopy(null)
 
         assertEquals(OnboardingOfferKind.DISCOVER, copy.kind)
         assertFalse(copy.hasServerOffer)
@@ -54,34 +54,21 @@ class OnboardingModelsTest {
     @Test
     fun `an out-of-bounds offer is rejected and falls back to discover`() {
         assertEquals(OnboardingOfferKind.DISCOVER,
-            onboardingOfferCopy(true, availableOffer.copy(currency = "USD")).kind)
+            onboardingOfferCopy(availableOffer.copy(currency = "USD")).kind)
         assertEquals(OnboardingOfferKind.DISCOVER,
-            onboardingOfferCopy(true, availableOffer.copy(priceMinor = 0)).kind)
+            onboardingOfferCopy(availableOffer.copy(priceMinor = 0)).kind)
         assertEquals(OnboardingOfferKind.DISCOVER,
-            onboardingOfferCopy(true, availableOffer.copy(subscriptionDays = 400)).kind)
+            onboardingOfferCopy(availableOffer.copy(subscriptionDays = 400)).kind)
         assertEquals(OnboardingOfferKind.DISCOVER,
-            onboardingOfferCopy(true, availableOffer.copy(trialEnabled = true, trialDays = 0)).kind)
+            onboardingOfferCopy(availableOffer.copy(trialEnabled = true, trialDays = 0)).kind)
     }
 
     @Test
     fun `disabled trial is a subscription-only offer, not a duration`() {
-        val copy = onboardingOfferCopy(
-            isDirectDistribution = true,
-            offer = availableOffer.copy(trialEnabled = false, trialDays = 0)
-        )
+        val copy = onboardingOfferCopy(availableOffer.copy(trialEnabled = false, trialDays = 0))
 
         assertEquals(OnboardingOfferKind.SUBSCRIPTION_ONLY, copy.kind)
         assertTrue(copy.hasServerOffer)
         assertFalse(copy.canShowTrialJourney)
-    }
-
-    @Test
-    fun `play copy hides the direct price and external activation paths`() {
-        val copy = onboardingOfferCopy(isDirectDistribution = false, offer = availableOffer)
-
-        assertEquals(OnboardingOfferKind.STORE, copy.kind)
-        assertFalse(copy.hasServerOffer)
-        assertFalse(copy.canShowTrialJourney)
-        assertEquals(0, copy.priceMinor)
     }
 }

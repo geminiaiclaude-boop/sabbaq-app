@@ -45,6 +45,8 @@ update public.drivers set full_name = 'Console New', phone = '+966500000105', pr
 -- Paid driver monitoring now; trial driver online with monitoring off; old driver last seen hours ago.
 insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage, reason_code, detail, event_count, ingested_by, received_at) values
     (gen_random_uuid(), now(), 'acacacacacacacacacacacacacacacac', 'sabbaq', '2.0.4-x', 34, 'jeeny', 'HEARTBEAT', 'ok', 'a11y=1,svc=1,act=1', 1, 'ac0e0000-0000-0000-0000-000000000002', now() - interval '2 minutes'),
+    -- A newer diagnosis heartbeat has no device flags: it must not turn «monitoring now» into «monitoring off» (0024).
+    (gen_random_uuid(), now(), 'acacacacacacacacacacacacacacacac', 'sabbaq', '2.0.4-x', 34, 'jeeny', 'HEARTBEAT', 'diag:on_trip', null, 1, 'ac0e0000-0000-0000-0000-000000000002', now() - interval '1 minute'),
     (gen_random_uuid(), now(), 'acacacacacacacacacacacacacacacac', 'sabbaq', '2.0.4-x', 34, 'jeeny', 'OFFER_DETECTED', null, null, 7, 'ac0e0000-0000-0000-0000-000000000002', now() - interval '1 hour'),
     (gen_random_uuid(), now(), 'acacacacacacacacacacacacacacacac', 'sabbaq', '2.0.4-x', 34, 'jeeny', 'REJECTED', 'failed_price', null, 4, 'ac0e0000-0000-0000-0000-000000000002', now() - interval '1 hour'),
     (gen_random_uuid(), now(), 'acacacacacacacacacacacacacacacac', 'sabbaq', '2.0.4-x', 34, 'jeeny', 'CONFIRMATION_CONFIRMED', null, null, 2, 'ac0e0000-0000-0000-0000-000000000002', now() - interval '1 hour'),
@@ -120,7 +122,34 @@ end $$;
 select pg_temp.expect(public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000002') #>> '{account,email}' = 'console-paid@example.test', 'email on the page');
 select pg_temp.expect(public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000002') #>> '{plan,state}' = 'subscribed', 'plan on the page');
 select pg_temp.expect(jsonb_array_length(public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000002') #> '{plan,codes}') = 1, 'its redeemed code');
-select pg_temp.expect((public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000002') #>> '{activity,day,offers}')::int = 7, 'offers today');
+-- 7 frames of 6 offers (4 rejected, 2 confirmed): an offer counts once, not once per screen read (0024).
+select pg_temp.expect((public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000002') #>> '{activity,day,offers}')::int = 6, 'offers today');
+select pg_temp.expect((public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000002') #>> '{activity,day,frames}')::int = 7, 'screen reads today');
+select pg_temp.expect((public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000002') #>> '{activity,week,rejected}')::int = 4, 'rejected this week');
+-- A current app sends one "new_offer" per distinct offer: 9 offers seen in 30 screen reads, 3 rejected.
+reset role;
+insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage, reason_code, detail, event_count, ingested_by, received_at) values
+    (gen_random_uuid(), now(), 'cececececececececececececececece', 'sabbaq', '2.0.5-x', 34, 'jeeny', 'OFFER_DETECTED', 'complete', 'src=root,n=40', 30, 'ac0e0000-0000-0000-0000-000000000004', now() - interval '1 hour'),
+    (gen_random_uuid(), now(), 'cececececececececececececececece', 'sabbaq', '2.0.5-x', 34, 'jeeny', 'OFFER_DETECTED', 'new_offer', null, 9, 'ac0e0000-0000-0000-0000-000000000004', now() - interval '1 hour'),
+    (gen_random_uuid(), now(), 'cececececececececececececececece', 'sabbaq', '2.0.5-x', 34, 'jeeny', 'REJECTED', 'failed_price', null, 3, 'ac0e0000-0000-0000-0000-000000000004', now() - interval '1 hour');
+set role authenticated;
+select pg_temp.expect((public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000004') #>> '{activity,day,offers}')::int = 9, 'distinct offers from new_offer');
+select pg_temp.expect((public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000004') #>> '{activity,day,frames}')::int = 30, 'frames counted apart');
+-- A rejection with its insight counts under its plain reason and appears in the insight tally.
+reset role;
+insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage, reason_code, detail, event_count, ingested_by, received_at) values
+    (gen_random_uuid(), now(), 'cececececececececececececececece', 'sabbaq', '2.0.5-x', 34, 'jeeny', 'REJECTED', 'failed_price.p-lo-25-cur', null, 5, 'ac0e0000-0000-0000-0000-000000000004', now() - interval '1 hour');
+set role authenticated;
+select pg_temp.expect((public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000004') #>> '{activity,reject_reasons,0,count}')::int = 8, 'insight rejections count under failed_price');
+select pg_temp.expect((public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000004') #>> '{activity,reject_insight,0,reason}') = 'failed_price.p-lo-25-cur', 'insight tally');
+-- The driver's conditions (flags only) are on the page, apart from the device info.
+reset role;
+insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage, reason_code, detail, event_count, ingested_by, received_at) values
+    (gen_random_uuid(), now(), 'cececececececececececececececece', 'sabbaq', '2.0.5-x', 34, 'jeeny', 'DEVICE_INFO', 'periodic', 'mk=samsung,api=34', 1, 'ac0e0000-0000-0000-0000-000000000004', now() - interval '2 hours'),
+    (gen_random_uuid(), now(), 'cececececececececececececececece', 'sabbaq', '2.0.5-x', 34, 'jeeny', 'DEVICE_INFO', 'conditions', 'pr=1,tm=0,ze=1,zxu=1', 1, 'ac0e0000-0000-0000-0000-000000000004', now() - interval '1 hour');
+set role authenticated;
+select pg_temp.expect((public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000004') #>> '{live,conditions,flags}') = 'pr=1,tm=0,ze=1,zxu=1', 'conditions on the page');
+select pg_temp.expect((public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000004') #>> '{live,device}') = 'mk=samsung,api=34', 'device info not replaced by the conditions');
 select pg_temp.expect((public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000002') #>> '{activity,day,confirmed}')::int = 2, 'accepted today');
 select pg_temp.expect(public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000002') #>> '{activity,reject_reasons,0,reason}' = 'failed_price', 'top rejection reason');
 select pg_temp.expect(public.admin_driver_detail('ac0e0000-0000-0000-0000-000000000002') #>> '{live,state}' = 'monitoring', 'live state on the page');

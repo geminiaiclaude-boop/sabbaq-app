@@ -15,7 +15,8 @@ enum class LiveState { MONITORING, ONLINE, OFFLINE, NEVER }
 /** The drivers table's filters, as admin_driver_list names them. */
 enum class DriverFilter(val wire: String) {
     ALL("all"), MONITORING("monitoring"), ONLINE("online"), OFFLINE("offline"),
-    SUBSCRIBED("subscribed"), TRIAL("trial"), EXPIRED("expired"), NONE("none"), PENDING("pending"), BANNED("banned"),
+    SUBSCRIBED("subscribed"), TRIAL("trial"), EXPIRING("expiring"), EXPIRED("expired"), NONE("none"),
+    AWAITING_PAYMENT("awaiting_payment"), PENDING("pending"), BANNED("banned"),
 }
 
 data class AdminDriverRow(
@@ -62,11 +63,15 @@ data class AdminDriverDetail(
     val licenceCheckAt: Instant?,
     val flags: Map<String, Boolean>,
     val device: Map<String, String>,
+    /** The driver's conditions as 0/1 flags (ConditionFlags), empty before an app that sends them. */
+    val conditions: Map<String, String> = emptyMap(),
     val androidApi: Int?,
     val rideAppVersion: String?,
     val dayOffers: Long, val dayMatched: Long, val dayRejected: Long, val dayTaps: Long, val dayConfirmed: Long,
-    val weekOffers: Long, val weekConfirmed: Long,
+    val weekOffers: Long, val weekConfirmed: Long, val weekRejected: Long = 0, val weekMatched: Long = 0, val weekTaps: Long = 0,
     val rejectReasons: List<AdminReason>,
+    /** 7-day rejections with side, distance band and fare source (0024): the input of RejectionInsight.verdict. */
+    val rejectInsight: List<AdminReason> = emptyList(),
     val referredById: String?, val referredByName: String?,
     val invited: Int, val rewarded: Int,
     val supportStatus: String?, val supportUnread: Int, val supportLastAt: Instant?, val supportMessages: Int,
@@ -188,12 +193,18 @@ object AdminConsole {
             licenceCheckAt = live?.instant("licence_check_at"),
             flags = flags(live?.str("flags")),
             device = pairs(live?.str("device")),
+            conditions = pairs((live?.get("conditions") as? JsonObject)?.str("flags")),
             androidApi = live?.int("android_api"),
             rideAppVersion = live?.str("ride_app_version"),
             dayOffers = long(day, "offers"), dayMatched = long(day, "matched"), dayRejected = long(day, "rejected"),
             dayTaps = long(day, "taps"), dayConfirmed = long(day, "confirmed"),
-            weekOffers = long(week, "offers"), weekConfirmed = long(week, "confirmed"),
+            weekOffers = long(week, "offers"), weekConfirmed = long(week, "confirmed"), weekRejected = long(week, "rejected"),
+            weekMatched = long(week, "matched"), weekTaps = long(week, "taps"),
             rejectReasons = (activity?.get("reject_reasons") as? JsonArray).orEmpty().mapNotNull { e ->
+                val r = e as? JsonObject ?: return@mapNotNull null
+                AdminReason(r.str("reason") ?: return@mapNotNull null, (r.int("count") ?: 0).toLong())
+            },
+            rejectInsight = (activity?.get("reject_insight") as? JsonArray).orEmpty().mapNotNull { e ->
                 val r = e as? JsonObject ?: return@mapNotNull null
                 AdminReason(r.str("reason") ?: return@mapNotNull null, (r.int("count") ?: 0).toLong())
             },
@@ -250,6 +261,8 @@ object AdminConsole {
         DriverFilter.OFFLINE -> if (ar) "غير متصل" else "Offline"
         DriverFilter.SUBSCRIBED -> if (ar) "مشترك" else "Subscribed"
         DriverFilter.TRIAL -> if (ar) "تجربة" else "Trial"
+        DriverFilter.EXPIRING -> if (ar) "ينتهي خلال 3 أيام" else "Ending in 3 days"
+        DriverFilter.AWAITING_PAYMENT -> if (ar) "تحويل بانتظار المراجعة" else "Transfer to review"
         DriverFilter.EXPIRED -> if (ar) "منتهٍ" else "Expired"
         DriverFilter.NONE -> if (ar) "بلا اشتراك" else "No plan"
         DriverFilter.PENDING -> if (ar) "بانتظار التفعيل" else "Pending"

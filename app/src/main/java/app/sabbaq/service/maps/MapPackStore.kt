@@ -128,8 +128,38 @@ object MapPackStore {
         return cachedManifest(context)
     }
 
-    private fun cachedManifest(context: Context): MapManifest? =
-        File(dir(context), "manifest.json").takeIf { it.isFile }?.let { runCatching { MapPacks.parse(it.readText()) }.getOrNull() }
+    @Volatile private var manifestMemo: Pair<Long, MapManifest?>? = null
+
+    private fun cachedManifest(context: Context): MapManifest? {
+        val file = File(dir(context), "manifest.json").takeIf { it.isFile } ?: return null
+        manifestMemo?.let { (at, m) -> if (at == file.lastModified()) return m }
+        return runCatching { MapPacks.parse(file.readText()) }.getOrNull().also { manifestMemo = file.lastModified() to it }
+    }
+
+    /** The city map pack the driver is in (its id names the city of the default zones), from the stored list. */
+    fun currentCity(context: Context): MapPack? {
+        val here = ZoneStore.driverLocation() ?: return null
+        val manifest = cachedManifest(context) ?: return null
+        return MapPacks.packFor(manifest, here[0], here[1])
+    }
+
+    /**
+     * The city's district boundaries built with the monthly maps (scripts/maps/build_districts.py),
+     * in CityIndex.encodeDistricts' format; null when not published yet or unreachable.
+     */
+    fun districts(packId: String): String? {
+        if (!Regex("^[a-z0-9_-]{1,40}$").matches(packId)) return null
+        return runCatching {
+            http.newCall(Request.Builder().url(base() + "districts/$packId.json").build()).execute().use { r ->
+                if (!r.isSuccessful) null else r.body?.string()
+            }
+        }.getOrNull()?.takeIf { it.length < 4 * 1024 * 1024 }
+    }
+
+    /** Every city, for the administration's city choice; read from the server when not stored yet. */
+    suspend fun cities(context: Context): List<MapPack> = withContext(Dispatchers.IO) {
+        (cachedManifest(context) ?: manifest(context))?.packs.orEmpty()
+    }
 
     /** Resumes a partial download, then accepts the file only with the manifest's size and SHA-256. */
     private fun download(context: Context, pack: MapPack): File? {

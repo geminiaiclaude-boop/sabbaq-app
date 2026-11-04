@@ -50,7 +50,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import app.sabbaq.BuildConfig
 import app.sabbaq.LocaleManager
 import app.sabbaq.R
 import app.sabbaq.network.SupabaseClient
@@ -82,14 +81,10 @@ fun OnboardingScreen(
     val page = OnboardingPage.entries[pageIndex.coerceIn(0, ONBOARDING_PAGES - 1)]
     var selectedSignals by remember { mutableStateOf(DecisionSignal.entries.toSet()) }
     var offer by remember { mutableStateOf<OnboardingOffer?>(null) }
-    var loadingOffer by remember { mutableStateOf(BuildConfig.DIRECT_DISTRIBUTION) }
+    var loadingOffer by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
 
     suspend fun loadPublicOffer() {
-        if (!BuildConfig.DIRECT_DISTRIBUTION) {
-            loadingOffer = false
-            return
-        }
         loadingOffer = true
         // لا نُبقي سعرًا أو مدةً قديمين عند فشل إعادة المحاولة.
         offer = null
@@ -106,14 +101,11 @@ fun OnboardingScreen(
         loadingOffer = false
     }
 
-    LaunchedEffect(BuildConfig.DIRECT_DISTRIBUTION) {
+    LaunchedEffect(Unit) {
         loadPublicOffer()
     }
 
-    val offerCopy = onboardingOfferCopy(
-        isDirectDistribution = BuildConfig.DIRECT_DISTRIBUTION,
-        offer = offer
-    )
+    val offerCopy = onboardingOfferCopy(offer)
 
     // The system back button walks back through the tour before it can leave the app.
     BackHandler(enabled = pageIndex > 0) { page.previous()?.let { pageIndex = it.ordinal } }
@@ -159,13 +151,11 @@ fun OnboardingScreen(
                         OnboardingPage.INTRODUCTION -> WelcomePage(
                             loadingOffer = loadingOffer,
                             offerCopy = offerCopy,
-                            isDirectDistribution = BuildConfig.DIRECT_DISTRIBUTION,
                             onRetryOffer = { scope.launch { loadPublicOffer() } }
                         )
                         OnboardingPage.FEATURES -> FeaturesSubscriptionPage(
                             loadingOffer = loadingOffer,
                             offerCopy = offerCopy,
-                            isDirectDistribution = BuildConfig.DIRECT_DISTRIBUTION,
                             onRetryOffer = { scope.launch { loadPublicOffer() } }
                         )
                         OnboardingPage.HOW_IT_WORKS -> DecisionPreviewPage(
@@ -272,7 +262,6 @@ internal fun onboardingBarLayout(width: Int, brand: Int, language: Int, skip: In
 private fun WelcomePage(
     loadingOffer: Boolean,
     offerCopy: OnboardingOfferCopy,
-    isDirectDistribution: Boolean,
     onRetryOffer: () -> Unit
 ) {
     val brand = LocalSabbaqBrand.current
@@ -297,7 +286,6 @@ private fun WelcomePage(
 private fun FeaturesSubscriptionPage(
     loadingOffer: Boolean,
     offerCopy: OnboardingOfferCopy,
-    isDirectDistribution: Boolean,
     onRetryOffer: () -> Unit,
 ) {
     SabbaqCard(
@@ -339,7 +327,7 @@ private fun FeaturesSubscriptionPage(
             }
         } else {
             Text(offerCopy.detail(), style = MaterialTheme.typography.bodyMedium)
-            if (isDirectDistribution && !offerCopy.hasServerOffer) {
+            if (!offerCopy.hasServerOffer) {
                 TextButton(
                     onClick = onRetryOffer,
                     modifier = Modifier.align(Alignment.Start).heightIn(min = 48.dp)

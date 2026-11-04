@@ -13,7 +13,6 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--apk', required=True)
 parser.add_argument('--package', required=True)
 parser.add_argument('--out', required=True)
-parser.add_argument('--distribution', choices=['direct', 'play'], required=True)
 args = parser.parse_args()
 out = pathlib.Path(args.out)
 out.mkdir(parents=True, exist_ok=True)
@@ -379,12 +378,12 @@ for name, screen, dark, font_scale, env in cases:
         # The app-wide offline banner must tell the driver what needs a connection.
         assert 'لا يوجد اتصال بالإنترنت' in visible, f'Offline banner missing: {name}'
     if screen == 'login':
-        # Play requires the privacy policy to be reachable inside the app before sign-in.
+        # The privacy policy must be reachable inside the app before sign-in.
         # It sits at the end of the sign-in page, below the first screen.
         assert 'فتح القائمة الجانبية' in visible, f'Global navigation menu missing on unauthenticated page: {name}'
         assert reachable_by_scrolling('سياسة الخصوصية', visible), f'Privacy policy link missing: {name}'
     if screen == 'account':
-        # Google Play requires an in-app path to delete the account in every distribution.
+        # The account can always be deleted from inside the app.
         # It sits at the end of the page, below the first screen, so scroll before reading.
         assert reachable_by_scrolling('حذف حسابي', visible), f'Account deletion entry point missing: {name}'
     if screen == 'decision-log':
@@ -481,7 +480,7 @@ for name, screen, dark, font_scale, env in cases:
         if screen == 'dashboard':
             for moved in ('مسار الطلبات منذ التشغيل', 'تشخيص الرصد'):
                 assert moved not in seen_on_dashboard, f'«{moved}» is still on the work page: {name}'
-    if args.distribution == 'direct' and screen == 'account':
+    if screen == 'account':
         # No dead ends: a purchase step may only appear together with the button it tells
         # the driver to press, whatever channel the live offer configures. Labels are
         # collected as a set of exact node texts so overlapping scroll dumps cannot
@@ -529,14 +528,10 @@ for name, screen, dark, font_scale, env in cases:
         if page_step:
             assert has_button('اشترك الآن'), f'Purchase step shown without its button: {name}: {sorted(labels)}'
         (out / f'{name}-purchase.txt').write_text('whatsapp' if whatsapp_step else 'page' if page_step else 'none')
-    if args.distribution == 'play' and screen in ('login', 'account'):
-        visible = ' '.join(node.get('text', '') + ' ' + node.get('content-desc', '') for node in nodes)
-        for forbidden in ('كود التفعيل', 'شراء كود', 'شراء الاشتراك من الإدارة', 'واتساب', '18.75'):
-            assert forbidden not in visible, f'External code-selling surface in Play screen {name}: {forbidden}'
     image = screencap()
     assert image.startswith(b'\x89PNG\r\n\x1a\n'), f'Invalid screenshot: {name}'
     (out / f'{name}.png').write_bytes(image)
-    results.append({'screen': name, 'package': args.package, 'distribution': args.distribution, 'fontScale': font_scale,
+    results.append({'screen': name, 'package': args.package, 'fontScale': font_scale,
                     'dark': dark, 'accessibilityNodes': len(nodes), 'nativeLaunch': True,
                     'startupMs': startup_ms, 'environment': env or 'phone-online'})
 

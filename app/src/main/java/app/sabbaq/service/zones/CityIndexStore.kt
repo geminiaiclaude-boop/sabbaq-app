@@ -8,6 +8,7 @@ import android.os.Build
 import app.sabbaq.core.engine.zones.CityIndex
 import app.sabbaq.core.engine.zones.CityPlace
 import app.sabbaq.core.engine.zones.GeoBox
+import app.sabbaq.service.maps.MapPackStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -71,10 +72,17 @@ object CityIndexStore {
     private suspend fun ensureDistricts(context: Context, city: String, box: GeoBox) {
         val stored = storedDistricts(context)
         if (stored != null && stored.first == city && System.currentTimeMillis() - stored.second < MONTH_MS && stored.third.isNotEmpty()) return
-        val body = ZoneWarmer.overpassBody(CityIndex.districtsQuery(box), readTimeoutMs = 90_000) ?: return
-        if (CityIndex.overpassGaveUp(body)) return
-        val list = CityIndex.parseDistricts(body)
+        // Sabbaq's storage first: the city's prebuilt file arrives in seconds; the public map servers
+        // (22-40 s, often nothing) stay the fallback for a city without one.
+        val list = MapPackStore.currentCity(context)?.id?.let(MapPackStore::districts)
+            ?.let(CityIndex::decodeDistricts)?.third.orEmpty()
+            .ifEmpty {
+                val body = ZoneWarmer.overpassBody(CityIndex.districtsQuery(box), readTimeoutMs = 90_000) ?: return
+                if (CityIndex.overpassGaveUp(body)) return
+                CityIndex.parseDistricts(body)
+            }
         if (list.isEmpty()) return
+        // Saved under the city's name and the download time, so a stored file is kept a month whatever its build date.
         val now = System.currentTimeMillis()
         runCatching { districtsFile(context).writeText(CityIndex.encodeDistricts(city, now, list)) }
         districts = Triple(city, now, list)

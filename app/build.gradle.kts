@@ -107,17 +107,9 @@ android {
         buildConfigField("String", "SUPABASE_URL", buildConfigString(supabaseUrl))
         buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(supabaseAnonKey))
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", buildConfigString(googleWebClientId))
-    }
-
-    flavorDimensions += "distribution"
-    productFlavors {
-        create("direct") {
-            dimension = "distribution"
-            buildConfigField("boolean", "DIRECT_DISTRIBUTION", "true")
-        }
-        create("play") {
-            dimension = "distribution"
-            buildConfigField("boolean", "DIRECT_DISTRIBUTION", "false")
+        // Instant notifications (FCM), initialised in code without the google-services plugin (PushSetup).
+        for (key in listOf("FIREBASE_PROJECT_ID", "FIREBASE_SENDER_ID", "FIREBASE_APP_ID", "FIREBASE_API_KEY")) {
+            buildConfigField("String", key, buildConfigString(setting(key).orEmpty()))
         }
     }
 
@@ -164,7 +156,7 @@ android {
 
     packaging {
         resources.excludes += setOf("META-INF/AL2.0", "META-INF/LGPL2.1", "META-INF/*.kotlin_module")
-        // Native libraries (the map's, 26.7 MB for two CPU types) are stored compressed: the direct
+        // Native libraries (the map's, 26.7 MB for two CPU types) are stored compressed: the
         // APK drops from about 33.6 MB to about 16 MB per download, and Android extracts only the
         // phone's own CPU type at install, so space on the phone stays about the same.
         jniLibs.useLegacyPackaging = true
@@ -244,10 +236,7 @@ val releaseArtifactTasks = setOf(
     "validateSigningRelease"
 )
 tasks.configureEach {
-    if (name in releaseArtifactTasks || name.matches(Regex(
-            "(assemble|bundle|package|validateSigning)(Direct|Play)Release|sign(Direct|Play)ReleaseBundle"))) {
-        dependsOn(verifyReleaseConfiguration)
-    }
+    if (name in releaseArtifactTasks) dependsOn(verifyReleaseConfiguration)
 }
 
 dependencies {
@@ -265,6 +254,7 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons)
     implementation(libs.okhttp)
+    implementation(libs.firebase.messaging)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.googleid)

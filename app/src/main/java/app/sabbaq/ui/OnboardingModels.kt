@@ -39,7 +39,7 @@ internal data class OnboardingOffer(
 
 /** Which copy the offer resolves to. Kept language-free so the logic stays unit-testable; the
  *  words are resolved from resources by the composable helpers below. */
-internal enum class OnboardingOfferKind { STORE, DISCOVER, TRIAL, SUBSCRIPTION_ONLY }
+internal enum class OnboardingOfferKind { DISCOVER, TRIAL, SUBSCRIPTION_ONLY }
 
 /**
  * The decided offer copy: a resource-backed state, not display text. [kind] picks the headline
@@ -56,7 +56,6 @@ internal data class OnboardingOfferCopy(
 ) {
     val headlineRes: Int
         get() = when (kind) {
-            OnboardingOfferKind.STORE -> R.string.onboarding_offer_store_headline
             OnboardingOfferKind.DISCOVER -> R.string.onboarding_offer_discover_headline
             OnboardingOfferKind.TRIAL -> R.string.onboarding_offer_trial_headline
             OnboardingOfferKind.SUBSCRIPTION_ONLY -> R.string.onboarding_offer_choose_headline
@@ -70,7 +69,6 @@ internal fun OnboardingOfferCopy.headline(): String = stringResource(headlineRes
 /** The detail text for [copy], built from resources and the offer's numbers. */
 @Composable
 internal fun OnboardingOfferCopy.detail(): String = when (kind) {
-    OnboardingOfferKind.STORE -> stringResource(R.string.onboarding_offer_store_detail)
     OnboardingOfferKind.DISCOVER -> stringResource(R.string.onboarding_offer_discover_detail)
     else -> {
         val price = NumberFormat.getNumberInstance(SabbaqLocale).apply {
@@ -93,16 +91,10 @@ internal fun onboardingFinalCta(canShowTrialJourney: Boolean): String =
     stringResource(if (canShowTrialJourney) R.string.onboarding_cta_start else R.string.onboarding_cta_continue)
 
 /**
- * Decides which offer copy applies. Pure (no resources), so the Play/direct split, the value
- * bounds and the trial logic stay unit-tested. The network client is the authority on the offer.
+ * Decides which offer copy applies. Pure (no resources), so the value bounds and the trial
+ * logic stay unit-tested. The network client is the authority on the offer.
  */
-internal fun onboardingOfferCopy(
-    isDirectDistribution: Boolean,
-    offer: OnboardingOffer?
-): OnboardingOfferCopy {
-    if (!isDirectDistribution) {
-        return OnboardingOfferCopy(OnboardingOfferKind.STORE, hasServerOffer = false)
-    }
+internal fun onboardingOfferCopy(offer: OnboardingOffer?): OnboardingOfferCopy {
     val validOffer = offer?.takeIf {
         it.currency == "SAR" &&
             it.priceMinor in 1..1_000_000 &&

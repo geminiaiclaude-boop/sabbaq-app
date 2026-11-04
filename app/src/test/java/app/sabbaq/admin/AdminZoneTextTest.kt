@@ -1,0 +1,52 @@
+package app.sabbaq.admin
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * The web panel was removed (2026-11-02): editing a country's zones as text moved into the app's
+ * administration with the server's own rules (private.zones_ok, 0022), and the ready Saudi list
+ * ships with the app.
+ */
+class AdminZoneTextTest {
+    private val tri = "[[24.6,46.6],[24.6,46.7],[24.7,46.7]]"
+
+    @Test fun the_rules_are_the_servers() {
+        assertNull(AdminZoneText.problem("[]", true))
+        assertNull(AdminZoneText.problem("", true))
+        assertNull(AdminZoneText.problem("""[{"name":"مطار","city":"riyadh","category":"airport","active":true,"points":$tri},{"name":"كل الدولة","points":$tri}]""", true))
+        assertNotNull("not JSON", AdminZoneText.problem("{", true))
+        assertNotNull("not a list", AdminZoneText.problem("{}", true))
+        assertNotNull("no name", AdminZoneText.problem("""[{"points":$tri}]""", true))
+        assertNotNull("name over 60", AdminZoneText.problem("""[{"name":"${"a".repeat(61)}","points":$tri}]""", true))
+        assertNotNull("active as text", AdminZoneText.problem("""[{"name":"A","active":"yes","points":$tri}]""", true))
+        assertNotNull("city with capitals", AdminZoneText.problem("""[{"name":"A","city":"Riyadh","points":$tri}]""", true))
+        assertNotNull("empty city", AdminZoneText.problem("""[{"name":"A","city":"","points":$tri}]""", true))
+        assertNotNull("unknown category", AdminZoneText.problem("""[{"name":"A","category":"mall","points":$tri}]""", true))
+        assertNotNull("two points", AdminZoneText.problem("""[{"name":"A","points":[[24.6,46.6],[24.6,46.7]]}]""", true))
+        assertNotNull("latitude out of range", AdminZoneText.problem("""[{"name":"A","points":[[95,46.6],[24.6,46.7],[24.7,46.7]]}]""", true))
+        assertNotNull("point as text", AdminZoneText.problem("""[{"name":"A","points":[["24.6","46.6"],[24.6,46.7],[24.7,46.7]]}]""", true))
+        val many = (1..501).joinToString(",", "[", "]") { """{"name":"Z$it","points":$tri}""" }
+        assertNotNull("501 zones", AdminZoneText.problem(many, true))
+        assertEquals("the reason names the zone", true, AdminZoneText.problem("""[{"name":"A","points":$tri},{"name":"B","category":"mall","points":$tri}]""", true)!!.contains("2"))
+    }
+
+    @Test fun the_ready_list_ships_unchanged_and_passes_the_rules() {
+        val shipped = File("src/main/assets/zones/default_zones_sa.json").readText()
+        assertEquals("the app carries docs/default-zones-sa.json as it is", File("../docs/default-zones-sa.json").readText(), shipped)
+        assertNull(AdminZoneText.problem(shipped, true))
+        assertTrue(shipped.contains("\"category\": \"airport\"") || shipped.contains("\"category\":\"airport\""))
+    }
+
+    /** The owner (2026-11-03): the ready list is live with the new app, seeded by migration 0028 from the same file. */
+    @Test fun the_server_seeds_the_same_ready_list() {
+        val seeded = File("../supabase/migrations/0028_default_zones_sa.sql").readText()
+            .substringAfter("\$z\$").substringBefore("\$z\$")
+        val compact = { s: String -> s.replace(Regex("\\s"), "") }
+        assertEquals(compact(File("../docs/default-zones-sa.json").readText()), compact(seeded))
+    }
+}

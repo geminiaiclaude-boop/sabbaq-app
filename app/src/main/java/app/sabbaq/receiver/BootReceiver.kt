@@ -18,6 +18,10 @@ class BootReceiver : BroadcastReceiver() {
         val action = intent.action
         if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED && action !in QUICK_BOOT) return
         val started = KeeperService.resumeIfWanted(context)
+        // An update can switch the accessibility service off on some phones: the reference raises A11Y_LOST.
+        if (action == Intent.ACTION_MY_PACKAGE_REPLACED && Settings.monitoringWanted && !app.sabbaq.service.A11yLostAlert.accessibilityEnabled(context)) {
+            runCatching { app.sabbaq.service.A11yLostAlert.show(context) }
+        }
         KeepAlive.schedule(context)
         // The reference engine opens the app when Android refuses the service at boot, so the
         // driver sees at once that monitoring needs a tap.

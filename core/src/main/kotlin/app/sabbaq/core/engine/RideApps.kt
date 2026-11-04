@@ -59,7 +59,7 @@ object RideApps {
                 ?: run { onMiss?.invoke(reader.lastMiss ?: "unknown", null); null }
         }
         RideApp.PETRA -> {
-            val reader = PetraScreenReader()
+            val reader = PetraScreenReader(config.policy)
             reader.read(root, screenHeight)?.copy(provider = "petra")
                 ?: run { onMiss?.invoke(reader.lastMiss ?: "unknown", null); null }
         }

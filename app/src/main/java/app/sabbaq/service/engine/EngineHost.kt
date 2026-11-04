@@ -18,6 +18,9 @@ import app.sabbaq.core.engine.JeenyScreenReader
 import app.sabbaq.core.engine.RideApp
 import app.sabbaq.core.engine.RideApps
 import app.sabbaq.core.engine.OfferFlow
+import app.sabbaq.core.engine.PartialFrame
+import app.sabbaq.fleet.EnginePolicyRepository
+import app.sabbaq.core.engine.TapStyle
 import app.sabbaq.core.engine.ParsedRide
 import app.sabbaq.core.engine.PendingOutcome
 import app.sabbaq.core.engine.PendingRide
@@ -70,8 +73,13 @@ class EngineHost(
     private var lastEventProcessedMs = 0L
     private var toneGenerator: ToneGenerator? = null
 
-    private data class Frame(val detectedAtMs: Long, val abandons: Int)
-    private class BookedResult(val root: AccessibilityNodeInfo?, val parsed: ParsedRide?, val startUptime: Long, val elapsedMs: Long, val aborted: Boolean)
+    /** [rereads]: how many extra reads of a half-read offer this frame already is (PartialFrame). */
+    private data class Frame(val detectedAtMs: Long, val abandons: Int, val rereads: Int = 0)
+    private class Miss(val reason: String, val detail: String?, val screen: UiNode, val packageName: String?)
+    private class BookedResult(
+        val root: AccessibilityNodeInfo?, val parsed: ParsedRide?, val startUptime: Long, val elapsedMs: Long, val aborted: Boolean,
+        val miss: Miss? = null,
+    )
 
     /** The driver saved settings: forget zone verdicts made with the old lists, follow the location need. */
     fun onConfigSaved() {
@@ -85,6 +93,7 @@ class EngineHost(
         corridorJob = app.sabbaq.service.zones.ZoneWarmer.corridorLoop(config, allowed)
         runCatching { toneGenerator = ToneGenerator(AudioManager.STREAM_ALARM, 100) }
         warmUpGesture()
+        RootShell.checkAsync()
     }
 
     fun onDestroy() {
@@ -198,6 +207,7 @@ class EngineHost(
         synchronized(bookingLock) { bookedFrame = null }
         var root: AccessibilityNodeInfo? = null
         var parsed: ParsedRide? = null
+        var miss: Miss? = null
         if (!abort.get()) {
             root = runCatching { service.rootInActiveWindow }.getOrNull()
             val app = root?.let { appOf(it.packageName?.toString(), cfg) }
@@ -206,14 +216,8 @@ class EngineHost(
                 parsed = runCatching {
                     RideApps.read(app, LiveNode(root), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() },
                         idleDeadline = idle, abort = abort,
-                        onMiss = { r, d ->
-                            if (!abort.get()) {
-                                val screen = LiveNode(root)
-                                val pkg = root.packageName?.toString()
-                                main.post { listener.onReadMiss("miss", r, d, screen, pkg) }
-                            }
-                        })
-                }.getOrNull()
+                        onMiss = { r, d -> if (!abort.get()) miss = Miss(r, d, LiveNode(root), root.packageName?.toString()) })
+                }.onFailure { EnginePolicyRepository.readerFailed() }.getOrNull()
             } else {
                 val why = if (root == null) "root_unavailable" else "other_app"
                 main.post { listener.onReadMiss("failed", why, null) }
@@ -222,25 +226,38 @@ class EngineHost(
         }
         val aborted = abort.get() || parsed?.aborted == true
         synchronized(bookingLock) { inFlight.remove(abort) }
-        val result = BookedResult(root, parsed, start, SystemClock.uptimeMillis() - start, aborted)
+        val result = BookedResult(root, parsed, start, SystemClock.uptimeMillis() - start, aborted, miss)
         main.post { finishBookedRead(frame, result) }
     }
 
-    /** `finishBookedRead` (§7): drop stale reads, re-book an aborted one once, else decide. */
+    /**
+     * `finishBookedRead` (§7): drop stale reads, re-book an aborted one once, else decide. A
+     * half-read offer is read again after a short pause (PartialFrame) and reported as a miss
+     * only when no further read follows.
+     */
     private fun finishBookedRead(frame: Frame, result: BookedResult) {
         if (result.root == null) return
         if (!result.aborted) {
+            val miss = result.miss
+            val delays = config().policy.timing.rereadDelaysMs
+            val reread = miss != null && result.parsed?.acceptNode == null && config().policy.switches.partialReread &&
+                frame.rereads < delays.size && PartialFrame.worthRereading(miss.reason, miss.detail)
+            if (miss != null && !reread) listener.onReadMiss("miss", miss.reason, miss.detail, miss.screen, miss.packageName)
             if (result.startUptime < newestDecidedReadStart) return
             newestDecidedReadStart = result.startUptime
             if (!allowed()) return
-            processFrame(frame.detectedAtMs, null, allowAsyncBook = false, booked = result)
+            processFrame(frame.detectedAtMs, null, allowAsyncBook = false, booked = result, rereads = frame.rereads)
+            if (reread) {
+                val next = Frame(frame.detectedAtMs, 0, frame.rereads + 1)
+                main.postDelayed({ if (allowed() && flow.pending == null) bookRootRead(next) }, delays[frame.rereads])
+            }
             return
         }
-        bookRootRead(Frame(frame.detectedAtMs, frame.abandons + 1))
+        bookRootRead(Frame(frame.detectedAtMs, frame.abandons + 1, frame.rereads))
     }
 
     /** `processOfferFrame` (§11): read, then let the flow decide, then act. */
-    private fun processFrame(detectedAtMs: Long, subtree: AccessibilityNodeInfo?, allowAsyncBook: Boolean, booked: BookedResult?) {
+    private fun processFrame(detectedAtMs: Long, subtree: AccessibilityNodeInfo?, allowAsyncBook: Boolean, booked: BookedResult?, rereads: Int = 0) {
         val cfg = config()
         val height = service.resources.displayMetrics.heightPixels
         val started = SystemClock.uptimeMillis()
@@ -279,6 +296,8 @@ class EngineHost(
                 onMiss = { r, d -> listener.onReadMiss("miss", r, d, LiveNode(active), active.packageName?.toString()) })
         }
         if (parsed?.fromFastIds == true) source = "fast_ids"
+        // Measures what the extra reads of half-read offers catch (OFFER_DETECTED src=reread).
+        if (rereads > 0 && source == "root") source = "reread"
         val parseMs = booked?.elapsedMs ?: (SystemClock.uptimeMillis() - started)
         if (parsed != null && parsed.acceptNode != null) listener.onOffer(parsed, source)
         val verifyRoot = root
@@ -301,16 +320,18 @@ class EngineHost(
         val pending = action.pending
         val target = action.ride.acceptNode
         if (target == null && !cfg.hasBlindCoords) return
-        main.postDelayed({ flow.onWatchdog(pending)?.let(::handleOutcome) }, OfferFlow.WATCHDOG_MS + pending.delayMs)
+        main.postDelayed({ flow.onWatchdog(pending)?.let(::handleOutcome) }, cfg.policy.timing.watchdogMs + pending.delayMs)
         val tap = Runnable {
             val point = if (cfg.hasBlindCoords) pending.tapX to pending.tapY else null
-            val method = when {
-                !allowed() -> "not_dispatched:gate"
-                target != null && !isRideAppNode(target) -> "not_dispatched:foreign_node"
-                else -> clickLadder(target, point)
+            val finish = { method: String ->
+                listener.onTap(action.ride, action.decision, pending, method, System.currentTimeMillis() - detectedAtMs)
+                if (isJeeny && action.ride.destination == null) lateCapture(pending, cfg, height)
             }
-            listener.onTap(action.ride, action.decision, pending, method, System.currentTimeMillis() - detectedAtMs)
-            if (isJeeny && action.ride.destination == null) lateCapture(pending, cfg, height)
+            when {
+                !allowed() -> finish("not_dispatched:gate")
+                target != null && !isRideAppNode(target) -> finish("not_dispatched:foreign_node")
+                else -> rootThenLadder(target, point, cfg, finish)
+            }
         }
         if (pending.delayMs > 0) main.postDelayed(tap, pending.delayMs) else tap.run()
     }
@@ -325,17 +346,51 @@ class EngineHost(
         }
         val x = point?.first ?: b!!.centerX
         val y = point?.second ?: b!!.centerY
-        return if (gestureAt(x.toFloat(), y.toFloat())) "gesture" else "not_dispatched:gesture_refused"
+        // A blind point has no node: the reference sizes its jitter box 200 × 120.
+        val w = if (point == null && b != null) b.right - b.left else TapStyle.BLIND_WIDTH
+        val h = if (point == null && b != null) b.bottom - b.top else TapStyle.BLIND_HEIGHT
+        return if (styledGesture(x.toFloat(), y.toFloat(), w, h)) "gesture" else "not_dispatched:gesture_refused"
     }
+
+    /** On a rooted phone the reference first writes the touch into the screen (RootTap), and climbs the ladder only if that fails. */
+    private fun rootThenLadder(node: UiNode?, point: Pair<Int, Int>?, cfg: EngineConfig, finish: (String) -> Unit) {
+        val b = node?.bounds()
+        if (!RootShell.rooted || !cfg.policy.switches.rootTap || (point == null && (b == null || b.isEmpty))) { finish(clickLadder(node, point)); return }
+        val x = point?.first ?: b!!.centerX
+        val y = point?.second ?: b!!.centerY
+        val w = if (point == null && b != null) b.right - b.left else TapStyle.BLIND_WIDTH
+        val h = if (point == null && b != null) b.bottom - b.top else TapStyle.BLIND_HEIGHT
+        RootShell.tap(x, y, w, h, cfg.turboModeEnabled) { sent ->
+            main.post { finish(if (sent) "root" else clickLadder(node, point)) }
+        }
+    }
+
+    /** The reference's gesture: a plain 40 ms point, or with stealth gestures a jittered human-length tap (TapStyle). */
+    private fun styledGesture(x: Float, y: Float, width: Int, height: Int): Boolean {
+        val cfg = config()
+        val t = TapStyle.tap(x, y, width, height, cfg.stealthGesturesEnabled, cfg.turboModeEnabled,
+            gauss = { random.nextGaussian() }, uniform = { Math.random() })
+        return gestureAt(t.x, t.y, t.holdMs)
+    }
+    private val random = java.util.Random()
 
     /** Turbo's instant tap: the saved point, 40 ms hold, then the late capture fills the report. */
     private fun turboTap(pending: PendingRide, cfg: EngineConfig, packageName: String?) {
-        main.postDelayed({ flow.onWatchdog(pending)?.let(::handleOutcome) }, OfferFlow.WATCHDOG_MS)
-        val method = if (gestureAt(pending.tapX.toFloat(), pending.tapY.toFloat())) "turbo" else "not_dispatched:gesture_refused"
-        val ride = ParsedRide(clickX = pending.tapX, clickY = pending.tapY, provider = pending.provider)
-        listener.onTap(ride, Decision(true, true, true, true, null), pending, method, System.currentTimeMillis() - pending.detectedAtMs)
-        val app = RideApps.of(packageName, cfg.targetApp)
-        if (app == RideApp.JEENY) lateCapture(pending, cfg, service.resources.displayMetrics.heightPixels)
+        main.postDelayed({ flow.onWatchdog(pending)?.let(::handleOutcome) }, cfg.policy.timing.watchdogMs)
+        val finish = { method: String ->
+            val ride = ParsedRide(clickX = pending.tapX, clickY = pending.tapY, provider = pending.provider)
+            listener.onTap(ride, Decision(true, true, true, true, null), pending, method, System.currentTimeMillis() - pending.detectedAtMs)
+            val app = RideApps.of(packageName, cfg.targetApp)
+            if (app == RideApp.JEENY) lateCapture(pending, cfg, service.resources.displayMetrics.heightPixels)
+        }
+        val gesture = {
+            if (styledGesture(pending.tapX.toFloat(), pending.tapY.toFloat(), TapStyle.BLIND_WIDTH, TapStyle.BLIND_HEIGHT)) "turbo" else "not_dispatched:gesture_refused"
+        }
+        // Rooted: the reference's turbo writes the touch into the screen first (A11y 816), the gesture only if that fails.
+        if (!RootShell.rooted || !cfg.policy.switches.rootTap) { finish(gesture()); return }
+        RootShell.tap(pending.tapX, pending.tapY, TapStyle.BLIND_WIDTH, TapStyle.BLIND_HEIGHT, turbo = true) { sent ->
+            main.post { finish(if (sent) "root" else gesture()) }
+        }
     }
 
     private fun gestureAt(x: Float, y: Float, holdMs: Long = OfferFlow.MIN_TAP_HOLD_MS): Boolean {
@@ -368,7 +423,7 @@ class EngineHost(
             if (pending.latePrice == null) pending.latePrice = late.price
             if (pending.lateMinutes == null) pending.lateMinutes = late.minutes
             if (pending.lateDestination == null) pending.lateDestination = late.destination
-        }, OfferFlow.LATE_CAPTURE_DELAY_MS)
+        }, cfg.policy.timing.lateCaptureDelayMs)
     }
 
     private fun handleOutcome(outcome: PendingOutcome) {
@@ -381,7 +436,7 @@ class EngineHost(
         app.sabbaq.service.AlarmBoost.raise(service)
         runCatching {
             val tone = toneGenerator ?: ToneGenerator(AudioManager.STREAM_ALARM, 100).also { toneGenerator = it }
-            tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 800)
+            tone.startTone(ACCEPT_TONE, 800)
         }
         main.postDelayed(::restoreAlarmVolume, 1000)
     }
@@ -402,6 +457,8 @@ class EngineHost(
         (node as? LiveNode)?.let { appOf(it.packageName, config()) != null } ?: true
 
     private companion object {
+        /** The reference engine's accept tone id (A11y 1103: startTone(86, 800)). */
+        const val ACCEPT_TONE = 86
         val NOISE_WIDGETS = listOf("scrollbar", "edittext", "progressbar", "seekbar", "switch", "toast")
         val PROBE_WORDS = listOf("jod", "sar", "$", "د.أ", "﷼", "ريال", "mins", "min ", "دقيق", "away",
             "accept", "reject", "قبول", "رفض", "عرض")

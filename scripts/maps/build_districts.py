@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Builds every Saudi city's district boundaries and, with --upload, publishes them next to the maps.
+
+For each city in cities_sa.json: the administrative districts (OpenStreetMap admin_level 9-11) in the
+city's box, each assembled into one outer ring and reduced to its 60 most telling corners exactly as
+the app does (CityIndex.parseDistricts, assembleRing, simplify), written as districts/<city>.json in
+the app's own format (CityIndex.encodeDistricts). The phone downloads its city's file from Sabbaq's
+storage in seconds; the public map servers (22-40 s, often nothing) stay only as its fallback.
+
+    python scripts/maps/build_districts.py --out D:/maps
+    python scripts/maps/build_districts.py --out D:/maps --upload   # SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+
+Run it with the monthly map build. A city whose query fails keeps its previous file on the server.
+"""
+import argparse
+import json
+import os
+import sys
+import time
+import urllib.parse
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from build_city_packs import upload  # noqa: E402
+
+SERVERS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
+           "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
+MAX_CORNERS = 60
+
+
+def query(box):
+    w, s, e, n = box
+    # Same text as CityIndex.districtsQuery.
+    return f'[out:json][timeout:90];rel[boundary=administrative][admin_level~"^(9|10|11)$"]({s},{w},{n},{e});out geom;'
+
+
+def overpass(q):
+    for attempt in range(3):
+        for url in SERVERS:
+            try:
+                req = urllib.request.Request(url, data=urllib.parse.urlencode({"data": q}).encode(),
+                                             headers={"User-Agent": "sabbaq-districts-build"})
+                with urllib.request.urlopen(req, timeout=180) as r:
+                    body = json.load(r)
+                if "elements" in body:
+                    return body
+            except Exception as ex:  # noqa: BLE001 - every server failure means: try the next one
+                print(f"  {url}: {ex}", file=sys.stderr)
+        time.sleep(20 * (attempt + 1))
+    return None
+
+
+def same(a, b):
+    return abs(a[0] - b[0]) < 1e-7 and abs(a[1] - b[1]) < 1e-7
+
+
+def assemble_ring(ways):
+    left = [list(w) for w in ways]
+    rings = []
+    while left:
+        ring = left.pop(0)
+        while not (len(ring) > 2 and same(ring[0], ring[-1])):
+            i = next((k for k, w in enumerate(left) if same(w[0], ring[-1]) or same(w[-1], ring[-1])), -1)
+            if i < 0:
+                break
+            nxt = left.pop(i)
+            ring += (nxt if same(nxt[0], ring[-1]) else list(reversed(nxt)))[1:]
+        rings.append(ring)
+    if not rings:
+        return []
+    best = max(rings, key=len)
+    return best[:-1] if len(best) > 1 and same(best[0], best[-1]) else best
+
+
+def simplify(points, mx):
+    if len(points) <= mx or mx < 3:
+        return points
+    pts = list(points)
+    while len(pts) > mx:
+        drop, least = 0, float("inf")
+        for i in range(len(pts)):
+            a, b, c = pts[i - 1], pts[i], pts[(i + 1) % len(pts)]
+            area = abs((b[1] - a[1]) * (c[0] - a[0]) - (c[1] - a[1]) * (b[0] - a[0]))
+            if area < least:
+                least, drop = area, i
+        pts.pop(drop)
+    return pts
+
+
+def parse(body):
+    out = []
+    for rel in body.get("elements", []):
+        tags = rel.get("tags", {})
+        name = next((tags[k].strip() for k in ("name:ar", "name", "name:en") if tags.get(k, "").strip()), None)
+        if not name:
+            continue
+        try:
+            level = int(tags.get("admin_level", "0"))
+        except ValueError:
+            level = 0
+        ways = [[(g["lat"], g["lon"]) for g in m.get("geometry", []) if "lat" in g and "lon" in g]
+                for m in rel.get("members", []) if m.get("type") == "way" and m.get("role") != "inner"]
+        ring = assemble_ring([w for w in ways if len(w) >= 2])
+        if len(ring) >= 3:
+            out.append({"n": name, "l": level, "p": [[round(p[0], 6), round(p[1], 6)] for p in simplify(ring, MAX_CORNERS)]})
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--upload", action="store_true")
+    ap.add_argument("--only", help="comma-separated city ids")
+    a = ap.parse_args()
+    cities = json.load(open(os.path.join(HERE, "cities_sa.json"), encoding="utf-8"))["cities"]
+    if a.only:
+        cities = [c for c in cities if c["id"] in a.only.split(",")]
+    folder = os.path.join(a.out, "districts")
+    os.makedirs(folder, exist_ok=True)
+    now = int(time.time() * 1000)
+    done, failed = [], []
+    for c in cities:
+        body = overpass(query(c["bbox"]))
+        districts = parse(body) if body else []
+        if not districts:
+            failed.append(c["id"])
+            print(f"{c['id']}: no districts (kept the previous file)")
+            continue
+        path = os.path.join(folder, f"{c['id']}.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"city": c["id"], "savedAt": now, "d": districts}, f, ensure_ascii=False, separators=(",", ":"))
+        print(f"{c['id']}: {len(districts)} districts, {os.path.getsize(path) / 1024:.0f} KB")
+        done.append((c["id"], path))
+        time.sleep(5)  # the public servers ask for pauses between heavy queries
+    if a.upload:
+        for city, path in done:
+            upload(path, f"sa/districts/{city}.json", "application/json", "max-age=86400")
+        print(f"uploaded {len(done)} cities")
+    if failed:
+        print("failed: " + ", ".join(failed))
+
+
+if __name__ == "__main__":
+    main()

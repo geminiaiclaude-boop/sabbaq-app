@@ -99,19 +99,17 @@ node --test admin/tests/admin-static.test.mjs
 
 ## 5. لوحة الإدارة
 
-- جلسة الويب ذاكرية، وتنتهي بعد خمول 15 دقيقة. يُطلب دخول لوحة الويب مستقلًا عن المصادقة الأصلية؛ لا يُمرر token من Android إلى JavaScript.
-- اختبر مديرًا وغير مدير، انتهاء الجلسة، الخروج، XSS ضمن أسماء/ملاحظات، pagination، CSV injection، وفشل الشبكة.
-- الاستضافة العامة ترسل CSP كـHTTP header وHSTS و`X-Content-Type-Options: nosniff` و`frame-ancestors 'none'`؛ قيّد `connect-src` بمضيف مشروعك المحدد. سياسة meta الحالية ليست بديلًا لكل رؤوس الاستضافة.
+- لوحة الإدارة داخل التطبيق فقط؛ لا توجد لوحة ويب (حُذفت 2026-11-02). تُقفل بعد خمول 15 دقيقة.
+- اختبر مديرًا وغير مدير، انتهاء الجلسة، الخروج، أسماء/ملاحظات غريبة، التمرير بين الصفحات، CSV injection، وفشل الشبكة.
 - التصدير الحالي يتوقف بأمان إذا تعذر إثبات الاكتمال أو تجاوز 1000 صف. الدفعات الأكبر تحتاج واجهة خادمية مدققة وليس إزالة الحدود.
-- اختبر تصدير CSV من شاشة الإدارة الأصلية على الجوال (يُحفظ في ملف يختاره المشرف) ومن لوحة الويب على الحاسوب.
+- اختبر تصدير CSV من لوحة الإدارة على الجوال (يُحفظ في ملف يختاره المشرف).
 
-## 6. التوقيع والمتجر
+## 6. التوقيع
 
-- لا تستخدم مفتاح التوقيع القديم المكشوف في تاريخ المستودع. لا تُولّد أو تدوّر هوية توقيع الإنتاج بلا اعتماد المالك وتوافق تحديثات الأجهزة/Play App Signing.
+- لا تستخدم مفتاح التوقيع القديم المكشوف في تاريخ المستودع. لا تُولّد أو تدوّر هوية توقيع الإنتاج بلا اعتماد المالك وتوافق تحديثات الأجهزة.
 - مفاتيح الاختبار المحلية أو APK debug لا تُستخدم للتوزيع الإنتاجي.
 - افتح ملف APK الناتج وفحص توقيعه واسم الحزمة ورقم النسخة وminification على المسار النهائي نفسه قبل الإطلاق.
 - اختبر تحديث نسخة مثبتة ببيانات حقيقية تجريبية وrollback قبل التوزيع.
-- أكمل إقرارات خدمات الإتاحة وforeground `specialUse` وسياسة الخصوصية وData Safety في Play Console وفق الوظائف الفعلية. القبول يخضع لسياسات المتجر، ولا يضمنه البناء.
 - راجع شروط منصات الرحلات والتفويض باستخدام الأتمتة. لا تنفذ عمليات تجريبية على عروض حقيقية دون بيئة وتفويض مناسبين.
 
 ## 7. التشغيل والرجوع
@@ -128,7 +126,7 @@ node --test admin/tests/admin-static.test.mjs
 
 ينشئ `TelemetryRepository` معرّف تثبيت عشوائيًا محليًا ثم correlation SHA-256؛ لا يرسل هوية Auth الخام. يحفظ `TelemetryQueue` في SharedPreferences الخاص بالتطبيق بحد 300 حدث واحتفاظ 7 أيام، وdedupe بـ`eventId`، دفعات لا تتجاوز 50 حدثًا/200KB، وbackoff أسي حتى 5 محاولات. الرفع يجري فقط في lifecycle الخدمة وعلى خيط IO عبر جلسة Supabase الحالية وRPC `ingest_offer_telemetry`; الفشل أو عدم الاتصال لا يوقف القبول ولا يفتح مسارًا بديلًا للمصادقة. لا توجد مكتبة تشفير محلية معتمدة متاحة هنا، لذلك التخزين metadata-only ومحدود ومُحمر؛ لا يُضاف تشفير مخصص غير مُراجع.
 
-تسجل `SabbaqA11yService` تلقائيًا مراحل signal miss/found، frame incomplete، rejection، accept node، click result، confirmation/timeout، stale وlifecycle metadata عبر `recordDiagnostic` دون تغيير `Verdict.accept`. صفحة «تشخيص الشكاوى» في `admin/` تستخدم RPC إداريًا فقط للبحث بمعرّف الدعم وتعرض timeline وfunnel وcohort metadata مع حالات فارغة/خطأ/تحميل.
+تسجل `SabbaqA11yService` تلقائيًا مراحل signal miss/found، frame incomplete، rejection، accept node، click result، confirmation/timeout، stale وlifecycle metadata عبر `recordDiagnostic` دون تغيير `Verdict.accept`. قسم «تشخيص الشكاوى» في لوحة الإدارة داخل التطبيق يستخدم RPC إداريًا فقط للبحث بمعرّف الدعم وتعرض timeline وfunnel وcohort metadata مع حالات فارغة/خطأ/تحميل.
 
 ### نشر قاعدة البيانات
 
@@ -143,7 +141,7 @@ node --test admin/tests/admin-static.test.mjs
 
 ### إثبات مطلوب قبل إعلان الإنتاج
 
-- **CI:** تشغيل `:core:test`، اختبارات Android unit/admin، `git diff --check`، وفحوص SQL المحلية مع RLS/grants. في هذه البيئة نجحت اختبارات core (97 اختبارًا) و`node --check admin/app.js` و`git diff --check`.
+- **CI:** تشغيل `:core:test`، اختبارات Android unit/admin، `git diff --check`، وفحوص SQL المحلية مع RLS/grants. في هذه البيئة نجحت اختبارات core (97 اختبارًا) و`git diff --check`.
 - **Staging/DB:** تشغيل migration 0008 على PostgreSQL/Supabase staging واختبار RPC، RLS، idempotency، retention، والاستعلامات aggregate مع مستخدم admin وغير admin.
 - **جهاز حقيقي:** التحقق من offline/online، session renewal، queue bounds/backoff، lifecycle service، وأن Accessibility tree/النص/الموقع لا يظهر في payload أو الشبكة.
 - **إطلاق تجاري:** مراجعة Data Safety/الخصوصية والاحتفاظ، مراقبة حجم الجدول، وتجربة شكوى end-to-end من correlation id إلى timeline، مع اختبار أن قبول العرض لم يتغير.

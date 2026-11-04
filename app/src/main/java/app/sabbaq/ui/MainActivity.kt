@@ -141,6 +141,9 @@ class SessionNavigationViewModel : ViewModel() {
                         KeeperService.resumeIfWanted(appContext)
                         sessionRestoreFinished(restored = true)
                     }
+                    // Signed in but without access (trial or subscription ended): the driver stays
+                    // in, and the work page shows «انتهى اشتراكك» with the ways to subscribe.
+                    result.getOrNull() == false && SupabaseClient.accountId() != null -> sessionRestoreFinished(restored = true)
                     result.isFailure && SupabaseClient.hasSavedSession() -> sessionRestoreUnavailable()
                     else -> sessionRestoreFinished(restored = false)
                 }
@@ -156,15 +159,15 @@ class SessionNavigationViewModel : ViewModel() {
         }
     }
     fun authenticated(isAdmin: Boolean) {
-        Settings.lastSignedInAdmin = isAdmin && BuildConfig.DIRECT_DISTRIBUTION
+        Settings.lastSignedInAdmin = isAdmin
         app.sabbaq.fleet.FloatingBubble.refresh()
         sessionRestoreStatus = SessionRestoreStatus.NONE
-        route = if (isAdmin && BuildConfig.DIRECT_DISTRIBUTION) AppState.ADMIN_PANEL else AppState.DRIVER_PANEL
+        route = if (isAdmin) AppState.ADMIN_PANEL else AppState.DRIVER_PANEL
     }
     /** The floating control asks for the admin or the driver panel; the panel itself re-checks the role. */
     fun openRoute(admin: Boolean) {
         when {
-            admin && route == AppState.DRIVER_PANEL && Settings.lastSignedInAdmin && BuildConfig.DIRECT_DISTRIBUTION -> route = AppState.ADMIN_PANEL
+            admin && route == AppState.DRIVER_PANEL && Settings.lastSignedInAdmin -> route = AppState.ADMIN_PANEL
             !admin && route == AppState.ADMIN_PANEL -> route = AppState.DRIVER_PANEL
         }
     }
@@ -193,6 +196,17 @@ class MainActivity : AppCompatActivity() {
             "admin" -> ViewModelProvider(this)[SessionNavigationViewModel::class.java].openRoute(admin = true)
             "driver" -> ViewModelProvider(this)[SessionNavigationViewModel::class.java].openRoute(admin = false)
         }
+    }
+
+    /** On screen: a celebration that waited (a gain that came in the background) plays now. */
+    override fun onStart() {
+        super.onStart()
+        app.sabbaq.celebrate.CelebrationCenter.onForeground()
+    }
+
+    override fun onStop() {
+        app.sabbaq.celebrate.CelebrationCenter.onBackground()
+        super.onStop()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -249,7 +263,7 @@ class MainActivity : AppCompatActivity() {
             }
             val endSession = {
                 // Signing out ends automatic resume too; clearSession() also wipes the saved session.
-                Settings.monitoringWanted = false
+                Settings.stopMonitoring("signed_out")
                 Settings.isActive = false
                 Settings.a11yDisclosureAccepted = false
                 // C-06: the paid period and the admin flag belong to the account that signed out.
@@ -302,10 +316,7 @@ class MainActivity : AppCompatActivity() {
                             navigation.welcomeFinished(SupabaseClient.hasSavedSession())
                         })
                         AppState.LOGIN -> LoginScreen(onLoginSuccess = navigation::authenticated)
-                        AppState.ADMIN_PANEL -> {
-                            if (BuildConfig.DIRECT_DISTRIBUTION) app.sabbaq.ui.admin.AdminPanel()
-                            else Text(stringResource(R.string.ma_admin_unavailable))
-                        }
+                        AppState.ADMIN_PANEL -> app.sabbaq.ui.admin.AdminPanel()
                         AppState.DRIVER_PANEL -> {
                         InviteCodePrompt()
                         SettingsScreen(
@@ -334,12 +345,12 @@ class MainActivity : AppCompatActivity() {
                                     Settings.isActive = true
                                     startForegroundService(intent)
                                 } else {
-                                    Settings.monitoringWanted = false
+                                    Settings.stopMonitoring("driver_stop")
                                     Settings.isActive = false
                                     stopService(intent)
                                 }
                                 Unit
-                            }.onFailure { if (start) { Settings.isActive = false; Settings.monitoringWanted = false } } },
+                            }.onFailure { if (start) { Settings.isActive = false; Settings.stopMonitoring("start_failed") } } },
                             onFilterSaveStateChanged = { saving, unpersisted ->
                                 filterSavePending = saving
                                 hasUnpersistedFilterChanges = unpersisted
@@ -402,9 +413,14 @@ class MainActivity : AppCompatActivity() {
                 if (shouldRenderLogoIntro(showIntro, showVideoOpening)) {
                     SabbaqLaunchIntro(onFinished = { showIntro = false })
                 }
-                // Access just granted (code or trial): celebrate over everything, once.
-                val celebration by Celebrations.current.collectAsState()
-                celebration?.let { ActivationCelebration(it, onDone = Celebrations::dismiss) }
+                // The celebration layer: each gain once, over everything, in its own ceremony.
+                val celebration by app.sabbaq.celebrate.CelebrationCenter.current.collectAsState()
+                celebration?.let {
+                    CelebrationHost(it, onDone = app.sabbaq.celebrate.CelebrationCenter::dismiss, onSubscribe = {
+                        app.sabbaq.celebrate.CelebrationCenter.dismiss()
+                        driverDestinationRequest = DriverDestination.Account
+                    })
+                }
                 if (showVideoOpening) {
                     SabbaqVideoOpening(onFinished = {
                         LaunchVideoPreferences.markSeen(this@MainActivity)
@@ -579,9 +595,7 @@ internal fun SabbaqShell(
                 NotificationAction.OPEN_SETUP -> onOpenDriverDestination(DriverDestination.Setup)
                 NotificationAction.OPEN_FILTERS -> onOpenDriverDestination(DriverDestination.Filters)
                 NotificationAction.OPEN_SUPPORT -> onOpenDriverDestination(DriverDestination.Support)
-                NotificationAction.UPDATE_APP ->
-                    if (BuildConfig.DIRECT_DISTRIBUTION) onOpenDriverDestination(DriverDestination.Dashboard)
-                    else PublicLinks.open(context, "https://play.google.com/store/apps/details?id=${BuildConfig.APPLICATION_ID}")
+                NotificationAction.UPDATE_APP -> onOpenDriverDestination(DriverDestination.Dashboard)
             }
         },
     )

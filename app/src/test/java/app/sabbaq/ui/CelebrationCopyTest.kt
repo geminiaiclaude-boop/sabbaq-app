@@ -1,7 +1,7 @@
 package app.sabbaq.ui
 
-import app.sabbaq.network.LicenseState
-import app.sabbaq.network.SubscriptionSnapshot
+import app.sabbaq.celebrate.CelebrationMoment
+import app.sabbaq.celebrate.Occasion
 import java.time.Instant
 import java.util.Locale
 import org.junit.After
@@ -24,21 +24,23 @@ class CelebrationCopyTest {
         Locale.setDefault(previous)
     }
 
-    private fun snapshot(state: LicenseState, proUntil: Instant? = null, trialUntil: Instant? = null) = SubscriptionSnapshot(
-        state = state, serverTime = now, validUntil = proUntil ?: trialUntil, trialUntil = trialUntil, proUntil = proUntil,
-        trialEligible = null, trialEnabled = null, trialDays = null,
-    )
+    private fun all() = Occasion.entries.map { CelebrationMoment(it, until = now.plusSeconds(30L * 86_400), addedDays = 30, count = 100) }
 
     @Test
-    fun only_granted_access_is_celebrated() {
-        val paid = CelebrationCopy.eventFor(snapshot(LicenseState.ACTIVE, proUntil = now.plusSeconds(86_400)))
-        assertEquals(CelebrationKind.Subscribed, paid?.kind)
-        val trial = CelebrationCopy.eventFor(snapshot(LicenseState.TRIAL, trialUntil = now.plusSeconds(3600)))
-        assertEquals(CelebrationKind.TrialStarted, trial?.kind)
-        listOf(LicenseState.PENDING, LicenseState.EXPIRED, LicenseState.DEVICE_MISMATCH, LicenseState.BANNED).forEach {
-            assertNull(CelebrationCopy.eventFor(snapshot(it)))
-        }
-        assertNull(CelebrationCopy.eventFor(null))
+    fun every_occasion_has_its_own_words_colour_and_emblem() {
+        val moments = all()
+        assertEquals("headlines", moments.size, moments.map(CelebrationCopy::headline).toSet().size)
+        assertEquals("badges", moments.size, moments.map(CelebrationCopy::badge).toSet().size)
+        moments.forEach { assertTrue(it.occasion.name, CelebrationCopy.message(it).isNotBlank()) }
+        // The paid ones share gold; every other occasion has its own colour.
+        assertEquals(Occasion.entries.size - 1, Occasion.entries.map { CelebrationTheme.accent(it) }.toSet().size)
+    }
+
+    @Test
+    fun the_numbers_are_in_the_words() {
+        assertTrue(CelebrationCopy.headline(CelebrationMoment(Occasion.EXTENDED, addedDays = 30)).contains("30"))
+        assertTrue(CelebrationCopy.headline(CelebrationMoment(Occasion.ACCEPT_MILESTONE, count = 250)).contains("250"))
+        assertTrue(CelebrationCopy.notificationTitle(CelebrationMoment(Occasion.FIRST_ACCEPT)).startsWith("🎉"))
     }
 
     @Test

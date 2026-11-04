@@ -98,7 +98,7 @@ class KeeperService : Service() {
         if (intent?.action == ACTION_STOP) {
             enterForegroundBeforeExit()
             // The driver stopped it: do not resume after a restart either.
-            Settings.monitoringWanted = false
+            Settings.stopMonitoring("notification_stop")
             Settings.isActive = false
             KeepAlive.schedule(this)
             stoppingOnPurpose = true
@@ -113,6 +113,11 @@ class KeeperService : Service() {
             )
         ) {
             Log.w(TAG, "تم رفض تشغيل خدمة أمامية غير مفعلة أو غير مرئية")
+            TelemetryRepository.trace(TelemetryStage.PAUSED, when {
+                !Settings.monitoringWanted -> "keeper_start_not_wanted"
+                !Settings.a11yDisclosureAccepted -> "keeper_start_no_disclosure"
+                else -> "keeper_start_no_notifications"
+            })
             enterForegroundBeforeExit()
             Settings.isActive = false
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -138,12 +143,14 @@ class KeeperService : Service() {
             START_STICKY
         } catch (e: SecurityException) {
             Log.e(TAG, "رفض النظام تشغيل الخدمة الأمامية")
+            TelemetryRepository.trace(TelemetryStage.PAUSED, "keeper_start_refused:security")
             Settings.isActive = false
             stoppingOnPurpose = true
             stopSelf(startId)
             START_NOT_STICKY
         } catch (e: IllegalStateException) {
             Log.e(TAG, "لم تعد حالة التطبيق تسمح بخدمة أمامية")
+            TelemetryRepository.trace(TelemetryStage.PAUSED, "keeper_start_refused:background")
             Settings.isActive = false
             stoppingOnPurpose = true
             stopSelf(startId)
@@ -203,11 +210,8 @@ class KeeperService : Service() {
             false
         }
         if (!synced) return
-        val recent = System.currentTimeMillis() - INBOX_ALERT_MAX_AGE_MILLIS
-        NotificationCenter.state.value.items
-            .filter { it.fromServer && !it.read && it.id !in known && it.createdAtEpochMs >= recent }
-            .take(3)
-            .forEach { notifyAlert(SERVER_MESSAGE_NOTIFICATION_BASE + (it.id.hashCode() and 0xFFF), it.title, it.body) }
+        // Shared with NotificationSyncJob (app closed), so each message is raised once.
+        app.sabbaq.notifications.SystemAlerts.raiseNew(this, known)
     }
 
     /**
@@ -349,11 +353,11 @@ class KeeperService : Service() {
         accessibilityWasOn = on
         if (!on && before != false) {
             VoiceAnnouncer.announce(VoiceKind.Problem, VoiceLines.ACCESSIBILITY_OFF)
-            notifyAlert(A11Y_NOTIFICATION_ID, (if (LocaleManager.isArabic()) "إذن متابعة الطلبات مغلق" else "Order-monitoring permission is off"), (if (LocaleManager.isArabic()) "لن يقبل سبّاق أي طلب حتى تفعّله. اضغط لفتح التطبيق." else "Sabbaq will not accept any order until you enable it. Tap to open the app."))
+            A11yLostAlert.show(this)
             NotificationCenter.post(NotificationTemplates.accessibilityOff(System.currentTimeMillis()))
         } else if (on && before == false) {
             VoiceAnnouncer.announce(VoiceKind.Problem, VoiceLines.ACCESSIBILITY_BACK)
-            runCatching { getSystemService(NotificationManager::class.java)?.cancel(A11Y_NOTIFICATION_ID) }
+            A11yLostAlert.cancel(this)
         }
     }
 
@@ -446,21 +450,7 @@ class KeeperService : Service() {
         screenReceiver = receiver
     }
 
-    private fun createChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = getSystemService(NotificationManager::class.java) ?: return
-            manager.createNotificationChannel(NotificationChannel(
-                CHANNEL_ID,
-                (if (LocaleManager.isArabic()) "حالة سبّاق الطلبات" else "Sabbaq order status"),
-                NotificationManager.IMPORTANCE_LOW
-            ).apply { description = (if (LocaleManager.isArabic()) "إشعار دائم يوضح أن مراقبة العروض مفعلة." else "A persistent notification showing that order monitoring is on.") })
-            manager.createNotificationChannel(NotificationChannel(
-                ALERT_CHANNEL_ID,
-                (if (LocaleManager.isArabic()) "تنبيهات سبّاق" else "Sabbaq alerts"),
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply { description = (if (LocaleManager.isArabic()) "تنبيه عندما تتوقف المتابعة أو يُغلق إذن تحتاجه." else "An alert when monitoring stops or a permission you need is turned off.") })
-        }
-    }
+    private fun createChannel() = createChannels(this)
 
     private fun updateNotification() {
         getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, buildNotification(resuming = false))
@@ -576,13 +566,32 @@ class KeeperService : Service() {
     companion object {
         private const val TAG = "KeeperService"
         private const val CHANNEL_ID = "sabbaq_monitoring"
-        private const val ALERT_CHANNEL_ID = "sabbaq_alerts"
+        /** The alerts channel, also used outside this service (PausedOfferReminder). */
+        // High importance like the reference's engine_alerts; a channel's importance cannot change, so a new id.
+        const val ALERT_CHANNEL_ID = "sabbaq_engine_alerts"
+        private const val OLD_ALERT_CHANNEL_ID = "sabbaq_alerts"
+
+        /** Creates the monitoring and alerts channels; safe to call any time, also without this service. */
+        fun createChannels(context: Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val manager = context.applicationContext.getSystemService(NotificationManager::class.java) ?: return
+                manager.createNotificationChannel(NotificationChannel(
+                    CHANNEL_ID,
+                    (if (LocaleManager.isArabic()) "حالة سبّاق الطلبات" else "Sabbaq order status"),
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply { description = (if (LocaleManager.isArabic()) "إشعار دائم يوضح أن مراقبة العروض مفعلة." else "A persistent notification showing that order monitoring is on.") })
+                manager.createNotificationChannel(NotificationChannel(
+                    ALERT_CHANNEL_ID,
+                    (if (LocaleManager.isArabic()) "تنبيهات سبّاق" else "Sabbaq alerts"),
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply { description = (if (LocaleManager.isArabic()) "تنبيه عندما تتوقف المتابعة أو يُغلق إذن تحتاجه." else "An alert when monitoring stops or a permission you need is turned off.") })
+                runCatching { manager.deleteNotificationChannel(OLD_ALERT_CHANNEL_ID) }
+            }
+        }
+
         private const val NOTIFICATION_ID = 1001
         private const val STOP_NOTIFICATION_ID = 1002
-        private const val A11Y_NOTIFICATION_ID = 1003
-        private const val SERVER_MESSAGE_NOTIFICATION_BASE = 20_000
         private const val INBOX_SYNC_MILLIS = 5L * 60 * 1000
-        private const val INBOX_ALERT_MAX_AGE_MILLIS = 24L * 60 * 60 * 1000
         private const val OFFLINE_GRACE_MILLIS = 20_000L
         private const val RESTORE_FIRST_RETRY_MILLIS = 5_000L
         private const val RESTORE_MAX_RETRY_MILLIS = 60_000L

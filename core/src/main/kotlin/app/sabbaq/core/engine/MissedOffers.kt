@@ -1,0 +1,96 @@
+package app.sabbaq.core.engine
+
+/**
+ * A half-read offer frame: the ride app draws an offer in steps, so a read can land between them
+ * (the field data of 2026-11-02 had misses with 5 nodes read, and a fare that was on the very same
+ * screen a moment later). Such a frame is read again shortly, a fixed small number of times; a
+ * screen that only shows a balance or a map is never re-read.
+ */
+object PartialFrame {
+    /** Delays of the extra reads after a half-read frame, in order. */
+    val REREAD_DELAYS_MS = longArrayOf(150L, 400L)
+
+    /**
+     * True when the miss is an offer that was seen in part: the accept control with a missing
+     * fare or time, or fare and time without the accept control. Never on a trip screen.
+     */
+    fun worthRereading(reason: String, detail: String?): Boolean {
+        val seen = flags(detail)
+        if (seen["t"] == 1) return false
+        return when (reason) {
+            "no_minutes", "no_price" -> seen["a"] == 1
+            "no_accept" -> seen["p"] == 1 && seen["m"] == 1
+            else -> false
+        }
+    }
+
+    /** The reader's `p=1,m=0,a=1,…` detail as numbers; anything else is ignored. */
+    fun flags(detail: String?): Map<String, Int> = detail.orEmpty().split(',').mapNotNull { part ->
+        val k = part.substringBefore('=', "")
+        val v = part.substringAfter('=', "").toIntOrNull()
+        if (k.isEmpty() || v == null) null else k to v
+    }.toMap()
+}
+
+/** When an offer seen while monitoring is off may remind the driver (PausedOfferReminder). */
+object PausedReminderPolicy {
+    const val GAP_MS = 30L * 60_000
+
+    fun due(shownSinceStop: Boolean, lastAtMs: Long, nowMs: Long, subscriptionEndsAtMs: Long, wallNowMs: Long, disclosureAccepted: Boolean): Boolean =
+        !shownSinceStop && disclosureAccepted && subscriptionEndsAtMs > wallNowMs && (lastAtMs == 0L || nowMs - lastAtMs >= GAP_MS)
+}
+
+/**
+ * Offers the driver accepted by hand that Sabbaq did not take. When the ride app moves to a trip
+ * screen with no Sabbaq tap and no condition rejection just before it, the driver accepted an
+ * offer themselves: if a half-read offer was the last thing seen, the reader missed it (its
+ * screen is the strongest learning sample there is); if nothing was seen at all, the offer never
+ * reached the reader. A trip already under way when monitoring starts is never counted.
+ */
+class MissedOfferWatch(private val windowMs: Long = WINDOW_MS) {
+    data class Missed(val reason: String, val detail: String?)
+
+    /** Null until a screen that is not a trip was seen, so a trip in progress at the start is ignored. */
+    private var onTrip: Boolean? = null
+    private var lastTapAt = NEVER
+    private var lastRejectAt = NEVER
+    private var lastOfferAt = NEVER
+    private var lastMissAt = NEVER
+    private var lastMissReason: String? = null
+    private var lastMissDetail: String? = null
+
+    @Synchronized fun offerSeen(now: Long) { onTrip = false; lastOfferAt = now }
+    @Synchronized fun tapped(now: Long) { lastTapAt = now }
+    @Synchronized fun rejected(now: Long) { lastRejectAt = now }
+
+    /** A screen of the ride app that is not a trip: [reason] is the reader's miss, an offer one or not. */
+    @Synchronized fun screen(now: Long, reason: String, detail: String?) {
+        onTrip = false
+        if (reason !in NOT_OFFERS) {
+            lastMissAt = now
+            lastMissReason = reason
+            lastMissDetail = detail
+        }
+    }
+
+    /** The reader saw a trip in progress; returns the missed offer when this trip began without Sabbaq. */
+    @Synchronized fun tripScreen(now: Long): Missed? {
+        val before = onTrip
+        onTrip = true
+        if (before != false) return null
+        fun recent(at: Long) = at != NEVER && now - at in 0..windowMs
+        if (recent(lastTapAt)) return null
+        val missRecent = recent(lastMissAt)
+        if (recent(lastRejectAt) && (!missRecent || lastRejectAt >= lastMissAt)) return null
+        if (missRecent) return Missed("manual_accept:" + lastMissReason, lastMissDetail)
+        if (recent(lastOfferAt)) return null
+        return Missed("manual_accept:unseen", null)
+    }
+
+    companion object {
+        const val WINDOW_MS = 90_000L
+        private const val NEVER = Long.MIN_VALUE
+        /** Reader results that are not an offer at all. */
+        val NOT_OFFERS = setOf("not_offer_screen", "online_screen", "trip_screen")
+    }
+}

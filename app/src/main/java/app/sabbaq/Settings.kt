@@ -75,7 +75,30 @@ object Settings {
      */
     var monitoringWanted: Boolean
         get() = runCatching { prefs().getBoolean(KEY_MONITORING_WANTED, false) }.getOrDefault(false)
-        set(value) { runCatching { prefs().edit().putBoolean(KEY_MONITORING_WANTED, value).apply() } }
+        set(value) {
+            val changed = runCatching { prefs().getBoolean(KEY_MONITORING_WANTED, false) != value }.getOrDefault(true)
+            runCatching { prefs().edit().putBoolean(KEY_MONITORING_WANTED, value).apply() }
+            // The administration sees the new state now, not at the next 5-minute heartbeat.
+            if (changed) runCatching { app.sabbaq.telemetry.TelemetryRepository.heartbeatNow() }
+            if (changed && value) lastMonitoringStartedAtMs = System.currentTimeMillis()
+        }
+
+    /** When the driver last switched monitoring on; 0 = never (SetupReminders). */
+    var lastMonitoringStartedAtMs: Long
+        get() = runCatching { prefs().getLong("monitoring_last_started_at", 0L) }.getOrDefault(0L)
+        set(value) { runCatching { prefs().edit().putLong("monitoring_last_started_at", value).apply() } }
+
+    /**
+     * Turns monitoring off and records why (`PAUSED monitoring_off:<cause>`): a driver's offers met
+     * «service_paused» for a night with nothing saying what had stopped it (2026-11-02).
+     */
+    fun stopMonitoring(cause: String) {
+        val was = monitoringWanted
+        monitoringWanted = false
+        if (was) runCatching {
+            app.sabbaq.telemetry.TelemetryRepository.trace(app.sabbaq.core.TelemetryStage.PAUSED, "monitoring_off:$cause")
+        }
+    }
 
     /**
      * Subscription end (wall-clock epoch ms) saved from the last licence answer; 0 = not known

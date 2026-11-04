@@ -107,6 +107,34 @@ class ZoneCacheWarmTest {
         assertFalse(ZoneGeo.hasDrawn("[]"))
     }
 
+    @Test fun a_first_failure_is_retried_and_remembered() {
+        assertFalse("the map servers did not answer", ZoneCacheWarm.warmDone(ran = true, serversAnswered = false))
+        assertFalse("another warming held the lock too long", ZoneCacheWarm.warmDone(ran = false, serversAnswered = false))
+        assertTrue(ZoneCacheWarm.warmDone(ran = true, serversAnswered = true))
+        assertEquals(listOf(30_000L, 120_000L, 600_000L), ZoneCacheWarm.RETRY_DELAYS_MS)
+        val polygon = listOf(doubleArrayOf(24.7, 46.6), doubleArrayOf(24.7, 46.7), doubleArrayOf(24.8, 46.65))
+        val back = ZoneCacheWarm.parseCornersKey(ZoneCacheWarm.cornersKey(polygon))!!
+        assertEquals(3, back.size)
+        assertEquals(46.65, back[2][1], 1e-9)
+        assertEquals(null, ZoneCacheWarm.parseCornersKey("24.7,46.6;bad"))
+    }
+
+    @Test fun a_saved_zone_works_at_once_within_the_limit() {
+        assertTrue("no limit", ZoneLimit.onSave(activeOthers = 5, max = 0))
+        assertTrue(ZoneLimit.onSave(activeOthers = 1, max = 2))
+        assertFalse("the limit is reached, so it is saved switched off", ZoneLimit.onSave(activeOthers = 2, max = 2))
+    }
+
+    @Test fun the_header_counts_against_the_limit_else_every_zone() {
+        assertEquals(30, ZoneLimit.countOf(30, 4))
+        assertEquals(4, ZoneLimit.countOf(0, 4))
+        assertEquals(null, ZoneLimit.countOf(0, 0))
+        val square = listOf(doubleArrayOf(24.0, 46.0), doubleArrayOf(24.0, 46.2), doubleArrayOf(24.2, 46.2), doubleArrayOf(24.2, 46.0))
+        assertEquals(0.0, ZoneGeo.centreKm(square, 24.1, 46.1)!!, 0.01)
+        assertTrue("one degree of longitude at 24°N is about 101.6 km", ZoneGeo.centreKm(square, 24.1, 47.1)!! in 100.0..103.0)
+        assertEquals(null, ZoneGeo.centreKm(emptyList(), 24.1, 46.1))
+    }
+
     @Test fun the_diagnosis_reports_the_map_and_the_engine() {
         val cache = PoiIndex(Json.parseToJsonElement("""{"${DecisionEngine.fold("مستشفى الحبيب")}":{"lat":24.69,"lng":46.68}}""").jsonObject)
         val me = doubleArrayOf(24.70, 46.70)

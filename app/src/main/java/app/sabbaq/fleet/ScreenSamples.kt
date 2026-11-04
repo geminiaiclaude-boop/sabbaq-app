@@ -47,6 +47,80 @@ object ScreenSamples {
 
     fun eligibleMiss(reason: String): Boolean = reason !in NOT_OFFERS
 
+    /**
+     * One rejected offer's screen a day per kind ("check_price", "check_time"), with a last node
+     * "SabbaqRead" holding what the reader took (`p=6.33,m=4`): the administration compares it
+     * with the screen to see whether the fare and time were read right.
+     */
+    fun captureRejected(provider: String, packageName: String?, kind: String, screen: UiNode?, read: String) {
+        val app = appContext ?: return
+        screen ?: return
+        val key = "check_$kind"
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val dayKey = "${key}_day"
+        if (prefs.getString(dayKey, null) == today() || !budgetLeft(app)) return
+        prefs.edit().putString(dayKey, today()).apply()
+        runCatching {
+            walker.execute {
+                runCatching {
+                    val base = ScreenSampler.capture(screen, ScreenSampler.vocabulary(FleetRepository.lexicon().words + EnginePolicyRepository.policy().samplerWords))
+                    val nodes = base.nodes.take(149) + ScreenSampler.Node("SabbaqRead", "", intArrayOf(0, 0, 0, 0), false, true, read.take(40), 0)
+                    val sample = ScreenSampler.Sample(nodes, ScreenSampler.signature(nodes))
+                    if (!markSent(app, sample.signature)) return@runCatching
+                    val body = encode(provider, targetVersion(app, packageName), key, sample)
+                    scope.launch { SupabaseClient.ingestScreenSample(body) }
+                }
+            }
+        }
+    }
+
+    private class Remembered(val at: Long, val provider: String, val packageName: String?, val reason: String, val sample: ScreenSampler.Sample)
+    @Volatile private var remembered: Remembered? = null
+    @Volatile private var lastRememberAt = 0L
+
+    /**
+     * Keeps, in memory only, the redacted structure of the last half-read offer (at most every
+     * 2 s): if the driver then accepts it by hand, [sendManualAccept] sends exactly that screen.
+     */
+    fun remember(provider: String, packageName: String?, reason: String, screen: UiNode?) {
+        screen ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastRememberAt < 2_000L) return
+        lastRememberAt = now
+        runCatching {
+            walker.execute {
+                runCatching {
+                    val sample = ScreenSampler.capture(screen, ScreenSampler.vocabulary(FleetRepository.lexicon().words + EnginePolicyRepository.policy().samplerWords))
+                    remembered = Remembered(now, provider, packageName, reason, sample)
+                }
+            }
+        }
+    }
+
+    /**
+     * The driver accepted by hand the offer Sabbaq could not read: its remembered screen goes to
+     * the learning samples as "manual_<reason>", the strongest proof that the screen was an offer.
+     * Counted against the daily budget; nothing is sent when no offer was remembered in [maxAgeMs].
+     */
+    fun sendManualAccept(maxAgeMs: Long) {
+        val app = appContext ?: return
+        runCatching {
+            // The same single thread as remember(), so a capture still running is finished first.
+            walker.execute {
+                runCatching {
+                    val r = remembered ?: return@runCatching
+                    remembered = null
+                    if (SystemClock.elapsedRealtime() - r.at > maxAgeMs || !budgetLeft(app)) return@runCatching
+                    val sample = ScreenSampler.Sample(r.sample.nodes, ScreenSampler.manualSignature(r.sample.signature))
+                    if (!markSent(app, sample.signature)) return@runCatching
+                    val key = ("manual_" + r.reason.lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '_' }).take(32)
+                    val body = encode(r.provider, targetVersion(app, r.packageName), key, sample)
+                    scope.launch { SupabaseClient.ingestScreenSample(body) }
+                }
+            }
+        }
+    }
+
     /** Captures [screen] off the main thread when the reason is due; never throws. */
     fun capture(provider: String, packageName: String?, reason: String, screen: UiNode?) {
         val app = appContext ?: return
@@ -62,7 +136,7 @@ object ScreenSamples {
         runCatching {
             walker.execute {
                 runCatching {
-                    val sample = ScreenSampler.capture(screen, ScreenSampler.vocabulary(FleetRepository.lexicon().words))
+                    val sample = ScreenSampler.capture(screen, ScreenSampler.vocabulary(FleetRepository.lexicon().words + EnginePolicyRepository.policy().samplerWords))
                     if (!markSent(app, sample.signature)) return@runCatching
                     val body = encode(provider, targetVersion(app, packageName), key, sample)
                     scope.launch { SupabaseClient.ingestScreenSample(body) }

@@ -64,7 +64,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.saveable.rememberSaveable
-import app.sabbaq.BuildConfig
 import app.sabbaq.Settings
 import app.sabbaq.network.DeviceTransferLimitException
 import app.sabbaq.network.LicenseState
@@ -133,6 +132,8 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
     // The driver's choice before signing in (trial / subscribe / existing subscription).
     var accessIntent by rememberSaveable { mutableStateOf(initialIntent) }
     val knownSubscriber = remember { Settings.knownSubscriber }
+    // Set when a new driver signs in with a trial on offer; the trial then starts by itself.
+    var autoTrial by remember { mutableStateOf(false) }
 
     // Device move: kept only for the signed-in session that hit «مرتبط بجهاز آخر».
     var transferToken by remember { mutableStateOf<String?>(null) }
@@ -145,8 +146,8 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
         journey != AuthJourney.DeviceTransfer
     val awaitingAccess = journey == AuthJourney.AwaitingAccess ||
         journey == AuthJourney.StartingTrial || journey == AuthJourney.ActivatingCode
-    // A returning subscriber goes straight to sign-in; everyone else chooses first.
-    val choosing = accessIntent == AccessIntent.None && !knownSubscriber
+    // The owner's sequence (2026-11-03): welcome, then sign-in straight away; no choice page first.
+    val choosing = false
     BackHandler(enabled = !choosing && !knownSubscriber && !awaitingAccess && journey != AuthJourney.DeviceTransfer) {
         accessIntent = AccessIntent.None
     }
@@ -216,12 +217,23 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
         activationCode = ""
         clearPhoneInput()
         journey = AuthJourney.Idle
-        // حتى لو بلغ حساب إداري lease صالحًا في play، يظل انتقاله انتقال عميل.
-        onLoginSuccess(admin && BuildConfig.DIRECT_DISTRIBUTION)
+        onLoginSuccess(admin)
+    }
+
+    /**
+     * A signed-in driver without access (trial used up, subscription ended, or no trial offered)
+     * enters the app as the reference app lets them: the work page then shows «انتهى اشتراكك»
+     * with the ways to subscribe, and the engine stays off until the server grants access.
+     */
+    fun enterWithoutAccess(admin: Boolean) {
+        Settings.isActive = false
+        activationCode = ""
+        clearPhoneInput()
+        journey = AuthJourney.Idle
+        onLoginSuccess(admin)
     }
 
     fun completeDirectAdminLogin() {
-        // أدوات الإدارة المحلية معزولة في direct فقط؛ لا يصل هذا المسار إلى play.
         Settings.isActive = false
         activationCode = ""
         clearPhoneInput()
@@ -256,7 +268,7 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
                     return@launch
                 }
                 val accountIsAdmin = adminResult.getOrThrow()
-                if (accountIsAdmin && BuildConfig.DIRECT_DISTRIBUTION) {
+                if (accountIsAdmin) {
                     completeDirectAdminLogin()
                     return@launch
                 }
@@ -274,13 +286,16 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
                 val licenseResult = SupabaseClient.checkLicenseAndBindDevice(token, deviceId)
                 when {
                     licenseResult.getOrNull() == true -> completeLogin(
-                        admin = accountIsAdmin && BuildConfig.DIRECT_DISTRIBUTION
+                        admin = accountIsAdmin
                     )
                     licenseResult.isSuccess -> {
-                        // pending/expired لا يفتح أي لوحة؛ يبقى القرار النهائي للخادم.
+                        // No access yet: a new driver's trial starts by itself and is celebrated;
+                        // anyone else enters to the subscription page. The server decides access.
                         isAdmin = accountIsAdmin
                         journey = AuthJourney.AwaitingAccess
                         refreshPublicOffer()
+                        if (canStartTrial(SupabaseClient.subscriptionSnapshot(), offer)) autoTrial = true
+                        else if (offer != null) enterWithoutAccess(accountIsAdmin)
                     }
                     else -> {
                         val failure = licenseResult.exceptionOrNull()
@@ -459,8 +474,12 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
         }
     }
 
+    LaunchedEffect(autoTrial) {
+        if (autoTrial) { autoTrial = false; startTrial() }
+    }
+
     fun submitActivationCode() {
-        if (!BuildConfig.DIRECT_DISTRIBUTION || journey != AuthJourney.AwaitingAccess) return
+        if (journey != AuthJourney.AwaitingAccess) return
         activationValidationRequested = true
         if (UiFormValidation.activationCodeError(activationCode) != null) return
 
@@ -488,6 +507,20 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
                 activationError = context.getString(R.string.login_err_code_confirm)
             } finally {
                 if (journey != AuthJourney.Idle) journey = AuthJourney.AwaitingAccess
+            }
+        }
+    }
+
+    /** A bank transfer approved by the administration (0029): confirm the account and enter. */
+    fun confirmPaidAccess() {
+        if (journey != AuthJourney.AwaitingAccess) return
+        scope.launch {
+            val revalidated = runCatching { SupabaseClient.revalidateLicense() }.getOrNull()
+            if (revalidated?.getOrNull() == true && SupabaseClient.hasValidLicense()) {
+                Celebrations.accessGranted(SupabaseClient.subscriptionSnapshot())
+                completeLogin(isAdmin)
+            } else {
+                activationError = licenseErrorMessage(context, revalidated?.exceptionOrNull())
             }
         }
     }
@@ -552,6 +585,7 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
                                 activationError = null
                             },
                             onActivateCode = ::submitActivationCode,
+                            onPaidAccess = ::confirmPaidAccess,
                             onOpenPurchaseContact = { url ->
                                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                                     .onFailure {
@@ -586,17 +620,6 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         SupportedPlatformsRow()
                     } else Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        if (!knownSubscriber) {
-                            TextButton(
-                                onClick = { accessIntent = AccessIntent.None; resetMessages() },
-                                enabled = !isBusy,
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            ) {
-                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.size(6.dp))
-                                Text(stringResource(R.string.login_change_choice))
-                            }
-                        }
                         AccessIntentBanner(accessIntent, offer)
                         AuthenticationCard(
                             title = when (accessIntent) {
@@ -855,11 +878,12 @@ private fun PendingAccessCard(
     onStartTrial: () -> Unit,
     onActivationCodeChange: (String) -> Unit,
     onActivateCode: () -> Unit,
+    onPaidAccess: () -> Unit,
     onOpenPurchaseContact: (String) -> Unit,
     onCancel: () -> Unit
 ) {
     // Every way in is one tap away; the first page's choice only decides which tab opens first.
-    val tabs = if (BuildConfig.DIRECT_DISTRIBUTION) AccessTab.entries.toList() else listOf(AccessTab.Trial)
+    val tabs = AccessTab.entries.toList()
     var tab by rememberSaveable { mutableStateOf(intent.toTab().takeIf { it in tabs } ?: tabs.first()) }
     SabbaqCard(
         title = stringResource(R.string.login_start_title),
@@ -899,24 +923,33 @@ private fun PendingAccessCard(
                         if (offer?.trialEnabled == false) stringResource(R.string.login_trial_unavailable)
                         else stringResource(R.string.login_trial_used)
                     )
-                    if (BuildConfig.DIRECT_DISTRIBUTION) {
-                        SabbaqButton(stringResource(R.string.login_show_subscription), onClick = { tab = AccessTab.Subscribe }, style = SabbaqButtonStyle.Secondary)
-                    } else {
-                        SabbaqMessage(stringResource(R.string.login_no_purchase))
-                    }
+                    SabbaqButton(stringResource(R.string.login_show_subscription), onClick = { tab = AccessTab.Subscribe }, style = SabbaqButtonStyle.Secondary)
                 }
             }
-            AccessTab.Subscribe -> DirectAccessOptions(
-                offer = offer,
-                isBusy = isBusy,
-                journey = journey,
-                activationCode = activationCode,
-                activationCodeError = activationCodeError,
-                actionError = actionError,
-                onActivationCodeChange = onActivationCodeChange,
-                onActivateCode = onActivateCode,
-                onOpenPurchaseContact = onOpenPurchaseContact
-            )
+            AccessTab.Subscribe -> {
+                var message by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+                TransferPaymentCard(
+                    accountLabel = SupabaseClient.accountLabel(),
+                    expired = false,
+                    onMessage = { text, isError -> message = text?.let { it to isError } },
+                    onApproved = onPaidAccess,
+                    fallback = {
+                        DirectAccessOptions(
+                            offer = offer,
+                            isBusy = isBusy,
+                            journey = journey,
+                            activationCode = activationCode,
+                            activationCodeError = activationCodeError,
+                            actionError = actionError,
+                            onActivationCodeChange = onActivationCodeChange,
+                            onActivateCode = onActivateCode,
+                            onOpenPurchaseContact = onOpenPurchaseContact
+                        )
+                    },
+                )
+                message?.let { (text, isError) -> SabbaqMessage(message = text, isError = isError) }
+                actionError?.let { SabbaqMessage(message = it, isError = true) }
+            }
             AccessTab.Code -> {
                 SabbaqSectionTitle(
                     title = stringResource(R.string.login_code_title),

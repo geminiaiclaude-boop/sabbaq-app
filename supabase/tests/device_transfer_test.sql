@@ -97,6 +97,7 @@ reset role;
 \ir fleet_learning_test.sql
 
 -- Destination zone policy (kept here so the existing CI step runs it).
+\ir default_zones_test.sql
 \ir zone_policy_test.sql
 
 -- Paid Places for zone warming (kept here so the existing CI step runs it).
@@ -107,3 +108,27 @@ reset role;
 
 -- Review fixes (kept here so the existing CI step runs it).
 \ir review_fixes_test.sql
+
+-- Default zones by city and category (0022).
+\ir zone_cities_test.sql
+
+-- Learning from offers accepted by hand (0023).
+\ir manual_accept_learning_test.sql
+
+-- Instant notifications (0026).
+\ir instant_push_test.sql
+
+-- Paying by bank transfer (0029).
+\ir payment_requests_test.sql
+
+-- The administration's full control (0030).
+\ir admin_console_v2_test.sql
+
+-- The engine policy (0031).
+\ir engine_policy_test.sql
+
+-- Social links (0032).
+\ir social_links_test.sql
+
+-- Support media (0033).
+\ir support_media_test.sql

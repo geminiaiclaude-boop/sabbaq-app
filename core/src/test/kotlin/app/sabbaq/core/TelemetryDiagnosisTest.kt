@@ -42,4 +42,14 @@ class TelemetryDiagnosisTest {
             row(TelemetryStage.CONFIRMATION_CONFIRMED))
         assertEquals(Verdict.WORKING, TelemetryDiagnosis.diagnose(rows))
     }
+
+    /** Turbo, parent and root taps were counted as never sent, so a turbo or rooted driver read "accept not dispatched". */
+    @Test fun everySentTapMethodCountsAsDispatched() {
+        for (method in listOf("parent", "turbo", "root")) {
+            val rows = listOf(row(TelemetryStage.PACKAGE_SEEN), row(TelemetryStage.OFFER_DETECTED, "complete"),
+                row(TelemetryStage.DECISION_ACCEPTED, "rules_passed"), row(TelemetryStage.CLICK_RESULT, method),
+                row(TelemetryStage.CLICK_RESULT, "not_dispatched:gate"), row(TelemetryStage.CONFIRMATION_CONFIRMED))
+            assertEquals(method, Verdict.WORKING, TelemetryDiagnosis.diagnose(rows))
+        }
+    }
 }

@@ -56,6 +56,8 @@ object ZoneStore : ZoneEnvironment {
     private const val KEY_PENDING = "pending_addresses"
     private const val KEY_FAILS = "pending_fail_counts"
     private const val KEY_CORRIDOR = "corridor_warm_signature"
+    private const val KEY_NAMES_PENDING = "zones_names_pending"
+    private const val MAX_NAMES_PENDING = 20
     private const val CACHE_FILE = "address_poi_cache.json"
     private const val MAX_PENDING = 150
     private const val MAX_CACHE_KEYS = 4000
@@ -117,6 +119,16 @@ object ZoneStore : ZoneEnvironment {
             ?.putLong(KEY_LNG, java.lang.Double.doubleToRawLongBits(lng))
             ?.putLong(KEY_FIX_AT, System.currentTimeMillis())
             ?.apply()
+    }
+
+    /** Corners of zones whose street names are not fetched in full yet ([ZoneCacheWarm.cornersKey]). */
+    fun namesPending(): Set<String> = prefs?.getStringSet(KEY_NAMES_PENDING, emptySet())?.toSet() ?: emptySet()
+
+    @Synchronized fun setNamesPending(key: String, pending: Boolean) {
+        val p = prefs ?: return
+        val next = namesPending().toMutableSet()
+        if (pending) next += key else next -= key
+        p.edit().putStringSet(KEY_NAMES_PENDING, next.take(MAX_NAMES_PENDING).toSet()).apply()
     }
 
     /** The zones and 2 km cell the road to the destination zones was last warmed for. */
@@ -463,6 +475,8 @@ class DriverLocationTracker(private val context: Context) : LocationListener {
         // The driver's city is downloaded ahead of the zone editor and of the offers naming it.
         CityIndexStore.ensure(context)
         app.sabbaq.service.maps.MapPackStore.ensure(context)
+        // Zones whose names failed earlier (no connection, busy map servers) are tried again.
+        ZoneWarmer.retryPending()
     }
 
     @Deprecated("Deprecated in Java")

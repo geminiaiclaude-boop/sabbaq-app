@@ -31,6 +31,23 @@ object ZoneCacheWarm {
     const val MAX_CALLS = 60
     const val GRID_MAX = 24
 
+    /** Retries after a warming the map servers did not answer: 30 s, 2 min, 10 min (owner, 2026-11-02). */
+    val RETRY_DELAYS_MS = listOf(30_000L, 120_000L, 600_000L)
+
+    /** A warming is done only when it ran and the map servers answered; else it is tried again. */
+    fun warmDone(ran: Boolean, serversAnswered: Boolean): Boolean = ran && serversAnswered
+
+    /** A zone's corners as a stored key, to retry its warming after the app restarts. */
+    fun cornersKey(polygon: List<DoubleArray>): String =
+        polygon.joinToString(";") { String.format(java.util.Locale.ROOT, "%.6f,%.6f", it[0], it[1]) }
+
+    /** The corners back from [cornersKey], or null when the key is not a polygon. */
+    fun parseCornersKey(key: String): List<DoubleArray>? {
+        val pts = key.split(';').map { p -> p.split(',').mapNotNull { it.toDoubleOrNull() } }
+        if (pts.size < 3 || pts.any { it.size != 2 }) return null
+        return pts.map { doubleArrayOf(it[0], it[1]) }
+    }
+
     private val json = Json { ignoreUnknownKeys = true }
     private val GENERIC = setOf("unnamed road", "unnamed", "no name", "بدون اسم", "بدون اسم.", "road", "street", "طريق", "شارع")
     private val PLUS_CODE = Regex("^[0-9a-z]{2,}\\+[0-9a-z]{2,}$")
@@ -247,6 +264,21 @@ object ZoneCacheWarm {
 object ZoneLimit {
     /** Switching one more zone on is allowed with [activeNow] already on. */
     fun canActivate(activeNow: Int, max: Int): Boolean = max <= 0 || activeNow < max
+
+    /**
+     * A zone the driver just drew or redrew: on at once when the limit allows ([activeOthers] counts
+     * every other zone already on), never left waiting. Its street names are cached in the background
+     * afterwards; until then an address inside it is placed when the order arrives (owner, 2026-11-02:
+     * a minute of «preparing» before an avoid zone worked was too slow for the tool).
+     */
+    fun onSave(activeOthers: Int, max: Int): Boolean = canActivate(activeOthers, max)
+
+    /** The «N on of M» total, as the reference shows it: the limit when one is set, else every zone the driver has; null with none. */
+    fun countOf(max: Int, total: Int): Int? = when {
+        max > 0 -> max
+        total > 0 -> total
+        else -> null
+    }
 
     fun activeCount(vararg zonesJson: String): Int = zonesJson.sumOf { j ->
         runCatching {

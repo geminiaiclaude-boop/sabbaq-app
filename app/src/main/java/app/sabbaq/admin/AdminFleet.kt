@@ -39,16 +39,48 @@ object AdminFleet {
     data class Proposal(
         val id: Long, val category: String, val word: String, val status: String,
         val drivers: Long, val samples: Long, val shadowHits: Long, val shadowDrivers: Long,
+        /** Proposed from an offer a driver accepted by hand after Sabbaq missed it (0023). */
+        val fromManualAccept: Boolean = false,
     )
 
     suspend fun proposals(): Result<List<Proposal>> = SupabaseClient.adminRpc("admin_lexicon_proposals").mapCatching { body ->
         (json.parseToJsonElement(body) as? JsonArray ?: throw FeatureException(FeatureFailure.UNAVAILABLE)).mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
-            Proposal(o.l("id"), o.s("category"), o.s("word"), o.s("status"), o.l("drivers"), o.l("samples"), o.l("shadow_hits"), o.l("shadow_drivers"))
+            Proposal(o.l("id"), o.s("category"), o.s("word"), o.s("status"), o.l("drivers"), o.l("samples"), o.l("shadow_hits"), o.l("shadow_drivers"),
+                (o["confirmed_by_manual"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true")
         }
     }
 
     /** approve / reject / revert one proposal. */
+    /** One redacted screen a phone sent (0016): why, from which app version, and its texts in screen order. */
+    data class ScreenSample(
+        val id: Long, val receivedAt: String, val provider: String, val targetVersion: String, val appVersion: String,
+        val reason: String, val status: String, val texts: List<String>, val sabbaqRead: String?,
+    )
+
+    /**
+     * The screens the phones sent by themselves: offers that could not be read, taps Android did not
+     * confirm, offers taken by hand after a miss, and one rejected offer a day with what Sabbaq read
+     * (`check_price`/`check_time`, node SabbaqRead). Nothing here waits on a driver reporting it.
+     */
+    suspend fun samples(status: String?): Result<List<ScreenSample>> = SupabaseClient.adminRpc("admin_screen_samples", buildJsonObject {
+        put("p_status", status)
+        put("p_limit", 40)
+    }).mapCatching { body ->
+        (json.parseToJsonElement(body) as? JsonArray ?: throw FeatureException(FeatureFailure.UNAVAILABLE)).mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val nodes = o.rows("nodes")
+            ScreenSample(o.l("id"), o.s("received_at"), o.s("provider"), o.s("target_app_version"), o.s("app_version"), o.s("reason"), o.s("status"),
+                nodes.filter { it.s("c") != "SabbaqRead" }.map { it.s("t") }.filter { it.isNotBlank() },
+                nodes.firstOrNull { it.s("c") == "SabbaqRead" }?.s("t"))
+        }
+    }
+
+    suspend fun markSample(id: Long, status: String): Result<Unit> {
+        if (status !in setOf("new", "reviewed", "ignored")) return Result.failure(FeatureException(FeatureFailure.REJECTED))
+        return SupabaseClient.adminRpc("admin_mark_screen_sample", buildJsonObject { put("p_id", id); put("p_status", status) }).map { }
+    }
+
     suspend fun decide(id: Long, decision: String): Result<Unit> {
         if (decision !in setOf("approve", "reject", "revert")) return Result.failure(FeatureException(FeatureFailure.REJECTED))
         return SupabaseClient.adminRpc("admin_decide_proposal", buildJsonObject { put("p_id", id); put("p_decision", decision) }).map { }

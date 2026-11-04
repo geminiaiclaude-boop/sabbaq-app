@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings as AndroidSettings
-import app.sabbaq.BuildConfig
 
 /**
  * What Android and phone makers need before an app may keep running in the background:
@@ -23,16 +22,11 @@ internal object PowerSetup {
     }.getOrDefault(true)
 
     /**
-     * The direct build asks Android directly (one tap: «سماح»). Google Play limits that request
-     * to certain app types, so the Play build opens the list where the driver picks Sabbaq.
+     * Asks Android directly (one tap: «سماح»).
      */
     @SuppressLint("BatteryLife")
     fun batteryIntent(context: Context): Intent =
-        if (BuildConfig.DIRECT_DISTRIBUTION) {
-            Intent(AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
-        } else {
-            Intent(AndroidSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-        }
+        Intent(AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
 
     /** Brands known to block background restarts unless their own auto-start switch is on. */
     fun needsAutostart(manufacturer: String = Build.MANUFACTURER): Boolean =

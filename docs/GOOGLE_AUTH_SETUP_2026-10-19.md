@@ -5,12 +5,11 @@
 
 ## تحديث 20 أكتوبر 2026 (الحالة الحالية)
 
-- أُنشئ عميل Android باسم `Sabbaq Android Release` للحزمة `app.sabbaq.driver` ببصمة شهادة الإصدار `82:28:DC:E8:E6:C6:42:DC:4A:69:71:95:FB:0E:E7:3F:64:A1:36:23` (مستخرجة من APK الموقّع في CI، وهي نفسها لنسختي direct وplay).
+- أُنشئ عميل Android باسم `Sabbaq Android Release` للحزمة `app.sabbaq.driver` ببصمة شهادة الإصدار `82:28:DC:E8:E6:C6:42:DC:4A:69:71:95:FB:0E:E7:3F:64:A1:36:23` (مستخرجة من APK الموقّع في CI).
 - Branding: الصفحة الرئيسية `https://yahooyahoo99.github.io/`، سياسة الخصوصية `https://yahooyahoo99.github.io/privacy.html`، والنطاق المصرح `yahooyahoo99.github.io` إلى جانب نطاق Supabase.
 - **نُشر تطبيق OAuth للإنتاج** (لم يعد Testing). النطاقات أساسية فقط، فلا يلزم تحقق Google.
 - مزود Supabase Google مفعّل ويقبل Web client ID في Client IDs (مطلوب لدخول Credential Manager الأصلي).
 - **Phone مفعّل** عبر Twilio Verify (خدمة «Sabbaq»، Fraud Guard)، وأكد `auth/v1/settings`: `phone=true`, `sms_provider=twilio_verify`. حساب Twilio تجريبي حتى يرقّيه المالك.
-- **متبقٍ بعد الرفع إلى Google Play:** أضف عميل Android ثالثًا ببصمة **Play App Signing** من Play Console، وإلا يفشل Google في نسخة المتجر.
 
 ما يلي سجل حالة 19 أكتوبر.
 
@@ -34,16 +33,14 @@ Google مفعّل في Supabase، و**Skip nonce checks معطّل** و**Allow u
 
 - أكد `GET /auth/v1/settings` باستخدام المفتاح العام أن `external.google=true` وأن `external.phone=false`.
 - أكد طلب التفويض غير المتبوع إلى `/auth/v1/authorize?provider=google` أن التوجيه يستخدم معرّف Web الصحيح وcallback المشروع الصحيح. هذا **ليس اختبار دخول مكتملًا** ولا ينشئ جلسة مستخدم.
-- نجح بناء `assembleDirectDebug` و`assemblePlayDebug`، ونجحت 48 حالة اختبار لتطبيق direct و48 حالة لنسخة play دون إخفاقات أو أخطاء. النسختان تشتركان في كثير من الاختبارات؛ لا تُعدّ 96 حالة مستقلة.
-- فُحصت الملفات غير المضغوطة داخل APK؛ لم يوجد سر Google في أي منها، ولا أصول `assets/admin/` في نسخة Play.
 
 ## حدود الإطلاق
 
-تحتاج تجربة Google الفعلية إلى تثبيت APK المسلّم وتسجيل الدخول بحساب المالك المختبر. لا تزال شهادة توقيع Release وشهادة Play App Signing غير مقدمتين؛ يجب إنشاء Android OAuth client مستقل لكل بصمة مستخدمة مع حزمة `app.sabbaq.driver` قبل إصدارها. لا تستخدم شهادة Debug بدل شهادة الإنتاج.
+تحتاج تجربة Google الفعلية إلى تثبيت APK المسلّم وتسجيل الدخول بحساب المالك المختبر. لا تزال شهادة توقيع Release غير مقدمتين؛ يجب إنشاء Android OAuth client مستقل لكل بصمة مستخدمة مع حزمة `app.sabbaq.driver` قبل إصدارها. لا تستخدم شهادة Debug بدل شهادة الإنتاج.
 
 حزم Debug الناتجة في بيئة أخرى، ومنها GitHub Actions، قد تُوقّع بشهادة Debug مختلفة؛ لذلك لا يكفي تطابق اسم الحزمة لعمل Google. أضف بصمة كل شهادة اختبار معتمدة إلى عميل Android مستقل، أو اختبر باستخدام APK المسلّم الذي سُجلت بصمته. لا ترفع مفاتيح توقيع خاصة إلى Git.
 
-قبل فتح OAuth للعامة يجب استكمال صفحة الخصوصية العامة وهوية المطور ومتطلبات التحقق المناسبة. إعداد Google الحالي تجريبي وليس اعتمادًا عامًا أو ضمان قبول Google Play.
+قبل فتح OAuth للعامة يجب استكمال صفحة الخصوصية العامة وهوية المطور ومتطلبات التحقق المناسبة. إعداد Google الحالي تجريبي وليس اعتمادًا عامًا.
 
 ## SMS
 

@@ -1,0 +1,272 @@
+package app.sabbaq.admin
+
+import app.sabbaq.LocaleManager
+import java.time.Instant
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
+
+/** The home page (admin_home, 0030): the fleet at a glance and what waits for the administration. */
+data class AdminHome(
+    val drivers: Int,
+    val new7d: Int,
+    val monitoring: Int,
+    val online: Int,
+    val trial: Int,
+    val subscribed: Int,
+    val expired: Int,
+    val banned: Int,
+    val expiring3d: Int,
+    val pendingPayments: Int,
+    val supportUnread: Int,
+    val supportOpen: Int,
+    val learningWaiting: Int,
+    val monthApproved: Int,
+    /** Approved transfers this month, in minor units per currency (SAR, JOD). */
+    val monthRevenue: Map<String, Long>,
+    val monthCodes: Int,
+) {
+    /** Everything that needs a decision now; the home page's «تنتظرك» list and the badges. */
+    val waiting: Int get() = pendingPayments + supportOpen + learningWaiting
+}
+
+/** One currency's approved transfers in one month, by plan length. */
+data class AdminRevenueLine(val currency: String, val count: Int, val amountMinor: Long, val month1: Int, val month3: Int, val month12: Int, val other: Int)
+
+/** One month of the revenue report (admin_revenue_report, 0030), newest first. */
+data class AdminRevenueMonth(val month: String, val transfers: List<AdminRevenueLine>, val codes: Int)
+
+/** One line of the audit log: who did what to whom, and when. */
+data class AdminAuditEntry(val id: Long, val at: Instant?, val action: String, val target: String?, val targetName: String?, val actor: String?, val detail: String?)
+
+data class AdminAuditPage(val items: List<AdminAuditEntry>, val actions: List<String>)
+
+/** One administrator (admin_list_admins); [me] is the signed-in account. */
+data class AdminAccount(val userId: String, val email: String?, val phone: String?, val lastSignIn: Instant?, val me: Boolean) {
+    val label: String get() = email ?: phone?.let { "+$it" } ?: userId.take(8)
+}
+
+/** The groups a message can go to (admin_notify_segment); the server excludes suspended accounts. */
+enum class DriverSegment(val wire: String) {
+    TRIAL("trial"), SUBSCRIBED("subscribed"), EXPIRING("expiring"), EXPIRED("expired"), NONE("none"), MONITORING("monitoring"), OFFLINE("offline"),
+}
+
+/** Pure parsing and labels for the administration's control pages; no Android, unit-tested. */
+object AdminControl {
+    private val ar: Boolean get() = LocaleManager.isArabic()
+
+    fun home(o: JsonObject): AdminHome = AdminHome(
+        drivers = o.int("drivers") ?: 0, new7d = o.int("new_7d") ?: 0, monitoring = o.int("monitoring") ?: 0, online = o.int("online") ?: 0,
+        trial = o.int("trial") ?: 0, subscribed = o.int("subscribed") ?: 0, expired = o.int("expired") ?: 0, banned = o.int("banned") ?: 0,
+        expiring3d = o.int("expiring_3d") ?: 0, pendingPayments = o.int("pending_payments") ?: 0,
+        supportUnread = o.int("support_unread") ?: 0, supportOpen = o.int("support_open") ?: 0,
+        learningWaiting = o.int("learning_waiting") ?: 0, monthApproved = o.int("month_approved") ?: 0,
+        monthRevenue = (o["month_revenue"] as? JsonObject).orEmpty().mapNotNull { (k, v) ->
+            (v as? JsonPrimitive)?.longOrNull?.takeIf { k in CURRENCIES }?.let { k to it }
+        }.toMap(),
+        monthCodes = o.int("month_codes") ?: 0,
+    )
+
+    fun revenue(a: JsonArray?): List<AdminRevenueMonth> = a.orEmpty().mapNotNull { e ->
+        val o = e as? JsonObject ?: return@mapNotNull null
+        val month = o.str("month")?.takeIf { MONTH.matches(it) } ?: return@mapNotNull null
+        AdminRevenueMonth(month, (o["transfers"] as? JsonArray).orEmpty().mapNotNull { t ->
+            val r = t as? JsonObject ?: return@mapNotNull null
+            AdminRevenueLine(r.str("currency")?.takeIf { it in CURRENCIES } ?: return@mapNotNull null, r.int("count") ?: 0,
+                (r["amount_minor"] as? JsonPrimitive)?.longOrNull ?: 0, r.int("month_1") ?: 0, r.int("month_3") ?: 0, r.int("month_12") ?: 0, r.int("other") ?: 0)
+        }, o.int("codes") ?: 0)
+    }
+
+    fun audit(o: JsonObject): AdminAuditPage = AdminAuditPage(
+        (o["items"] as? JsonArray).orEmpty().mapNotNull { e ->
+            val r = e as? JsonObject ?: return@mapNotNull null
+            AdminAuditEntry((r["id"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null, r.instant("at"), r.str("action") ?: return@mapNotNull null,
+                r.str("target"), r.str("target_name"), r.str("actor"), (r["detail"] as? JsonObject)?.takeIf { it.isNotEmpty() }?.let(::detailText))
+        },
+        (o["actions"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content?.takeIf { a -> ACTION.matches(a) } },
+    )
+
+    fun admins(a: JsonArray?): List<AdminAccount> = a.orEmpty().mapNotNull { e ->
+        val r = e as? JsonObject ?: return@mapNotNull null
+        AdminAccount(r.str("user_id") ?: return@mapNotNull null, r.str("email"), r.str("phone"), r.instant("last_sign_in"), r.bool("me") == true)
+    }
+
+    /** «key: value» pairs of an audit detail, short enough for one line. */
+    private fun detailText(o: JsonObject): String =
+        o.entries.joinToString(" · ") { (k, v) -> "$k: " + ((v as? JsonPrimitive)?.content ?: v.toString()) }.take(160)
+
+    /** The drivers file: UTF-8 with a byte-order mark, every cell guarded against spreadsheet formulas. */
+    fun driversCsv(rows: JsonArray): String {
+        val head = if (ar) listOf("الاسم", "الجوال", "حالة الحساب", "الاشتراك", "نهاية التجربة", "نهاية الاشتراك", "التسجيل", "آخر ظهور", "التطبيق", "الإصدار")
+            else listOf("Name", "Phone", "Account", "Plan", "Trial ends", "Subscription ends", "Registered", "Last seen", "App", "Version")
+        val keys = listOf("name", "phone", "status", "plan", "trial_until", "pro_until", "created_at", "last_seen", "live", "version")
+        val body = rows.mapNotNull { it as? JsonObject }.map { r -> keys.map { k -> r.str(k) } }
+        return "\uFEFF" + (listOf(head) + body).joinToString("\r\n") { row -> row.joinToString(",", transform = AdminInputs::csvField) }
+    }
+
+    fun segmentLabel(s: DriverSegment): String = when (s) {
+        DriverSegment.TRIAL -> if (ar) "في التجربة" else "On trial"
+        DriverSegment.SUBSCRIBED -> if (ar) "المشتركون" else "Subscribers"
+        DriverSegment.EXPIRING -> if (ar) "ينتهي خلال 3 أيام" else "Ending within 3 days"
+        DriverSegment.EXPIRED -> if (ar) "انتهى اشتراكهم" else "Expired"
+        DriverSegment.NONE -> if (ar) "بلا اشتراك" else "No plan"
+        DriverSegment.MONITORING -> if (ar) "يراقبون الآن" else "Monitoring now"
+        DriverSegment.OFFLINE -> if (ar) "غير متصلين" else "Offline"
+    }
+
+    /**
+     * The audit log's actions in words. Changes the server records by itself (0021) are named
+     * «<table>_<insert|update|delete>»; an unknown action keeps its own name.
+     */
+    fun actionLabel(action: String): String {
+        (if (ar) ACTIONS_AR else ACTIONS_EN)[action]?.let { return it }
+        val m = TABLE_CHANGE.matchEntire(action) ?: return action
+        val table = (if (ar) TABLES_AR else TABLES_EN)[m.groupValues[1]] ?: return action
+        val op = when (m.groupValues[2]) {
+            "insert" -> if (ar) "إضافة" else "added"
+            "update" -> if (ar) "تعديل" else "changed"
+            else -> if (ar) "حذف" else "deleted"
+        }
+        return if (ar) "$op: $table" else "$table $op"
+    }
+
+    private val TABLE_CHANGE = Regex("^([a-z_]+)_(insert|update|delete)$")
+    private val TABLES_AR = mapOf("driver_notifications" to "إشعار", "support_messages" to "رسالة دعم", "support_threads" to "محادثة دعم",
+        "screen_samples" to "عيّنة شاشة", "app_config" to "إعداد التطبيق", "geocode_settings" to "إعدادات المواقع", "geocode_cache" to "عنوان محفوظ")
+    private val TABLES_EN = mapOf("driver_notifications" to "Notification", "support_messages" to "Support message", "support_threads" to "Support chat",
+        "screen_samples" to "Screen sample", "app_config" to "App setting", "geocode_settings" to "Geocoding settings", "geocode_cache" to "Stored address")
+
+    /** «2026-11» as the month's name and year. */
+    fun monthLabel(month: String): String {
+        val (y, m) = month.split('-').let { it[0] to (it.getOrNull(1)?.toIntOrNull() ?: 1) }
+        val names = if (ar) listOf("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر")
+            else listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
+        return "${names[(m - 1).coerceIn(0, 11)]} $y"
+    }
+
+    fun currencyLabel(code: String): String = when (code) {
+        "SAR" -> if (ar) "ر.س" else "SAR"
+        "JOD" -> if (ar) "د.أ" else "JOD"
+        else -> code
+    }
+
+    /** An administrator is added by the e-mail or phone of an account that already signed in. */
+    fun identityOk(text: String): Boolean {
+        val t = text.trim()
+        if (t.length !in 5..120) return false
+        if (EMAIL.matches(t)) return true
+        if (!PHONE.matches(t)) return false
+        val digits = t.filter(Char::isDigit).removePrefix("00")
+        // The server takes a Saudi 05XXXXXXXX or a full Saudi or Jordanian number, nothing partial.
+        return Regex("^05[0-9]{8}$").matches(digits) || Regex("^(966|962)[0-9]{8,9}$").matches(digits)
+    }
+
+    private val CURRENCIES = setOf("SAR", "JOD")
+    private val MONTH = Regex("^\\d{4}-\\d{2}$")
+    private val ACTION = Regex("^[a-z_]{1,48}$")
+    private val EMAIL = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
+    private val PHONE = Regex("^\\+?[0-9 ]+$")
+
+    private val ACTIONS_AR = mapOf(
+        "account_deleted" to "حذف حساب",
+        "accept_id_publish" to "اعتماد زر قبول",
+        "accept_id_withdraw" to "سحب زر قبول",
+        "add_admin" to "إضافة مدير",
+        "admin_set_referral_code" to "تعديل رمز دعوة",
+        "device_bound" to "ربط جهاز",
+        "device_transferred" to "نقل إلى جهاز جديد",
+        "end_access" to "إنهاء اشتراك",
+        "ensure_driver_profile" to "إنشاء ملف سائق",
+        "export_drivers" to "تصدير السائقين",
+        "generate_codes" to "توليد أكواد",
+        "geocode_settings" to "إعدادات تحديد المواقع",
+        "grant_days" to "تمديد اشتراك",
+        "lexicon_add" to "اعتماد كلمة",
+        "lexicon_remove" to "سحب كلمة",
+        "notify_segment" to "إشعار مجموعة",
+        "payment_approved" to "قبول تحويل",
+        "payment_rejected" to "رفض تحويل",
+        "payment_requested" to "طلب تفعيل بتحويل",
+        "publish_app_update" to "نشر إصدار",
+        "redeem" to "استخدام كود",
+        "referral_claimed" to "دعوة مسجّلة",
+        "referral_rejected" to "دعوة مرفوضة",
+        "referral_rewarded" to "مكافأة دعوة",
+        "register" to "تسجيل سائق",
+        "remove_admin" to "إزالة مدير",
+        "reset_device" to "فك ربط جهاز",
+        "revoke_code" to "إلغاء كود",
+        "set_admin_whatsapp" to "واتساب الإدارة",
+        "set_commercial_policy" to "سياسة العرض",
+        "set_config" to "تغيير إعداد",
+        "set_driver_zone_limit" to "حدّ مناطق سائق",
+        "set_payment_settings" to "إعدادات التحويل",
+        "set_places_enabled" to "تشغيل أسماء الأماكن",
+        "set_shared_lexicon" to "الكلمات المشتركة",
+        "set_status" to "تغيير حالة حساب",
+        "start_trial" to "بدء تجربة",
+        "trial_consumed" to "استهلاك التجربة",
+        "upsert_profile" to "نشر ملف تطبيق رحلات",
+        "engine_policy_draft" to "مسودة سياسة المحرك",
+        "set_social_link" to "رابط تواصل",
+        "engine_policy_rollout" to "تجربة سياسة المحرك",
+        "engine_policy_promote" to "اعتماد سياسة المحرك",
+        "engine_policy_rollback" to "تراجع عن سياسة المحرك",
+        "seed_default_zones" to "المناطق الافتراضية الأولى",
+        "set_global_zones" to "نشر مناطق الإدارة",
+        "set_zone_limits" to "حدود المناطق",
+    )
+    private val ACTIONS_EN = mapOf(
+        "account_deleted" to "Account deleted",
+        "accept_id_publish" to "Accept button published",
+        "accept_id_withdraw" to "Accept button withdrawn",
+        "add_admin" to "Administrator added",
+        "admin_set_referral_code" to "Invite code changed",
+        "device_bound" to "Device linked",
+        "device_transferred" to "Moved to a new phone",
+        "end_access" to "Access ended",
+        "ensure_driver_profile" to "Driver profile created",
+        "export_drivers" to "Drivers exported",
+        "generate_codes" to "Codes generated",
+        "geocode_settings" to "Geocoding settings",
+        "grant_days" to "Subscription extended",
+        "lexicon_add" to "Word published",
+        "lexicon_remove" to "Word withdrawn",
+        "notify_segment" to "Group message",
+        "payment_approved" to "Transfer approved",
+        "payment_rejected" to "Transfer rejected",
+        "payment_requested" to "Transfer submitted",
+        "publish_app_update" to "Release published",
+        "redeem" to "Code redeemed",
+        "referral_claimed" to "Invite claimed",
+        "referral_rejected" to "Invite rejected",
+        "referral_rewarded" to "Invite rewarded",
+        "register" to "Driver registered",
+        "remove_admin" to "Administrator removed",
+        "reset_device" to "Device unlinked",
+        "revoke_code" to "Code revoked",
+        "set_admin_whatsapp" to "Admin WhatsApp",
+        "set_commercial_policy" to "Offer policy",
+        "set_config" to "Setting changed",
+        "set_driver_zone_limit" to "Driver zone limit",
+        "set_payment_settings" to "Transfer settings",
+        "set_places_enabled" to "Places switch",
+        "set_shared_lexicon" to "Shared words",
+        "set_status" to "Account status changed",
+        "start_trial" to "Trial started",
+        "trial_consumed" to "Trial used",
+        "upsert_profile" to "Ride-app profile",
+        "engine_policy_draft" to "Engine policy draft",
+        "set_social_link" to "Social link",
+        "engine_policy_rollout" to "Engine policy trial",
+        "engine_policy_promote" to "Engine policy made active",
+        "engine_policy_rollback" to "Engine policy rolled back",
+        "seed_default_zones" to "Default zones seeded",
+        "set_global_zones" to "Administration zones published",
+        "set_zone_limits" to "Zone limits",
+    )
+
+    /** Every action the server writes to the audit log (AdminControlTest checks it against the migrations). */
+    val KNOWN_ACTIONS: Set<String> get() = ACTIONS_AR.keys
+}

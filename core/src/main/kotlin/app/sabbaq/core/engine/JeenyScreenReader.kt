@@ -38,6 +38,11 @@ data class ParsedRide(
     val acceptWord: Int = -1,
     /** Which ride app the screen came from: "jeeny", "bolt" or "petra" (telemetry and the decision log). */
     val provider: String = "jeeny",
+    /**
+     * Where the fare came from: "cur" a number with its currency sign, "near" a number beside the
+     * sign, "bare" a number without one (the weakest), "id" the learned fare view; "" unknown.
+     */
+    val priceSource: String = "",
 ) {
     /** The reference engine's screen-offer hash: same values at the same tap point = same frame. */
     val screenHash: Int get() = identityHash(price, minutes, destination) * 31 * 31 + clickX * 31 + clickY
@@ -70,6 +75,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         private set
 
     private val lex = config.lexicon()
+    private val switches = config.policy.switches
     private val learnedIds: Set<String> = config.acceptViewIdsExtra.split(',').map { it.trim().lowercase() }
         .filter(app.sabbaq.core.SharedLexicon::validId).toSet()
 
@@ -102,7 +108,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         return ParsedRide(
             price = price, minutes = minutes, acceptNode = accept, addressAmbiguous = true,
             clickX = cx, clickY = cy, acceptViewId = ids.acceptId, priceViewId = ids.priceId,
-            timeViewId = ids.timeId, fromFastIds = true,
+            timeViewId = ids.timeId, fromFastIds = true, priceSource = if (price != null) "id" else "",
         )
     }
 
@@ -189,8 +195,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 }
                 val lower = norm.lowercase()
                 if (readPayment && !cardSeen) {
-                    if (JeenyLexicon.CARD_PATTERN.found(lower)) cardSeen = true
-                    else if (!cashSeen && JeenyLexicon.CASH_PATTERN.found(lower)) cashSeen = true
+                    if (lex.card.found(lower)) cardSeen = true
+                    else if (!cashSeen && lex.cash.found(lower)) cashSeen = true
                 }
                 val className = node.className.orEmpty()
                 if ("TextureView" in className || "google map" in lower || "map marker" in lower) {
@@ -204,11 +210,11 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                     continue
                 }
                 val disabled = !node.isEnabledSafe()
-                if (!online && JeenyLexicon.ONLINE_PATTERN.found(norm)) online = true
-                if (!activeRide && JeenyLexicon.ACTIVE_RIDE_PATTERN.found(norm)) activeRide = true
+                if (!online && lex.online.found(norm)) online = true
+                if (!activeRide && lex.activeRide.found(norm)) activeRide = true
 
                 var isTimeNode = false
-                if (minutes == null && !disabled && (JeenyLexicon.TIME_HINTS.any { it in lower } || lex.hasTimeExtra)) {
+                if (minutes == null && !disabled && (lex.timeHints.any { it in lower } || lex.hasTimeExtra)) {
                     val m = lex.time.matcher(norm)
                     if (m.find()) {
                         minutes = m.group(1)?.toIntOrNull()
@@ -228,7 +234,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                             val value = digits.toDoubleOrNull()
                             val decimals = digits.substringAfter('.', "").length
                             if (value != null && value in 0.5..500.0 &&
-                                !JeenyLexicon.UNIT_PATTERN.found(norm) &&
+                                !lex.unit.found(norm) &&
                                 !JeenyLexicon.LEADING_DISTANCE.found(lower) &&
                                 !lex.time.found(norm) &&
                                 (minutes == null || value != minutes!!.toDouble()) &&
@@ -251,7 +257,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                             val value = digits.toDoubleOrNull()
                             if (value != null && value > 0.0 && node.bounds().top > priceFloor) {
                                 val hasCurrency = lex.currency.found(norm)
-                                val unit = JeenyLexicon.UNIT_PATTERN.found(norm)
+                                val unit = lex.unit.found(norm)
                                 val looksLikeTime = lex.time.found(norm) || (minutes != null && value == minutes!!.toDouble())
                                 if (hasCurrency && !unit && !looksLikeTime && value in 0.1..800.0) {
                                     price = value
@@ -268,8 +274,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 }
 
                 // A trip phrase ("عرض الاتجاهات") is never an accept control, even though "عرض" is an accept word.
-                val isAccept = lex.accept.found(norm) && !JeenyLexicon.RULE.found(norm) && !JeenyLexicon.ACTIVE_RIDE_PATTERN.found(norm)
-                val isReject = JeenyLexicon.REJECT_PATTERN.found(norm)
+                val isAccept = lex.accept.found(norm) && !lex.rule.found(norm) && !lex.activeRide.found(norm)
+                val isReject = lex.reject.found(norm)
 
                 if ((collect || (addressWhenNoPrice && price == null && fallbackPrice == null)) &&
                     !disabled && !isAccept && !isReject && isAddressCandidate(rawText, norm, lower)
@@ -283,7 +289,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 }
                 if (isReject && reject == null) reject = node
                 // A button the fleet confirmed by its id, kept for when no accept word is on screen.
-                if (learnedAccept == null && !isReject && !disabled && learnedIds.isNotEmpty() && node.isClickable &&
+                if (learnedAccept == null && !isReject && !disabled && learnedIds.isNotEmpty() && switches.learnedIdFallback && node.isClickable &&
                     node.viewIdSafe()?.substringAfter(":id/")?.lowercase() in learnedIds
                 ) learnedAccept = node
 
@@ -304,8 +310,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                     clickY = own.centerY
                     acceptViewId = target.viewIdSafe()
                     acceptFound = true
-                    acceptStrong = JeenyLexicon.STRONG_ACCEPT_PATTERN.found(norm)
-                    acceptWord = JeenyLexicon.acceptWordIndex(lower)
+                    acceptStrong = lex.strongAccept.found(norm)
+                    acceptWord = lex.acceptWordIndex(lower)
                 }
             }
 
@@ -326,7 +332,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
             accept = node; clickX = b.centerX; clickY = b.centerY
             acceptViewId = node.viewIdSafe(); acceptWord = LEARNED_ACCEPT_ID
         }
-        if (accept == null && reject != null && hasAnyPrice && minutes != null && addresses.isNotEmpty()) {
+        if (accept == null && reject != null && switches.besideRejectFallback && hasAnyPrice && minutes != null && addresses.isNotEmpty()) {
             findBesideReject(root, reject)?.let { (node, x, y) ->
                 accept = node; clickX = x; clickY = y
             }
@@ -357,6 +363,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 nodesVisited = visited,
                 markers = markers.map { intArrayOf((it shr 32).toInt(), it.toInt()) },
                 acceptWord = acceptWord,
+                priceSource = when { price != null -> "cur"; fallbackPrice != null -> "near"; finalPrice != null -> "bare"; else -> "" },
             )
         }
         val sawPrice = finalPrice != null || currencySeen
@@ -374,11 +381,11 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
     /** Address rule (`Pk.callback`): readable text that is not a value, a label or a status line. */
     private fun isAddressCandidate(raw: String, norm: String, lower: String): Boolean {
         if (raw.isBlank() || raw.length <= 2) return false
-        if (lex.noise.found(norm) || JeenyLexicon.ONLINE_PATTERN.found(norm)) return false
+        if (lex.noise.found(norm) || lex.online.found(norm)) return false
         if (JeenyLexicon.LEADING_DISTANCE.found(lower) || lex.time.found(norm)) return false
         if (norm.startsWith("يبعُد") || norm.startsWith("يبعد")) return false
         if (JeenyLexicon.NUMERIC_ONLY.matcher(raw).matches()) return false
-        if (JeenyLexicon.NETWORK_PATTERN.found(norm)) return false
+        if (lex.network.found(norm)) return false
         return JeenyLexicon.CURRENCY_WORDS.matcher(raw).replaceAll("").count { it.isLetter() } >= 3
     }
 

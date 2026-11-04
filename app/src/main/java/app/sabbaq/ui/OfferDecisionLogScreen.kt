@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -176,7 +177,8 @@ private fun DecisionRow(entry: OfferDecisionLogEntry) {
         DecisionLogOutcome.CONFIRMATION_TIMEOUT -> Triple(stringResource(R.string.odl_out_timeout), Icons.Outlined.HourglassTop, colors.error)
     }
     DecisionRowContent(outcome, icon, tint, "${platformName(entry.profileId)} · $time",
-        entry.reasons.takeIf { it.isNotEmpty() }?.joinToString(if (LocaleManager.isArabic()) "، " else ", ") { reasonLabel(it).removeSuffix(".") })
+        entry.reasons.takeIf { it.isNotEmpty() }?.joinToString(if (LocaleManager.isArabic()) "، " else ", ") { reasonLabel(it).removeSuffix(".") },
+        entry.note)
 }
 
 @Composable
@@ -186,6 +188,7 @@ private fun DecisionRowContent(
     tint: androidx.compose.ui.graphics.Color,
     meta: String,
     reasons: String?,
+    note: String? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -199,6 +202,8 @@ private fun DecisionRowContent(
             reasons?.let {
                 Text(stringResource(R.string.odl_reason, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            // What was read against the driver's limit, so a wrong reading shows at a glance.
+            note?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("odl-note")) }
         }
     }
 }

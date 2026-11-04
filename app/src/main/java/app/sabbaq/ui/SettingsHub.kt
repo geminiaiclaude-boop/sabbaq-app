@@ -35,6 +35,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -71,6 +72,7 @@ internal enum class SettingsSection(val titleRes: Int, val icon: ImageVector) {
     Appearance(R.string.settings_appearance, Icons.Outlined.Palette),
     Diagnostics(R.string.settings_diagnostics, Icons.Outlined.BugReport),
     Platforms(R.string.settings_platforms, Icons.Outlined.Apps),
+    Community(R.string.settings_community, Icons.Outlined.Groups),
     More(R.string.settings_more, Icons.Outlined.Info),
 }
 
@@ -96,8 +98,10 @@ internal fun SettingsHubPage(
         SabbaqPageHeader(stringResource(R.string.settings_title), stringResource(R.string.settings_intro))
         val missingPermissions = permissions.count { !it.ready }
         val missingPower = power.count { !it.ready }
+        val community by app.sabbaq.fleet.SocialLinks.links.collectAsState()
         SabbaqCard(modifier = Modifier.sabbaqEntrance(0)) {
-            SettingsSection.entries.forEachIndexed { index, item ->
+            // «مجتمع سبّاق» appears once the administration has switched a link on.
+            SettingsSection.entries.filter { it != SettingsSection.Community || community.isNotEmpty() }.forEachIndexed { index, item ->
                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 val (summary, attention) = when (item) {
                     SettingsSection.Voice -> stringResource(R.string.settings_sum_voice) to false
@@ -112,6 +116,7 @@ internal fun SettingsHubPage(
                     } + " · " + stringResource(if (LocaleManager.isArabic()) R.string.language_arabic else R.string.language_english)) to false
                     SettingsSection.Diagnostics -> stringResource(R.string.settings_sum_diagnostics) to false
                     SettingsSection.Platforms -> stringResource(R.string.settings_sum_platforms) to false
+                    SettingsSection.Community -> community.joinToString(" · ") { app.sabbaq.fleet.SocialLinks.label(it.kind) } to false
                     SettingsSection.More -> stringResource(R.string.settings_sum_more) to false
                 }
                 SettingsCategoryRow(item.icon, stringResource(item.titleRes), summary, attention) { section = item }
@@ -204,6 +209,8 @@ internal fun SettingsHubPage(
         }
 
         SettingsSection.Platforms -> SupportedPlatformsCard(Modifier.sabbaqEntrance(0))
+
+        SettingsSection.Community -> CommunityCard(Modifier.sabbaqEntrance(0))
 
         SettingsSection.More -> {
             val context = LocalContext.current

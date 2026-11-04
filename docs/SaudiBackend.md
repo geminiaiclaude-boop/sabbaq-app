@@ -51,7 +51,7 @@
 }
 ```
 
-هذه قيمة عرض فقط؛ `price_minor` لا يمنح entitlement ولا يمثل سعراً من Play Billing ولا يشمل VAT.
+هذه قيمة عرض فقط؛ `price_minor` لا يمنح entitlement ولا يشمل VAT.
 
 `admin_commercial_policy() -> jsonb` يتطلب `require_admin()` ويعيد نفس الحقول مع `updated_at`. و`admin_set_commercial_policy(p_trial_enabled boolean, p_trial_days integer, p_price_minor integer, p_subscription_days integer, p_purchase_contact_url text default null) -> jsonb` يتطلب المشرف ويغير كل الحقول في UPSERT واحد مع سجل audit باسم `set_commercial_policy`.
 

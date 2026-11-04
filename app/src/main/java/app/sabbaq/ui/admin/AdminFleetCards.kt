@@ -164,7 +164,8 @@ internal fun AdminLearningCard(session: AdminSession) {
                 "reverted" -> if (ar) "سُحبت" else "reverted"
                 else -> if (ar) "انتهت" else "expired"
             }
-            Text("«${p.word}» · $category · $status · ${if (ar) "سائقون" else "drivers"} ${p.drivers} · ${if (ar) "قراءات ناجحة" else "successful reads"} ${p.shadowHits}/${p.shadowDrivers}",
+            Text("«${p.word}» · $category · $status · ${if (ar) "سائقون" else "drivers"} ${p.drivers} · ${if (ar) "قراءات ناجحة" else "successful reads"} ${p.shadowHits}/${p.shadowDrivers}" +
+                if (p.fromManualAccept) (if (ar) " · أبلغ هاتف سائق أنه قبل هذا الطلب بيده (غير متحقق منه، راجع العيّنة)" else " · a driver's phone reported accepting this offer by hand (unverified, check the sample)") else "",
                 style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 fun decide(d: String) { scope.launch { busy = true; AdminFleet.decide(p.id, d).onFailure {
@@ -292,5 +293,65 @@ internal fun AdminReleaseCard(session: AdminSession) {
                 }
             })
         SabbaqButton(if (ar) "إعادة التحميل" else "Reload", onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
+    }
+}
+
+/**
+ * The screens the phones sent by themselves, to check readings without asking a driver: each with
+ * why it was sent and, for a rejected offer, what Sabbaq read next to the screen's own numbers.
+ */
+@Composable
+internal fun AdminSamplesCard(session: AdminSession) {
+    val ar = LocaleManager.isArabic()
+    val scope = rememberCoroutineScope()
+    var onlyNew by remember { mutableStateOf(true) }
+    var samples by remember { mutableStateOf<List<AdminFleet.ScreenSample>?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(reload, onlyNew) {
+        AdminFleet.samples(if (onlyNew) "new" else null).fold({ samples = it; message = null }, {
+            message = session.failureOf(it, if (ar) "تعذر تحميل عيّنات الشاشات." else "Could not load the screen samples.").text
+        })
+    }
+    fun reasonText(r: String): String = when {
+        r == "check_price" -> if (ar) "طلب رُفض بالأجرة: تحقق أن الأجرة قُرئت صحيحة" else "Rejected on the fare: check the fare was read right"
+        r == "check_time" -> if (ar) "طلب رُفض بالوقت: تحقق أن الوقت قُرئ صحيحًا" else "Rejected on the time: check the time was read right"
+        r.startsWith("manual_") -> if (ar) "طلب فات سبّاق وقبله السائق بيده" else "An offer Sabbaq missed and the driver took by hand"
+        r.startsWith("miss_") -> if (ar) "عرض لم يُقرأ كاملًا (${r.removePrefix("miss_")})" else "An offer not read in full (${r.removePrefix("miss_")})"
+        r.startsWith("not_sent_") -> if (ar) "نقرة لم تُرسل" else "A tap that was not sent"
+        r == "confirmation_timeout" || r == "offer_disappeared" -> if (ar) "قبول لم يتأكد" else "An accept not confirmed"
+        else -> r
+    }
+    SabbaqCard(title = if (ar) "عيّنات الشاشات من الهواتف" else "Screen samples from the phones", icon = Icons.Outlined.Insights,
+        modifier = Modifier.testTag("admin-samples")) {
+        Text(if (ar) "تُرسلها الهواتف وحدها دون أن يبلّغ السائق: عروض لم تُقرأ، وقبول لم يتأكد، وطلبات فاتت وقُبلت يدويًا، وطلب مرفوض واحد يوميًا لكل سائق ومعه ما قرأه سبّاق. النص منقّح: الأرقام والكلمات المعروفة فقط."
+             else "Sent by the phones themselves, without the driver reporting anything: offers not read, accepts not confirmed, offers missed and taken by hand, and one rejected offer a day per driver with what Sabbaq read. Text is redacted: numbers and known words only.",
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AssistChip(onClick = { onlyNew = true }, label = { Text((if (ar) "الجديدة" else "New") + if (onlyNew) " ✓" else "") })
+            AssistChip(onClick = { onlyNew = false }, label = { Text((if (ar) "الكل" else "All") + if (!onlyNew) " ✓" else "") })
+            TextButton(onClick = { reload++ }) { Text(if (ar) "تحديث" else "Refresh") }
+        }
+        message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        val list = samples
+        if (list != null && list.isEmpty()) Text(if (ar) "لا عيّنات." else "No samples.", style = MaterialTheme.typography.bodySmall)
+        list.orEmpty().forEach { smp ->
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(reasonText(smp.reason), style = MaterialTheme.typography.titleSmall)
+                Text("${smp.provider} ${smp.targetVersion} · ${if (ar) "سبّاق" else "Sabbaq"} ${smp.appVersion} · ${smp.receivedAt.take(16).replace('T', ' ')}",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                smp.sabbaqRead?.let { read ->
+                    // p = fare, m = minutes, s = where the fare came from (cur/near/bare/id).
+                    Text((if (ar) "ما قرأه سبّاق: " else "What Sabbaq read: ") + read, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                }
+                Text(smp.texts.take(30).joinToString(" | "), style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    fun mark(status: String) { scope.launch { AdminFleet.markSample(smp.id, status).onSuccess { reload++ }.onFailure {
+                        message = session.failureOf(it, if (ar) "تعذر الحفظ." else "Could not save.").text } } }
+                    if (smp.status != "reviewed") TextButton(onClick = { mark("reviewed") }) { Text(if (ar) "تمت المراجعة" else "Reviewed") }
+                    if (smp.status != "ignored") TextButton(onClick = { mark("ignored") }) { Text(if (ar) "تجاهل" else "Ignore") }
+                }
+            }
+        }
     }
 }

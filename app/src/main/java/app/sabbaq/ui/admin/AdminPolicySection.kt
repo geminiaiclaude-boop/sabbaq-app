@@ -62,7 +62,7 @@ private data class PolicyErrors(
  * until the policy is reloaded.
  */
 @Composable
-internal fun AdminPolicySection(session: AdminSession) {
+internal fun AdminPolicySection(session: AdminSession, part: PolicyPart) {
     val scope = rememberCoroutineScope()
     var confirmed by remember { mutableStateOf<AdminPolicy?>(null) }
     var everLoaded by remember { mutableStateOf(false) }
@@ -77,7 +77,6 @@ internal fun AdminPolicySection(session: AdminSession) {
     var subscriptionDays by remember { mutableStateOf("") }
     var contact by remember { mutableStateOf("") }
     var whatsapp by remember { mutableStateOf("") }
-    var part by rememberSaveable { mutableStateOf(PolicyPart.OFFER) }
 
     fun invalidate(message: String) {
         confirmed = null
@@ -125,18 +124,12 @@ internal fun AdminPolicySection(session: AdminSession) {
 
     val editable = confirmed != null && !loading && !saving
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("admin-policy"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            PolicyPart.entries.forEach { p ->
-                FilterChip(selected = part == p, onClick = { part = p }, label = { Text(p.label(), maxLines = 1) },
-                    modifier = Modifier.testTag("admin-policy-part-${p.name.lowercase()}"))
-            }
-        }
         when (part) {
             PolicyPart.OFFER -> Unit
             PolicyPart.REFERRALS -> { AdminReferralCard(session); return@Column }
             PolicyPart.RELEASES -> { AdminReleaseCard(session); AdminVersionReportCard(session); return@Column }
             PolicyPart.PLACES -> { AdminGeocodeCard(session); AdminZonesCard(session); return@Column }
-            PolicyPart.LEARNING -> { AdminLearningCard(session); return@Column }
+            PolicyPart.LEARNING -> { AdminLearningCard(session); AdminSamplesCard(session); return@Column }
         }
         SabbaqSectionTitle((if (LocaleManager.isArabic()) "العرض والاشتراك" else "Offer and subscription"), (if (LocaleManager.isArabic()) "ما يراه السائق عند التجربة والشراء. يُحفظ كله معًا بزر واحد بعد مراجعته." else "What a driver sees for the trial and purchase. Everything saves together with one button after review."))
         if (confirmed == null) Text(if (everLoaded) (if (LocaleManager.isArabic()) "لا توجد سياسة مؤكدة حاليًا." else "No confirmed policy currently.") else (if (LocaleManager.isArabic()) "لم تُحمّل سياسة مؤكدة بعد." else "No confirmed policy loaded yet."),
@@ -228,8 +221,8 @@ internal fun AdminPolicySection(session: AdminSession) {
     }
 }
 
-/** The tab's subjects, one view each. */
-private enum class PolicyPart {
+/** The settings subjects this section shows, one view each. */
+internal enum class PolicyPart {
     OFFER, REFERRALS, RELEASES, PLACES, LEARNING;
 
     fun label(): String = when (this) {

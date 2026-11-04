@@ -10,7 +10,7 @@
 |---|---|
 | `:core:test` | 39 اختبارًا، 0 فشل، 0 خطأ، 0 تخطٍ |
 | `:app:testDebugUnitTest` | 18 اختبارًا، 0 فشل، 0 خطأ، 0 تخطٍ |
-| `node --test admin/tests/admin-static.test.mjs` | 5 اختبارات ناجحة؛ تطابق لوحة الويب والأصول المضمنة |
+| `node --test admin/tests/admin-static.test.mjs` | 5 اختبارات ناجحة يومها (لوحة الويب حُذفت لاحقًا في 2026-11-02؛ الملف اليوم يتحقق أنه لا توجد لوحة ويب) |
 | PostgreSQL 16: bootstrap + migrations 0001–0003 + license_test | `ALL LICENSE TESTS PASSED` |
 | PostgreSQL 16: registration_admin_test | `ALL REGISTRATION/ADMIN CONTRACT TESTS PASSED`؛ يتضمن حقول metadata الغائبة وNULL |
 | `:app:lint` | ناجح، بلا أخطاء، مع 9 تحذيرات موضحة أدناه |

@@ -32,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -124,19 +125,26 @@ private fun LiveDot(state: LiveState, size: Int = 10) {
 @Composable
 internal fun AdminDriversSection(session: AdminSession, consume: () -> AdminRequest?, open: (AdminRequest) -> Unit) {
     var openDriver by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { (consume() as? AdminRequest.OpenDriver)?.let { openDriver = it.driverId } }
+    var preset by remember { mutableStateOf<AdminRequest.OpenDrivers?>(null) }
+    LaunchedEffect(Unit) {
+        when (val r = consume()) {
+            is AdminRequest.OpenDriver -> openDriver = r.driverId
+            is AdminRequest.OpenDrivers -> { preset = r; openDriver = null }
+            else -> Unit
+        }
+    }
     BackHandler(enabled = openDriver != null) { openDriver = null }
     val id = openDriver
     if (id != null) {
         AdminDriverPage(session, id, open, onBack = { openDriver = null })
     } else {
-        DriversTable(session, onOpen = { openDriver = it })
+        DriversTable(session, preset, onOpen = { openDriver = it })
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DriversTable(session: AdminSession, onOpen: (String) -> Unit) {
+private fun DriversTable(session: AdminSession, preset: AdminRequest.OpenDrivers?, onOpen: (String) -> Unit) {
     val ar = LocaleManager.isArabic()
     var offset by rememberSaveable { mutableIntStateOf(0) }
     var filter by rememberSaveable { mutableStateOf(DriverFilter.ALL) }
@@ -145,6 +153,26 @@ private fun DriversTable(session: AdminSession, onOpen: (String) -> Unit) {
     var loading by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<AdminNotice?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    var exporting by remember { mutableStateOf(false) }
+    var pendingCsv by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // A number on the home page opens its list here.
+    LaunchedEffect(preset) { preset?.let { filter = it.filter; query = it.query; offset = 0 } }
+    val saveFile = app.sabbaq.ui.rememberLauncherOrNull(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        val export = pendingCsv
+        pendingCsv = null
+        if (uri == null || export == null) return@rememberLauncherOrNull
+        scope.launch {
+            val written = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(export.first.toByteArray(Charsets.UTF_8)) } != null }
+                    .getOrDefault(false)
+            }
+            notice = if (written) success(if (ar) "حُفظ ملف فيه ${export.second} سائقًا. فيه أرقام جوالات: احفظه في مكان آمن." else "Saved a file with ${export.second} drivers. It holds phone numbers: keep it safe.")
+                else failure(if (ar) "تعذر حفظ الملف في الموقع المختار." else "Could not save the file at the chosen location.")
+        }
+    }
 
     LaunchedEffect(query, filter, offset, reload) {
         // Typing waits a moment so every letter is not a request.
@@ -180,6 +208,16 @@ private fun DriversTable(session: AdminSession, onOpen: (String) -> Unit) {
                     }
                 }
                 SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
+                OutlinedButton(enabled = !exporting && saveFile != null, modifier = Modifier.testTag("admin-drivers-export"), onClick = {
+                    scope.launch {
+                        exporting = true
+                        AdminRepository.exportDrivers().fold(
+                            onSuccess = { csv -> pendingCsv = csv; saveFile?.launch("sabbaq_drivers.csv") },
+                            onFailure = { notice = session.failureOf(it, if (ar) "تعذر تصدير السائقين." else "Could not export the drivers.") },
+                        )
+                        exporting = false
+                    }
+                }) { Text(if (exporting) (if (ar) "جارٍ التصدير…" else "Exporting…") else (if (ar) "تصدير كل السائقين (CSV)" else "Export every driver (CSV)")) }
                 page?.let { p ->
                     Text(
                         if (ar) "${p.total} سائق" + (if (loading) " · جارٍ التحديث…" else "") else "${p.total} drivers" + (if (loading) " · updating…" else ""),
@@ -266,6 +304,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
     var confirmReset by remember { mutableStateOf(false) }
     var resetting by remember { mutableStateOf(false) }
     var zoneLimit by remember { mutableStateOf(false) }
+    var editCode by remember { mutableStateOf(false) }
 
     LaunchedEffect(driverId, reload) {
         loading = true
@@ -351,6 +390,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 }
             }
         }
+        if (d.conditions.isNotEmpty()) item(key = "conditions") { DriverConditions(d.conditions, ar) }
         item(key = "activity") {
             SabbaqCard(title = if (ar) "النشاط" else "Activity") {
                 Text(if (ar) "آخر 24 ساعة" else "Last 24 hours", style = MaterialTheme.typography.labelLarge)
@@ -361,12 +401,19 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                     Stat(if (ar) "نقرات قبول" else "Accept taps", d.dayTaps)
                     Stat(if (ar) "قبول مؤكد" else "Confirmed", d.dayConfirmed)
                 }
-                Text(if (ar) "آخر 7 أيام: ${d.weekOffers} طلب، ${d.weekConfirmed} قبول مؤكد" else "Last 7 days: ${d.weekOffers} offers, ${d.weekConfirmed} confirmed",
-                    style = MaterialTheme.typography.bodyMedium)
+                Text(if (ar) "آخر 7 أيام" else "Last 7 days", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Stat(if (ar) "طلبات رآها" else "Offers seen", d.weekOffers)
+                    Stat(if (ar) "طابقت شروطه" else "Matched", d.weekMatched)
+                    Stat(if (ar) "رُفضت" else "Rejected", d.weekRejected)
+                    Stat(if (ar) "نقرات قبول" else "Accept taps", d.weekTaps)
+                    Stat(if (ar) "قبول مؤكد" else "Confirmed", d.weekConfirmed)
+                }
                 if (d.rejectReasons.isNotEmpty()) {
                     Text(if (ar) "أكثر أسباب الرفض (7 أيام)" else "Top rejection reasons (7 days)", style = MaterialTheme.typography.labelLarge)
                     d.rejectReasons.forEach { AdminFact(AdminConsole.reasonLabel(it.code), it.count.toString()) }
                 }
+                RejectionVerdict(d.rejectInsight, ar)
             }
         }
         item(key = "account") {
@@ -377,7 +424,10 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 AdminFact(if (ar) "تاريخ التسجيل" else "Registered", formatDate(r.createdAt))
                 AdminFact(if (ar) "الجهاز المرتبط" else "Linked device", d.deviceId ?: (if (ar) "غير مرتبط" else "Not linked"), ltr = d.deviceId != null)
                 d.deviceBoundAt?.let { AdminFact(if (ar) "رُبط في" else "Linked on", formatDate(it)) }
-                d.referralCode?.let { AdminFact(if (ar) "رمز الدعوة" else "Invite code", it, ltr = true) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { AdminFact(if (ar) "رمز الدعوة" else "Invite code", d.referralCode ?: (if (ar) "لا يوجد" else "None"), ltr = d.referralCode != null) }
+                    TextButton(onClick = { editCode = true }) { Text(if (ar) "تعديل" else "Edit") }
+                }
                 d.referredByName?.let { AdminFact(if (ar) "دعاه" else "Invited by", it) }
                 AdminFact(if (ar) "دعوات" else "Invites", if (ar) "${d.invited} (كوفئ عن ${d.rewarded})" else "${d.invited} (${d.rewarded} rewarded)")
                 AdminFact(if (ar) "حدّ المناطق" else "Zone limit", d.maxActiveZones?.let { if (it == 0) (if (ar) "بلا حد" else "No limit") else it.toString() }
@@ -406,9 +456,17 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 }
             }
         }
+        item(key = "access") {
+            AdminDriverAccessCard(session, d.row.id, d.row.name, d.row.status, onChanged = { message -> notice = success(message); reload++ },
+                onFailed = { notice = it })
+        }
     }
 
     if (zoneLimit) detail?.let { d -> AdminDriverZoneLimitDialog(session, d.row.id, d.row.name) { zoneLimit = false; reload++ } }
+    if (editCode) detail?.let { d ->
+        AdminReferralCodeDialog(session, d.row.id, d.referralCode.orEmpty(), onDone = { message -> editCode = false; message?.let { notice = it }; reload++ },
+            onDismiss = { editCode = false })
+    }
     if (confirmReset) detail?.let { d ->
         AdminConfirm(
             title = if (ar) "فك ربط الجهاز" else "Unlink the device",
@@ -465,4 +523,178 @@ private fun FlagsRow(flags: Map<String, Boolean>) {
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 3.dp))
         }
     }
+}
+
+/**
+ * Is the driver's rejection rate normal or a reading problem? From the side, distance and fare
+ * source of each rejection (no fare value reaches the server), with what to do next.
+ */
+@Composable
+private fun RejectionVerdict(insight: List<app.sabbaq.admin.AdminReason>, ar: Boolean) {
+    val tallies = insight.map { app.sabbaq.core.engine.RejectionInsight.Tally(it.code, it.count) }
+    val (title, body) = when (app.sabbaq.core.engine.RejectionInsight.verdict(tallies)) {
+        app.sabbaq.core.engine.RejectionInsight.Verdict.NOT_ENOUGH ->
+            (if (ar) "تحليل الرفض: لا يكفي بعد" else "Rejection check: not enough yet") to
+                (if (ar) "يظهر بعد 5 رفضات بالسعر أو الوقت من نسخة تسجّل التفاصيل." else "Shows after 5 price or time rejections from an app version that records the details.")
+        app.sabbaq.core.engine.RejectionInsight.Verdict.READING_SUSPECT ->
+            (if (ar) "تحليل الرفض: يُشتبه في القراءة" else "Rejection check: reading suspected") to
+                (if (ar) "ربع الرفض أو أكثر بأجرة قُرئت بلا رمز عملة أو لم تُقرأ. راجع عيّنات «check_price» في بطاقة التعلم: آخر عقدة SabbaqRead فيها ما قرأه سبّاق، قارنه بالشاشة."
+                 else "A quarter or more of the rejections used a fare read without a currency sign or not read. Check the «check_price» samples in the learning card: their last node, SabbaqRead, holds what Sabbaq read; compare it with the screen.")
+        app.sabbaq.core.engine.RejectionInsight.Verdict.NEAR_LIMIT ->
+            (if (ar) "تحليل الرفض: طبيعي، لكنه قريب من حدّه" else "Rejection check: normal, close to the limit") to
+                (if (ar) "أغلب الطلبات المرفوضة على بعد 10% أو أقل من حدّ السائق. تعديل بسيط في حدّه يزيد القبول." else "Most rejected offers were within 10% of the driver's limit. A small change to the limit would accept more.")
+        app.sabbaq.core.engine.RejectionInsight.Verdict.NORMAL ->
+            (if (ar) "تحليل الرفض: طبيعي" else "Rejection check: normal") to
+                (if (ar) "الأجرة والوقت قُرئا من مصدر موثوق، والطلبات المرفوضة بعيدة عن حدود السائق." else "Fare and time were read from a reliable source, and the rejected offers were far from the driver's limits.")
+    }
+    Text(title, style = MaterialTheme.typography.labelLarge)
+    Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    insight.take(6).forEach { AdminFact(insightLabel(it.code, ar), it.count.toString()) }
+}
+
+/** "failed_price.p-lo-25-cur" → «الأجرة أقل من الحد بنسبة حتى 25% · برمز العملة». */
+private fun insightLabel(code: String, ar: Boolean): String = code.split('.').drop(1).joinToString(" · ") { part ->
+    val bits = part.split('-')
+    val what = if (bits.firstOrNull() == "p") (if (ar) "الأجرة" else "Fare") else (if (ar) "الوقت" else "Time")
+    val side = when (bits.getOrNull(1)) {
+        "lo" -> if (ar) "أقل من الحد" else "below the limit"
+        "hi" -> if (ar) "أعلى من الحد" else "above the limit"
+        else -> if (ar) "لم يُقرأ" else "not read"
+    }
+    val gap = bits.getOrNull(2)?.toIntOrNull()?.let { if (it >= 99) (if (ar) "بأكثر من 50%" else "by over 50%") else (if (ar) "بحتى $it%" else "by up to $it%") }.orEmpty()
+    val src = when (bits.getOrNull(3)) {
+        "cur" -> if (ar) "برمز العملة" else "with the currency sign"
+        "near" -> if (ar) "بجانب رمز العملة" else "beside the currency sign"
+        "bare" -> if (ar) "بلا رمز عملة" else "without a currency sign"
+        "id" -> if (ar) "من حقل الأجرة المتعلَّم" else "from the learned fare field"
+        else -> ""
+    }
+    listOf(what, side, gap, src).filter { it.isNotBlank() }.joinToString(" ")
+}
+
+/** The driver's conditions as the phone reports them (no values), and the switches that reject on a missing value. */
+@Composable
+private fun DriverConditions(c: Map<String, String>, ar: Boolean) {
+    fun on(k: String) = c[k] == "1"
+    val names = linkedMapOf(
+        "pr" to (if (ar) "شرط السعر" else "Fare condition"), "tm" to (if (ar) "شرط وقت الوصول" else "Pickup-time condition"),
+        "inc" to (if (ar) "وجهات أريدها (كلمات)" else "Wanted destinations (words)"), "exc" to (if (ar) "وجهات أتجنبها (كلمات)" else "Avoided destinations (words)"),
+        "zi" to (if (ar) "مناطق أذهب إليها" else "Zones I go to"), "ze" to (if (ar) "مناطق أتجنبها" else "Zones I avoid"),
+        "sd" to (if (ar) "الوجهة الذكية" else "Smart destination"), "pay" to (if (ar) "شرط طريقة الدفع" else "Payment condition"),
+    )
+    val unknown = linkedMapOf(
+        "iu" to (if (ar) "يرفض إذا لم تُعرف الوجهة (وجهات أريدها)" else "Rejects when the destination is unknown (wanted)"),
+        "eu" to (if (ar) "يرفض إذا لم تُعرف الوجهة (وجهات أتجنبها)" else "Rejects when the destination is unknown (avoided)"),
+        "zu" to (if (ar) "يرفض إذا لم تُعرف الوجهة (مناطق أذهب إليها)" else "Rejects when the destination is unknown (zones I go to)"),
+        "zxu" to (if (ar) "يرفض إذا لم تُعرف الوجهة قرب منطقة يتجنبها" else "Rejects when the destination is unknown near a zone they avoid"),
+    )
+    SabbaqCard(title = if (ar) "شروط السائق" else "Driver's conditions") {
+        val active = names.filterKeys(::on).values
+        Text(if (active.isEmpty()) (if (ar) "لا شرط مفعّل: يقبل كل طلب." else "No condition on: accepts every offer.")
+             else active.joinToString(if (ar) "، " else ", "), style = MaterialTheme.typography.bodyMedium)
+        Text((if (ar) "الربط بين الشروط: " else "Conditions combine with: ") + if (on("or")) (if (ar) "أيّها (أو)" else "any (OR)") else (if (ar) "كلها (و)" else "all (AND)"),
+            style = MaterialTheme.typography.bodySmall)
+        if (!on("nd")) Text(if (ar) "لا يقبل الطلبات بلا وجهة." else "Does not take offers without a destination.", style = MaterialTheme.typography.bodySmall)
+        unknown.filterKeys(::on).values.forEach {
+            // Jeeny often hides the destination: these switches can refuse most offers.
+            Text("⚠ $it — " + (if (ar) "جيني تُخفي الوجهة كثيرًا، فقد يُرفض أغلب الطلبات." else "Jeeny often hides the destination, so most offers may be refused."),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+        if (on("gzo")) Text(if (ar) "أوقف مناطق الإدارة الافتراضية لنفسه." else "Switched the default zones off for themselves.", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/**
+ * Full control of one driver's access from the app's administration (owner, 2026-11-03): extend
+ * the subscription, end it now, suspend the account or reactivate it. Each change is audited on
+ * the server and reaches the driver's phone at once (push, then a licence check).
+ */
+@androidx.compose.runtime.Composable
+private fun AdminDriverAccessCard(
+    session: AdminSession, driverId: String, name: String, status: String,
+    onChanged: (String) -> Unit, onFailed: (AdminNotice) -> Unit,
+) {
+    val ar = LocaleManager.isArabic()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var days by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("30") }
+    var note by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var busy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var confirm by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    fun run(done: String, failed: String, call: suspend () -> Result<Unit>) = scope.launch {
+        busy = true
+        call().fold({ onChanged(done) }, { onFailed(session.failureOf(it, failed)) })
+        busy = false
+    }
+    SabbaqCard(title = if (ar) "التحكم في الاشتراك" else "Access control", modifier = Modifier.testTag("admin-access")) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("7", "30", "90", "365").forEach { v ->
+                androidx.compose.material3.FilterChip(selected = days == v, onClick = { days = v }, label = { Text(v) })
+            }
+        }
+        AdminField(if (ar) "أيام التمديد (1–3650)" else "Days to add (1–3650)", days, { days = it.filter(Char::isDigit).take(4) }, enabled = !busy)
+        SabbaqButton(if (ar) "تمديد الاشتراك" else "Extend the subscription", enabled = !busy, modifier = Modifier.testTag("admin-extend"), onClick = {
+            val n = days.toIntOrNull()
+            if (n == null || n !in 1..3650) { onFailed(AdminNotice(if (ar) "أيام التمديد بين 1 و3650." else "Days must be 1–3650.", app.sabbaq.ui.SabbaqTone.Error)); return@SabbaqButton }
+            run(if (ar) "مُدّد اشتراك $name $n يومًا." else "$name's subscription was extended by $n days.",
+                if (ar) "تعذر التمديد." else "Could not extend.") { AdminRepository.grantDays(driverId, n) }
+        })
+        AdminField(if (ar) "سبب للسائق عند الإنهاء أو الإيقاف (اختياري)" else "Reason for the driver when ending or suspending (optional)",
+            note, { note = it.take(200) }, enabled = !busy)
+        SabbaqButton(if (ar) "إنهاء الاشتراك الآن" else "End the subscription now", style = SabbaqButtonStyle.Destructive, enabled = !busy,
+            onClick = { confirm = "end" })
+        if (status == "banned") SabbaqButton(if (ar) "إعادة تفعيل الحساب" else "Reactivate the account", enabled = !busy, style = SabbaqButtonStyle.Secondary,
+            onClick = { run(if (ar) "أُعيد تفعيل حساب $name." else "$name's account was reactivated.", if (ar) "تعذرت إعادة التفعيل." else "Could not reactivate.") {
+                AdminRepository.setStatus(driverId, "active", note) } })
+        else SabbaqButton(if (ar) "إيقاف الحساب" else "Suspend the account", style = SabbaqButtonStyle.Destructive, enabled = !busy,
+            onClick = { confirm = "ban" })
+    }
+    confirm?.let { what ->
+        AdminConfirm(
+            title = if (what == "end") (if (ar) "إنهاء الاشتراك" else "End the subscription") else (if (ar) "إيقاف الحساب" else "Suspend the account"),
+            text = if (what == "end") (if (ar) "سينتهي اشتراك $name وتجربته الآن، ويتوقف القبول على جواله فورًا." else "$name's trial and subscription end now; accepting stops on their phone at once.")
+                else (if (ar) "لن يعمل سبّاق على حساب $name حتى تعيد تفعيله." else "Sabbaq will not run on $name's account until you reactivate it."),
+            confirm = if (what == "end") (if (ar) "إنهاء" else "End") else (if (ar) "إيقاف" else "Suspend"),
+            onConfirm = {
+                confirm = null
+                if (what == "end") run(if (ar) "أُنهي اشتراك $name." else "$name's subscription was ended.", if (ar) "تعذر الإنهاء." else "Could not end it.") {
+                    AdminRepository.endAccess(driverId, note) }
+                else run(if (ar) "أُوقف حساب $name." else "$name's account was suspended.", if (ar) "تعذر الإيقاف." else "Could not suspend.") {
+                    AdminRepository.setStatus(driverId, "banned", note) }
+            },
+            onDismiss = { confirm = null },
+        )
+    }
+}
+
+/** Sets one driver's invite code (for example a marketer's own code); the server refuses a taken code. */
+@androidx.compose.runtime.Composable
+private fun AdminReferralCodeDialog(session: AdminSession, driverId: String, current: String, onDone: (AdminNotice?) -> Unit, onDismiss: () -> Unit) {
+    val ar = LocaleManager.isArabic()
+    val scope = rememberCoroutineScope()
+    var code by remember { mutableStateOf(current) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(if (ar) "رمز الدعوة" else "Invite code") },
+        text = {
+            AdminField(if (ar) "الرمز (4–20 حرفًا إنجليزيًا أو رقمًا)" else "Code (4-20 letters or digits)", code,
+                { code = it.uppercase().filter { c -> c.isLetterOrDigit() || c == '-' }.take(20); error = null }, error = error, ltr = true, enabled = !busy)
+        },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = {
+                val clean = code.trim().uppercase()
+                if (!AdminRepository.REFERRAL_CODE.matches(clean)) { error = if (ar) "من 4 إلى 20 حرفًا إنجليزيًا أو رقمًا." else "4 to 20 letters, digits or '-'."; return@TextButton }
+                scope.launch {
+                    busy = true
+                    AdminRepository.setReferralCode(driverId, clean).fold(
+                        onSuccess = { onDone(success(if (ar) "صار رمز الدعوة $it." else "The invite code is now $it.")) },
+                        onFailure = { error = session.failureOf(it, if (ar) "تعذر الحفظ: قد يكون الرمز مستخدمًا لسائق آخر." else "Could not save: the code may belong to another driver.").text },
+                    )
+                    busy = false
+                }
+            }) { Text(if (ar) "حفظ" else "Save") }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(if (ar) "إلغاء" else "Cancel") } },
+    )
 }

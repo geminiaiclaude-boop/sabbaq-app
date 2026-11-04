@@ -44,7 +44,10 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.sabbaq.LocaleManager
 import app.sabbaq.R
 import androidx.compose.ui.res.stringResource
+import app.sabbaq.admin.AdminHome
 import app.sabbaq.admin.AdminRepository
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import app.sabbaq.network.SupabaseClient
 import app.sabbaq.network.SupabaseClient.FeatureFailure
 import app.sabbaq.ui.SabbaqButton
@@ -52,15 +55,24 @@ import app.sabbaq.ui.SabbaqCard
 import app.sabbaq.ui.SabbaqMessage
 import kotlinx.coroutines.delay
 
+/** Six sections (owner, 2026-11-03): what waits first, then drivers, money, messages, diagnosis and settings. */
 enum class AdminSection(val labelRes: Int) {
+    HOME(R.string.adm_sec_home),
     DRIVERS(R.string.adm_sec_drivers),
-    SUPPORT(R.string.adm_sec_support),
-    NOTIFICATIONS(R.string.adm_sec_notifications),
-    CODES(R.string.adm_sec_codes),
-    POLICY(R.string.adm_sec_policy),
-    TELEMETRY(R.string.adm_sec_telemetry),
-    PROFILES(R.string.adm_sec_profiles),
+    PAYMENTS(R.string.adm_sec_payments),
+    COMMS(R.string.adm_sec_comms),
+    DIAGNOSIS(R.string.adm_sec_telemetry),
+    SETTINGS(R.string.adm_sec_settings),
 }
+
+/** The sub-pages of «المدفوعات». */
+enum class PaymentsPart { REQUESTS, REVENUE, CODES, BANK }
+
+/** The sub-pages of «التواصل». */
+enum class CommsPart { SUPPORT, NOTIFICATIONS, SOCIAL }
+
+/** The sub-pages of «الإعدادات». */
+enum class SettingsPart { OFFER, ENGINE, REFERRALS, RELEASES, PLACES, LEARNING, PROFILES, ADMINS, AUDIT }
 
 /** What one section asks another to open: a driver's diagnosis, a notification to one driver, a chat. */
 sealed interface AdminRequest {
@@ -69,11 +81,13 @@ sealed interface AdminRequest {
     data class NotifyDriver(val driverId: String, val name: String) : AdminRequest
     data class MessageDriver(val driverId: String) : AdminRequest
     data class OpenDriver(val driverId: String) : AdminRequest
+    data class OpenDrivers(val filter: app.sabbaq.admin.DriverFilter, val query: String) : AdminRequest
+    data object NotifyGroup : AdminRequest
 }
 
 private enum class Access { CHECKING, GRANTED, DENIED, FAILED }
 
-private const val SUPPORT_POLL_MILLIS = 20_000L
+private const val HOME_POLL_MILLIS = 30_000L
 
 /**
  * The native administration. The account's admin role is confirmed once on entry; after that
@@ -155,32 +169,60 @@ private fun AdminGate(message: String, retry: () -> Unit, retryText: String = ""
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AdminWorkspace(session: AdminSession) {
-    var section by rememberSaveable { mutableStateOf(AdminSection.DRIVERS) }
+    val ar = LocaleManager.isArabic()
+    var section by rememberSaveable { mutableStateOf(AdminSection.HOME) }
+    var paymentsPart by rememberSaveable { mutableStateOf(PaymentsPart.REQUESTS) }
+    var commsPart by rememberSaveable { mutableStateOf(CommsPart.SUPPORT) }
+    var settingsPart by rememberSaveable { mutableStateOf(SettingsPart.OFFER) }
     var request by remember { mutableStateOf<AdminRequest?>(null) }
-    var supportUnread by remember { mutableIntStateOf(0) }
+    var home by remember { mutableStateOf<AdminHome?>(null) }
+    var homeFailure by remember { mutableStateOf<String?>(null) }
+    var homeLoading by remember { mutableStateOf(false) }
+    var homeReload by remember { mutableIntStateOf(0) }
+    var supportUnread by remember { mutableStateOf<Int?>(null) }
     val open: (AdminRequest) -> Unit = { next ->
         request = next
-        section = when (next) {
-            is AdminRequest.DiagnoseDriver, is AdminRequest.DiagnoseSupportId -> AdminSection.TELEMETRY
-            is AdminRequest.NotifyDriver -> AdminSection.NOTIFICATIONS
-            is AdminRequest.MessageDriver -> AdminSection.SUPPORT
-            is AdminRequest.OpenDriver -> AdminSection.DRIVERS
+        when (next) {
+            is AdminRequest.DiagnoseDriver, is AdminRequest.DiagnoseSupportId -> section = AdminSection.DIAGNOSIS
+            is AdminRequest.NotifyDriver, AdminRequest.NotifyGroup -> { section = AdminSection.COMMS; commsPart = CommsPart.NOTIFICATIONS }
+            is AdminRequest.MessageDriver -> { section = AdminSection.COMMS; commsPart = CommsPart.SUPPORT }
+            is AdminRequest.OpenDriver, is AdminRequest.OpenDrivers -> section = AdminSection.DRIVERS
         }
     }
-    BackHandler(enabled = section != AdminSection.DRIVERS) { section = AdminSection.DRIVERS }
+    val go: (HomeTarget) -> Unit = { target ->
+        when (target) {
+            is HomeTarget.Drivers -> open(AdminRequest.OpenDrivers(target.filter, target.query))
+            HomeTarget.PaymentRequests -> { section = AdminSection.PAYMENTS; paymentsPart = PaymentsPart.REQUESTS }
+            HomeTarget.Revenue -> { section = AdminSection.PAYMENTS; paymentsPart = PaymentsPart.REVENUE }
+            HomeTarget.Support -> { section = AdminSection.COMMS; commsPart = CommsPart.SUPPORT }
+            HomeTarget.Learning -> { section = AdminSection.SETTINGS; settingsPart = SettingsPart.LEARNING }
+            HomeTarget.GroupMessage -> open(AdminRequest.NotifyGroup)
+        }
+    }
+    BackHandler(enabled = section != AdminSection.HOME) { section = AdminSection.HOME }
 
-    // The support badge stays current in every section; the support section reports it itself.
+    // One poll feeds the home page and every badge, in every section.
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(lifecycleOwner, section) {
-        if (section == AdminSection.SUPPORT) return@LaunchedEffect
+    LaunchedEffect(lifecycleOwner, homeReload) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                AdminRepository.threads("open").onSuccess { list -> supportUnread = list.sumOf { it.unread } }
-                    .onFailure { session.failureOf(it, "") }
-                delay(SUPPORT_POLL_MILLIS)
+                homeLoading = true
+                AdminRepository.home().fold(
+                    onSuccess = { home = it; homeFailure = null; supportUnread = null },
+                    onFailure = { homeFailure = session.failureOf(it, if (ar) "تعذر تحميل الرئيسية. تحقق من الاتصال." else "Could not load the home page. Check the connection.").text },
+                )
+                homeLoading = false
+                delay(HOME_POLL_MILLIS)
             }
         }
     }
+    val h = home
+    // The support inbox reports its own count as soon as it reads it; the next poll takes over.
+    val badges = mapOf(
+        AdminSection.PAYMENTS to (h?.pendingPayments ?: 0),
+        AdminSection.COMMS to (supportUnread ?: h?.supportUnread ?: 0),
+        AdminSection.SETTINGS to (h?.learningWaiting ?: 0),
+    )
 
     Column(Modifier.fillMaxSize()) {
         Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
@@ -195,18 +237,20 @@ private fun AdminWorkspace(session: AdminSession) {
                     }
                 }
                 PrimaryScrollableTabRow(selectedTabIndex = section.ordinal, edgePadding = 8.dp) {
-                    val supportUnreadCd = stringResource(R.string.adm_support_unread_cd, supportUnread)
                     AdminSection.entries.forEach { entry ->
+                        val count = badges[entry] ?: 0
+                        val label = stringResource(entry.labelRes)
+                        val described = stringResource(R.string.adm_section_waiting_cd, label, count)
                         Tab(
                             selected = entry == section,
                             onClick = { section = entry },
                             modifier = Modifier.testTag("admin-tab-${entry.name.lowercase()}").semantics {
-                                if (entry == AdminSection.SUPPORT && supportUnread > 0) contentDescription = supportUnreadCd
+                                if (count > 0) contentDescription = described
                             },
                             text = {
-                                if (entry == AdminSection.SUPPORT && supportUnread > 0) {
-                                    BadgedBox(badge = { Badge { Text(if (supportUnread > 99) "99+" else supportUnread.toString()) } }) { Text(stringResource(entry.labelRes)) }
-                                } else Text(stringResource(entry.labelRes))
+                                if (count > 0) {
+                                    BadgedBox(badge = { Badge { Text(if (count > 99) "99+" else count.toString()) } }) { Text(label) }
+                                } else Text(label)
                             },
                         )
                     }
@@ -216,14 +260,65 @@ private fun AdminWorkspace(session: AdminSession) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val consume: () -> AdminRequest? = { request.also { request = null } }
             when (section) {
+                AdminSection.HOME -> AdminHomeSection(h, homeFailure, homeLoading, onRefresh = { homeReload++ }, go = go)
                 AdminSection.DRIVERS -> AdminDriversSection(session, consume, open)
-                AdminSection.SUPPORT -> AdminSupportSection(session, consume, open, onUnread = { supportUnread = it })
-                AdminSection.NOTIFICATIONS -> AdminNotificationsSection(session, consume)
-                AdminSection.CODES -> AdminCodesSection(session)
-                AdminSection.POLICY -> AdminPolicySection(session)
-                AdminSection.TELEMETRY -> AdminTelemetrySection(session, consume)
-                AdminSection.PROFILES -> AdminProfilesSection(session)
+                AdminSection.PAYMENTS -> Column(Modifier.fillMaxSize()) {
+                    AdminSubTabs(listOf(PaymentsPart.REQUESTS to (if (ar) "طلبات التحويل" else "Transfer requests"),
+                        PaymentsPart.REVENUE to (if (ar) "الإيرادات" else "Revenue"), PaymentsPart.CODES to stringResource(R.string.adm_sec_codes),
+                        PaymentsPart.BANK to (if (ar) "التحويل البنكي" else "Bank transfer")),
+                        paymentsPart, { paymentsPart = it }, tag = { "admin-payments-${it.name.lowercase()}" },
+                        badge = { if (it == PaymentsPart.REQUESTS) h?.pendingPayments ?: 0 else 0 })
+                    Box(Modifier.weight(1f)) {
+                        when (paymentsPart) {
+                            PaymentsPart.REQUESTS -> AdminScrollPage { AdminPaymentRequestsCard(session) }
+                            PaymentsPart.REVENUE -> AdminScrollPage { AdminRevenueCard(session) }
+                            PaymentsPart.CODES -> AdminCodesSection(session)
+                            PaymentsPart.BANK -> AdminScrollPage { AdminPaymentSettingsCard(session) }
+                        }
+                    }
+                }
+                AdminSection.COMMS -> Column(Modifier.fillMaxSize()) {
+                    AdminSubTabs(listOf(CommsPart.SUPPORT to stringResource(R.string.adm_sec_support), CommsPart.NOTIFICATIONS to stringResource(R.string.adm_sec_notifications),
+                        CommsPart.SOCIAL to (if (ar) "حسابات سبّاق" else "Sabbaq accounts")),
+                        commsPart, { commsPart = it }, tag = { "admin-comms-${it.name.lowercase()}" },
+                        badge = { if (it == CommsPart.SUPPORT) badges[AdminSection.COMMS] ?: 0 else 0 })
+                    Box(Modifier.weight(1f)) {
+                        when (commsPart) {
+                            CommsPart.SUPPORT -> AdminSupportSection(session, consume, open, onUnread = { supportUnread = it })
+                            CommsPart.NOTIFICATIONS -> AdminNotificationsSection(session, consume)
+                            CommsPart.SOCIAL -> AdminSocialLinksSection(session)
+                        }
+                    }
+                }
+                AdminSection.DIAGNOSIS -> AdminTelemetrySection(session, consume)
+                AdminSection.SETTINGS -> Column(Modifier.fillMaxSize()) {
+                    AdminSubTabs(listOf(SettingsPart.OFFER to stringResource(R.string.adm_sec_policy), SettingsPart.ENGINE to (if (ar) "المحرك عن بعد" else "Remote engine"), SettingsPart.REFERRALS to (if (ar) "الإحالات" else "Referrals"),
+                        SettingsPart.RELEASES to (if (ar) "الإصدارات" else "Releases"), SettingsPart.PLACES to (if (ar) "المناطق والمواقع" else "Places"),
+                        SettingsPart.LEARNING to (if (ar) "التعلم" else "Learning"), SettingsPart.PROFILES to stringResource(R.string.adm_sec_profiles),
+                        SettingsPart.ADMINS to (if (ar) "المدراء" else "Administrators"), SettingsPart.AUDIT to (if (ar) "سجل التدقيق" else "Audit log")),
+                        settingsPart, { settingsPart = it }, tag = { "admin-settings-${it.name.lowercase()}" },
+                        badge = { if (it == SettingsPart.LEARNING) h?.learningWaiting ?: 0 else 0 })
+                    Box(Modifier.weight(1f)) {
+                        when (settingsPart) {
+                            SettingsPart.OFFER -> AdminPolicySection(session, PolicyPart.OFFER)
+                            SettingsPart.ENGINE -> AdminEngineSection(session)
+                            SettingsPart.REFERRALS -> AdminPolicySection(session, PolicyPart.REFERRALS)
+                            SettingsPart.RELEASES -> AdminPolicySection(session, PolicyPart.RELEASES)
+                            SettingsPart.PLACES -> AdminPolicySection(session, PolicyPart.PLACES)
+                            SettingsPart.LEARNING -> AdminPolicySection(session, PolicyPart.LEARNING)
+                            SettingsPart.PROFILES -> AdminProfilesSection(session)
+                            SettingsPart.ADMINS -> AdminAdminsCard(session)
+                            SettingsPart.AUDIT -> AdminAuditSection(session)
+                        }
+                    }
+                }
             }
         }
     }
+}
+
+/** One card or more on a page that scrolls. */
+@Composable
+private fun AdminScrollPage(content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
 }

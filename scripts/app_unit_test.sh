@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the app module's JVM unit tests (app/src/test) without Gradle, as CI's
-# testDirectDebugUnitTest does: against the real android.jar stubs, so a test that reaches an
+# testDebugUnitTest does: against the real android.jar stubs, so a test that reaches an
 # Android API fails here exactly as it fails in CI. Prints JUnit's summary; exit code 1 on failure.
 set -u
 cd "$(dirname "$0")/.."

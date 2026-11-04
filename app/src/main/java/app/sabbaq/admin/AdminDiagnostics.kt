@@ -219,7 +219,7 @@ object AdminDiagnostics {
             }
             return Verdict((if (ar) "الطلبات تُرى وكلها ترفضها شروط المستخدم" else "Orders are seen and all are rejected by the user's conditions"), AdminAction.USER, (if (ar) "راجع معه الشروط؛ أكثر سبب رفض: ${top?.reason ?: "غير محدد"}." else "Review the conditions with them; top rejection reason: ${top?.reason ?: "unspecified"}."))
         }
-        if (total("CLICK_RESULT", "semantic") + total("CLICK_RESULT", "gesture") == 0L) {
+        if (rows.none { it.stage == "CLICK_RESULT" && it.reason?.startsWith("not_dispatched") == false && it.count > 0 }) {
             return Verdict((if (ar) "تعذر الضغط على زر القبول" else "Could not tap the accept button"), AdminAction.UPDATE, (if (ar) "يلزم إصلاح في التطبيق؛ راجع reason_code لمرحلة CLICK_RESULT." else "A fix in the app is needed; check the reason_code of the CLICK_RESULT stage."))
         }
         if (total("CONFIRMATION_CONFIRMED") == 0L && total("CONFIRMATION_TIMEOUT") > 0) {

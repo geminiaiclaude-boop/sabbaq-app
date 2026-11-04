@@ -59,6 +59,17 @@ class NotificationInboxTest {
     }
 
     @Test
+    fun `the end is announced three days before and again one day before`() {
+        val until = Instant.ofEpochMilli(now + 10 * 86_400_000L)
+        assertEquals(null, NotificationRules.endingSoon(LicenseState.ACTIVE, until, now))
+        val three = NotificationRules.endingSoon(LicenseState.ACTIVE, until, until.toEpochMilli() - 3 * 86_400_000L + 60_000)!!
+        val one = NotificationRules.endingSoon(LicenseState.ACTIVE, until, until.toEpochMilli() - 86_400_000L + 60_000)!!
+        assertTrue(three.id.endsWith(":3") && one.id.endsWith(":1") && three.id != one.id)
+        assertEquals(three.id, NotificationRules.endingSoon(LicenseState.ACTIVE, until, until.toEpochMilli() - 2 * 86_400_000L)!!.id)
+        assertEquals(null, NotificationRules.endingSoon(LicenseState.EXPIRED, until, until.toEpochMilli() - 3_600_000))
+    }
+
+    @Test
     fun `local events survive a server merge and old items expire`() {
         val withLocal = NotificationInbox.addLocal(InboxState(), local("local:ride:1"), now)
         val merged = NotificationInbox.mergeServer(withLocal, listOf(server("s1")), now)

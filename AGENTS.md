@@ -19,3 +19,11 @@ The non-negotiable rules, in short:
    `scripts/resource_check.py`; full builds happen in CI.
 7. New server changes are new numbered migrations in `supabase/migrations/`, with tests.
 8. Fix every defect you find in the same round, and state plainly what was not verified.
+9. No web administration panel. The administration lives only in the app
+   (`app/src/main/java/app/sabbaq/ui/admin/`); every admin feature goes there.
+   Never create HTML/JS admin pages; `admin/` holds only the CI guard test (`NoWebAdminTest`,
+   `admin/tests/admin-static.test.mjs`). The owner removed the old web panel on 2026-11-02.
+10. One version only: the APK under development. No build flavours, no second (store) build and
+    no code branches for one; every requested change goes into this APK. If the owner decides to
+    publish on Google Play, the same APK is prepared then, not before (owner, 2026-11-03;
+    `OneVersionTest`).

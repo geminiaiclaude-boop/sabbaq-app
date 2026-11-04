@@ -62,6 +62,8 @@ data class EngineConfig(
     val targetApp: TargetApp = TargetApp.JEENY,
     /** The reference engine turbo: tap the saved point the instant an offer word appears. */
     val turboModeEnabled: Boolean = false,
+    /** The reference engine's `stealth_gestures_enabled` (off by default): a jittered, human-length gesture tap (TapStyle). */
+    val stealthGesturesEnabled: Boolean = false,
     val clickX: Int? = null,
     val clickY: Int? = null,
     /** Geographic zones (the reference engine `dest_zones_*`): accept only destinations inside these polygons. */
@@ -84,12 +86,16 @@ data class EngineConfig(
     /** Shared exclude zones published to every driver; [globalDestExcludeOptOut] ignores them. */
     val globalDestExcludeZonesJson: String = "[]",
     val globalDestExcludeOptOut: Boolean = false,
+    /** The default zones the driver switched off one by one ([zones.SharedZones.key] of each, as a JSON list). */
+    val globalDestExcludeOffJson: String = "[]",
     val globalZoneProximityKm: Double = 0.0,
     /** Smart destination ("heading home"): accept only destinations within [smartDestAngle]° of this point's bearing. */
     val smartDestActive: Boolean = false,
     val smartDestLat: Double = 0.0,
     val smartDestLng: Double = 0.0,
     val smartDestAngle: Double = 45.0,
+    /** The administration's engine policy (0031); never saved with the driver's settings. */
+    @kotlinx.serialization.Transient val policy: EnginePolicy = EnginePolicy.DEFAULT,
 ) {
     /** The reference engine `priceEnabled && priceFilterEnabled` (the second flag is always on in its UI). */
     val priceFilterOn: Boolean get() = priceEnabled && (minPrice > 0.0 || maxPrice > 0.0)
@@ -119,5 +125,17 @@ data class EngineConfig(
     val markersWanted: Boolean get() = destZonesBearingEnabled && (destZonesEnabled ||
         (destExcludeZonesEnabled && destExcludeZonesJson.length > 2) || (!globalDestExcludeOptOut && globalDestExcludeZonesJson.length > 2))
 
-    fun lexicon(): JeenyLexicon = JeenyLexicon(acceptKeywordsExtra, timeKeywordsExtra, currencyKeywordsExtra, noiseKeywordsExtra)
+    /** Compiled once per change of the extra words or the policy: a reader is made for every frame. */
+    fun lexicon(): JeenyLexicon {
+        val key = LexiconCache.Key(acceptKeywordsExtra, timeKeywordsExtra, currencyKeywordsExtra, noiseKeywordsExtra, policy)
+        LexiconCache.last?.let { (k, lex) -> if (k == key) return lex }
+        return JeenyLexicon(acceptKeywordsExtra, timeKeywordsExtra, currencyKeywordsExtra, noiseKeywordsExtra, policy)
+            .also { LexiconCache.last = key to it }
+    }
+}
+
+/** The last compiled lexicon and what it was compiled from. */
+private object LexiconCache {
+    data class Key(val accept: String, val time: String, val currency: String, val noise: String, val policy: EnginePolicy)
+    @Volatile var last: Pair<Key, JeenyLexicon>? = null
 }

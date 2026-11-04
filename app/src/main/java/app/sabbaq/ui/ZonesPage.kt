@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.sabbaq.R
+import app.sabbaq.core.engine.zones.ZoneGeo
 import app.sabbaq.core.engine.zones.ZoneLimit
 import app.sabbaq.fleet.ZonePolicyRepository
 import app.sabbaq.core.engine.DecisionEngine
@@ -114,15 +115,9 @@ private fun FilterDraft.withZones(exclude: Boolean, zones: List<EditableZone>): 
     if (exclude) copy(excludeZonesJson = ZoneJson.write(zones)) else copy(zonesJson = ZoneJson.write(zones))
 
 /** Kilometres from the driver's last saved position to the zone's centre, or null when either is unknown. */
-private fun distanceKm(zone: EditableZone): Double? {
+internal fun distanceKm(zone: EditableZone): Double? {
     val me = ZoneStore.driverLocation() ?: return null
-    if (zone.points.isEmpty()) return null
-    val lat = zone.points.sumOf { it.latitude } / zone.points.size
-    val lng = zone.points.sumOf { it.longitude } / zone.points.size
-    val r = Math.toRadians(1.0)
-    val dLat = (lat - me[0]) * r; val dLng = (lng - me[1]) * r
-    val a = Math.sin(dLat / 2).let { it * it } + Math.cos(me[0] * r) * Math.cos(lat * r) * Math.sin(dLng / 2).let { it * it }
-    return 6371.0 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+    return ZoneGeo.centreKm(zone.points.map { doubleArrayOf(it.latitude, it.longitude) }, me[0], me[1])
 }
 
 /**
@@ -203,11 +198,28 @@ internal fun ZonesPage(
         }
     }
 
+    /** Caches a just-saved zone's street names in the background; the zone already works meanwhile. */
+    fun warmNames(zone: EditableZone) {
+        warming = zone.points
+        // Retried in the background after a failure (ZoneWarmer.warmUntilDone); each attempt reports here.
+        ZoneWarmer.warmUntilDone(zone.corners()) { result ->
+            scope.launch {
+                if (warming == zone.points) warming = null
+                notice = when {
+                    !ZoneCacheWarm.warmDone(result.ok, result.complete) -> context.getString(R.string.zp_warm_failed, zone.name) to false
+                    result.names > 0 -> context.getString(R.string.zp_warm_done, zone.name, result.names) to false
+                    else -> context.getString(R.string.zp_warm_empty, zone.name) to true
+                }
+            }
+        }
+    }
+
     BackRow(onBack)
     SabbaqPageHeader(stringResource(R.string.zone_group_title), stringResource(R.string.zp_intro)) {
         val activeNow = ZoneLimit.activeCount(draft.zonesJson, draft.excludeZonesJson)
+        val of = ZoneLimit.countOf(policy.maxActiveZones, include.size + exclude.size)
         Text(
-            if (policy.maxActiveZones > 0) stringResource(R.string.zp_active_of, activeNow, policy.maxActiveZones)
+            if (of != null) stringResource(R.string.zp_active_of, activeNow, of)
             else stringResource(R.string.zp_active_count, activeNow),
             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.testTag("zones-active-count"),
@@ -232,7 +244,6 @@ internal fun ZonesPage(
         onEdit = { editing = ZoneRef(false, it) },
         onDelete = { deleting = ZoneRef(false, it) },
     )
-    SharedZonesCard(policy.zonesJson, draft, onDraftChange) { viewing = it }
     ZoneListCard(
         exclude = true, zones = exclude, listOn = draft.excludeZonesEnabled, farLimitKm = farLimit, error = errors["excludeZones"], warming = warming,
         onListOn = { onDraftChange(draft.copy(excludeZonesEnabled = it)) },
@@ -244,6 +255,8 @@ internal fun ZonesPage(
         onEdit = { editing = ZoneRef(true, it) },
         onDelete = { deleting = ZoneRef(true, it) },
     )
+    // The administration's default places are exclusions too, so they come right after the driver's own.
+    SharedZonesCard(policy.zonesJson, draft, onDraftChange) { viewing = it }
 
     var moreOpen by rememberSaveable { mutableStateOf(errors.keys.any { it in ZONE_ADVANCED_KEYS }) }
     SabbaqCard(
@@ -299,9 +312,9 @@ internal fun ZonesPage(
             onSave = { drawn, toExclude ->
                 editing = null
                 val before = ref.index?.let { list.getOrNull(it) }
-                // A new or redrawn zone waits switched off until its streets and places are cached.
+                // A new or redrawn zone works at once; its street names are cached in the background.
                 val redrawn = before == null || before.points != drawn.points || before.pending
-                val zone = if (redrawn) drawn.copy(active = false, pending = true) else drawn
+                val zone = if (redrawn) drawn.copy(active = false, pending = false) else drawn
                 var next = draft
                 val from = list.toMutableList()
                 if (ref.index != null && toExclude == ref.exclude) {
@@ -314,8 +327,15 @@ internal fun ZonesPage(
                 // A first zone switches its list on: drawing it is the driver turning the condition on.
                 if (toExclude && !next.excludeZonesEnabled && next.zones(true).size == 1) next = next.copy(excludeZonesEnabled = true)
                 if (!toExclude && !next.zonesEnabled && next.zones(false).size == 1) next = next.copy(zonesEnabled = true)
+                if (redrawn) {
+                    val on = ZoneLimit.onSave(ZoneLimit.activeCount(next.zonesJson, next.excludeZonesJson), policy.maxActiveZones)
+                    val l = next.zones(toExclude).toMutableList()
+                    val k = l.indexOfFirst { it.points == zone.points }
+                    if (on && k >= 0) { l[k] = l[k].copy(active = true); next = next.withZones(toExclude, l) }
+                    notice = if (on) context.getString(R.string.zp_saved_on, zone.name) to false else limitText() to true
+                }
                 onDraftChange(next)
-                if (redrawn) warmThenActivate(toExclude, zone)
+                if (redrawn) warmNames(zone)
             },
         )
     }
@@ -330,6 +350,8 @@ internal fun ZonesPage(
             confirmButton = {
                 TextButton(onClick = {
                     deleting = null
+                    // A deleted zone's names are no longer worth retrying.
+                    ZoneStore.setNamesPending(ZoneCacheWarm.cornersKey(zone.corners()), false)
                     var next = draft.withZones(ref.exclude, list.toMutableList().also { it.removeAt(ref.index!!) })
                     // An empty list cannot stay on (it would fail validation and block every save).
                     if (ref.exclude && next.zones(true).isEmpty()) next = next.copy(excludeZonesEnabled = false)
@@ -438,7 +460,8 @@ private fun ZoneListCard(
         }
         zones.forEachIndexed { i, zone ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            ZoneRow(zone, accent, listOn, distanceKm(zone)?.takeIf { it > farLimitKm }, warming == zone.points,
+            val km = distanceKm(zone)
+            ZoneRow(zone, accent, listOn, km?.takeIf { it > farLimitKm }, km, warming == zone.points,
                 { onToggle(i, it) }, { onWarm(i) }, { onShowMap(i) }, { onNames(i) }, { onEdit(i) }, { onDelete(i) },
                 tag = (if (exclude) "zone-exclude-" else "zone-include-") + i)
         }
@@ -459,6 +482,7 @@ private fun ZoneRow(
     accent: Color,
     listOn: Boolean,
     farKm: Double?,
+    km: Double?,
     warmingNow: Boolean,
     onToggle: (Boolean) -> Unit,
     onWarm: () -> Unit,
@@ -483,11 +507,16 @@ private fun ZoneRow(
                     zone.active -> stringResource(R.string.zp_state_on)
                     else -> stringResource(R.string.zp_state_off)
                 }
-                Text(stringResource(R.string.zp_state_corners, state, zone.points.size), style = MaterialTheme.typography.bodySmall,
+                Text(if (km != null && farKm == null) stringResource(R.string.zp_state_corners_km, state, zone.points.size, Math.round(km).toInt())
+                    else stringResource(R.string.zp_state_corners, state, zone.points.size), style = MaterialTheme.typography.bodySmall,
                     color = if (zone.pending || farKm != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = if (zone.pending) Modifier.testTag("$tag-pending") else Modifier)
             }
-            Switch(checked = zone.active, onCheckedChange = onToggle, enabled = !warmingNow, modifier = Modifier.testTag("$tag-switch"))
+            Switch(checked = zone.active, onCheckedChange = onToggle, enabled = !(warmingNow && zone.pending), modifier = Modifier.testTag("$tag-switch"))
+            // The reference keeps «edit» on the row itself; the rarer actions stay in the menu.
+            IconButton(onClick = onEdit, modifier = Modifier.testTag("$tag-quick-edit")) {
+                Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.zp_edit))
+            }
             Box {
                 IconButton(onClick = { menu = true }, modifier = Modifier.testTag("$tag-menu")) {
                     Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.zp_zone_actions))

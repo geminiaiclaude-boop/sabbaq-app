@@ -1,0 +1,70 @@
+package app.sabbaq.service
+
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.app.NotificationCompat
+import app.sabbaq.LocaleManager
+import app.sabbaq.Settings
+import app.sabbaq.core.TelemetryStage
+import app.sabbaq.core.engine.PausedReminderPolicy
+import app.sabbaq.telemetry.TelemetryRepository
+import app.sabbaq.ui.MainActivity
+
+/**
+ * An offer appeared while monitoring was off: one reminder per stop (and at most every 30 minutes)
+ * that offers are arriving and Sabbaq is stopped. A driver's monitoring stayed off for a night of
+ * offers with nothing telling them (2026-11-01).
+ */
+object PausedOfferReminder {
+    private const val NOTIFICATION_ID = 1004
+    private val ACCEPT_WORDS = listOf("\u0642\u0628\u0648\u0644", "accept")
+    @Volatile private var shownSinceStop = false
+    @Volatile private var lastAtMs = 0L
+
+    /** Monitoring runs again: the next stop may remind once more. */
+    fun monitoringRunning() { shownSinceStop = false }
+
+    /** A ride-app event blocked because monitoring is off. */
+    fun onBlockedEvent(context: Context, source: AccessibilityNodeInfo?) {
+        val now = SystemClock.elapsedRealtime()
+        if (!PausedReminderPolicy.due(shownSinceStop, lastAtMs, now, Settings.subscriptionEndsAtMs, System.currentTimeMillis(), Settings.a11yDisclosureAccepted)) return
+        if (source == null || !hasAcceptWord(source, 0)) return
+        shownSinceStop = true
+        lastAtMs = now
+        TelemetryRepository.trace(TelemetryStage.PAUSED, "paused_offer_reminder")
+        val ar = LocaleManager.isArabic()
+        val title = if (ar) "وصلك عرض وسبّاق متوقف" else "An offer arrived and Sabbaq is stopped"
+        val text = if (ar) "المتابعة متوقفة فلن يقبل سبّاق أي طلب. اضغط لفتح سبّاق وتشغيل المتابعة."
+            else "Monitoring is off, so Sabbaq will not accept any order. Tap to open Sabbaq and start monitoring."
+        KeeperService.createChannels(context)
+        val open = PendingIntent.getActivity(context, NOTIFICATION_ID,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notification = NotificationCompat.Builder(context, KeeperService.ALERT_CHANNEL_ID)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setSmallIcon(app.sabbaq.R.drawable.ic_stat_sabbaq)
+            .setColor(0xFF4E2A84.toInt())
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .build()
+        runCatching { context.getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification) }
+    }
+
+    /** An accept control within depth 4, 8 children per node: an offer card, not a map or menu. */
+    private fun hasAcceptWord(node: AccessibilityNodeInfo, depth: Int): Boolean {
+        if (depth > 4) return false
+        val label = (node.text?.toString() ?: node.contentDescription?.toString() ?: "").lowercase()
+        if (label.isNotBlank() && ACCEPT_WORDS.any { it in label }) return true
+        for (i in 0 until minOf(node.childCount, 8)) {
+            val child = runCatching { node.getChild(i) }.getOrNull() ?: continue
+            if (hasAcceptWord(child, depth + 1)) return true
+        }
+        return false
+    }
+}

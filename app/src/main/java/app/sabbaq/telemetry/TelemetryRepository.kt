@@ -126,6 +126,19 @@ object TelemetryRepository {
         worker.launch { runCatching { drainCounters(); flush() } }
     }
 
+    /**
+     * The device heartbeat at once, not in up to 5 minutes: the administration's «monitoring now»
+     * follows the driver's switch within seconds (2026-11-03: a driver showed stopped while working).
+     */
+    /** Which conditions are on (flags only, no value): sent every 6 hours and when the driver saves them. */
+    fun conditionsNow() {
+        runCatching { trace(TelemetryStage.DEVICE_INFO, "conditions", detail = app.sabbaq.core.engine.ConditionFlags.of(app.sabbaq.Settings.engineConfig)) }
+    }
+
+    fun heartbeatNow() {
+        worker.launch { runCatching { heartbeat(); drainCounters(); flush() } }
+    }
+
     /** What a manual send achieved, for the button that asked for it. */
     sealed interface SendResult {
         data class Sent(val events: Int) : SendResult
@@ -171,6 +184,7 @@ object TelemetryRepository {
                     if (lastDeviceInfo == 0L || now - lastDeviceInfo >= DEVICE_INFO_INTERVAL_MS) {
                         lastDeviceInfo = now
                         appContext?.let { trace(TelemetryStage.DEVICE_INFO, "periodic", detail = KeepAlive.deviceInfo(it)) }
+                        conditionsNow()
                     }
                     drainCounters()
                     flush()
@@ -313,6 +327,8 @@ object TelemetryRepository {
         // Which profile version produced the observation: a fix published from the admin panel
         // can be confirmed (or ruled out) per device from the telemetry alone.
         profileVersion = runCatching { ProfileRepository.versionOf(emission.key.provider) }.getOrNull()?.let { "v$it" },
+        // Which engine policy (0031) the phone read with: the server's guard compares versions by it.
+        configVersion = runCatching { app.sabbaq.fleet.EnginePolicyRepository.policy().tag }.getOrNull(),
         targetAppVersion = installedVersion(emission.key.provider),
     )
 

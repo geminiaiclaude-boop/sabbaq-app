@@ -55,14 +55,19 @@ class DriverFlowTest {
 
     // The UI strings now come from resources; these flows are authored against the Arabic text,
     // so the content is composed with an Arabic context regardless of the emulator's language.
-    private fun show(content: @Composable () -> Unit) = compose.setContent {
+    /** [withRegistry] false hosts the page without an activity result registry, as a page outside an activity is. */
+    private fun show(withRegistry: Boolean = true, content: @Composable () -> Unit) = compose.setContent {
         val base = InstrumentationRegistry.getInstrumentation().targetContext
         val arabic = remember {
             val config = android.content.res.Configuration(base.resources.configuration)
             config.setLocale(java.util.Locale("ar"))
             base.createConfigurationContext(config)
         }
+        // The Arabic configuration context is not an activity, so the activity's result registry
+        // (photo picker, permission requests) is handed on explicitly, as the real activity provides it.
+        val registry = androidx.activity.compose.LocalActivityResultRegistryOwner.current.takeIf { withRegistry }
         CompositionLocalProvider(
+            *listOfNotNull(registry?.let { androidx.activity.compose.LocalActivityResultRegistryOwner provides it }).toTypedArray(),
             LocalContext provides arabic,
             LocalConfiguration provides arabic.resources.configuration,
             LocalLayoutDirection provides LayoutDirection.Rtl,
@@ -217,17 +222,13 @@ class DriverFlowTest {
     }
 
     @Test
-    fun sign_in_choice_opens_its_own_sign_in_page() {
+    fun sign_in_opens_straight_after_the_welcome() {
         show { LoginScreen(onLoginSuccess = {}) }
 
-        // Page 1 is only the choice; choosing opens the sign-in page shaped by it.
-        waitForText("كيف تريد أن تبدأ؟")
-        compose.onNodeWithText("اشترك الآن").performScrollTo().performClick()
-        waitForText("سجّل الدخول أو أنشئ حسابك")
-        compose.onNodeWithText("تغيير اختيارك").performScrollTo().performClick()
-        waitForText("كيف تريد أن تبدأ؟")
-        compose.onNodeWithText("لدي اشتراك").performScrollTo().performClick()
+        // The owner's sequence (2026-11-03): welcome, then sign-in; no choice page before it.
         waitForText("تسجيل الدخول")
+        compose.onAllNodesWithText("كيف تريد أن تبدأ؟").assertCountEquals(0)
+        compose.onAllNodesWithText("تغيير اختيارك").assertCountEquals(0)
     }
 
     @Test
@@ -249,5 +250,31 @@ class DriverFlowTest {
         compose.onNodeWithText("حذف نهائي").assertIsEnabled().performClick()
         // No session exists in this test: the request must be refused locally with a clear message.
         waitForText("انتهت الجلسة؛ سجّل الدخول من جديد")
+    }
+
+    @Test
+    fun pages_with_photo_picker_or_file_save_compose_without_a_result_registry() {
+        // Hosted outside an activity the photo picker and file save have no registry; the page must
+        // still open (the action shows disabled) instead of crashing while composing.
+        show(withRegistry = false) {
+            SubscriptionScreen(
+                licenseInMemory = false,
+                externalMessage = null,
+                externalMessageIsError = false,
+                onLicenseChanged = {},
+                onMessage = { _, _ -> },
+            )
+        }
+        compose.onNodeWithText("حذف حسابي").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun support_composer_without_a_result_registry_disables_attach_instead_of_crashing() {
+        show(withRegistry = false) {
+            SupportMediaComposer(value = "", onValueChange = {}, placeholder = "اكتب رسالتك…", staged = null, onStage = {},
+                sendEnabled = false, onSend = {})
+        }
+        compose.onNodeWithTag("support-attach").assertIsNotEnabled()
+        compose.onNodeWithTag("support-input").assertIsDisplayed()
     }
 }
