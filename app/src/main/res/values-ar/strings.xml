@@ -740,7 +740,7 @@
     <string name="sg_ready_title">سبّاق جاهز لك</string>
     <string name="sg_prepare_title">لنجهّز سبّاق معًا</string>
     <string name="sv_title">شاهد طريقة الإعداد</string>
-    <string name="sv_sub">فيديو قصير (دقيقة ونصف) يريك كل خطوة، ثم أكمل الخطوات أدناه.</string>
+    <string name="sv_sub">فيديو قصير (دقيقة ونصف) يريك كل خطوة من الخطوات أعلاه.</string>
     <string name="sv_watch">شاهد الفيديو</string>
     <string name="sv_loading">جارٍ تحميل الفيديو…</string>
     <string name="sv_failed">تعذّر تشغيل الفيديو. تأكد من الاتصال بالإنترنت ثم حاول مرة أخرى.</string>
