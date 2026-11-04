@@ -5,6 +5,9 @@ import app.sabbaq.LocaleManager
 import app.sabbaq.network.SupabaseClient
 import app.sabbaq.network.SupabaseClient.FeatureException
 import app.sabbaq.network.SupabaseClient.FeatureFailure
+import app.sabbaq.support.SupportConversation
+import app.sabbaq.support.SupportMessage
+import app.sabbaq.support.SupportThread
 import java.time.Instant
 import java.util.UUID
 import kotlinx.serialization.json.Json
@@ -68,16 +71,17 @@ data class AdminDevice(val correlationId: String?, val lastSeen: Instant?, val a
 
 data class AdminOverview(val p50Ms: Long?, val p90Ms: Long?, val samples: Int, val funnel: List<AdminFunnelRow>, val devices: List<AdminDevice>)
 
-data class AdminMessage(val fromAdmin: Boolean, val body: String, val at: Instant?)
-
 data class AdminConversation(
     val name: String,
     val phone: String,
     val closed: Boolean,
     val appVersion: String?,
     val correlationId: String?,
-    val messages: List<AdminMessage>,
-)
+    /** The messages with their files, reactions and read times, parsed as the driver's app does. */
+    val thread: SupportThread,
+) {
+    val messages: List<SupportMessage> get() = thread.messages
+}
 
 /** One verdict a support person can act on: what stops this driver and what to tell them. */
 data class AdminDiagnosis(
@@ -547,20 +551,38 @@ object AdminRepository {
                 closed = root.str("status") == "closed",
                 appVersion = root.str("last_app_version")?.takeIf(VERSION_NAME::matches),
                 correlationId = root.str("last_correlation_id")?.takeIf(AdminDiagnostics.SUPPORT_ID::matches),
-                messages = (root["messages"] as? JsonArray).orEmpty().mapNotNull { element ->
-                    val row = element as? JsonObject ?: return@mapNotNull null
-                    AdminMessage(row.str("sender") == "admin", row.str("body") ?: return@mapNotNull null, row.instant("created_at"))
-                },
+                thread = SupportConversation.parseThread(json, body) ?: SupportThread(),
             )
         }
     }
 
-    /** The client id is created once per typed reply and reused on retry, so a reply never doubles. */
-    suspend fun reply(driverId: String, clientId: String, body: String): Result<Unit> {
-        if (!UUID_PATTERN.matches(driverId) || body.trim().length !in 1..1000) return rejected()
+    /**
+     * The client id is created once per typed reply and reused on retry, so a reply never doubles.
+     * [imagePath] and [audioPath] are files already uploaded into the driver's folder.
+     */
+    suspend fun reply(driverId: String, clientId: String, body: String, imagePath: String? = null, audioPath: String? = null, audioMs: Int? = null): Result<Unit> {
+        val text = SupportConversation.bodyFor(body, imagePath != null || audioPath != null)
+        val filesOk = listOfNotNull(imagePath, audioPath).all { SupportConversation.FILE_PATH.matches(it) && it.startsWith("$driverId/") } &&
+            (imagePath == null || imagePath.endsWith(".jpg")) && (audioPath == null || (audioPath.endsWith(".m4a") && SupportConversation.audioLengthOk(audioMs)))
+        if (!UUID_PATTERN.matches(driverId) || text == null || !filesOk) return rejected()
         return SupabaseClient.adminRpc("admin_support_reply", buildJsonObject {
-            put("p_driver", driverId); put("p_client_id", clientId); put("p_body", body.trim())
+            put("p_driver", driverId); put("p_client_id", clientId); put("p_body", text)
+            imagePath?.let { put("p_image_path", it) }
+            if (audioPath != null) { put("p_audio_path", audioPath); put("p_audio_ms", audioMs) }
         }).map { }
+    }
+
+    /** Uploads a reply's photo or voice note into the driver's folder of the «support» bucket. */
+    suspend fun uploadSupportFile(driverId: String, bytes: ByteArray, audio: Boolean): Result<String> {
+        if (!UUID_PATTERN.matches(driverId)) return rejected()
+        return SupabaseClient.uploadSupportFile(driverId, bytes, audio)
+    }
+
+    /** The administration's one reaction on a message; null takes it back. */
+    suspend fun react(messageId: String, reaction: String?): Result<Boolean> {
+        if (!UUID_PATTERN.matches(messageId) || (reaction != null && reaction !in SupportConversation.REACTIONS)) return rejected()
+        return SupabaseClient.adminRpc("admin_support_react", buildJsonObject { put("p_message_id", messageId); put("p_reaction", reaction) })
+            .mapCatching { body -> (json.parseToJsonElement(body) as? JsonObject)?.get("ok")?.let { (it as? JsonPrimitive)?.booleanOrNull } == true }
     }
 
     fun newClientId(): String = UUID.randomUUID().toString()

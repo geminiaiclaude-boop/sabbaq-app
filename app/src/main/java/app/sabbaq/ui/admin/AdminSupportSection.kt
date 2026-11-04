@@ -2,6 +2,7 @@ package app.sabbaq.ui.admin
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AssistChip
@@ -59,10 +60,21 @@ import app.sabbaq.LocaleManager
 import app.sabbaq.admin.AdminConversation
 import app.sabbaq.admin.AdminRepository
 import app.sabbaq.admin.AdminThread
+import app.sabbaq.support.SupportAttachment
+import app.sabbaq.support.SupportConversation
+import app.sabbaq.support.SupportFiles
+import app.sabbaq.support.SupportMessage
+import app.sabbaq.ui.ReactionMenu
+import app.sabbaq.ui.ReactionPills
 import app.sabbaq.ui.SabbaqAnimatedMessage
 import app.sabbaq.ui.SabbaqTone
+import app.sabbaq.ui.SupportMediaComposer
+import app.sabbaq.ui.SupportMessageContent
+import app.sabbaq.ui.SupportVoicePlayback
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val POLL_MILLIS = 20_000L
 
@@ -81,6 +93,9 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
     var notice by remember { mutableStateOf<AdminNotice?>(null) }
     var reply by rememberSaveable { mutableStateOf("") }
     var pendingClientId by rememberSaveable { mutableStateOf<String?>(null) }
+    var staged by remember { mutableStateOf<SupportAttachment?>(null) }
+    // The staged file's bucket path once uploaded, so a retry does not upload it again.
+    var uploadedPath by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
     var toggling by remember { mutableStateOf(false) }
     var refreshTick by remember { mutableIntStateOf(0) }
@@ -128,31 +143,70 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
 
     val current = selected
     if (current != null) {
-        BackHandler { selected = null; conversation = null; pendingClientId = null }
+        fun leave() {
+            selected = null; conversation = null; pendingClientId = null
+            staged?.file?.delete(); staged = null; uploadedPath = null
+            SupportVoicePlayback.stop()
+        }
+        BackHandler { leave() }
         ConversationView(
             conversation = conversation?.takeIf { selected == current },
             notice = notice,
             reply = reply,
             sending = sending,
             toggling = toggling,
-            onBack = { selected = null; conversation = null; pendingClientId = null },
+            staged = staged,
+            onStage = { staged = it; uploadedPath = null; pendingClientId = null },
+            onBack = { leave() },
             onReplyChange = { reply = it.take(1000); pendingClientId = null },
             onSend = {
                 val body = reply.trim()
-                if (body.isEmpty() || body.length > 1000) {
-                    notice = failure((if (LocaleManager.isArabic()) "اكتب ردًا بين حرف و1000 حرف." else "Write a reply between 1 and 1000 characters."))
+                val attachment = staged
+                if (SupportConversation.bodyFor(body, attachment != null) == null) {
+                    notice = failure((if (LocaleManager.isArabic()) "اكتب ردًا حتى 1000 حرف أو أرفق صورة أو رسالة صوتية." else "Write a reply of up to 1000 characters, or attach a photo or a voice message."))
                 } else scope.launch {
                     val clientId = pendingClientId ?: AdminRepository.newClientId().also { pendingClientId = it }
                     sending = true
-                    AdminRepository.reply(current, clientId, body).fold(
+                    if (attachment != null && uploadedPath == null) {
+                        val bytes = withContext(Dispatchers.IO) { runCatching { attachment.file.readBytes() }.getOrNull() }
+                        val uploaded = if (bytes == null) null else AdminRepository.uploadSupportFile(current, bytes, attachment.audio)
+                        uploaded?.getOrNull()?.let { uploadedPath = it }
+                        if (uploadedPath == null) {
+                            notice = if (uploaded == null) failure(if (LocaleManager.isArabic()) "تعذر قراءة المرفق؛ أرفقه من جديد." else "Could not read the attachment; attach it again.")
+                                else session.failureOf(uploaded.exceptionOrNull() ?: IllegalStateException(), if (LocaleManager.isArabic()) "تعذر رفع المرفق. أعد المحاولة." else "Could not upload the attachment. Try again.")
+                            sending = false
+                            return@launch
+                        }
+                    }
+                    val path = uploadedPath
+                    AdminRepository.reply(current, clientId, body,
+                        imagePath = path?.takeIf { attachment?.audio == false },
+                        audioPath = path?.takeIf { attachment?.audio == true },
+                        audioMs = attachment?.audioMs).fold(
                         onSuccess = {
-                            pendingClientId = null; reply = ""
+                            // The sent file becomes the cached copy, so it is not downloaded back.
+                            if (attachment != null && path != null) SupportFiles.adopt(attachment.file, path)
+                            pendingClientId = null; reply = ""; staged = null; uploadedPath = null
                             notice = success((if (LocaleManager.isArabic()) "أُرسل الرد وسيصل السائق كإشعار." else "The reply was sent and reaches the driver as a notification."))
                             loadConversation(current, quiet = true); loadList(quiet = true)
                         },
                         onFailure = { notice = session.failureOf(it, (if (LocaleManager.isArabic()) "تعذر إرسال الرد. أعد المحاولة؛ لن يتكرر الرد." else "Could not send the reply. Try again; the reply will not be duplicated.")) },
                     )
                     sending = false
+                }
+            },
+            onReact = { message, emoji ->
+                val id = message.id
+                val loaded = conversation
+                if (id != null && loaded != null) scope.launch {
+                    val reaction = SupportConversation.toggled(message.adminReaction, emoji)
+                    fun with(value: String?) = loaded.copy(thread = loaded.thread.copy(messages = loaded.messages.map { if (it.id == id) it.copy(adminReaction = value) else it }))
+                    conversation = with(reaction)
+                    val ok = AdminRepository.react(id, reaction).getOrNull() == true
+                    if (!ok) {
+                        conversation = with(message.adminReaction)
+                        notice = failure(if (LocaleManager.isArabic()) "لم يُحفظ التفاعل. أعد المحاولة." else "The reaction was not saved. Try again.")
+                    }
                 }
             },
             onToggle = {
@@ -238,9 +292,12 @@ private fun ConversationView(
     reply: String,
     sending: Boolean,
     toggling: Boolean,
+    staged: SupportAttachment?,
+    onStage: (SupportAttachment?) -> Unit,
     onBack: () -> Unit,
     onReplyChange: (String) -> Unit,
     onSend: () -> Unit,
+    onReact: (SupportMessage, String) -> Unit,
     onToggle: () -> Unit,
     onDiagnose: () -> Unit,
     onOpenDriver: () -> Unit,
@@ -279,19 +336,8 @@ private fun ConversationView(
             when {
                 conversation == null -> item { Text((if (LocaleManager.isArabic()) "جارٍ فتح المحادثة…" else "Opening the conversation…"), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 conversation.messages.isEmpty() -> item { Text((if (LocaleManager.isArabic()) "لا رسائل بعد. يمكنك بدء المحادثة مع السائق." else "No messages yet. You can start the conversation with the driver."), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                else -> items(conversation.messages) { message ->
-                    val colors = MaterialTheme.colorScheme
-                    // The administration's messages sit on the reading side's end, like the driver's own view.
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (message.fromAdmin) Alignment.End else Alignment.Start) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (message.fromAdmin) colors.primary else colors.surfaceVariant,
-                            contentColor = if (message.fromAdmin) colors.onPrimary else colors.onSurface,
-                            modifier = Modifier.widthIn(max = 320.dp).semantics { contentDescription = (if (message.fromAdmin) (if (LocaleManager.isArabic()) "الإدارة: " else "Administration: ") else (if (LocaleManager.isArabic()) "السائق: " else "Driver: ")) + message.body },
-                        ) { Text(message.body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) }
-                        Text("${if (message.fromAdmin) (if (LocaleManager.isArabic()) "الإدارة" else "Administration") else (if (LocaleManager.isArabic()) "السائق" else "Driver")} · ${formatDateTime(message.at)}",
-                            style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 6.dp))
-                    }
+                else -> items(conversation.messages, key = { it.clientId }) { message ->
+                    AdminSupportBubble(message, conversation, onReact = { emoji -> onReact(message, emoji) })
                 }
             }
         }
@@ -302,15 +348,59 @@ private fun ConversationView(
                 AssistChip(onClick = { onQuickReply(text) }, label = { Text(label, maxLines = 1) })
             }
         }
-        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = reply, onValueChange = onReplyChange, placeholder = { Text((if (LocaleManager.isArabic()) "اكتب ردك…" else "Write your reply…")) }, maxLines = 5,
-                supportingText = { Text("${reply.length} / 1000") }, modifier = Modifier.weight(1f).testTag("admin-reply").focusRequester(replyFocus),
-            )
-            FilledIconButton(onClick = onSend, enabled = !sending && reply.isNotBlank() && conversation != null, modifier = Modifier.size(52.dp).testTag("admin-reply-send")) {
-                Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = (if (LocaleManager.isArabic()) "إرسال الرد" else "Send the reply"))
-            }
+        SupportMediaComposer(
+            value = reply,
+            onValueChange = onReplyChange,
+            placeholder = if (LocaleManager.isArabic()) "اكتب ردك…" else "Write your reply…",
+            staged = staged,
+            onStage = onStage,
+            sendEnabled = !sending && conversation != null && SupportConversation.bodyFor(reply, staged != null) != null,
+            onSend = onSend,
+            inputTag = "admin-reply",
+            sendTag = "admin-reply-send",
+            inputModifier = Modifier.focusRequester(replyFocus),
+            footer = {
+                Text(if (sending) (if (LocaleManager.isArabic()) "جارٍ الإرسال…" else "Sending…") else "${reply.length} / 1000",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, start = 4.dp))
+            },
+        )
+    }
+}
+
+/** One message as the administration sees it: files, reactions, and «read» once the driver opened the conversation. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun AdminSupportBubble(message: SupportMessage, conversation: AdminConversation, onReact: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val ar = LocaleManager.isArabic()
+    val fromAdmin = message.sender == app.sabbaq.support.SupportSender.ADMIN
+    var menu by remember { mutableStateOf(false) }
+    val what = listOfNotNull(message.body.takeIf { it.isNotBlank() }, if (message.hasImage) (if (ar) "صورة" else "photo") else null,
+        if (message.hasAudio) (if (ar) "رسالة صوتية" else "voice message") else null).joinToString(" · ")
+    // The administration's messages sit on the reading side's end, like the driver's own view.
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (fromAdmin) Alignment.End else Alignment.Start) {
+        androidx.compose.foundation.layout.Box {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = if (fromAdmin) colors.primary else colors.surfaceVariant,
+                contentColor = if (fromAdmin) colors.onPrimary else colors.onSurface,
+                modifier = Modifier.widthIn(max = 320.dp)
+                    .semantics { contentDescription = (if (fromAdmin) (if (ar) "الإدارة: " else "Administration: ") else (if (ar) "السائق: " else "Driver: ")) + what }
+                    .let { if (message.id != null) it.combinedClickable(onClick = {}, onLongClick = { menu = true }) else it },
+            ) { SupportMessageContent(message.body, message.imagePath, null, message.audioPath, null, message.audioMs) }
+            ReactionMenu(expanded = menu, current = message.adminReaction, onDismiss = { menu = false }, onPick = onReact)
         }
+        ReactionPills(message.adminReaction, message.driverReaction, onClick = if (message.id != null) ({ menu = true }) else null,
+            modifier = Modifier.padding(horizontal = 10.dp))
+        val who = when {
+            message.auto -> if (ar) "رد تلقائي" else "Automatic reply"
+            fromAdmin -> if (ar) "الإدارة" else "Administration"
+            else -> if (ar) "السائق" else "Driver"
+        }
+        val read = fromAdmin && SupportConversation.readByOther(message, conversation.thread)
+        val tick = if (!fromAdmin) "" else if (read) (if (ar) " · ✓✓ قرأها السائق" else " · ✓✓ read by the driver") else " · ✓"
+        Text("$who · ${formatDateTime(java.time.Instant.ofEpochMilli(message.createdAtEpochMs))}$tick",
+            style = MaterialTheme.typography.labelSmall, color = if (read) colors.primary else colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 6.dp))
     }
 }
 

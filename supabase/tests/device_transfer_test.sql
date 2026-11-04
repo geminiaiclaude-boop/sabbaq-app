@@ -129,3 +129,6 @@ reset role;
 
 -- Social links (0032).
 \ir social_links_test.sql
+
+-- Support media (0033).
+\ir support_media_test.sql

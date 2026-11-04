@@ -20,6 +20,9 @@
          the driver confirms. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Voice notes in the support conversation only, asked when the driver first taps the microphone. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <!-- Phone makers' auto-start screens that PowerSetup opens (package visibility, Android 11+). -->
     <queries>

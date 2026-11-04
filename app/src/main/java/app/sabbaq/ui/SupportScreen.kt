@@ -1,6 +1,9 @@
 package app.sabbaq.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -19,33 +23,36 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SupportAgent
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -56,12 +63,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import app.sabbaq.LocaleManager
 import app.sabbaq.R
-import androidx.compose.ui.res.stringResource
+import app.sabbaq.network.SupabaseClient
+import app.sabbaq.payments.Payments
+import app.sabbaq.support.SupportAttachment
 import app.sabbaq.support.SupportConversation
 import app.sabbaq.support.SupportDelivery
 import app.sabbaq.support.SupportMessage
 import app.sabbaq.support.SupportRepository
 import app.sabbaq.support.SupportSender
+import app.sabbaq.support.SupportThread
 import app.sabbaq.ui.theme.LocalSabbaqBrand
 import java.time.Instant
 import java.time.LocalDate
@@ -84,10 +94,19 @@ private fun supportTopics(ar: Boolean) = if (ar) listOf(
     "Suggestion or feedback" to "I have a suggestion: ",
 )
 
+/** One row of the conversation list: the greeting, a day separator or a message. */
+private sealed class SupportRow(val key: String) {
+    object Welcome : SupportRow("welcome")
+    class Day(val label: String, day: LocalDate) : SupportRow("d:$day")
+    class Message(val message: SupportMessage) : SupportRow(message.clientId)
+}
+
 /**
- * «مراسلة الدعم»: one conversation with the administration. The thread refreshes every few
- * seconds while the page is visible (not in the background); messages typed offline wait in the
- * outbox and go out by themselves, with a visible state and retry on each.
+ * «مراسلة الدعم»: one conversation with the administration, as the reference app has it: words,
+ * a photo or a voice note, a reaction on any message, «read» once the administration opened the
+ * conversation, tappable links, and the conversation opening at the first unread reply. The thread
+ * refreshes every few seconds while the page is visible (not in the background); messages typed
+ * offline wait in the outbox and go out by themselves, with a visible state and retry on each.
  */
 @Composable
 internal fun SupportPage() {
@@ -95,24 +114,59 @@ internal fun SupportPage() {
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     var draft by rememberSaveable { mutableStateOf("") }
+    var staged by remember { mutableStateOf<SupportAttachment?>(null) }
     var sendRefused by rememberSaveable { mutableStateOf(false) }
+    var whatsapp by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
+    // The badge count before this visit marks where the unread replies start.
+    val unreadAtOpen = remember { SupportRepository.state.value.unread }
+    var openedAtUnread by remember { mutableStateOf(false) }
+    // The first sync of this visit brings the unread replies; placing the list before it would count stale messages.
+    var synced by remember { mutableStateOf(false) }
 
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 SupportRepository.refresh()
+                synced = true
                 delay(SUPPORT_POLL_MILLIS)
             }
         }
     }
-    LaunchedEffect(ui.messages.size) {
-        if (ui.messages.isNotEmpty()) listState.animateScrollToItem(ui.messages.size - 1)
+    LaunchedEffect(Unit) {
+        whatsapp = Payments.offer().getOrNull()?.validWhatsapp ?: SupabaseClient.fetchPublicOffer().getOrNull()?.adminWhatsapp
+    }
+    DisposableEffect(Unit) { onDispose { SupportVoicePlayback.stop() } }
+
+    val rows = remember(ui.messages) {
+        buildList {
+            add(SupportRow.Welcome)
+            var previousDay: LocalDate? = null
+            ui.messages.forEach { message ->
+                val day = Instant.ofEpochMilli(message.createdAtEpochMs).atZone(ZoneId.systemDefault()).toLocalDate()
+                if (day != previousDay) { add(SupportRow.Day(supportDayLabel(day), day)); previousDay = day }
+                add(SupportRow.Message(message))
+            }
+        }
+    }
+    LaunchedEffect(rows.size, synced) {
+        if (ui.messages.isEmpty() || !synced) return@LaunchedEffect
+        val first = if (openedAtUnread) null else SupportConversation.firstUnreadIndex(ui.messages, unreadAtOpen)
+            ?.let { index -> rows.indexOfFirst { it is SupportRow.Message && it.message.clientId == ui.messages[index].clientId } }
+            ?.takeIf { it >= 0 }
+        val opening = !openedAtUnread
+        openedAtUnread = true
+        when {
+            first != null -> listState.scrollToItem(first)
+            opening -> listState.scrollToItem(rows.size - 1)
+            else -> listState.animateScrollToItem(rows.size - 1)
+        }
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {
         SupportHeader(closed = ui.closed)
         SupportGroupShortcut(Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+        whatsapp?.let { number -> SupportWhatsappShortcut(number, Modifier.padding(horizontal = 14.dp, vertical = 2.dp)) }
         if (ui.loadFailed) {
             SabbaqMessage(featureFailureText(ui.failure, stringResource(R.string.sup_conversation_noun)), isError = true,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
@@ -127,20 +181,16 @@ internal fun SupportPage() {
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    item(key = "welcome") { SupportWelcomeBubble() }
-                    var previousDay: LocalDate? = null
-                    ui.messages.forEach { message ->
-                        val day = Instant.ofEpochMilli(message.createdAtEpochMs).atZone(ZoneId.systemDefault()).toLocalDate()
-                        if (day != previousDay) {
-                            val label = supportDayLabel(day)
-                            item(key = "d:$day") { DaySeparator(label) }
-                            previousDay = day
-                        }
-                        item(key = message.clientId) {
-                            SupportBubble(
-                                message = message,
-                                onRetry = { scope.launch { SupportRepository.retry(message.clientId) } },
-                                onDiscard = { SupportRepository.discard(message.clientId) },
+                    items(rows, key = { it.key }) { row ->
+                        when (row) {
+                            SupportRow.Welcome -> SupportWelcomeBubble()
+                            is SupportRow.Day -> DaySeparator(row.label)
+                            is SupportRow.Message -> SupportBubble(
+                                message = row.message,
+                                thread = ui.thread,
+                                onRetry = { scope.launch { SupportRepository.retry(row.message.clientId) } },
+                                onDiscard = { scope.launch { SupportRepository.discard(row.message.clientId) } },
+                                onReact = { emoji -> scope.launch { SupportRepository.react(row.message, emoji) } },
                             )
                         }
                     }
@@ -155,15 +205,36 @@ internal fun SupportPage() {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
-        SupportComposer(
+        val canSend = SupportConversation.bodyFor(draft, staged != null) != null
+        SupportMediaComposer(
             value = draft,
             onValueChange = { draft = it.take(SupportConversation.MAX_LENGTH); sendRefused = false },
-            refused = sendRefused,
+            placeholder = stringResource(R.string.sup_placeholder),
+            staged = staged,
+            onStage = { staged = it; sendRefused = false },
+            sendEnabled = canSend,
             onSend = {
                 val text = draft
+                val attachment = staged
+                // The attachment leaves the composer at once; the outbox owns its file from here.
+                staged = null
+                draft = ""
                 scope.launch {
-                    if (SupportRepository.send(text)) draft = "" else sendRefused = true
+                    if (!SupportRepository.send(text, attachment)) { draft = text; staged = attachment; sendRefused = true }
                 }
+            },
+            footer = {
+                val remaining = SupportConversation.MAX_LENGTH - draft.length
+                Text(
+                    when {
+                        sendRefused -> stringResource(R.string.sup_refused)
+                        remaining < 200 -> stringResource(R.string.sup_remaining, remaining)
+                        else -> stringResource(R.string.sup_attach_note)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (sendRefused) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp, start = 4.dp),
+                )
             },
         )
     }
@@ -193,6 +264,27 @@ private fun SupportHeader(closed: Boolean) {
     }
 }
 
+/** A direct WhatsApp chat with the administration, from the number set in the admin panel. */
+@Composable
+private fun SupportWhatsappShortcut(number: String, modifier: Modifier = Modifier) {
+    val url = PurchaseLink.supportQuestionUrl(number) ?: return
+    val context = LocalContext.current
+    Surface(
+        shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .clickable(role = Role.Button) {
+                runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }.testTag("support-whatsapp-admin"),
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.AutoMirrored.Outlined.Chat, contentDescription = null)
+            Text(stringResource(R.string.sup_whatsapp_admin), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SupportEmptyState(loading: Boolean, onTopic: (String) -> Unit) {
@@ -205,6 +297,9 @@ private fun SupportEmptyState(loading: Boolean, onTopic: (String) -> Unit) {
             Text(stringResource(R.string.sup_loading), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             return@Column
         }
+        Text(stringResource(R.string.sup_empty_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.sup_empty_body), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         SupportWelcomeBubble()
         Text(stringResource(R.string.sup_choose_topic), style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -227,8 +322,10 @@ private fun SupportWelcomeBubble() {
             body = welcomeBody,
             createdAtEpochMs = 0,
         ),
+        thread = SupportThread(),
         onRetry = {},
         onDiscard = {},
+        onReact = null,
         showTime = false,
     )
 }
@@ -243,12 +340,27 @@ private fun DaySeparator(label: String) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SupportBubble(message: SupportMessage, onRetry: () -> Unit, onDiscard: () -> Unit, showTime: Boolean = true) {
+private fun SupportBubble(
+    message: SupportMessage,
+    thread: SupportThread,
+    onRetry: () -> Unit,
+    onDiscard: () -> Unit,
+    onReact: ((String) -> Unit)?,
+    showTime: Boolean = true,
+) {
     val colors = MaterialTheme.colorScheme
     val mine = message.sender == SupportSender.DRIVER
-    val bubbleCd = (if (mine) stringResource(R.string.sup_cd_you) else stringResource(R.string.sup_cd_admin)) + message.body
+    val what = listOfNotNull(
+        message.body.takeIf { it.isNotBlank() },
+        if (message.hasImage) stringResource(R.string.sup_photo_cd) else null,
+        if (message.hasAudio) stringResource(R.string.sup_voice_cd) else null,
+    ).joinToString(" · ")
+    val bubbleCd = (if (mine) stringResource(R.string.sup_cd_you) else stringResource(R.string.sup_cd_admin)) + what
     val time = Instant.ofEpochMilli(message.createdAtEpochMs).atZone(ZoneId.systemDefault()).format(supportTimeFormat)
+    val canReact = onReact != null && message.id != null
+    var menu by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth(),
         horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
@@ -257,27 +369,41 @@ private fun SupportBubble(message: SupportMessage, onRetry: () -> Unit, onDiscar
             Text(stringResource(R.string.sup_admin), style = MaterialTheme.typography.labelSmall, color = colors.primary, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
         }
-        Surface(
-            shape = RoundedCornerShape(
-                topStart = 18.dp, topEnd = 18.dp,
-                bottomStart = if (mine) 18.dp else 4.dp,
-                bottomEnd = if (mine) 4.dp else 18.dp,
-            ),
-            color = if (mine) colors.primary else colors.surfaceVariant,
-            contentColor = if (mine) colors.onPrimary else colors.onSurface,
-            modifier = Modifier.widthIn(max = 300.dp).semantics {
-                contentDescription = bubbleCd
-            },
-        ) {
-            Text(message.body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+        Box {
+            Surface(
+                shape = RoundedCornerShape(
+                    topStart = 18.dp, topEnd = 18.dp,
+                    bottomStart = if (mine) 18.dp else 4.dp,
+                    bottomEnd = if (mine) 4.dp else 18.dp,
+                ),
+                color = if (mine) colors.primary else colors.surfaceVariant,
+                contentColor = if (mine) colors.onPrimary else colors.onSurface,
+                modifier = Modifier.widthIn(max = 300.dp)
+                    .semantics { contentDescription = bubbleCd }
+                    .let { if (canReact) it.combinedClickable(onClick = {}, onLongClick = { menu = true }, onLongClickLabel = null) else it },
+            ) {
+                SupportMessageContent(message.body, message.imagePath, message.localImage, message.audioPath, message.localAudio, message.audioMs)
+            }
+            if (onReact != null) ReactionMenu(expanded = menu, current = message.driverReaction, onDismiss = { menu = false }, onPick = onReact)
         }
+        ReactionPills(message.driverReaction, message.adminReaction, onClick = if (canReact) ({ menu = true }) else null,
+            modifier = Modifier.offset(y = (-4).dp).padding(horizontal = 10.dp))
         Row(
             Modifier.padding(horizontal = 6.dp, vertical = 2.dp).semantics { liveRegion = LiveRegionMode.Polite },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             when (message.delivery) {
-                SupportDelivery.SENT -> if (showTime) Text(time, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                SupportDelivery.SENT -> if (showTime) {
+                    Text(time, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    if (mine) {
+                        val read = SupportConversation.readByOther(message, thread)
+                        val readCd = stringResource(if (read) R.string.sup_read else R.string.sup_delivered)
+                        Text(if (read) "✓✓" else "✓", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
+                            color = if (read) colors.primary else colors.onSurfaceVariant,
+                            modifier = Modifier.semantics { contentDescription = readCd })
+                    }
+                }
                 SupportDelivery.SENDING -> {
                     Icon(Icons.Outlined.Schedule, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(14.dp))
                     Text(stringResource(R.string.sup_sending), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
@@ -293,43 +419,6 @@ private fun SupportBubble(message: SupportMessage, onRetry: () -> Unit, onDiscar
                     TextButton(onClick = onDiscard) { Text(stringResource(R.string.sup_discard)) }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SupportComposer(value: String, onValueChange: (String) -> Unit, refused: Boolean, onSend: () -> Unit) {
-    val canSend = SupportConversation.normalize(value) != null
-    Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    placeholder = { Text(stringResource(R.string.sup_placeholder)) },
-                    maxLines = 5,
-                    modifier = Modifier.weight(1f).testTag("support-input"),
-                )
-                FilledIconButton(
-                    onClick = onSend,
-                    enabled = canSend,
-                    modifier = Modifier.size(52.dp).testTag("support-send"),
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary),
-                ) {
-                    Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = stringResource(R.string.sup_send_cd))
-                }
-            }
-            val remaining = SupportConversation.MAX_LENGTH - value.length
-            Text(
-                when {
-                    refused -> stringResource(R.string.sup_refused)
-                    remaining < 200 -> stringResource(R.string.sup_remaining, remaining)
-                    else -> stringResource(R.string.sup_attach_note)
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = if (refused) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp, start = 4.dp),
-            )
         }
     }
 }

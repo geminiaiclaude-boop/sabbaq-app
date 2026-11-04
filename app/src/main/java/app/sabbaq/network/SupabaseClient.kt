@@ -14,6 +14,7 @@ import app.sabbaq.BuildConfig
 import app.sabbaq.core.OfferTelemetryContract
 import app.sabbaq.core.OfferTelemetryEvent
 import app.sabbaq.core.TelemetryUploadPolicy
+import app.sabbaq.support.SupportConversation
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.CancellationException
@@ -267,11 +268,6 @@ object SupabaseClient {
     fun featureFailureOf(error: Throwable?): FeatureFailure =
         (error as? FeatureException)?.kind ?: FeatureFailure.UNAVAILABLE
 
-    /**
-     * Sends one support message. Idempotent on [clientId], so a retry after a lost response is
-     * safe. REJECTED means the server refused the content (retrying unchanged cannot help);
-     * RETRY covers network and server faults.
-     */
     /** The server's answer for one order address (shared cache, Google behind it). */
     sealed class GeocodeAnswer {
         class Found(val points: List<DoubleArray>) : GeocodeAnswer()
@@ -311,12 +307,27 @@ object SupabaseClient {
         }.getOrDefault(GeocodeAnswer.Unavailable)
     }
 
-    suspend fun sendSupportMessage(clientId: String, body: String, appVersion: String?, correlationId: String?): SupportSendResult {
+    /**
+     * Sends one support message, with words, an uploaded photo or voice note, or both. Idempotent on
+     * [clientId], so a retry after a lost response is safe. REJECTED means the server refused the
+     * content (retrying unchanged cannot help); RETRY covers network and server faults.
+     */
+    suspend fun sendSupportMessage(
+        clientId: String,
+        body: String,
+        appVersion: String?,
+        correlationId: String?,
+        imagePath: String? = null,
+        audioPath: String? = null,
+        audioMs: Int? = null,
+    ): SupportSendResult {
         val payload = buildJsonObject {
             put("p_client_id", clientId)
             put("p_body", body)
             appVersion?.let { put("p_app_version", it) }
             correlationId?.let { put("p_correlation_id", it) }
+            imagePath?.let { put("p_image_path", it) }
+            if (audioPath != null && audioMs != null) { put("p_audio_path", audioPath); put("p_audio_ms", audioMs) }
         }
         return supportCall("rpc/support_send", payload) { response ->
             Result.success(when {
@@ -326,6 +337,18 @@ object SupabaseClient {
                 else -> SupportSendResult.RETRY
             })
         }.getOrDefault(SupportSendResult.RETRY)
+    }
+
+    /** The driver's one reaction on a message of their conversation; null takes it back (0033). */
+    suspend fun supportReact(messageId: String, reaction: String?): Result<Boolean> {
+        if (!RECEIPT_FOLDER.matches(messageId) || (reaction != null && reaction !in SupportConversation.REACTIONS)) {
+            return Result.failure(FeatureException(FeatureFailure.REJECTED))
+        }
+        val payload = buildJsonObject { put("p_message_id", messageId); put("p_reaction", reaction) }
+        return supportCall("rpc/support_react", payload) { response ->
+            if (!response.isSuccessful) Result.failure(FeatureException.fromStatus(response.code))
+            else Result.success(runCatching { responseObject(response.body)["ok"]?.jsonPrimitive?.booleanOrNull }.getOrNull() == true)
+        }
     }
 
     /**
@@ -408,54 +431,109 @@ object SupabaseClient {
      * Deletes every receipt photo in the driver's own folder; called before the account is deleted,
      * since deleting database rows does not remove stored files. Success when there is none.
      */
-    suspend fun deleteMyReceipts(): Result<Unit> {
-        val folder = accountId() ?: return Result.failure(FeatureException(FeatureFailure.SESSION))
-        val listBody = buildJsonObject { put("prefix", folder); put("limit", 1000); put("offset", 0) }.toString().toRequestBody(jsonMediaType)
-        val names = featureCall({ token -> authenticatedRequest(endpoint("storage/v1/object/list/receipts"), token, listBody) }) { response ->
-            when {
-                response.code == 400 || response.code == 404 -> Result.success(emptyList())
-                !response.isSuccessful -> Result.failure(FeatureException.fromStatus(response.code))
-                else -> runCatching {
-                    (json.parseToJsonElement(response.body) as? JsonArray).orEmpty()
-                        .mapNotNull { (it as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull }
-                        .map { "$folder/$it" }.filter { RECEIPT_PATH.matches(it) }
-                }
-            }
-        }.getOrElse { return Result.failure(it) }
-        if (names.isEmpty()) return Result.success(Unit)
-        val deleteBody = buildJsonObject { put("prefixes", JsonArray(names.map { JsonPrimitive(it) })) }.toString().toRequestBody(jsonMediaType)
-        return featureCall({ token ->
-            requestBuilder(endpoint("storage/v1/object/receipts")).header("Authorization", "Bearer $token").delete(deleteBody).build()
-        }) { response -> if (response.isSuccessful) Result.success(Unit) else Result.failure(FeatureException.fromStatus(response.code)) }
-    }
+    suspend fun deleteMyReceipts(): Result<Unit> = deleteMyFiles("receipts", RECEIPT_PATH)
 
     /** A receipt photo for the administration (the bucket's policy lets only admins read others'). */
     suspend fun downloadReceipt(path: String): Result<ByteArray> {
         if (!RECEIPT_PATH.matches(path)) return Result.failure(FeatureException(FeatureFailure.REJECTED))
+        return downloadObject("receipts", path, "image/jpeg", MAX_RECEIPT_BYTES)
+    }
+
+    const val MAX_SUPPORT_BYTES = 2 * 1024 * 1024
+
+    /**
+     * Uploads a support photo (JPEG) or voice note (AAC in MP4) into [folder] of the private
+     * «support» bucket (0033) and returns its path for the message: the driver writes only their
+     * own folder; the administration writes the driver's folder, which the server checks too.
+     */
+    suspend fun uploadSupportFile(folder: String, bytes: ByteArray, audio: Boolean): Result<String> {
+        if (bytes.isEmpty() || bytes.size > MAX_SUPPORT_BYTES || !RECEIPT_FOLDER.matches(folder)) {
+            return Result.failure(FeatureException(FeatureFailure.REJECTED))
+        }
+        val path = "$folder/${java.util.UUID.randomUUID()}.${if (audio) "m4a" else "jpg"}"
+        val body = bytes.toRequestBody((if (audio) "audio/mp4" else "image/jpeg").toMediaType())
+        return featureCall({ token ->
+            requestBuilder(endpoint("storage/v1/object/support/$path"))
+                .header("Authorization", "Bearer $token").header("x-upsert", "false").post(body).build()
+        }) { response -> if (response.isSuccessful) Result.success(path) else Result.failure(FeatureException.fromStatus(response.code)) }
+    }
+
+    /** A photo or voice note of a support conversation: the driver's own, or any for the administration. */
+    suspend fun downloadSupportFile(path: String): Result<ByteArray> {
+        if (!SupportConversation.FILE_PATH.matches(path)) return Result.failure(FeatureException(FeatureFailure.REJECTED))
+        return downloadObject("support", path, if (path.endsWith(".m4a")) "audio/mp4" else "image/jpeg", MAX_SUPPORT_BYTES)
+    }
+
+    /** Deletes some of the driver's own support files (a message dropped after its file was uploaded). */
+    suspend fun deleteSupportFiles(paths: List<String>): Result<Unit> {
+        val folder = accountId() ?: return Result.failure(FeatureException(FeatureFailure.SESSION))
+        val own = paths.filter { SupportConversation.FILE_PATH.matches(it) && it.startsWith("$folder/") }
+        if (own.isEmpty()) return Result.success(Unit)
+        val deleteBody = buildJsonObject { put("prefixes", JsonArray(own.map { JsonPrimitive(it) })) }.toString().toRequestBody(jsonMediaType)
+        return featureCall({ token ->
+            requestBuilder(endpoint("storage/v1/object/support")).header("Authorization", "Bearer $token").delete(deleteBody).build()
+        }) { response -> if (response.isSuccessful) Result.success(Unit) else Result.failure(FeatureException.fromStatus(response.code)) }
+    }
+
+    /** Deletes the driver's support photos and voice notes; called before the account is deleted. */
+    suspend fun deleteMySupportFiles(): Result<Unit> = deleteMyFiles("support", SupportConversation.FILE_PATH)
+
+    /**
+     * Deletes every file in the driver's own folder of [bucket] whose path matches [pattern]; stored
+     * files do not go with the account's rows. Lists in pages of 1000 until the folder is empty.
+     */
+    private suspend fun deleteMyFiles(bucket: String, pattern: Regex): Result<Unit> {
+        val folder = accountId() ?: return Result.failure(FeatureException(FeatureFailure.SESSION))
+        repeat(50) {
+            val listBody = buildJsonObject { put("prefix", folder); put("limit", 1000); put("offset", 0) }.toString().toRequestBody(jsonMediaType)
+            val names = featureCall({ token -> authenticatedRequest(endpoint("storage/v1/object/list/$bucket"), token, listBody) }) { response ->
+                when {
+                    response.code == 400 || response.code == 404 -> Result.success(emptyList())
+                    !response.isSuccessful -> Result.failure(FeatureException.fromStatus(response.code))
+                    else -> runCatching {
+                        (json.parseToJsonElement(response.body) as? JsonArray).orEmpty()
+                            .mapNotNull { (it as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull }
+                            .map { "$folder/$it" }.filter { pattern.matches(it) }
+                    }
+                }
+            }.getOrElse { return Result.failure(it) }
+            if (names.isEmpty()) return Result.success(Unit)
+            val deleteBody = buildJsonObject { put("prefixes", JsonArray(names.map { JsonPrimitive(it) })) }.toString().toRequestBody(jsonMediaType)
+            featureCall({ token ->
+                requestBuilder(endpoint("storage/v1/object/$bucket")).header("Authorization", "Bearer $token").delete(deleteBody).build()
+            }) { response -> if (response.isSuccessful) Result.success(Unit) else Result.failure(FeatureException.fromStatus(response.code)) }
+                .onFailure { return Result.failure(it) }
+            if (names.size < 1000) return Result.success(Unit)
+        }
+        return Result.failure(FeatureException(FeatureFailure.UNAVAILABLE))
+    }
+
+    /** One private object, read in chunks and refused past [maxBytes]. */
+    private suspend fun downloadObject(bucket: String, path: String, accept: String, maxBytes: Int): Result<ByteArray> {
         if (refreshToken != null && SystemClock.elapsedRealtime() - accessIssuedAt > RENEW_AFTER_MILLIS) renewAccessToken()
         val session = sessions.snapshot() ?: return Result.failure(FeatureException(FeatureFailure.SESSION))
-        val request = requestBuilder(endpoint("storage/v1/object/authenticated/receipts/$path"))
-            .header("Authorization", "Bearer ${session.token}").header("Accept", "image/jpeg").get().build()
+        val request = requestBuilder(endpoint("storage/v1/object/authenticated/$bucket/$path"))
+            .header("Authorization", "Bearer ${session.token}").header("Accept", accept).get().build()
         return withContext(Dispatchers.IO) {
             try {
                 client.newCall(request).execute().use { response ->
                     val body = response.body
                     when {
                         !response.isSuccessful -> Result.failure(FeatureException.fromStatus(response.code))
-                        body == null || body.contentLength() > MAX_RECEIPT_BYTES -> Result.failure(FeatureException(FeatureFailure.REJECTED))
+                        body == null || body.contentLength() > maxBytes -> Result.failure(FeatureException(FeatureFailure.REJECTED))
                         else -> {
                             // InputStream.readNBytes needs Android 13; read in chunks up to one byte past the limit.
                             val bytes = body.byteStream().use { input ->
                                 val out = ByteArrayOutputStream()
                                 val buffer = ByteArray(16 * 1024)
-                                while (out.size() <= MAX_RECEIPT_BYTES) {
+                                while (out.size() <= maxBytes) {
                                     val n = input.read(buffer)
                                     if (n < 0) break
                                     out.write(buffer, 0, n)
                                 }
                                 out.toByteArray()
                             }
-                            if (bytes.size > MAX_RECEIPT_BYTES) Result.failure(FeatureException(FeatureFailure.REJECTED)) else Result.success(bytes)
+                            if (bytes.size > maxBytes) Result.failure(FeatureException(FeatureFailure.REJECTED)) else Result.success(bytes)
                         }
                     }
                 }
@@ -862,10 +940,14 @@ object SupabaseClient {
     suspend fun deleteAccount(): Result<Unit> {
         val session = sessions.snapshot()
             ?: return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد"))
-        // Receipt photos first: the account's rows go with it, stored files do not (0029).
+        // Receipt photos and support files first: the account's rows go with it, stored files do not (0029, 0033).
         if (deleteMyReceipts().isFailure) {
             return Result.failure(ClientRequestException(if (LocaleManager.isArabic()) "تعذر حذف صور الإيصالات. تحقق من الاتصال ثم أعد المحاولة."
                 else "Could not delete the receipt photos. Check the connection and try again."))
+        }
+        if (deleteMySupportFiles().isFailure) {
+            return Result.failure(ClientRequestException(if (LocaleManager.isArabic()) "تعذر حذف صور الدعم ورسائله الصوتية. تحقق من الاتصال ثم أعد المحاولة."
+                else "Could not delete the support photos and voice notes. Check the connection and try again."))
         }
         return networkCall {
             val request = authenticatedRequest(
