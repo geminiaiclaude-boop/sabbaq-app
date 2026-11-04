@@ -112,6 +112,7 @@ internal fun SupportPage() {
 
     Column(Modifier.fillMaxSize().imePadding()) {
         SupportHeader(closed = ui.closed)
+        SupportGroupShortcut(Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
         if (ui.loadFailed) {
             SabbaqMessage(featureFailureText(ui.failure, stringResource(R.string.sup_conversation_noun)), isError = true,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))

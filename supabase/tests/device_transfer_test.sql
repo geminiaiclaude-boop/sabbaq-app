@@ -126,3 +126,6 @@ reset role;
 
 -- The engine policy (0031).
 \ir engine_policy_test.sql
+
+-- Social links (0032).
+\ir social_links_test.sql

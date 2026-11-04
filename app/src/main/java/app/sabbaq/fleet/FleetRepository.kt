@@ -43,6 +43,7 @@ object FleetRepository {
         val app = context.applicationContext
         appContext = app
         EnginePolicyRepository.init(app)
+        SocialLinks.init(app)
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs.getString(KEY_RELEASE, null)?.let { decode(it)?.let(FleetParser::release) }?.let { releaseState.value = it }
         prefs.getString(KEY_LEXICON, null)?.let(::decode)?.let { o ->
@@ -103,6 +104,7 @@ object FleetRepository {
         }
         runCatching { ZonePolicyRepository.refresh() }
         runCatching { EnginePolicyRepository.refresh() }
+        runCatching { SocialLinks.refresh() }
         if (any) lastRefreshAt = now
         appContext?.let { runCatching { UpdateNotifier.maybeNotify(it, releaseState.value) } }
     }

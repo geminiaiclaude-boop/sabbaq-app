@@ -1154,6 +1154,12 @@ object SupabaseClient {
                 ?.let { Result.success(it) } ?: Result.failure(FeatureException(FeatureFailure.UNAVAILABLE))
         }
 
+    /** `social_links` (0032): Sabbaq's social accounts switched on, as JSON. */
+    suspend fun socialLinks(): Result<String> =
+        supportCall("rpc/social_links", buildJsonObject { }) { response ->
+            if (response.isSuccessful) Result.success(response.body) else Result.failure(FeatureException.fromStatus(response.code))
+        }
+
     /** `engine_policy` (0031): the engine policy for this phone, {"version": 0} when none applies. */
     suspend fun enginePolicy(): Result<JsonObject> =
         supportCall("rpc/engine_policy", buildJsonObject { put("p_app_code", app.sabbaq.BuildConfig.VERSION_CODE) }) { response ->

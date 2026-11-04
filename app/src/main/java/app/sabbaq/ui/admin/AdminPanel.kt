@@ -69,7 +69,7 @@ enum class AdminSection(val labelRes: Int) {
 enum class PaymentsPart { REQUESTS, REVENUE, CODES, BANK }
 
 /** The sub-pages of «التواصل». */
-enum class CommsPart { SUPPORT, NOTIFICATIONS }
+enum class CommsPart { SUPPORT, NOTIFICATIONS, SOCIAL }
 
 /** The sub-pages of «الإعدادات». */
 enum class SettingsPart { OFFER, ENGINE, REFERRALS, RELEASES, PLACES, LEARNING, PROFILES, ADMINS, AUDIT }
@@ -278,13 +278,15 @@ private fun AdminWorkspace(session: AdminSession) {
                     }
                 }
                 AdminSection.COMMS -> Column(Modifier.fillMaxSize()) {
-                    AdminSubTabs(listOf(CommsPart.SUPPORT to stringResource(R.string.adm_sec_support), CommsPart.NOTIFICATIONS to stringResource(R.string.adm_sec_notifications)),
+                    AdminSubTabs(listOf(CommsPart.SUPPORT to stringResource(R.string.adm_sec_support), CommsPart.NOTIFICATIONS to stringResource(R.string.adm_sec_notifications),
+                        CommsPart.SOCIAL to (if (ar) "حسابات سبّاق" else "Sabbaq accounts")),
                         commsPart, { commsPart = it }, tag = { "admin-comms-${it.name.lowercase()}" },
                         badge = { if (it == CommsPart.SUPPORT) badges[AdminSection.COMMS] ?: 0 else 0 })
                     Box(Modifier.weight(1f)) {
                         when (commsPart) {
                             CommsPart.SUPPORT -> AdminSupportSection(session, consume, open, onUnread = { supportUnread = it })
                             CommsPart.NOTIFICATIONS -> AdminNotificationsSection(session, consume)
+                            CommsPart.SOCIAL -> AdminSocialLinksSection(session)
                         }
                     }
                 }

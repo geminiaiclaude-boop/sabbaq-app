@@ -194,6 +194,7 @@
     <string name="settings_appearance">المظهر</string>
     <string name="settings_diagnostics">التشخيص والدعم</string>
     <string name="settings_platforms">التطبيقات المدعومة</string>
+    <string name="settings_community">مجتمع سبّاق</string>
     <string name="settings_more">المزيد</string>
     <string name="settings_title">الإعدادات</string>
     <string name="settings_intro">اضبط سبّاق على طريقتك. كل تغيير يُحفظ فورًا على هذا الجهاز.</string>

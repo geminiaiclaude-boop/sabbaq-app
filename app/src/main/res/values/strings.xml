@@ -191,6 +191,7 @@
     <string name="settings_appearance">Appearance</string>
     <string name="settings_diagnostics">Diagnostics &amp; support</string>
     <string name="settings_platforms">Supported apps</string>
+    <string name="settings_community">Sabbaq community</string>
     <string name="settings_more">More</string>
     <string name="settings_title">Settings</string>
     <string name="settings_intro">Set up Sabbaq your way. Every change is saved on this device at once.</string>
