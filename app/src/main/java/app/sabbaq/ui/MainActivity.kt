@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FilterAlt
@@ -66,6 +67,7 @@ import app.sabbaq.Settings
 import app.sabbaq.R
 import app.sabbaq.LocaleManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.res.stringResource
 import app.sabbaq.ThemeMode
 import app.sabbaq.network.LicenseState
@@ -526,6 +528,10 @@ internal fun SabbaqShell(
                     closeDrawer()
                     PublicLinks.open(context, PublicLinks.PRIVACY_POLICY)
                 },
+                onOpenSocial = { link ->
+                    closeDrawer()
+                    app.sabbaq.fleet.SocialLinks.open(context, link)
+                },
                 onOpenDeletion = {
                     closeDrawer()
                     PublicLinks.open(context, PublicLinks.ACCOUNT_DELETION)
@@ -673,6 +679,7 @@ private fun SabbaqDrawerSheet(
     onOpenDriverDestination: (DriverDestination) -> Unit,
     onOpenLogin: () -> Unit,
     onOpenPrivacy: () -> Unit,
+    onOpenSocial: (app.sabbaq.fleet.SocialLink) -> Unit,
     onOpenDeletion: () -> Unit,
     onRequestLogout: () -> Unit,
     logoutEnabled: Boolean,
@@ -759,6 +766,23 @@ private fun SabbaqDrawerSheet(
             if (!isAuthenticated) {
                 DrawerEntry(stringResource(R.string.ma_sign_in), Icons.Outlined.AccountCircle, selected = false, onClick = onOpenLogin)
             }
+            // «مجتمع سبّاق» (owner, 2026-11-04): the accounts the administration switched on, each opening in its
+            // own app; the section is absent while none is on.
+            val socialLinks by app.sabbaq.fleet.SocialLinks.links.collectAsState()
+            if (socialLinks.isNotEmpty()) {
+                DrawerSectionTitle(stringResource(R.string.settings_community))
+                socialLinks.forEach { link ->
+                    DrawerEntry(
+                        label = app.sabbaq.fleet.SocialLinks.label(link.kind),
+                        icon = SocialStyle.icon(link.kind),
+                        selected = false,
+                        accent = SocialStyle.color(link.kind),
+                        external = true,
+                        testTag = "drawer-social-${link.kind}",
+                        onClick = { onOpenSocial(link) },
+                    )
+                }
+            }
             DrawerSectionTitle(stringResource(R.string.language_title))
             LanguageSwitch(Modifier.fillMaxWidth().padding(horizontal = 10.dp).testTag("drawer-language"), fill = true)
             DrawerSectionTitle(stringResource(R.string.ma_sec_appearance))
@@ -838,11 +862,17 @@ private fun DrawerEntry(
     onClick: () -> Unit,
     destructive: Boolean = false,
     enabled: Boolean = true,
+    /** A platform's own colour for its icon badge (community rows). */
+    accent: Color? = null,
+    /** Opens outside Sabbaq; a trailing mark says so. */
+    external: Boolean = false,
+    testTag: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val tint = when {
         destructive -> colors.error
         selected -> colors.primary
+        accent != null -> accent
         else -> colors.onSurfaceVariant
     }
     Row(
@@ -851,9 +881,10 @@ private fun DrawerEntry(
             .heightIn(min = 52.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(if (selected) colors.primaryContainer.copy(alpha = 0.7f) else Color.Transparent)
-            .selectable(selected = selected, enabled = enabled, role = Role.Tab, onClick = onClick)
+            .selectable(selected = selected, enabled = enabled, role = if (external) Role.Button else Role.Tab, onClick = onClick)
             .alpha(if (enabled) 1f else 0.45f)
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 10.dp)
+            .let { if (testTag != null) it.testTag(testTag) else it },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -879,5 +910,8 @@ private fun DrawerEntry(
             color = if (destructive) colors.error else if (selected) colors.onPrimaryContainer else colors.onSurface,
             modifier = Modifier.weight(1f),
         )
+        if (external) {
+            Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
+        }
     }
 }
