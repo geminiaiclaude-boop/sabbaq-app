@@ -284,34 +284,51 @@ end $$;
 revoke all on function public.admin_engine_policy_rollback(integer, text) from public, anon;
 grant execute on function public.admin_engine_policy_rollback(integer, text) to authenticated;
 
--- How each policy reads and confirms over the last [p_hours]: one row per policy tag ("ep0" or
--- none = the built-in values). Telemetry is what phones say about themselves, so the guard must
--- not be steered by one driver: only signed-in drivers with an active trial or subscription count
--- (as the fleet learning counts them, 0021), devices are drivers, each driver adds at most 200 per
--- stage, and a candidate's tag counts only from drivers the server actually serves it to.
-create or replace function private.engine_policy_numbers(p_hours integer) returns table (
-    tag text, devices bigint, offers bigint, misses bigint, accepted bigint, confirmed bigint, unconfirmed bigint)
+-- What each driver's phone reported under each policy over the last [p_hours]. Telemetry is what
+-- phones say about themselves, so one driver must not steer the guard: only signed-in drivers with
+-- an active trial or subscription count (as the fleet learning counts them, 0021); only real tags
+-- count ("ep0" for the built-in values, or a policy that exists), a candidate's only from drivers
+-- the server serves it to; and each driver adds at most 200 per stage over all tags together.
+create or replace function private.engine_policy_rows(p_hours integer) returns table (
+    tag text, driver uuid, offers numeric, misses numeric, accepted numeric, confirmed numeric, unconfirmed numeric)
 language sql stable security definer set search_path = pg_catalog, public as $$
-    with per_driver as (
+    with raw as (
         select coalesce(nullif(e.config_version, ''), 'ep0') as tag, e.ingested_by as driver,
-               least(coalesce(sum(e.event_count) filter (where e.stage = 'OFFER_DETECTED'), 0), 200) as offers,
-               least(coalesce(sum(e.event_count) filter (where e.stage = 'OFFER_NOT_PARSED'), 0), 200) as misses,
-               least(coalesce(sum(e.event_count) filter (where e.stage = 'DECISION_ACCEPTED'), 0), 200) as accepted,
-               least(coalesce(sum(e.event_count) filter (where e.stage = 'CONFIRMATION_CONFIRMED'), 0), 200) as confirmed,
-               least(coalesce(sum(e.event_count) filter (where e.stage = 'CONFIRMATION_TIMEOUT'), 0), 200) as unconfirmed
+               coalesce(sum(e.event_count) filter (where e.stage = 'OFFER_DETECTED'), 0) as offers,
+               coalesce(sum(e.event_count) filter (where e.stage = 'OFFER_NOT_PARSED'), 0) as misses,
+               coalesce(sum(e.event_count) filter (where e.stage = 'DECISION_ACCEPTED'), 0) as accepted,
+               coalesce(sum(e.event_count) filter (where e.stage = 'CONFIRMATION_CONFIRMED'), 0) as confirmed,
+               coalesce(sum(e.event_count) filter (where e.stage = 'CONFIRMATION_TIMEOUT'), 0) as unconfirmed
         from public.offer_telemetry_events e
         join public.drivers d on d.id = e.ingested_by and d.status = 'active'
              and private.plan_state(d.trial_until, d.pro_until) in ('subscribed', 'trial')
         where e.received_at > now() - make_interval(hours => p_hours)
           and e.stage in ('OFFER_DETECTED', 'OFFER_NOT_PARSED', 'DECISION_ACCEPTED', 'CONFIRMATION_CONFIRMED', 'CONFIRMATION_TIMEOUT')
         group by 1, 2
+    ), real as (
+        select r.* from raw r
+        left join public.engine_policies p on r.tag = 'ep' || p.version
+        where r.tag = 'ep0'
+           or (p.version is not null and (p.status not in ('pilot', 'rollout') or private.engine_policy_serves(p, r.driver)))
+    ), total as (
+        select driver, sum(offers) o, sum(misses) m, sum(accepted) a, sum(confirmed) c, sum(unconfirmed) u from real group by driver
     )
-    select p.tag, count(*), sum(p.offers)::bigint, sum(p.misses)::bigint, sum(p.accepted)::bigint,
-           sum(p.confirmed)::bigint, sum(p.unconfirmed)::bigint
-    from per_driver p
-    left join public.engine_policies c on p.tag = 'ep' || c.version and c.status in ('pilot', 'rollout')
-    where c.version is null or private.engine_policy_serves(c, p.driver)
-    group by p.tag
+    -- A driver over 200 in a stage keeps 200 in all, shared between their tags as reported.
+    select r.tag, r.driver,
+           r.offers * least(1, 200 / nullif(t.o, 0)), r.misses * least(1, 200 / nullif(t.m, 0)),
+           r.accepted * least(1, 200 / nullif(t.a, 0)), r.confirmed * least(1, 200 / nullif(t.c, 0)),
+           r.unconfirmed * least(1, 200 / nullif(t.u, 0))
+    from real r join total t using (driver)
+$$;
+revoke all on function private.engine_policy_rows(integer) from public, anon, authenticated;
+
+-- One row per policy tag for the administration.
+create or replace function private.engine_policy_numbers(p_hours integer) returns table (
+    tag text, devices bigint, offers bigint, misses bigint, accepted bigint, confirmed bigint, unconfirmed bigint)
+language sql stable security definer set search_path = pg_catalog, public as $$
+    select tag, count(distinct driver), round(coalesce(sum(offers), 0))::bigint, round(coalesce(sum(misses), 0))::bigint,
+           round(coalesce(sum(accepted), 0))::bigint, round(coalesce(sum(confirmed), 0))::bigint, round(coalesce(sum(unconfirmed), 0))::bigint
+    from private.engine_policy_rows(p_hours) group by tag
 $$;
 revoke all on function private.engine_policy_numbers(integer) from public, anon, authenticated;
 
@@ -339,9 +356,10 @@ begin
     if not found then return 'no_candidate'; end if;
     select * into cand from private.engine_policy_numbers(6) where tag = 'ep' || c.version;
     if not found or cand.offers < 30 or cand.devices < 2 then return 'too_little'; end if;
-    select coalesce(sum(devices), 0) devices, coalesce(sum(offers), 0) offers, coalesce(sum(misses), 0) misses,
+    -- The rest of the fleet: every real tag but the candidate's, each driver counted once.
+    select count(distinct driver) devices, coalesce(sum(offers), 0) offers, coalesce(sum(misses), 0) misses,
            coalesce(sum(confirmed), 0) confirmed, coalesce(sum(unconfirmed), 0) unconfirmed
-    into base from private.engine_policy_numbers(6) where tag <> 'ep' || c.version;
+    into base from private.engine_policy_rows(6) where tag <> 'ep' || c.version;
     if base.offers < 30 then return 'no_baseline'; end if;
     c_read := cand.offers::numeric / nullif(cand.offers + cand.misses, 0);
     b_read := base.offers::numeric / nullif(base.offers + base.misses, 0);

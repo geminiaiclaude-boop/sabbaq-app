@@ -120,6 +120,20 @@ select gen_random_uuid(), now(), 'e5e5e5e5e5e5e5e5', 'sabbaq', '2.1', 33, 'jeeny
 from (values ('fa600000-0000-0000-0000-000000000004'::uuid), ('fa600000-0000-0000-0000-000000000005'::uuid)) d(id)
 cross join (values ('OFFER_DETECTED', 1), ('OFFER_NOT_PARSED', 5000)) s(stage, n);
 select pg_temp.expect_ep(private.engine_policy_guard() = 'too_little', 'forged candidate traffic does not count');
+-- Invented policy numbers count for nothing, and one driver's share is capped over all tags together.
+insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage,
+    event_count, config_version, ingested_by)
+select gen_random_uuid(), now(), 'f6f6f6f6f6f6f6f6', 'sabbaq', '2.1', 33, 'jeeny', 'OFFER_DETECTED', 200, 'ep' || (900000 + g),
+       'fa600000-0000-0000-0000-000000000004'::uuid
+from generate_series(1, 5) g;
+select pg_temp.expect_ep(not exists (select 1 from private.engine_policy_rows(6) where tag like 'ep9000%'), 'invented tags are dropped');
+insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage,
+    event_count, config_version, ingested_by)
+values (gen_random_uuid(), now(), 'f6f6f6f6f6f6f6f6', 'sabbaq', '2.1', 33, 'jeeny', 'OFFER_DETECTED', 500, 'ep0', 'fa600000-0000-0000-0000-000000000004'),
+       (gen_random_uuid(), now(), 'f6f6f6f6f6f6f6f6', 'sabbaq', '2.1', 33, 'jeeny', 'OFFER_DETECTED', 500, 'ep' || current_setting('test.v2'), 'fa600000-0000-0000-0000-000000000004');
+select pg_temp.expect_ep((select round(sum(offers)) from private.engine_policy_rows(6)
+    where driver = 'fa600000-0000-0000-0000-000000000004') <= 200, 'one driver adds at most 200 over all tags');
+delete from public.offer_telemetry_events where correlation_id = 'f6f6f6f6f6f6f6f6';
 
 insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage,
     event_count, config_version, ingested_by)
