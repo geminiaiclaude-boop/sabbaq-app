@@ -315,7 +315,14 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
         loading = false
     }
 
-    LazyColumn(Modifier.fillMaxSize().testTag("admin-driver-page"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // The result of an action shows where the administrator is looking (owner, 2026-11-04): a
+    // message at the top of a long page went unseen and the action was repeated. It floats at the
+    // bottom over the page; a success fades after a few seconds, a failure stays until tapped.
+    LaunchedEffect(notice) {
+        if (notice?.tone == SabbaqTone.Success) { delay(6_000); notice = null }
+    }
+    Box(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize().testTag("admin-driver-page"), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "back") {
             Row(
                 Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onBack).heightIn(min = 48.dp),
@@ -325,7 +332,6 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 Text(if (ar) "كل السائقين" else "All drivers", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
         }
-        item(key = "notice") { SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info) }
         val d = detail
         if (d == null) {
             item(key = "loading") {
@@ -457,8 +463,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
             }
         }
         item(key = "access") {
-            AdminDriverAccessCard(session, d.row.id, d.row.name, d.row.status, onChanged = { message -> notice = success(message); reload++ },
-                onFailed = { notice = it })
+            AdminDriverAccessCard(session, d.row.id, d.row.name, d.row.status, onChanged = { reload++ })
         }
     }
 
@@ -486,6 +491,9 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
             },
             onDismiss = { confirmReset = false },
         )
+    }
+    SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info,
+        Modifier.align(Alignment.BottomCenter).padding(16.dp).clickable { notice = null }.testTag("admin-driver-notice"))
     }
 }
 
@@ -612,7 +620,7 @@ private fun DriverConditions(c: Map<String, String>, ar: Boolean) {
 @androidx.compose.runtime.Composable
 private fun AdminDriverAccessCard(
     session: AdminSession, driverId: String, name: String, status: String,
-    onChanged: (String) -> Unit, onFailed: (AdminNotice) -> Unit,
+    onChanged: () -> Unit,
 ) {
     val ar = LocaleManager.isArabic()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -620,10 +628,16 @@ private fun AdminDriverAccessCard(
     var note by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
     var busy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var confirm by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
-    fun run(done: String, failed: String, call: suspend () -> Result<Unit>) = scope.launch {
-        busy = true
-        call().fold({ onChanged(done) }, { onFailed(session.failureOf(it, failed)) })
-        busy = false
+    // Which action runs now, and the outcome of the last one, shown inside this card right under
+    // its buttons so the administrator sees it was done and does not press again.
+    var running by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var result by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<AdminNotice?>(null) }
+    val working = if (ar) "جارٍ التنفيذ…" else "Working…"
+    fun onFailed(n: AdminNotice) { result = n }
+    fun run(what: String, done: String, failed: String, call: suspend () -> Result<Unit>) = scope.launch {
+        busy = true; running = what; result = null
+        call().fold({ result = success("✓ $done"); onChanged() }, { result = session.failureOf(it, failed) })
+        busy = false; running = null
     }
     SabbaqCard(title = if (ar) "التحكم في الاشتراك" else "Access control", modifier = Modifier.testTag("admin-access")) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -632,21 +646,22 @@ private fun AdminDriverAccessCard(
             }
         }
         AdminField(if (ar) "أيام التمديد (1–3650)" else "Days to add (1–3650)", days, { days = it.filter(Char::isDigit).take(4) }, enabled = !busy)
-        SabbaqButton(if (ar) "تمديد الاشتراك" else "Extend the subscription", enabled = !busy, modifier = Modifier.testTag("admin-extend"), onClick = {
+        SabbaqButton(if (running == "extend") working else if (ar) "تمديد الاشتراك" else "Extend the subscription", enabled = !busy, modifier = Modifier.testTag("admin-extend"), onClick = {
             val n = days.toIntOrNull()
             if (n == null || n !in 1..3650) { onFailed(AdminNotice(if (ar) "أيام التمديد بين 1 و3650." else "Days must be 1–3650.", app.sabbaq.ui.SabbaqTone.Error)); return@SabbaqButton }
-            run(if (ar) "مُدّد اشتراك $name $n يومًا." else "$name's subscription was extended by $n days.",
+            run("extend", if (ar) "مُدّد اشتراك $name $n يومًا." else "$name's subscription was extended by $n days.",
                 if (ar) "تعذر التمديد." else "Could not extend.") { AdminRepository.grantDays(driverId, n) }
         })
         AdminField(if (ar) "سبب للسائق عند الإنهاء أو الإيقاف (اختياري)" else "Reason for the driver when ending or suspending (optional)",
             note, { note = it.take(200) }, enabled = !busy)
-        SabbaqButton(if (ar) "إنهاء الاشتراك الآن" else "End the subscription now", style = SabbaqButtonStyle.Destructive, enabled = !busy,
+        SabbaqButton(if (running == "end") working else if (ar) "إنهاء الاشتراك الآن" else "End the subscription now", style = SabbaqButtonStyle.Destructive, enabled = !busy,
             onClick = { confirm = "end" })
-        if (status == "banned") SabbaqButton(if (ar) "إعادة تفعيل الحساب" else "Reactivate the account", enabled = !busy, style = SabbaqButtonStyle.Secondary,
-            onClick = { run(if (ar) "أُعيد تفعيل حساب $name." else "$name's account was reactivated.", if (ar) "تعذرت إعادة التفعيل." else "Could not reactivate.") {
+        if (status == "banned") SabbaqButton(if (running == "active") working else if (ar) "إعادة تفعيل الحساب" else "Reactivate the account", enabled = !busy, style = SabbaqButtonStyle.Secondary,
+            onClick = { run("active", if (ar) "أُعيد تفعيل حساب $name." else "$name's account was reactivated.", if (ar) "تعذرت إعادة التفعيل." else "Could not reactivate.") {
                 AdminRepository.setStatus(driverId, "active", note) } })
-        else SabbaqButton(if (ar) "إيقاف الحساب" else "Suspend the account", style = SabbaqButtonStyle.Destructive, enabled = !busy,
+        else SabbaqButton(if (running == "ban") working else if (ar) "إيقاف الحساب" else "Suspend the account", style = SabbaqButtonStyle.Destructive, enabled = !busy,
             onClick = { confirm = "ban" })
+        SabbaqAnimatedMessage(result?.text, result?.tone ?: app.sabbaq.ui.SabbaqTone.Info, Modifier.testTag("admin-access-result"))
     }
     confirm?.let { what ->
         AdminConfirm(
@@ -656,9 +671,9 @@ private fun AdminDriverAccessCard(
             confirm = if (what == "end") (if (ar) "إنهاء" else "End") else (if (ar) "إيقاف" else "Suspend"),
             onConfirm = {
                 confirm = null
-                if (what == "end") run(if (ar) "أُنهي اشتراك $name." else "$name's subscription was ended.", if (ar) "تعذر الإنهاء." else "Could not end it.") {
+                if (what == "end") run("end", if (ar) "أُنهي اشتراك $name." else "$name's subscription was ended.", if (ar) "تعذر الإنهاء." else "Could not end it.") {
                     AdminRepository.endAccess(driverId, note) }
-                else run(if (ar) "أُوقف حساب $name." else "$name's account was suspended.", if (ar) "تعذر الإيقاف." else "Could not suspend.") {
+                else run("ban", if (ar) "أُوقف حساب $name." else "$name's account was suspended.", if (ar) "تعذر الإيقاف." else "Could not suspend.") {
                     AdminRepository.setStatus(driverId, "banned", note) }
             },
             onDismiss = { confirm = null },
