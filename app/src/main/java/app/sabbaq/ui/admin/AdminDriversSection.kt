@@ -401,8 +401,14 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                     Stat(if (ar) "نقرات قبول" else "Accept taps", d.dayTaps)
                     Stat(if (ar) "قبول مؤكد" else "Confirmed", d.dayConfirmed)
                 }
-                Text(if (ar) "آخر 7 أيام: ${d.weekOffers} طلب، رُفض ${d.weekRejected}، ${d.weekConfirmed} قبول مؤكد" else "Last 7 days: ${d.weekOffers} offers, ${d.weekRejected} rejected, ${d.weekConfirmed} confirmed",
-                    style = MaterialTheme.typography.bodyMedium)
+                Text(if (ar) "آخر 7 أيام" else "Last 7 days", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Stat(if (ar) "طلبات رآها" else "Offers seen", d.weekOffers)
+                    Stat(if (ar) "طابقت شروطه" else "Matched", d.weekMatched)
+                    Stat(if (ar) "رُفضت" else "Rejected", d.weekRejected)
+                    Stat(if (ar) "نقرات قبول" else "Accept taps", d.weekTaps)
+                    Stat(if (ar) "قبول مؤكد" else "Confirmed", d.weekConfirmed)
+                }
                 if (d.rejectReasons.isNotEmpty()) {
                     Text(if (ar) "أكثر أسباب الرفض (7 أيام)" else "Top rejection reasons (7 days)", style = MaterialTheme.typography.labelLarge)
                     d.rejectReasons.forEach { AdminFact(AdminConsole.reasonLabel(it.code), it.count.toString()) }

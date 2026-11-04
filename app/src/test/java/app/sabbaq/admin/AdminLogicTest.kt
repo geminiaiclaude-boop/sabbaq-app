@@ -146,7 +146,7 @@ class AdminLogicTest {
             "account":{"id":"ac0e0000-0000-0000-0000-000000000002","full_name":"A","phone":"+966","email":"a@x.test","status":"active","device_id":"dev1"},
             "plan":{"state":"trial","trial_until":"2026-11-02T00:00:00+00:00","codes":[{"code":"AAAA-BBBB-CCCC-DDDD","days":30,"batch":"b1"}]},
             "live":{"state":"online","issue":"a11y_disabled","flags":"a11y=0,act=0","device":"mf=samsung,ram=8,bat=1"},
-            "activity":{"day":{"offers":7,"confirmed":2},"week":{"offers":20,"confirmed":5},"reject_reasons":[{"reason":"failed_price","count":4}]},
+            "activity":{"day":{"offers":7,"confirmed":2},"week":{"offers":20,"confirmed":5,"matched":9,"rejected":11,"taps":6},"reject_reasons":[{"reason":"failed_price","count":4}]},
             "referrals":{"invited":3,"rewarded":1},"support":{"status":"open","admin_unread":2,"messages":9},"notifications_30d":4}""") as JsonObject)!!
         val learning = AdminConsole.acceptLearning(json.parseToJsonElement("""{"live":["btnaccept"],"confirmed_30d":12,
             "candidates":[{"view_id":"btnaccept","accepts":9,"drivers":4,"proven":true},{"view_id":"x_y","accepts":2,"drivers":1,"proven":false}]}""") as JsonObject)
@@ -158,6 +158,7 @@ class AdminLogicTest {
         assertEquals("AAAA-BBBB-CCCC-DDDD", page.codes.single().code)
         assertEquals(7L, page.dayOffers)
         assertEquals(5L, page.weekConfirmed)
+        assertEquals(listOf(20L, 9L, 11L, 6L), listOf(page.weekOffers, page.weekMatched, page.weekRejected, page.weekTaps))
         assertEquals("failed_price", page.rejectReasons.single().code)
         assertEquals(false, page.flags["a11y"])
         assertEquals("Samsung · ذاكرة 8 ج.ب · البطارية بلا قيود", AdminConsole.deviceLine(page.device))
