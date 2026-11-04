@@ -115,7 +115,9 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
             liveness.pause(gate.reason)
             runtimeStatus.lifecycle(false, gate.reason)
             record(DiagnosticStage.GATE_BLOCKED, now, gate.reason)
-            if (gate.reason == "service_paused") runCatching { PausedOfferReminder.onBlockedEvent(this, event.source) }
+            if (gate.reason == "service_paused" && app.sabbaq.fleet.EnginePolicyRepository.policy().switches.pausedReminder) {
+                runCatching { PausedOfferReminder.onBlockedEvent(this, event.source) }
+            }
             return
         }
         PausedOfferReminder.monitoringRunning()
@@ -252,7 +254,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         if (reason == "no_offer") return
         if (reason == "active_ride") {
             DiagnosisRepository.funnel.activeRide()
-            missedOffers.tripScreen(SystemClock.elapsedRealtime())?.let { missed ->
+            missedOffers.tripScreen(SystemClock.elapsedRealtime())?.takeIf { app.sabbaq.fleet.EnginePolicyRepository.policy().switches.missedOfferWatch }?.let { missed ->
                 // A trip the driver began by hand: the offer before it is what the reader must learn.
                 TelemetryRepository.trace(TelemetryStage.OFFER_NOT_PARSED, missed.reason, detail = missed.detail, provider = provider)
                 if (!missed.reason.endsWith(":unseen")) ScreenSamples.sendManualAccept(MissedOfferWatch.WINDOW_MS)

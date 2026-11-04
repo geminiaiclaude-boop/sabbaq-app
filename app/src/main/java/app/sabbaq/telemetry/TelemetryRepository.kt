@@ -327,6 +327,8 @@ object TelemetryRepository {
         // Which profile version produced the observation: a fix published from the admin panel
         // can be confirmed (or ruled out) per device from the telemetry alone.
         profileVersion = runCatching { ProfileRepository.versionOf(emission.key.provider) }.getOrNull()?.let { "v$it" },
+        // Which engine policy (0031) the phone read with: the server's guard compares versions by it.
+        configVersion = runCatching { app.sabbaq.fleet.EnginePolicyRepository.policy().tag }.getOrNull(),
         targetAppVersion = installedVersion(emission.key.provider),
     )
 

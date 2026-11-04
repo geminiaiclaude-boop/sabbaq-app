@@ -63,7 +63,7 @@ object ScreenSamples {
         runCatching {
             walker.execute {
                 runCatching {
-                    val base = ScreenSampler.capture(screen, ScreenSampler.vocabulary(FleetRepository.lexicon().words))
+                    val base = ScreenSampler.capture(screen, ScreenSampler.vocabulary(FleetRepository.lexicon().words + EnginePolicyRepository.policy().samplerWords))
                     val nodes = base.nodes.take(149) + ScreenSampler.Node("SabbaqRead", "", intArrayOf(0, 0, 0, 0), false, true, read.take(40), 0)
                     val sample = ScreenSampler.Sample(nodes, ScreenSampler.signature(nodes))
                     if (!markSent(app, sample.signature)) return@runCatching
@@ -90,7 +90,7 @@ object ScreenSamples {
         runCatching {
             walker.execute {
                 runCatching {
-                    val sample = ScreenSampler.capture(screen, ScreenSampler.vocabulary(FleetRepository.lexicon().words))
+                    val sample = ScreenSampler.capture(screen, ScreenSampler.vocabulary(FleetRepository.lexicon().words + EnginePolicyRepository.policy().samplerWords))
                     remembered = Remembered(now, provider, packageName, reason, sample)
                 }
             }
@@ -136,7 +136,7 @@ object ScreenSamples {
         runCatching {
             walker.execute {
                 runCatching {
-                    val sample = ScreenSampler.capture(screen, ScreenSampler.vocabulary(FleetRepository.lexicon().words))
+                    val sample = ScreenSampler.capture(screen, ScreenSampler.vocabulary(FleetRepository.lexicon().words + EnginePolicyRepository.policy().samplerWords))
                     if (!markSent(app, sample.signature)) return@runCatching
                     val body = encode(provider, targetVersion(app, packageName), key, sample)
                     scope.launch { SupabaseClient.ingestScreenSample(body) }

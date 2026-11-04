@@ -109,11 +109,12 @@ class OfferFlow(
         }
 
         val now = nowMs()
+        val t = config.policy.timing
         pending?.let { p ->
             val elapsed = now - p.clickedAtMs
             val stillSameOffer = parsed?.acceptNode != null &&
-                (parsed.screenHash == currentRideHash || (config.turboModeEnabled && elapsed < TURBO_SAME_OFFER_MS)) &&
-                elapsed <= POST_ACCEPT_TIMEOUT_MS
+                (parsed.screenHash == currentRideHash || (config.turboModeEnabled && elapsed < t.turboSameOfferMs)) &&
+                elapsed <= t.postAcceptTimeoutMs
             if (!stillSameOffer) {
                 val outcome = when {
                     !isJeeny -> if (parsed?.isActiveRide == true) PostAcceptOutcome.Confirmed(parsed.destination) else PostAcceptOutcome.Inconclusive
@@ -135,7 +136,7 @@ class OfferFlow(
                             onPendingOutcome(PendingOutcome.NewOfferAppeared(p))
                         }
                     }
-                    PostAcceptOutcome.Inconclusive -> if (elapsed > POST_ACCEPT_TIMEOUT_MS) {
+                    PostAcceptOutcome.Inconclusive -> if (elapsed > t.postAcceptTimeoutMs) {
                         if (parsed?.acceptNode != null && parsed.screenHash == currentRideHash) {
                             pending = null
                             suppressIdentity = 0
@@ -164,14 +165,14 @@ class OfferFlow(
         if (hash != currentRideHash) {
             currentRideHash = hash
             rideDetectedAtMs = frameDetectedMs
-        } else if (sinceLastClick > SAME_RIDE_COOLDOWN_MS) {
+        } else if (sinceLastClick > t.sameRideCooldownMs) {
             rideDetectedAtMs = frameDetectedMs
         }
         if (isPostClickSuppressed(parsed.identity, now)) return FlowAction.Idle("post_click_suppressed")
-        if (hash == lastHandledRideHash && lastHandledWasAccepted && sinceLastClick < SAME_RIDE_COOLDOWN_MS) {
+        if (hash == lastHandledRideHash && lastHandledWasAccepted && sinceLastClick < t.sameRideCooldownMs) {
             return FlowAction.Idle("same_ride_cooldown")
         }
-        if (sinceLastClick < GLOBAL_CLICK_COOLDOWN_MS) return FlowAction.Idle("global_click_cooldown")
+        if (sinceLastClick < t.globalClickCooldownMs) return FlowAction.Idle("global_click_cooldown")
 
         val decision = DecisionEngine.decide(parsed, config, isBolt, zones)
         if (!decision.accept) {
@@ -198,7 +199,7 @@ class OfferFlow(
         pending?.let { old -> onPendingOutcome(PendingOutcome.Disappeared(old)) }
         pending = created
         suppressIdentity = clickedOfferIdentity
-        suppressUntilMs = now + POST_CLICK_SUPPRESS_MS
+        suppressUntilMs = now + t.postClickSuppressMs
         return FlowAction.Tap(parsed, decision, created)
     }
 
@@ -210,7 +211,7 @@ class OfferFlow(
         if (!config.instantTurbo || pending != null) return null
         val now = nowMs()
         if (now < lastClickTime) lastClickTime = now
-        if (now - lastClickTime < GLOBAL_CLICK_COOLDOWN_MS) return null
+        if (now - lastClickTime < config.policy.timing.globalClickCooldownMs) return null
         lastClickTime = now
         lastHandledWasAccepted = true
         val created = PendingRide(
@@ -288,6 +289,7 @@ class OfferFlow(
         return mean.toLong()
     }
 
+    /** The reference values; the administration's engine policy (0031) may change them within bounds. */
     companion object {
         const val GLOBAL_CLICK_COOLDOWN_MS = 100L
         const val SAME_RIDE_COOLDOWN_MS = 2500L

@@ -1,0 +1,272 @@
+package app.sabbaq.admin
+
+import app.sabbaq.LocaleManager
+import app.sabbaq.core.Bounds
+import app.sabbaq.core.engine.EngineConfig
+import app.sabbaq.core.engine.EnginePolicy
+import app.sabbaq.core.engine.SampleReplay
+import app.sabbaq.network.SupabaseClient
+import app.sabbaq.network.SupabaseClient.FeatureException
+import app.sabbaq.network.SupabaseClient.FeatureFailure
+import java.time.Instant
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+
+/** One published or drafted engine policy (admin_engine_policies, 0031). */
+data class EnginePolicyRow(
+    val version: Int, val status: String, val note: String?, val body: JsonObject, val rolloutPct: Int,
+    val pilot: List<String>, val minAppCode: Int?, val createdAt: Instant?, val createdBy: String?,
+    val promotedAt: Instant?, val endedAt: Instant?, val endReason: String?,
+) {
+    val tag: String get() = "ep$version"
+    val candidate: Boolean get() = status == "pilot" || status == "rollout"
+}
+
+/** How phones on one policy read and confirmed (admin_engine_policy_stats). */
+data class EngineStats(val tag: String, val devices: Long, val offers: Long, val misses: Long, val accepted: Long, val confirmed: Long, val unconfirmed: Long) {
+    /** Share of offer screens read in full, null without traffic. */
+    val readRate: Double? get() = (offers + misses).takeIf { it > 0 }?.let { offers.toDouble() / it }
+    val confirmRate: Double? get() = (confirmed + unconfirmed).takeIf { it > 0 }?.let { confirmed.toDouble() / it }
+}
+
+/**
+ * A draft as the administrator edits it: comma-separated additions and removals per list, the
+ * timings as typed and the switches; [body] turns it into the policy JSON the server and phones check.
+ */
+data class EngineDraft(
+    val adds: Map<String, String> = emptyMap(),
+    val removes: Map<String, String> = emptyMap(),
+    val timing: Map<String, String> = emptyMap(),
+    val rereads: String = "",
+    val switches: Map<String, Boolean> = emptyMap(),
+    val note: String = "",
+) {
+    fun body(): JsonObject = buildJsonObject {
+        put("schema", 1)
+        put("lists", buildJsonObject {
+            for (key in EnginePolicy.LISTS.keys) {
+                val add = split(adds[key]); val remove = split(removes[key])
+                if (add.isEmpty() && remove.isEmpty()) continue
+                put(key, buildJsonObject {
+                    if (add.isNotEmpty()) putJsonArray("add") { add.forEach { add(JsonPrimitive(it)) } }
+                    if (remove.isNotEmpty()) putJsonArray("remove") { remove.forEach { add(JsonPrimitive(it)) } }
+                })
+            }
+        })
+        put("timing", buildJsonObject {
+            for ((key, text) in timing) {
+                val t = text.trim()
+                if (t.isEmpty()) continue
+                // A number stays a number; anything else is sent as typed so the check names the field.
+                val n = t.toLongOrNull()
+                if (n != null) put(key, n) else put(key, t)
+            }
+            if (rereads.isNotBlank()) put("reread_delays_ms", buildJsonArray {
+                split(rereads).forEach { v -> val n = v.toLongOrNull(); add(if (n != null) JsonPrimitive(n) else JsonPrimitive(v)) }
+            })
+        })
+        put("switches", buildJsonObject { switches.forEach { (k, v) -> if (!v) put(k, false) } })
+    }
+
+    /** The draft as the phones would read it, or every reason it would be refused. */
+    fun check(): Result<EnginePolicy> = EnginePolicy.parse(buildJsonObject { put("version", 1); put("body", body()) })
+
+    companion object {
+        fun split(text: String?): List<String> = text.orEmpty().split(',', '،', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+
+        /** A draft that starts from a published policy's body. */
+        fun of(body: JsonObject): EngineDraft {
+            val lists = body["lists"] as? JsonObject
+            fun words(key: String, part: String) = ((lists?.get(key) as? JsonObject)?.get(part) as? JsonArray).orEmpty()
+                .mapNotNull { (it as? JsonPrimitive)?.content }.joinToString("، ")
+            val timing = body["timing"] as? JsonObject
+            val switches = body["switches"] as? JsonObject
+            return EngineDraft(
+                adds = EnginePolicy.LISTS.keys.associateWith { words(it, "add") }.filterValues { it.isNotEmpty() },
+                removes = EnginePolicy.LISTS.keys.associateWith { words(it, "remove") }.filterValues { it.isNotEmpty() },
+                timing = EnginePolicy.TIMING_BOUNDS.keys.mapNotNull { k -> (timing?.get(k) as? JsonPrimitive)?.content?.let { k to it } }.toMap(),
+                rereads = (timing?.get("reread_delays_ms") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }.joinToString(", "),
+                switches = EnginePolicy.SWITCHES.associateWith { (switches?.get(it) as? JsonPrimitive)?.booleanOrNull ?: true },
+            )
+        }
+    }
+}
+
+/** A field sample replayed with two policies. */
+data class ReplayDiff(val id: Long, val provider: String, val reason: String, val before: SampleReplay.Outcome, val after: SampleReplay.Outcome) {
+    val changed: Boolean get() = before != after
+}
+
+/** The administration's engine-policy calls and their wording; parsing is tolerant row by row. */
+object AdminEngine {
+    private val json = Json { ignoreUnknownKeys = true }
+    private val ar: Boolean get() = LocaleManager.isArabic()
+
+    suspend fun policies(): Result<List<EnginePolicyRow>> = SupabaseClient.adminRpc("admin_engine_policies").mapCatching { body ->
+        (json.parseToJsonElement(body) as? JsonArray).orEmpty().mapNotNull { e -> row(e as? JsonObject ?: return@mapNotNull null) }
+    }
+
+    internal fun row(o: JsonObject): EnginePolicyRow? {
+        return EnginePolicyRow(
+        version = o.int("version") ?: return null, status = o.str("status") ?: return null, note = o.str("note"),
+        body = o["body"] as? JsonObject ?: return null, rolloutPct = o.int("rollout_pct") ?: 0,
+        pilot = (o["pilot_drivers"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content },
+        minAppCode = o.int("min_app_code"), createdAt = o.instant("created_at"), createdBy = o.str("created_by"),
+        promotedAt = o.instant("promoted_at"), endedAt = o.instant("ended_at"), endReason = o.str("end_reason"),
+        )
+    }
+
+    /** The new draft's version, or the reasons it was refused (checked here first, then by the server). */
+    suspend fun save(draft: EngineDraft): Result<Pair<Int?, List<String>>> {
+        draft.check().exceptionOrNull()?.let { return Result.success(null to ((it as? EnginePolicy.Invalid)?.errors ?: listOf("body"))) }
+        return SupabaseClient.adminRpc("admin_save_engine_policy", buildJsonObject {
+            put("p_body", draft.body()); put("p_note", draft.note.trim().take(300).ifBlank { null })
+        }).mapCatching { body ->
+            val o = json.parseToJsonElement(body) as JsonObject
+            if (o.bool("ok") == true) (o.int("version") to emptyList())
+            else null to (o["errors"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
+        }
+    }
+
+    /** null on success, otherwise the server's reason. */
+    suspend fun rollout(version: Int, pilot: List<String>, pct: Int, minAppCode: Int?): Result<String?> {
+        if (pct !in 0..100 || pilot.size > 200) return Result.failure(FeatureException(FeatureFailure.REJECTED))
+        return SupabaseClient.adminRpc("admin_engine_policy_rollout", buildJsonObject {
+            put("p_version", version); putJsonArray("p_pilot") { pilot.forEach { add(JsonPrimitive(it)) } }
+            put("p_pct", pct); put("p_min_app_code", minAppCode)
+        }).mapCatching(::okOrError)
+    }
+
+    suspend fun promote(version: Int): Result<String?> =
+        SupabaseClient.adminRpc("admin_engine_policy_promote", buildJsonObject { put("p_version", version) }).mapCatching(::okOrError)
+
+    suspend fun rollback(version: Int, reason: String): Result<String?> =
+        SupabaseClient.adminRpc("admin_engine_policy_rollback", buildJsonObject {
+            put("p_version", version); put("p_reason", reason.trim().take(200).ifBlank { null })
+        }).mapCatching(::okOrError)
+
+    suspend fun stats(hours: Int): Result<List<EngineStats>> =
+        SupabaseClient.adminRpc("admin_engine_policy_stats", buildJsonObject { put("p_hours", hours.coerceIn(1, 720)) }).mapCatching { body ->
+            (json.parseToJsonElement(body) as? JsonArray).orEmpty().mapNotNull { e ->
+                val o = e as? JsonObject ?: return@mapNotNull null
+                fun l(k: String) = (o[k] as? JsonPrimitive)?.longOrNull ?: 0L
+                EngineStats(o.str("tag") ?: return@mapNotNull null, l("devices"), l("offers"), l("misses"), l("accepted"), l("confirmed"), l("unconfirmed"))
+            }
+        }
+
+    /** The latest field samples (any status), each read with [current] and with [draft]. */
+    suspend fun replay(current: EnginePolicy, draft: EnginePolicy, limit: Int = 50): Result<List<ReplayDiff>> =
+        SupabaseClient.adminRpc("admin_screen_samples", buildJsonObject { put("p_status", null as String?); put("p_limit", limit.coerceIn(1, 100)) })
+            .mapCatching { body ->
+                (json.parseToJsonElement(body) as? JsonArray).orEmpty().mapNotNull { e ->
+                    val o = e as? JsonObject ?: return@mapNotNull null
+                    val root = sampleTree(o["nodes"] as? JsonArray) ?: return@mapNotNull null
+                    val provider = o.str("provider") ?: "jeeny"
+                    ReplayDiff((o["id"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null, provider, o.str("reason").orEmpty(),
+                        SampleReplay.read(root, provider, EngineConfig(policy = current)),
+                        SampleReplay.read(root, provider, EngineConfig(policy = draft)))
+                }
+            }
+
+    /** The sample's nodes (c, v, b, k, e, t, d) as a tree; the reader's own «SabbaqRead» node is left out. */
+    internal fun sampleTree(nodes: JsonArray?): SampleReplay.Node? = SampleReplay.tree(nodes.orEmpty().mapNotNull { e ->
+        val o = e as? JsonObject ?: return@mapNotNull null
+        if (o.str("c") == "SabbaqRead") return@mapNotNull null
+        val b = (o["b"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }?.takeIf { it.size == 4 } ?: return@mapNotNull null
+        SampleReplay.Node(o.str("t"), o.str("c"), o.str("v"), o.bool("k") == true, o.bool("e") != false, Bounds(b[0], b[1], b[2], b[3]), o.int("d") ?: return@mapNotNull null)
+    })
+
+    private fun okOrError(body: String): String? {
+        val o = json.parseToJsonElement(body) as JsonObject
+        return if (o.bool("ok") == true) null else o.str("error") ?: "failed"
+    }
+
+    fun listLabel(key: String): String = (if (ar) LIST_AR else LIST_EN)[key] ?: key
+
+    /** One refusal reason in words. */
+    fun errorLabel(code: String): String {
+        val (kind, key) = code.substringBefore(':') to code.substringAfter(':', "")
+        val what = if (key.isEmpty()) "" else if (key in EnginePolicy.LISTS) listLabel(key) else key
+        return if (ar) when (kind) {
+            "entry" -> "$what: كلمة أو معرّف غير صالح (الكلمة حتى 40 حرفًا، والمعرّف حروف إنجليزية وأرقام و_ فقط)."
+            "list" -> "$what: حتى 60 إضافة و60 حذفًا."
+            "empty" -> "$what: لا يجوز حذف كل ما في القائمة."
+            "timing" -> "$what: خارج الحدود المسموحة."
+            "switch" -> "$what: يجب أن يكون تشغيلًا أو إيقافًا."
+            "too_many_drafts" -> "يوجد 20 مسودة؛ احذف أو انشر بعضها أولًا."
+            else -> "حقل غير معروف: $code"
+        } else when (kind) {
+            "entry" -> "$what: invalid word or id (words up to 40 characters; ids letters, digits and _ only)."
+            "list" -> "$what: up to 60 additions and 60 removals."
+            "empty" -> "$what: the list cannot be emptied."
+            "timing" -> "$what: outside the allowed bounds."
+            "switch" -> "$what: must be on or off."
+            "too_many_drafts" -> "There are 20 drafts; publish or remove some first."
+            else -> "Unknown field: $code"
+        }
+    }
+
+    fun statusLabel(s: String): String = if (ar) when (s) {
+        "draft" -> "مسودة"; "pilot" -> "تجربة على سائقين"; "rollout" -> "طرح تدريجي"; "active" -> "المعتمدة"
+        "retired" -> "سابقة"; "rolled_back" -> "متراجع عنها"; else -> s
+    } else when (s) {
+        "draft" -> "Draft"; "pilot" -> "Pilot"; "rollout" -> "Rolling out"; "active" -> "Active"
+        "retired" -> "Retired"; "rolled_back" -> "Rolled back"; else -> s
+    }
+
+    fun rolloutErrorLabel(code: String): String = if (ar) when (code) {
+        "nobody" -> "اختر سائقًا للتجربة أو نسبة أكبر من صفر."
+        "unknown_driver" -> "أحد سائقي التجربة غير موجود."
+        "other_candidate" -> "توجد سياسة أخرى قيد التجربة؛ اعتمدها أو أوقفها أولًا."
+        "not_rollable", "not_candidate", "not_live" -> "حالة السياسة لا تسمح بهذا الإجراء الآن؛ حدّث الصفحة."
+        else -> "رفض الخادم الإجراء."
+    } else when (code) {
+        "nobody" -> "Choose a pilot driver or a share above zero."
+        "unknown_driver" -> "A pilot driver does not exist."
+        "other_candidate" -> "Another policy is being tried; promote or stop it first."
+        "not_rollable", "not_candidate", "not_live" -> "The policy's state does not allow this now; refresh."
+        else -> "The server refused it."
+    }
+
+    fun timingLabel(key: String): String = if (ar) when (key) {
+        "post_accept_timeout_ms" -> "مهلة تأكيد القبول"; "same_ride_cooldown_ms" -> "مهلة الطلب نفسه بعد النقر"
+        "post_click_suppress_ms" -> "تجاهل الطلب نفسه بعد النقر"; "global_click_cooldown_ms" -> "أقل فاصل بين نقرتين"
+        "late_capture_delay_ms" -> "انتظار القراءة بعد التيربو"; "turbo_same_offer_ms" -> "نافذة الطلب نفسه في التيربو"
+        else -> key
+    } else key.removeSuffix("_ms").replace('_', ' ')
+
+    fun switchLabel(key: String): String = if (ar) when (key) {
+        "root_tap" -> "النقر بصلاحية root"; "turbo" -> "التيربو"; "partial_reread" -> "إعادة قراءة العرض الناقص"
+        "learned_id_fallback" -> "زر القبول بمعرّفه المتعلَّم"; "beside_reject_fallback" -> "زر القبول بجانب الرفض"
+        "missed_offer_watch" -> "رصد الطلبات الفائتة"; "paused_reminder" -> "تنبيه «سبّاق متوقف»"
+        else -> key
+    } else key.replace('_', ' ')
+
+    private val LIST_AR = mapOf(
+        "jeeny.accept" to "جيني: كلمات زر القبول", "jeeny.strong_accept" to "جيني: كلمات القبول الصريحة", "jeeny.reject" to "جيني: كلمات الرفض",
+        "jeeny.rule" to "جيني: نصوص القواعد", "jeeny.online" to "جيني: شاشة «متصل»", "jeeny.active_ride" to "جيني: عبارات الرحلة الجارية",
+        "jeeny.time_words" to "جيني: وحدات الوقت", "jeeny.time_hints" to "جيني: تلميحات الوقت", "jeeny.currency" to "جيني: العملة",
+        "jeeny.noise" to "جيني: نصوص ليست عناوين", "jeeny.unit" to "جيني: وحدات المسافة", "jeeny.card" to "جيني: الدفع بالبطاقة",
+        "jeeny.cash" to "جيني: الدفع نقدًا", "jeeny.network" to "جيني: رسائل انقطاع الشبكة",
+        "bolt.noise" to "بولت: نصوص ليست عناوين", "bolt.card" to "بولت: الدفع بالبطاقة", "bolt.cash" to "بولت: الدفع نقدًا",
+        "bolt.active_words" to "بولت: عبارات الرحلة الجارية", "bolt.accept_words" to "بولت: كلمات زر القبول", "bolt.active_ids" to "بولت: معرّفات الرحلة الجارية",
+        "bolt.ignored_ids" to "بولت: معرّفات تُتجاهل", "bolt.accept_ids" to "بولت: معرّفات زر القبول", "bolt.price_ids" to "بولت: معرّفات السعر",
+        "petra.noise" to "بترا: نصوص ليست عناوين", "petra.trip_words" to "بترا: عبارات الرحلة الجارية", "petra.accept_words" to "بترا: كلمات زر القبول", "petra.trip_ids" to "بترا: معرّفات الرحلة الجارية",
+        "petra.cancel_ids" to "بترا: معرّفات شاشة الإلغاء", "petra.ignored_ids" to "بترا: معرّفات تُتجاهل", "petra.accept_ids" to "بترا: معرّفات زر القبول",
+        "petra.reject_ids" to "بترا: معرّفات زر الرفض", "petra.price_ids" to "بترا: معرّفات السعر", "petra.time_ids" to "بترا: معرّفات الوقت",
+    )
+    private val LIST_EN = EnginePolicy.LISTS.keys.associateWith { k -> k.replace('.', ' ').replace('_', ' ') }
+
+    /** Every list label exists in both languages (AdminEngineTest). */
+    internal val arabicLabels: Map<String, String> get() = LIST_AR
+
+}

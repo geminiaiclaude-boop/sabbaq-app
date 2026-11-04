@@ -33,7 +33,8 @@ object FleetRepository {
     private val releaseState = MutableStateFlow(AppRelease())
     @Volatile private var lexicon = SharedLexicon()
     @Volatile private var shadow = SharedLexicon()
-    private class Merged(val own: EngineConfig, val lexicon: Int, val zones: ZonePolicyRepository.Policy, val result: EngineConfig, val city: String?)
+    private class Merged(val own: EngineConfig, val lexicon: Int, val zones: ZonePolicyRepository.Policy, val result: EngineConfig, val city: String?,
+                         val policy: app.sabbaq.core.engine.EnginePolicy)
     @Volatile private var merged: Merged? = null
 
     val release: StateFlow<AppRelease> = releaseState.asStateFlow()
@@ -41,6 +42,7 @@ object FleetRepository {
     fun init(context: Context) {
         val app = context.applicationContext
         appContext = app
+        EnginePolicyRepository.init(app)
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs.getString(KEY_RELEASE, null)?.let { decode(it)?.let(FleetParser::release) }?.let { releaseState.value = it }
         prefs.getString(KEY_LEXICON, null)?.let(::decode)?.let { o ->
@@ -68,9 +70,13 @@ object FleetRepository {
         val zones = ZonePolicyRepository.policy.value
         // The default zones follow the driver's city, so a new city recomputes the merge.
         val city = ZonePolicyRepository.city()
-        merged?.let { m -> if (m.own === own && m.lexicon == lex.version && m.zones === zones && m.city == city) return m.result }
-        val result = ZonePolicyRepository.applyTo(lex.applyTo(own), city)
-        merged = Merged(own, lex.version, zones, result, city)
+        val policy = EnginePolicyRepository.policy()
+        merged?.let { m -> if (m.own === own && m.lexicon == lex.version && m.zones === zones && m.city == city && m.policy === policy) return m.result }
+        // The administration's engine policy (0031) rides with the settings; its turbo switch can turn turbo off for all.
+        val result = ZonePolicyRepository.applyTo(lex.applyTo(own), city).let { c ->
+            c.copy(policy = policy, turboModeEnabled = c.turboModeEnabled && policy.switches.turbo)
+        }
+        merged = Merged(own, lex.version, zones, result, city, policy)
         return result
     }
 
@@ -96,6 +102,7 @@ object FleetRepository {
             any = true
         }
         runCatching { ZonePolicyRepository.refresh() }
+        runCatching { EnginePolicyRepository.refresh() }
         if (any) lastRefreshAt = now
         appContext?.let { runCatching { UpdateNotifier.maybeNotify(it, releaseState.value) } }
     }

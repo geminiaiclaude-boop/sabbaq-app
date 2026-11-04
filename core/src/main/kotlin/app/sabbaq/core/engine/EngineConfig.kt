@@ -94,6 +94,8 @@ data class EngineConfig(
     val smartDestLat: Double = 0.0,
     val smartDestLng: Double = 0.0,
     val smartDestAngle: Double = 45.0,
+    /** The administration's engine policy (0031); never saved with the driver's settings. */
+    @kotlinx.serialization.Transient val policy: EnginePolicy = EnginePolicy.DEFAULT,
 ) {
     /** The reference engine `priceEnabled && priceFilterEnabled` (the second flag is always on in its UI). */
     val priceFilterOn: Boolean get() = priceEnabled && (minPrice > 0.0 || maxPrice > 0.0)
@@ -123,5 +125,17 @@ data class EngineConfig(
     val markersWanted: Boolean get() = destZonesBearingEnabled && (destZonesEnabled ||
         (destExcludeZonesEnabled && destExcludeZonesJson.length > 2) || (!globalDestExcludeOptOut && globalDestExcludeZonesJson.length > 2))
 
-    fun lexicon(): JeenyLexicon = JeenyLexicon(acceptKeywordsExtra, timeKeywordsExtra, currencyKeywordsExtra, noiseKeywordsExtra)
+    /** Compiled once per change of the extra words or the policy: a reader is made for every frame. */
+    fun lexicon(): JeenyLexicon {
+        val key = LexiconCache.Key(acceptKeywordsExtra, timeKeywordsExtra, currencyKeywordsExtra, noiseKeywordsExtra, policy)
+        LexiconCache.last?.let { (k, lex) -> if (k == key) return lex }
+        return JeenyLexicon(acceptKeywordsExtra, timeKeywordsExtra, currencyKeywordsExtra, noiseKeywordsExtra, policy)
+            .also { LexiconCache.last = key to it }
+    }
+}
+
+/** The last compiled lexicon and what it was compiled from. */
+private object LexiconCache {
+    data class Key(val accept: String, val time: String, val currency: String, val noise: String, val policy: EnginePolicy)
+    @Volatile var last: Pair<Key, JeenyLexicon>? = null
 }

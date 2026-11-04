@@ -1151,6 +1151,14 @@ object SupabaseClient {
                 ?.let { Result.success(it) } ?: Result.failure(FeatureException(FeatureFailure.UNAVAILABLE))
         }
 
+    /** `engine_policy` (0031): the engine policy for this phone, {"version": 0} when none applies. */
+    suspend fun enginePolicy(): Result<JsonObject> =
+        supportCall("rpc/engine_policy", buildJsonObject { put("p_app_code", app.sabbaq.BuildConfig.VERSION_CODE) }) { response ->
+            if (!response.isSuccessful) return@supportCall Result.failure(FeatureException.fromStatus(response.code))
+            (runCatching { json.parseToJsonElement(response.body) as JsonObject }.getOrNull())
+                ?.let { Result.success(it) } ?: Result.failure(FeatureException(FeatureFailure.UNAVAILABLE))
+        }
+
     /** `zone_policy`: this driver's shared exclude zones, zone limit and shared-zone radius. */
     suspend fun zonePolicy(): Result<JsonObject> =
         supportCall("rpc/zone_policy", buildJsonObject { }) { response ->

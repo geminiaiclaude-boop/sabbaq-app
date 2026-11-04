@@ -19,6 +19,7 @@ import app.sabbaq.core.engine.RideApp
 import app.sabbaq.core.engine.RideApps
 import app.sabbaq.core.engine.OfferFlow
 import app.sabbaq.core.engine.PartialFrame
+import app.sabbaq.fleet.EnginePolicyRepository
 import app.sabbaq.core.engine.TapStyle
 import app.sabbaq.core.engine.ParsedRide
 import app.sabbaq.core.engine.PendingOutcome
@@ -216,7 +217,7 @@ class EngineHost(
                     RideApps.read(app, LiveNode(root), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() },
                         idleDeadline = idle, abort = abort,
                         onMiss = { r, d -> if (!abort.get()) miss = Miss(r, d, LiveNode(root), root.packageName?.toString()) })
-                }.getOrNull()
+                }.onFailure { EnginePolicyRepository.readerFailed() }.getOrNull()
             } else {
                 val why = if (root == null) "root_unavailable" else "other_app"
                 main.post { listener.onReadMiss("failed", why, null) }
@@ -238,8 +239,9 @@ class EngineHost(
         if (result.root == null) return
         if (!result.aborted) {
             val miss = result.miss
-            val reread = miss != null && result.parsed?.acceptNode == null && frame.rereads < PartialFrame.REREAD_DELAYS_MS.size &&
-                PartialFrame.worthRereading(miss.reason, miss.detail)
+            val delays = config().policy.timing.rereadDelaysMs
+            val reread = miss != null && result.parsed?.acceptNode == null && config().policy.switches.partialReread &&
+                frame.rereads < delays.size && PartialFrame.worthRereading(miss.reason, miss.detail)
             if (miss != null && !reread) listener.onReadMiss("miss", miss.reason, miss.detail, miss.screen, miss.packageName)
             if (result.startUptime < newestDecidedReadStart) return
             newestDecidedReadStart = result.startUptime
@@ -247,7 +249,7 @@ class EngineHost(
             processFrame(frame.detectedAtMs, null, allowAsyncBook = false, booked = result, rereads = frame.rereads)
             if (reread) {
                 val next = Frame(frame.detectedAtMs, 0, frame.rereads + 1)
-                main.postDelayed({ if (allowed() && flow.pending == null) bookRootRead(next) }, PartialFrame.REREAD_DELAYS_MS[frame.rereads])
+                main.postDelayed({ if (allowed() && flow.pending == null) bookRootRead(next) }, delays[frame.rereads])
             }
             return
         }
@@ -318,7 +320,7 @@ class EngineHost(
         val pending = action.pending
         val target = action.ride.acceptNode
         if (target == null && !cfg.hasBlindCoords) return
-        main.postDelayed({ flow.onWatchdog(pending)?.let(::handleOutcome) }, OfferFlow.WATCHDOG_MS + pending.delayMs)
+        main.postDelayed({ flow.onWatchdog(pending)?.let(::handleOutcome) }, cfg.policy.timing.watchdogMs + pending.delayMs)
         val tap = Runnable {
             val point = if (cfg.hasBlindCoords) pending.tapX to pending.tapY else null
             val finish = { method: String ->
@@ -353,7 +355,7 @@ class EngineHost(
     /** On a rooted phone the reference first writes the touch into the screen (RootTap), and climbs the ladder only if that fails. */
     private fun rootThenLadder(node: UiNode?, point: Pair<Int, Int>?, cfg: EngineConfig, finish: (String) -> Unit) {
         val b = node?.bounds()
-        if (!RootShell.rooted || (point == null && (b == null || b.isEmpty))) { finish(clickLadder(node, point)); return }
+        if (!RootShell.rooted || !cfg.policy.switches.rootTap || (point == null && (b == null || b.isEmpty))) { finish(clickLadder(node, point)); return }
         val x = point?.first ?: b!!.centerX
         val y = point?.second ?: b!!.centerY
         val w = if (point == null && b != null) b.right - b.left else TapStyle.BLIND_WIDTH
@@ -374,7 +376,7 @@ class EngineHost(
 
     /** Turbo's instant tap: the saved point, 40 ms hold, then the late capture fills the report. */
     private fun turboTap(pending: PendingRide, cfg: EngineConfig, packageName: String?) {
-        main.postDelayed({ flow.onWatchdog(pending)?.let(::handleOutcome) }, OfferFlow.WATCHDOG_MS)
+        main.postDelayed({ flow.onWatchdog(pending)?.let(::handleOutcome) }, cfg.policy.timing.watchdogMs)
         val finish = { method: String ->
             val ride = ParsedRide(clickX = pending.tapX, clickY = pending.tapY, provider = pending.provider)
             listener.onTap(ride, Decision(true, true, true, true, null), pending, method, System.currentTimeMillis() - pending.detectedAtMs)
@@ -385,7 +387,7 @@ class EngineHost(
             if (styledGesture(pending.tapX.toFloat(), pending.tapY.toFloat(), TapStyle.BLIND_WIDTH, TapStyle.BLIND_HEIGHT)) "turbo" else "not_dispatched:gesture_refused"
         }
         // Rooted: the reference's turbo writes the touch into the screen first (A11y 816), the gesture only if that fails.
-        if (!RootShell.rooted) { finish(gesture()); return }
+        if (!RootShell.rooted || !cfg.policy.switches.rootTap) { finish(gesture()); return }
         RootShell.tap(pending.tapX, pending.tapY, TapStyle.BLIND_WIDTH, TapStyle.BLIND_HEIGHT, turbo = true) { sent ->
             main.post { finish(if (sent) "root" else gesture()) }
         }
@@ -421,7 +423,7 @@ class EngineHost(
             if (pending.latePrice == null) pending.latePrice = late.price
             if (pending.lateMinutes == null) pending.lateMinutes = late.minutes
             if (pending.lateDestination == null) pending.lateDestination = late.destination
-        }, OfferFlow.LATE_CAPTURE_DELAY_MS)
+        }, cfg.policy.timing.lateCaptureDelayMs)
     }
 
     private fun handleOutcome(outcome: PendingOutcome) {

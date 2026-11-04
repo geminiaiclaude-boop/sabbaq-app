@@ -9,6 +9,16 @@ import java.util.regex.Pattern
  * accept control, and a few active-trip ids to recognise a running ride.
  */
 class BoltScreenReader(private val config: EngineConfig) {
+    private val policy = config.policy
+    private val acceptIds = policy.list("bolt.accept_ids").toSet()
+    private val priceIds = policy.list("bolt.price_ids").toSet()
+    private val activeIds = policy.list("bolt.active_ids").toSet()
+    private val ignoredIds = policy.list("bolt.ignored_ids").toSet()
+    private val activeWords = policy.list("bolt.active_words")
+    private val cardWords = policy.list("bolt.card")
+    private val cashWords = policy.list("bolt.cash")
+    private val noise = policy.list("bolt.noise")
+    private val acceptWords = policy.list("bolt.accept_words")
     /** Why the last [read] returned null (see [JeenyScreenReader.lastMiss]). */
     var lastMiss: String? = null
         private set
@@ -31,8 +41,8 @@ class BoltScreenReader(private val config: EngineConfig) {
             val id = runCatching { node.viewId }.getOrNull()?.substringAfterLast('/').orEmpty()
             if (text.isNotBlank() || id.isNotBlank()) {
                 records += Rec(text, id, node.bounds().top, node)
-                val acceptText = text == "قبول" || text.startsWith("قبول ")
-                val acceptId = id == "acceptButton" || id == "button"
+                val acceptText = acceptWords.any { w -> text == w || text.startsWith("$w ") }
+                val acceptId = id in acceptIds
                 if (accept == null && (acceptText || acceptId)) {
                     val target = if (node.isClickable) node else clickableAncestor(node, 4)
                     if (target != null) {
@@ -49,11 +59,11 @@ class BoltScreenReader(private val config: EngineConfig) {
             }
         }
 
-        if (records.any { it.id in ACTIVE_IDS } || records.any { r -> ACTIVE_WORDS.any { it in r.text } }) {
+        if (records.any { it.id in activeIds } || records.any { r -> activeWords.any { it in r.text } }) {
             return ParsedRide(isActiveRide = true, nodesVisited = visited)
         }
 
-        val priceRec = records.firstOrNull { it.id == "categoryPriceInfo" && it.text.isNotBlank() }
+        val priceRec = records.firstOrNull { it.id in priceIds && it.text.isNotBlank() }
             ?: records.firstOrNull { PRICE.matcher(it.text).find() }
         val price = priceRec?.let { r ->
             val m = PRICE.matcher(r.text)
@@ -74,8 +84,8 @@ class BoltScreenReader(private val config: EngineConfig) {
         val payment = if (config.paymentFilterMode == PaymentMode.ALL) Payment.UNKNOWN else {
             val all = records.joinToString(" ") { it.text }.lowercase()
             when {
-                CARD_WORDS.any { it in all } -> Payment.CARD
-                CASH_WORDS.any { it in all } -> Payment.CASH
+                cardWords.any { it in all } -> Payment.CARD
+                cashWords.any { it in all } -> Payment.CASH
                 else -> Payment.UNKNOWN
             }
         }
@@ -107,12 +117,12 @@ class BoltScreenReader(private val config: EngineConfig) {
 
     private fun isAddress(r: Rec): Boolean {
         val t = clean(r.text)
-        if (t.length < 4 || r.id in IGNORED_IDS) return false
+        if (t.length < 4 || r.id in ignoredIds) return false
         if (r.id == "activeOrderDestinationTitle" || r.id == "newOrderAddressText") return true
         if ('★' in t || '☆' in t) return false
         if (DISTANCE.matcher(t).find() || MINUTES.matcher(t).find() || PRICE.matcher(t).find()) return false
         val lower = t.lowercase()
-        if (NOISE.any { it in lower }) return false
+        if (noise.any { it in lower }) return false
         if (t.count { it.isLetter() } < 3) return false
         return ',' in t || '،' in t || CITY.matcher(t).find() || POSTCODE.matcher(t).find()
     }
@@ -147,6 +157,9 @@ class BoltScreenReader(private val config: EngineConfig) {
             "timeoutLabelText", "timeoutLabelTime", "activeOrderMenuButton", "breakButton", "safetyToolkitButton",
             "externalNavigationButton", "internalNavigationButton", "chatButton", "reportBadPickupButton")
         val ACTIVE_IDS = setOf("slideText", "activeOrderTimerText", "activeOrderMenuButton", "activeOrderDestinationTitle", "reportBadPickupButton")
+        val ACCEPT_WORDS = listOf("قبول")
+        val ACCEPT_IDS = listOf("acceptButton", "button")
+        val PRICE_IDS = listOf("categoryPriceInfo")
         val ACTIVE_WORDS = listOf("قد وصل", "إنهاء", "انهاء", "الغاء المشوار", "إلغاء المشوار", "في التوصيل", "بدء الرحلة", "قطع الإتصال", "قطع الاتصال")
 
         /** Bidi marks removed, Arabic-Indic digits to Latin, trimmed (`Y2.connect`). */

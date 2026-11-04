@@ -7,7 +7,17 @@ import java.util.regex.Pattern
  * `estimated_trip_price`, `estimated_time_to_pick_up`, `drop_off_location_title_label`,
  * `accept_button` / `reject_button`; trip and cancel screens are recognised by their ids.
  */
-class PetraScreenReader {
+class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
+    private val acceptIds = policy.list("petra.accept_ids").toSet()
+    private val rejectIds = policy.list("petra.reject_ids").toSet()
+    private val priceIds = policy.list("petra.price_ids").toSet()
+    private val timeIds = policy.list("petra.time_ids").toSet()
+    private val tripIds = policy.list("petra.trip_ids").toSet()
+    private val cancelIds = policy.list("petra.cancel_ids").toSet()
+    private val ignoredIds = policy.list("petra.ignored_ids").toSet()
+    private val tripWords = policy.list("petra.trip_words")
+    private val noise = policy.list("petra.noise")
+    private val acceptWords = policy.list("petra.accept_words")
     /** Why the last [read] returned null (see [JeenyScreenReader.lastMiss]). */
     var lastMiss: String? = null
         private set
@@ -30,8 +40,8 @@ class PetraScreenReader {
             val id = runCatching { node.viewId }.getOrNull()?.substringAfterLast('/').orEmpty()
             if (text.isNotBlank() || id.isNotBlank()) {
                 records += Rec(text, id, node.bounds().top)
-                val acceptText = text == "قبول" || text.startsWith("قبول ")
-                if (accept == null && (acceptText || id == "accept_button")) {
+                val acceptText = acceptWords.any { w -> text == w || text.startsWith("$w ") }
+                if (accept == null && (acceptText || id in acceptIds)) {
                     val target = if (node.isClickable) node else clickableAncestor(node)
                     if (target != null) {
                         val b = target.bounds()
@@ -45,14 +55,14 @@ class PetraScreenReader {
             }
         }
 
-        if (records.any { it.id in CANCEL_IDS }) { lastMiss = "cancel_screen"; return null }
-        if (records.any { it.id in TRIP_IDS } || records.any { r -> TRIP_WORDS.any { it in r.text } }) {
+        if (records.any { it.id in cancelIds }) { lastMiss = "cancel_screen"; return null }
+        if (records.any { it.id in tripIds } || records.any { r -> tripWords.any { it in r.text } }) {
             return ParsedRide(isActiveRide = true, nodesVisited = visited)
         }
-        val hasAcceptId = records.any { it.id == "accept_button" }
-        val hasRejectId = records.any { it.id == "reject_button" }
+        val hasAcceptId = records.any { it.id in acceptIds }
+        val hasRejectId = records.any { it.id in rejectIds }
 
-        val priceRec = records.firstOrNull { it.id == "estimated_trip_price" && it.text.isNotBlank() }
+        val priceRec = records.firstOrNull { it.id in priceIds && it.text.isNotBlank() }
             ?: records.firstOrNull { CURRENCY.matcher(it.text).find() && !DISTANCE.matcher(it.text).find() }
         val price = priceRec?.let { r ->
             val m = PRICE.matcher(r.text)
@@ -77,7 +87,7 @@ class PetraScreenReader {
         val pickup = pickupRaw?.trim()?.takeIf { it.isNotBlank() }
         val ambiguous = dropoff.isNullOrBlank()
 
-        val timeRec = records.firstOrNull { it.id == "estimated_time_to_pick_up" && it.text.isNotBlank() }
+        val timeRec = records.firstOrNull { it.id in timeIds && it.text.isNotBlank() }
             ?: records.filter { it.top >= floor && MINUTES.matcher(it.text).find() }.minByOrNull { it.top }
         val minutes = timeRec?.let { r ->
             val m = MINUTES.matcher(r.text)
@@ -98,11 +108,11 @@ class PetraScreenReader {
 
     private fun isAddress(r: Rec): Boolean {
         val t = BoltScreenReader.clean(r.text)
-        if (t.length < 4 || r.id in IGNORED_IDS) return false
+        if (t.length < 4 || r.id in ignoredIds) return false
         if (r.id == "drop_off_location_title_label") return true
         if (DISTANCE.matcher(t).find() || MINUTES.matcher(t).find() || PRICE.matcher(t).find()) return false
         val lower = t.lowercase()
-        if (NOISE.any { it in lower }) return false
+        if (noise.any { it in lower }) return false
         if (t.count { it.isLetter() } < 3) return false
         return ',' in t || '،' in t || CITY.matcher(t).find() || PLUS_CODE.matcher(t).find()
     }
@@ -132,5 +142,10 @@ class PetraScreenReader {
             "chat_with_rider_button", "request_live_location_card", "cancel_trip_card")
         val CANCEL_IDS = setOf("cancel_trip_button", "keep_button", "item_reason_layout")
         val TRIP_WORDS = listOf("نقطة الإنطلاق", "إلغاء الرحلة")
+        val ACCEPT_WORDS = listOf("قبول")
+        val ACCEPT_IDS = listOf("accept_button")
+        val REJECT_IDS = listOf("reject_button")
+        val PRICE_IDS = listOf("estimated_trip_price")
+        val TIME_IDS = listOf("estimated_time_to_pick_up")
     }
 }

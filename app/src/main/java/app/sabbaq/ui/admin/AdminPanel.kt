@@ -72,7 +72,7 @@ enum class PaymentsPart { REQUESTS, REVENUE, CODES, BANK }
 enum class CommsPart { SUPPORT, NOTIFICATIONS }
 
 /** The sub-pages of «الإعدادات». */
-enum class SettingsPart { OFFER, REFERRALS, RELEASES, PLACES, LEARNING, PROFILES, ADMINS, AUDIT }
+enum class SettingsPart { OFFER, ENGINE, REFERRALS, RELEASES, PLACES, LEARNING, PROFILES, ADMINS, AUDIT }
 
 /** What one section asks another to open: a driver's diagnosis, a notification to one driver, a chat. */
 sealed interface AdminRequest {
@@ -290,7 +290,7 @@ private fun AdminWorkspace(session: AdminSession) {
                 }
                 AdminSection.DIAGNOSIS -> AdminTelemetrySection(session, consume)
                 AdminSection.SETTINGS -> Column(Modifier.fillMaxSize()) {
-                    AdminSubTabs(listOf(SettingsPart.OFFER to stringResource(R.string.adm_sec_policy), SettingsPart.REFERRALS to (if (ar) "الإحالات" else "Referrals"),
+                    AdminSubTabs(listOf(SettingsPart.OFFER to stringResource(R.string.adm_sec_policy), SettingsPart.ENGINE to (if (ar) "المحرك عن بعد" else "Remote engine"), SettingsPart.REFERRALS to (if (ar) "الإحالات" else "Referrals"),
                         SettingsPart.RELEASES to (if (ar) "الإصدارات" else "Releases"), SettingsPart.PLACES to (if (ar) "المناطق والمواقع" else "Places"),
                         SettingsPart.LEARNING to (if (ar) "التعلم" else "Learning"), SettingsPart.PROFILES to stringResource(R.string.adm_sec_profiles),
                         SettingsPart.ADMINS to (if (ar) "المدراء" else "Administrators"), SettingsPart.AUDIT to (if (ar) "سجل التدقيق" else "Audit log")),
@@ -299,6 +299,7 @@ private fun AdminWorkspace(session: AdminSession) {
                     Box(Modifier.weight(1f)) {
                         when (settingsPart) {
                             SettingsPart.OFFER -> AdminPolicySection(session, PolicyPart.OFFER)
+                            SettingsPart.ENGINE -> AdminEngineSection(session)
                             SettingsPart.REFERRALS -> AdminPolicySection(session, PolicyPart.REFERRALS)
                             SettingsPart.RELEASES -> AdminPolicySection(session, PolicyPart.RELEASES)
                             SettingsPart.PLACES -> AdminPolicySection(session, PolicyPart.PLACES)

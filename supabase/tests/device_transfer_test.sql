@@ -123,3 +123,6 @@ reset role;
 
 -- The administration's full control (0030).
 \ir admin_console_v2_test.sql
+
+-- The engine policy (0031).
+\ir engine_policy_test.sql
