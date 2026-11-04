@@ -138,3 +138,6 @@ reset role;
 
 -- push-send secret and admin file deletion (0035).
 \ir push_secret_admin_files_test.sql
+
+-- One administration WhatsApp number (0036).
+\ir one_admin_whatsapp_test.sql

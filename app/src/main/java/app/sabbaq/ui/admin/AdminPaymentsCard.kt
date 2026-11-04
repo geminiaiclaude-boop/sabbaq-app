@@ -234,7 +234,7 @@ internal fun AdminPaymentSettingsCard(session: AdminSession) {
         field("account_name", if (ar) "اسم المستفيد" else "Beneficiary name", 80)
         field("bank_name", if (ar) "اسم البنك" else "Bank name", 60)
         field("note", if (ar) "ملاحظة تحت بيانات البنك" else "Note under the bank details", 300)
-        field("whatsapp", if (ar) "رقم واتساب التفعيل (دولي بلا +)" else "Activation WhatsApp (international, no +)", 16, true)
+        field("whatsapp", if (ar) "واتساب خاص بهذه الدولة (اختياري؛ فارغ = رقم واتساب الإدارة في «سياسة العرض»)" else "WhatsApp for this country only (optional; empty = the administration number in the offer policy)", 16, true)
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         SabbaqButton(if (ar) "حفظ إعدادات هذه الدولة" else "Save this country's settings", enabled = on, busy = busy,
             modifier = Modifier.testTag("admin-pay-save"), onClick = {
