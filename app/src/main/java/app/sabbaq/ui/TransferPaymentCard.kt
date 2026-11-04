@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -105,8 +104,8 @@ internal fun TransferPaymentCard(
         if (decided.status == "approved" && PaymentMarks.firstSight(context, decided.id)) onApproved()
     }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val picker = rememberLauncherOrNull(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherOrNull
         scope.launch {
             val bytes = withContext(Dispatchers.IO) { ReceiptImage.jpeg(context, uri) }
             receipt = bytes
@@ -219,8 +218,8 @@ internal fun TransferPaymentCard(
             }
         }
         SabbaqButton(stringResource(if (photo == null) R.string.pay_attach else R.string.pay_attach_change),
-            icon = Icons.Outlined.AddPhotoAlternate, style = SabbaqButtonStyle.Secondary, enabled = !sending,
-            onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
+            icon = Icons.Outlined.AddPhotoAlternate, style = SabbaqButtonStyle.Secondary, enabled = !sending && picker != null,
+            onClick = { picker?.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
         val texts = errorTexts()
         SabbaqButton(stringResource(R.string.pay_send), icon = Icons.AutoMirrored.Outlined.Send, busy = sending, enabled = !sending,
             modifier = Modifier.testTag("pay-send"), onClick = {

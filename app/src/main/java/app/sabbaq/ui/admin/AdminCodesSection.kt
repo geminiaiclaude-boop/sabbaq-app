@@ -1,6 +1,5 @@
 package app.sabbaq.ui.admin
 
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -106,10 +105,10 @@ internal fun AdminCodesSection(session: AdminSession) {
         loading = false
     }
 
-    val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+    val saveFile = app.sabbaq.ui.rememberLauncherOrNull(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         val export = pendingCsv
         pendingCsv = null
-        if (uri == null || export == null) return@rememberLauncherForActivityResult
+        if (uri == null || export == null) return@rememberLauncherOrNull
         scope.launch {
             val written = withContext(Dispatchers.IO) {
                 runCatching { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(export.first.toByteArray(Charsets.UTF_8)) } != null }
@@ -154,14 +153,14 @@ internal fun AdminCodesSection(session: AdminSession) {
                         generating = false
                     }
                 })
-                SabbaqButton((if (LocaleManager.isArabic()) "تصدير الأكواد المتاحة CSV" else "Export available codes CSV"), style = SabbaqButtonStyle.Secondary, busy = exporting, busyText = (if (LocaleManager.isArabic()) "جارٍ التحقق من الاكتمال…" else "Verifying completeness…"), onClick = {
+                SabbaqButton((if (LocaleManager.isArabic()) "تصدير الأكواد المتاحة CSV" else "Export available codes CSV"), style = SabbaqButtonStyle.Secondary, enabled = saveFile != null, busy = exporting, busyText = (if (LocaleManager.isArabic()) "جارٍ التحقق من الاكتمال…" else "Verifying completeness…"), onClick = {
                     scope.launch {
                         exporting = true
                         AdminRepository.exportAvailableCodes().fold(
                             onSuccess = { result ->
                                 if (result is ExportResult.Ready) {
                                     pendingCsv = result.csv to result.count
-                                    saveFile.launch("sabbaq_available_codes.csv")
+                                    saveFile?.launch("sabbaq_available_codes.csv")
                                 } else notice = when (result) {
                                     ExportResult.TooMany -> failure((if (LocaleManager.isArabic()) "التصدير محصور في ${AdminRepository.MAX_EXPORT_ROWS} كود. استخدم واجهة تصدير خادمية مؤمنة للدفعات الأكبر؛ لم يُنشأ أي ملف." else "Export is limited to ${AdminRepository.MAX_EXPORT_ROWS} codes. Use a secure server-side export for larger batches; no file was created."))
                                     ExportResult.Incomplete -> failure((if (LocaleManager.isArabic()) "تعذر التأكد من اكتمال التصدير؛ لم يُنشأ أي ملف." else "Could not confirm the export is complete; no file was created."))

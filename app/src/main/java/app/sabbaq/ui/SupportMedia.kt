@@ -11,7 +11,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -409,12 +408,12 @@ internal fun SupportMediaComposer(
         recording = true
     }
 
-    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    val micPermission = rememberLauncherOrNull(ActivityResultContracts.RequestPermission()) { granted ->
         micDenied = !granted
         if (granted) startRecording()
     }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val picker = rememberLauncherOrNull(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherOrNull
         scope.launch {
             val bytes = withContext(Dispatchers.IO) { ReceiptImage.jpeg(context, uri) }
             val photo = bytes?.let { SupportRepository.stageImage(it) }
@@ -468,7 +467,7 @@ internal fun SupportMediaComposer(
                 }
             } else {
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    IconButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    IconButton(onClick = { picker?.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = picker != null,
                         modifier = Modifier.size(48.dp).testTag("support-attach")) {
                         Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = stringResource(R.string.sup_attach_photo))
                     }
@@ -479,8 +478,8 @@ internal fun SupportMediaComposer(
                     if (value.isBlank() && staged == null) {
                         FilledIconButton(onClick = {
                             if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startRecording()
-                            else micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                        }, modifier = Modifier.size(52.dp).testTag("support-mic")) {
+                            else micPermission?.launch(Manifest.permission.RECORD_AUDIO)
+                        }, enabled = micPermission != null || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED, modifier = Modifier.size(52.dp).testTag("support-mic")) {
                             Icon(Icons.Outlined.Mic, contentDescription = stringResource(R.string.sup_record_voice))
                         }
                     } else {

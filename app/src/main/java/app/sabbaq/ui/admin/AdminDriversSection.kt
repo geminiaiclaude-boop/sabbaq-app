@@ -159,11 +159,11 @@ private fun DriversTable(session: AdminSession, preset: AdminRequest.OpenDrivers
     val context = androidx.compose.ui.platform.LocalContext.current
     // A number on the home page opens its list here.
     LaunchedEffect(preset) { preset?.let { filter = it.filter; query = it.query; offset = 0 } }
-    val saveFile = androidx.activity.compose.rememberLauncherForActivityResult(
+    val saveFile = app.sabbaq.ui.rememberLauncherOrNull(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         val export = pendingCsv
         pendingCsv = null
-        if (uri == null || export == null) return@rememberLauncherForActivityResult
+        if (uri == null || export == null) return@rememberLauncherOrNull
         scope.launch {
             val written = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(export.first.toByteArray(Charsets.UTF_8)) } != null }
@@ -208,11 +208,11 @@ private fun DriversTable(session: AdminSession, preset: AdminRequest.OpenDrivers
                     }
                 }
                 SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
-                OutlinedButton(enabled = !exporting, modifier = Modifier.testTag("admin-drivers-export"), onClick = {
+                OutlinedButton(enabled = !exporting && saveFile != null, modifier = Modifier.testTag("admin-drivers-export"), onClick = {
                     scope.launch {
                         exporting = true
                         AdminRepository.exportDrivers().fold(
-                            onSuccess = { csv -> pendingCsv = csv; saveFile.launch("sabbaq_drivers.csv") },
+                            onSuccess = { csv -> pendingCsv = csv; saveFile?.launch("sabbaq_drivers.csv") },
                             onFailure = { notice = session.failureOf(it, if (ar) "تعذر تصدير السائقين." else "Could not export the drivers.") },
                         )
                         exporting = false
