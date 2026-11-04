@@ -141,3 +141,6 @@ reset role;
 
 -- One administration WhatsApp number (0036).
 \ir one_admin_whatsapp_test.sql
+
+-- Learning candidates exclude the engine vocabulary (0037).
+\ir learning_candidates_test.sql
