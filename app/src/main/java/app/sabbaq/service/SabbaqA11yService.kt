@@ -215,6 +215,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         when (outcome) {
             is PendingOutcome.Confirmed -> {
                 DiagnosisRepository.funnel.confirmed()
+                // The first accept and each milestone are celebrated, later, never over the ride app.
+                runCatching { app.sabbaq.celebrate.CelebrationCenter.acceptConfirmed() }
                 // One aggregation key per signature, so two signatures never merge their counts.
                 lastTapSignature?.let {
                     TelemetryRepository.trace(TelemetryStage.ACCEPT_LEARNED, "confirmed:" + Integer.toHexString(it.hashCode()), detail = it, provider = provider)

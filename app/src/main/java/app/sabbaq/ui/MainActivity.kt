@@ -198,6 +198,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** On screen: a celebration that waited (a gain that came in the background) plays now. */
+    override fun onStart() {
+        super.onStart()
+        app.sabbaq.celebrate.CelebrationCenter.onForeground()
+    }
+
+    override fun onStop() {
+        app.sabbaq.celebrate.CelebrationCenter.onBackground()
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -402,11 +413,11 @@ class MainActivity : AppCompatActivity() {
                 if (shouldRenderLogoIntro(showIntro, showVideoOpening)) {
                     SabbaqLaunchIntro(onFinished = { showIntro = false })
                 }
-                // Access just granted (code or trial): celebrate over everything, once.
-                val celebration by Celebrations.current.collectAsState()
+                // The celebration layer: each gain once, over everything, in its own ceremony.
+                val celebration by app.sabbaq.celebrate.CelebrationCenter.current.collectAsState()
                 celebration?.let {
-                    ActivationCelebration(it, onDone = Celebrations::dismiss, onSubscribe = {
-                        Celebrations.dismiss()
+                    CelebrationHost(it, onDone = app.sabbaq.celebrate.CelebrationCenter::dismiss, onSubscribe = {
+                        app.sabbaq.celebrate.CelebrationCenter.dismiss()
                         driverDestinationRequest = DriverDestination.Account
                     })
                 }

@@ -5,11 +5,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -35,7 +35,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Celebration
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.RecordVoiceOver
+import androidx.compose.material.icons.outlined.RocketLaunch
+import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,7 +64,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -67,10 +74,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import app.sabbaq.R
 import app.sabbaq.LocaleManager
-import androidx.compose.ui.res.stringResource
-import app.sabbaq.network.LicenseState
+import app.sabbaq.R
+import app.sabbaq.celebrate.CelebrationCenter
+import app.sabbaq.celebrate.CelebrationMoment
+import app.sabbaq.celebrate.Occasion
 import app.sabbaq.network.SubscriptionSnapshot
 import app.sabbaq.ui.theme.LocalReducedMotion
 import app.sabbaq.ui.theme.LocalSabbaqBrand
@@ -83,56 +91,84 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.random.Random
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.delay
 
-/** What just happened: a paid activation or the start of a free trial. */
-internal enum class CelebrationKind { Subscribed, TrialStarted }
-
-internal data class CelebrationEvent(val kind: CelebrationKind, val until: Instant?)
-
-/**
- * The moment access is granted, shown once over the whole app: wherever activation happens
- * (sign-in or the account page) it is announced here and rendered by MainActivity.
- */
+/** The screens that grant access call this; the celebration layer decides what, where and when. */
 internal object Celebrations {
-    private val state = MutableStateFlow<CelebrationEvent?>(null)
-    val current: StateFlow<CelebrationEvent?> = state.asStateFlow()
+    fun accessGranted(snapshot: SubscriptionSnapshot?) = CelebrationCenter.accessGranted(snapshot)
+}
 
-    /** Called only after the server confirmed the new access (license re-checked). */
-    fun accessGranted(snapshot: SubscriptionSnapshot?) {
-        val event = CelebrationCopy.eventFor(snapshot) ?: return
-        state.value = event
+/** Each occasion's look: its accent colour and emblem, so no two moments feel the same. */
+internal object CelebrationTheme {
+    fun accent(o: Occasion): Color = when (o) {
+        Occasion.TRIAL_STARTED -> Color(0xFF64B5F6)
+        Occasion.SUBSCRIBED, Occasion.UPGRADED -> Color(0xFFF2C14E)
+        Occasion.EXTENDED -> Color(0xFF66BB6A)
+        Occasion.REACTIVATED -> Color(0xFFB39DDB)
+        Occasion.FIRST_ACCEPT -> Color(0xFFFFB74D)
+        Occasion.ACCEPT_MILESTONE -> Color(0xFFFF8A65)
     }
 
-    fun dismiss() {
-        state.value = null
+    fun icon(o: Occasion): ImageVector = when (o) {
+        Occasion.TRIAL_STARTED -> Icons.Outlined.RocketLaunch
+        Occasion.SUBSCRIBED -> Icons.Outlined.WorkspacePremium
+        Occasion.UPGRADED -> Icons.Outlined.Verified
+        Occasion.EXTENDED -> Icons.Outlined.EventAvailable
+        Occasion.REACTIVATED -> Icons.Outlined.Celebration
+        Occasion.FIRST_ACCEPT, Occasion.ACCEPT_MILESTONE -> Icons.Outlined.EmojiEvents
     }
 }
 
-/** Wording and numbers, kept pure for tests. */
+/** Wording and numbers, kept pure for tests; Arabic and English for every occasion. */
 internal object CelebrationCopy {
-    fun eventFor(snapshot: SubscriptionSnapshot?): CelebrationEvent? = when (snapshot?.state) {
-        LicenseState.ACTIVE -> CelebrationEvent(CelebrationKind.Subscribed, snapshot.proUntil ?: snapshot.validUntil)
-        LicenseState.TRIAL -> CelebrationEvent(CelebrationKind.TrialStarted, snapshot.trialUntil ?: snapshot.validUntil)
-        else -> null
+    private fun t(ar: String, en: String) = if (LocaleManager.isArabic()) ar else en
+
+    fun headline(m: CelebrationMoment): String = when (m.occasion) {
+        Occasion.TRIAL_STARTED -> t("انطلقت تجربتك في سبّاق", "Your Sabbaq trial has started")
+        Occasion.SUBSCRIBED -> t("مبروك! أنت الآن من سائقي سبّاق", "Congratulations! You are now a Sabbaq driver")
+        Occasion.UPGRADED -> t("رقّيت إلى عضوية سبّاق الكاملة", "You upgraded to the full Sabbaq membership")
+        Occasion.EXTENDED -> t("أُضيف إلى اشتراكك ${ArabicCount.days(m.addedDays ?: 0)}", "${m.addedDays ?: 0} days added to your subscription")
+        Occasion.REACTIVATED -> t("أهلًا بعودتك! سبّاق معك من جديد", "Welcome back! Sabbaq is with you again")
+        Occasion.FIRST_ACCEPT -> t("أول طلب قبله سبّاق لك!", "The first order Sabbaq accepted for you!")
+        Occasion.ACCEPT_MILESTONE -> t("${m.count} طلبًا قبلها سبّاق لك", "${m.count} orders Sabbaq accepted for you")
     }
 
-    fun headline(kind: CelebrationKind): String = (when (kind) {
-        CelebrationKind.Subscribed -> "مبروك! أنت الآن من سائقي سبّاق" to "Congratulations! You are now a Sabbaq driver"
-        CelebrationKind.TrialStarted -> "انطلقت تجربتك في سبّاق" to "Your Sabbaq trial has started"
-    }).let { if (LocaleManager.isArabic()) it.first else it.second }
+    fun badge(m: CelebrationMoment): String = when (m.occasion) {
+        Occasion.TRIAL_STARTED -> t("تجربة كاملة المزايا", "Full-featured trial")
+        Occasion.SUBSCRIBED -> t("عضوية سبّاق المميّزة", "Sabbaq premium membership")
+        Occasion.UPGRADED -> t("من التجربة إلى العضوية", "From trial to membership")
+        Occasion.EXTENDED -> t("تمديد", "Extension")
+        Occasion.REACTIVATED -> t("عودة العضوية", "Membership back")
+        Occasion.FIRST_ACCEPT -> t("البداية", "The start")
+        Occasion.ACCEPT_MILESTONE -> t("إنجاز", "Milestone")
+    }
 
-    fun badge(kind: CelebrationKind): String = (when (kind) {
-        CelebrationKind.Subscribed -> "عضوية سبّاق المميّزة" to "Sabbaq premium membership"
-        CelebrationKind.TrialStarted -> "تجربة كاملة المزايا" to "Full-featured trial"
-    }).let { if (LocaleManager.isArabic()) it.first else it.second }
+    /** What the gain means for the driver, one line under the headline. */
+    fun message(m: CelebrationMoment): String = when (m.occasion) {
+        Occasion.TRIAL_STARTED -> t("كل مزايا سبّاق مفتوحة لك طوال التجربة. اضبط شروطك ودع سبّاق يلتقط الطلبات المناسبة.",
+            "Every Sabbaq feature is open for the whole trial. Set your conditions and let Sabbaq grab the right orders.")
+        Occasion.SUBSCRIBED, Occasion.UPGRADED -> t("سبّاق يعمل الآن من أجلك دون انقطاع: يقرأ كل طلب ويقبل ما يناسب شروطك.",
+            "Sabbaq now works for you without a break: it reads every order and accepts what fits your conditions.")
+        Occasion.EXTENDED -> t("أيام جديدة من القبول التلقائي، دون أي توقف.", "New days of automatic accepting, without any stop.")
+        Occasion.REACTIVATED -> t("كل إعداداتك وشروطك كما تركتها. شغّل المتابعة وعد إلى الطلبات.",
+            "Your settings and conditions are as you left them. Start monitoring and get back to the orders.")
+        Occasion.FIRST_ACCEPT -> t("قرأ سبّاق الطلب، وطابق شروطك، وقبله لك. هذه بداية الطريق.",
+            "Sabbaq read the order, matched your conditions and accepted it for you. This is the start.")
+        Occasion.ACCEPT_MILESTONE -> t("كل طلب منها قبله سبّاق لك في لحظته. استمر!", "Each one accepted for you the moment it came. Keep going!")
+    }
 
-    fun spoken(kind: CelebrationKind): String = (when (kind) {
-        CelebrationKind.Subscribed -> "مبروك! اشتراكك في سبّاق فعّال. سبّاق جاهز ليلتقط لك الطلبات المناسبة." to "Congratulations! Your Sabbaq subscription is active. Sabbaq is ready to grab the right orders for you."
-        CelebrationKind.TrialStarted -> "انطلقت تجربتك في سبّاق. جرّب قبول الطلبات المناسبة لشروطك." to "Your Sabbaq trial has started. Try accepting the orders that match your conditions."
-    }).let { if (LocaleManager.isArabic()) it.first else it.second }
+    fun spoken(m: CelebrationMoment): String = headline(m) + ". " + message(m)
+
+    fun notificationTitle(m: CelebrationMoment): String = "🎉 " + headline(m)
+
+    fun notificationText(m: CelebrationMoment): String = (validity(m.until, Instant.now())?.let { "$it. " } ?: "") +
+        t("افتح سبّاق لتحتفل معنا.", "Open Sabbaq to celebrate with us.")
+
+    /** The main button: what to do next for this occasion. */
+    fun primary(m: CelebrationMoment): String = when (m.occasion) {
+        Occasion.TRIAL_STARTED, Occasion.SUBSCRIBED, Occasion.UPGRADED, Occasion.REACTIVATED -> t("لنبدأ", "Let's go")
+        else -> t("رائع", "Great")
+    }
 
     /** Whole days left, rounded up, so "29 days and 3 hours" reads as 30. */
     fun daysLeft(until: Instant, now: Instant): Long {
@@ -156,39 +192,43 @@ internal object CelebrationCopy {
 
 private data class Confetto(val x: Float, val delay: Float, val speed: Float, val sway: Float, val spin: Float, val color: Color, val wide: Boolean)
 
+/** The celebration on screen: the full ceremony for the big moments, a banner for the small ones. */
+@Composable
+internal fun CelebrationHost(moment: CelebrationMoment, onDone: () -> Unit, onSubscribe: () -> Unit) {
+    if (moment.major) ActivationCelebration(moment, onDone, onSubscribe.takeIf { moment.occasion == Occasion.TRIAL_STARTED })
+    else CelebrationBanner(moment, onDone)
+}
+
 /**
- * Full-screen celebration: the Sabbaq medal turns into view in 3D with a glow, confetti
- * falls across the screen, and the driver sees what they unlocked and until when. A short
- * vibration and the spoken line (subject to the driver's voice settings) mark the moment.
- * With reduced motion the same content appears without movement.
+ * Full-screen ceremony: the occasion's emblem turns into view in 3D with a glow in its own colour,
+ * confetti falls, and the driver sees what they gained and until when. A short vibration and the
+ * spoken line (subject to the driver's voice settings) mark the moment. With reduced motion the
+ * same content appears without movement.
  */
 @Composable
-internal fun ActivationCelebration(event: CelebrationEvent, onDone: () -> Unit, onSubscribe: (() -> Unit)? = null) {
+internal fun ActivationCelebration(moment: CelebrationMoment, onDone: () -> Unit, onSubscribe: (() -> Unit)? = null) {
     val brand = LocalSabbaqBrand.current
     val reduced = LocalReducedMotion.current
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current.density
+    val accent = CelebrationTheme.accent(moment.occasion)
     val gold = Color(0xFFF2C14E)
     BackHandler(onBack = onDone)
 
     val reveal = remember { Animatable(if (reduced) 1f else 0f) }
     val medalTurn = remember { Animatable(if (reduced) 0f else 180f) }
-    LaunchedEffect(event) {
+    LaunchedEffect(moment) {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        VoiceAnnouncer.announce(VoiceKind.Status, CelebrationCopy.spoken(event.kind))
-        if (!reduced) {
-            medalTurn.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessVeryLow))
-        }
+        VoiceAnnouncer.announce(VoiceKind.Status, CelebrationCopy.spoken(moment))
+        if (!reduced) medalTurn.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessVeryLow))
     }
-    LaunchedEffect(event) {
-        if (!reduced) reveal.animateTo(1f, tween(900))
-    }
+    LaunchedEffect(moment) { if (!reduced) reveal.animateTo(1f, tween(900)) }
     val loop = rememberInfiniteTransition(label = "celebration")
     val fall by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(4_200, easing = LinearEasing)), label = "confetti")
     val glow by loop.animateFloat(0.55f, 1f, infiniteRepeatable(tween(1_400), RepeatMode.Reverse), label = "glow")
-    val confetti = remember {
-        val random = Random(7)
-        val palette = listOf(gold, brand.heroAccent, Color.White, Color(0xFFFF8A65), Color(0xFF9FA8FF))
+    val confetti = remember(moment.occasion) {
+        val random = Random(moment.occasion.ordinal + 7)
+        val palette = listOf(accent, gold, brand.heroAccent, Color.White, Color(0xFFFF8A65))
         List(70) {
             Confetto(random.nextFloat(), random.nextFloat(), 0.7f + random.nextFloat() * 0.6f, random.nextFloat() * 2f - 1f,
                 random.nextFloat() * 720f - 360f, palette[it % palette.size], random.nextBoolean())
@@ -200,7 +240,8 @@ internal fun ActivationCelebration(event: CelebrationEvent, onDone: () -> Unit, 
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(brand.heroStart, brand.heroEnd)))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-            .semantics { liveRegion = LiveRegionMode.Assertive },
+            .semantics { liveRegion = LiveRegionMode.Assertive }
+            .testTag("celebration-${moment.occasion.name.lowercase()}"),
     ) {
         if (!reduced) {
             Canvas(Modifier.fillMaxSize()) {
@@ -218,92 +259,106 @@ internal fun ActivationCelebration(event: CelebrationEvent, onDone: () -> Unit, 
         }
 
         Column(
-            Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Spacer(Modifier.height(12.dp))
             Box(contentAlignment = Alignment.Center, modifier = Modifier.size(196.dp)) {
-                // Halo behind the medal.
                 Canvas(Modifier.size(196.dp)) {
-                    drawCircle(Brush.radialGradient(listOf(gold.copy(alpha = 0.45f * glow), Color.Transparent)), radius = size.minDimension / 2f)
+                    drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.45f * glow), Color.Transparent)), radius = size.minDimension / 2f)
                 }
                 Box(
-                    Modifier
-                        .size(132.dp)
-                        .graphicsLayer {
-                            rotationY = medalTurn.value
-                            cameraDistance = 12f * density
-                        }
-                        .shadow(24.dp, CircleShape, spotColor = gold)
+                    Modifier.size(132.dp)
+                        .graphicsLayer { rotationY = medalTurn.value; cameraDistance = 12f * density }
+                        .shadow(24.dp, CircleShape, spotColor = accent)
                         .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(Color(0xFFFFE08A), gold, Color(0xFFB9862B)))),
+                        .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.75f), accent, accent.copy(red = accent.red * 0.7f, green = accent.green * 0.7f, blue = accent.blue * 0.7f)))),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Image(
-                        painterResource(R.drawable.ic_launcher),
-                        contentDescription = null,
-                        modifier = Modifier.size(104.dp).clip(CircleShape),
-                    )
+                    if (moment.occasion == Occasion.SUBSCRIBED || moment.occasion == Occasion.UPGRADED) {
+                        Image(painterResource(R.drawable.ic_launcher), contentDescription = null, modifier = Modifier.size(104.dp).clip(CircleShape))
+                    } else {
+                        Icon(CelebrationTheme.icon(moment.occasion), contentDescription = null, tint = Color.White, modifier = Modifier.size(72.dp))
+                    }
                 }
             }
 
-            Surface(shape = RoundedCornerShape(50), color = gold.copy(alpha = 0.18f), contentColor = gold) {
+            Surface(shape = RoundedCornerShape(50), color = accent.copy(alpha = 0.18f), contentColor = accent) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Outlined.WorkspacePremium, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(CelebrationCopy.badge(event.kind), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    Icon(CelebrationTheme.icon(moment.occasion), contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(CelebrationCopy.badge(moment), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 }
             }
 
             Text(
-                CelebrationCopy.headline(event.kind),
-                style = MaterialTheme.typography.headlineMedium,
-                color = brand.onHero,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .semantics { heading() }
-                    .graphicsLayer {
-                        alpha = reveal.value
-                        translationY = (1f - reveal.value) * 24f * density
-                    },
+                CelebrationCopy.headline(moment),
+                style = MaterialTheme.typography.headlineMedium, color = brand.onHero, textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { heading() }.graphicsLayer {
+                    alpha = reveal.value
+                    translationY = (1f - reveal.value) * 24f * density
+                },
             )
-            CelebrationCopy.validity(event.until, Instant.now())?.let {
-                Text(it, style = MaterialTheme.typography.titleMedium, color = gold, textAlign = TextAlign.Center)
+            CelebrationCopy.validity(moment.until, Instant.now())?.let {
+                Text(it, style = MaterialTheme.typography.titleMedium, color = accent, textAlign = TextAlign.Center)
             }
-            Text(
-                stringResource(R.string.cel_now_working),
-                style = MaterialTheme.typography.bodyLarge,
-                color = brand.onHeroMuted,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.widthIn(max = 420.dp),
-            )
+            Text(CelebrationCopy.message(moment), style = MaterialTheme.typography.bodyLarge, color = brand.onHeroMuted,
+                textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 420.dp))
 
-            Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Perk(Icons.Outlined.Bolt, stringResource(R.string.cel_perk_auto), gold, brand.onHero)
-                Perk(Icons.Outlined.Autorenew, stringResource(R.string.cel_perk_background), gold, brand.onHero)
-                Perk(Icons.Outlined.RecordVoiceOver, stringResource(R.string.cel_perk_voice), gold, brand.onHero)
+            // What the access unlocks, for the moments that grant it.
+            if (moment.occasion in setOf(Occasion.TRIAL_STARTED, Occasion.SUBSCRIBED, Occasion.UPGRADED, Occasion.REACTIVATED)) {
+                Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Perk(Icons.Outlined.Bolt, stringResource(R.string.cel_perk_auto), accent, brand.onHero)
+                    Perk(Icons.Outlined.Autorenew, stringResource(R.string.cel_perk_background), accent, brand.onHero)
+                    Perk(Icons.Outlined.RecordVoiceOver, stringResource(R.string.cel_perk_voice), accent, brand.onHero)
+                }
             }
 
             Spacer(Modifier.height(6.dp))
-            SabbaqButton(
-                stringResource(R.string.cel_go),
-                onClick = onDone,
-                modifier = Modifier.widthIn(max = 420.dp),
-                icon = Icons.Outlined.Bolt,
-            )
+            SabbaqButton(CelebrationCopy.primary(moment), onClick = onDone, modifier = Modifier.widthIn(max = 420.dp).testTag("celebration-done"),
+                icon = Icons.Outlined.Bolt)
             // The trial's card offers the subscription right away, like the subscription's card.
-            if (event.kind == CelebrationKind.TrialStarted && onSubscribe != null) SabbaqButton(
-                stringResource(R.string.cel_subscribe),
-                onClick = onSubscribe,
-                style = SabbaqButtonStyle.Secondary,
-                modifier = Modifier.widthIn(max = 420.dp),
-            )
+            if (onSubscribe != null) SabbaqButton(stringResource(R.string.cel_subscribe), onClick = onSubscribe,
+                style = SabbaqButtonStyle.Secondary, modifier = Modifier.widthIn(max = 420.dp))
+        }
+    }
+}
+
+/**
+ * A small gain (a referral's week, an accept milestone): a card that slides in at the top in the
+ * occasion's colour, with a vibration, and leaves by itself after six seconds or on a tap.
+ */
+@Composable
+private fun CelebrationBanner(moment: CelebrationMoment, onDone: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    val reduced = LocalReducedMotion.current
+    val accent = CelebrationTheme.accent(moment.occasion)
+    val slide = remember { Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(moment) {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        if (!reduced) slide.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+        delay(6_000)
+        onDone()
+    }
+    Box(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp)) {
+        Surface(
+            shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp,
+            modifier = Modifier.fillMaxWidth().graphicsLayer { translationY = (1f - slide.value) * -160f; alpha = slide.value }
+                .clickable(onClick = onDone).semantics { liveRegion = LiveRegionMode.Polite }
+                .testTag("celebration-banner-${moment.occasion.name.lowercase()}"),
+        ) {
+            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(44.dp).clip(CircleShape).background(accent.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                    Icon(CelebrationTheme.icon(moment.occasion), contentDescription = null, tint = accent, modifier = Modifier.size(26.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(CelebrationCopy.headline(moment), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(CelebrationCopy.validity(moment.until, Instant.now()) ?: CelebrationCopy.message(moment),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
     }
 }

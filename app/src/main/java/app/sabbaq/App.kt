@@ -24,6 +24,8 @@ class App : Application() {
         runCatching { ProfileRepository.init(this) }
         runCatching { TelemetryRepository.init(this) }
         runCatching { app.sabbaq.fleet.FleetRepository.init(this) }
+        runCatching { app.sabbaq.celebrate.CelebrationCenter.init(this) }
+        SupabaseClient.subscriptionListener = { app.sabbaq.celebrate.CelebrationCenter.observe(it) }
         runCatching { app.sabbaq.fleet.ZonePolicyRepository.init(this) }
         runCatching { app.sabbaq.fleet.ScreenSamples.init(this) }
         runCatching { app.sabbaq.fleet.UpdateTelemetry.recordRun(this) }

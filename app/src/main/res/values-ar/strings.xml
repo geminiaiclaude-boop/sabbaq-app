@@ -708,11 +708,9 @@
     <string name="ps_increase">زيادة %1$s</string>
     <string name="ps_undefined">غير محدد</string>
     <string name="ps_value_unit">%1$s %2$s</string>
-    <string name="cel_now_working">سبّاق الآن يعمل لك: يلتقط الطلب المناسب لشروطك قبل غيرك، وأنت تركّز على الطريق.</string>
     <string name="cel_perk_auto">قبول تلقائي للطلبات المطابقة لشروطك</string>
     <string name="cel_perk_background">يعمل مع قفل الشاشة ويعود بعد إعادة التشغيل</string>
     <string name="cel_perk_voice">تنبيهات صوتية بالعربية أثناء العمل</string>
-    <string name="cel_go">انطلق الآن</string>
     <string name="sg_ready_title">سبّاق جاهز لك</string>
     <string name="sg_prepare_title">لنجهّز سبّاق معًا</string>
     <string name="sv_title">شاهد طريقة الإعداد</string>

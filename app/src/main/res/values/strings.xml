@@ -701,11 +701,9 @@ Write your problem or question and our team will reply here during working hours
     <string name="ps_increase">Increase %1$s</string>
     <string name="ps_undefined">Not set</string>
     <string name="ps_value_unit">%1$s %2$s</string>
-    <string name="cel_now_working">Sabbaq now works for you: it grabs the order matching your conditions before others, while you focus on the road.</string>
     <string name="cel_perk_auto">Automatic acceptance of orders matching your conditions</string>
     <string name="cel_perk_background">Works with the screen locked and returns after a restart</string>
     <string name="cel_perk_voice">Arabic voice alerts while working</string>
-    <string name="cel_go">Go now</string>
     <string name="sg_ready_title">Sabbaq is ready for you</string>
     <string name="sg_prepare_title">Let\'s set up Sabbaq together</string>
     <string name="sv_title">Watch how to set it up</string>

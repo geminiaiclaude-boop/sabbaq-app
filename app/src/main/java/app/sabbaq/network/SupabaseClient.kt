@@ -814,6 +814,9 @@ object SupabaseClient {
     /** آخر لقطة `license_status` تخص رمز الجلسة الموجود في الذاكرة فقط. */
     fun subscriptionSnapshot(): SubscriptionSnapshot? = sessions.subscriptionSnapshot()
 
+    /** Told every licence answer (CelebrationCenter.observe). */
+    @Volatile var subscriptionListener: ((SubscriptionSnapshot) -> Unit)? = null
+
     /**
      * يبدأ التجربة على الخادم للجهاز المربوط فقط. الرد `ok` لا يكوّن lease محليًا؛
      * يجب أن يعقبَه `license_status` ناجح، وتكون قيمة النتيجة هي نتيجة إعادة الفحص.
@@ -1308,6 +1311,8 @@ object SupabaseClient {
         val status = parseLicenseStatus(body)
             ?: return Result.failure(ClientRequestException("استجابة حالة الترخيص غير صالحة"))
         if (!sessions.updateSubscriptionIfMatches(token, status)) return staleSessionFailure()
+        // Every licence answer reaches the celebration layer, which celebrates what was gained.
+        sessions.subscriptionSnapshot()?.let { s -> runCatching { subscriptionListener?.invoke(s) } }
         appUpdateRequired = status.minimumVersionCode?.let { it > BuildConfig.VERSION_CODE } == true
 
         if (!status.state.canBindCandidateDevice) {
