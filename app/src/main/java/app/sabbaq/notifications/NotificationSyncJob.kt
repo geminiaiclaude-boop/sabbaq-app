@@ -68,11 +68,11 @@ class NotificationSyncJob : JobService() {
             if (SupabaseClient.accountKey() != null) {
                 val known = NotificationCenter.state.value.items.mapTo(HashSet()) { it.id }
                 // An administration change (suspension, extension, approval) reaches the access at once:
-            // the push that announced it runs this sync, so the licence is asked again here.
-            runCatching { SupabaseClient.revalidateLicense() }
-            // A new or rolled-back engine policy is announced the same way (0031).
-            runCatching { app.sabbaq.fleet.EnginePolicyRepository.refresh() }
-            if (runCatching { NotificationCenter.refresh() }.getOrDefault(false)) SystemAlerts.raiseNew(context, known)
+                // the push that announced it runs this sync, so the licence is asked again here.
+                runCatching { SupabaseClient.revalidateLicense() }
+                // A new or rolled-back engine policy is announced the same way (0031).
+                runCatching { app.sabbaq.fleet.EnginePolicyRepository.refresh() }
+                if (runCatching { NotificationCenter.refresh() }.getOrDefault(false)) SystemAlerts.raiseNew(context, known)
                 // A driver who signed in since the last run gets their instant-notification token saved.
                 runCatching { PushSetup.register(context) }
             }
