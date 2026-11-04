@@ -66,6 +66,7 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
     var message by remember { mutableStateOf<String?>(null) }
     val notes = remember { mutableStateMapOf<Long, String>() }
     var receipt by remember { mutableStateOf<ImageBitmap?>(null) }
+    var deleting by remember { mutableStateOf<Payments.AdminRequest?>(null) }
 
     LaunchedEffect(reload, status) {
         busy = true
@@ -81,6 +82,26 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
         }, title = { Text(if (ar) "صورة الإيصال" else "Receipt photo") }, text = {
             Image(image, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp))
         })
+    }
+
+    deleting?.let { r ->
+        AlertDialog(onDismissRequest = { deleting = null }, title = { Text(if (ar) "حذف صورة الإيصال؟" else "Delete the receipt photo?") },
+            text = { Text(if (ar) "تُحذف الصورة نهائيًا من التخزين، ويبقى الطلب ورقم مرجعه كما هما." else "The photo is deleted from storage for good; the request and its reference stay.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val path = r.receipt
+                    deleting = null
+                    if (path != null) scope.launch {
+                        busy = true
+                        SupabaseClient.adminDeleteFile("receipt", r.id.toString(), path).fold({
+                            message = if (ar) "حُذفت صورة الإيصال." else "The receipt photo was deleted."
+                            reload++
+                        }, { message = session.failureOf(it, if (ar) "تعذر حذف الصورة. أعد المحاولة." else "Could not delete the photo. Try again.").text })
+                        busy = false
+                    }
+                }) { Text(if (ar) "حذف" else "Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(if (ar) "إلغاء" else "Cancel") } })
     }
 
     SabbaqCard(title = if (ar) "طلبات الدفع بالتحويل" else "Bank transfer requests", icon = Icons.AutoMirrored.Outlined.ReceiptLong,
@@ -110,6 +131,9 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
                             }, { message = session.failureOf(it, if (ar) "تعذر تحميل صورة الإيصال." else "Could not load the receipt photo.").text })
                         }
                     }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (ar) "عرض صورة الإيصال" else "Show the receipt photo") }
+                    TextButton(onClick = { deleting = r }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(if (ar) "حذف صورة الإيصال" else "Delete the receipt photo", color = MaterialTheme.colorScheme.error)
+                    }
                 }
                 r.note?.let { Text((if (ar) "ملاحظة: " else "Note: ") + it, style = MaterialTheme.typography.bodySmall) }
                 if (r.status == "pending") {

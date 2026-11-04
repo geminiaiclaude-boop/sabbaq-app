@@ -135,3 +135,6 @@ reset role;
 
 -- Only uploaded files are recorded (0034).
 \ir uploaded_files_test.sql
+
+-- push-send secret and admin file deletion (0035).
+\ir push_secret_admin_files_test.sql

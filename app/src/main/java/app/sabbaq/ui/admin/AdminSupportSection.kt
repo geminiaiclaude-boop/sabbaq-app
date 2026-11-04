@@ -1,5 +1,6 @@
 package app.sabbaq.ui.admin
 
+import app.sabbaq.network.SupabaseClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -104,6 +105,8 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
     var search by rememberSaveable { mutableStateOf("") }
     var unreadOnly by rememberSaveable { mutableStateOf(false) }
     var focusReply by remember { mutableStateOf(false) }
+    // A photo (false) or voice note (true) the administration asked to delete, awaiting confirmation.
+    var deletingFile by remember { mutableStateOf<Pair<SupportMessage, Boolean>?>(null) }
     LaunchedEffect(Unit) {
         (consume() as? AdminRequest.MessageDriver)?.let { selected = it.driverId; reply = ""; pendingClientId = null; focusReply = true }
     }
@@ -149,6 +152,29 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
             SupportVoicePlayback.stop()
         }
         BackHandler { leave() }
+        deletingFile?.let { (message, audio) ->
+            val ar = LocaleManager.isArabic()
+            androidx.compose.material3.AlertDialog(onDismissRequest = { deletingFile = null },
+                title = { Text(if (audio) (if (ar) "حذف الرسالة الصوتية؟" else "Delete the voice message?") else (if (ar) "حذف الصورة؟" else "Delete the photo?")) },
+                text = { Text(if (ar) "يُحذف الملف نهائيًا من التخزين ولا يراه السائق بعد الآن. تبقى الرسالة وكلماتها." else "The file is deleted from storage for good and the driver no longer sees it. The message and its words stay.") },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        deletingFile = null
+                        val id = message.id
+                        val path = if (audio) message.audioPath else message.imagePath
+                        if (id != null && path != null) scope.launch {
+                            SupabaseClient.adminDeleteFile(if (audio) "support_audio" else "support_image", id, path).fold(
+                                onSuccess = {
+                                    notice = success(if (ar) "حُذف الملف." else "The file was deleted.")
+                                    loadConversation(current, quiet = true)
+                                },
+                                onFailure = { notice = session.failureOf(it, if (ar) "تعذر حذف الملف. أعد المحاولة." else "Could not delete the file. Try again.") },
+                            )
+                        }
+                    }) { Text(if (ar) "حذف" else "Delete", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { deletingFile = null }) { Text(if (ar) "إلغاء" else "Cancel") } })
+        }
         ConversationView(
             conversation = conversation?.takeIf { selected == current },
             notice = notice,
@@ -195,6 +221,7 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                     sending = false
                 }
             },
+            onDeleteFile = { message, audio -> deletingFile = message to audio },
             onReact = { message, emoji ->
                 val id = message.id
                 val loaded = conversation
@@ -298,6 +325,7 @@ private fun ConversationView(
     onReplyChange: (String) -> Unit,
     onSend: () -> Unit,
     onReact: (SupportMessage, String) -> Unit,
+    onDeleteFile: (SupportMessage, Boolean) -> Unit,
     onToggle: () -> Unit,
     onDiagnose: () -> Unit,
     onOpenDriver: () -> Unit,
@@ -337,7 +365,8 @@ private fun ConversationView(
                 conversation == null -> item { Text((if (LocaleManager.isArabic()) "جارٍ فتح المحادثة…" else "Opening the conversation…"), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 conversation.messages.isEmpty() -> item { Text((if (LocaleManager.isArabic()) "لا رسائل بعد. يمكنك بدء المحادثة مع السائق." else "No messages yet. You can start the conversation with the driver."), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 else -> items(conversation.messages, key = { it.clientId }) { message ->
-                    AdminSupportBubble(message, conversation, onReact = { emoji -> onReact(message, emoji) })
+                    AdminSupportBubble(message, conversation, onReact = { emoji -> onReact(message, emoji) },
+                        onDeleteFile = { audio -> onDeleteFile(message, audio) })
                 }
             }
         }
@@ -370,7 +399,7 @@ private fun ConversationView(
 /** One message as the administration sees it: files, reactions, and «read» once the driver opened the conversation. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun AdminSupportBubble(message: SupportMessage, conversation: AdminConversation, onReact: (String) -> Unit) {
+private fun AdminSupportBubble(message: SupportMessage, conversation: AdminConversation, onReact: (String) -> Unit, onDeleteFile: (Boolean) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val ar = LocaleManager.isArabic()
     val fromAdmin = message.sender == app.sabbaq.support.SupportSender.ADMIN
@@ -392,6 +421,15 @@ private fun AdminSupportBubble(message: SupportMessage, conversation: AdminConve
         }
         ReactionPills(message.adminReaction, message.driverReaction, onClick = if (message.id != null) ({ menu = true }) else null,
             modifier = Modifier.padding(horizontal = 10.dp))
+        // The administration removes an unsuitable photo or voice note (0035); the message stays.
+        if (message.id != null) Row {
+            if (message.imagePath != null) androidx.compose.material3.TextButton(onClick = { onDeleteFile(false) }) {
+                Text(if (ar) "حذف الصورة" else "Delete the photo", style = MaterialTheme.typography.labelMedium, color = colors.error)
+            }
+            if (message.audioPath != null) androidx.compose.material3.TextButton(onClick = { onDeleteFile(true) }) {
+                Text(if (ar) "حذف الرسالة الصوتية" else "Delete the voice message", style = MaterialTheme.typography.labelMedium, color = colors.error)
+            }
+        }
         val who = when {
             message.auto -> if (ar) "رد تلقائي" else "Automatic reply"
             fromAdmin -> if (ar) "الإدارة" else "Administration"

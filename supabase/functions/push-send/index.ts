@@ -1,6 +1,7 @@
 // push-send: sends the queued wake-ups (public.push_queue, migration 0026) as data-only FCM pushes.
-// Called by the database (pg_net) right after a message or an account change is queued; calling it
-// again only sends what is still pending, so it needs no caller check (deployed with verify_jwt off).
+// Called by the database (pg_net) right after a message or an account change is queued. Deployed
+// with verify_jwt off, so it answers only a request carrying the database's own secret header
+// (x-sabbaq-push, generated inside the database by migration 0035 and never typed by anyone).
 // Secret FCM_SERVICE_ACCOUNT: the Firebase service account JSON (project kassab-387401).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
@@ -36,7 +37,10 @@ async function accessToken(sa: { client_email: string; private_key: string; toke
   return json.access_token;
 }
 
-Deno.serve(async () => {
+Deno.serve(async (req: Request) => {
+  const given = req.headers.get("x-sabbaq-push") ?? "";
+  const { data: authorized } = given ? await supabase.rpc("push_send_authorized", { p_secret: given }) : { data: false };
+  if (authorized !== true) return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });
   const raw = Deno.env.get("FCM_SERVICE_ACCOUNT");
   if (!raw) return new Response(JSON.stringify({ sent: 0, reason: "no_service_account" }), { status: 200 });
   const sa = JSON.parse(raw);
