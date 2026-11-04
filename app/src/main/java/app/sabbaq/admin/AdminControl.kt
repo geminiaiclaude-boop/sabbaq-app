@@ -102,7 +102,7 @@ object AdminControl {
             else listOf("Name", "Phone", "Account", "Plan", "Trial ends", "Subscription ends", "Registered", "Last seen", "App", "Version")
         val keys = listOf("name", "phone", "status", "plan", "trial_until", "pro_until", "created_at", "last_seen", "live", "version")
         val body = rows.mapNotNull { it as? JsonObject }.map { r -> keys.map { k -> r.str(k) } }
-        return "﻿" + (listOf(head) + body).joinToString("\r\n") { row -> row.joinToString(",", transform = AdminInputs::csvField) }
+        return "\uFEFF" + (listOf(head) + body).joinToString("\r\n") { row -> row.joinToString(",", transform = AdminInputs::csvField) }
     }
 
     fun segmentLabel(s: DriverSegment): String = when (s) {

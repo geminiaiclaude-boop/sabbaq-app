@@ -48,8 +48,8 @@ class AdminControlTest {
 
     @Test fun drivers_file_guards_spreadsheet_formulas_and_keeps_arabic() {
         val csv = AdminControl.driversCsv(arr("""[{"name":"=HYPERLINK(\"x\")","phone":"+966500000001","status":"active","plan":"trial"},{"name":"أحمد","phone":"966500000002"}]"""))
-        assertTrue(csv.startsWith("﻿"))
-        val lines = csv.removePrefix("﻿").split("\r\n")
+        assertTrue(csv.startsWith("\uFEFF"))
+        val lines = csv.removePrefix("\uFEFF").split("\r\n")
         assertEquals(3, lines.size)
         assertTrue(lines[1], lines[1].startsWith("\"'=HYPERLINK(\"\"x\"\")\""))
         assertTrue(lines[1], lines[1].contains("\"'+966500000001\""))
