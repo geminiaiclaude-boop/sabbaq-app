@@ -36,7 +36,7 @@ git log --all --name-only --format= | grep -iE '\.(jks|keystore|p12|pem|env)$|go
 gh repo edit geminiaiclaude-boop/sabbaq-app --visibility public --accept-visibility-change-consequences
 ```
 
-النتيجة المعروفة حتى 2026-11-04: نظيف (كلمة `qannas123` في تاريخ workflow قديم هي لمفتاح تجريبي مؤقت، ليست سرًا).
+النتيجة المعروفة حتى 2026-11-04: نظيف (كلمة مرور قديمة في تاريخ ملف workflow تخص مفتاحًا تجريبيًا مؤقتًا أُلغي، ليست سرًا).
 
 ## 3. الدفع وطلب الدمج وانتظار CI
 
