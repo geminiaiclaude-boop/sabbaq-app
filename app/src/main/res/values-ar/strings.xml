@@ -740,7 +740,7 @@
     <string name="sg_ready_title">سبّاق جاهز لك</string>
     <string name="sg_prepare_title">لنجهّز سبّاق معًا</string>
     <string name="sv_title">شاهد طريقة الإعداد</string>
-    <string name="sv_sub">فيديو قصير (دقيقة ونصف) يريك كل خطوة، ثم أكمل الخطوات أدناه.</string>
+    <string name="sv_sub">فيديو قصير (دقيقة ونصف) يريك كل خطوة من الخطوات أعلاه.</string>
     <string name="sv_watch">شاهد الفيديو</string>
     <string name="sv_loading">جارٍ تحميل الفيديو…</string>
     <string name="sv_failed">تعذّر تشغيل الفيديو. تأكد من الاتصال بالإنترنت ثم حاول مرة أخرى.</string>
@@ -1188,5 +1188,24 @@
     <string name="pay_closed_title">حسابك موقوف</string>
     <string name="pay_closed_body">لا يمكن تشغيل سبّاق على هذا الحساب. يرجى التواصل مع إدارة التطبيق.</string>
     <string name="pay_contact_admin">التواصل مع الإدارة عبر واتساب</string>
+    <string name="pay_gap_lead">توقّف المحرك عن قبول الطلبات. جدّد اشتراكك ليعود سبّاق للعمل كما كان.</string>
+    <string name="pay_gap_ended_on">انتهى في %1$s</string>
+    <string name="pay_gap_means_title">ماذا يعني هذا؟</string>
+    <string name="pay_gap_engine_t">المحرك متوقف</string>
+    <string name="pay_gap_engine_b">لن يقبل سبّاق أي طلب تلقائيًا حتى يتجدد الاشتراك. تطبيق الرحلات يعمل عندك كالعادة.</string>
+    <string name="pay_gap_kept_t">إعداداتك محفوظة</string>
+    <string name="pay_gap_kept_b">شروطك ومناطقك وأذوناتك وسجلّك تبقى كما هي، ولا تحتاج إعداد شيء من جديد.</string>
+    <string name="pay_gap_back_t">يعود فور التفعيل</string>
+    <string name="pay_gap_back_b">متى وافقت الإدارة على طلبك أو أدخلت كود التفعيل، تعود هذه الصفحة لوضعها الطبيعي وحدها.</string>
+    <string name="pay_gap_closed_t">تواصل مع الإدارة</string>
+    <string name="pay_gap_closed_b">أوقفت الإدارة هذا الحساب. اكتب لها لتعرف السبب وطريقة إعادة التفعيل؛ لا يُطلب منك دفع.</string>
+    <string name="pay_gap_pending_t">طلب التفعيل قيد المراجعة</string>
+    <string name="pay_gap_pending_b">وصل طلبك برقم المرجع %1$s، وستراجعه الإدارة قريبًا. لا تحتاج إرساله مرة أخرى.</string>
+    <string name="pay_gap_how_title">كيف تجدّد؟</string>
+    <string name="pay_gap_step1">اضغط «تجديد الاشتراك» واختر الخطة المناسبة لك.</string>
+    <string name="pay_gap_step2">حوّل المبلغ من تطبيق بنكك، ثم أرسل رقم مرجع التحويل (وصورة الإيصال إن شئت).</string>
+    <string name="pay_gap_step3">تراجع الإدارة الطلب ويُفعَّل اشتراكك، ويصلك إشعار فورًا.</string>
+    <string name="pay_gap_have_code">لدي كود تفعيل</string>
+    <string name="pay_gap_checking">نتحقق من اشتراكك تلقائيًا كل دقيقة؛ لا تحتاج إعادة فتح التطبيق.</string>
     <string name="cel_subscribe">اشترك الآن</string>
 </resources>

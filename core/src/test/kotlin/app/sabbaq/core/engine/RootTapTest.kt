@@ -58,4 +58,14 @@ class RootTapTest {
             assertEquals(maxOf(10, (pressure * 0.3).toInt()), c[11].substringAfterLast(' ').toInt())
         }
     }
+
+    @Test fun degenerateTargetsReturnAtOnceWithoutThrowing() {
+        var draws = 0
+        val counting = { draws++; 0.5 }
+        // A zero-size target, an inverted range and a zero sigma: no redraw loop, no IllegalArgumentException.
+        assertEquals(10.0, RootTap.truncatedGauss(10.0, 3.0, 10.0, 10.0, counting), 0.0)
+        assertEquals(12.0, RootTap.truncatedGauss(20.0, 3.0, 12.0, 8.0, counting), 0.0)
+        assertEquals(9.0, RootTap.truncatedGauss(9.0, 0.0, 5.0, 15.0, counting), 0.0)
+        assertEquals(0, draws)
+    }
 }

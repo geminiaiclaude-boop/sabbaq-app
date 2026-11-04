@@ -86,7 +86,8 @@ internal fun AdminSocialLinksSection(session: AdminSession) {
     }
 
     fun save(kind: String) {
-        val url = urls[kind].orEmpty().trim()
+        val url = SocialLinks.normalize(kind, urls[kind].orEmpty())
+        urls[kind] = url
         val on = enabled[kind] == true
         errors[kind] = when {
             url.isNotEmpty() && !SocialLinks.valid(kind, url) -> if (ar) "الرابط يجب أن يكون https على موقع المنصة نفسها، مثل: ${SocialLinks.example(kind)}"

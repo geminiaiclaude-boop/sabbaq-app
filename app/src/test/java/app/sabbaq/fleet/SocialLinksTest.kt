@@ -50,4 +50,15 @@ class SocialLinksTest {
         phone.forEach { (kind, rule) -> assertEquals(kind, rule, server[kind]) }
         assertEquals(SocialLinks.KINDS.toSet(), phone.keys)
     }
+
+    @Test fun a_whatsapp_share_link_with_tracking_parameters_is_saved_as_its_plain_invite() {
+        val shared = "https://chat.whatsapp.com/LIlvbLi1yEFBcF2oqnDK1f?s=cl&p=a&iam=2"
+        assertFalse(SocialLinks.valid("whatsapp_group", shared))
+        val stored = SocialLinks.normalize("whatsapp_group", shared)
+        assertEquals("https://chat.whatsapp.com/LIlvbLi1yEFBcF2oqnDK1f", stored)
+        assertTrue(SocialLinks.valid("whatsapp_group", stored))
+        assertEquals("https://whatsapp.com/channel/0029Va", SocialLinks.normalize("whatsapp_channel", " https://whatsapp.com/channel/0029Va?mode=r#x "))
+        // Other platforms keep their parameters (a YouTube link needs ?v=).
+        assertEquals("https://www.youtube.com/watch?v=abc", SocialLinks.normalize("youtube", "https://www.youtube.com/watch?v=abc"))
+    }
 }

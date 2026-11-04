@@ -2,7 +2,9 @@ package app.sabbaq.ui
 
 import app.sabbaq.network.LicenseState
 import app.sabbaq.network.SubscriptionSnapshot
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -37,5 +39,24 @@ class SubscriptionGateTest {
     @Test fun no_answer_yet_or_another_phone_is_not_this_page() {
         assertFalse(SubscriptionGate.blocks(null, now))
         assertFalse(SubscriptionGate.blocks(snap(LicenseState.DEVICE_MISMATCH, null), now))
+    }
+
+    @Test fun the_page_tells_which_situation_it_is() {
+        assertEquals(AccessGap.ENDED, AccessGap.of(LicenseState.EXPIRED))
+        assertEquals(AccessGap.ENDED, AccessGap.of(LicenseState.TRIAL))
+        assertEquals(AccessGap.NEVER, AccessGap.of(LicenseState.PENDING))
+        assertEquals(AccessGap.NEVER, AccessGap.of(LicenseState.UNREGISTERED))
+        assertEquals(AccessGap.NEVER, AccessGap.of(null))
+        // A suspended or rejected account is never offered a payment.
+        assertEquals(AccessGap.CLOSED, AccessGap.of(LicenseState.BANNED))
+        assertEquals(AccessGap.CLOSED, AccessGap.of(LicenseState.REJECTED))
+    }
+
+    @Test fun the_end_date_shown_is_the_paid_end_then_the_trial_then_the_lease() {
+        val paid = Instant.ofEpochMilli(now - 3_000); val trial = Instant.ofEpochMilli(now - 2_000); val lease = Instant.ofEpochMilli(now - 1_000)
+        assertEquals(paid, AccessGap.endedAt(SubscriptionSnapshot(LicenseState.EXPIRED, null, lease, trial, paid, null, null, null)))
+        assertEquals(trial, AccessGap.endedAt(SubscriptionSnapshot(LicenseState.EXPIRED, null, lease, trial, null, null, null, null)))
+        assertEquals(lease, AccessGap.endedAt(SubscriptionSnapshot(LicenseState.EXPIRED, null, lease, null, null, null, null, null)))
+        assertNull(AccessGap.endedAt(null))
     }
 }

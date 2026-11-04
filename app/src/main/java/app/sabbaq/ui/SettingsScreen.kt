@@ -1090,58 +1090,6 @@ internal object SubscriptionGate {
     }
 }
 
-/**
- * The reference app's SubscriptionExpiredScreen: the engine cannot start (the sniping gate refuses
- * without a valid licence) and the page offers the two ways back, «تجديد الاشتراك» (the account
- * page: plans, bank transfer, code) and «تجديد الاشتراك عبر واتساب». A blocked or rejected account
- * is told to contact the administration and is offered no payment.
- */
-@Composable
-private fun SubscriptionRequiredPage(state: LicenseState?, onOpenAccount: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val missing = stringResource(R.string.pay_whatsapp_missing)
-    val failed = stringResource(R.string.pay_whatsapp_failed)
-    val text = stringResource(R.string.pay_whatsapp_renew_message, app.sabbaq.network.SupabaseClient.accountLabel() ?: "—")
-    val closed = state == LicenseState.BANNED || state == LicenseState.REJECTED
-    val everPaid = state == LicenseState.EXPIRED || state == LicenseState.ACTIVE || state == LicenseState.TRIAL
-    // While this page shows, ask the server every minute: an approval, an extension or a lifted
-    // suspension by the administration opens the app again without leaving the page.
-    LaunchedEffect(Unit) {
-        while (true) {
-            runCatching { app.sabbaq.network.SupabaseClient.revalidateLicense() }
-            kotlinx.coroutines.delay(60_000)
-        }
-    }
-    SabbaqCard(
-        title = stringResource(when {
-            closed -> R.string.pay_closed_title
-            everPaid -> R.string.pay_expired_title
-            else -> R.string.pay_required_title
-        }),
-        icon = Icons.Outlined.Info,
-        modifier = Modifier.testTag("subscription-required"),
-    ) {
-        Text(stringResource(if (closed) R.string.pay_closed_body else R.string.pay_expired_body), style = MaterialTheme.typography.bodyMedium)
-        if (!closed) SabbaqButton(stringResource(R.string.pay_renew), onClick = onOpenAccount, modifier = Modifier.fillMaxWidth().testTag("expired-renew"))
-        SabbaqButton(stringResource(if (closed) R.string.pay_contact_admin else R.string.pay_whatsapp_renew), style = SabbaqButtonStyle.Secondary,
-            modifier = Modifier.fillMaxWidth(), onClick = {
-                scope.launch {
-                    val number = app.sabbaq.payments.Payments.offer().getOrNull()?.validWhatsapp
-                    if (number == null) { runtimeToast(context, missing); return@launch }
-                    val url = "https://wa.me/$number?text=" + java.net.URLEncoder.encode(text, "UTF-8").replace("+", "%20")
-                    if (runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }.isFailure) {
-                        runtimeToast(context, failed)
-                    }
-                }
-            })
-    }
-}
-
-private fun runtimeToast(context: android.content.Context, text: String) {
-    runCatching { android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show() }
-}
-
 /** «PRO» in gold for members, «تجربة» for trial users, a warning mark otherwise. */
 @Composable
 private fun MembershipBadge(isPro: Boolean, isTrial: Boolean) {
@@ -1224,7 +1172,7 @@ private fun DashboardPage(
     // The reference app's «انتهى اشتراكك»: without access the work page is this page, not the engine.
     val accessState = subscriptionSnapshot?.state
     if (!isRestoringSession && SubscriptionGate.blocks(subscriptionSnapshot, System.currentTimeMillis())) {
-        SubscriptionRequiredPage(state = accessState, onOpenAccount = onOpenAccount)
+        SubscriptionRequiredPage(snapshot = subscriptionSnapshot, onOpenAccount = onOpenAccount)
         return@DriverPage
     }
     ActiveSubscriptionStatusCard(

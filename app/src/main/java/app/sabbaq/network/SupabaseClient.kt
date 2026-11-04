@@ -475,6 +475,28 @@ object SupabaseClient {
         }) { response -> if (response.isSuccessful) Result.success(Unit) else Result.failure(FeatureException.fromStatus(response.code)) }
     }
 
+    /**
+     * The administration deletes a stored file (0035): a receipt photo ([kind] "receipt", [id] the
+     * payment request) or a support photo / voice note ("support_image" / "support_audio", [id] the
+     * message). The object goes first, then the row forgets its path; repeating after a failure is
+     * safe, since deleting an object that is already gone succeeds.
+     */
+    suspend fun adminDeleteFile(kind: String, id: String, path: String): Result<Unit> {
+        val bucket = if (kind == "receipt") "receipts" else "support"
+        val pattern = if (kind == "receipt") RECEIPT_PATH else SupportConversation.FILE_PATH
+        if (kind !in setOf("receipt", "support_image", "support_audio") || !pattern.matches(path)) {
+            return Result.failure(FeatureException(FeatureFailure.REJECTED))
+        }
+        val deleteBody = buildJsonObject { put("prefixes", JsonArray(listOf(JsonPrimitive(path)))) }.toString().toRequestBody(jsonMediaType)
+        featureCall({ token ->
+            requestBuilder(endpoint("storage/v1/object/$bucket")).header("Authorization", "Bearer $token").delete(deleteBody).build()
+        }) { response -> if (response.isSuccessful) Result.success(Unit) else Result.failure(FeatureException.fromStatus(response.code)) }
+            .onFailure { return Result.failure(it) }
+        val body = adminRpc("admin_clear_file", buildJsonObject { put("p_kind", kind); put("p_id", id) }).getOrElse { return Result.failure(it) }
+        val ok = runCatching { (json.parseToJsonElement(body) as JsonObject)["ok"]?.jsonPrimitive?.booleanOrNull }.getOrNull() == true
+        return if (ok) Result.success(Unit) else Result.failure(FeatureException(FeatureFailure.REJECTED))
+    }
+
     /** Deletes the driver's support photos and voice notes; called before the account is deleted. */
     suspend fun deleteMySupportFiles(): Result<Unit> = deleteMyFiles("support", SupportConversation.FILE_PATH)
 

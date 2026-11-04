@@ -593,7 +593,7 @@ internal fun ZoneEditorDialog(
     var exclude by rememberSaveable { mutableStateOf(initialExclude) }
     val points = rememberSaveable(saver = PointsSaver) { mutableStateListOf<GeoPoint>().apply { initial?.points?.let(::addAll) } }
     var error by remember { mutableStateOf<String?>(null) }
-    var query by remember { mutableStateOf(initialQuery) }
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
     var suggestions by remember { mutableStateOf<List<CityPlace>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
     // The last finished search found nothing: said under the field, never an empty silence.
