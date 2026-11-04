@@ -136,6 +136,14 @@ begin
 end $$;
 revoke all on function private.engine_policy_announce() from public, anon, authenticated;
 
+-- Whether the candidate [c] is served to [p_driver]: in its pilot, or in its share of drivers.
+create or replace function private.engine_policy_serves(c public.engine_policies, p_driver uuid) returns boolean
+language sql immutable as $$
+    select c.status in ('pilot', 'rollout') and (p_driver = any (c.pilot_drivers)
+        or (c.status = 'rollout' and mod(abs(hashtext(p_driver::text || ':' || c.version)), 100) < c.rollout_pct))
+$$;
+revoke all on function private.engine_policy_serves(public.engine_policies, uuid) from public, anon, authenticated;
+
 -- The phone's question: which policy applies to me? The candidate when this driver is in its
 -- pilot or its share, otherwise the active one; {"version": 0} for none.
 create or replace function public.engine_policy(p_app_code integer default null) returns jsonb
@@ -145,8 +153,7 @@ begin
     if v_uid is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
     select * into c from public.engine_policies where status in ('pilot', 'rollout');
     if found and (c.min_app_code is null or coalesce(p_app_code, 0) >= c.min_app_code)
-       and (v_uid = any (c.pilot_drivers)
-            or (c.status = 'rollout' and mod(abs(hashtext(v_uid::text || ':' || c.version)), 100) < c.rollout_pct)) then
+       and private.engine_policy_serves(c, v_uid) then
         return jsonb_build_object('version', c.version, 'body', c.body, 'role', 'candidate');
     end if;
     select * into a from public.engine_policies where status = 'active';
@@ -278,20 +285,33 @@ revoke all on function public.admin_engine_policy_rollback(integer, text) from p
 grant execute on function public.admin_engine_policy_rollback(integer, text) to authenticated;
 
 -- How each policy reads and confirms over the last [p_hours]: one row per policy tag ("ep0" or
--- none = the built-in values) from the telemetry the phones send.
+-- none = the built-in values). Telemetry is what phones say about themselves, so the guard must
+-- not be steered by one driver: only signed-in drivers with an active trial or subscription count
+-- (as the fleet learning counts them, 0021), devices are drivers, each driver adds at most 200 per
+-- stage, and a candidate's tag counts only from drivers the server actually serves it to.
 create or replace function private.engine_policy_numbers(p_hours integer) returns table (
     tag text, devices bigint, offers bigint, misses bigint, accepted bigint, confirmed bigint, unconfirmed bigint)
 language sql stable security definer set search_path = pg_catalog, public as $$
-    select coalesce(nullif(config_version, ''), 'ep0') as tag,
-           count(distinct correlation_id) as devices,
-           coalesce(sum(event_count) filter (where stage = 'OFFER_DETECTED'), 0) as offers,
-           coalesce(sum(event_count) filter (where stage = 'OFFER_NOT_PARSED'), 0) as misses,
-           coalesce(sum(event_count) filter (where stage = 'DECISION_ACCEPTED'), 0) as accepted,
-           coalesce(sum(event_count) filter (where stage = 'CONFIRMATION_CONFIRMED'), 0) as confirmed,
-           coalesce(sum(event_count) filter (where stage = 'CONFIRMATION_TIMEOUT'), 0) as unconfirmed
-    from public.offer_telemetry_events
-    where received_at > now() - make_interval(hours => p_hours)
-    group by 1
+    with per_driver as (
+        select coalesce(nullif(e.config_version, ''), 'ep0') as tag, e.ingested_by as driver,
+               least(coalesce(sum(e.event_count) filter (where e.stage = 'OFFER_DETECTED'), 0), 200) as offers,
+               least(coalesce(sum(e.event_count) filter (where e.stage = 'OFFER_NOT_PARSED'), 0), 200) as misses,
+               least(coalesce(sum(e.event_count) filter (where e.stage = 'DECISION_ACCEPTED'), 0), 200) as accepted,
+               least(coalesce(sum(e.event_count) filter (where e.stage = 'CONFIRMATION_CONFIRMED'), 0), 200) as confirmed,
+               least(coalesce(sum(e.event_count) filter (where e.stage = 'CONFIRMATION_TIMEOUT'), 0), 200) as unconfirmed
+        from public.offer_telemetry_events e
+        join public.drivers d on d.id = e.ingested_by and d.status = 'active'
+             and private.plan_state(d.trial_until, d.pro_until) in ('subscribed', 'trial')
+        where e.received_at > now() - make_interval(hours => p_hours)
+          and e.stage in ('OFFER_DETECTED', 'OFFER_NOT_PARSED', 'DECISION_ACCEPTED', 'CONFIRMATION_CONFIRMED', 'CONFIRMATION_TIMEOUT')
+        group by 1, 2
+    )
+    select p.tag, count(*), sum(p.offers)::bigint, sum(p.misses)::bigint, sum(p.accepted)::bigint,
+           sum(p.confirmed)::bigint, sum(p.unconfirmed)::bigint
+    from per_driver p
+    left join public.engine_policies c on p.tag = 'ep' || c.version and c.status in ('pilot', 'rollout')
+    where c.version is null or private.engine_policy_serves(c, p.driver)
+    group by p.tag
 $$;
 revoke all on function private.engine_policy_numbers(integer) from public, anon, authenticated;
 

@@ -15,11 +15,16 @@ insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
     ('fa600000-0000-0000-0000-000000000002', 'ep-pilot@example.test', '{}'::jsonb, '{}'::jsonb),
     ('fa600000-0000-0000-0000-000000000003', 'ep-other@example.test', '{}'::jsonb, '{}'::jsonb);
 insert into public.admins (user_id) values ('fa600000-0000-0000-0000-000000000001');
-insert into public.drivers (id, full_name, status, phone) values
-    ('fa600000-0000-0000-0000-000000000001', 'مدير السياسة', 'active', '+966500000601'),
-    ('fa600000-0000-0000-0000-000000000002', 'سائق تجريبي', 'active', '+966500000602'),
-    ('fa600000-0000-0000-0000-000000000003', 'سائق آخر', 'active', '+966500000603')
-on conflict (id) do update set full_name = excluded.full_name, status = excluded.status, phone = excluded.phone;
+insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
+    ('fa600000-0000-0000-0000-000000000004', 'ep-fourth@example.test', '{}'::jsonb, '{}'::jsonb),
+    ('fa600000-0000-0000-0000-000000000005', 'ep-expired@example.test', '{}'::jsonb, '{}'::jsonb);
+insert into public.drivers (id, full_name, status, phone, pro_until) values
+    ('fa600000-0000-0000-0000-000000000001', 'مدير السياسة', 'active', '+966500000601', now() + interval '30 days'),
+    ('fa600000-0000-0000-0000-000000000002', 'سائق تجريبي', 'active', '+966500000602', now() + interval '30 days'),
+    ('fa600000-0000-0000-0000-000000000003', 'سائق آخر', 'active', '+966500000603', now() + interval '30 days'),
+    ('fa600000-0000-0000-0000-000000000004', 'سائق رابع', 'active', '+966500000604', now() + interval '30 days'),
+    ('fa600000-0000-0000-0000-000000000005', 'سائق منتهٍ', 'active', '+966500000605', now() - interval '1 day')
+on conflict (id) do update set full_name = excluded.full_name, status = excluded.status, phone = excluded.phone, pro_until = excluded.pro_until;
 
 -- A driver reaches none of the administration's functions, and sees no policy yet.
 set role authenticated;
@@ -103,14 +108,26 @@ select pg_temp.expect_ep(public.admin_engine_policy_rollback(current_setting('te
 
 -- The guard: a candidate that reads far worse than the fleet is rolled back by itself, and the administrator is told.
 select set_config('test.v3', (public.admin_save_engine_policy('{"lists":{"jeeny.accept":{"remove":["قبول"]}}}'::jsonb) ->> 'version'), false);
-select pg_temp.expect_ep((public.admin_engine_policy_rollout(current_setting('test.v3')::int, array['fa600000-0000-0000-0000-000000000002'::uuid], 10) ->> 'ok')::boolean, 'third candidate');
+select pg_temp.expect_ep((public.admin_engine_policy_rollout(current_setting('test.v3')::int,
+    array['fa600000-0000-0000-0000-000000000002'::uuid, 'fa600000-0000-0000-0000-000000000003'::uuid], 0) ->> 'ok')::boolean, 'third candidate');
 reset role;
 select pg_temp.expect_ep(private.engine_policy_guard() = 'too_little', 'no verdict without traffic');
+-- Forged traffic cannot steer the guard: a driver outside the trial, or without access, saying
+-- it runs the candidate counts for nothing.
 insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage,
-    event_count, config_version)
-select gen_random_uuid(), now(), c.cid, 'sabbaq', '2.1', 33, 'jeeny', s.stage, s.n, c.tag
-from (values ('a1a1a1a1a1a1a1a1', 'ep' || current_setting('test.v3')), ('b2b2b2b2b2b2b2b2', 'ep' || current_setting('test.v3')),
-             ('c3c3c3c3c3c3c3c3', 'ep' || current_setting('test.v1')), ('d4d4d4d4d4d4d4d4', 'ep' || current_setting('test.v1'))) c(cid, tag)
+    event_count, config_version, ingested_by)
+select gen_random_uuid(), now(), 'e5e5e5e5e5e5e5e5', 'sabbaq', '2.1', 33, 'jeeny', s.stage, s.n, 'ep' || current_setting('test.v3'), d.id
+from (values ('fa600000-0000-0000-0000-000000000004'::uuid), ('fa600000-0000-0000-0000-000000000005'::uuid)) d(id)
+cross join (values ('OFFER_DETECTED', 1), ('OFFER_NOT_PARSED', 5000)) s(stage, n);
+select pg_temp.expect_ep(private.engine_policy_guard() = 'too_little', 'forged candidate traffic does not count');
+
+insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage,
+    event_count, config_version, ingested_by)
+select gen_random_uuid(), now(), c.cid, 'sabbaq', '2.1', 33, 'jeeny', s.stage, s.n, c.tag, c.driver
+from (values ('a1a1a1a1a1a1a1a1', 'ep' || current_setting('test.v3'), 'fa600000-0000-0000-0000-000000000002'::uuid),
+             ('b2b2b2b2b2b2b2b2', 'ep' || current_setting('test.v3'), 'fa600000-0000-0000-0000-000000000003'::uuid),
+             ('c3c3c3c3c3c3c3c3', 'ep' || current_setting('test.v1'), 'fa600000-0000-0000-0000-000000000001'::uuid),
+             ('d4d4d4d4d4d4d4d4', 'ep' || current_setting('test.v1'), 'fa600000-0000-0000-0000-000000000004'::uuid)) c(cid, tag, driver)
 cross join lateral (values ('OFFER_DETECTED', case when c.tag = 'ep' || current_setting('test.v3') then 20 else 40 end),
                            ('OFFER_NOT_PARSED', case when c.tag = 'ep' || current_setting('test.v3') then 30 else 2 end)) s(stage, n);
 select pg_temp.expect_ep(private.engine_policy_guard() like 'guard:read%', 'the guard rolls it back');
