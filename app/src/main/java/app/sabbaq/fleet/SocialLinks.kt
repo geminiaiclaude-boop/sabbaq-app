@@ -47,6 +47,16 @@ object SocialLinks {
     private val state = MutableStateFlow<List<SocialLink>>(emptyList())
     val links: StateFlow<List<SocialLink>> = state.asStateFlow()
 
+    /**
+     * The link as it is stored: WhatsApp's share button appends tracking parameters
+     * (`?s=cl&p=a&iam=2`) that the invite does not need and the server rule refuses, so a WhatsApp
+     * group or channel link keeps only its address. Other platforms keep their link as written.
+     */
+    fun normalize(kind: String, url: String): String {
+        val t = url.trim()
+        return if (kind == "whatsapp_group" || kind == "whatsapp_channel") t.substringBefore('#').substringBefore('?') else t
+    }
+
     /** A link of [kind] that may be opened: https, on the platform's own domain, no spaces, 300 characters at most. */
     fun valid(kind: String, url: String): Boolean =
         url.length <= 300 && url.none { it.isWhitespace() } && RULES[kind]?.containsMatchIn(url) == true

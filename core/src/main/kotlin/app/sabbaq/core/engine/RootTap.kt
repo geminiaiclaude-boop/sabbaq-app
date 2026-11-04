@@ -34,8 +34,13 @@ object RootTap {
         return null
     }
 
-    /** `encoder(mean, sigma, lo, hi)`: a Box–Muller sample redrawn until it lies in [lo, hi]. */
+    /**
+     * `encoder(mean, sigma, lo, hi)`: a Box–Muller sample redrawn until it lies in [lo, hi]. An empty
+     * or inverted range (a zero-size target) or a non-positive sigma returns the clamped mean at once,
+     * so a degenerate target never spins the redraw loop on the tap path.
+     */
     fun truncatedGauss(mean: Double, sigma: Double, lo: Double, hi: Double, uniform: () -> Double): Double {
+        if (!(hi > lo) || !(sigma > 0.0)) return mean.coerceIn(minOf(lo, hi), maxOf(lo, hi))
         repeat(10_000) {
             val r1 = uniform().let { if (it <= 0.0) 1.0E-9 else it }
             val r2 = uniform()
@@ -46,7 +51,7 @@ object RootTap {
     }
 
     /**
-     * The shell script for one touch at ([x], [y]) inside a [width] × [height] target, in the
+     * The shell script for one touch around ([x], [y]), the CENTRE of a [width] × [height] target, in the
      * reference's order: tracking id, position, pressure, touch and width size, orientation, finger
      * down, sync, hold, lighter pressure, finger up, sync. [randomInt] returns a value in [from, until).
      */

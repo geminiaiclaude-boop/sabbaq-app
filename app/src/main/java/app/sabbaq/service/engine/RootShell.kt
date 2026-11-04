@@ -16,6 +16,9 @@ object RootShell {
     private const val TAP_TIMEOUT_MS = 2_000L
     private const val MARK = "__sabbaq_done_"
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "sabbaq-root").apply { isDaemon = true } }
+    // One reader thread for the life of the process (not one per tap). A read blocked on a hung
+    // shell is released by close(), which destroys the process and closes its streams.
+    private val reader = Executors.newSingleThreadExecutor { r -> Thread(r, "sabbaq-root-read").apply { isDaemon = true } }
 
     @Volatile private var checked = false
     @Volatile var rooted = false
@@ -66,7 +69,6 @@ object RootShell {
     private fun run(script: String, timeoutMs: Long): Pair<Int, String>? {
         val w = input ?: return null
         val r = output ?: return null
-        val reader = Executors.newSingleThreadExecutor()
         return try {
             w.write("$script\necho $MARK$?\n")
             w.flush()
@@ -76,8 +78,6 @@ object RootShell {
         } catch (_: Exception) {
             // A hung or dead shell is dropped; the next tap falls back to the accessibility tap.
             close(); rooted = false; null
-        } finally {
-            reader.shutdownNow()
         }
     }
 
@@ -94,6 +94,8 @@ object RootShell {
 
     private fun close() {
         runCatching { process?.destroy() }
+        runCatching { input?.close() }
+        runCatching { output?.close() }
         process = null; input = null; output = null
     }
 }
