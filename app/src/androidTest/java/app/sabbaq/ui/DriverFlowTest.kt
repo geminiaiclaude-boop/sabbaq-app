@@ -62,7 +62,11 @@ class DriverFlowTest {
             config.setLocale(java.util.Locale("ar"))
             base.createConfigurationContext(config)
         }
+        // The Arabic configuration context is not an activity, so the activity's result registry
+        // (photo picker, permission requests) is handed on explicitly, as the real activity provides it.
+        val registry = androidx.activity.compose.LocalActivityResultRegistryOwner.current
         CompositionLocalProvider(
+            *listOfNotNull(registry?.let { androidx.activity.compose.LocalActivityResultRegistryOwner provides it }).toTypedArray(),
             LocalContext provides arabic,
             LocalConfiguration provides arabic.resources.configuration,
             LocalLayoutDirection provides LayoutDirection.Rtl,
