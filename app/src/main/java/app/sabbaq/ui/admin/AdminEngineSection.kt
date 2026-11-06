@@ -54,7 +54,10 @@ import app.sabbaq.ui.SabbaqCard
 import app.sabbaq.ui.SabbaqTone
 import kotlinx.coroutines.launch
 
-private enum class DraftPart(val prefix: String?) { JEENY("jeeny."), BOLT("bolt."), PETRA("petra."), TIMING(null), SWITCHES(null) }
+private enum class DraftPart(val prefixes: List<String>) {
+    JEENY(listOf("jeeny.")), BOLT(listOf("bolt.")), PETRA(listOf("petra.")), CONFIRM(listOf("verify.", "host.")),
+    READING(emptyList()), TIMING(emptyList()), SWITCHES(emptyList()),
+}
 
 /**
  * «المحرك عن بعد» (0031): change what the accept engine reads, its timings and its switches
@@ -148,6 +151,8 @@ internal fun AdminEngineSection(session: AdminSession) {
                             Text(when (p) {
                                 DraftPart.JEENY -> if (ar) "جيني" else "Jeeny"; DraftPart.BOLT -> if (ar) "بولت" else "Bolt"
                                 DraftPart.PETRA -> if (ar) "بترا" else "Petra"; DraftPart.TIMING -> if (ar) "التوقيتات" else "Timings"
+                                DraftPart.CONFIRM -> if (ar) "التأكيد والإشارة" else "Confirm & signal"
+                                DraftPart.READING -> if (ar) "القراءة" else "Reading"
                                 DraftPart.SWITCHES -> if (ar) "المفاتيح" else "Switches"
                             })
                         })
@@ -168,13 +173,14 @@ internal fun AdminEngineSection(session: AdminSession) {
                                 hint = (if (ar) "المدمج: $builtIn · المسموح ${range.first}–${range.last}" else "Built-in: $builtIn · allowed ${range.first}–${range.last}"))
                         }
                     }
+                    DraftPart.READING -> ReadingDraft(draft, ar) { draft = it }
                     DraftPart.SWITCHES -> EnginePolicy.SWITCHES.forEach { key ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(AdminEngine.switchLabel(key), modifier = Modifier.weight(1f))
                             Switch(checked = draft.switches[key] != false, onCheckedChange = { on -> draft = draft.copy(switches = draft.switches + (key to on)) })
                         }
                     }
-                    else -> EnginePolicy.LISTS.filterKeys { it.startsWith(part.prefix!!) }.forEach { (key, spec) ->
+                    else -> EnginePolicy.LISTS.filterKeys { k -> part.prefixes.any { k.startsWith(it) } }.forEach { (key, spec) ->
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(AdminEngine.listLabel(key), style = MaterialTheme.typography.titleSmall)
                             Text((if (ar) "المدمج: " else "Built-in: ") + spec.base.take(10).joinToString("، ") + if (spec.base.size > 10) " … (${spec.base.size})" else "",
@@ -352,4 +358,40 @@ private fun RolloutDialog(session: AdminSession, p: EnginePolicyRow, onDone: (Li
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(if (ar) "إلغاء" else "Cancel") } },
     )
+}
+
+/**
+ * The «reading» part of a draft: what a Jeeny offer without a minutes number becomes, how unknown
+ * minutes meet a time condition, and the phrases that stand for minutes. Empty means built-in.
+ */
+@Composable
+private fun ReadingDraft(draft: EngineDraft, ar: Boolean, onChange: (EngineDraft) -> Unit) {
+    val fixed = draft.missingMinutes.trim().toIntOrNull() != null
+    Text(if (ar) "عرض جيني فيه السعر وزر القبول بلا رقم دقائق («يبعُد دقائق»)" else "Jeeny offer with fare and accept but no minutes number",
+        style = MaterialTheme.typography.titleSmall)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(
+            "" to (if (ar) "المدمج (مدة مجهولة)" else "Built-in (unknown)"),
+            "unknown" to (if (ar) "مدة مجهولة" else "Unknown"),
+            "skip" to (if (ar) "لا يُعدّ عرضًا (كالمرجع)" else "Not an offer (reference)"),
+        ).forEach { (value, label) ->
+            FilterChip(selected = draft.missingMinutes.trim() == value, onClick = { onChange(draft.copy(missingMinutes = value)) }, label = { Text(label) })
+        }
+    }
+    AdminField(if (ar) "أو اعتبره على بعد (دقائق، 0–60)" else "Or treat it as this many minutes away (0–60)",
+        if (fixed) draft.missingMinutes.trim() else "", { v -> onChange(draft.copy(missingMinutes = v.filter(Char::isDigit).take(2))) },
+        keyboard = KeyboardType.Number, ltr = true)
+    Text(if (ar) "الدقائق المجهولة مع شرط الوقت" else "Unknown minutes and a time condition", style = MaterialTheme.typography.titleSmall)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(
+            "" to (if (ar) "المدمج (لا تمنع القبول)" else "Built-in (does not block)"),
+            "pass" to (if (ar) "لا تمنع القبول" else "Does not block"),
+            "fail" to (if (ar) "ترفض العرض (كالمرجع)" else "Rejects (reference)"),
+        ).forEach { (value, label) ->
+            FilterChip(selected = draft.unknownTime.trim() == value, onClick = { onChange(draft.copy(unknownTime = value)) }, label = { Text(label) })
+        }
+    }
+    AdminField(if (ar) "عبارات تعني عددًا من الدقائق (سطر لكل عبارة: نص = دقائق)" else "Phrases that mean minutes (one per line: text = minutes)",
+        draft.phrases, { onChange(draft.copy(phrases = it)) }, maxLength = 1200,
+        hint = if (ar) "مثال: أقل من دقيقة = 0 · حتى 20 عبارة · تُجرَّب حين لا يظهر رقم" else "Example: less than a minute = 0 · up to 20 · tried when no number shows")
 }

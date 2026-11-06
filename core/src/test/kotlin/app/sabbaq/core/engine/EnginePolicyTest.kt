@@ -67,7 +67,7 @@ class EnginePolicyTest {
         assertTrue("entry:jeeny.accept" in errors("""{"lists":{"jeeny.accept":{"add":["${"x".repeat(41)}"]}}}"""))
         assertTrue("list:jeeny.accept" in errors("""{"lists":{"jeeny.accept":{"add":[${(1..61).joinToString(",") { "\"w$it\"" }}]}}}"""))
         assertTrue("version" in errors("""{}""", version = 0))
-        assertTrue("schema" in errors("""{"schema":2}"""))
+        assertTrue("schema" in errors("""{"schema":3}"""))
     }
 
     @Test fun a_reader_can_never_be_left_without_words() {

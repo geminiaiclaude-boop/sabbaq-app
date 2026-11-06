@@ -42,4 +42,13 @@ class EnginePolicyServerContractTest {
         assertEquals(EnginePolicy.MAX_ENTRIES.toLong(), (spec["max_entries"] as JsonPrimitive).long)
         assertEquals(EnginePolicy.MAX_WORD.toLong(), (spec["max_word"] as JsonPrimitive).long)
     }
+
+    @Test fun same_schema_and_reading_bounds() {
+        assertEquals(EnginePolicy.SCHEMA.toLong(), (spec["schema"] as JsonPrimitive).long)
+        assertEquals(EnginePolicy.SCHEMA2_LISTS.toSet(), (spec["schema2_lists"] as JsonArray).map { (it as JsonPrimitive).content }.toSet())
+        val reading = spec["reading"] as JsonObject
+        assertEquals(EnginePolicy.MAX_FIXED_MINUTES.toLong(), (reading["max_fixed_minutes"] as JsonPrimitive).long)
+        assertEquals(EnginePolicy.MAX_PHRASES.toLong(), (reading["max_phrases"] as JsonPrimitive).long)
+        assertEquals(EnginePolicy.MAX_PHRASE_MINUTES.toLong(), (reading["max_phrase_minutes"] as JsonPrimitive).long)
+    }
 }

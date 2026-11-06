@@ -149,7 +149,10 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         provider = ride.provider
         liveness.offerDetected(now)
         runtimeStatus.offer(now)
-        record(DiagnosticStage.OFFER_DETECTED, now, if (ride.price == null) "price_missing" else "complete", detail = "src=$source,n=${ride.nodesVisited}")
+        // Offers whose minutes did not come from a number on screen are counted apart (policy "reading").
+        val minutesTag = when (ride.minutesSource) { "unknown", "fixed", "phrase" -> ",min=" + ride.minutesSource; else -> "" }
+        record(DiagnosticStage.OFFER_DETECTED, now, if (ride.price == null) "price_missing" else "complete",
+            detail = "src=$source,n=${ride.nodesVisited}$minutesTag")
         missedOffers.offerSeen(now)
         // OFFER_DETECTED above is per screen read (about ten per offer); "new_offer" counts each offer once (0024).
         if (DiagnosisRepository.funnel.offer(fingerprint(ride))) TelemetryRepository.trace(TelemetryStage.OFFER_DETECTED, "new_offer", provider = provider)

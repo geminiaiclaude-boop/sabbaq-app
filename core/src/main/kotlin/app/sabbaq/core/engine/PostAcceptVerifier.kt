@@ -10,8 +10,10 @@ sealed class PostAcceptOutcome {
 
 /** The reference engine's post-tap check for Jeeny (`AbstractC2279pu`, reference engine notes). */
 object PostAcceptVerifier {
-    private val STILL_OFFER = listOf("accept offer", "accept the offer", "قبول الطلب", "قبول العرض")
-    private val ACTIVE_RIDE = listOf(
+    /** Built-in "the offer is still there" texts; a policy changes them as "verify.still_offer". */
+    val STILL_OFFER = listOf("accept offer", "accept the offer", "قبول الطلب", "قبول العرض")
+    /** Built-in "the trip started" texts; a policy changes them as "verify.active_ride". */
+    val ACTIVE_RIDE = listOf(
         "arrived at pickup", "arrived at pickup location", "cancel ride", "end ride", "navigate", "picking",
         "pickup location", "in progress", "وصلت إلى نقطة الانطلاق", "وصلت الى نقطة الانطلاق",
         "وصلت إلى نقطة الإقلاع", "نقطة الانطلاق", "إنهاء المشوار", "انهاء المشوار", "إلغاء المشوار",
@@ -19,10 +21,12 @@ object PostAcceptVerifier {
     )
     private const val MAX_NODES = 400
 
-    fun verify(root: UiNode): PostAcceptOutcome {
+    fun verify(root: UiNode, policy: EnginePolicy = EnginePolicy.DEFAULT): PostAcceptOutcome {
         val texts = collectTexts(root)
-        if (texts.any { t -> STILL_OFFER.any { it in t } }) return PostAcceptOutcome.StillOffer
-        if (texts.any { t -> ACTIVE_RIDE.any { it in t } }) return PostAcceptOutcome.Confirmed(null)
+        val still = policy.list("verify.still_offer").map { it.lowercase() }
+        val active = policy.list("verify.active_ride").map { it.lowercase() }
+        if (texts.any { t -> still.any { it in t } }) return PostAcceptOutcome.StillOffer
+        if (texts.any { t -> active.any { it in t } }) return PostAcceptOutcome.Confirmed(null)
         return PostAcceptOutcome.Inconclusive
     }
 

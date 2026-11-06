@@ -169,7 +169,7 @@ class EngineHost(
             if (depth > 4) return false
             if (SystemClock.uptimeMillis() > deadline) { timedOut = true; return false }
             val label = (n.text?.toString() ?: n.contentDescription?.toString() ?: "").lowercase()
-            if (label.isNotBlank() && PROBE_WORDS.any { it in label }) return true
+            if (label.isNotBlank() && probeWords().any { it in label }) return true
             for (i in 0 until minOf(n.childCount, 8)) {
                 if (timedOut) return false
                 val child = runCatching { n.getChild(i) }.getOrNull() ?: continue
@@ -216,6 +216,7 @@ class EngineHost(
                 parsed = runCatching {
                     RideApps.read(app, LiveNode(root), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() },
                         idleDeadline = idle, abort = abort,
+                        minutesSettled = !cfg.policy.switches.partialReread || frame.rereads >= cfg.policy.timing.rereadDelaysMs.size,
                         onMiss = { r, d -> if (!abort.get()) miss = Miss(r, d, LiveNode(root), root.packageName?.toString()) })
                 }.onFailure { EnginePolicyRepository.readerFailed() }.getOrNull()
             } else {
@@ -304,7 +305,7 @@ class EngineHost(
         val action = flow.onFrame(
             parsed = parsed, config = cfg, fromRoot = verifyRoot != null, isJeeny = app == RideApp.JEENY, parseMs = parseMs,
             frameDetectedMs = detectedAtMs,
-            verify = { verifyRoot?.let { PostAcceptVerifier.verify(LiveNode(it)) } ?: PostAcceptOutcome.Inconclusive },
+            verify = { verifyRoot?.let { PostAcceptVerifier.verify(LiveNode(it), config().policy) } ?: PostAcceptOutcome.Inconclusive },
             isBolt = app == RideApp.BOLT,
             onPendingOutcome = ::handleOutcome,
         )
@@ -403,7 +404,7 @@ class EngineHost(
     private fun quickScan(node: AccessibilityNodeInfo, depth: Int): Boolean {
         if (depth > 4) return false
         val label = (node.text?.toString() ?: node.contentDescription?.toString() ?: "").lowercase()
-        if (label.isNotBlank() && PROBE_WORDS.any { it in label }) return true
+        if (label.isNotBlank() && probeWords().any { it in label }) return true
         for (i in 0 until minOf(node.childCount, 8)) {
             val child = runCatching { node.getChild(i) }.getOrNull() ?: continue
             if (quickScan(child, depth + 1)) return true
@@ -460,7 +461,13 @@ class EngineHost(
         /** The reference engine's accept tone id (A11y 1103: startTone(86, 800)). */
         const val ACCEPT_TONE = 86
         val NOISE_WIDGETS = listOf("scrollbar", "edittext", "progressbar", "seekbar", "switch", "toast")
-        val PROBE_WORDS = listOf("jod", "sar", "$", "د.أ", "﷼", "ريال", "mins", "min ", "دقيق", "away",
-            "accept", "reject", "قبول", "رفض", "عرض")
+    }
+
+    // The offer-signal words of the live policy ("host.offer_signal"), lower-cased once per policy.
+    @Volatile private var probeCache: Pair<app.sabbaq.core.engine.EnginePolicy, List<String>>? = null
+    private fun probeWords(): List<String> {
+        val policy = config().policy
+        probeCache?.let { (p, words) -> if (p === policy) return words }
+        return policy.list("host.offer_signal").map { it.lowercase() }.also { probeCache = policy to it }
     }
 }

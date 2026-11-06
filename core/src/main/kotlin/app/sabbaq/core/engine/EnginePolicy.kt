@@ -22,7 +22,34 @@ data class EnginePolicy(
     val lists: Map<String, Delta> = emptyMap(),
     val timing: Timing = Timing(),
     val switches: Switches = Switches(),
+    val reading: Reading = Reading(),
 ) {
+    /**
+     * How screens are read beyond the word lists (schema 2, owner 2026-11-04: the reference engine
+     * is the floor, not the ceiling). A Jeeny offer that shows its fare and accept control but no
+     * minutes number («يبعُد دقائق») is still an offer, with unknown minutes; unknown minutes never
+     * fail a time condition (missing data never rejects an offer). The reference behaviour
+     * ("skip", "fail") stays one published setting away.
+     */
+    data class Reading(
+        val jeenyMissingMinutes: MissingMinutes = MissingMinutes.Unknown,
+        val unknownTimePasses: Boolean = true,
+        /** Exact texts that stand for a number of minutes, tried when no number was read. */
+        val jeenyTimePhrases: List<TimePhrase> = emptyList(),
+    )
+
+    /** What a Jeeny offer without a minutes number becomes. */
+    sealed class MissingMinutes {
+        /** Not an offer (the reference engine). */
+        object Skip : MissingMinutes()
+        /** An offer whose minutes are unknown. */
+        object Unknown : MissingMinutes()
+        /** An offer [minutes] away. */
+        data class Fixed(val minutes: Int) : MissingMinutes()
+    }
+
+    data class TimePhrase(val text: String, val minutes: Int)
+
     data class Delta(val add: List<String> = emptyList(), val remove: List<String> = emptyList()) {
         /** [base] without the removed entries (any case), then the added ones, no duplicates. */
         fun over(base: List<String>): List<String> {
@@ -68,7 +95,7 @@ data class EnginePolicy(
      * screen samples like the built-in ones. Address-like lists (noise) are left out: their words
      * may be place names, and a sample never carries a place name.
      */
-    val samplerWords: List<String> get() = SAMPLER_LISTS.flatMap { lists[it]?.add.orEmpty() }
+    val samplerWords: List<String> get() = SAMPLER_LISTS.flatMap { lists[it]?.add.orEmpty() } + reading.jeenyTimePhrases.map { it.text }
 
     /** "ep<version>" in each telemetry event, so the fleet's numbers split by policy. */
     val tag: String get() = "ep$version"
@@ -122,7 +149,18 @@ data class EnginePolicy(
             "petra.reject_ids" to ListSpec(Kind.ID, PetraScreenReader.REJECT_IDS),
             "petra.price_ids" to ListSpec(Kind.ID, PetraScreenReader.PRICE_IDS),
             "petra.time_ids" to ListSpec(Kind.ID, PetraScreenReader.TIME_IDS),
+            "verify.still_offer" to ListSpec(Kind.WORD, PostAcceptVerifier.STILL_OFFER),
+            "verify.active_ride" to ListSpec(Kind.WORD, PostAcceptVerifier.ACTIVE_RIDE),
+            "host.offer_signal" to ListSpec(Kind.WORD, OfferSignal.WORDS),
         )
+
+        /** Lists older phones (schema 1) do not know: a policy using them, or "reading", is schema 2. */
+        val SCHEMA2_LISTS = setOf("verify.still_offer", "verify.active_ride", "host.offer_signal")
+        /** The newest policy schema this build reads; sent with every policy request. */
+        const val SCHEMA = 2
+        const val MAX_FIXED_MINUTES = 60
+        const val MAX_PHRASES = 20
+        const val MAX_PHRASE_MINUTES = 120
 
         /** Timing keys with their bounds (ms); the server checks the same (0031, contract test). */
         val TIMING_BOUNDS: Map<String, LongRange> = linkedMapOf(
@@ -155,8 +193,14 @@ data class EnginePolicy(
             if (version == null || version < 1) errors += "version"
             val body = o["body"] as? JsonObject
             if (body == null) return Result.failure(Invalid(errors + "body"))
-            for (k in body.keys) if (k !in setOf("schema", "lists", "timing", "switches")) errors += "unknown:$k"
-            (body["schema"] as? JsonPrimitive)?.intOrNull?.let { if (it != 1) errors += "schema" }
+            for (k in body.keys) if (k !in setOf("schema", "lists", "timing", "switches", "reading")) errors += "unknown:$k"
+            val schemaEl = body["schema"]
+            val schema = if (schemaEl == null) 1 else (schemaEl as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
+            if (schema == null || schema !in 1..SCHEMA) errors += "schema"
+            // A policy using a schema-2 part must say so, so the server never sends it to older phones.
+            val usesSchema2 = body.containsKey("reading") ||
+                ((body["lists"] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA2_LISTS })
+            if (usesSchema2 && schema != null && schema < 2) errors += "schema_needs_2"
 
             val lists = LinkedHashMap<String, Delta>()
             (body["lists"] ?: JsonObject(emptyMap())).let { el ->
@@ -219,9 +263,56 @@ data class EnginePolicy(
                     flag("beside_reject_fallback"), flag("missed_offer_watch"), flag("paused_reminder"))
             }
 
-            return if (errors.isEmpty()) Result.success(EnginePolicy(version!!, lists, timing, switches))
+            var reading = Reading()
+            body["reading"]?.let { el ->
+                val obj = el as? JsonObject
+                if (obj == null) { errors += "reading"; return@let }
+                for (k in obj.keys) if (k !in READING_KEYS) errors += "unknown_reading:$k"
+                var missing: MissingMinutes = MissingMinutes.Unknown
+                obj["jeeny_missing_minutes"]?.let { v ->
+                    val p = v as? JsonPrimitive
+                    val n = p?.let(::wholeNumber)
+                    missing = when {
+                        p != null && p.isString && p.content == "skip" -> MissingMinutes.Skip
+                        p != null && p.isString && p.content == "unknown" -> MissingMinutes.Unknown
+                        n != null && n in 0..MAX_FIXED_MINUTES -> MissingMinutes.Fixed(n)
+                        else -> { errors += "reading:jeeny_missing_minutes"; MissingMinutes.Unknown }
+                    }
+                }
+                var passes = true
+                obj["unknown_time"]?.let { v ->
+                    val p = v as? JsonPrimitive
+                    passes = when {
+                        p != null && p.isString && p.content == "pass" -> true
+                        p != null && p.isString && p.content == "fail" -> false
+                        else -> { errors += "reading:unknown_time"; true }
+                    }
+                }
+                val phrases = ArrayList<TimePhrase>()
+                obj["jeeny_time_phrases"]?.let { v ->
+                    val arr = v as? JsonArray
+                    if (arr == null || arr.size > MAX_PHRASES) { errors += "reading:jeeny_time_phrases"; return@let }
+                    for (item in arr) {
+                        val o2 = item as? JsonObject
+                        val text = (o2?.get("text") as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+                        val mins = (o2?.get("minutes") as? JsonPrimitive)?.let(::wholeNumber)
+                        if (o2 == null || o2.keys.any { it !in setOf("text", "minutes") } || text == null || !wordOk(text) ||
+                            mins == null || mins !in 0..MAX_PHRASE_MINUTES) { errors += "reading:jeeny_time_phrases"; break }
+                        phrases += TimePhrase(text, mins)
+                    }
+                }
+                reading = Reading(missing, passes, phrases)
+            }
+
+            return if (errors.isEmpty()) Result.success(EnginePolicy(version!!, lists, timing, switches, reading))
             else Result.failure(Invalid(errors))
         }
+
+        val READING_KEYS = setOf("jeeny_missing_minutes", "unknown_time", "jeeny_time_phrases")
+
+        /** A JSON number without a fraction or exponent, as an Int; null otherwise (strings too). */
+        private fun wholeNumber(p: JsonPrimitive): Int? =
+            if (p.isString || p.content.any { it == '.' || it == 'e' || it == 'E' }) null else p.content.toIntOrNull()
 
         private fun strings(e: JsonElement?): List<String>? = when (e) {
             null, is JsonNull -> emptyList()

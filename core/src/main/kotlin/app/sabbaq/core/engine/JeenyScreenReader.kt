@@ -43,6 +43,12 @@ data class ParsedRide(
      * sign, "bare" a number without one (the weakest), "id" the learned fare view; "" unknown.
      */
     val priceSource: String = "",
+    /**
+     * Where the minutes came from: "read" a number on screen, "phrase" a time phrase of the
+     * policy, "fixed" the policy's value for an offer without a number, "unknown" none (the offer
+     * was taken with unknown minutes); "" when the reader does not say (Bolt, Petra, learned ids).
+     */
+    val minutesSource: String = "",
 ) {
     /** The reference engine's screen-offer hash: same values at the same tap point = same frame. */
     val screenHash: Int get() = identityHash(price, minutes, destination) * 31 * 31 + clickX * 31 + clickY
@@ -124,6 +130,12 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         hardDeadline: Long = 0L,
         idleDeadline: Long = 0L,
         abort: AtomicBoolean? = null,
+        /**
+         * The re-reads of this half-read offer are over: a missing minutes number is really missing,
+         * not drawn late, and the policy's rule for it may apply. Earlier reads stay a miss, so a
+         * number that arrives a moment later still meets the driver's time condition.
+         */
+        minutesSettled: Boolean = false,
     ): ParsedRide? {
         val maxNodes = when {
             screenHeight <= 1600 -> 300
@@ -148,6 +160,11 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         var currencyLessPrice: Double? = null
         var currencyLessDecimals = -1
         var minutes: Int? = null
+        var minutesSource = ""
+        // A time hint («يبعُد», «min», «away») on screen: the offer speaks about time even when no number is read.
+        var timeHintSeen = false
+        val reading = config.policy.reading
+        val phrases = reading.jeenyTimePhrases.map { it.text.lowercase() to it.minutes }
         var accept: UiNode? = null
         var acceptFound = false
         var acceptStrong = false
@@ -214,14 +231,26 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 if (!activeRide && lex.activeRide.found(norm)) activeRide = true
 
                 var isTimeNode = false
-                if (minutes == null && !disabled && (lex.timeHints.any { it in lower } || lex.hasTimeExtra)) {
+                val hinted = lex.timeHints.any { it in lower }
+                if (hinted && !disabled) timeHintSeen = true
+                if (minutes == null && !disabled && (hinted || lex.hasTimeExtra)) {
                     val m = lex.time.matcher(norm)
                     if (m.find()) {
                         minutes = m.group(1)?.toIntOrNull()
                         if (minutes != null) {
+                            minutesSource = "read"
                             timeViewId = node.viewIdSafe()
                             isTimeNode = true
                         }
+                    }
+                }
+                // The policy's time phrases: an exact text that stands for minutes, when no number was read.
+                if (minutes == null && !disabled && phrases.isNotEmpty()) {
+                    phrases.firstOrNull { (text, _) -> text in lower }?.let { (_, value) ->
+                        minutes = value
+                        minutesSource = "phrase"
+                        timeViewId = node.viewIdSafe()
+                        isTimeNode = true
                     }
                 }
 
@@ -354,9 +383,19 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
             (ambiguous && (collect || (collectMode && config.snipingNoDest)))
 
         val node = accept
-        if (minutes != null && (finalPrice != null || priceOptional) && node != null) {
+        // An offer whose fare and accept control were read and that speaks about time, but shows no
+        // minutes number («يبعُد دقائق»): what it becomes is the policy's choice (Sabbaq: unknown minutes).
+        var unknownMinutes = false
+        if (minutesSettled && minutes == null && node != null && (finalPrice != null || priceOptional) && timeHintSeen) {
+            when (val rule = reading.jeenyMissingMinutes) {
+                EnginePolicy.MissingMinutes.Skip -> Unit
+                EnginePolicy.MissingMinutes.Unknown -> { unknownMinutes = true; minutesSource = "unknown" }
+                is EnginePolicy.MissingMinutes.Fixed -> { minutes = rule.minutes; minutesSource = "fixed" }
+            }
+        }
+        if ((minutes != null || unknownMinutes) && (finalPrice != null || priceOptional) && node != null) {
             return ParsedRide(
-                price = finalPrice, minutes = minutes, destination = destination, acceptNode = node,
+                price = finalPrice, minutes = minutes, destination = destination, acceptNode = node, minutesSource = minutesSource,
                 addressAmbiguous = ambiguous, clickX = clickX, clickY = clickY, addresses = addresses.toList(),
                 pickup = pickup, acceptViewId = acceptViewId,
                 payment = when { cardSeen -> Payment.CARD; cashSeen -> Payment.CASH; else -> Payment.UNKNOWN }, priceViewId = priceViewId, timeViewId = timeViewId,

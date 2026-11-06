@@ -70,7 +70,7 @@ object SampleReplay {
         var miss: String? = null
         val ride = runCatching {
             RideApps.read(app, root, height, config.copy(targetApp = TargetApp.entries.first { it.name == app.name }), null, { 0L },
-                collectAddresses = true, onMiss = { r, _ -> miss = r })
+                collectAddresses = true, minutesSettled = true, onMiss = { r, _ -> miss = r })
         }.getOrElse { miss = "error"; null }
         return Outcome(ride?.acceptNode != null, ride?.minutes, ride?.price, ride?.isActiveRide == true, miss)
     }

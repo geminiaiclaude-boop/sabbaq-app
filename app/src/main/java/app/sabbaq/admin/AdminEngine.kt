@@ -49,9 +49,35 @@ data class EngineDraft(
     val rereads: String = "",
     val switches: Map<String, Boolean> = emptyMap(),
     val note: String = "",
+    /** Jeeny offer without a minutes number: "" built-in, "skip", "unknown", or a number of minutes. */
+    val missingMinutes: String = "",
+    /** Unknown minutes and a time condition: "" built-in, "pass" or "fail". */
+    val unknownTime: String = "",
+    /** One time phrase per line, «text = minutes». */
+    val phrases: String = "",
 ) {
+    /** The «reading» section, or null when every field keeps the built-in value. */
+    private fun reading(): JsonObject? {
+        if (missingMinutes.isBlank() && unknownTime.isBlank() && phrases.isBlank()) return null
+        return buildJsonObject {
+            val m = missingMinutes.trim()
+            if (m.isNotEmpty()) { val n = m.toIntOrNull(); if (n != null) put("jeeny_missing_minutes", n) else put("jeeny_missing_minutes", m) }
+            if (unknownTime.isNotBlank()) put("unknown_time", unknownTime.trim())
+            val lines = phraseLines(phrases)
+            if (lines.isNotEmpty()) put("jeeny_time_phrases", buildJsonArray {
+                lines.forEach { (text, minutes) -> add(buildJsonObject {
+                    put("text", text)
+                    // A number stays a number; anything else is sent as typed so the check names the field.
+                    val n = minutes.toIntOrNull(); if (n != null) put("minutes", n) else put("minutes", minutes)
+                }) }
+            })
+        }
+    }
+
     fun body(): JsonObject = buildJsonObject {
-        put("schema", 1)
+        val reading = reading()
+        val schema2 = reading != null || EnginePolicy.SCHEMA2_LISTS.any { split(adds[it]).isNotEmpty() || split(removes[it]).isNotEmpty() }
+        put("schema", if (schema2) 2 else 1)
         put("lists", buildJsonObject {
             for (key in EnginePolicy.LISTS.keys) {
                 val add = split(adds[key]); val remove = split(removes[key])
@@ -75,6 +101,7 @@ data class EngineDraft(
             })
         })
         put("switches", buildJsonObject { switches.forEach { (k, v) -> if (!v) put(k, false) } })
+        reading?.let { put("reading", it) }
     }
 
     /** The draft as the phones would read it, or every reason it would be refused. */
@@ -83,6 +110,12 @@ data class EngineDraft(
     companion object {
         fun split(text: String?): List<String> = text.orEmpty().split(',', '،', '\n').map { it.trim() }.filter { it.isNotEmpty() }
 
+        /** «text = minutes» lines (also «text: minutes»); a line without a separator keeps an empty minutes field. */
+        fun phraseLines(text: String): List<Pair<String, String>> = text.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { line ->
+            val cut = line.lastIndexOfAny(charArrayOf('=', ':'))
+            if (cut < 0) line to "" else line.substring(0, cut).trim() to line.substring(cut + 1).trim()
+        }
+
         /** A draft that starts from a published policy's body. */
         fun of(body: JsonObject): EngineDraft {
             val lists = body["lists"] as? JsonObject
@@ -90,7 +123,14 @@ data class EngineDraft(
                 .mapNotNull { (it as? JsonPrimitive)?.content }.joinToString("، ")
             val timing = body["timing"] as? JsonObject
             val switches = body["switches"] as? JsonObject
+            val reading = body["reading"] as? JsonObject
             return EngineDraft(
+                missingMinutes = (reading?.get("jeeny_missing_minutes") as? JsonPrimitive)?.content.orEmpty(),
+                unknownTime = (reading?.get("unknown_time") as? JsonPrimitive)?.content.orEmpty(),
+                phrases = (reading?.get("jeeny_time_phrases") as? JsonArray).orEmpty().mapNotNull { e ->
+                    val o = e as? JsonObject ?: return@mapNotNull null
+                    "${(o["text"] as? JsonPrimitive)?.content.orEmpty()} = ${(o["minutes"] as? JsonPrimitive)?.content.orEmpty()}"
+                }.joinToString("\n"),
                 adds = EnginePolicy.LISTS.keys.associateWith { words(it, "add") }.filterValues { it.isNotEmpty() },
                 removes = EnginePolicy.LISTS.keys.associateWith { words(it, "remove") }.filterValues { it.isNotEmpty() },
                 timing = EnginePolicy.TIMING_BOUNDS.keys.mapNotNull { k -> (timing?.get(k) as? JsonPrimitive)?.content?.let { k to it } }.toMap(),
@@ -202,6 +242,13 @@ object AdminEngine {
             "empty" -> "$what: لا يجوز حذف كل ما في القائمة."
             "timing" -> "$what: خارج الحدود المسموحة."
             "switch" -> "$what: يجب أن يكون تشغيلًا أو إيقافًا."
+            "reading" -> when (key) {
+                "jeeny_missing_minutes" -> "العرض بلا رقم دقائق: اختر «كالمرجع» أو «مجهولة» أو عددًا من 0 إلى 60."
+                "unknown_time" -> "الدقائق المجهولة: «تمر» أو «ترفض» فقط."
+                "jeeny_time_phrases" -> "عبارات الوقت: حتى 20 سطرًا، كل سطر «نص = دقائق»، والنص حتى 40 حرفًا والدقائق 0–120."
+                else -> "قسم القراءة غير صالح."
+            }
+            "schema", "schema_needs_2" -> "إصدار صيغة السياسة غير صحيح؛ أعد إنشاء المسودة."
             "too_many_drafts" -> "يوجد 20 مسودة؛ احذف أو انشر بعضها أولًا."
             else -> "حقل غير معروف: $code"
         } else when (kind) {
@@ -210,6 +257,13 @@ object AdminEngine {
             "empty" -> "$what: the list cannot be emptied."
             "timing" -> "$what: outside the allowed bounds."
             "switch" -> "$what: must be on or off."
+            "reading" -> when (key) {
+                "jeeny_missing_minutes" -> "Offer without a minutes number: choose «reference», «unknown» or 0–60 minutes."
+                "unknown_time" -> "Unknown minutes: «pass» or «fail» only."
+                "jeeny_time_phrases" -> "Time phrases: up to 20 lines «text = minutes», text up to 40 characters, minutes 0–120."
+                else -> "The reading section is invalid."
+            }
+            "schema", "schema_needs_2" -> "Wrong policy schema; recreate the draft."
             "too_many_drafts" -> "There are 20 drafts; publish or remove some first."
             else -> "Unknown field: $code"
         }
@@ -263,6 +317,8 @@ object AdminEngine {
         "petra.noise" to "بترا: نصوص ليست عناوين", "petra.trip_words" to "بترا: عبارات الرحلة الجارية", "petra.accept_words" to "بترا: كلمات زر القبول", "petra.trip_ids" to "بترا: معرّفات الرحلة الجارية",
         "petra.cancel_ids" to "بترا: معرّفات شاشة الإلغاء", "petra.ignored_ids" to "بترا: معرّفات تُتجاهل", "petra.accept_ids" to "بترا: معرّفات زر القبول",
         "petra.reject_ids" to "بترا: معرّفات زر الرفض", "petra.price_ids" to "بترا: معرّفات السعر", "petra.time_ids" to "بترا: معرّفات الوقت",
+        "verify.still_offer" to "التأكيد بعد النقر: نصوص «العرض ما زال ظاهرًا»", "verify.active_ride" to "التأكيد بعد النقر: نصوص «بدأت الرحلة»",
+        "host.offer_signal" to "كلمات تجعل الشاشة تستحق القراءة (عملة، وقت، قبول، رفض)",
     )
     private val LIST_EN = EnginePolicy.LISTS.keys.associateWith { k -> k.replace('.', ' ').replace('_', ' ') }
 

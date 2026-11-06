@@ -144,3 +144,6 @@ reset role;
 
 -- Learning candidates exclude the engine vocabulary (0037).
 \ir learning_candidates_test.sql
+
+-- Engine policy schema 2 (0038).
+\ir engine_policy_reading_test.sql

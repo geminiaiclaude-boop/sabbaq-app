@@ -35,7 +35,7 @@ object DecisionEngine {
             val timeOk = timeMatches(price, minutes, config)
             val checks = buildList {
                 if (config.priceFilterOn) add("price" to priceOk)
-                if (config.timeFilterOn) add("time" to timeOk)
+                if (timeChecked(minutes, config)) add("time" to timeOk)
             }
             return combine(checks, config.logicMode, priceOk, timeOk, true, null)
         }
@@ -85,7 +85,7 @@ object DecisionEngine {
         }
         val checks = buildList {
             if (config.priceFilterOn) add("price" to priceOk)
-            if (config.timeFilterOn) add("time" to timeOk)
+            if (timeChecked(minutes, config)) add("time" to timeOk)
             if (config.destCheckEnabled) add("destination" to destinationOk)
         }
         val combined = combine(checks, config.logicMode, priceOk, timeOk, destinationOk, diagnostic)
@@ -138,8 +138,18 @@ object DecisionEngine {
     private fun timeMatches(price: Double?, minutes: Int?, config: EngineConfig): Boolean {
         val bypass = config.bypassTimeEnabled && price != null && price >= config.bypassTimePrice
         if (bypass || !config.timeFilterOn) return true
+        if (minutes == null && config.policy.reading.unknownTimePasses) return true
         return inRange(minutes, config.minTime, config.maxTime)
     }
+
+    /**
+     * Whether the time condition takes part in the decision. Unknown minutes neither reject nor
+     * approve (owner's rule: missing data never rejects): the condition simply sits out, so with
+     * OR logic the other conditions decide alone and an unknown time can never accept an offer.
+     * A policy with "unknown_time": "fail" restores the reference engine (unknown fails a bound).
+     */
+    private fun timeChecked(minutes: Int?, config: EngineConfig): Boolean =
+        config.timeFilterOn && (minutes != null || !config.policy.reading.unknownTimePasses)
 
     /** The reference engine `b9.dispatch`: 0 = unbounded; a missing value fails only a bounded range. */
     fun inRange(value: Double?, min: Double, max: Double): Boolean {

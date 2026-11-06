@@ -1264,9 +1264,16 @@ object SupabaseClient {
             if (response.isSuccessful) Result.success(response.body) else Result.failure(FeatureException.fromStatus(response.code))
         }
 
-    /** `engine_policy` (0031): the engine policy for this phone, {"version": 0} when none applies. */
+    /**
+     * `engine_policy` (0031, schema since 0038): the engine policy for this phone, {"version": 0}
+     * when none applies. The schema it reads is sent, so a policy written for a newer one is
+     * never served to it.
+     */
     suspend fun enginePolicy(): Result<JsonObject> =
-        supportCall("rpc/engine_policy", buildJsonObject { put("p_app_code", app.sabbaq.BuildConfig.VERSION_CODE) }) { response ->
+        supportCall("rpc/engine_policy", buildJsonObject {
+            put("p_app_code", app.sabbaq.BuildConfig.VERSION_CODE)
+            put("p_schema", app.sabbaq.core.engine.EnginePolicy.SCHEMA)
+        }) { response ->
             if (!response.isSuccessful) return@supportCall Result.failure(FeatureException.fromStatus(response.code))
             (runCatching { json.parseToJsonElement(response.body) as JsonObject }.getOrNull())
                 ?.let { Result.success(it) } ?: Result.failure(FeatureException(FeatureFailure.UNAVAILABLE))

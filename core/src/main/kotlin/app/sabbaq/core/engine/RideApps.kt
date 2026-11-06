@@ -50,6 +50,8 @@ object RideApps {
         idleDeadline: Long = 0L,
         abort: AtomicBoolean? = null,
         collectAddresses: Boolean = false,
+        /** See [JeenyScreenReader.read]; only Jeeny requires a minutes number at all. */
+        minutesSettled: Boolean = false,
         /** Receives why the screen gave no offer (reason, detail) when the result is null. */
         onMiss: ((String, String?) -> Unit)? = null,
     ): ParsedRide? = when (app) {
@@ -66,7 +68,7 @@ object RideApps {
         RideApp.JEENY -> {
             val reader = JeenyScreenReader(config, uptimeMs)
             learnedIds?.let { reader.readByLearnedIds(root, it) }
-                ?: reader.read(root, screenHeight, collectAddresses, hardDeadline, idleDeadline, abort)
+                ?: reader.read(root, screenHeight, collectAddresses, hardDeadline, idleDeadline, abort, minutesSettled)
                 ?: run { onMiss?.invoke(reader.lastMiss ?: "unknown", reader.lastMissDetail); null }
         }
     }
