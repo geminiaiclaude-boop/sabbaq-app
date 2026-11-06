@@ -68,6 +68,21 @@ class AdminControlTest {
         assertFalse(AdminControl.identityOk("a@b"))
     }
 
+    private fun jsonOf(text: String) = kotlinx.serialization.json.Json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject
+
+    @Test fun only_an_explicit_ok_opens_an_account_deletion() {
+        val open = AdminControl.deletionCheck(jsonOf("""{"ok":true,"active_subscription":true,"approved_transfers":2,"pending_transfers":1,"support_messages":5,"referrals":3}"""))
+        assertEquals(AdminDeletionCheck(null, true, 2, 1, 5, 3), open)
+        assertEquals("admin_account", AdminControl.deletionCheck(jsonOf("""{"ok":false,"error":"admin_account"}""")).refusal)
+        assertEquals("unknown", AdminControl.deletionCheck(jsonOf("""{}""")).refusal)
+        assertEquals("unknown", AdminControl.deletionCheck(jsonOf("""{"ok":"yes"}""")).refusal)
+    }
+
+    @Test fun a_deletion_needs_the_whole_word() {
+        listOf("حذف", " حذف ", "DELETE", "delete").forEach { assertTrue(it, AdminControl.deletionWordOk(it)) }
+        listOf("", "حذ", "نعم", "DELET", "حذف الحساب").forEach { assertFalse(it, AdminControl.deletionWordOk(it)) }
+    }
+
     @Test fun every_action_the_server_audits_has_a_label() {
         val written = File("../supabase/migrations").listFiles { f -> f.name.endsWith(".sql") }!!.flatMap { f ->
             // Only a literal action in the second place (after the actor) is a fixed name.

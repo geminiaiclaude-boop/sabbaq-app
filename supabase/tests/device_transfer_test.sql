@@ -147,3 +147,9 @@ reset role;
 
 -- Engine policy schema 2 (0038).
 \ir engine_policy_reading_test.sql
+
+-- The administration deletes an account permanently (0039).
+\ir admin_delete_account_test.sql
+
+-- One free trial per phone (0039, 0040).
+\ir one_trial_per_phone_test.sql

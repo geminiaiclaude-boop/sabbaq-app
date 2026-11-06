@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -126,6 +127,8 @@ private fun LiveDot(state: LiveState, size: Int = 10) {
 internal fun AdminDriversSection(session: AdminSession, consume: () -> AdminRequest?, open: (AdminRequest) -> Unit) {
     var openDriver by rememberSaveable { mutableStateOf<String?>(null) }
     var preset by remember { mutableStateOf<AdminRequest.OpenDrivers?>(null) }
+    // Said on the list the page returns to: the page of a deleted account no longer exists.
+    var flash by remember { mutableStateOf<AdminNotice?>(null) }
     LaunchedEffect(Unit) {
         when (val r = consume()) {
             is AdminRequest.OpenDriver -> openDriver = r.driverId
@@ -136,15 +139,15 @@ internal fun AdminDriversSection(session: AdminSession, consume: () -> AdminRequ
     BackHandler(enabled = openDriver != null) { openDriver = null }
     val id = openDriver
     if (id != null) {
-        AdminDriverPage(session, id, open, onBack = { openDriver = null })
+        AdminDriverPage(session, id, open, onBack = { openDriver = null }, onDeleted = { flash = it; openDriver = null })
     } else {
-        DriversTable(session, preset, onOpen = { openDriver = it })
+        DriversTable(session, preset, flash, onOpen = { flash = null; openDriver = it })
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DriversTable(session: AdminSession, preset: AdminRequest.OpenDrivers?, onOpen: (String) -> Unit) {
+private fun DriversTable(session: AdminSession, preset: AdminRequest.OpenDrivers?, flash: AdminNotice?, onOpen: (String) -> Unit) {
     val ar = LocaleManager.isArabic()
     var offset by rememberSaveable { mutableIntStateOf(0) }
     var filter by rememberSaveable { mutableStateOf(DriverFilter.ALL) }
@@ -207,7 +210,8 @@ private fun DriversTable(session: AdminSession, preset: AdminRequest.OpenDrivers
                         )
                     }
                 }
-                SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
+                val message = notice ?: flash
+                SabbaqAnimatedMessage(message?.text, message?.tone ?: SabbaqTone.Info)
                 OutlinedButton(enabled = !exporting && saveFile != null, modifier = Modifier.testTag("admin-drivers-export"), onClick = {
                     scope.launch {
                         exporting = true
@@ -293,7 +297,7 @@ private fun DriverTableRow(row: AdminDriverRow, onClick: () -> Unit) {
 /** Everything about one driver, and every action on the account, on its own page. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AdminDriverPage(session: AdminSession, driverId: String, open: (AdminRequest) -> Unit, onBack: () -> Unit) {
+private fun AdminDriverPage(session: AdminSession, driverId: String, open: (AdminRequest) -> Unit, onBack: () -> Unit, onDeleted: (AdminNotice) -> Unit) {
     val ar = LocaleManager.isArabic()
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -463,7 +467,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
             }
         }
         item(key = "access") {
-            AdminDriverAccessCard(session, d.row.id, d.row.name, d.row.status, onChanged = { reload++ })
+            AdminDriverAccessCard(session, d.row.id, d.row.name, d.row.status, onChanged = { reload++ }, onDeleted = onDeleted)
         }
     }
 
@@ -615,15 +619,17 @@ private fun DriverConditions(c: Map<String, String>, ar: Boolean) {
 /**
  * Full control of one driver's access from the app's administration (owner, 2026-11-03): extend
  * the subscription, end it now, suspend the account or reactivate it. Each change is audited on
- * the server and reaches the driver's phone at once (push, then a licence check).
+ * the server and reaches the driver's phone at once (push, then a licence check). Deleting the
+ * account permanently (owner, 2026-11-06) needs a typed word after reading what it takes with it.
  */
 @androidx.compose.runtime.Composable
 private fun AdminDriverAccessCard(
     session: AdminSession, driverId: String, name: String, status: String,
-    onChanged: () -> Unit,
+    onChanged: () -> Unit, onDeleted: (AdminNotice) -> Unit,
 ) {
     val ar = LocaleManager.isArabic()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var deletion by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<app.sabbaq.admin.AdminDeletionCheck?>(null) }
     var days by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("30") }
     var note by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
     var busy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -661,6 +667,17 @@ private fun AdminDriverAccessCard(
                 AdminRepository.setStatus(driverId, "active", note) } })
         else SabbaqButton(if (running == "ban") working else if (ar) "إيقاف الحساب" else "Suspend the account", style = SabbaqButtonStyle.Destructive, enabled = !busy,
             onClick = { confirm = "ban" })
+        SabbaqButton(if (running == "delete") working else if (ar) "حذف الحساب نهائيًا" else "Delete the account permanently", style = SabbaqButtonStyle.Destructive, enabled = !busy,
+            modifier = Modifier.testTag("admin-delete-account"), onClick = {
+                scope.launch {
+                    busy = true; running = "delete"; result = null
+                    AdminRepository.accountDeletionCheck(driverId).fold(
+                        onSuccess = { c -> c.refusal?.let { result = failure(app.sabbaq.admin.AdminControl.deletionRefusal(it)) } ?: run { deletion = c } },
+                        onFailure = { result = session.failureOf(it, if (ar) "تعذر فحص الحساب قبل حذفه." else "Could not check the account before deleting it.") },
+                    )
+                    busy = false; running = null
+                }
+            })
         SabbaqAnimatedMessage(result?.text, result?.tone ?: app.sabbaq.ui.SabbaqTone.Info, Modifier.testTag("admin-access-result"))
     }
     confirm?.let { what ->
@@ -679,6 +696,63 @@ private fun AdminDriverAccessCard(
             onDismiss = { confirm = null },
         )
     }
+    deletion?.let { check ->
+        AdminDeleteAccountDialog(session, driverId, name, check, onDeleted = { deletion = null; onDeleted(it) }, onDismiss = { deletion = null })
+    }
+}
+
+/**
+ * The last step of a permanent deletion: what goes with the account, then a typed word. The dialog
+ * stays open while it runs and says why it failed, so the administrator can try again.
+ */
+@Composable
+private fun AdminDeleteAccountDialog(
+    session: AdminSession, driverId: String, name: String, check: app.sabbaq.admin.AdminDeletionCheck,
+    onDeleted: (AdminNotice) -> Unit, onDismiss: () -> Unit,
+) {
+    val ar = LocaleManager.isArabic()
+    val scope = rememberCoroutineScope()
+    var word by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val gone = success(if (ar) "✓ حُذف حساب $name نهائيًا." else "✓ $name's account was deleted permanently.")
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(if (ar) "حذف حساب $name نهائيًا" else "Delete $name's account permanently") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (ar) "لا يمكن التراجع. يُحذف ملف السائق وسجلاته ومحادثة الدعم وصور الإيصالات، ويخرج من جواله."
+                    else "This cannot be undone. The driver's profile, records, support conversation and receipt photos are deleted, and their phone is signed out.")
+                if (check.activeSubscription) Text(if (ar) "⚠ لديه اشتراك مدفوع ساري ينتهي بالحذف." else "⚠ They have an active paid subscription, which ends with the deletion.", color = MaterialTheme.colorScheme.error)
+                if (check.approvedTransfers > 0) Text(if (ar) "⚠ ${check.approvedTransfers} تحويل مقبول: يُحذف وينقص من تقرير الإيرادات." else "⚠ ${check.approvedTransfers} approved transfer(s) are deleted and leave the revenue report.", color = MaterialTheme.colorScheme.error)
+                if (check.pendingTransfers > 0) Text(if (ar) "⚠ ${check.pendingTransfers} تحويل بانتظار المراجعة يُحذف." else "⚠ ${check.pendingTransfers} transfer(s) waiting for review are deleted.", color = MaterialTheme.colorScheme.error)
+                if (check.supportMessages > 0) Text(if (ar) "${check.supportMessages} رسالة دعم تُحذف." else "${check.supportMessages} support message(s) are deleted.")
+                if (check.referrals > 0) Text(if (ar) "${check.referrals} سائق دعاهم يبقون بلا صاحب دعوة." else "${check.referrals} driver(s) they invited stay, without their inviter.")
+                Text(if (ar) "يستطيع التسجيل من جديد بحساب جديد، بلا تجربة مجانية إن كان استهلكها. لمنعه من العمل استخدم «إيقاف الحساب» بدل الحذف."
+                    else "They can register again with a new account, without a free trial if they used one. To keep them from working, suspend the account instead.",
+                    style = MaterialTheme.typography.bodySmall)
+                AdminField(if (ar) "اكتب «حذف» للتأكيد" else "Type DELETE to confirm", word, { word = it; error = null }, error = error, enabled = !busy, maxLength = 10,
+                    modifier = Modifier.testTag("admin-delete-word"))
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy && app.sabbaq.admin.AdminControl.deletionWordOk(word), modifier = Modifier.testTag("admin-delete-confirm"), onClick = {
+                scope.launch {
+                    busy = true
+                    AdminRepository.deleteAccount(driverId).fold(
+                        // «not_found» is a deletion whose answer was lost on an earlier try.
+                        onSuccess = { refusal ->
+                            if (refusal == null || refusal == "not_found") onDeleted(gone)
+                            else { error = app.sabbaq.admin.AdminControl.deletionRefusal(refusal) }
+                        },
+                        onFailure = { error = session.failureOf(it, if (ar) "تعذر الحذف. تحقق من الاتصال ثم أعد المحاولة." else "Could not delete. Check the connection, then try again.").text },
+                    )
+                    busy = false
+                }
+            }) { Text(if (busy) (if (ar) "جارٍ الحذف…" else "Deleting…") else (if (ar) "حذف نهائي" else "Delete permanently"), color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(if (ar) "إلغاء" else "Cancel") } },
+    )
 }
 
 /** Sets one driver's invite code (for example a marketer's own code); the server refuses a taken code. */

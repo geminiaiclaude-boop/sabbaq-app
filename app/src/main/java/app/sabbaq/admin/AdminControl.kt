@@ -47,6 +47,16 @@ data class AdminAccount(val userId: String, val email: String?, val phone: Strin
     val label: String get() = email ?: phone?.let { "+$it" } ?: userId.take(8)
 }
 
+/** What deleting an account would take with it (admin_account_deletion_check, 0039); [refusal] stops it. */
+data class AdminDeletionCheck(
+    val refusal: String?,
+    val activeSubscription: Boolean,
+    val approvedTransfers: Int,
+    val pendingTransfers: Int,
+    val supportMessages: Int,
+    val referrals: Int,
+)
+
 /** The groups a message can go to (admin_notify_segment); the server excludes suspended accounts. */
 enum class DriverSegment(val wire: String) {
     TRIAL("trial"), SUBSCRIBED("subscribed"), EXPIRING("expiring"), EXPIRED("expired"), NONE("none"), MONITORING("monitoring"), OFFLINE("offline"),
@@ -67,6 +77,27 @@ object AdminControl {
         }.toMap(),
         monthCodes = o.int("month_codes") ?: 0,
     )
+
+    /** Anything but an explicit `ok: true` is a refusal: an unreadable answer never opens the deletion. */
+    fun deletionCheck(o: JsonObject): AdminDeletionCheck {
+        val allowed = (o["ok"] as? JsonPrimitive)?.content == "true"
+        return AdminDeletionCheck(
+            refusal = if (allowed) null else o.str("error") ?: "unknown",
+            activeSubscription = (o["active_subscription"] as? JsonPrimitive)?.content == "true",
+            approvedTransfers = o.int("approved_transfers") ?: 0, pendingTransfers = o.int("pending_transfers") ?: 0,
+            supportMessages = o.int("support_messages") ?: 0, referrals = o.int("referrals") ?: 0,
+        )
+    }
+
+    /** The word typed to confirm a permanent deletion, in either language. */
+    fun deletionWordOk(text: String): Boolean = text.trim().let { it == "حذف" || it.equals("DELETE", ignoreCase = true) }
+
+    fun deletionRefusal(code: String): String = when (code) {
+        "self" -> if (ar) "لا يمكنك حذف حسابك أنت." else "You cannot delete your own account."
+        "admin_account" -> if (ar) "هذا حساب مدير. أزله من «المدراء» أولًا، ثم احذفه." else "This is an administrator's account. Remove it from Administrators first, then delete it."
+        "not_found" -> if (ar) "لم يعد هذا الحساب موجودًا." else "This account no longer exists."
+        else -> if (ar) "تعذر حذف الحساب." else "Could not delete the account."
+    }
 
     fun revenue(a: JsonArray?): List<AdminRevenueMonth> = a.orEmpty().mapNotNull { e ->
         val o = e as? JsonObject ?: return@mapNotNull null
@@ -211,6 +242,7 @@ object AdminControl {
         "engine_policy_draft" to "مسودة سياسة المحرك",
         "set_social_link" to "رابط تواصل",
         "admin_clear_file" to "حذف ملف",
+        "admin_account_deleted" to "حذف حساب من الإدارة",
         "engine_policy_rollout" to "تجربة سياسة المحرك",
         "engine_policy_promote" to "اعتماد سياسة المحرك",
         "engine_policy_rollback" to "تراجع عن سياسة المحرك",
@@ -261,6 +293,7 @@ object AdminControl {
         "engine_policy_draft" to "Engine policy draft",
         "set_social_link" to "Social link",
         "admin_clear_file" to "File deleted",
+        "admin_account_deleted" to "Account deleted by the administration",
         "engine_policy_rollout" to "Engine policy trial",
         "engine_policy_promote" to "Engine policy made active",
         "engine_policy_rollback" to "Engine policy rolled back",

@@ -174,6 +174,26 @@ object AdminRepository {
         }).map { }
     }
 
+    /** What deleting this account would take with it, or why it cannot be deleted (0039). */
+    suspend fun accountDeletionCheck(driverId: String): Result<AdminDeletionCheck> {
+        if (!UUID_PATTERN.matches(driverId)) return rejected()
+        return SupabaseClient.adminRpc("admin_account_deletion_check", buildJsonObject { put("p_driver", driverId) })
+            .mapCatching { body -> AdminControl.deletionCheck(json.parseToJsonElement(body) as JsonObject) }
+    }
+
+    /**
+     * Deletes the account permanently; the answer is null when it is gone, else the server's refusal.
+     * The server is asked again before any file goes, since stored files cannot come back. Repeating
+     * after a failure is safe: deleting files that are already gone succeeds.
+     */
+    suspend fun deleteAccount(driverId: String): Result<String?> {
+        val check = accountDeletionCheck(driverId).getOrElse { return Result.failure(it) }
+        check.refusal?.let { return Result.success(it) }
+        SupabaseClient.adminDeleteDriverFiles(driverId.lowercase()).onFailure { return Result.failure(it) }
+        return SupabaseClient.adminRpc("admin_delete_account", buildJsonObject { put("p_driver", driverId); put("p_confirmation", "DELETE") })
+            .mapCatching { body -> AdminControl.deletionCheck(json.parseToJsonElement(body) as JsonObject).refusal }
+    }
+
     /** Sets the driver's own invite code (4-20 letters, digits or '-'), e.g. a marketer's code. */
     suspend fun setReferralCode(driverId: String, code: String): Result<String> {
         val clean = code.trim().uppercase()

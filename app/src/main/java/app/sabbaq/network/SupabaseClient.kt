@@ -506,6 +506,16 @@ object SupabaseClient {
      */
     private suspend fun deleteMyFiles(bucket: String, pattern: Regex): Result<Unit> {
         val folder = accountId() ?: return Result.failure(FeatureException(FeatureFailure.SESSION))
+        return deleteFolderFiles(bucket, folder, pattern)
+    }
+
+    /** The administration deletes a driver's receipts and support files before deleting the account (0039). */
+    suspend fun adminDeleteDriverFiles(driverId: String): Result<Unit> {
+        deleteFolderFiles("receipts", driverId, RECEIPT_PATH).onFailure { return Result.failure(it) }
+        return deleteFolderFiles("support", driverId, SupportConversation.FILE_PATH)
+    }
+
+    private suspend fun deleteFolderFiles(bucket: String, folder: String, pattern: Regex): Result<Unit> {
         repeat(50) {
             val listBody = buildJsonObject { put("prefix", folder); put("limit", 1000); put("offset", 0) }.toString().toRequestBody(jsonMediaType)
             val names = featureCall({ token -> authenticatedRequest(endpoint("storage/v1/object/list/$bucket"), token, listBody) }) { response ->
@@ -917,6 +927,28 @@ object SupabaseClient {
     /** Told every licence answer (CelebrationCenter.observe). */
     @Volatile var subscriptionListener: ((SubscriptionSnapshot) -> Unit)? = null
 
+    @Volatile private var fingerprintReportedFor: String? = null
+
+    /**
+     * Tells the server the phone's one-way hardware digest (0040), once per account in each run of the
+     * app and before anything a trial depends on. Failing to report never blocks the driver: the
+     * Android-id check still stands, and the next check tries again.
+     */
+    private suspend fun reportDeviceFingerprint(token: String) {
+        val account = accountId() ?: return
+        if (fingerprintReportedFor == account) return
+        val fingerprint = DeviceFingerprint.current() ?: return
+        networkCall {
+            val request = authenticatedRequest(
+                endpoint("rest/v1/rpc/report_device_fingerprint"),
+                token,
+                buildJsonObject { put("p_fingerprint", fingerprint) }.toString().toRequestBody(jsonMediaType)
+            )
+            val response = execute(request)
+            if (response.isSuccessful) Result.success(Unit) else httpFailure("report_device_fingerprint", response)
+        }.onSuccess { fingerprintReportedFor = account }
+    }
+
     /**
      * يبدأ التجربة على الخادم للجهاز المربوط فقط. الرد `ok` لا يكوّن lease محليًا؛
      * يجب أن يعقبَه `license_status` ناجح، وتكون قيمة النتيجة هي نتيجة إعادة الفحص.
@@ -926,6 +958,7 @@ object SupabaseClient {
             ?: return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد"))
         val deviceId = session.deviceId
             ?: return Result.failure(ClientRequestException("أعد تسجيل الدخول قبل بدء تجربتك."))
+        reportDeviceFingerprint(session.token)
         return networkCall {
             val request = authenticatedRequest(
                 endpoint("rest/v1/rpc/start_trial"),
@@ -1065,6 +1098,7 @@ object SupabaseClient {
         if (!sessions.isCurrentToken(safeToken)) {
             return Result.failure(ClientRequestException("انتهت الجلسة أو تغيّرت؛ سجّل الدخول من جديد"))
         }
+        reportDeviceFingerprint(safeToken)
 
         return networkCall {
             val requestStartedAt = sessions.monotonicNow()
@@ -1134,6 +1168,8 @@ object SupabaseClient {
     suspend fun revalidateLicense(): Result<Boolean> {
         // Renew before the access token ages out, and once more if the server already refused it.
         if (refreshToken != null && SystemClock.elapsedRealtime() - accessIssuedAt > RENEW_AFTER_MILLIS) renewAccessToken()
+        // Phones already signed in fill the ledger too, without signing in again.
+        sessions.snapshot()?.token?.let { reportDeviceFingerprint(it) }
         val first = revalidateOnce()
         if (first.exceptionOrNull() is SessionExpiredException) {
             if (renewAccessToken()) return revalidateOnce()
