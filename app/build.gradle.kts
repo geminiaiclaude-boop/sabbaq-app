@@ -111,6 +111,9 @@ android {
         for (key in listOf("FIREBASE_PROJECT_ID", "FIREBASE_SENDER_ID", "FIREBASE_APP_ID", "FIREBASE_API_KEY")) {
             buildConfigField("String", key, buildConfigString(setting(key).orEmpty()))
         }
+        // Release signing certificate SHA-256 (public fingerprint). When set, the app refuses to tap
+        // under any other signature. Empty leaves the signature check off (debug and CI builds).
+        buildConfigField("String", "SIGNING_CERT_SHA256", buildConfigString(setting("SIGNING_CERT_SHA256").orEmpty().lowercase()))
     }
 
     signingConfigs {

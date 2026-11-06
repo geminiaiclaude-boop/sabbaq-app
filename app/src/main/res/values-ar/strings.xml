@@ -891,6 +891,8 @@
     <string name="diag_sub_expired_b">انتهت مدة اشتراكك فتوقف الضغط. جدّده للمتابعة.</string>
     <string name="diag_clock_t">أُرجعت ساعة الهاتف</string>
     <string name="diag_clock_b">رجع وقت الهاتف أكثر من ساعتين. اجعل الساعة تلقائية.</string>
+    <string name="diag_tamper_t">نسخة غير رسمية من التطبيق</string>
+    <string name="diag_tamper_b">هذه النسخة ليست سبّاق الرسمية. ثبّت التطبيق من الرابط الرسمي ليعمل.</string>
     <string name="diag_no_events_t">لا يصل شيء من تطبيق الرحلات</string>
     <string name="diag_no_events_b">لم تصل أي شاشة من تطبيق الرحلات إلى سبّاق خلال آخر 15 دقيقة. افتح تطبيق الرحلات وابقَ متصلًا، وتأكد أن تطبيق الرحلات المختار في الشروط هو الذي تستخدمه.</string>
     <string name="diag_not_read_t">الطلبات تظهر لكنها لا تُقرأ</string>

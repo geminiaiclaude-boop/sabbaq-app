@@ -88,6 +88,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
             newestSeenMs = Settings.newestSeenMs,
             nowMs = System.currentTimeMillis(),
             updateRequired = FleetRepository.updateRequired(),
+            // A resigned, repackaged or debugged copy of Sabbaq does not tap (owner, 2026-11-06).
+            tampered = app.sabbaq.security.TamperInspector.tampered(this),
         )
         // The gate never lowers it; only a licence answer's server time does (SupabaseClient).
         if (result.newestSeenMs - Settings.newestSeenMs >= NEWEST_SEEN_WRITE_STEP_MS) Settings.newestSeenMs = result.newestSeenMs
