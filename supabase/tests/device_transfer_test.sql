@@ -153,3 +153,6 @@ reset role;
 
 -- One free trial per phone (0039, 0040).
 \ir one_trial_per_phone_test.sql
+
+-- Blocking a person, not only an account (0041).
+\ir block_account_test.sql

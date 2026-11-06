@@ -166,6 +166,27 @@ object AdminRepository {
         }).map { }
     }
 
+    /**
+     * Blocks the person, not only the account (0041): the account is banned and every digest that
+     * identifies them (device, trial devices, hardware fingerprint, verified email and phone) is put
+     * on the blocklist, so any account they open on the same phone or identity is refused.
+     */
+    suspend fun blockAccount(driverId: String, reason: String?): Result<Unit> {
+        if (!UUID_PATTERN.matches(driverId)) return rejected()
+        return SupabaseClient.adminRpc("admin_block_account", buildJsonObject {
+            put("p_driver", driverId); put("p_reason", reason?.trim()?.take(200)?.ifBlank { null })
+        }).mapCatching { body ->
+            if ((json.parseToJsonElement(body) as JsonObject)["ok"]?.jsonPrimitive?.booleanOrNull == true) Unit
+            else throw FeatureException(FeatureFailure.REJECTED)
+        }
+    }
+
+    /** Lifts the block: removes this person's digests and restores the account. */
+    suspend fun unblockAccount(driverId: String): Result<Unit> {
+        if (!UUID_PATTERN.matches(driverId)) return rejected()
+        return SupabaseClient.adminRpc("admin_unblock_account", buildJsonObject { put("p_driver", driverId) }).map { }
+    }
+
     /** «active» lets the driver work again; «banned» suspends the account (the app shows «حسابك موقوف»). */
     suspend fun setStatus(driverId: String, status: String, note: String?): Result<Unit> {
         if (!UUID_PATTERN.matches(driverId) || status !in setOf("active", "banned")) return rejected()

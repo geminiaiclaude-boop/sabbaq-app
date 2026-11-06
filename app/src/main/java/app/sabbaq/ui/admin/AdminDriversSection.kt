@@ -667,6 +667,13 @@ private fun AdminDriverAccessCard(
                 AdminRepository.setStatus(driverId, "active", note) } })
         else SabbaqButton(if (running == "ban") working else if (ar) "إيقاف الحساب" else "Suspend the account", style = SabbaqButtonStyle.Destructive, enabled = !busy,
             onClick = { confirm = "ban" })
+        // Blocks the person behind the account, not only this one account: a competitor who opens a
+        // new Google account on the same phone is refused too. Reversible with «رفع الحظر».
+        SabbaqButton(if (running == "block") working else if (ar) "حظر الشخص والجهاز" else "Block the person and device", style = SabbaqButtonStyle.Destructive, enabled = !busy,
+            modifier = Modifier.testTag("admin-block"), onClick = { confirm = "block" })
+        SabbaqButton(if (running == "unblock") working else if (ar) "رفع الحظر" else "Lift the block", style = SabbaqButtonStyle.Secondary, enabled = !busy,
+            onClick = { run("unblock", if (ar) "رُفع الحظر عن $name." else "The block on $name was lifted.", if (ar) "تعذر رفع الحظر." else "Could not lift the block.") {
+                AdminRepository.unblockAccount(driverId) } })
         SabbaqButton(if (running == "delete") working else if (ar) "حذف الحساب نهائيًا" else "Delete the account permanently", style = SabbaqButtonStyle.Destructive, enabled = !busy,
             modifier = Modifier.testTag("admin-delete-account"), onClick = {
                 scope.launch {
@@ -682,14 +689,17 @@ private fun AdminDriverAccessCard(
     }
     confirm?.let { what ->
         AdminConfirm(
-            title = if (what == "end") (if (ar) "إنهاء الاشتراك" else "End the subscription") else (if (ar) "إيقاف الحساب" else "Suspend the account"),
+            title = if (what == "end") (if (ar) "إنهاء الاشتراك" else "End the subscription") else if (what == "block") (if (ar) "حظر الشخص والجهاز" else "Block the person and device") else (if (ar) "إيقاف الحساب" else "Suspend the account"),
             text = if (what == "end") (if (ar) "سينتهي اشتراك $name وتجربته الآن، ويتوقف القبول على جواله فورًا." else "$name's trial and subscription end now; accepting stops on their phone at once.")
+                else if (what == "block") (if (ar) "يُحظر $name وجهازه وهويته نهائيًا. أي حساب يفتحه بنفس الجوال أو بريده أو رقمه يُرفض. استخدمه للمنافسين فقط. يمكن رفعه لاحقًا." else "$name, their device and identity are blocked. Any account they open on the same phone, email or number is refused. For competitors only; it can be lifted later.")
                 else (if (ar) "لن يعمل سبّاق على حساب $name حتى تعيد تفعيله." else "Sabbaq will not run on $name's account until you reactivate it."),
-            confirm = if (what == "end") (if (ar) "إنهاء" else "End") else (if (ar) "إيقاف" else "Suspend"),
+            confirm = if (what == "end") (if (ar) "إنهاء" else "End") else if (what == "block") (if (ar) "حظر" else "Block") else (if (ar) "إيقاف" else "Suspend"),
             onConfirm = {
                 confirm = null
                 if (what == "end") run("end", if (ar) "أُنهي اشتراك $name." else "$name's subscription was ended.", if (ar) "تعذر الإنهاء." else "Could not end it.") {
                     AdminRepository.endAccess(driverId, note) }
+                else if (what == "block") run("block", if (ar) "حُظر $name وجهازه." else "$name and their device were blocked.", if (ar) "تعذر الحظر." else "Could not block.") {
+                    AdminRepository.blockAccount(driverId, note) }
                 else run("ban", if (ar) "أُوقف حساب $name." else "$name's account was suspended.", if (ar) "تعذر الإيقاف." else "Could not suspend.") {
                     AdminRepository.setStatus(driverId, "banned", note) }
             },
