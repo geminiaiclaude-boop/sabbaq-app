@@ -52,7 +52,10 @@ select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000003
 select public.ensure_driver_profile('Rival Second');
 select public.report_device_fingerprint(repeat('e', 64));
 select pg_temp.expect_blk(public.license_status('rival-new-android-0003', 1) ->> 'state' = 'banned', 'the same phone is refused on a new account');
-select pg_temp.expect_blk((select status = 'banned' from public.drivers where id = 'fd000000-0000-0000-0000-000000000003'), 'the new account is marked banned so the block holds offline');
+-- The refusal is live, not written to the collateral account, so it is freed the instant the block lifts.
+reset role;
+select pg_temp.expect_blk((select status <> 'banned' from public.drivers where id = 'fd000000-0000-0000-0000-000000000003'), 'the collateral account itself is not written banned');
+set role authenticated;
 
 -- An unrelated driver on another phone is untouched.
 select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000004', false);
@@ -66,10 +69,11 @@ select pg_temp.expect_blk((public.admin_unblock_account('fd000000-0000-0000-0000
 reset role;
 select pg_temp.expect_blk(not exists (select 1 from private.blocklist where digest = public.identity_digest('email', 'rival@example.test')), 'the digests are gone');
 select pg_temp.expect_blk((select status = 'active' from public.drivers where id = 'fd000000-0000-0000-0000-000000000002'), 'the account is active again');
--- The second account is no longer forced to banned on its next check.
+-- The second account is no longer forced to banned on its next check (status cleared as the server would).
+reset role;
+update public.drivers set status = 'active' where id = 'fd000000-0000-0000-0000-000000000003';
 set role authenticated;
 select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000003', false);
-update public.drivers set status = 'active' where id = 'fd000000-0000-0000-0000-000000000003';
 select pg_temp.expect_blk(public.license_status('rival-new-android-0003', 1) ->> 'state' <> 'banned', 'the lifted block no longer refuses the phone');
 reset role;
 

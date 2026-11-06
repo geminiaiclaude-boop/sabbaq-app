@@ -54,11 +54,13 @@ declare v_reason text := nullif(btrim(coalesce(p_reason, '')), ''); v_n int;
 begin
     perform public.require_admin();
     if v_reason is not null and char_length(v_reason) > 200 then raise exception 'bad_reason' using errcode = '22023'; end if;
-    if not exists (select 1 from public.drivers d where d.id = p_driver) then
-        return jsonb_build_object('ok', false, 'error', 'not_found');
-    end if;
+    -- An administrator is refused first, so the operator is told to remove the admin role rather than
+    -- a confusing «not_found» when the admin account has no driver row.
     if exists (select 1 from public.admins a where a.user_id = p_driver) then
         return jsonb_build_object('ok', false, 'error', 'admin_account');
+    end if;
+    if not exists (select 1 from public.drivers d where d.id = p_driver) then
+        return jsonb_build_object('ok', false, 'error', 'not_found');
     end if;
 
     update public.drivers set status = 'banned', note = coalesce(v_reason, note) where id = p_driver;
@@ -140,12 +142,11 @@ begin
     end if;
     select * into v_d from public.drivers where id = v_uid for update;
 
-    -- A blocked person is refused whatever account they sign in with. The account they are using is
-    -- marked banned so the block is not re-evaluated on every call and holds under the offline lease.
-    if v_d.id is not null and v_d.status <> 'banned' and private.identity_is_blocked(v_uid, v_device) then
-        update public.drivers set status = 'banned' where id = v_uid;
-        insert into public.audit_log (actor, action, target, detail)
-        values (null, 'blocked_identity_signed_in', v_uid::text, jsonb_build_object('device_bound', v_d.device_id is not null));
+    -- A blocked person is refused whatever account they sign in with. The refusal is live, not written
+    -- to the account: a collateral account that shares a blocked device must work again the instant the
+    -- block is lifted, and must never keep the block alive for itself. Only admin_block_account writes
+    -- status = 'banned', and only to the account it was aimed at.
+    if v_d.id is not null and v_d.status not in ('rejected', 'banned') and private.identity_is_blocked(v_uid, v_device) then
         v_d.status := 'banned';
     end if;
 
