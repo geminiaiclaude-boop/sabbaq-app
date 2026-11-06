@@ -321,7 +321,7 @@ class EngineHost(
         val pending = action.pending
         val target = action.ride.acceptNode
         if (target == null && !cfg.hasBlindCoords) return
-        main.postDelayed({ flow.onWatchdog(pending)?.let(::handleOutcome) }, cfg.policy.timing.watchdogMs + pending.delayMs)
+        main.postDelayed({ flow.onWatchdog(pending, ::verifyActiveWindow)?.let(::handleOutcome) }, cfg.policy.timing.watchdogMs + pending.delayMs)
         val tap = Runnable {
             val point = if (cfg.hasBlindCoords) pending.tapX to pending.tapY else null
             val finish = { method: String ->
@@ -377,7 +377,7 @@ class EngineHost(
 
     /** Turbo's instant tap: the saved point, 40 ms hold, then the late capture fills the report. */
     private fun turboTap(pending: PendingRide, cfg: EngineConfig, packageName: String?) {
-        main.postDelayed({ flow.onWatchdog(pending)?.let(::handleOutcome) }, cfg.policy.timing.watchdogMs)
+        main.postDelayed({ flow.onWatchdog(pending, ::verifyActiveWindow)?.let(::handleOutcome) }, cfg.policy.timing.watchdogMs)
         val finish = { method: String ->
             val ride = ParsedRide(clickX = pending.tapX, clickY = pending.tapY, provider = pending.provider)
             listener.onTap(ride, Decision(true, true, true, true, null), pending, method, System.currentTimeMillis() - pending.detectedAtMs)
@@ -425,6 +425,18 @@ class EngineHost(
             if (pending.lateMinutes == null) pending.lateMinutes = late.minutes
             if (pending.lateDestination == null) pending.lateDestination = late.destination
         }, cfg.policy.timing.lateCaptureDelayMs)
+    }
+
+    /**
+     * One final reading of the active window when the watchdog fires: the trip screen means the tap
+     * was accepted even if no full-window frame confirmed it in time (common without root, where the
+     * accept tap jumps straight to the trip screen). Returns Inconclusive when the window cannot be
+     * read or is not the ride app, so a tap that never took is never counted as accepted.
+     */
+    private fun verifyActiveWindow(): PostAcceptOutcome {
+        val root = runCatching { service.rootInActiveWindow }.getOrNull() ?: return PostAcceptOutcome.Inconclusive
+        if (appOf(root.packageName?.toString(), config()) == null) return PostAcceptOutcome.Inconclusive
+        return runCatching { PostAcceptVerifier.verify(LiveNode(root), config().policy) }.getOrDefault(PostAcceptOutcome.Inconclusive)
     }
 
     private fun handleOutcome(outcome: PendingOutcome) {

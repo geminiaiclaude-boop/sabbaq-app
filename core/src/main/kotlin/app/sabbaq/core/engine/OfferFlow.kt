@@ -222,11 +222,25 @@ class OfferFlow(
         return created
     }
 
-    /** Watchdog fired 6250 ms after the tap: still unresolved means the offer vanished. */
-    fun onWatchdog(target: PendingRide): PendingOutcome? {
+    /**
+     * Watchdog fired 6250 ms after the tap. Before concluding the offer vanished, one last reading
+     * of the live window is taken ([verify]): on a phone without root the accept tap sends the ride
+     * app straight to the trip screen through a partial event that never triggered a full-window
+     * verify, so the tap succeeded yet went unconfirmed (telemetry `offer_disappeared_after_click`).
+     * Seeing the trip screen here confirms it. [verify] defaults to no reading, so a caller that
+     * cannot read the window still resolves the tap as before.
+     */
+    fun onWatchdog(target: PendingRide, verify: () -> PostAcceptOutcome = { PostAcceptOutcome.Inconclusive }): PendingOutcome? {
         if (pending !== target) return null
         pending = null
-        return PendingOutcome.Disappeared(target)
+        // Only the trip screen upgrades the result; anything else stays "disappeared", so a tap that
+        // never took is never counted as accepted.
+        return if (verify() is PostAcceptOutcome.Confirmed) {
+            suppressIdentity = 0
+            PendingOutcome.Confirmed(target)
+        } else {
+            PendingOutcome.Disappeared(target)
+        }
     }
 
     fun reset() {
