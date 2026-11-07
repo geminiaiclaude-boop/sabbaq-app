@@ -172,6 +172,16 @@ reset role;
 select pg_temp.expect_blk(not exists (select 1 from auth.users where id = 'fd000000-0000-0000-0000-000000000012'), 'the refused account is gone');
 select pg_temp.expect_blk(exists (select 1 from private.blocklist where digest = public.identity_digest('email', 'out@example.test')), 'the blocklist outlives the erasure');
 
+-- 0046: a new account presenting a blocked device spends no code, before any licence check.
+insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
+    ('fd000000-0000-0000-0000-000000000015', 'fresh@example.test', '{"provider":"google","providers":["google"]}'::jsonb, '{}'::jsonb);
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000015', false);
+select public.ensure_driver_profile('Fresh');
+select pg_temp.expect_blk(public.redeem_code('NOCODE', 'out-android-id-00011') ->> 'error' = 'banned', 'a blocked device spends no code');
+reset role;
+select pg_temp.expect_blk(exists (select 1 from private.block_collateral where account_id = 'fd000000-0000-0000-0000-000000000015'), 'the refusal is recorded durably');
+
 -- Every function a driver can call either checks the block or is listed here on purpose: support stays
 -- open for an appeal, and the rest reveal nothing of the engine. A new function must choose.
 select pg_temp.expect_blk(missing is null, 'driver functions that neither check the block nor are exempt: ' || coalesce(missing, ''))
