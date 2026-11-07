@@ -74,6 +74,8 @@ internal data class EditableZone(
     val name: String, val active: Boolean, val points: List<GeoPoint>, val pending: Boolean = false,
     /** The administration's default zones only: the city map pack id (blank = the whole country) and the category. */
     val city: String = "", val category: String = "",
+    /** Other names of this place, as a ride app may write it (ZoneAliases). */
+    val aliases: List<String> = emptyList(),
 )
 
 internal enum class ZoneMapMode { INCLUDE, EXCLUDE, HOME }
@@ -93,7 +95,8 @@ internal object ZoneJson {
             if (pts.size < 3) null
             else EditableZone((o["name"] as? JsonPrimitive)?.contentOrNull.orEmpty(), (o["active"] as? JsonPrimitive)?.booleanOrNull ?: true, pts,
                 (o["pending"] as? JsonPrimitive)?.booleanOrNull ?: false,
-                (o["city"] as? JsonPrimitive)?.contentOrNull.orEmpty(), (o["category"] as? JsonPrimitive)?.contentOrNull.orEmpty())
+                (o["city"] as? JsonPrimitive)?.contentOrNull.orEmpty(), (o["category"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                (o["aliases"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty())
         }
     }.getOrDefault(emptyList())
 
@@ -105,6 +108,7 @@ internal object ZoneJson {
             if (z.pending) put("pending", JsonPrimitive(true))
             if (z.city.isNotBlank()) put("city", JsonPrimitive(z.city))
             if (z.category.isNotBlank()) put("category", JsonPrimitive(z.category))
+            if (z.aliases.isNotEmpty()) put("aliases", JsonArray(z.aliases.map { JsonPrimitive(it) }))
         })
     }).toString()
 

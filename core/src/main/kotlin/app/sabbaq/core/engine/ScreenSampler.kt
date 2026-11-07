@@ -112,9 +112,13 @@ object ScreenSampler {
         if (words.size > BESIDE_NUMBER_WORDS) return -1
         val unknown = words.indices.filter { !NUMBER.matches(words[it]) && words[it].lowercase() !in known }
         val i = unknown.singleOrNull() ?: return -1
+        if (words[i].lowercase() in PLACE_WORDS) return -1
         if (GLUED_TO_NUMBER.matches(words[i])) return i
         if (words[i].none { it.isLetter() } || words[i].any { it.isDigit() }) return -1
-        return if (words.getOrNull(i - 1)?.let(NUMBER::matches) == true || words.getOrNull(i + 1)?.let(NUMBER::matches) == true) i else -1
+        // A name comes before a rating («أحمد 4.9», «أحمد 5») and a street before its number, so a word before a
+        // number is kept only before an amount of money; a unit otherwise follows its number.
+        return if (words.getOrNull(i - 1)?.let(NUMBER::matches) == true && words[i - 1].none { it == '.' || it == ',' || it == '٫' } ||
+            words.getOrNull(i - 1)?.let(MONEY::matches) == true || words.getOrNull(i + 1)?.let(MONEY::matches) == true) i else -1
     }
 
     /** Arabic letters → «ا», Latin letters → «a»; digits and currency/punctuation marks stay. */
@@ -157,6 +161,8 @@ object ScreenSampler {
     private const val BESIDE_NUMBER_WORDS = 3
     private val NUMBER = Regex("\\d{1,5}([.,٫]\\d{1,2})?")
     private val GLUED_TO_NUMBER = Regex("\\d{1,3}\\p{L}{2,12}")
+    private val MONEY = Regex("\\d{1,5}[.,٫]\\d{2}")
+    private val PLACE_WORDS = setOf("شارع", "طريق", "حي", "دوار", "جسر", "مخرج", "بناية", "عمارة", "street", "st", "road", "rd", "exit", "gate", "ave")
     private const val MAX_DIGITS = 7
     private const val KEPT_MARKS = ".,:/%+-$€⃁﷼₡()"
 }

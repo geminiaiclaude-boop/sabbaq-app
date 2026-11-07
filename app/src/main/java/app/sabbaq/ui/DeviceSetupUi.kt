@@ -1,0 +1,166 @@
+package app.sabbaq.ui
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings as AndroidSettings
+import app.sabbaq.LocaleManager
+import app.sabbaq.Settings
+import app.sabbaq.core.engine.DeviceSetup
+import app.sabbaq.core.engine.DeviceSetup.Family
+import app.sabbaq.core.engine.DeviceSetup.Step
+import app.sabbaq.service.SabbaqA11yService
+
+/** The phone-maker settings on this phone: what is left, where each one opens, what to tell the driver. */
+internal object DeviceSetupUi {
+    val family: Family get() = DeviceSetup.familyOf(Build.MANUFACTURER, Build.BRAND)
+
+    /** Steps with a screen to check; Android itself answers the battery step on some skins (ReadinessItem above it). */
+    fun steps(): List<Step> = DeviceSetup.steps(family).filterNot { it == Step.BATTERY && DeviceSetup.batteryIsDirect(family) }
+
+    fun isDone(step: Step): Boolean = Settings.deviceSetupDone(DeviceSetup.key(family, step))
+    fun tried(step: Step): Boolean = Settings.deviceSetupTried(DeviceSetup.key(family, step))
+    fun markManual(step: Step) = Settings.markDeviceSetupDone(DeviceSetup.key(family, step))
+    fun autostartDone(): Boolean = Step.AUTOSTART in steps() && isDone(Step.AUTOSTART)
+    fun pendingKeys(): List<String> = steps().filterNot(::isDone).map { DeviceSetup.key(family, it) }
+
+    /** Starts the check first, so the screen is read from the moment it opens. Returns whether a screen opened. */
+    fun open(context: Context, step: Step): Boolean {
+        val service = SabbaqA11yService.instance
+        // Without the service nothing can read the screen: offer the driver's own word right away.
+        if (service != null) service.beginDeviceSetupCheck(step) else Settings.markDeviceSetupTried(DeviceSetup.key(family, step))
+        return (intents(context, family, step) + PowerSetup.appDetailsIntent(context)).any { intent ->
+            runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+        }
+    }
+
+    private fun component(pkg: String, cls: String) = Intent().setComponent(ComponentName(pkg, cls))
+
+    private fun action(action: String, pkg: String) = Intent(action).setPackage(pkg)
+
+    private fun details(context: Context) = PowerSetup.appDetailsIntent(context)
+
+    private fun launch(context: Context, vararg packages: String) = packages.mapNotNull {
+        runCatching { context.packageManager.getLaunchIntentForPackage(it) }.getOrNull()
+    }
+
+    private fun intents(context: Context, family: Family, step: Step): List<Intent> = when (family) {
+        Family.XIAOMI -> when (step) {
+            Step.BATTERY -> listOf(
+                component("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity")
+                    .putExtra("package_name", context.packageName).putExtra("package_label", "Sabbaq"),
+                action("miui.intent.action.HIDDEN_APPS_CONFIG_ACTIVITY", "com.miui.powerkeeper")
+                    .putExtra("package_name", context.packageName).putExtra("package_label", "Sabbaq"),
+            )
+            else -> listOf(
+                action("miui.intent.action.OP_AUTO_START", "com.miui.securitycenter"),
+                component("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+                component("com.miui.securitycenter", "com.miui.securitycenter.permission.autostart.AutoStartManagementActivity"),
+            )
+        }
+        Family.OPPO, Family.REALME -> when (step) {
+            Step.CLEANUP -> listOf(Intent(AndroidSettings.ACTION_SETTINGS))
+            else -> listOf(details(context))
+        }
+        Family.ONEPLUS -> when (step) {
+            Step.AUTOSTART -> listOf(
+                component("com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"),
+                component("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity"),
+                component("com.oplus.safe", "com.oplus.safecenter.permission.startup.StartupAppListActivity"),
+            )
+            else -> listOf(details(context))
+        }
+        Family.VIVO -> when (step) {
+            Step.AUTOSTART -> listOf(
+                component("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+                component("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"),
+                component("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"),
+            )
+            else -> listOf(
+                component("com.vivo.abe", "com.vivo.applicationbehaviorengine.ui.ExcessivePowerManagerActivity"),
+                component("com.iqoo.secure", "com.iqoo.secure.ui.powersaving.PowerSavingManagerActivity"),
+            )
+        }
+        Family.HUAWEI -> listOf(
+            component("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+            component("com.huawei.systemmanager", "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity"),
+            component("com.huawei.systemmanager", "com.huawei.systemmanager.optimize.bootstart.BootStartActivity"),
+            component("com.huawei.systemmanager", "com.huawei.systemmanager.optimize.process.ProtectActivity"),
+        )
+        Family.HONOR -> listOf(
+            component("com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+            component("com.hihonor.systemmanager", "com.hihonor.systemmanager.appcontrol.activity.StartupAppControlActivity"),
+        )
+        Family.TRANSSION -> when (step) {
+            Step.BATTERY -> listOf(details(context))
+            Step.AUTOSTART -> listOf(
+                component("com.transsion.phonemaster", "com.cyin.himgr.applicationmanager.view.activities.AutoStartActivity"),
+                component("com.transsion.phonemaster", "com.cyin.himgr.autostart.AutoStartActivity"),
+                component("com.transsion.phonemaster", "com.transsion.phonemaster.startupmanager.StartupManagerActivity"),
+                component("com.cyin.himgr", "com.cyin.himgr.applicationmanager.view.activities.AutoStartActivity"),
+                component("com.cyin.himgr", "com.cyin.himgr.autostart.AutoStartActivity"),
+                component("com.transsion.security", "com.transsion.security.autostart.AutoStartActivity"),
+                component("com.transsion.phonemanager", "com.itel.autobootmanager.activity.AutoBootMgrActivity"),
+            ) + launch(context, "com.transsion.phonemaster", "com.cyin.himgr")
+            Step.CLEANUP -> listOf(
+                component("com.transsion.phonemaster", "com.cyin.himgr.applicationmanager.view.activities.LockScreenCleanupActivity"),
+                component("com.cyin.himgr", "com.cyin.himgr.applicationmanager.view.activities.LockScreenCleanupActivity"),
+                component("com.cyin.himgr", "com.cyin.himgr.superclear.view.AccessWithListActivity"),
+                component("com.transsion.phonemaster", "com.cyin.himgr.superclear.view.AccessWithListActivity"),
+            ) + launch(context, "com.transsion.phonemaster", "com.cyin.himgr", "com.transsion.security", "com.transsion.phonemanager")
+        }
+        Family.SAMSUNG -> when (step) {
+            Step.CLEANUP -> listOf(
+                action("com.samsung.android.sm.ACTION_RAM_EXCEPTED_APPS", "com.samsung.android.lool"),
+                action("com.samsung.android.sm.ACTION_RAM", "com.samsung.android.lool"),
+                action("com.samsung.android.sm.ACTION_DASHBOARD", "com.samsung.android.lool"),
+            )
+            else -> listOf(
+                action("com.samsung.android.sm.ACTION_OPEN_CHECKABLE_LISTACTIVITY", "com.samsung.android.lool").putExtra("activity_type", 2),
+                action("com.samsung.android.sm.ACTION_DASHBOARD", "com.samsung.android.lool"),
+            )
+        }
+        Family.OTHER -> emptyList()
+    }
+
+    fun title(step: Step): String = when (step) {
+        Step.BATTERY -> if (ar) "قيود البطارية لهذا الجهاز" else "This phone's battery limits"
+        Step.AUTOSTART -> when (family) {
+            Family.SAMSUNG -> if (ar) "منع وضع سبّاق في السكون" else "Keep Sabbaq from sleeping"
+            Family.HUAWEI, Family.HONOR -> if (ar) "إدارة تشغيل التطبيق" else "App launch management"
+            Family.REALME -> if (ar) "السماح بنشاط الخلفية" else "Allow background activity"
+            else -> if (ar) "التشغيل التلقائي" else "Auto-start"
+        }
+        Step.CLEANUP -> when (family) {
+            Family.REALME -> if (ar) "التجميد السريع" else "Quick freeze"
+            Family.SAMSUNG -> if (ar) "استثناء سبّاق من تنظيف الذاكرة" else "Exclude Sabbaq from memory cleanup"
+            else -> if (ar) "التنظيف عند قفل الشاشة" else "Cleanup on screen lock"
+        }
+    }
+
+    fun how(step: Step): String = when (step) {
+        Step.BATTERY -> when (family) {
+            Family.OPPO, Family.ONEPLUS -> if (ar) "افتح استخدام البطارية وفعّل «السماح بالنشاط في الخلفية». يتأكد سبّاق وحده." else "Open battery usage and allow background activity. Sabbaq confirms it by itself."
+            Family.VIVO -> if (ar) "اسمح لسبّاق باستهلاك عالٍ للطاقة في الخلفية. يتأكد سبّاق وحده." else "Allow Sabbaq high background power use. Sabbaq confirms it by itself."
+            else -> if (ar) "اختر «بدون قيود» لسبّاق. يتأكد سبّاق وحده." else "Choose «No restrictions» for Sabbaq. Sabbaq confirms it by itself."
+        }
+        Step.AUTOSTART -> when (family) {
+            Family.SAMSUNG -> if (ar) "أضف سبّاق إلى التطبيقات التي لا تخلد للنوم. يتأكد سبّاق وحده." else "Add Sabbaq to the apps never put to sleep. Sabbaq confirms it by itself."
+            Family.HUAWEI, Family.HONOR -> if (ar) "أطفئ الإدارة التلقائية لسبّاق، واترك خياراتها اليدوية مفعلة. يتأكد سبّاق وحده." else "Turn off automatic management for Sabbaq and keep its manual options on. Sabbaq confirms it by itself."
+            Family.REALME -> if (ar) "اسمح لسبّاق بالنشاط في الخلفية. يتأكد سبّاق وحده." else "Allow Sabbaq to run in the background. Sabbaq confirms it by itself."
+            else -> if (ar) "فعّل التشغيل التلقائي لسبّاق. يتأكد سبّاق وحده." else "Turn on auto-start for Sabbaq. Sabbaq confirms it by itself."
+        }
+        Step.CLEANUP -> when (family) {
+            Family.REALME -> if (ar) "أطفئ التجميد السريع لسبّاق. يتأكد سبّاق وحده." else "Turn off quick freeze for Sabbaq. Sabbaq confirms it by itself."
+            Family.SAMSUNG -> if (ar) "أضف سبّاق إلى التطبيقات المستثناة. يتأكد سبّاق وحده." else "Add Sabbaq to the excluded apps. Sabbaq confirms it by itself."
+            else -> if (ar) "امنع تنظيف سبّاق عند قفل الشاشة. يتأكد سبّاق وحده." else "Stop Sabbaq being cleaned on screen lock. Sabbaq confirms it by itself."
+        }
+    }
+
+    fun notConfirmed(): String = if (ar) "لم يتأكد سبّاق من الشاشة. إن فعّلته فاضغط «فعّلته بنفسي»." else "Sabbaq could not confirm it from the screen. If you set it, press «I set it myself»."
+    fun done(): String = if (ar) "تم" else "Done"
+
+    private val ar get() = LocaleManager.isArabic()
+}

@@ -32,6 +32,46 @@ class ZoneEngineTest {
         override fun nowMs() = now
     }
 
+    /** What a competing app warned its drivers of (2026-11-07): exclude zones must never stop accepting. */
+    @Test fun exclude_zones_never_stop_accepting_by_themselves() {
+        val cfg = excludeCfg
+        val accept = { r: ParsedRide -> DecisionEngine.decide(r.copy(acceptNode = FakeAccept), cfg, false, ZoneEngine(Env())).accept }
+        assertTrue("no destination on the card", accept(ride(null)))
+        assertTrue("a place no map knows", accept(ride("مكان لا يعرفه احد تماما")))
+        assertTrue("a place outside the zones", accept(ride("برج المملكه")))
+        assertTrue("no position yet", DecisionEngine.decide(ride("مطار الملك خالد الدولي"), cfg, false, ZoneEngine(Env(null))).accept)
+        val broken = cfg.copy(destExcludeZonesJson = "{not json")
+        assertTrue("a damaged list", DecisionEngine.decide(ride("برج المملكه"), broken, false, ZoneEngine(Env())).accept)
+        assertFalse("the zone itself still rejects", accept(ride("مطار الملك خالد الدولي")))
+        val many = "[" + (0 until 500).joinToString(",") { i ->
+            val lat = 20.0 + i * 0.01
+            val pts = (0 until 60).joinToString(",") { p -> "[" + (lat + 0.001 * kotlin.math.sin(p / 9.55)) + "," + (46.0 + 0.001 * kotlin.math.cos(p / 9.55)) + "]" }
+            "{\"name\":\"z$i\",\"active\":true,\"points\":[$pts]}"
+        } + "]"
+        val heavy = cfg.copy(destExcludeZonesJson = many)
+        val zones = ZoneEngine(Env())
+        DecisionEngine.decide(ride("شارع التحليه العليا"), heavy, false, zones)
+        val started = System.nanoTime()
+        repeat(5) { DecisionEngine.decide(ride("شارع التحليه العليا " + it), heavy, false, zones) }
+        val eachMs = (System.nanoTime() - started) / 5_000_000
+        assertTrue("500 zones took $eachMs ms for one decision on the main thread", eachMs < 40)
+    }
+
+    private object FakeAccept : app.sabbaq.core.engine.UiNode {
+        override val text: String? = null
+        override val description: String? = null
+        override val className: String? = null
+        override val viewId: String? = null
+        override val isClickable = true
+        override val isEnabled = true
+        override val childCount = 0
+        override fun child(index: Int): app.sabbaq.core.engine.UiNode? = null
+        override fun parent(): app.sabbaq.core.engine.UiNode? = null
+        override fun bounds() = app.sabbaq.core.Bounds(0, 0, 1, 1)
+        override fun findByViewId(viewId: String): List<app.sabbaq.core.engine.UiNode> = emptyList()
+        override fun click() = true
+    }
+
     private fun ride(dest: String?, ambiguous: Boolean = dest == null) =
         ParsedRide(price = 20.0, minutes = 4, destination = dest, addressAmbiguous = ambiguous)
 

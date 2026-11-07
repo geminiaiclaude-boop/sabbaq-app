@@ -1213,4 +1213,14 @@
     <string name="pay_gap_checking">نتحقق من اشتراكك تلقائيًا كل دقيقة؛ لا تحتاج إعادة فتح التطبيق.</string>
     <string name="cel_subscribe">اشترك الآن</string>
     <string name="network_weak">الإنترنت ضعيف: قد تتأخر الطلبات</string>
+    <string name="afe_trip_mode_title">وضع الرحلة: إيقاف الطلبات بعد القبول</string>
+    <string name="afe_trip_mode_sub">لمن يعمل على جيني وبترا معًا. بعد تأكيد رحلة في أحدهما يفتح سبّاق الآخر ويجعلك غير متاح فيه ثم يعود. تعيد تشغيله بنفسك بعد الرحلة، ويصلك إشعار بما حدث.</string>
+    <string name="zp_aliases">أسماء أخرى لهذا المكان (اختياري)</string>
+    <string name="zp_aliases_help">افصل بينها بفاصلة، كما قد يكتبها تطبيق الرحلات. حتى 10 أسماء.</string>
+    <string name="support_report_title">تقرير الدعم الفني</string>
+    <string name="support_report_sub">حالة جوالك لفريق الدعم، بلا اسم أو رقم أو عنوان أو أجرة</string>
+    <string name="support_report_copy">نسخ التقرير</string>
+    <string name="support_report_copied">تم نسخ التقرير</string>
+    <string name="ds_verify_action">فتح والتحقق</string>
+    <string name="ds_manual_action">فعّلته بنفسي</string>
 </resources>

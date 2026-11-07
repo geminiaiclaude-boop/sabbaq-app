@@ -262,7 +262,7 @@ class BoltScreenReader(private val config: EngineConfig) {
         fun clean(raw: String): String {
             val stripped = BIDI.matcher(raw).replaceAll("")
             if (stripped.isBlank()) return ""
-            return JeenyLexicon.latinDigits(stripped).trim()
+            return JeenyLexicon.latinDigits(stripped).replace('٫', '.').trim()
         }
 
         /** «ووفر», or "wait" and "save" together (`Y2.process`). */

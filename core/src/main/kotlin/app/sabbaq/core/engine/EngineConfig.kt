@@ -66,6 +66,8 @@ data class EngineConfig(
     val stealthGesturesEnabled: Boolean = false,
     /** Taps the trip's directions button once the accept is confirmed (off by default; beyond the reference). */
     val autoOpenMaps: Boolean = false,
+    /** Trip mode: after a confirmed accept, stop taking offers in the other ride app (off by default; TripMode). */
+    val tripModeEnabled: Boolean = false,
     val clickX: Int? = null,
     val clickY: Int? = null,
     /** Geographic zones (the reference engine `dest_zones_*`): accept only destinations inside these polygons. */

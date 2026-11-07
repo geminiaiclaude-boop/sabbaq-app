@@ -12,6 +12,10 @@ class FakeNode(
     override val isEnabled: Boolean = true,
     private val rect: Bounds = Bounds(0, 2000, 1080, 2100),
     children: List<FakeNode> = emptyList(),
+    override val isCheckable: Boolean = false,
+    override val isChecked: Boolean = false,
+    override val isSelected: Boolean = false,
+    override val stateText: String? = null,
 ) : UiNode {
     var parentNode: FakeNode? = null
     val kids: List<FakeNode> = children

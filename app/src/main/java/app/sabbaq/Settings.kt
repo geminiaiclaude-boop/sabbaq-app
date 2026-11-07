@@ -159,6 +159,12 @@ object Settings {
         set(value) { runCatching { prefs().edit().putInt("floating_bubble_y", value).apply() } }
 
     /** The driver confirmed the phone maker's auto-start setting (it cannot be read back). */
+    /** A phone-maker setting the screen showed as set (DeviceSetup), or the driver said so after a check could not tell. */
+    fun deviceSetupDone(key: String): Boolean = runCatching { prefs().getBoolean("device_setup_done_$key", false) }.getOrDefault(false)
+    fun markDeviceSetupDone(key: String) { runCatching { prefs().edit().putBoolean("device_setup_done_$key", true).apply() } }
+    fun deviceSetupTried(key: String): Boolean = runCatching { prefs().getBoolean("device_setup_tried_$key", false) }.getOrDefault(false)
+    fun markDeviceSetupTried(key: String) { runCatching { prefs().edit().putBoolean("device_setup_tried_$key", true).apply() } }
+
     var autostartConfirmed: Boolean
         get() = runCatching { prefs().getBoolean(KEY_AUTOSTART_CONFIRMED, false) }.getOrDefault(false)
         set(value) { runCatching { prefs().edit().putBoolean(KEY_AUTOSTART_CONFIRMED, value).apply() } }

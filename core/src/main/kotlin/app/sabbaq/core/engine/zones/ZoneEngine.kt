@@ -111,7 +111,7 @@ class ZoneEngine(private val env: ZoneEnvironment) {
             return ZoneOutcome(null, diag)
         }
 
-        if (includeOn) {
+        if (includeOn && !ZoneAliases.matches(dest, config.destZonesJson)) {
             val c = coords
             if (c != null) {
                 val inside = ZoneGeo.insideAny(c[0], c[1], config.destZonesJson)
@@ -140,6 +140,8 @@ class ZoneEngine(private val env: ZoneEnvironment) {
         }
 
         if (!userExclude && !globalOn) return ZoneOutcome(null, diag)
+        if (userExclude && ZoneAliases.matches(dest, config.destExcludeZonesJson)) return ZoneOutcome("dest_excluded_zone", diag)
+        if (globalOn && ZoneAliases.matches(dest, globalJson)) return ZoneOutcome("dest_global_excluded_zone", diag)
         val key = DecisionEngine.fold(dest)
         val zonesHash = config.destExcludeZonesJson.hashCode() * 31 + globalJson.hashCode()
         val now = env.nowMs()

@@ -590,6 +590,8 @@ internal fun ZoneEditorDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var name by rememberSaveable { mutableStateOf(initial?.name.orEmpty()) }
+    var aliasText by rememberSaveable { mutableStateOf(initial?.aliases.orEmpty().joinToString("، ")) }
+    val aliases = { app.sabbaq.core.engine.zones.ZoneAliases.clean(aliasText.split(',', '،', '\n')) }
     var exclude by rememberSaveable { mutableStateOf(initialExclude) }
     val points = rememberSaveable(saver = PointsSaver) { mutableStateListOf<GeoPoint>().apply { initial?.points?.let(::addAll) } }
     var error by remember { mutableStateOf<String?>(null) }
@@ -833,13 +835,20 @@ internal fun ZoneEditorDialog(
                         }
                     }
                 }
+                // The administration's shared zones go through the server's own zone rules, which do not know aliases.
+                if (kindChoice) OutlinedTextField(
+                    value = aliasText, onValueChange = { aliasText = it.take(400) },
+                    label = { Text(stringResource(R.string.zp_aliases)) },
+                    supportingText = { Text(stringResource(R.string.zp_aliases_help)) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("zone-aliases"),
+                )
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
                 Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.zone_cancel)) }
                     Button(enabled = !busy, onClick = {
                         when {
                             points.size < 3 -> error = pointsNeeded
-                            name.isNotBlank() -> onSave(EditableZone(name.trim(), initial?.active ?: true, points.toList()), exclude)
+                            name.isNotBlank() -> onSave(EditableZone(name.trim(), initial?.active ?: true, points.toList(), aliases = aliases()), exclude)
                             // No name typed: the place it was drawn from, else the place at its centre.
                             else -> {
                                 busy = true
@@ -851,7 +860,7 @@ internal fun ZoneEditorDialog(
                                     // Never refused for a name: the field is gone (owner, 2026-10-31), so a zone
                                     // with no place name around it still saves under a plain one.
                                     name = (derived ?: unnamed).take(60)
-                                    onSave(EditableZone(name, initial?.active ?: true, points.toList()), exclude)
+                                    onSave(EditableZone(name, initial?.active ?: true, points.toList(), aliases = aliases()), exclude)
                                 }
                             }
                         }

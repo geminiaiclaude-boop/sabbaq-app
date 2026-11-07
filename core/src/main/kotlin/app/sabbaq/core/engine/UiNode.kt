@@ -24,4 +24,11 @@ interface UiNode {
 
     /** Accessibility click on this node itself. */
     fun click(): Boolean
+
+    /** Switch and selection state, for reading the phone's own settings screens (DeviceSetup). */
+    val isCheckable: Boolean get() = false
+    val isChecked: Boolean get() = false
+    val isSelected: Boolean get() = false
+    val stateText: String? get() = null
+    fun scrollForward(): Boolean = false
 }

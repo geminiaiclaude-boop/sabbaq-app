@@ -192,7 +192,7 @@ from (select string_agg(p.proname, ', ') missing
         and has_function_privilege('authenticated', p.oid, 'execute')
         and p.proname not in ('app_update_info', 'current_trial_enabled', 'delete_my_account', 'ensure_driver_profile',
                               'ingest_offer_telemetry', 'is_admin', 'mark_notifications_read', 'my_notifications', 'my_referrals',
-                              'public_offer', 'register_driver', 'register_push_token',
+                              'account_may_delete_files', 'account_not_blocked', 'public_offer', 'register_driver', 'register_push_token',
                               'social_links', 'support_my_thread', 'support_react', 'support_send', 'support_unread')
         and pg_get_functiondef(p.oid) !~ 'account_blocked|account_refused') s;
 
@@ -248,6 +248,19 @@ select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000001
 select public.admin_unblock_account('fd000000-0000-0000-0000-000000000022');
 select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000022', false);
 select pg_temp.expect_blk(public.license_status('lift-android-id-0021', 1) ->> 'state' <> 'banned', 'lifting from the second account frees the device');
+reset role;
+
+-- 0050: a banned account keeps its files; its side account, and the administration, may delete.
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000001', false);
+select public.admin_block_account('fd000000-0000-0000-0000-000000000022', 'test');
+select pg_temp.expect_blk(public.account_may_delete_files(), 'the administration may delete');
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000022', false);
+select pg_temp.expect_blk(not public.account_may_delete_files(), 'a banned account erases nothing');
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000001', false);
+select public.admin_unblock_account('fd000000-0000-0000-0000-000000000022');
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000022', false);
+select pg_temp.expect_blk(public.account_may_delete_files(), 'lifted: its own files again');
 reset role;
 
 -- A fingerprint swapped away before the block still blocks both accounts; flooding stops at five digests.

@@ -104,6 +104,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         liveness.accessibilityEvent(now)
         runtimeStatus.event(now)
         val packageName = event.packageName?.toString() ?: return
+        // A settings screen or the other ride app, watched only for the driver's check or trip mode.
+        if (packageName in setupPackages && RideApps.of(packageName, Settings.engineConfig.targetApp) == null) return
         if (packageName == applicationContext.packageName) {
             if (LiveAcceptTest.isArmed(now)) handleLiveAcceptTest(now)
             return
@@ -131,6 +133,32 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         }
     }
 
+    private var tripPackages = emptySet<String>()
+    private var setupPackages = emptySet<String>()
+    private val deviceSetup by lazy {
+        DeviceSetupSession(this, android.os.Handler(android.os.Looper.getMainLooper()),
+            onPackages = { setupPackages = it; applyTargetPackages() },
+            onFinished = { step, verified ->
+                TelemetryRepository.trace(TelemetryStage.DEVICE_INFO, if (verified) "setup_verified" else "setup_unverified",
+                    detail = "s=" + app.sabbaq.core.engine.DeviceSetup.key(app.sabbaq.core.engine.DeviceSetup.familyOf(android.os.Build.MANUFACTURER, android.os.Build.BRAND), step))
+                if (verified) android.widget.Toast.makeText(this, if (app.sabbaq.LocaleManager.isArabic()) "تم التأكد من الإعداد ✓" else "Setting confirmed ✓", android.widget.Toast.LENGTH_SHORT).show()
+            })
+    }
+
+    /** The driver started a check from Sabbaq; the settings screen opens next. */
+    fun beginDeviceSetupCheck(step: app.sabbaq.core.engine.DeviceSetup.Step) = deviceSetup.start(step)
+
+    override fun onTripModePackages(packages: Set<String>) {
+        tripPackages = packages
+        applyTargetPackages()
+    }
+
+    override fun onTripModeFinished(other: app.sabbaq.core.engine.RideApp, offline: Boolean) {
+        val name = other.name.lowercase()
+        TelemetryRepository.trace(TelemetryStage.PAUSED, if (offline) "trip_mode:${name}_off" else "trip_mode:${name}_failed", provider = name)
+        runCatching { TripModeNotice.show(this, other, offline) }
+    }
+
     /** Called on the main thread after the driver saves settings. */
     fun onConfigSaved() {
         applyTargetPackages()
@@ -141,7 +169,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     /** The reference engine's `applyTargetAppRouting`: listen only to the ride apps the driver chose (and Sabbaq's own test card). */
     private fun applyTargetPackages() {
         val info = serviceInfo ?: return
-        val wanted = RideApps.packages(Settings.engineConfig.targetApp, applicationContext.packageName)
+        val wanted = (RideApps.packages(Settings.engineConfig.targetApp, applicationContext.packageName).toList() + tripPackages + setupPackages).distinct().toTypedArray()
         if (info.packageNames?.contentEquals(wanted) == true) return
         info.packageNames = wanted
         runCatching { serviceInfo = info }
@@ -473,6 +501,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     }
 
     override fun onDestroy() {
+        deviceSetup.stop()
         removeExcludeWarning()
         runCatching { toneGenerator?.release() }
         toneGenerator = null

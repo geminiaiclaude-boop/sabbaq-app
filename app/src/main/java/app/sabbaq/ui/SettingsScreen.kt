@@ -262,8 +262,9 @@ fun SettingsScreen(
     var accessibilityEnabled by remember(context) { mutableStateOf(context.isSabbaqAccessibilityEnabled()) }
     var notificationsEnabled by remember(context) { mutableStateOf(context.hasNotificationPermission()) }
     var batteryUnrestricted by remember(context) { mutableStateOf(PowerSetup.isBatteryUnrestricted(context)) }
+    var deviceSetupTick by remember { mutableStateOf(0) }
     var hibernationOff by remember(context) { mutableStateOf(!app.sabbaq.fleet.KeepAlive.hibernationOn(context)) }
-    var autostartDone by remember { mutableStateOf(!PowerSetup.needsAutostart() || Settings.autostartConfirmed) }
+    var autostartDone by remember { mutableStateOf(!PowerSetup.needsAutostart() || Settings.autostartConfirmed || DeviceSetupUi.autostartDone()) }
     var licenseInMemory by remember { mutableStateOf(SupabaseClient.hasValidLicense()) }
     var subscriptionSnapshot by remember { mutableStateOf(SupabaseClient.subscriptionSnapshot()) }
     var checkingActivation by remember { mutableStateOf(false) }
@@ -322,7 +323,8 @@ fun SettingsScreen(
         notificationsEnabled = notifications
         batteryUnrestricted = PowerSetup.isBatteryUnrestricted(context)
         hibernationOff = !app.sabbaq.fleet.KeepAlive.hibernationOn(context)
-        autostartDone = !PowerSetup.needsAutostart() || Settings.autostartConfirmed
+        deviceSetupTick++
+        autostartDone = !PowerSetup.needsAutostart() || Settings.autostartConfirmed || DeviceSetupUi.autostartDone()
         licenseInMemory = licensed
         subscriptionSnapshot = SupabaseClient.subscriptionSnapshot()
         val persistedActive = Settings.isActive
@@ -816,7 +818,15 @@ fun SettingsScreen(
                             runCatching { context.startActivity(app.sabbaq.fleet.KeepAlive.hibernationIntent(context)) }
                                 .recoverCatching { context.startActivity(PowerSetup.appDetailsIntent(context)) }
                         })
-                        if (PowerSetup.needsAutostart()) add(ReadinessItem(Icons.Outlined.RestartAlt, stringResource(R.string.ss_ready_autostart_title), autostartDone,
+                        DeviceSetupUi.steps().filter { deviceSetupTick >= 0 }.forEach { step ->
+                            val manual = DeviceSetupUi.tried(step) && !DeviceSetupUi.isDone(step)
+                            add(ReadinessItem(Icons.Outlined.RestartAlt, DeviceSetupUi.title(step), DeviceSetupUi.isDone(step), DeviceSetupUi.done(),
+                                if (manual) DeviceSetupUi.notConfirmed() else DeviceSetupUi.how(step),
+                                stringResource(if (manual) R.string.ds_manual_action else R.string.ds_verify_action)) {
+                                if (manual) { DeviceSetupUi.markManual(step); deviceSetupTick++ } else DeviceSetupUi.open(context, step)
+                            })
+                        }
+                        if (DeviceSetupUi.family == app.sabbaq.core.engine.DeviceSetup.Family.OTHER && PowerSetup.needsAutostart()) add(ReadinessItem(Icons.Outlined.RestartAlt, stringResource(R.string.ss_ready_autostart_title), autostartDone,
                             stringResource(R.string.ss_setup_autostart_done), stringResource(R.string.ss_ready_autostart_why), stringResource(R.string.ss_setup_open_setting)) {
                             runCatching { context.startActivity(PowerSetup.autostartIntent(context)) }
                             Settings.autostartConfirmed = true

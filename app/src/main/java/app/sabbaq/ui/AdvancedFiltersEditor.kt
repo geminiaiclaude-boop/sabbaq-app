@@ -108,6 +108,7 @@ internal fun AdvancedFiltersEditor(
         TurboCondition(draft, errors, onDraftChange)
         StealthGesturesCondition(draft, onDraftChange)
         AutoOpenMapsCondition(draft, onDraftChange)
+        TripModeCondition(draft, onDraftChange)
     }
 }
 
@@ -399,6 +400,18 @@ internal fun StealthGesturesCondition(draft: FilterDraft, onDraftChange: (Filter
         enabled = draft.stealthGestures,
         testKey = "stealth",
         onEnabledChange = { onDraftChange(draft.copy(stealthGestures = it)) },
+    ) { }
+}
+
+/** After a confirmed ride, stops offers in the other ride app; the driver decides, and turns it back on. */
+@Composable
+internal fun TripModeCondition(draft: FilterDraft, onDraftChange: (FilterDraft) -> Unit) {
+    ProConditionCard(
+        title = stringResource(R.string.afe_trip_mode_title),
+        subtitle = stringResource(R.string.afe_trip_mode_sub),
+        enabled = draft.tripMode,
+        testKey = "trip_mode",
+        onEnabledChange = { onDraftChange(draft.copy(tripMode = it)) },
     ) { }
 }
 

@@ -53,6 +53,9 @@ class EngineHost(
         fun onTap(ride: ParsedRide, decision: Decision, pending: PendingRide, method: String, latencyMs: Long)
         /** A further tap of the offer already reported by [onTap]; it is no new decision. */
         fun onClickRetried(pending: PendingRide, method: String)
+        /** Windows trip mode reads while it runs, empty when it ends. */
+        fun onTripModePackages(packages: Set<String>)
+        fun onTripModeFinished(other: RideApp, offline: Boolean)
         fun onPendingOutcome(outcome: PendingOutcome)
         fun onIdle(reason: String)
         /**
@@ -76,6 +79,8 @@ class EngineHost(
     private var newestDecidedReadStart = 0L
     private var lastEventProcessedMs = 0L
     private var toneGenerator: ToneGenerator? = null
+    private val tripMode = TripModeRunner(service, main,
+        onPackages = { listener.onTripModePackages(it) }, onFinished = { other, offline -> listener.onTripModeFinished(other, offline) })
 
     /** [rereads]: how many extra reads of a half-read offer this frame already is (PartialFrame). */
     private data class Frame(val detectedAtMs: Long, val abandons: Int, val rereads: Int = 0, val priceHolds: Int = 0)
@@ -104,6 +109,7 @@ class EngineHost(
         locationTracker.stop()
         corridorJob?.cancel()
         corridorJob = null
+        tripMode.stop()
         main.removeCallbacksAndMessages(null)
         synchronized(bookingLock) { inFlight.forEach { it.set(true) }; inFlight.clear(); bookedFrame = null }
         readerPool.shutdownNow()
@@ -116,6 +122,8 @@ class EngineHost(
 
     /** `handleJeenyEvent` (§4). */
     fun onEvent(event: AccessibilityEvent) {
+        // Trip mode is working in the other ride app: nothing there is an offer to take.
+        if (tripMode.busy) return
         val type = event.eventType
         if (type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val now = System.currentTimeMillis()
@@ -252,7 +260,7 @@ class EngineHost(
             newestDecidedReadStart = result.startUptime
             if (!allowed()) return
             val hold = if (!config().policy.switches.partialReread || frame.priceHolds >= MAX_PRICE_HOLDS) 0L else PartialFrame.priceHoldMs(
-                result.parsed?.acceptNode != null, result.parsed?.price, config().priceFilterOn, System.currentTimeMillis() - frame.detectedAtMs)
+                result.parsed?.acceptNode != null, result.parsed?.price, config().priceFilterOn, System.currentTimeMillis() - frame.detectedAtMs, result.parsed?.provider.orEmpty())
             if (hold > 0L) {
                 val next = frame.copy(abandons = 0, priceHolds = frame.priceHolds + 1)
                 main.postDelayed({ if (allowed() && flow.pending == null) bookRootRead(next) }, hold)
@@ -353,8 +361,9 @@ class EngineHost(
 
     /** Taps again while the decided offer is still on screen (PostClickRetry); the read happens off the main thread. */
     private fun retryClick(pending: PendingRide, attempt: Int, tappedAt: Long, height: Int) {
-        if (attempt >= PostClickRetry.DELAYS_MS.size || !config().policy.switches.postClickRetry) return
-        val wait = (tappedAt + PostClickRetry.DELAYS_MS[attempt] - SystemClock.uptimeMillis()).coerceAtLeast(0L)
+        val delays = PostClickRetry.delays(pending.provider)
+        if (attempt >= delays.size || !config().policy.switches.postClickRetry) return
+        val wait = (tappedAt + delays[attempt] - SystemClock.uptimeMillis()).coerceAtLeast(0L)
         main.postDelayed({
             if (flow.pending === pending && allowed()) try {
                 readerPool.execute {
@@ -483,8 +492,8 @@ class EngineHost(
     }
 
     /** The driver's option: taps the confirmed trip's directions once; stops if the ride app is left. */
-    private fun openDirections(attempt: Int) {
-        if (attempt >= DirectionsButton.DELAYS_MS.size) return
+    private fun openDirections(attempt: Int, accepted: RideApp?) {
+        if (attempt >= DirectionsButton.DELAYS_MS.size) { startTripMode(accepted); return }
         main.postDelayed({
             try {
                 readerPool.execute {
@@ -493,9 +502,9 @@ class EngineHost(
                     val button = if (root == null || app == null) null else runCatching { DirectionsButton.find(LiveNode(root), app) }.getOrNull()
                     main.post {
                         when {
-                            app == null -> Unit
-                            button != null -> clickLadder(button)
-                            else -> openDirections(attempt + 1)
+                            app == null -> startTripMode(accepted)
+                            button != null -> { clickLadder(button); startTripMode(accepted) }
+                            else -> openDirections(attempt + 1, accepted)
                         }
                     }
                 }
@@ -504,10 +513,15 @@ class EngineHost(
         }, DirectionsButton.DELAYS_MS[attempt])
     }
 
+    private fun startTripMode(accepted: RideApp?) {
+        if (accepted != null && config().tripModeEnabled) tripMode.start(accepted)
+    }
+
     private fun handleOutcome(outcome: PendingOutcome) {
         if (outcome is PendingOutcome.Confirmed) {
             playAcceptTone()
-            if (config().autoOpenMaps) openDirections(0)
+            val accepted = RideApp.entries.firstOrNull { it.name.equals(outcome.pending.provider, ignoreCase = true) }
+            if (config().autoOpenMaps) openDirections(0, accepted) else startTripMode(accepted)
         }
         listener.onPendingOutcome(outcome)
     }

@@ -12,13 +12,17 @@ object PartialFrame {
 
     /** How long an offer with no fare yet is held when the driver has a fare condition: fares can draw after the button. */
     const val PRICE_HOLD_MS = 120L
+    const val BOLT_PRICE_HOLD_MS = 150L
 
     /**
      * The wait left before deciding on an offer whose fare was not read, 0 to decide now. Only a driver's
      * fare condition can be broken by a late fare; after the hold the missing fare rejects nothing.
      */
-    fun priceHoldMs(hasAccept: Boolean, price: Double?, priceFilterOn: Boolean, elapsedMs: Long): Long =
-        if (!hasAccept || price != null || !priceFilterOn) 0L else (PRICE_HOLD_MS - elapsedMs.coerceAtLeast(0L)).coerceAtLeast(0L)
+    fun priceHoldMs(hasAccept: Boolean, price: Double?, priceFilterOn: Boolean, elapsedMs: Long, provider: String = "jeeny"): Long {
+        if (!hasAccept || price != null || !priceFilterOn) return 0L
+        val hold = if (provider == "bolt") BOLT_PRICE_HOLD_MS else PRICE_HOLD_MS
+        return (hold - elapsedMs.coerceAtLeast(0L)).coerceAtLeast(0L)
+    }
 
     /**
      * True when the miss is an offer that was seen in part: the accept control with a missing

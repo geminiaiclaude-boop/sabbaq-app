@@ -10,6 +10,11 @@ object PostClickRetry {
     /** Milliseconds after the first tap. */
     val DELAYS_MS = longArrayOf(60L, 130L, 220L)
 
+    /** Bolt's button can answer a click and do nothing for longer: up to ten tries, 65 ms apart. */
+    private val BOLT_DELAYS_MS = LongArray(9) { (it + 1) * 65L }
+
+    fun delays(provider: String): LongArray = if (provider == "bolt") BOLT_DELAYS_MS else DELAYS_MS
+
     /** The first retry is a real touch: it is what an ignored accessibility click needs. */
     fun usesGesture(attempt: Int): Boolean = attempt % 2 == 0
 

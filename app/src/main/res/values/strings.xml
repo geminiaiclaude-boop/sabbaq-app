@@ -1206,4 +1206,14 @@ Write your problem or question and our team will reply here during working hours
     <string name="pay_gap_checking">We check your subscription automatically every minute; no need to reopen the app.</string>
     <string name="cel_subscribe">Subscribe now</string>
     <string name="network_weak">The internet is weak: offers may be slow to arrive</string>
+    <string name="afe_trip_mode_title">Trip mode: stop offers after accepting</string>
+    <string name="afe_trip_mode_sub">For drivers on both Jeeny and Petra. After a ride is confirmed in one, Sabbaq opens the other, sets you unavailable there and comes back. You turn it back on yourself after the ride; a notification tells you what happened.</string>
+    <string name="zp_aliases">Other names for this place (optional)</string>
+    <string name="zp_aliases_help">Separate with commas, as a ride app may write it. Up to 10.</string>
+    <string name="support_report_title">Support report</string>
+    <string name="support_report_sub">The state of your phone for the support team: no name, number, address or fare</string>
+    <string name="support_report_copy">Copy the report</string>
+    <string name="support_report_copied">Report copied</string>
+    <string name="ds_verify_action">Open and check</string>
+    <string name="ds_manual_action">I set it myself</string>
 </resources>
