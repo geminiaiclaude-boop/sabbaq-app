@@ -6,6 +6,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Base64
 import java.util.Properties
+import java.security.MessageDigest
 import org.gradle.api.GradleException
 
 plugins {
@@ -226,7 +227,7 @@ val verifyReleaseConfiguration by tasks.registering {
             val store = KeyStore.getInstance(releaseStoreFile!!, setting("SABBAQ_KEYSTORE_PASSWORD")!!.toCharArray())
             val key = store.getKey(setting("SABBAQ_KEY_ALIAS"), setting("SABBAQ_KEY_PASSWORD")!!.toCharArray())
             if (key !is PrivateKey) throw GradleException("Alias التوقيع لا يحتوي مفتاحاً خاصاً")
-            certDigest = java.security.MessageDigest.getInstance("SHA-256")
+            certDigest = MessageDigest.getInstance("SHA-256")
                 .digest(store.getCertificate(setting("SABBAQ_KEY_ALIAS")).encoded).joinToString("") { "%02x".format(it) }
         } catch (_: Exception) {
             throw GradleException("تعذر فتح مفتاح التوقيع؛ راجع نوع الملف وكلمات المرور والـ alias دون نشرها")
