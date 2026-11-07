@@ -483,7 +483,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
     companion object {
         private const val MAX_ACCEPT_TARGET_SHARE = 0.25
         /** «SR» after the bar: a fare even when it equals the minutes; a bare number there may not be. */
-        private val SAUDI_RIYAL_LETTERS: java.util.regex.Pattern = java.util.regex.Pattern.compile("(?i)\bsr\b")
+        private val SAUDI_RIYAL_LETTERS: java.util.regex.Pattern = java.util.regex.Pattern.compile("(?i)\\bsr\\b")
         /** The earnings lines above the accept button (24.1.0), which would otherwise read as the destination. */
         private val NOT_ADDRESS = listOf("net payout", "service fee", "you'll get", "you'll earn", "رسوم الخدمة", "ستحصل")
         /** [ParsedRide.acceptWord] when the button was found by a fleet-learned id, not by a word. */
