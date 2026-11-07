@@ -52,9 +52,13 @@ select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000003
 select public.ensure_driver_profile('Rival Second');
 select public.report_device_fingerprint(repeat('e', 64));
 select pg_temp.expect_blk(public.license_status('rival-new-android-0003', 1) ->> 'state' = 'banned', 'the same phone is refused on a new account');
--- The refusal is live, not written to the collateral account, so it is freed the instant the block lifts.
+-- Enforced at every gate, not only license_status: the collateral account gets no trial and cannot move device.
+select pg_temp.expect_blk(public.start_trial('rival-new-android-0003', 1) ->> 'error' = 'banned', 'a blocked collateral account gets no trial');
+select pg_temp.expect_blk(public.transfer_device('rival-moved-android-0003') ->> 'error' = 'account_blocked', 'a blocked collateral account cannot move device');
+-- The refusal is durable, not written to the collateral account''s status, so the cascade frees it on unblock.
 reset role;
 select pg_temp.expect_blk((select status <> 'banned' from public.drivers where id = 'fd000000-0000-0000-0000-000000000003'), 'the collateral account itself is not written banned');
+select pg_temp.expect_blk(exists (select 1 from private.block_collateral where account_id = 'fd000000-0000-0000-0000-000000000003'), 'the collateral refusal is recorded durably');
 set role authenticated;
 
 -- An unrelated driver on another phone is untouched.
