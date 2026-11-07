@@ -161,6 +161,31 @@ reset role;
 select pg_temp.expect_blk(not exists (select 1 from auth.sessions where user_id = 'fd000000-0000-0000-0000-000000000012'), 'the refused account is signed out');
 select pg_temp.expect_blk((select banned_until is null from auth.users where id = 'fd000000-0000-0000-0000-000000000012'), 'the refused account is not barred from signing in');
 
+-- 0045: a refused account spends nothing, and can still erase itself.
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000012', false);
+select pg_temp.expect_blk(public.redeem_code('NOCODE', 'out-android-id-00011') ->> 'error' = 'banned', 'a refused account redeems no code');
+select pg_temp.expect_blk(public.submit_payment_request(1, 'REF-123') ->> 'error' = 'banned', 'a refused account sends no transfer request');
+select pg_temp.expect_blk(public.claim_referral_code('SOMECODE') ->> 'code' = 'invalid_code', 'a refused account claims no referral');
+select pg_temp.expect_blk((public.delete_my_account('DELETE') ->> 'ok')::boolean, 'a refused account can erase itself');
+reset role;
+select pg_temp.expect_blk(not exists (select 1 from auth.users where id = 'fd000000-0000-0000-0000-000000000012'), 'the refused account is gone');
+select pg_temp.expect_blk(exists (select 1 from private.blocklist where digest = public.identity_digest('email', 'out@example.test')), 'the blocklist outlives the erasure');
+
+-- Every function a driver can call either checks the block or is listed here on purpose: support stays
+-- open for an appeal, and the rest reveal nothing of the engine. A new function must choose.
+select pg_temp.expect_blk(missing is null, 'driver functions that neither check the block nor are exempt: ' || coalesce(missing, ''))
+from (select string_agg(p.proname, ', ') missing
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.prokind = 'f' and p.proname not like 'admin\_%'
+        and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)
+        and has_function_privilege('authenticated', p.oid, 'execute')
+        and p.proname not in ('app_update_info', 'current_trial_enabled', 'delete_my_account', 'ensure_driver_profile',
+                              'ingest_offer_telemetry', 'is_admin', 'mark_notifications_read', 'my_notifications', 'my_referrals',
+                              'payment_offer', 'public_offer', 'register_driver', 'register_push_token', 'report_device_fingerprint',
+                              'social_links', 'support_my_thread', 'support_react', 'support_send', 'support_unread')
+        and pg_get_functiondef(p.oid) !~ 'account_blocked|account_refused') s;
+
 -- Lifting the block opens sign-in again; the other way to ban signs out too.
 set role authenticated;
 select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000001', false);
