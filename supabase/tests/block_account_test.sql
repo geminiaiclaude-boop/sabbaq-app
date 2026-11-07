@@ -87,5 +87,71 @@ select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000003
 select pg_temp.expect_blk(public.license_status('rival-new-android-0003', 1) ->> 'state' <> 'banned', 'the lifted block no longer refuses the phone');
 reset role;
 
+-- 0043: a block signs the account out, and lifting it opens sign-in again.
+insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
+    ('fd000000-0000-0000-0000-000000000011', 'out@example.test', '{"provider":"google","providers":["google"]}'::jsonb, '{}'::jsonb),
+    ('fd000000-0000-0000-0000-000000000012', 'out-second@example.test', '{"provider":"google","providers":["google"]}'::jsonb, '{}'::jsonb),
+    ('fd000000-0000-0000-0000-000000000013', 'kept@example.test', '{"provider":"google","providers":["google"]}'::jsonb, '{}'::jsonb);
+insert into public.engine_policies (body, status) select '{"schema":1}'::jsonb, 'active'
+where not exists (select 1 from public.engine_policies where status = 'active');
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000011', false);
+select public.ensure_driver_profile('Out');
+select public.license_status('out-android-id-00011', 1);
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000012', false);
+select public.ensure_driver_profile('Out Second');
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000013', false);
+select public.ensure_driver_profile('Kept');
+select pg_temp.expect_blk((public.engine_policy(99999999, 9) ->> 'version')::int > 0, 'an account in good standing reads the engine policy');
+reset role;
+insert into auth.sessions (id, user_id) values
+    ('fe000000-0000-0000-0000-000000000011', 'fd000000-0000-0000-0000-000000000011'),
+    ('fe000000-0000-0000-0000-000000000012', 'fd000000-0000-0000-0000-000000000012'),
+    ('fe000000-0000-0000-0000-000000000013', 'fd000000-0000-0000-0000-000000000013');
+insert into auth.refresh_tokens (user_id, session_id) values
+    ('fd000000-0000-0000-0000-000000000011', 'fe000000-0000-0000-0000-000000000011'),
+    ('fd000000-0000-0000-0000-000000000011', null),
+    ('fd000000-0000-0000-0000-000000000012', 'fe000000-0000-0000-0000-000000000012'),
+    ('fd000000-0000-0000-0000-000000000013', 'fe000000-0000-0000-0000-000000000013');
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000001', false);
+select public.admin_block_account('fd000000-0000-0000-0000-000000000011', 'test');
+reset role;
+select pg_temp.expect_blk(not exists (select 1 from auth.sessions where user_id = 'fd000000-0000-0000-0000-000000000011'), 'a block ends the sessions');
+select pg_temp.expect_blk(not exists (select 1 from auth.refresh_tokens where user_id = 'fd000000-0000-0000-0000-000000000011'), 'a block ends every refresh token');
+select pg_temp.expect_blk((select banned_until > now() + interval '50 years' from auth.users where id = 'fd000000-0000-0000-0000-000000000011'), 'a block closes sign-in');
+select pg_temp.expect_blk(exists (select 1 from auth.sessions where user_id = 'fd000000-0000-0000-0000-000000000013'), 'another account keeps its session');
+select pg_temp.expect_blk((select banned_until is null from auth.users where id = 'fd000000-0000-0000-0000-000000000013'), 'another account can still sign in');
+
+-- A token still in the phone's hands reads nothing of the engine.
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000011', false);
+select pg_temp.expect_blk((public.engine_policy(99999999, 9) ->> 'version')::int = 0, 'a blocked account reads no engine policy');
+do $$ begin
+    perform public.shared_lexicon();
+    raise exception 'EXPECTATION FAILED: a blocked account read the shared words';
+exception when insufficient_privilege then null;
+end $$;
+
+-- A second account on the blocked device loses its session but is not barred from signing in.
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000012', false);
+select pg_temp.expect_blk(public.license_status('out-android-id-00011', 1) ->> 'state' = 'banned', 'the blocked device refuses the second account');
+reset role;
+select pg_temp.expect_blk(not exists (select 1 from auth.sessions where user_id = 'fd000000-0000-0000-0000-000000000012'), 'the refused account is signed out');
+select pg_temp.expect_blk((select banned_until is null from auth.users where id = 'fd000000-0000-0000-0000-000000000012'), 'the refused account is not barred from signing in');
+
+-- Lifting the block opens sign-in again; the other way to ban signs out too.
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000001', false);
+select public.admin_unblock_account('fd000000-0000-0000-0000-000000000011');
+reset role;
+select pg_temp.expect_blk((select banned_until is null from auth.users where id = 'fd000000-0000-0000-0000-000000000011'), 'lifting the block opens sign-in');
+update public.drivers set status = 'banned' where id = 'fd000000-0000-0000-0000-000000000013';
+select pg_temp.expect_blk(not exists (select 1 from auth.sessions where user_id = 'fd000000-0000-0000-0000-000000000013'), 'any ban signs out');
+update public.drivers set status = 'active' where id = 'fd000000-0000-0000-0000-000000000013';
+select pg_temp.expect_blk((select banned_until is null from auth.users where id = 'fd000000-0000-0000-0000-000000000013'), 'any return from a ban opens sign-in');
+delete from public.engine_policies where status = 'active' and body = '{"schema":1}'::jsonb;
+
 select pg_temp.expect_blk(not has_table_privilege('authenticated', 'private.blocklist', 'select'), 'the blocklist is closed to clients');
 select set_config('request.jwt.claim.sub', '', false);

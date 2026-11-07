@@ -9,7 +9,17 @@ create table if not exists auth.users (
     raw_app_meta_data jsonb not null default '{}'::jsonb,
     raw_user_meta_data jsonb not null default '{}'::jsonb,
     encrypted_password text,
-    last_sign_in_at timestamptz
+    last_sign_in_at timestamptz,
+    banned_until timestamptz
+);
+create table if not exists auth.sessions (
+    id uuid primary key,
+    user_id uuid not null references auth.users (id) on delete cascade
+);
+create table if not exists auth.refresh_tokens (
+    id bigserial primary key,
+    user_id text,
+    session_id uuid references auth.sessions (id) on delete cascade
 );
 create or replace function auth.uid() returns uuid language sql stable as $$
     select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
