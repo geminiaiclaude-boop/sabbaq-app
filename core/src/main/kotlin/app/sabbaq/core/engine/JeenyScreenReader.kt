@@ -170,7 +170,6 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         var acceptStrong = false
         var acceptWord = -1
         var acceptLabelFare: Double? = null
-        var acceptLabelMarked = false
         var reject: UiNode? = null
         var activeRide = false
         var online = false
@@ -324,7 +323,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                     node.viewIdSafe()?.substringAfter(":id/")?.lowercase() in learnedIds
                 ) learnedAccept = node
 
-                if (!isReject && !disabled && isAccept) {
+                // A weak word further down («عرض», «موافق») never replaces an explicit accept control.
+                if (!isReject && !disabled && isAccept && (!acceptStrong || lex.strongAccept.found(norm))) {
                     var target = node
                     if (!node.isClickable) {
                         var ancestor = node.parentSafe()
@@ -348,21 +348,20 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                     acceptFound = true
                     acceptStrong = lex.strongAccept.found(norm)
                     acceptLabelFare = fareInAcceptLabel(norm)
-                    acceptLabelMarked = SAUDI_RIYAL_LETTERS.matcher(norm.substringAfterLast('|')).find()
                     acceptWord = lex.acceptWordIndex(lower)
                 }
             }
 
             enqueueChildren(node, queue, maxNodes)
 
-            val hasPrice = price != null || fallbackPrice != null
+            val hasPrice = price != null || fallbackPrice != null || acceptLabelFare != null
             if (hasPrice && minutes != null && acceptFound && (addresses.size >= 2 || !collect)) break
             if (activeRide && !acceptFound && hasPrice) break
             if (online) break
         }
 
         if (aborted) return ParsedRide(aborted = true, nodesVisited = visited)
-        if (price == null && (acceptLabelMarked || acceptLabelFare != minutes?.toDouble())) price = acceptLabelFare
+        if (price == null) price = acceptLabelFare
         if (online) { lastMiss = "online_screen"; lastMissDetail = "n=$visited"; return null }
 
         val hasAnyPrice = price != null || fallbackPrice != null
@@ -424,7 +423,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
             else -> "no_price"
         }
         lastMissDetail = "p=${if (sawPrice) 1 else 0},m=${if (minutes != null) 1 else 0},a=${if (node != null) 1 else 0}," +
-            "aw=$acceptWord,t=${if (activeRide) 1 else 0},n=$visited" + if (visited >= maxNodes) ",cap=1" else ""
+            "aw=$acceptWord,as=${if (acceptStrong) 1 else 0},t=${if (activeRide) 1 else 0},n=$visited" + if (visited >= maxNodes) ",cap=1" else ""
         return null
     }
 
@@ -482,8 +481,6 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
 
     companion object {
         private const val MAX_ACCEPT_TARGET_SHARE = 0.25
-        /** «SR» after the bar: a fare even when it equals the minutes; a bare number there may not be. */
-        private val SAUDI_RIYAL_LETTERS: java.util.regex.Pattern = java.util.regex.Pattern.compile("(?i)\\bsr\\b")
         /** The earnings lines above the accept button (24.1.0), which would otherwise read as the destination. */
         private val NOT_ADDRESS = listOf("net payout", "service fee", "you'll get", "you'll earn", "رسوم الخدمة", "ستحصل")
         /** [ParsedRide.acceptWord] when the button was found by a fleet-learned id, not by a word. */

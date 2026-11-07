@@ -36,7 +36,7 @@ object SampleReplay {
 
     /** What one read gave: the accept control, the minutes and fare, or why it was not an offer. */
     data class Outcome(val accept: Boolean, val minutes: Int?, val price: Double?, val trip: Boolean, val miss: String?) {
-        val offer: Boolean get() = accept && minutes != null
+        val offer: Boolean get() = accept
     }
 
     /**

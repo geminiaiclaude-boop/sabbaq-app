@@ -32,13 +32,11 @@ object PartialFrame {
     fun notAnOffer(reason: String, detail: String?): Boolean {
         val seen = flags(detail)
         return when (reason) {
-            "no_minutes" -> seen["p"] == 0 && seen["m"] == 0 && seen["a"] == 1 && seen["aw"] !in STRONG_WORD_INDEXES
+            "no_minutes" -> seen["p"] == 0 && seen["m"] == 0 && seen["a"] == 1 && seen["as"] != 1
             "no_accept" -> seen["p"] == 1 && seen["m"] == 0
             else -> false
         }
     }
-
-    private val STRONG_WORD_INDEXES = JeenyLexicon.STRONG_ACCEPT.map { JeenyLexicon.ACCEPT.indexOf(it) }
 
     /** The reader's `p=1,m=0,a=1,…` detail as numbers; anything else is ignored. */
     fun flags(detail: String?): Map<String, Int> = detail.orEmpty().split(',').mapNotNull { part ->

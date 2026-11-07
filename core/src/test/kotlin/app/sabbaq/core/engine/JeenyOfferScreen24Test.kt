@@ -28,13 +28,22 @@ class JeenyOfferScreen24Test {
         }
     }
 
-    @Test fun a_marked_fare_equal_to_the_minutes_is_still_the_fare() {
-        val ride = read(screen(FakeNode(text = "يبعُد 4 دقائق", rect = row(1400)), button("Accept Offer | 4 SR")))
-        assertEquals(4.0, ride!!.price!!, 0.001)
+    @Test fun a_fare_equal_to_the_minutes_is_still_the_fare() {
+        for (label in listOf("Accept Offer | 4 SR", "قبول العرض | 4")) {
+            val ride = read(screen(FakeNode(text = "يبعُد 4 دقائق", rect = row(1400)), button(label)))
+            assertEquals(label, 4.0, ride!!.price!!, 0.001)
+        }
+    }
+
+    @Test fun a_weak_word_further_down_never_replaces_the_accept_button() {
+        val accept = button("قبول العرض")
+        val ride = read(screen(FakeNode(text = "يبعُد 4 دقائق", rect = row(1400)), FakeNode(text = "⃁ 25.50", rect = row(1500)), accept,
+            FakeNode(text = "عرض التفاصيل", isClickable = true, rect = Bounds(80, 2300, 1000, 2380))))
+        assertSame(accept, ride!!.acceptNode)
     }
 
     @Test fun only_a_fare_after_the_bar_counts_as_the_fare() {
-        for (label in listOf("قبول العرض | 4 دقائق", "Accept Offer | 3 km", "قبول العرض | 4", "تأكيد | 25")) {
+        for (label in listOf("قبول العرض | 4 دقائق", "Accept Offer | 3 km", "تأكيد | 25")) {
             val ride = JeenyScreenReader(EngineConfig()) { 0L }.read(screen(FakeNode(text = "يبعُد 4 دقائق", rect = row(1400)), button(label)), 2400)
             assertEquals(label, null, ride?.price)
         }

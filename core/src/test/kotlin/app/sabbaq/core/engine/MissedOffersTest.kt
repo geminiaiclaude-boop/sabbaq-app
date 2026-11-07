@@ -19,8 +19,7 @@ class MissedOffersTest {
         // A fare alone: the wallet or earnings page.
         assertTrue(PartialFrame.notAnOffer("no_accept", "p=1,m=0,a=0,aw=-1,t=0,n=69"))
         // «قبول» is an offer even before its fare and time are drawn.
-        assertFalse(PartialFrame.notAnOffer("no_minutes", "p=0,m=0,a=1,aw=9,t=0,n=16"))
-        assertFalse(PartialFrame.notAnOffer("no_minutes", "p=0,m=0,a=1,aw=0,t=0,n=16"))
+        assertFalse(PartialFrame.notAnOffer("no_minutes", "p=0,m=0,a=1,aw=9,as=1,t=0,n=16"))
         // Part of an offer was read.
         assertFalse(PartialFrame.notAnOffer("no_minutes", "p=1,m=0,a=1,aw=6,t=0,n=19"))
         assertFalse(PartialFrame.notAnOffer("no_price", "p=0,m=1,a=1,aw=9,t=0,n=18"))

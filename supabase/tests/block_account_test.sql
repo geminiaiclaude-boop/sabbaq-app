@@ -192,7 +192,7 @@ from (select string_agg(p.proname, ', ') missing
         and has_function_privilege('authenticated', p.oid, 'execute')
         and p.proname not in ('app_update_info', 'current_trial_enabled', 'delete_my_account', 'ensure_driver_profile',
                               'ingest_offer_telemetry', 'is_admin', 'mark_notifications_read', 'my_notifications', 'my_referrals',
-                              'payment_offer', 'public_offer', 'register_driver', 'register_push_token', 'report_device_fingerprint',
+                              'public_offer', 'register_driver', 'register_push_token',
                               'social_links', 'support_my_thread', 'support_react', 'support_send', 'support_unread')
         and pg_get_functiondef(p.oid) !~ 'account_blocked|account_refused') s;
 
@@ -207,6 +207,48 @@ select pg_temp.expect_blk(not exists (select 1 from auth.sessions where user_id 
 update public.drivers set status = 'active' where id = 'fd000000-0000-0000-0000-000000000013';
 select pg_temp.expect_blk((select banned_until is null from auth.users where id = 'fd000000-0000-0000-0000-000000000013'), 'any return from a ban opens sign-in');
 delete from public.engine_policies where status = 'active' and body = '{"schema":1}'::jsonb;
+
+-- 0048: a blocked account swaps no fingerprint and reads no bank details; reactivating lifts the block;
+-- a second account refused on the device can lift it after the banned account was deleted.
+insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
+    ('fd000000-0000-0000-0000-000000000021', 'lift@example.test', '{"provider":"google","providers":["google"]}'::jsonb, '{}'::jsonb),
+    ('fd000000-0000-0000-0000-000000000022', 'lift-second@example.test', '{"provider":"google","providers":["google"]}'::jsonb, '{}'::jsonb);
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000021', false);
+select public.ensure_driver_profile('Lift');
+select public.license_status('lift-android-id-0021', 1);
+select public.report_device_fingerprint(repeat('a', 64));
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000022', false);
+select public.ensure_driver_profile('Lift Second');
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000001', false);
+select public.admin_block_account('fd000000-0000-0000-0000-000000000021', 'test');
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000021', false);
+do $$ begin
+    perform public.report_device_fingerprint(repeat('b', 64));
+    raise exception 'EXPECTATION FAILED: a blocked account swapped its fingerprint';
+exception when insufficient_privilege then null;
+end $$;
+do $$ begin
+    perform public.payment_offer();
+    raise exception 'EXPECTATION FAILED: a blocked account read the bank details';
+exception when insufficient_privilege then null;
+end $$;
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000001', false);
+select public.admin_set_status('fd000000-0000-0000-0000-000000000021', 'active', null);
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000021', false);
+select pg_temp.expect_blk(public.license_status('lift-android-id-0021', 1) ->> 'state' <> 'banned', 'reactivating lifts the block at every gate');
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000001', false);
+select public.admin_block_account('fd000000-0000-0000-0000-000000000021', 'test');
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000022', false);
+select pg_temp.expect_blk(public.license_status('lift-android-id-0021', 1) ->> 'state' = 'banned', 'the second account is refused on the device');
+reset role;
+delete from auth.users where id = 'fd000000-0000-0000-0000-000000000021';
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000001', false);
+select public.admin_unblock_account('fd000000-0000-0000-0000-000000000022');
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000022', false);
+select pg_temp.expect_blk(public.license_status('lift-android-id-0021', 1) ->> 'state' <> 'banned', 'lifting from the second account frees the device');
+reset role;
 
 select pg_temp.expect_blk(not has_table_privilege('authenticated', 'private.blocklist', 'select'), 'the blocklist is closed to clients');
 select set_config('request.jwt.claim.sub', '', false);
