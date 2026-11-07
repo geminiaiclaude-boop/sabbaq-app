@@ -169,6 +169,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         var acceptFound = false
         var acceptStrong = false
         var acceptWord = -1
+        var acceptLabelFare: Double? = null
         var reject: UiNode? = null
         var activeRide = false
         var online = false
@@ -331,7 +332,12 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                             ancestor = ancestor.parentSafe()
                             hops++
                         }
-                        if (ancestor != null && ancestor.isClickable) target = ancestor
+                        // Jeeny's floating offer card is clickable and only opens the app (24.1.0): a target
+                        // that tall is the card, not the button, so the tap stays on the label itself.
+                        if (ancestor != null && ancestor.isClickable) {
+                            val area = ancestor.bounds()
+                            if (area.bottom - area.top <= screenHeight * MAX_ACCEPT_TARGET_SHARE) target = ancestor
+                        }
                     }
                     val own = node.bounds()
                     accept = target
@@ -340,6 +346,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                     acceptViewId = target.viewIdSafe()
                     acceptFound = true
                     acceptStrong = lex.strongAccept.found(norm)
+                    acceptLabelFare = fareInAcceptLabel(norm)
                     acceptWord = lex.acceptWordIndex(lower)
                 }
             }
@@ -353,6 +360,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         }
 
         if (aborted) return ParsedRide(aborted = true, nodesVisited = visited)
+        if (price == null) price = acceptLabelFare
         if (online) { lastMiss = "online_screen"; lastMissDetail = "n=$visited"; return null }
 
         val hasAnyPrice = price != null || fallbackPrice != null
@@ -418,9 +426,18 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         return null
     }
 
+    /** Jeeny can put the fare in the button instead of on its own line: «قبول العرض | 25.50 ر.س» (24.1.0). */
+    private fun fareInAcceptLabel(norm: String): Double? {
+        if ('|' !in norm) return null
+        val value = JeenyLexicon.amount(JeenyLexicon.firstNumber(norm.substringAfterLast('|'))) ?: return null
+        return value.takeIf { it in 0.1..800.0 }
+    }
+
     /** Address rule (`Pk.callback`): readable text that is not a value, a label or a status line. */
     private fun isAddressCandidate(raw: String, norm: String, lower: String): Boolean {
         if (raw.isBlank() || raw.length <= 2) return false
+        // Only at the start: «الصافية» is a real district.
+        if (lower.startsWith("صافي") || NOT_ADDRESS.any { it in lower }) return false
         if (lex.noise.found(norm) || lex.online.found(norm)) return false
         if (JeenyLexicon.LEADING_DISTANCE.found(lower) || lex.time.found(norm)) return false
         if (norm.startsWith("يبعُد") || norm.startsWith("يبعد")) return false
@@ -460,6 +477,9 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
     }
 
     companion object {
+        private const val MAX_ACCEPT_TARGET_SHARE = 0.25
+        /** The earnings lines above the accept button (24.1.0), which would otherwise read as the destination. */
+        private val NOT_ADDRESS = listOf("net payout", "service fee", "you'll get", "you'll earn", "رسوم الخدمة", "ستحصل")
         /** [ParsedRide.acceptWord] when the button was found by a fleet-learned id, not by a word. */
         const val LEARNED_ACCEPT_ID = -2
         /** Text, or the description when the node has no text at all (`Pk.dispatch`). */

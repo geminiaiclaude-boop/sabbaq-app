@@ -18,6 +18,7 @@ object PostAcceptVerifier {
         "pickup location", "in progress", "وصلت إلى نقطة الانطلاق", "وصلت الى نقطة الانطلاق",
         "وصلت إلى نقطة الإقلاع", "نقطة الانطلاق", "إنهاء المشوار", "انهاء المشوار", "إلغاء المشوار",
         "الغاء المشوار", "عرض الاتجاهات", "عرض الإتجاهات", "التوصيل", "في التوصيل", "جارٍ التوصيل",
+        "i arrived", "start journey", "charge ride", "yes, boarded",
     )
     private const val MAX_NODES = 400
 
