@@ -28,6 +28,11 @@ class JeenyOfferScreen24Test {
         }
     }
 
+    @Test fun a_marked_fare_equal_to_the_minutes_is_still_the_fare() {
+        val ride = read(screen(FakeNode(text = "يبعُد 4 دقائق", rect = row(1400)), button("Accept Offer | 4 SR")))
+        assertEquals(4.0, ride!!.price!!, 0.001)
+    }
+
     @Test fun only_a_fare_after_the_bar_counts_as_the_fare() {
         for (label in listOf("قبول العرض | 4 دقائق", "Accept Offer | 3 km", "قبول العرض | 4", "تأكيد | 25")) {
             val ride = JeenyScreenReader(EngineConfig()) { 0L }.read(screen(FakeNode(text = "يبعُد 4 دقائق", rect = row(1400)), button(label)), 2400)
