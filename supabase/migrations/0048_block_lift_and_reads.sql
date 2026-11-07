@@ -2,6 +2,46 @@
 -- «reactivate» can no longer show an account active that every gate refuses. Lifting works from a second
 -- account refused on the same device, including after the banned account was deleted. A blocked account
 -- reports no fingerprint, so it cannot swap the digest a block would take, and reads no bank details.
+-- A phone change must still update the current fingerprint, so a swap before the block is answered by
+-- remembering every digest an account reported, up to five: the block takes them all and matches them all.
+-- A blocked account cannot upload a receipt. Support stays open to it, as support_send does.
+
+create table if not exists private.account_fingerprint_history (
+    account_id uuid not null references auth.users(id) on delete cascade,
+    fingerprint text not null,
+    reported_at timestamptz not null default now(),
+    primary key (account_id, fingerprint)
+);
+alter table private.account_fingerprint_history enable row level security;
+revoke all on private.account_fingerprint_history from public, anon, authenticated;
+insert into private.account_fingerprint_history (account_id, fingerprint)
+select account_id, fingerprint from private.account_fingerprints
+on conflict (account_id, fingerprint) do nothing;
+
+create or replace function private.person_digests(p_uid uuid)
+returns table (digest text, kind text)
+language sql stable security definer set search_path = pg_catalog, public as $$
+    select v.identity_hash, v.kind from public.verified_identity_digests(p_uid) v where v.identity_hash is not null
+    union
+    select public.identity_digest('device', d), 'device' from (
+        select device_id d from public.drivers where id = p_uid and device_id is not null
+        union select reported_device_id from public.trial_device_claims where account_id = p_uid
+        union select reported_device_id from public.trial_claims where account_id = p_uid and reported_device_id is not null
+    ) s where public.identity_digest('device', d) is not null
+    union
+    select f.fingerprint, 'fingerprint' from private.account_fingerprint_history f where f.account_id = p_uid;
+$$;
+
+create or replace function private.matched_block_digests(p_uid uuid, p_device text)
+returns table (digest text)
+language sql stable security definer set search_path = pg_catalog, public as $$
+    select b.digest from private.blocklist b
+    where b.digest in (
+        select digest from private.person_digests(p_uid)
+        union select public.identity_digest('device', p_device)
+        union select f.fingerprint from private.account_fingerprint_history f where f.account_id = p_uid
+    );
+$$;
 
 create or replace function private.lift_block(p_uid uuid) returns void
 language plpgsql security definer set search_path = pg_catalog, public as $$
@@ -58,6 +98,12 @@ begin
     if p_fingerprint is null or p_fingerprint !~ '^[0-9a-f]{64}$' then
         raise exception 'bad_fingerprint' using errcode = '22023';
     end if;
+    if not exists (select 1 from private.account_fingerprint_history h where h.account_id = v_uid and h.fingerprint = p_fingerprint)
+       and (select count(*) from private.account_fingerprint_history h where h.account_id = v_uid) >= 5 then
+        return jsonb_build_object('ok', true);
+    end if;
+    insert into private.account_fingerprint_history (account_id, fingerprint) values (v_uid, p_fingerprint)
+    on conflict (account_id, fingerprint) do nothing;
     insert into private.account_fingerprints (account_id, fingerprint) values (v_uid, p_fingerprint)
     on conflict (account_id) do update set fingerprint = excluded.fingerprint, reported_at = now();
     if exists (select 1 from public.trial_claims c where c.account_id = v_uid and c.source <> 'deleted_identity') then
@@ -91,4 +137,20 @@ begin
                     'currency', r.currency, 'reference', r.transfer_reference, 'status', r.status, 'note', r.admin_note,
                     'created_at', r.created_at, 'reviewed_at', r.reviewed_at) order by r.created_at desc)
                   from (select * from public.payment_requests where driver_id = v_uid order by created_at desc limit 5) r), '[]'::jsonb));
+end $$;
+
+create or replace function public.account_not_blocked() returns boolean
+language sql stable security definer set search_path = pg_catalog, public as $$
+    select not private.account_blocked(auth.uid());
+$$;
+revoke all on function public.account_not_blocked() from public, anon;
+grant execute on function public.account_not_blocked() to authenticated;
+
+do $$
+begin
+    if to_regclass('storage.objects') is not null then
+        drop policy if exists receipts_driver_insert on storage.objects;
+        create policy receipts_driver_insert on storage.objects for insert to authenticated
+            with check (bucket_id = 'receipts' and (storage.foldername(name))[1] = auth.uid()::text and public.account_not_blocked());
+    end if;
 end $$;

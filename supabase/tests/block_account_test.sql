@@ -250,5 +250,35 @@ select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000022
 select pg_temp.expect_blk(public.license_status('lift-android-id-0021', 1) ->> 'state' <> 'banned', 'lifting from the second account frees the device');
 reset role;
 
+-- A fingerprint swapped away before the block still blocks both accounts; flooding stops at five digests.
+insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
+    ('fd000000-0000-0000-0000-000000000023', 'swap@example.test', '{"provider":"google","providers":["google"]}'::jsonb, '{}'::jsonb),
+    ('fd000000-0000-0000-0000-000000000024', 'swap-side@example.test', '{"provider":"google","providers":["google"]}'::jsonb, '{}'::jsonb);
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000023', false);
+select public.ensure_driver_profile('Swap');
+select public.report_device_fingerprint(repeat('c', 64));
+select public.report_device_fingerprint(repeat('d', 64));
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000024', false);
+select public.ensure_driver_profile('Swap Side');
+select public.report_device_fingerprint(repeat('c', 64));
+select public.report_device_fingerprint(repeat('e', 64));
+select pg_temp.expect_blk(public.account_not_blocked(), 'nothing blocks the side account before the block');
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000001', false);
+select public.admin_block_account('fd000000-0000-0000-0000-000000000023', 'test');
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000024', false);
+select pg_temp.expect_blk(public.license_status('swap-side-android-0024', 1) ->> 'state' = 'banned', 'a digest swapped away before the block still refuses');
+select pg_temp.expect_blk(not public.account_not_blocked(), 'a refused account uploads no receipt');
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000001', false);
+select public.admin_unblock_account('fd000000-0000-0000-0000-000000000023');
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000023', false);
+select public.report_device_fingerprint(repeat('1', 64));
+select public.report_device_fingerprint(repeat('2', 64));
+select public.report_device_fingerprint(repeat('3', 64));
+select public.report_device_fingerprint(repeat('4', 64));
+reset role;
+select pg_temp.expect_blk((select count(*) from private.account_fingerprint_history where account_id = 'fd000000-0000-0000-0000-000000000023') = 5, 'an account keeps five digests at most');
+select pg_temp.expect_blk((select fingerprint from private.account_fingerprints where account_id = 'fd000000-0000-0000-0000-000000000023') = repeat('3', 64), 'the sixth digest changes nothing');
+
 select pg_temp.expect_blk(not has_table_privilege('authenticated', 'private.blocklist', 'select'), 'the blocklist is closed to clients');
 select set_config('request.jwt.claim.sub', '', false);
