@@ -288,8 +288,9 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         ScreenSamples.capture(provider, root.packageName?.toString(), reason, LiveNode(root))
     }
 
-    override fun onReadMiss(kind: String, reason: String, detail: String?, screen: UiNode?, packageName: String?) {
+    override fun onReadMiss(kind: String, readReason: String, detail: String?, screen: UiNode?, packageName: String?) {
         val now = SystemClock.elapsedRealtime()
+        val reason = if (PartialFrame.notAnOffer(readReason, detail)) "not_offer_screen" else readReason
         if (kind == "failed") {
             DiagnosisRepository.funnel.readFailed(reason)
             record(DiagnosticStage.ROOT_UNAVAILABLE, now, reason)

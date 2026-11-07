@@ -45,6 +45,17 @@ class EnginePolicyReadingTest {
         assertTrue(PartialFrame.worthRereading(reader.lastMiss!!, reader.lastMissDetail))
     }
 
+    /** Field samples of 2026-11-06: a confirm dialog on a trip, with «تأكيد» as its only accept word. */
+    @Test fun a_confirm_dialog_is_never_tapped_as_an_offer_with_unknown_minutes() {
+        val dialog = FakeNode(rect = Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode(text = "سيتم تأكيد وصولك خلال دقائق", rect = row(1400)),
+            FakeNode(text = "نعم", className = "android.widget.Button", isClickable = true, rect = Bounds(80, 2180, 1000, 2280)),
+        ))
+        val reader = JeenyScreenReader(EngineConfig()) { 0L }
+        assertNull(reader.read(dialog, 2400, minutesSettled = true)?.acceptNode)
+        assertEquals("no_minutes", reader.lastMiss)
+    }
+
     @Test fun a_number_on_screen_always_wins() {
         val ride = read(EngineConfig(policy = policy("""{"schema":2,"reading":{"jeeny_missing_minutes":9}}""")), root = noNumberScreen("يبعُد 4 دقائق"))
         assertEquals(4, ride!!.minutes)

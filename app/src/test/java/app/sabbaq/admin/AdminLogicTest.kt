@@ -4,6 +4,7 @@ import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -44,6 +45,27 @@ class AdminLogicTest {
         assertEquals(AdminAction.NONE, working.action)
         assertEquals(1, working.events.size)
         assertEquals("نبضة", AdminDiagnostics.stageLabel("HEARTBEAT"))
+    }
+
+    private fun gate(reason: String) = """{"stage":"GATE_BLOCKED","reason_code":"$reason","occurred_at":"2026-10-26T10:00:00Z"}"""
+
+    @Test
+    fun `every reason the engine stops tapping is named to the administration`() {
+        val funnel = listOf(row("EVENT_RECEIVED", 50), row("GATE_BLOCKED", 50)).joinToString(",")
+        assertTrue(diagnose(funnel, gate("subscription_expired")).cause.contains("انتهى"))
+        assertTrue(diagnose(funnel, gate("subscription_unknown")).cause.contains("الاشتراك"))
+        assertTrue(diagnose(funnel, gate("clock_tampered")).cause.contains("ساعة"))
+        assertTrue(diagnose(funnel, gate("app_tampered")).cause.contains("غير رسمية"))
+        val update = diagnose(funnel, gate("update_required"))
+        assertTrue(update.cause.contains("تحديث"))
+        assertEquals(AdminAction.USER, update.action)
+    }
+
+    @Test
+    fun `events from the ride app are not reported as no events`() {
+        val running = diagnose(listOf(row("HEARTBEAT", 1, "healthy"), row("EVENT_RECEIVED", 200)).joinToString(","), beat("healthy"))
+        assertFalse(running.cause, running.cause.contains("لم يصل"))
+        assertEquals(AdminAction.NONE, running.action)
     }
 
     @Test

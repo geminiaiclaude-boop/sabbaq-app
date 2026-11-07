@@ -386,7 +386,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         // An offer whose fare and accept control were read and that speaks about time, but shows no
         // minutes number («يبعُد دقائق»): what it becomes is the policy's choice (Sabbaq: unknown minutes).
         var unknownMinutes = false
-        if (minutesSettled && minutes == null && node != null && (finalPrice != null || priceOptional) && timeHintSeen) {
+        // Only an explicit accept word: a trip's confirm dialog («تأكيد») must never be tapped as an offer.
+        if (minutesSettled && minutes == null && node != null && acceptStrong && (finalPrice != null || priceOptional) && timeHintSeen) {
             when (val rule = reading.jeenyMissingMinutes) {
                 EnginePolicy.MissingMinutes.Skip -> Unit
                 EnginePolicy.MissingMinutes.Unknown -> { unknownMinutes = true; minutesSource = "unknown" }
