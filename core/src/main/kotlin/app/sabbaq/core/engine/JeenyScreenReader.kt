@@ -360,7 +360,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         }
 
         if (aborted) return ParsedRide(aborted = true, nodesVisited = visited)
-        if (price == null) price = acceptLabelFare
+        if (price == null && acceptLabelFare != minutes?.toDouble()) price = acceptLabelFare
         if (online) { lastMiss = "online_screen"; lastMissDetail = "n=$visited"; return null }
 
         val hasAnyPrice = price != null || fallbackPrice != null
@@ -428,8 +428,10 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
 
     /** Jeeny can put the fare in the button instead of on its own line: «قبول العرض | 25.50 ر.س» (24.1.0). */
     private fun fareInAcceptLabel(norm: String): Double? {
-        if ('|' !in norm) return null
-        val value = JeenyLexicon.amount(JeenyLexicon.firstNumber(norm.substringAfterLast('|'))) ?: return null
+        if ('|' !in norm || !lex.strongAccept.found(norm)) return null
+        val segment = norm.substringAfterLast('|')
+        if (lex.unit.found(segment) || lex.time.found(segment)) return null
+        val value = JeenyLexicon.amount(JeenyLexicon.firstNumber(segment)) ?: return null
         return value.takeIf { it in 0.1..800.0 }
     }
 
