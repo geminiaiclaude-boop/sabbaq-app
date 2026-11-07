@@ -64,6 +64,8 @@ data class EngineConfig(
     val turboModeEnabled: Boolean = false,
     /** The reference engine's `stealth_gestures_enabled` (off by default): a jittered, human-length gesture tap (TapStyle). */
     val stealthGesturesEnabled: Boolean = false,
+    /** Taps the trip's directions button once the accept is confirmed (off by default; beyond the reference). */
+    val autoOpenMaps: Boolean = false,
     val clickX: Int? = null,
     val clickY: Int? = null,
     /** Geographic zones (the reference engine `dest_zones_*`): accept only destinations inside these polygons. */

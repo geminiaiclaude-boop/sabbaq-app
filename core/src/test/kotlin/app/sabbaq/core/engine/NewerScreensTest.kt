@@ -97,6 +97,20 @@ class NewerScreensTest {
         assertNull("nothing near", SplitFare.nearest(spots, listOf(SplitFare.Spot(300, 100)), emptyList(), 2400))
     }
 
+    private fun jeeny(vararg kids: FakeNode) = JeenyScreenReader(EngineConfig(minPrice = 5.0, priceEnabled = true)) { 0L }.read(rootOf(*kids), 2400, minutesSettled = true)
+    private val jeenyAccept get() = FakeNode(text = "قبول", isClickable = true, rect = row(2200))
+
+    @Test fun jeeny_reader_takes_the_number_beside_the_split_currency() {
+        val ride = jeeny(FakeNode(text = "4 دقائق", rect = row(1000)), FakeNode(text = "3.25", rect = row(1100)),
+            FakeNode(text = "ر.س", rect = row(1600, 400)), FakeNode(text = "25", rect = row(1600, 40)), jeenyAccept)
+        assertEquals(25.0, ride!!.price!!, 0.001)
+    }
+
+    @Test fun jeeny_reader_reads_minutes_said_in_words() {
+        val ride = jeeny(FakeNode(text = "نصف دقيقة", rect = row(1000)), FakeNode(text = "25.50 ر.س", rect = row(1100)), jeenyAccept)
+        assertEquals(1, ride!!.minutes)
+    }
+
     @Test fun vague_address_keeps_its_city() {
         assertEquals(listOf("حي النرجس، الرياض", "قرب المسجد الكبير, عمان"), SplitAddress.join(listOf("حي النرجس، الرياض", "قرب المسجد الكبير", "عمان")))
         assertEquals("a real next address stays apart", listOf("near the mall", "شارع الملك فهد"), SplitAddress.join(listOf("near the mall", "شارع الملك فهد")))

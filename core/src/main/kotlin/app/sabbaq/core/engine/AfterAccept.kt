@@ -1,0 +1,71 @@
+package app.sabbaq.core.engine
+
+/** The control on a confirmed trip's screen that opens the map, for the driver's «open the map» option. */
+object DirectionsButton {
+    /** Tries after the accept is confirmed, as the trip screen settles (milliseconds between tries). */
+    val DELAYS_MS = longArrayOf(360L, 500L, 850L, 1400L, 2200L)
+    private const val MAX_NODES = 500
+    private val JEENY = listOf("عرض الاتجاهات", "view directions")
+    private const val BOLT_ID = "externalNavigationButton"
+    private val PETRA = listOf("التنقل", "navigate")
+    private val GOOGLE = listOf("جوجل", "google")
+
+    fun find(root: UiNode, app: RideApp): UiNode? {
+        val queue = ArrayDeque<UiNode>().apply { addLast(root) }
+        var visited = 0
+        var petraWord: UiNode? = null
+        var googleSeen = false
+        while (queue.isNotEmpty() && visited++ < MAX_NODES) {
+            val node = queue.removeFirst()
+            val lower = (node.text ?: node.description).orEmpty().lowercase()
+            when (app) {
+                RideApp.JEENY -> if (JEENY.any { it in lower }) return target(node)
+                RideApp.BOLT -> if (node.viewId?.substringAfterLast('/') == BOLT_ID) return target(node)
+                RideApp.PETRA -> {
+                    if (GOOGLE.any { it in lower }) googleSeen = true
+                    if (petraWord == null && PETRA.any { it in lower }) petraWord = node
+                }
+            }
+            for (i in 0 until node.childCount) runCatching { node.child(i) }.getOrNull()?.let { queue.addLast(it) }
+        }
+        return if (googleSeen) petraWord?.let(::target) else null
+    }
+
+    private fun target(node: UiNode): UiNode {
+        var current: UiNode? = node
+        var hops = 0
+        while (current != null && hops++ < 4) {
+            if (current.isClickable) return current
+            current = runCatching { current!!.parent() }.getOrNull()
+        }
+        return node
+    }
+}
+
+/**
+ * Accessibility can be on in the system while the service is not running (the system killed it): the setting
+ * looks right and nothing is read. A short gap is normal while the service reconnects.
+ */
+object A11yHealth {
+    const val GRACE_MS = 45_000L
+
+    /** When the running service went missing, 0 when nothing is missing. */
+    fun missingSince(enabledInSystem: Boolean, running: Boolean, since: Long, nowMs: Long): Long = when {
+        !enabledInSystem || running -> 0L
+        since == 0L || since > nowMs -> nowMs
+        else -> since
+    }
+
+    fun dead(since: Long, nowMs: Long): Boolean = since != 0L && nowMs - since >= GRACE_MS
+}
+
+/** Whether the connection is too slow for a driver to rely on: two poor probes in a row, so one slow answer never shows. */
+object NetworkQuality {
+    const val PROBE_EVERY_MS = 5_000L
+    const val TIMEOUT_MS = 1_200
+    const val POOR_MS = 800L
+
+    fun poorProbe(latencyMs: Long?): Boolean = latencyMs == null || latencyMs >= POOR_MS
+
+    fun weak(poorInARow: Int): Boolean = poorInARow >= 2
+}
