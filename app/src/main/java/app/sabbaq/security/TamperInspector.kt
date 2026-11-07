@@ -1,6 +1,7 @@
 package app.sabbaq.security
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Debug
@@ -10,55 +11,69 @@ import java.security.MessageDigest
 /**
  * Whether the running build is the genuine signed Sabbaq (owner, 2026-11-06). A reverse-engineer
  * works on a resigned, repackaged or debuggable copy; the real signed release is none of these. The
- * engine gate (SnipingGate) refuses to tap when this reports tampering, so a cracked copy cannot run.
+ * engine gate (SnipingGate) refuses to tap when this reports tampering.
  *
- * It never refuses a legitimate driver: a shipped release is signed with the owner's key, is not
- * debuggable, and has no debugger attached. The signature check is off until the owner fills
- * SIGNING_CERT_SHA256, so debug and CI builds are never refused either.
+ * It never refuses a legitimate driver. SIGNING_CERT_SHA256 lists every genuine certificate, so an
+ * APK signed with the owner's key and a copy Google Play signed with its own both pass, and the
+ * release build fails if its key is not listed. Sabbaq's own debug builds are never refused, and a
+ * signature that could not be read is treated as unknown, not as tampered.
  */
 object TamperInspector {
     /**
-     * The decision from already-measured facts, split out so it is tested without Android. The build
-     * is tampered when it is debuggable, a debugger is attached, or — only when an expected signature
-     * is configured — its own signature is not among the signers.
+     * The decision from already-measured facts, split out so it is tested without Android.
+     * [allowedShas] is a comma-separated list; [signerShas] is null when the signers could not be read.
      */
-    fun isTampered(expectedSha: String, signerShas: Set<String>, debuggable: Boolean, debuggerAttached: Boolean): Boolean {
+    fun isTampered(
+        allowedShas: String,
+        signerShas: Set<String>?,
+        debuggable: Boolean,
+        debuggerAttached: Boolean,
+        debugBuild: Boolean = false,
+    ): Boolean {
+        if (debugBuild) return false
         if (debuggable || debuggerAttached) return true
-        val expected = expectedSha.trim().lowercase()
-        if (expected.isEmpty()) return false
-        return signerShas.none { it.trim().lowercase() == expected }
+        val allowed = allowedShas.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        if (allowed.isEmpty() || signerShas == null) return false
+        return signerShas.none { it.trim().lowercase() in allowed }
     }
 
     // The signature and the debuggable flag cannot change while the process lives, so they are read
-    // once; a debugger can attach later, so that is read live on every call.
+    // once; a debugger can attach later, so that is read live on every call. A failed read is not
+    // kept, so it is measured again at the next offer.
     @Volatile private var staticTamper: Boolean? = null
 
     fun tampered(context: Context): Boolean {
         val fixed = staticTamper ?: run {
-            val debuggable = (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
-            isTampered(BuildConfig.SIGNING_CERT_SHA256, ownSigners(context), debuggable, debuggerAttached = false)
-                .also { staticTamper = it }
+            val debuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+            val signers = ownSigners(context)
+            isTampered(BuildConfig.SIGNING_CERT_SHA256, signers, debuggable, debuggerAttached = false, debugBuild = BuildConfig.DEBUG)
+                .also { if (signers != null) staticTamper = it }
         }
-        return fixed || Debug.isDebuggerConnected()
+        return fixed || (!BuildConfig.DEBUG && Debug.isDebuggerConnected())
     }
 
+    /** Reads the signature ahead of the first offer, so that offer's tap does not wait for it. */
+    fun warmUp(context: Context) {
+        val app = context.applicationContext
+        Thread({ runCatching { tampered(app) } }, "sabbaq-integrity").start()
+    }
+
+    // The history is included so that a key rotated by Play keeps matching the certificate listed.
     @Suppress("DEPRECATION")
-    private fun ownSigners(context: Context): Set<String> {
+    private fun ownSigners(context: Context): Set<String>? {
         val pm = context.packageManager
         return try {
-            val info = if (Build.VERSION.SDK_INT >= 28) {
-                val i = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-                i.signingInfo?.let { si -> si.apkContentsSigners?.takeIf { it.isNotEmpty() } ?: si.signingCertificateHistory }
+            val signatures = if (Build.VERSION.SDK_INT >= 28) {
+                val si = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo
+                si?.apkContentsSigners.orEmpty().toList() + si?.signingCertificateHistory.orEmpty().toList()
             } else {
-                pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES).signatures
+                pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES).signatures.orEmpty().toList()
             }
-            info.orEmpty().map { sig ->
+            signatures.map { sig ->
                 MessageDigest.getInstance("SHA-256").digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
-            }.toSet()
+            }.toSet().takeIf { it.isNotEmpty() }
         } catch (_: Exception) {
-            // Reading the signature failed: do not strand the driver — the debuggable and debugger
-            // checks still stand, and a configured signature simply cannot be matched here.
-            emptySet()
+            null
         }
     }
 }

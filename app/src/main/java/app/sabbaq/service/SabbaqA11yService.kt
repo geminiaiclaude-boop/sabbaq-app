@@ -62,6 +62,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         runtimeStatus.lifecycle(Settings.isActive, null)
         runCatching { OfferStatsStore.init(applicationContext) }
         runCatching { OfferDecisionLogStore.init(applicationContext) }
+        app.sabbaq.security.TamperInspector.warmUp(this)
         TelemetryRepository.serviceConnected = true
         DiagnosisRepository.funnel.serviceConnected(true)
         host = EngineHost(this, { FleetRepository.effectiveConfig(Settings.engineConfig) }, ::canProcess, this)

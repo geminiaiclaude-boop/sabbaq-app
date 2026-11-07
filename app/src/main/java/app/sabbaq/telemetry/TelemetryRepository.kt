@@ -242,7 +242,7 @@ object TelemetryRepository {
         prefs.edit().putString(CRASH_MARKER, marker).apply()
         val lines = text.lines()
         val type = lines.getOrNull(2)?.substringAfterLast('.')?.lowercase()?.filter { it.isLetterOrDigit() || it == '_' }
-        val frame = lines.firstOrNull { it.trim().startsWith("at app.sabbaq.") }?.trim()?.removePrefix("at ")
+        val frame = CrashLog.firstOwnFrame(lines)
         val location = frame?.let {
             val method = it.substringBefore('(').split('.').takeLast(2).joinToString(".")
             val line = it.substringAfterLast(':', "").substringBefore(')')

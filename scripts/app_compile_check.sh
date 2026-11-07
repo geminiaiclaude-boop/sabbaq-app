@@ -41,7 +41,7 @@ mkdir -p "$T/stub"
     echo '}'
   done
   echo '}'
-  echo 'object BuildConfig { const val APPLICATION_ID = "app.sabbaq.driver"; const val GOOGLE_WEB_CLIENT_ID = ""'
+  echo 'object BuildConfig { const val APPLICATION_ID = "app.sabbaq.driver"; const val SIGNING_CERT_SHA256 = ""; const val GOOGLE_WEB_CLIENT_ID = ""'
   echo '  const val SUPABASE_ANON_KEY = ""; const val SUPABASE_URL = ""; const val FIREBASE_APP_ID = ""; const val FIREBASE_API_KEY = ""; const val FIREBASE_PROJECT_ID = ""; const val FIREBASE_SENDER_ID = ""; const val VERSION_CODE = 1; const val VERSION_NAME = "check"; const val DEBUG = true }'
 } > "$T/stub/Generated.kt"
 OUT=$(mktemp -d)

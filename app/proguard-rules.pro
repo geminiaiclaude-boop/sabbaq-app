@@ -22,6 +22,20 @@
 -allowaccessmodification
 -repackageclasses
 
+# Null checks carry each parameter's source name as a string; dropping them removes those names.
+-assumenosideeffects class kotlin.jvm.internal.Intrinsics {
+    public static void checkNotNullParameter(...);
+    public static void checkParameterIsNotNull(...);
+    public static void checkNotNullExpressionValue(...);
+    public static void checkExpressionValueIsNotNull(...);
+    public static void checkReturnedValueIsNotNull(...);
+    public static void checkFieldIsNotNull(...);
+}
+
+# Line numbers stay so a crash can be located with the build's mapping file; source names do not.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+
 # Drop every android.util.Log call from the release: no log statements survive to narrate the code,
 # and nothing the app logs can leak on a shipped build. These methods have no side effects to keep.
 -assumenosideeffects class android.util.Log {

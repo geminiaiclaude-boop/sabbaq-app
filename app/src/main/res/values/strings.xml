@@ -885,7 +885,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="diag_clock_t">Phone clock was set back</string>
     <string name="diag_clock_b">The phone\'s time moved back more than two hours. Set the clock to automatic.</string>
     <string name="diag_tamper_t">Unofficial copy of the app</string>
-    <string name="diag_tamper_b">This build is not the official Sabbaq. Install the app from the official link to work.</string>
+    <string name="diag_tamper_b">This build is not the official Sabbaq. Install the app from its official source to work.</string>
     <string name="diag_no_events_t">Nothing arrives from the ride app</string>
     <string name="diag_no_events_b">No screen of the ride app reached Sabbaq in the last 15 minutes. Open the ride app and stay online; check that the chosen ride app in the conditions is the one you use.</string>
     <string name="diag_not_read_t">Orders are seen but not read</string>
