@@ -15,7 +15,9 @@ select pg_temp.expect_er(cardinality(private.engine_policy_errors('{"schema":2,"
 select pg_temp.expect_er('schema_needs_2' = any (private.engine_policy_errors('{"schema":1,"reading":{"unknown_time":"fail"}}'::jsonb)), 'reading needs schema 2');
 select pg_temp.expect_er('schema_needs_2' = any (private.engine_policy_errors('{"reading":{"unknown_time":"fail"}}'::jsonb)), 'no schema means 1');
 select pg_temp.expect_er('schema_needs_2' = any (private.engine_policy_errors('{"lists":{"host.offer_signal":{"add":["kk"]}}}'::jsonb)), 'a new list needs schema 2');
-select pg_temp.expect_er('schema' = any (private.engine_policy_errors('{"schema":3}'::jsonb)), 'unknown schema refused');
+select pg_temp.expect_er('schema' = any (private.engine_policy_errors('{"schema":4}'::jsonb)), 'unknown schema refused');
+select pg_temp.expect_er('schema' = any (private.engine_policy_errors('{"schema":2,"switches":{"post_click_retry":false}}'::jsonb)), 'the new switch needs schema 3');
+select pg_temp.expect_er(cardinality(private.engine_policy_errors('{"schema":3,"switches":{"post_click_retry":false}}'::jsonb)) = 0, 'schema 3 may use it');
 select pg_temp.expect_er('reading:jeeny_missing_minutes' = any (private.engine_policy_errors('{"schema":2,"reading":{"jeeny_missing_minutes":61}}'::jsonb)), 'minutes above the bound');
 select pg_temp.expect_er('reading:jeeny_missing_minutes' = any (private.engine_policy_errors('{"schema":2,"reading":{"jeeny_missing_minutes":1.5}}'::jsonb)), 'a fraction is refused');
 select pg_temp.expect_er('reading:jeeny_missing_minutes' = any (private.engine_policy_errors('{"schema":2,"reading":{"jeeny_missing_minutes":"never"}}'::jsonb)), 'an unknown word is refused');

@@ -8,7 +8,17 @@ package app.sabbaq.core.engine
  */
 object PartialFrame {
     /** Delays of the extra reads after a half-read frame, in order. */
-    val REREAD_DELAYS_MS = longArrayOf(150L, 400L)
+    val REREAD_DELAYS_MS = longArrayOf(50L, 150L, 400L)
+
+    /** How long an offer with no fare yet is held when the driver has a fare condition: fares can draw after the button. */
+    const val PRICE_HOLD_MS = 120L
+
+    /**
+     * The wait left before deciding on an offer whose fare was not read, 0 to decide now. Only a driver's
+     * fare condition can be broken by a late fare; after the hold the missing fare rejects nothing.
+     */
+    fun priceHoldMs(hasAccept: Boolean, price: Double?, priceFilterOn: Boolean, elapsedMs: Long): Long =
+        if (!hasAccept || price != null || !priceFilterOn) 0L else (PRICE_HOLD_MS - elapsedMs.coerceAtLeast(0L)).coerceAtLeast(0L)
 
     /**
      * True when the miss is an offer that was seen in part: the accept control with a missing

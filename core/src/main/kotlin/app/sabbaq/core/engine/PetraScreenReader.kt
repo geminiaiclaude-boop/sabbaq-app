@@ -6,6 +6,8 @@ import java.util.regex.Pattern
  * The reference engine's PetraRide reader (`Et.execute`, read from smali). Petra exposes resource ids:
  * `estimated_trip_price`, `estimated_time_to_pick_up`, `drop_off_location_title_label`,
  * `accept_button` / `reject_button`; trip and cancel screens are recognised by their ids.
+ * The newer card (seen in another app's handling of the same screen, beyond the reference) lists its points as
+ * `point_label` + `point_subtitle` rows inside `accept_reject_layout`, and «نقطة الإنطلاق» there is part of an offer.
  */
 class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
     private val acceptIds = policy.list("petra.accept_ids").toSet()
@@ -56,11 +58,12 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
         }
 
         if (records.any { it.id in cancelIds }) { lastMiss = "cancel_screen"; return null }
-        if (records.any { it.id in tripIds } || records.any { r -> tripWords.any { it in r.text } }) {
-            return ParsedRide(isActiveRide = true, nodesVisited = visited)
-        }
         val hasAcceptId = records.any { it.id in acceptIds }
         val hasRejectId = records.any { it.id in rejectIds }
+        val offerCard = hasAcceptId || hasRejectId || records.any { it.id == CARD_LAYOUT_ID }
+        if (records.any { it.id in tripIds } || (!offerCard && records.any { r -> tripWords.any { it in r.text } })) {
+            return ParsedRide(isActiveRide = true, nodesVisited = visited)
+        }
 
         val priceRec = records.firstOrNull { it.id in priceIds && it.text.isNotBlank() }
             ?: records.firstOrNull { CURRENCY.matcher(it.text).find() && !DISTANCE.matcher(it.text).find() }
@@ -71,6 +74,7 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
         val floor = priceRec?.let { it.top - 8 } ?: (screenHeight * 0.45).toInt()
 
         val dropoffRec = records.firstOrNull { it.id == "drop_off_location_title_label" && it.text.isNotBlank() }
+            ?: pointSubtitle(records, DROPOFF_LABELS)
         val dropoff = dropoffRec?.text
         val dropoffTop = dropoffRec?.top ?: Int.MAX_VALUE
         val candidates = records.filter { it.top >= floor && isAddress(it) }.sortedBy { it.top }
@@ -88,6 +92,7 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
         val ambiguous = dropoff.isNullOrBlank()
 
         val timeRec = records.firstOrNull { it.id in timeIds && it.text.isNotBlank() }
+            ?: pointSubtitle(records, PICKUP_LABELS)?.takeIf { MINUTES.matcher(it.text).find() }
             ?: records.filter { it.top >= floor && MINUTES.matcher(it.text).find() }.minByOrNull { it.top }
         val minutes = timeRec?.let { r ->
             val m = MINUTES.matcher(r.text)
@@ -98,7 +103,7 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
             lastMiss = if (price == null && minutes == null) "not_offer_screen" else "no_accept"
             return null
         }
-        if (!hasAcceptId && !hasRejectId) { lastMiss = "no_offer_ids"; return null }
+        if (!offerCard) { lastMiss = "no_offer_ids"; return null }
         if (price == null && minutes == null) { lastMiss = "no_data"; return null }
         return ParsedRide(
             price = price, minutes = minutes, destination = dropoff, acceptNode = node, addressAmbiguous = ambiguous,
@@ -106,10 +111,16 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
         )
     }
 
+    /** The subtitle under the point row whose label says [labels]: the nearest one at or below it. */
+    private fun pointSubtitle(records: List<Rec>, labels: List<String>): Rec? {
+        val label = records.firstOrNull { r -> r.id == POINT_LABEL_ID && labels.any { it in r.text } } ?: return null
+        return records.filter { it.id == POINT_SUBTITLE_ID && it.text.isNotBlank() && it.top >= label.top }.minByOrNull { it.top - label.top }
+    }
+
     private fun isAddress(r: Rec): Boolean {
         val t = BoltScreenReader.clean(r.text)
         if (t.length < 4 || r.id in ignoredIds) return false
-        if (r.id == "drop_off_location_title_label") return true
+        if (r.id == "drop_off_location_title_label" || r.id == POINT_SUBTITLE_ID) return !MINUTES.matcher(t).find()
         if (DISTANCE.matcher(t).find() || MINUTES.matcher(t).find() || PRICE.matcher(t).find()) return false
         val lower = t.lowercase()
         if (noise.any { it in lower }) return false
@@ -142,6 +153,11 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
             "chat_with_rider_button", "request_live_location_card", "cancel_trip_card")
         val CANCEL_IDS = setOf("cancel_trip_button", "keep_button", "item_reason_layout")
         val TRIP_WORDS = listOf("نقطة الإنطلاق", "إلغاء الرحلة")
+        const val CARD_LAYOUT_ID = "accept_reject_layout"
+        const val POINT_LABEL_ID = "point_label"
+        const val POINT_SUBTITLE_ID = "point_subtitle"
+        val PICKUP_LABELS = listOf("نقطة الإنطلاق", "نقطة الانطلاق")
+        val DROPOFF_LABELS = listOf("نقطة الوصول")
         val ACCEPT_WORDS = listOf("قبول")
         val ACCEPT_IDS = listOf("accept_button")
         val REJECT_IDS = listOf("reject_button")

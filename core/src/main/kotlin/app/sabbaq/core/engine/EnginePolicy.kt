@@ -62,7 +62,7 @@ data class EnginePolicy(
     }
 
     data class Timing(
-        val rereadDelaysMs: List<Long> = listOf(150L, 400L),
+        val rereadDelaysMs: List<Long> = listOf(50L, 150L, 400L),
         val postAcceptTimeoutMs: Long = 6000L,
         val sameRideCooldownMs: Long = 2500L,
         val postClickSuppressMs: Long = 4000L,
@@ -82,6 +82,7 @@ data class EnginePolicy(
         val besideRejectFallback: Boolean = true,
         val missedOfferWatch: Boolean = true,
         val pausedReminder: Boolean = true,
+        val postClickRetry: Boolean = true,
     )
 
     /** The list [key] as this policy makes it from its built-in [LISTS] entry. */
@@ -157,7 +158,7 @@ data class EnginePolicy(
         /** Lists older phones (schema 1) do not know: a policy using them, or "reading", is schema 2. */
         val SCHEMA2_LISTS = setOf("verify.still_offer", "verify.active_ride", "host.offer_signal")
         /** The newest policy schema this build reads; sent with every policy request. */
-        const val SCHEMA = 2
+        const val SCHEMA = 3
         const val MAX_FIXED_MINUTES = 60
         const val MAX_PHRASES = 20
         const val MAX_PHRASE_MINUTES = 120
@@ -178,7 +179,9 @@ data class EnginePolicy(
             "jeeny.active_ride", "jeeny.time_words", "jeeny.currency")
 
         val SWITCHES = listOf("root_tap", "turbo", "partial_reread", "learned_id_fallback", "beside_reject_fallback",
-            "missed_offer_watch", "paused_reminder")
+            "missed_offer_watch", "paused_reminder", "post_click_retry")
+        /** Switches older phones (schema 2 and below) refuse as unknown: a policy using one is schema 3. */
+        val SCHEMA3_SWITCHES = setOf("post_click_retry")
 
         /** A word: 1-40 characters, no control characters, not only spaces. */
         fun wordOk(w: String): Boolean = w.length in 1..MAX_WORD && w.isNotBlank() && w.none { it.isISOControl() }
@@ -201,6 +204,8 @@ data class EnginePolicy(
             val usesSchema2 = body.containsKey("reading") ||
                 ((body["lists"] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA2_LISTS })
             if (usesSchema2 && schema != null && schema < 2) errors += "schema_needs_2"
+            val usesSchema3 = (body["switches"] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA3_SWITCHES }
+            if (usesSchema3 && schema != null && schema < 3) errors += "schema_needs_3"
 
             val lists = LinkedHashMap<String, Delta>()
             (body["lists"] ?: JsonObject(emptyMap())).let { el ->
@@ -260,7 +265,7 @@ data class EnginePolicy(
                     return (v as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: run { errors += "switch:$key"; true }
                 }
                 switches = Switches(flag("root_tap"), flag("turbo"), flag("partial_reread"), flag("learned_id_fallback"),
-                    flag("beside_reject_fallback"), flag("missed_offer_watch"), flag("paused_reminder"))
+                    flag("beside_reject_fallback"), flag("missed_offer_watch"), flag("paused_reminder"), flag("post_click_retry"))
             }
 
             var reading = Reading()
