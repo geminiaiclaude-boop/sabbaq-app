@@ -69,7 +69,6 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         host.onConnected()
         instance = this
         applyTargetPackages()
-        discoverRideApps()
         TelemetryRepository.trace(TelemetryStage.SERVICE_CONNECTED, reasonCode = "ready", detail = "engine=v3")
         A11yLostAlert.cancel(this)
         // Android rebinds the accessibility service after killing the process: bring the
@@ -135,22 +134,6 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     }
 
     private var tripPackages = emptySet<String>()
-    /** A supported ride app installed under a package the profiles do not list (RideAppScanner): read it too. */
-    @Volatile private var discoveredPackages = emptySet<String>()
-
-    private fun discoverRideApps() {
-        Thread {
-            val target = Settings.engineConfig.targetApp
-            val found = runCatching {
-                RideAppScanner.scan(applicationContext, ProfileRepository.current()).unknownPackage
-                    .map { it.packageName }.filter { RideApps.of(it, target) != null }.toSet()
-            }.getOrDefault(emptySet())
-            if (found != discoveredPackages) android.os.Handler(android.os.Looper.getMainLooper()).post {
-                discoveredPackages = found
-                applyTargetPackages()
-            }
-        }.apply { isDaemon = true; name = "sabbaq-ride-scan" }.start()
-    }
     private var setupPackages = emptySet<String>()
     private val deviceSetup by lazy {
         DeviceSetupSession(this, android.os.Handler(android.os.Looper.getMainLooper()),
@@ -184,7 +167,6 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     /** Called on the main thread after the driver saves settings. */
     fun onConfigSaved() {
         applyTargetPackages()
-        discoverRideApps()
         TelemetryRepository.conditionsNow()
         if (::host.isInitialized) host.onConfigSaved()
     }
@@ -192,7 +174,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     /** The reference engine's `applyTargetAppRouting`: listen only to the ride apps the driver chose (and Sabbaq's own test card). */
     private fun applyTargetPackages() {
         val info = serviceInfo ?: return
-        val wanted = (RideApps.packages(Settings.engineConfig.targetApp, applicationContext.packageName).toList() + discoveredPackages +
+        val wanted = (RideApps.packages(Settings.engineConfig.targetApp, applicationContext.packageName).toList() +
             tripPackages + setupPackages).distinct().toTypedArray()
         if (info.packageNames?.contentEquals(wanted) == true) return
         info.packageNames = wanted
