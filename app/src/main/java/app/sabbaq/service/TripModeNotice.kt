@@ -8,7 +8,7 @@ import app.sabbaq.core.engine.RideApp
 
 /** Tells the driver what trip mode did, since turning the other app back on is theirs to do after the ride. */
 internal object TripModeNotice {
-    private const val NOTIFICATION_ID = 1004
+    private const val NOTIFICATION_ID = 1091
 
     fun show(context: Context, other: RideApp, offline: Boolean) {
         val ctx = context.applicationContext

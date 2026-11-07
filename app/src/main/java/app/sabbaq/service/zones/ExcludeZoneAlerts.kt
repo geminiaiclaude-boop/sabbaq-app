@@ -41,7 +41,9 @@ object ExcludeZoneAlerts {
         if (dest.isEmpty()) return
         val app = context.applicationContext
         appContext = app
+        restore(app)
         watch.recordAccepted(dest)
+        save(app)
         if (!watch.applies(config())) return
         scope.launch {
             var attempt = 0
@@ -59,11 +61,36 @@ object ExcludeZoneAlerts {
 
     /** The background geocoder placed [address]: warn if it was accepted lately and lies in an exclude zone. */
     fun onPlaced(address: String, lat: Double, lng: Double) {
+        appContext?.let(::restore)
         val app = appContext ?: return
         if (watch.onPlaced(config(), address, lat, lng)) warn(app, address)
     }
 
     /** The settings the engine runs with: the driver's own plus the administration's shared zones. */
+    @Volatile private var restored = false
+
+    /** The process may die before the address is placed; the next one still knows what was accepted. */
+    private fun restore(context: Context) {
+        if (restored) return
+        restored = true
+        runCatching {
+            val text = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ACCEPTED, null) ?: return
+            val obj = org.json.JSONObject(text)
+            watch.restoreAccepted(obj.keys().asSequence().associateWith { obj.getLong(it) })
+        }
+    }
+
+    private fun save(context: Context) {
+        runCatching {
+            val obj = org.json.JSONObject()
+            watch.exportAccepted().forEach { (k, v) -> obj.put(k, v) }
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_ACCEPTED, obj.toString()).apply()
+        }
+    }
+
+    private const val PREFS = "sabbaq_exclude_watch"
+    private const val KEY_ACCEPTED = "accepted"
+
     private fun config() = app.sabbaq.fleet.FleetRepository.effectiveConfig(Settings.engineConfig)
 
     private fun cached(dest: String): DoubleArray? {

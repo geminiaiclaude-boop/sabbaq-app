@@ -41,6 +41,18 @@ class ExcludeZoneWatch(private val nowMs: () -> Long) {
         while (accepted.size > MAX_ENTRIES) accepted.remove(accepted.keys.first())
     }
 
+    /** The accepted destinations still inside the two-hour window, to keep across a restart of the process. */
+    @Synchronized
+    fun exportAccepted(): Map<String, Long> = accepted.filterValues { nowMs() - it <= ACCEPT_WINDOW_MS }
+
+    @Synchronized
+    fun restoreAccepted(saved: Map<String, Long>) {
+        saved.entries.filter { nowMs() - it.value <= ACCEPT_WINDOW_MS }.sortedBy { it.value }.forEach { (k, at) ->
+            if (k !in accepted) accepted[k] = at
+        }
+        while (accepted.size > MAX_ENTRIES) accepted.remove(accepted.keys.first())
+    }
+
     /** `Mb.execute`: [destination] was accepted within the last two hours. */
     @Synchronized
     fun acceptedRecently(destination: String): Boolean {

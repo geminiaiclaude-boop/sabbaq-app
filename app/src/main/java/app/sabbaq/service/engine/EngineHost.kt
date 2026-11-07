@@ -56,6 +56,8 @@ class EngineHost(
         /** Windows trip mode reads while it runs, empty when it ends. */
         fun onTripModePackages(packages: Set<String>)
         fun onTripModeFinished(other: RideApp, offline: Boolean)
+        /** An event waited [lagMs] for the main thread; [spans] is what held it (BusyRing.summary). */
+        fun onMainThreadLate(lagMs: Long, spans: String)
         fun onPendingOutcome(outcome: PendingOutcome)
         fun onIdle(reason: String)
         /**
@@ -79,6 +81,24 @@ class EngineHost(
     private var newestDecidedReadStart = 0L
     private var lastEventProcessedMs = 0L
     private var toneGenerator: ToneGenerator? = null
+    private val busy = app.sabbaq.core.engine.BusyRing()
+    private var lastBusyReportMs = 0L
+
+    /** Runs [work] on the main thread and records how long it held it (BusyRing). */
+    private inline fun <T> span(kind: Char, work: () -> T): T {
+        val start = SystemClock.uptimeMillis()
+        try { return work() } finally { busy.record(kind, start, SystemClock.uptimeMillis() - start) }
+    }
+
+    /** An event reached the engine late: report which main-thread work came before it, at most every 10 minutes. */
+    private fun noteEventLag(eventTimeMs: Long) {
+        val now = SystemClock.uptimeMillis()
+        val lag = now - eventTimeMs
+        if (eventTimeMs <= 0L || lag < app.sabbaq.core.engine.BusyRing.LATE_MS || now - lastBusyReportMs < app.sabbaq.core.engine.BusyRing.REPORT_GAP_MS) return
+        lastBusyReportMs = now
+        listener.onMainThreadLate(lag, busy.summary(now, lag + 50L))
+    }
+
     private val tripMode = TripModeRunner(service, main,
         onPackages = { listener.onTripModePackages(it) }, onFinished = { other, offline -> listener.onTripModeFinished(other, offline) })
 
@@ -103,6 +123,7 @@ class EngineHost(
         runCatching { toneGenerator = ToneGenerator(AudioManager.STREAM_ALARM, 100) }
         warmUpGesture()
         RootShell.checkAsync()
+        runCatching { readerPool.execute { runCatching { app.sabbaq.core.engine.ReaderWarmup.run(config()) } } }
     }
 
     fun onDestroy() {
@@ -124,6 +145,7 @@ class EngineHost(
     fun onEvent(event: AccessibilityEvent) {
         // Trip mode is working in the other ride app: nothing there is an offer to take.
         if (tripMode.busy) return
+        noteEventLag(event.eventTime)
         val type = event.eventType
         if (type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val now = System.currentTimeMillis()
@@ -139,7 +161,7 @@ class EngineHost(
         var probe: Probe? = null
         if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && now - lastEventProcessedMs < flow.eventThrottleMs) {
             event.source?.let { src ->
-                probe = probeOfferSignal(src)
+                probe = span('P') { probeOfferSignal(src) }
                 if (probe == Probe.NO_SIGNAL) return
             }
         }
@@ -168,7 +190,7 @@ class EngineHost(
                 if (signal == Probe.HAS_SIGNAL && !config().needsFullTree) subtree = src
             }
         }
-        processFrame(now, subtree, allowAsyncBook = contentChange && flow.pending == null, booked = null)
+        span(if (subtree != null) 'S' else 'R') { processFrame(now, subtree, allowAsyncBook = contentChange && flow.pending == null, booked = null) }
     }
 
     private enum class Probe { HAS_SIGNAL, NO_SIGNAL, UNKNOWN }
@@ -240,7 +262,7 @@ class EngineHost(
         val aborted = abort.get() || parsed?.aborted == true
         synchronized(bookingLock) { inFlight.remove(abort) }
         val result = BookedResult(root, parsed, start, SystemClock.uptimeMillis() - start, aborted, miss)
-        main.post { finishBookedRead(frame, result) }
+        main.post { span('A') { finishBookedRead(frame, result) } }
     }
 
     /**

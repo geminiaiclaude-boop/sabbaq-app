@@ -347,9 +347,25 @@ class KeeperService : Service() {
     }
 
     private var a11yMissingSinceMs = 0L
+    private var overlayWasAllowed: Boolean? = null
+
+    /** The floating button needs «display over other apps»; losing it while it is wanted is said once, when it happens. */
+    private fun checkOverlay() {
+        if (!Settings.floatingBubble) { overlayWasAllowed = null; return }
+        val allowed = app.sabbaq.fleet.FloatingBubble.permitted(this)
+        val before = overlayWasAllowed
+        overlayWasAllowed = allowed
+        if (!allowed && before == true) {
+            val ar = LocaleManager.isArabic()
+            notifyAlert(OVERLAY_NOTIFICATION_ID, if (ar) "الزر العائم توقف" else "Floating button stopped",
+                if (ar) "سُحب إذن «الظهور فوق التطبيقات». افتح سبّاق لإعادته." else "The «display over other apps» permission was removed. Open Sabbaq to give it back.")
+            TelemetryRepository.trace(TelemetryStage.PAUSED, "overlay_revoked")
+        }
+    }
 
     /** The engine cannot accept anything while its permission is off, or its service is dead: warn once per change. */
     private fun checkAccessibility() {
+        checkOverlay()
         val enabled = isAccessibilityEnabled()
         val nowMs = System.currentTimeMillis()
         a11yMissingSinceMs = app.sabbaq.core.engine.A11yHealth.missingSince(enabled, SabbaqA11yService.instance != null, a11yMissingSinceMs, nowMs)
@@ -596,6 +612,7 @@ class KeeperService : Service() {
 
         private const val NOTIFICATION_ID = 1001
         private const val STOP_NOTIFICATION_ID = 1002
+        private const val OVERLAY_NOTIFICATION_ID = 1092
         private const val INBOX_SYNC_MILLIS = 5L * 60 * 1000
         private const val OFFLINE_GRACE_MILLIS = 20_000L
         private const val RESTORE_FIRST_RETRY_MILLIS = 5_000L
