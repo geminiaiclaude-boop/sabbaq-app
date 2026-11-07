@@ -134,6 +134,26 @@ do $$ begin
 exception when insufficient_privilege then null;
 end $$;
 
+-- 0044: nothing else answers that token, and it cannot delete the account to shed the ban.
+do $$ begin
+    perform public.zone_policy();
+    raise exception 'EXPECTATION FAILED: a blocked account read the zone policy';
+exception when insufficient_privilege then null;
+end $$;
+select pg_temp.expect_blk(public.delete_my_account('DELETE') ->> 'error' = 'account_blocked', 'a blocked account cannot delete itself');
+select pg_temp.expect_blk(public.ingest_screen_sample('{"nodes":[]}'::jsonb) ->> 'reason' = 'blocked', 'a blocked account sends no samples');
+reset role;
+select pg_temp.expect_blk(exists (select 1 from auth.users where id = 'fd000000-0000-0000-0000-000000000011'), 'the blocked account still exists');
+-- An identity on the blocklist is blocked before its first licence check.
+insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
+    ('fd000000-0000-0000-0000-000000000014', 'out@example.test', '{"provider":"google","providers":["google"]}'::jsonb, '{}'::jsonb);
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000014', false);
+select pg_temp.expect_blk((public.engine_policy(99999999, 9) ->> 'version')::int = 0, 'a blocked identity reads no engine policy before any gate');
+select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000013', false);
+select pg_temp.expect_blk((public.engine_policy(99999999, 9) ->> 'version')::int > 0, 'an innocent account still reads the engine policy');
+select pg_temp.expect_blk(public.zone_policy() is not null, 'an innocent account still reads the zones');
+
 -- A second account on the blocked device loses its session but is not barred from signing in.
 select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000012', false);
 select pg_temp.expect_blk(public.license_status('out-android-id-00011', 1) ->> 'state' = 'banned', 'the blocked device refuses the second account');
