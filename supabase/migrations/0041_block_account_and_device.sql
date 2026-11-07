@@ -31,6 +31,13 @@ create table if not exists private.block_collateral (
 );
 revoke all on private.block_collateral from public, anon, authenticated;
 
+-- Every table in private has row level security. These four reach no client role; only
+-- security-definer functions read them, and their owner bypasses it. 0040 left its two out.
+alter table private.account_fingerprints enable row level security;
+alter table private.trial_fingerprint_claims enable row level security;
+alter table private.blocklist enable row level security;
+alter table private.block_collateral enable row level security;
+
 -- Every digest that identifies this account's person: its verified email and phone, every device it
 -- bound or claimed a trial on, and its hardware fingerprint. verified_identity_digests (0005) covers
 -- only a provider-verified email or a confirmed Saudi phone, so a typed, unverified value is never

@@ -9,6 +9,12 @@ $$;
 grant execute on function pg_temp.expect_blk(boolean, text) to authenticated, anon;
 
 reset role;
+select pg_temp.expect_blk(missing is null, 'private tables without row level security: ' || coalesce(missing, ''))
+from (select string_agg(c.relname, ', ') missing from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'private' and c.relkind in ('r', 'p') and not c.relrowsecurity
+        and c.relname !~ '_stub_calls$') s; -- other suites' test doubles
+
+reset role;
 insert into auth.users (id, email, phone, phone_confirmed_at, raw_app_meta_data, raw_user_meta_data) values
     ('fd000000-0000-0000-0000-000000000001', 'blk-admin@example.test', null, null, '{"provider":"google","providers":["google"]}'::jsonb, '{}'::jsonb),
     -- The competitor and a second Google account the same person opens on the same phone.
