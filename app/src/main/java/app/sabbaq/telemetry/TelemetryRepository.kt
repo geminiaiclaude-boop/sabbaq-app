@@ -246,7 +246,7 @@ object TelemetryRepository {
         val location = frame?.let {
             val method = it.substringBefore('(').split('.').takeLast(2).joinToString(".")
             val line = it.substringAfterLast(':', "").substringBefore(')')
-            "at=$method:$line".lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it in "._:=" }.take(96)
+            (if (line.isEmpty()) "at=$method" else "at=$method:$line").lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it in "._:=" }.take(96)
         }
         return toEvent(id, TelemetryAggregator.Emission(
             TelemetryAggregator.Key(TelemetryStage.APP_CRASH, type?.ifBlank { null } ?: "unknown", SERVICE_PROVIDER), 1, location),

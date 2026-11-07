@@ -39,6 +39,8 @@ internal object CustomerErrorMessages {
                 FormattedError((if (LocaleManager.isArabic()) "طريقة الدخول هذه غير متاحة حاليًا. جرّب طريقة الدخول الأخرى." else "This sign-in method is unavailable now. Try the other sign-in method."), "AUTH-PROVIDER-DISABLED")
             "invalid_credentials" ->
                 FormattedError((if (LocaleManager.isArabic()) "تعذر تسجيل الدخول. تحقق من بياناتك وحاول مجددًا." else "Could not sign in. Check your details and try again."), "AUTH-INVALID-CRED")
+            "user_banned" ->
+                FormattedError((if (LocaleManager.isArabic()) "تم حظر هذا الحساب. تواصل مع إدارة سبّاق إذا كنت ترى أن هذا خطأ." else "This account has been blocked. Contact Sabbaq's administration if you think this is a mistake."), "AUTH-BANNED")
             "user_already_exists" ->
                 FormattedError((if (LocaleManager.isArabic()) "الحساب مسجل مسبقًا. سجل دخولك بنفس الطريقة الأصلية." else "The account already exists. Sign in with the original method."), "AUTH-USER-EXISTS")
             else -> null
@@ -63,6 +65,9 @@ internal object CustomerErrorMessages {
                 FormattedError((if (LocaleManager.isArabic()) "تحقق من اسم حسابك ثم حاول مجددًا." else "Check your account name, then try again."), "NAME-INVALID")
             cleanDetail == "commercial_policy_missing" ->
                 FormattedError((if (LocaleManager.isArabic()) "تفاصيل الاشتراك غير متاحة الآن. حاول مجددًا بعد قليل." else "Subscription details are not available now. Try again shortly."), "COMMERCIAL-MISSING")
+            // Older auth responses name a ban only in their text, some of them under invalid_grant.
+            cleanDetail != null && cleanDetail.contains("banned") ->
+                FormattedError((if (LocaleManager.isArabic()) "تم حظر هذا الحساب. تواصل مع إدارة سبّاق إذا كنت ترى أن هذا خطأ." else "This account has been blocked. Contact Sabbaq's administration if you think this is a mistake."), "AUTH-BANNED")
             cleanDetail != null && cleanDetail.contains("invalid_grant") ->
                 FormattedError((if (LocaleManager.isArabic()) "تعذر التحقق من هوية Google لدى مزود الخدمة. تأكد من تفعيل الحساب." else "Could not verify your Google identity with the provider. Make sure the account is active."), "G-INVALID-GRANT")
             cleanDetail != null && cleanDetail.contains("profile") ->

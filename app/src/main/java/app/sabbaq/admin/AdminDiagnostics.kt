@@ -55,6 +55,10 @@ object AdminDiagnostics {
     )
 
     private val REJECTION_AR = mapOf(
+        "failed_price" to ("الأجرة خارج حدود السعر التي وضعها" to "القراءة سليمة والرفض من شرطه؛ راجع معه حد السعر إن أراد طلبات أكثر."),
+        "failed_time" to ("وقت الوصول أطول من الحد الذي وضعه" to "القراءة سليمة والرفض من شرطه؛ راجع معه حد الوقت إن أراد طلبات أكثر."),
+        "failed_price_time" to ("الأجرة ووقت الوصول خارج شروطه معًا" to "القراءة سليمة والرفض من شرطيه؛ راجع معه حدي السعر والوقت إن أراد طلبات أكثر."),
+        "dest_exclude_zone_unknown_reject" to ("الوجهة غير معروفة وهو يرفض ما لا تُعرف وجهته" to "اطلب منه إيقاف رفض الوجهة غير المعروفة في المناطق المستثناة إن أراد هذه الطلبات."),
         "no_filters" to ("لم يحدد المستخدم أي شرط، والقبول دون شروط غير مفعّل" to "اطلب منه اختيار شروط من «الشروط» أو تفعيل «قبول الطلبات دون شروط»."),
         "destination_missing" to ("الطلبات لا تعرض الوجهة والمستخدم يشترط وجودها" to "جيني يخفي الوجهة غالبًا قبل القبول؛ اطلب منه تفعيل «قبول الطلبات بلا وجهة»."),
         "fare_too_low" to ("أجرة الطلبات أقل من الحد الأدنى الذي حدده" to "راجع معه الحد الأدنى للأجرة."),
@@ -109,6 +113,10 @@ object AdminDiagnostics {
     )
 
     private val REJECTION_EN = mapOf(
+        "failed_price" to ("The fare is outside the price limits they set" to "The reading is sound and their condition refused it; review the price limit with them if they want more orders."),
+        "failed_time" to ("The pickup time is above the limit they set" to "The reading is sound and their condition refused it; review the time limit with them if they want more orders."),
+        "failed_price_time" to ("Both the fare and the pickup time are outside their conditions" to "The reading is sound and their conditions refused it; review both limits with them if they want more orders."),
+        "dest_exclude_zone_unknown_reject" to ("The destination is unknown and they refuse unknown destinations" to "Ask them to turn off refusing unknown destinations for excluded zones if they want these orders."),
         "no_filters" to ("The user set no condition, and accept-without-conditions is off" to "Ask them to choose conditions in \"Conditions\" or enable \"Accept orders without conditions\"."),
         "destination_missing" to ("Orders do not show the destination and the user requires it" to "Jeeny often hides the destination before acceptance; ask them to enable \"Accept orders with no destination\"."),
         "fare_too_low" to ("Order fares are below the minimum they set" to "Review the minimum fare with them."),
@@ -219,7 +227,9 @@ object AdminDiagnostics {
         }
         if (total("DECISION_ACCEPTED") == 0L) {
             val top = rows.filter { it.stage == "REJECTED" }.maxByOrNull { it.count }
-            rejection()[top?.reason]?.let { (cause, advice) ->
+            // A reason carries its detail after a dot (failed_price.p-lo-50-cur).
+            // A fare that was not read, or read without a currency, is no proof the reading was sound.
+            rejection()[top?.reason?.takeUnless { "-none" in it || "-bare" in it }?.substringBefore('.')]?.let { (cause, advice) ->
                 return Verdict(cause, if (advice.startsWith("سبب تقني") || advice.startsWith("A technical cause")) AdminAction.UPDATE else AdminAction.USER, advice)
             }
             return Verdict((if (ar) "الطلبات تُرى وكلها ترفضها شروط المستخدم" else "Orders are seen and all are rejected by the user's conditions"), AdminAction.USER, (if (ar) "راجع معه الشروط؛ أكثر سبب رفض: ${top?.reason ?: "غير محدد"}." else "Review the conditions with them; top rejection reason: ${top?.reason ?: "unspecified"}."))

@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import app.sabbaq.core.engine.Decision
+import app.sabbaq.core.engine.DirectionsButton
 import app.sabbaq.core.engine.EngineConfig
 import app.sabbaq.core.engine.FlowAction
 import app.sabbaq.core.engine.JeenyScreenReader
@@ -19,6 +20,7 @@ import app.sabbaq.core.engine.RideApp
 import app.sabbaq.core.engine.RideApps
 import app.sabbaq.core.engine.OfferFlow
 import app.sabbaq.core.engine.PartialFrame
+import app.sabbaq.core.engine.PostClickRetry
 import app.sabbaq.fleet.EnginePolicyRepository
 import app.sabbaq.core.engine.TapStyle
 import app.sabbaq.core.engine.ParsedRide
@@ -49,6 +51,8 @@ class EngineHost(
         fun onOffer(ride: ParsedRide, source: String)
         fun onRejected(ride: ParsedRide, decision: Decision, firstTime: Boolean)
         fun onTap(ride: ParsedRide, decision: Decision, pending: PendingRide, method: String, latencyMs: Long)
+        /** A further tap of the offer already reported by [onTap]; it is no new decision. */
+        fun onClickRetried(pending: PendingRide, method: String)
         fun onPendingOutcome(outcome: PendingOutcome)
         fun onIdle(reason: String)
         /**
@@ -74,7 +78,7 @@ class EngineHost(
     private var toneGenerator: ToneGenerator? = null
 
     /** [rereads]: how many extra reads of a half-read offer this frame already is (PartialFrame). */
-    private data class Frame(val detectedAtMs: Long, val abandons: Int, val rereads: Int = 0)
+    private data class Frame(val detectedAtMs: Long, val abandons: Int, val rereads: Int = 0, val priceHolds: Int = 0)
     private class Miss(val reason: String, val detail: String?, val screen: UiNode, val packageName: String?)
     private class BookedResult(
         val root: AccessibilityNodeInfo?, val parsed: ParsedRide?, val startUptime: Long, val elapsedMs: Long, val aborted: Boolean,
@@ -247,6 +251,13 @@ class EngineHost(
             if (result.startUptime < newestDecidedReadStart) return
             newestDecidedReadStart = result.startUptime
             if (!allowed()) return
+            val hold = if (!config().policy.switches.partialReread || frame.priceHolds >= MAX_PRICE_HOLDS) 0L else PartialFrame.priceHoldMs(
+                result.parsed?.acceptNode != null, result.parsed?.price, config().priceFilterOn, System.currentTimeMillis() - frame.detectedAtMs)
+            if (hold > 0L) {
+                val next = frame.copy(abandons = 0, priceHolds = frame.priceHolds + 1)
+                main.postDelayed({ if (allowed() && flow.pending == null) bookRootRead(next) }, hold)
+                return
+            }
             processFrame(frame.detectedAtMs, null, allowAsyncBook = false, booked = result, rereads = frame.rereads)
             if (reread) {
                 val next = Frame(frame.detectedAtMs, 0, frame.rereads + 1)
@@ -276,6 +287,8 @@ class EngineHost(
             parsed = RideApps.read(app, LiveNode(subtree), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() },
                 hardDeadline = SystemClock.uptimeMillis() + OfferFlow.SUBTREE_PARSE_BUDGET_MS)
             if (parsed?.aborted == true || (parsed?.acceptNode == null && parsed?.isActiveRide != true)) parsed = null
+            // Decided by the full read, which holds an offer whose fare has not drawn yet.
+            if (parsed?.acceptNode != null && parsed?.price == null && cfg.priceFilterOn && cfg.policy.switches.partialReread) parsed = null
         }
         if (parsed == null && booked == null) {
             if (allowAsyncBook) {
@@ -327,6 +340,7 @@ class EngineHost(
             val finish = { method: String ->
                 listener.onTap(action.ride, action.decision, pending, method, System.currentTimeMillis() - detectedAtMs)
                 if (isJeeny && action.ride.destination == null) lateCapture(pending, cfg, height)
+                if (!method.startsWith("not_dispatched")) retryClick(pending, 0, SystemClock.uptimeMillis(), height)
             }
             when {
                 !allowed() -> finish("not_dispatched:gate")
@@ -335,6 +349,35 @@ class EngineHost(
             }
         }
         if (pending.delayMs > 0) main.postDelayed(tap, pending.delayMs) else tap.run()
+    }
+
+    /** Taps again while the decided offer is still on screen (PostClickRetry); the read happens off the main thread. */
+    private fun retryClick(pending: PendingRide, attempt: Int, tappedAt: Long, height: Int) {
+        if (attempt >= PostClickRetry.DELAYS_MS.size || !config().policy.switches.postClickRetry) return
+        val wait = (tappedAt + PostClickRetry.DELAYS_MS[attempt] - SystemClock.uptimeMillis()).coerceAtLeast(0L)
+        main.postDelayed({
+            if (flow.pending === pending && allowed()) try {
+                readerPool.execute {
+                    val cfg = config()
+                    val root = runCatching { service.rootInActiveWindow }.getOrNull()
+                    val app = root?.let { appOf(it.packageName?.toString(), cfg) }
+                    val read = if (root == null || app == null) null else runCatching {
+                        RideApps.read(app, LiveNode(root), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() }, minutesSettled = true)
+                    }.getOrNull()
+                    main.post {
+                        val node = read?.acceptNode
+                        if (node != null && allowed() && isRideAppNode(node) && PostClickRetry.sameOffer(pending, flow.pending, read)) {
+                            val b = node.bounds()
+                            val method = if (PostClickRetry.usesGesture(attempt) && !b.isEmpty && styledGesture(b.centerX.toFloat(), b.centerY.toFloat(), b.right - b.left, b.bottom - b.top)) "gesture"
+                                else clickLadder(node)
+                            listener.onClickRetried(pending, method)
+                            retryClick(pending, attempt + 1, tappedAt, height)
+                        }
+                    }
+                }
+            } catch (_: RejectedExecutionException) {
+            }
+        }, wait)
     }
 
     /** `executeFallbackClicks` (§8): click, parent click, then a 40 ms tap at the node's centre. */
@@ -439,8 +482,33 @@ class EngineHost(
         return runCatching { PostAcceptVerifier.verify(LiveNode(root), config().policy) }.getOrDefault(PostAcceptOutcome.Inconclusive)
     }
 
+    /** The driver's option: taps the confirmed trip's directions once; stops if the ride app is left. */
+    private fun openDirections(attempt: Int) {
+        if (attempt >= DirectionsButton.DELAYS_MS.size) return
+        main.postDelayed({
+            try {
+                readerPool.execute {
+                    val root = runCatching { service.rootInActiveWindow }.getOrNull()
+                    val app = root?.let { appOf(it.packageName?.toString(), config()) }
+                    val button = if (root == null || app == null) null else runCatching { DirectionsButton.find(LiveNode(root), app) }.getOrNull()
+                    main.post {
+                        when {
+                            app == null -> Unit
+                            button != null -> clickLadder(button)
+                            else -> openDirections(attempt + 1)
+                        }
+                    }
+                }
+            } catch (_: RejectedExecutionException) {
+            }
+        }, DirectionsButton.DELAYS_MS[attempt])
+    }
+
     private fun handleOutcome(outcome: PendingOutcome) {
-        if (outcome is PendingOutcome.Confirmed) playAcceptTone()
+        if (outcome is PendingOutcome.Confirmed) {
+            playAcceptTone()
+            if (config().autoOpenMaps) openDirections(0)
+        }
         listener.onPendingOutcome(outcome)
     }
 
@@ -472,6 +540,7 @@ class EngineHost(
     private companion object {
         /** The reference engine's accept tone id (A11y 1103: startTone(86, 800)). */
         const val ACCEPT_TONE = 86
+        const val MAX_PRICE_HOLDS = 2
         val NOISE_WIDGETS = listOf("scrollbar", "edittext", "progressbar", "seekbar", "switch", "toast")
     }
 

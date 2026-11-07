@@ -90,7 +90,7 @@ object ScreenSamples {
         runCatching {
             walker.execute {
                 runCatching {
-                    val sample = ScreenSampler.capture(screen, ScreenSampler.vocabulary(FleetRepository.lexicon().words + EnginePolicyRepository.policy().samplerWords))
+                    val sample = learningSample(screen, reason)
                     remembered = Remembered(now, provider, packageName, reason, sample)
                 }
             }
@@ -136,7 +136,7 @@ object ScreenSamples {
         runCatching {
             walker.execute {
                 runCatching {
-                    val sample = ScreenSampler.capture(screen, ScreenSampler.vocabulary(FleetRepository.lexicon().words + EnginePolicyRepository.policy().samplerWords))
+                    val sample = learningSample(screen, key)
                     if (!markSent(app, sample.signature)) return@runCatching
                     val body = encode(provider, targetVersion(app, packageName), key, sample)
                     scope.launch { SupabaseClient.ingestScreenSample(body) }
@@ -144,6 +144,13 @@ object ScreenSamples {
             }
         }
     }
+
+    /** Keeps the new word the missing part may be, and nothing else (ScreenSampler). */
+    private fun learningSample(screen: UiNode, reason: String) = ScreenSampler.capture(
+        screen, ScreenSampler.vocabulary(FleetRepository.lexicon().words + EnginePolicyRepository.policy().samplerWords),
+        offerLabels = reason.endsWith("no_accept"),
+        besideNumber = reason.endsWith("no_minutes") || reason.endsWith("no_price"),
+    )
 
     private fun today(): String = LocalDate.now(ZoneOffset.UTC).toString()
 

@@ -77,7 +77,7 @@ data class EngineDraft(
     fun body(): JsonObject = buildJsonObject {
         val reading = reading()
         val schema2 = reading != null || EnginePolicy.SCHEMA2_LISTS.any { split(adds[it]).isNotEmpty() || split(removes[it]).isNotEmpty() }
-        put("schema", if (schema2) 2 else 1)
+        put("schema", if (EnginePolicy.SCHEMA3_SWITCHES.any { switches[it] == false }) 3 else if (schema2) 2 else 1)
         put("lists", buildJsonObject {
             for (key in EnginePolicy.LISTS.keys) {
                 val add = split(adds[key]); val remove = split(removes[key])
@@ -302,6 +302,7 @@ object AdminEngine {
         "root_tap" -> "النقر بصلاحية root"; "turbo" -> "التيربو"; "partial_reread" -> "إعادة قراءة العرض الناقص"
         "learned_id_fallback" -> "زر القبول بمعرّفه المتعلَّم"; "beside_reject_fallback" -> "زر القبول بجانب الرفض"
         "missed_offer_watch" -> "رصد الطلبات الفائتة"; "paused_reminder" -> "تنبيه «سبّاق متوقف»"
+        "post_click_retry" -> "إعادة النقر والعرض ظاهر"
         else -> key
     } else key.replace('_', ' ')
 

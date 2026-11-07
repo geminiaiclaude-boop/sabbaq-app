@@ -62,6 +62,13 @@ class AdminLogicTest {
     }
 
     @Test
+    fun `a rejection with its detail is named in words`() {
+        val rejected = diagnose(listOf(row("EVENT_RECEIVED", 9), row("OFFER_DETECTED", 3), row("REJECTED", 3, "failed_price.p-lo-50-cur")).joinToString(","), "")
+        assertTrue(rejected.cause, rejected.cause.contains("الأجرة"))
+        assertEquals(AdminAction.USER, rejected.action)
+    }
+
+    @Test
     fun `events from the ride app are not reported as no events`() {
         val running = diagnose(listOf(row("HEARTBEAT", 1, "healthy"), row("EVENT_RECEIVED", 200)).joinToString(","), beat("healthy"))
         assertFalse(running.cause, running.cause.contains("لم يصل"))

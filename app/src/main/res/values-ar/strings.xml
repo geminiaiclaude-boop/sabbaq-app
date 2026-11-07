@@ -843,6 +843,8 @@
     <string name="afe_waitsave_title">تجاهل طلبات «انتظر ووفّر» (بولت)</string>
     <string name="afe_waitsave_sub">تُرفض طلبات بولت الاقتصادية التي تتطلب الانتظار</string>
     <string name="afe_turbo_title">القبول التيربو</string>
+    <string name="afe_auto_maps_title">فتح الخريطة بعد القبول</string>
+    <string name="afe_auto_maps_sub">بعد تأكيد الرحلة يفتح سبّاق الاتجاهات من تطبيق الرحلات</string>
     <string name="afe_stealth_title">ضغطة تشبه الإصبع</string>
     <string name="afe_stealth_sub">حين يكون الضغط لمسة على الشاشة، تقع قريبًا من المنتصف بفارق بسيط وتدوم كإصبع (5–15 مللي ثانية مع التيربو، 70–250 دونه)</string>
     <string name="afe_turbo_sub">يضغط موضع زر القبول المحفوظ لحظة ظهور الطلب؛ يعمل حين لا يكون أي شرط مفعّلًا</string>
@@ -1210,4 +1212,5 @@
     <string name="pay_gap_have_code">لدي كود تفعيل</string>
     <string name="pay_gap_checking">نتحقق من اشتراكك تلقائيًا كل دقيقة؛ لا تحتاج إعادة فتح التطبيق.</string>
     <string name="cel_subscribe">اشترك الآن</string>
+    <string name="network_weak">الإنترنت ضعيف: قد تتأخر الطلبات</string>
 </resources>

@@ -214,6 +214,11 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         }
     }
 
+    override fun onClickRetried(pending: PendingRide, method: String) {
+        // Not CLICK_RESULT: the server counts those as taps, one for each decided offer.
+        TelemetryRepository.trace(TelemetryStage.ACCEPT_DISPATCHED, "click_retry_$method", provider = pending.provider)
+    }
+
     override fun onPendingOutcome(outcome: PendingOutcome) {
         val now = SystemClock.elapsedRealtime()
         val p = outcome.pending

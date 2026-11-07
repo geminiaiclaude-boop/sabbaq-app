@@ -16,9 +16,16 @@ internal object DeviceFingerprint {
     private val WIDEVINE = UUID.fromString("edef8ba9-79d6-4ace-a3c8-27dcd51d21ed")
 
     @Volatile private var cached: String? = null
+    // Opening MediaDrm is heavy, and licence checks are frequent: a phone without the id is asked once a run.
+    @Volatile private var attempted = false
 
     /** The digest, or null when the phone has no readable DRM id. Reading it is slow: never on the main thread. */
-    suspend fun current(): String? = cached ?: withContext(Dispatchers.IO) { read()?.let(::digest)?.also { cached = it } }
+    suspend fun current(): String? {
+        cached?.let { return it }
+        if (attempted) return null
+        attempted = true
+        return withContext(Dispatchers.IO) { read()?.let(::digest)?.also { cached = it } }
+    }
 
     private fun read(): ByteArray? {
         val drm = runCatching { MediaDrm(WIDEVINE) }.getOrNull() ?: return null

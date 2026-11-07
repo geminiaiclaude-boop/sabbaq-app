@@ -564,7 +564,9 @@ internal fun SabbaqShell(
             Box(Modifier.fillMaxSize()) {
                 SabbaqAmbientBackground(Modifier.matchParentSize())
                 Column(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets)) {
-                    OfflineBanner(online = rememberIsOnline())
+                    val online = rememberIsOnline()
+                    OfflineBanner(online = online)
+                    WeakNetworkLine(online)
                     Box(Modifier.weight(1f).fillMaxWidth()) { content() }
                     // After the pages, so an open drawer closes before any page goes back.
                     BackHandler(enabled = drawerState.isOpen) { closeDrawer() }

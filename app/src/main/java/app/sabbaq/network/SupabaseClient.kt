@@ -995,6 +995,8 @@ object SupabaseClient {
     suspend fun deleteAccount(): Result<Unit> {
         val session = sessions.snapshot()
             ?: return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد"))
+        // A banned account's deletion is refused by the server (0044): keep its files until the administration decides.
+        if (subscriptionSnapshot()?.state == LicenseState.BANNED) return Result.failure(ClientRequestException(if (LocaleManager.isArabic()) "لا يمكن حذف حساب محظور من التطبيق. تواصل مع إدارة سبّاق." else "A blocked account cannot be deleted from the app. Contact Sabbaq's administration."))
         // Receipt photos and support files first: the account's rows go with it, stored files do not (0029, 0033).
         if (deleteMyReceipts().isFailure) {
             return Result.failure(ClientRequestException(if (LocaleManager.isArabic()) "تعذر حذف صور الإيصالات. تحقق من الاتصال ثم أعد المحاولة."
@@ -1022,6 +1024,7 @@ object SupabaseClient {
                 Result.failure(ClientRequestException(
                     when (result["error"]?.jsonPrimitive?.contentOrNull) {
                         "admin_account" -> "حسابات الإدارة لا تُحذف من التطبيق؛ تواصل مع مسؤول النظام."
+                        "account_blocked" -> if (LocaleManager.isArabic()) "لا يمكن حذف حساب محظور من التطبيق. تواصل مع إدارة سبّاق." else "A blocked account cannot be deleted from the app. Contact Sabbaq's administration."
                         "not_found" -> "لم يعد هذا الحساب موجودًا."
                         else -> "تعذر حذف الحساب الآن. حاول مجددًا بعد قليل."
                     }

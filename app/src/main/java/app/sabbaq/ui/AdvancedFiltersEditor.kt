@@ -107,6 +107,7 @@ internal fun AdvancedFiltersEditor(
         SmartDelayCondition(draft, errors, onDraftChange)
         TurboCondition(draft, errors, onDraftChange)
         StealthGesturesCondition(draft, onDraftChange)
+        AutoOpenMapsCondition(draft, onDraftChange)
     }
 }
 
@@ -398,6 +399,18 @@ internal fun StealthGesturesCondition(draft: FilterDraft, onDraftChange: (Filter
         enabled = draft.stealthGestures,
         testKey = "stealth",
         onEnabledChange = { onDraftChange(draft.copy(stealthGestures = it)) },
+    ) { }
+}
+
+/** Opens the map once a ride is confirmed; off by default. */
+@Composable
+internal fun AutoOpenMapsCondition(draft: FilterDraft, onDraftChange: (FilterDraft) -> Unit) {
+    ProConditionCard(
+        title = stringResource(R.string.afe_auto_maps_title),
+        subtitle = stringResource(R.string.afe_auto_maps_sub),
+        enabled = draft.autoOpenMaps,
+        testKey = "auto_maps",
+        onEnabledChange = { onDraftChange(draft.copy(autoOpenMaps = it)) },
     ) { }
 }
 

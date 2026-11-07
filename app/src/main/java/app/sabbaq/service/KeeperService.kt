@@ -346,9 +346,14 @@ class KeeperService : Service() {
         NotificationCenter.post(NotificationTemplates.monitoringStopped(stopText, System.currentTimeMillis()))
     }
 
-    /** The engine cannot accept anything while its permission is off: warn once per change. */
+    private var a11yMissingSinceMs = 0L
+
+    /** The engine cannot accept anything while its permission is off, or its service is dead: warn once per change. */
     private fun checkAccessibility() {
-        val on = isAccessibilityEnabled()
+        val enabled = isAccessibilityEnabled()
+        val nowMs = System.currentTimeMillis()
+        a11yMissingSinceMs = app.sabbaq.core.engine.A11yHealth.missingSince(enabled, SabbaqA11yService.instance != null, a11yMissingSinceMs, nowMs)
+        val on = enabled && !app.sabbaq.core.engine.A11yHealth.dead(a11yMissingSinceMs, nowMs)
         val before = accessibilityWasOn
         accessibilityWasOn = on
         if (!on && before != false) {
