@@ -32,7 +32,7 @@ internal object DeviceSetupUi {
         // Without the service nothing can read the screen: offer the driver's own word right away.
         if (service != null) service.beginDeviceSetupCheck(step) else Settings.markDeviceSetupTried(DeviceSetup.key(family, step))
         return (intents(context, family, step) + PowerSetup.appDetailsIntent(context)).any { intent ->
-            runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+            runCatching { context.startActivity(SettingsHighlight.forApp(context, intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
         }
     }
 

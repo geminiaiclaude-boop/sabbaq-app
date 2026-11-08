@@ -87,9 +87,9 @@ object KeepAlive {
         runCatching { !context.packageManager.isAutoRevokeWhitelisted }.getOrDefault(false)
 
     /** The screen where the driver turns off "pause app activity if unused". */
-    fun hibernationIntent(context: Context): Intent =
+    fun hibernationIntent(context: Context): Intent = app.sabbaq.ui.SettingsHighlight.forApp(context,
         Intent(if (Build.VERSION.SDK_INT >= 30) Intent.ACTION_AUTO_REVOKE_PERMISSIONS else android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            Uri.fromParts("package", context.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            Uri.fromParts("package", context.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
     /** App standby bucket (API 28+), or 10 (active) when unknown. */
     fun standbyBucket(context: Context): Int = if (Build.VERSION.SDK_INT >= 28) runCatching {

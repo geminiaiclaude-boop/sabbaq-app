@@ -42,7 +42,7 @@ internal object PowerSetup {
     }
 
     fun appDetailsIntent(context: Context): Intent =
-        Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+        SettingsHighlight.forApp(context, Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
 
     private val AUTOSTART_BRANDS = setOf(
         "xiaomi", "redmi", "poco", "huawei", "honor", "oppo", "realme", "oneplus",

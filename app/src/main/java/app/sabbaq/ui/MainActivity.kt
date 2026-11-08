@@ -252,6 +252,10 @@ class MainActivity : AppCompatActivity() {
             }
             val permissionRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
                 notificationsGranted = it
+                // Refused for good: Android no longer asks, so open Sabbaq's own notification page instead.
+                if (!it && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                    runCatching { startActivity(SettingsHighlight.notificationSettings(this@MainActivity)) }
+                }
             }
             val restrictedSettingsLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.StartActivityForResult()

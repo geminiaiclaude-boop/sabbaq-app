@@ -35,9 +35,9 @@ object AccessibilitySetup {
         installerPackageName == GOOGLE_PLAY_INSTALLER
 
     fun appDetailsIntent(context: Context): Intent =
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+        SettingsHighlight.forApp(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
             data = Uri.parse("package:${context.packageName}")
-        }
+        })
 
     /**
      * Accessibility settings scrolled to Sabbaq's row and highlighted. Samsung lists downloaded services in a sub-menu
@@ -52,7 +52,6 @@ object AccessibilitySetup {
         val intent = if (owner != null) Intent("com.samsung.accessibility.installed_service").setClassName(owner.packageName, owner.name)
             else Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
         val key = context.packageName + "/" + app.sabbaq.service.SabbaqA11yService::class.java.name
-        return intent.putExtra(":settings:fragment_args_key", key)
-            .putExtra(":settings:show_fragment_args", android.os.Bundle().apply { putString(":settings:fragment_args_key", key) })
+        return SettingsHighlight.mark(intent, key)
     }
 }

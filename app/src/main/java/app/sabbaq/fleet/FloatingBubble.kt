@@ -66,7 +66,7 @@ object FloatingBubble {
     fun permitted(context: Context): Boolean = AndroidSettings.canDrawOverlays(context)
 
     fun permissionIntent(context: Context): Intent =
-        Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+        app.sabbaq.ui.SettingsHighlight.forApp(context, Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     /**
@@ -79,7 +79,7 @@ object FloatingBubble {
     fun openPermission(context: Context) {
         val activity = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
             .firstOrNull { it is android.app.Activity } as? android.app.Activity
-        val intent = Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+        val intent = app.sabbaq.ui.SettingsHighlight.forApp(context, Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
         if (activity != null && runCatching { activity.startActivityForResult(intent, REQUEST_OVERLAY) }.isSuccess) return
         val listed = runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
         if (listed && Build.VERSION.SDK_INT >= 30) {
