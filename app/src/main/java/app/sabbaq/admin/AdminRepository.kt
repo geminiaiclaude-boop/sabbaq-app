@@ -330,6 +330,27 @@ object AdminRepository {
         )
     }
 
+    /** «مشاكل الدخول»: failed sign-ins reported by the phones, grouped by cause, and the sign-ins that worked (0054). */
+    suspend fun loginHealth(days: Int = 7): Result<AdminLoginHealth> =
+        SupabaseClient.adminRpc("admin_login_health", buildJsonObject { put("p_days", days) }).mapCatching { body ->
+            val root = json.parseToJsonElement(body) as JsonObject
+            val s = root["signins"] as? JsonObject
+            AdminLoginHealth(
+                groups = (root["groups"] as? JsonArray).orEmpty().mapNotNull { e ->
+                    val r = e as? JsonObject ?: return@mapNotNull null
+                    LoginFailureGroup(r.str("stage") ?: return@mapNotNull null, r.str("code") ?: return@mapNotNull null, r.int("http") ?: 0,
+                        r.str("provider_code"), r.int("n") ?: 0, r.int("devices") ?: 0, r.instant("last_at"), r.str("detail"), r.str("app_version"))
+                },
+                recent = (root["recent"] as? JsonArray).orEmpty().mapNotNull { e ->
+                    val r = e as? JsonObject ?: return@mapNotNull null
+                    LoginFailure(r.instant("at"), r.str("stage") ?: return@mapNotNull null, r.str("code") ?: return@mapNotNull null, r.int("http") ?: 0,
+                        r.str("provider_code"), r.str("detail"), r.str("support_id"), r.str("app_version"), r.str("maker"), r.int("sdk"))
+                },
+                signins = LoginSignins(s?.int("google_users") ?: 0, s?.int("phone_users") ?: 0, s?.instant("last_google"), s?.instant("last_phone"),
+                    s?.int("new_24h") ?: 0, s?.int("signins_24h") ?: 0),
+            )
+        }
+
     // ---- Activation codes
 
     suspend fun codes(offset: Int): Result<AdminPageOf<AdminCode>> =

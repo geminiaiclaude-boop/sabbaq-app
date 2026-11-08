@@ -10,7 +10,8 @@ create table if not exists auth.users (
     raw_user_meta_data jsonb not null default '{}'::jsonb,
     encrypted_password text,
     last_sign_in_at timestamptz,
-    banned_until timestamptz
+    banned_until timestamptz,
+    created_at timestamptz default now()
 );
 create table if not exists auth.sessions (
     id uuid primary key,

@@ -159,3 +159,6 @@ reset role;
 
 -- A new Saudi number signs up by SMS code (0053).
 \ir phone_otp_signup_test.sql
+
+-- The administration sees why drivers cannot sign in (0054).
+\ir login_health_test.sql

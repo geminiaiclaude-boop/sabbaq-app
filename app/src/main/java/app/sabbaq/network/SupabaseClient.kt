@@ -18,7 +18,10 @@ import app.sabbaq.support.SupportConversation
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -773,7 +776,9 @@ object SupabaseClient {
      * يبدأ Google Credential Manager من Activity فقط، ثم يستبدل Google ID token بجلسة
      * Supabase ويفحص إنشاء ملف السائق قبل كشف رمز الجلسة للمستدعي.
      */
-    suspend fun signInWithGoogle(context: Context): Result<String> {
+    suspend fun signInWithGoogle(context: Context): Result<String> = googleSignIn(context).reportedAs("google")
+
+    private suspend fun googleSignIn(context: Context): Result<String> {
         val webClientId = NetworkInputValidator.googleWebClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
             ?: return invalidInput((if (LocaleManager.isArabic()) "الدخول باستخدام Google غير متاح في هذا الإصدار. حدّث التطبيق أو جرّب رقم الجوال." else "Google sign-in is not available in this version. Update the app or try the phone number."))
         val activity = context.findActivity()
@@ -801,9 +806,11 @@ object SupabaseClient {
             throw cancelled
         } catch (credEx: GetCredentialException) {
             val type = credEx.type.substringAfterLast('.').ifBlank { "UNKNOWN" }
-            return Result.failure(ClientRequestException((if (LocaleManager.isArabic()) "تعذر الحصول على هوية Google من خدمات الجهاز. [G-PLAY-$type]" else "Could not get the Google identity from the device services. [G-PLAY-$type]")))
-        } catch (_: Exception) {
-            return Result.failure(ClientRequestException((if (LocaleManager.isArabic()) "تعذر بدء تسجيل الدخول باستخدام Google. [G-INIT-FAIL]" else "Could not start Google sign-in. [G-INIT-FAIL]")))
+            return Result.failure(ClientRequestException((if (LocaleManager.isArabic()) "تعذر الحصول على هوية Google من خدمات الجهاز. [G-PLAY-$type]" else "Could not get the Google identity from the device services. [G-PLAY-$type]"),
+                detail = credEx.javaClass.simpleName))
+        } catch (error: Exception) {
+            return Result.failure(ClientRequestException((if (LocaleManager.isArabic()) "تعذر بدء تسجيل الدخول باستخدام Google. [G-INIT-FAIL]" else "Could not start Google sign-in. [G-INIT-FAIL]"),
+                detail = error.javaClass.simpleName))
         }
         val idToken = NetworkInputValidator.token(googleCredential.idToken)
             ?: return invalidInput((if (LocaleManager.isArabic()) "رمز هوية Google غير صالح أو منتهي الصلاحية. [G-TOKEN-INVALID]" else "The Google identity token is invalid or expired. [G-TOKEN-INVALID]"))
@@ -841,7 +848,9 @@ object SupabaseClient {
     }
 
     /** يرسل تحدي OTP إلى رقم سعودي بعد تحويله فقط إلى +9665XXXXXXXX. */
-    suspend fun requestPhoneOtp(phone: String): Result<Unit> {
+    suspend fun requestPhoneOtp(phone: String): Result<Unit> = phoneOtpRequest(phone).reportedAs("otp_request")
+
+    private suspend fun phoneOtpRequest(phone: String): Result<Unit> {
         val safePhone = NetworkInputValidator.saudiE164(phone)
             ?: return invalidInput("أدخل رقم جوالك السعودي المكوّن من 10 أرقام ويبدأ بـ05.")
         val attempt = sessions.beginAuthentication()
@@ -865,7 +874,9 @@ object SupabaseClient {
      * يتحقق من ستة أرقام فقط ثم ينشئ ملف السائق قبل تفعيل الجلسة الذاكرية.
      * لا يُحفظ الرمز أو nonce أو أي token على القرص.
      */
-    suspend fun verifyPhoneOtp(phone: String, code: String): Result<String> {
+    suspend fun verifyPhoneOtp(phone: String, code: String): Result<String> = phoneOtpVerify(phone, code).reportedAs("otp_verify")
+
+    private suspend fun phoneOtpVerify(phone: String, code: String): Result<String> {
         val safePhone = NetworkInputValidator.saudiE164(phone)
             ?: return invalidInput("أدخل رقم جوالك السعودي المكوّن من 10 أرقام ويبدأ بـ05.")
         val safeCode = NetworkInputValidator.otpCode(code)
@@ -1599,8 +1610,9 @@ object SupabaseClient {
         val providerCode = runCatching {
             json.parseToJsonElement(response.body).jsonObject["error_code"]?.jsonPrimitive?.contentOrNull
         }.getOrNull()
-        val message = CustomerErrorMessages.forResponse(response.code, providerCode, serverErrorDetail(response.body), operation)
-        return Result.failure(ClientRequestException(message))
+        val detail = serverErrorDetail(response.body)
+        val message = CustomerErrorMessages.forResponse(response.code, providerCode, detail, operation)
+        return Result.failure(ClientRequestException(message, response.code, providerCode, detail))
     }
 
     private fun serverErrorDetail(body: String): String? {
@@ -1627,12 +1639,40 @@ object SupabaseClient {
         } catch (_: ResponseTooLargeException) {
             Result.failure(ClientRequestException("تعذر إكمال هذه الخطوة. حاول مجددًا بعد قليل."))
         } catch (_: IOException) {
-            Result.failure(ClientRequestException("تعذر الاتصال بالخدمة؛ تحقق من الشبكة وحاول لاحقًا"))
+            Result.failure(ClientRequestException("تعذر الاتصال بالخدمة؛ تحقق من الشبكة وحاول لاحقًا", http = 0))
         } catch (error: ClientRequestException) {
             Result.failure(error)
         } catch (_: Exception) {
             Result.failure(ClientRequestException("تعذر إكمال العملية بسبب استجابة غير متوقعة"))
         }
+    }
+
+    private val loginReports = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val lastLoginReport = HashMap<String, Long>()
+
+    /**
+     * A failed sign-in step goes to the administration's «مشاكل الدخول» card (`report_login_failure`, 0054) without
+     * a session: the step, the support code the driver saw, the status and Supabase's own words, never the number,
+     * the code or a token. The same failure is sent once a minute at most; sending never delays or changes [this].
+     */
+    private fun <T> Result<T>.reportedAs(stage: String): Result<T> {
+        val error = exceptionOrNull() ?: return this
+        if (error is CancellationException) return this
+        val request = error as? ClientRequestException
+        val code = LoginFailureReport.code(error.message, request?.http ?: -1)
+        val now = SystemClock.elapsedRealtime()
+        synchronized(lastLoginReport) {
+            val last = lastLoginReport["$stage/$code"]
+            if (last != null && now - last < 60_000L) return this
+            lastLoginReport["$stage/$code"] = now
+        }
+        val body = LoginFailureReport.body(stage, code, request?.http ?: -1, request?.providerCode, request?.detail,
+            app.sabbaq.telemetry.TelemetryRepository.currentCorrelationId(), BuildConfig.VERSION_NAME,
+            android.os.Build.MANUFACTURER, android.os.Build.VERSION.SDK_INT)
+        loginReports.launch {
+            runCatching { execute(requestBuilder(endpoint("rest/v1/rpc/report_login_failure")).post(body.toString().toRequestBody(jsonMediaType)).build()) }
+        }
+        return this
     }
 
     private fun <T> invalidInput(message: String): Result<T> = Result.failure(ClientRequestException(message))
@@ -1644,7 +1684,13 @@ object SupabaseClient {
         val isSuccessful: Boolean get() = code in 200..299
     }
 
-    private class ClientRequestException(message: String) : Exception(message)
+    /** [http] is the server's status (0: no answer, -1: refused on the phone); the rest is what Supabase said. */
+    private class ClientRequestException(
+        message: String,
+        val http: Int = -1,
+        val providerCode: String? = null,
+        val detail: String? = null,
+    ) : Exception(message)
     private class SessionExpiredException : Exception("انتهت الجلسة؛ جارٍ تجديدها")
     private class RefreshRefusedException : Exception("رفض الخادم تجديد الجلسة")
     private class ResponseTooLargeException : IOException()

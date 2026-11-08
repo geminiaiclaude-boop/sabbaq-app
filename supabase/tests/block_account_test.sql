@@ -193,6 +193,7 @@ from (select string_agg(p.proname, ', ') missing
         and p.proname not in ('app_update_info', 'current_trial_enabled', 'delete_my_account', 'ensure_driver_profile',
                               'ingest_offer_telemetry', 'is_admin', 'mark_notifications_read', 'my_notifications', 'my_referrals',
                               'account_may_delete_files', 'account_not_blocked', 'public_offer', 'register_driver', 'register_push_token',
+                              'report_login_failure',
                               'social_links', 'support_my_thread', 'support_react', 'support_send', 'support_unread')
         and pg_get_functiondef(p.oid) !~ 'account_blocked|account_refused') s;
 
