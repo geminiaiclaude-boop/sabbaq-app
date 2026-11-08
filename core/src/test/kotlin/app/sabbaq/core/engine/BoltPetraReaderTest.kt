@@ -2,6 +2,7 @@ package app.sabbaq.core.engine
 
 import app.sabbaq.core.Bounds
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -98,5 +99,13 @@ class BoltPetraReaderTest {
         assertEquals("bolt", RideApps.read(RideApp.BOLT, FakeNode(rect = Bounds(0, 0, 1080, 2400), children = listOf(
             FakeNode(text = "21 ر.س", rect = row(1300)), FakeNode(text = "3 دقيقة", rect = row(1400)),
             FakeNode(text = "قبول", isClickable = true, rect = Bounds(60, 2150, 1020, 2300)))), 2400, EngineConfig(), null, { 0L })!!.provider)
+    }
+
+    @Test
+    fun only_a_listed_ride_app_window_may_be_sampled() {
+        for (p in listOf(RideApps.JEENY_PACKAGE, RideApps.BOLT_PACKAGE, RideApps.PETRA_PACKAGE, "com.PetraRide_Captain")) assertTrue(p, RideApps.isListed(p))
+        // The windows field samples caught after a tap on 2026-11-08, and a package that only looks like a ride app.
+        for (p in listOf("com.whatsapp", "com.sec.android.app.launcher", "com.google.android.googlequicksearchbox", "app.sabbaq.driver", "com.city.taxi.driver", null))
+            assertFalse(p.toString(), RideApps.isListed(p))
     }
 }

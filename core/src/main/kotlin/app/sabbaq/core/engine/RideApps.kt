@@ -31,6 +31,12 @@ object RideApps {
     /** Package names the accessibility service listens to for [target], plus Sabbaq's own (live accept test). */
     fun packages(target: TargetApp, ownPackage: String): Array<String> = ridePackages(target) + ownPackage
 
+    /**
+     * True only for a listed ride app's own package. The active window after a tap can be any app (WhatsApp,
+     * the launcher, Sabbaq itself: field samples of 2026-11-08), and no screen of those may leave the phone.
+     */
+    fun isListed(packageName: String?): Boolean = packageName != null && packageName in ridePackages(TargetApp.BOTH)
+
     private fun ridePackages(target: TargetApp): Array<String> = when (target) {
         TargetApp.JEENY -> arrayOf(JEENY_PACKAGE)
         TargetApp.BOLT -> arrayOf(BOLT_PACKAGE)

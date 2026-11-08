@@ -3,6 +3,7 @@ package app.sabbaq.fleet
 import android.content.Context
 import android.os.SystemClock
 import app.sabbaq.BuildConfig
+import app.sabbaq.core.engine.RideApps
 import app.sabbaq.core.engine.ScreenSampler
 import app.sabbaq.core.engine.UiNode
 import app.sabbaq.network.SupabaseClient
@@ -55,6 +56,7 @@ object ScreenSamples {
     fun captureRejected(provider: String, packageName: String?, kind: String, screen: UiNode?, read: String) {
         val app = appContext ?: return
         screen ?: return
+        if (!RideApps.isListed(packageName)) return
         val key = "check_$kind"
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val dayKey = "${key}_day"
@@ -84,6 +86,7 @@ object ScreenSamples {
      */
     fun remember(provider: String, packageName: String?, reason: String, screen: UiNode?) {
         screen ?: return
+        if (!RideApps.isListed(packageName)) return
         val now = SystemClock.elapsedRealtime()
         if (now - lastRememberAt < 2_000L) return
         lastRememberAt = now
@@ -125,6 +128,7 @@ object ScreenSamples {
     fun capture(provider: String, packageName: String?, reason: String, screen: UiNode?) {
         val app = appContext ?: return
         screen ?: return
+        if (!RideApps.isListed(packageName)) return
         val key = reason.lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '_' }.take(32).ifEmpty { return }
         val now = SystemClock.elapsedRealtime()
         synchronized(lastAttempt) {
