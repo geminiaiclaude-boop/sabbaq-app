@@ -156,3 +156,6 @@ reset role;
 
 -- Blocking a person, not only an account (0041).
 \ir block_account_test.sql
+
+-- A new Saudi number signs up by SMS code (0053).
+\ir phone_otp_signup_test.sql
