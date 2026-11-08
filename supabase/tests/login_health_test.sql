@@ -44,6 +44,17 @@ reset role;
 select pg_temp.expect_lh((select count(*) from private.login_failures where code = 'OTP-EXPIRED') = 21,
     'one sender reports at most 20 a day whatever support id it claims, and another sender still can');
 
+-- A caller writing its own first X-Forwarded-For hop is still the proxy's last hop, and Cloudflare's address wins.
+set role anon;
+select set_config('request.headers', json_build_object('x-forwarded-for', '1.1.1.' || g || ', 10.0.0.9')::text, false),
+       public.report_login_failure('otp_request', 'NET', 0) from generate_series(1, 25) g;
+select set_config('request.headers', json_build_object('x-forwarded-for', '1.1.1.' || g || ', 10.0.0.9', 'cf-connecting-ip', '10.0.0.8')::text, false),
+       public.report_login_failure('otp_request', 'LOCAL', 0) from generate_series(1, 25) g;
+reset role;
+select pg_temp.expect_lh((select count(*) from private.login_failures where code = 'NET') = 20, 'a forged first hop does not escape the cap');
+select pg_temp.expect_lh((select count(*) from private.login_failures where code = 'LOCAL') = 20, 'the Cloudflare address is the sender');
+delete from private.login_failures where code in ('NET', 'LOCAL');
+
 -- Nobody but an administrator reads it.
 select pg_temp.expect_lh(not has_table_privilege('anon', 'private.login_failures', 'select')
     and not has_table_privilege('authenticated', 'private.login_failures', 'select'), 'the table is closed to clients');

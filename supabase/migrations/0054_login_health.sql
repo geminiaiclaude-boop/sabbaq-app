@@ -31,7 +31,7 @@ insert into private.login_report_salt (salt) values (md5(gen_random_uuid()::text
 
 -- Anonymous on purpose: the driver is not signed in, so everything here is what a phone claims. Every field is
 -- checked; digit runs and links are removed from the text; the caps count the sender's address, which the caller
--- cannot pick (20 a day per sender, 1000 per step, 3000 in all); rows older than 30 days are dropped.
+-- cannot pick (20 a day per sender, 300 per cause, 1000 per step, 3000 in all); rows older than 30 days are dropped.
 create or replace function public.report_login_failure(
     p_stage text, p_code text, p_http int, p_provider_code text default null, p_detail text default null,
     p_support_id text default null, p_app_version text default null, p_maker text default null, p_sdk int default null
@@ -62,11 +62,16 @@ begin
         v_headers := nullif(current_setting('request.headers', true), '')::json;
     exception when others then v_headers := null;
     end;
-    v_ip := coalesce(v_headers ->> 'cf-connecting-ip', split_part(coalesce(v_headers ->> 'x-forwarded-for', ''), ',', 1), '');
+    -- cf-connecting-ip is overwritten by Cloudflare in front of Supabase; without it, the last X-Forwarded-For hop
+    -- (appended by the proxy), never the first one, which the caller writes.
+    v_ip := coalesce(nullif(trim(v_headers ->> 'cf-connecting-ip'), ''),
+        (regexp_split_to_array(coalesce(v_headers ->> 'x-forwarded-for', ''), '\s*,\s*'))[
+            array_length(regexp_split_to_array(coalesce(v_headers ->> 'x-forwarded-for', ''), '\s*,\s*'), 1)], '');
     v_source := left(md5(trim(v_ip) || '|' || current_date::text || '|' || (select salt from private.login_report_salt)), 16);
 
     if (select count(*) from private.login_failures where at > now() - interval '1 day') >= 3000 then return; end if;
     if (select count(*) from private.login_failures where stage = p_stage and at > now() - interval '1 day') >= 1000 then return; end if;
+    if (select count(*) from private.login_failures where stage = p_stage and code = p_code and at > now() - interval '1 day') >= 300 then return; end if;
     if (select count(*) from private.login_failures where source = v_source and at > now() - interval '1 day') >= 20 then return; end if;
 
     delete from private.login_failures where at < now() - interval '30 days';
