@@ -44,8 +44,12 @@ object AccessibilitySetup {
      * of their own, opened directly when the phone has it, so the driver does not hunt for it.
      */
     fun accessibilitySettingsIntent(context: Context): Intent {
-        val samsung = Intent("com.samsung.accessibility.installed_service")
-        val intent = if (runCatching { samsung.resolveActivity(context.packageManager) != null }.getOrDefault(false)) samsung
+        // Only the phone's own settings may answer: another app declaring this action must never open instead.
+        @Suppress("DEPRECATION")
+        val owner = runCatching {
+            context.packageManager.resolveActivity(Intent("com.samsung.accessibility.installed_service"), 0)?.activityInfo
+        }.getOrNull()?.takeIf { it.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 }
+        val intent = if (owner != null) Intent("com.samsung.accessibility.installed_service").setClassName(owner.packageName, owner.name)
             else Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
         val key = context.packageName + "/" + app.sabbaq.service.SabbaqA11yService::class.java.name
         return intent.putExtra(":settings:fragment_args_key", key)
