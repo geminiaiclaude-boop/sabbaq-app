@@ -260,7 +260,7 @@ class MainActivity : AppCompatActivity() {
                 // Restricted Settings menu action was accepted. Open the target
                 // screen after the user returns; the system then reflects the
                 // real state and shows no extra block when it was accepted.
-                runCatching { startActivity(AccessibilitySetup.accessibilitySettingsIntent()) }
+                runCatching { startActivity(AccessibilitySetup.accessibilitySettingsIntent(this)) }
                     .onFailure { permissionMessage = (if (LocaleManager.isArabic()) "تعذر فتح إعدادات إمكانية الوصول. حاول مجددًا من لوحة القيادة." else "Could not open the accessibility settings. Try again from the dashboard.") }
             }
             val endSession = {
@@ -384,7 +384,7 @@ class MainActivity : AppCompatActivity() {
                         if (AccessibilitySetup.requiresRestrictedSettingsGuidance(this@MainActivity)) {
                             showRestrictedA11yGuidance = true
                         } else {
-                            runCatching { startActivity(AccessibilitySetup.accessibilitySettingsIntent()) }
+                            runCatching { startActivity(AccessibilitySetup.accessibilitySettingsIntent(this)) }
                                 .onFailure { permissionMessage = (if (LocaleManager.isArabic()) "تعذر فتح إعدادات إمكانية الوصول. حاول مجددًا من لوحة القيادة." else "Could not open the accessibility settings. Try again from the dashboard.") }
                         }
                     },

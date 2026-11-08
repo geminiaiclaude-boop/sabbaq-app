@@ -84,7 +84,7 @@ class LiveAcceptTestActivity : AppCompatActivity() {
                 Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
                     LiveAcceptTestScreen(
                         onOpenAccessibility = {
-                            runCatching { startActivity(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                            runCatching { startActivity(AccessibilitySetup.accessibilitySettingsIntent(this@LiveAcceptTestActivity)) }
                         },
                         onClose = ::finish,
                     )

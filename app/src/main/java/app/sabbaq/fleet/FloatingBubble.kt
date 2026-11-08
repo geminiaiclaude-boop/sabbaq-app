@@ -107,6 +107,29 @@ object FloatingBubble {
     }
 
     /** The dashboard switch turned off: the same as the control's own close button. */
+    private val restoreTouch = Runnable { setTouchable(true) }
+
+    /**
+     * The engine is about to touch the screen: the floating button lets touches through for a moment, so a tap on an
+     * accept button under it lands on the button. Must run on the main thread, before the gesture is sent.
+     */
+    fun letTouchesThrough(ms: Long = 600L) {
+        if (Looper.myLooper() != Looper.getMainLooper() || root == null) return
+        setTouchable(false)
+        main.removeCallbacks(restoreTouch)
+        main.postDelayed(restoreTouch, ms)
+    }
+
+    private fun setTouchable(touchable: Boolean) {
+        val view = root ?: return
+        val lp = params ?: return
+        val flag = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        val next = if (touchable) lp.flags and flag.inv() else lp.flags or flag
+        if (next == lp.flags) return
+        lp.flags = next
+        runCatching { (view.context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).updateViewLayout(view, lp) }
+    }
+
     fun hide() {
         Settings.floatingBubble = false
         refresh()

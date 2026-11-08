@@ -39,6 +39,16 @@ object AccessibilitySetup {
             data = Uri.parse("package:${context.packageName}")
         }
 
-    fun accessibilitySettingsIntent(): Intent =
-        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+    /**
+     * Accessibility settings scrolled to Sabbaq's row and highlighted. Samsung lists downloaded services in a sub-menu
+     * of their own, opened directly when the phone has it, so the driver does not hunt for it.
+     */
+    fun accessibilitySettingsIntent(context: Context): Intent {
+        val samsung = Intent("com.samsung.accessibility.installed_service")
+        val intent = if (runCatching { samsung.resolveActivity(context.packageManager) != null }.getOrDefault(false)) samsung
+            else Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        val key = context.packageName + "/" + app.sabbaq.service.SabbaqA11yService::class.java.name
+        return intent.putExtra(":settings:fragment_args_key", key)
+            .putExtra(":settings:show_fragment_args", android.os.Bundle().apply { putString(":settings:fragment_args_key", key) })
+    }
 }

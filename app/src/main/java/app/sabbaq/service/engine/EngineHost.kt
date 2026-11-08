@@ -170,7 +170,8 @@ class EngineHost(
         lastEventProcessedMs = now
         if (!allowed()) return
         val cfg = config()
-        if (cfg.instantTurbo && flow.pending == null) {
+        // A blind turbo tap needs the ride app on a lit, unlocked screen: never on the lock screen.
+        if (cfg.instantTurbo && flow.pending == null && screenInUse()) {
             val src = event.source
             if (src != null && quickScan(src, 0)) {
                 val turboApp = RideApps.of(event.packageName?.toString(), cfg.targetApp)
@@ -438,6 +439,7 @@ class EngineHost(
         val y = point?.second ?: b!!.centerY
         val w = if (point == null && b != null) b.right - b.left else TapStyle.BLIND_WIDTH
         val h = if (point == null && b != null) b.bottom - b.top else TapStyle.BLIND_HEIGHT
+        app.sabbaq.fleet.FloatingBubble.letTouchesThrough()
         RootShell.tap(x, y, w, h, cfg.turboModeEnabled) { sent ->
             main.post { finish(if (sent) "root" else clickLadder(node, point)) }
         }
@@ -472,10 +474,16 @@ class EngineHost(
     }
 
     private fun gestureAt(x: Float, y: Float, holdMs: Long = OfferFlow.MIN_TAP_HOLD_MS): Boolean {
+        app.sabbaq.fleet.FloatingBubble.letTouchesThrough()
         val path = Path().apply { moveTo(x, y) }
         val gesture = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0L, holdMs)).build()
         return runCatching { service.dispatchGesture(gesture, null, null) }.getOrDefault(false)
     }
+
+    private fun screenInUse(): Boolean = runCatching {
+        (service.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).isInteractive &&
+            !(service.getSystemService(android.content.Context.KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked
+    }.getOrDefault(true)
 
     /** `quickScanForOfferSignal`: an offer word within depth 4, 8 children per node, no time budget. */
     private fun quickScan(node: AccessibilityNodeInfo, depth: Int): Boolean {
