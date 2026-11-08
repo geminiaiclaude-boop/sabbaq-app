@@ -697,11 +697,11 @@ Write your problem or question and our team will reply here during working hours
     <string name="scenes_stage3_d">with one tap</string>
     <string name="adx_title">How does automatic acceptance work?</string>
     <string name="adx_read_title">Reading orders</string>
-    <string name="adx_read_body">When you start Sabbaq, it uses the \"Accessibility\" permission to read the order screen shown in supported apps only. It reads the order texts and the details of the screen elements, such as their description, identifiers, type, the accept button\'s position and whether it can be tapped.</string>
+    <string name="adx_read_body">When you start Sabbaq, it uses the Accessibility permission only to read the offers shown to you in the ride apps you choose and, when you ask for it or enable an option that needs it, the phone settings screens related to Sabbaq or another ride app you use.</string>
     <string name="adx_accept_title">Acceptance by your conditions</string>
-    <string name="adx_accept_body">If the order matches your saved conditions for fare, distance, time and excluded words, Sabbaq can tap the accept button once. You set the conditions and decide when to turn the feature on or off. The feature makes no independent decisions and uses no artificial intelligence to choose.</string>
+    <string name="adx_accept_body">If an offer matches your saved conditions, Sabbaq taps accept for you. You set the conditions and decide when to turn the feature on or off. The feature makes no independent decisions and uses no artificial intelligence to choose.</string>
     <string name="adx_privacy_title">Order details privacy</string>
-    <string name="adx_privacy_body">The screen details are processed on your device, and the accessibility service does not send them over the internet. Account and subscription data are stored separately through the account service, as the privacy policy explains.</string>
+    <string name="adx_privacy_body">Screen details are processed on your device. Only technical diagnostics are sent and, when a screen cannot be read, its structure with names, addresses and phone numbers removed, only to improve the service; it is never sold or used for ads. Details are in the privacy policy.</string>
     <string name="adx_consent_title">Consent does not turn the feature on</string>
     <string name="adx_consent_body">After you consent, we open Android settings for you to enable the permission yourself, then you can return and start Sabbaq. Choosing \"Not now\" or closing this window grants no consent and does not enable automatic acceptance.</string>
     <string name="adx_accept_btn">I agree, open the permission settings</string>
