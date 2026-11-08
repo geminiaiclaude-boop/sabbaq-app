@@ -77,7 +77,8 @@ data class EngineDraft(
     fun body(): JsonObject = buildJsonObject {
         val reading = reading()
         val schema2 = reading != null || EnginePolicy.SCHEMA2_LISTS.any { split(adds[it]).isNotEmpty() || split(removes[it]).isNotEmpty() }
-        put("schema", if (EnginePolicy.SCHEMA3_SWITCHES.any { switches[it] == false }) 3 else if (schema2) 2 else 1)
+        val schema4 = EnginePolicy.SCHEMA4_KEYS.any { split(adds[it]).isNotEmpty() || split(removes[it]).isNotEmpty() || timing[it].orEmpty().isNotBlank() || switches[it] == false }
+        put("schema", if (schema4) 4 else if (EnginePolicy.SCHEMA3_SWITCHES.any { switches[it] == false }) 3 else if (schema2) 2 else 1)
         put("lists", buildJsonObject {
             for (key in EnginePolicy.LISTS.keys) {
                 val add = split(adds[key]); val remove = split(removes[key])
@@ -295,6 +296,11 @@ object AdminEngine {
         "post_accept_timeout_ms" -> "مهلة تأكيد القبول"; "same_ride_cooldown_ms" -> "مهلة الطلب نفسه بعد النقر"
         "post_click_suppress_ms" -> "تجاهل الطلب نفسه بعد النقر"; "global_click_cooldown_ms" -> "أقل فاصل بين نقرتين"
         "late_capture_delay_ms" -> "انتظار القراءة بعد التيربو"; "turbo_same_offer_ms" -> "نافذة الطلب نفسه في التيربو"
+        "price_hold_ms" -> "انتظار سعر متأخر"
+        "bolt_price_hold_ms" -> "انتظار سعر متأخر في بولت"
+        "click_retry_gap_ms" -> "الفاصل بين إعادات النقر"
+        "click_retry_window_ms" -> "مدة إعادة النقر"
+        "bolt_click_retry_window_ms" -> "مدة إعادة النقر في بولت"
         else -> key
     } else key.removeSuffix("_ms").replace('_', ' ')
 
@@ -303,6 +309,9 @@ object AdminEngine {
         "learned_id_fallback" -> "زر القبول بمعرّفه المتعلَّم"; "beside_reject_fallback" -> "زر القبول بجانب الرفض"
         "missed_offer_watch" -> "رصد الطلبات الفائتة"; "paused_reminder" -> "تنبيه «سبّاق متوقف»"
         "post_click_retry" -> "إعادة النقر والعرض ظاهر"
+        "split_fare" -> "السعر المنفصل عن عملته"
+        "trip_mode" -> "وضع الرحلة"
+        "setup_moves" -> "التنقل في إعدادات الجوال"
         else -> key
     } else key.replace('_', ' ')
 
@@ -320,6 +329,50 @@ object AdminEngine {
         "petra.reject_ids" to "بترا: معرّفات زر الرفض", "petra.price_ids" to "بترا: معرّفات السعر", "petra.time_ids" to "بترا: معرّفات الوقت",
         "verify.still_offer" to "التأكيد بعد النقر: نصوص «العرض ما زال ظاهرًا»", "verify.active_ride" to "التأكيد بعد النقر: نصوص «بدأت الرحلة»",
         "host.offer_signal" to "كلمات تجعل الشاشة تستحق القراءة (عملة، وقت، قبول، رفض)",
+        "setup.no_restrictions" to "إعدادات الجوال: «بدون قيود»",
+        "setup.background" to "إعدادات الجوال: النشاط في الخلفية",
+        "setup.background_text" to "إعدادات الجوال: نص «الخلفية مسموحة»",
+        "setup.auto_launch" to "إعدادات الجوال: السماح بالتشغيل التلقائي",
+        "setup.autostart" to "إعدادات الجوال: شاشة التشغيل التلقائي",
+        "setup.vivo_power" to "إعدادات الجوال: طاقة الخلفية (فيفو)",
+        "setup.quick_freeze" to "إعدادات الجوال: التجميد السريع",
+        "setup.cleanup" to "إعدادات الجوال: التنظيف عند القفل",
+        "setup.never_sleeping" to "إعدادات الجوال: تطبيقات لا تنام (سامسونج)",
+        "setup.memory_excluded" to "إعدادات الجوال: المستثناة من التنظيف",
+        "setup.app_launch" to "إعدادات الجوال: إدارة تشغيل التطبيق",
+        "setup.manual_sheet" to "إعدادات الجوال: نافذة الإدارة اليدوية",
+        "setup.battery_entry" to "إعدادات الجوال: بند استخدام البطارية",
+        "setup.battery_menu" to "إعدادات الجوال: قائمة البطارية",
+        "setup.apps_menu" to "إعدادات الجوال: قائمة التطبيقات",
+        "setup.picker" to "إعدادات الجوال: شاشة اختيار التطبيقات",
+        "setup.vivo_battery_menu" to "إعدادات الجوال: قائمة البطارية (فيفو)",
+        "setup.special_access" to "إعدادات الجوال: الوصول الخاص",
+        "setup.toolbox" to "إعدادات الجوال: صندوق الأدوات",
+        "setup.main_menu" to "إعدادات الجوال: القائمة الرئيسية",
+        "setup.memory_menu" to "إعدادات الجوال: الذاكرة",
+        "trip.petra_go_offline" to "وضع الرحلة: بترا «عدم الإتاحة»",
+        "trip.petra_confirm" to "وضع الرحلة: بترا «تأكيد»",
+        "trip.petra_offline" to "وضع الرحلة: بترا أصبح غير متاح",
+        "trip.petra_prompt" to "وضع الرحلة: بترا سؤال التأكيد",
+        "trip.jeeny_available" to "وضع الرحلة: جيني «متاح الآن»",
+        "trip.jeeny_busy" to "وضع الرحلة: جيني «مشغول»",
+        "trip.jeeny_end" to "وضع الرحلة: جيني «إنهاء الاتصال»",
+        "trip.jeeny_offline" to "وضع الرحلة: جيني أصبح غير متاح",
+        "trip.jeeny_menu" to "وضع الرحلة: جيني زر القائمة",
+        "maps.jeeny" to "الخريطة: زر الاتجاهات في جيني",
+        "maps.petra" to "الخريطة: زر التنقل في بترا",
+        "maps.google" to "الخريطة: كلمة «جوجل» في بترا",
+        "maps.bolt_ids" to "الخريطة: معرّف زر التنقل في بولت",
+        "jeeny.earn_words" to "جيني: عبارات الربح («ستربح»)",
+        "jeeny.spoken_minutes" to "جيني: دقائق مكتوبة بالكلمات (= دقيقة)",
+        "bolt.net_words" to "بولت: كلمة «صافي»",
+        "bolt.trip_length" to "بولت: مدة الرحلة (ليست وقت الوصول)",
+        "bolt.offer_evidence" to "بولت: قرائن العرض للزر بلا نص",
+        "petra.card_ids" to "بترا: معرّفات بطاقة العرض",
+        "petra.point_label_ids" to "بترا: معرّفات عنوان النقطة",
+        "petra.point_subtitle_ids" to "بترا: معرّفات نص النقطة",
+        "petra.pickup_labels" to "بترا: «نقطة الانطلاق»",
+        "petra.dropoff_labels" to "بترا: «نقطة الوصول»",
     )
     private val LIST_EN = EnginePolicy.LISTS.keys.associateWith { k -> k.replace('.', ' ').replace('_', ' ') }
 

@@ -24,6 +24,9 @@ class BoltScreenReader(private val config: EngineConfig) {
     private val cashWords = policy.list("bolt.cash")
     private val noise = policy.list("bolt.noise")
     private val acceptWords = policy.list("bolt.accept_words")
+    private val netWords = policy.list("bolt.net_words")
+    private val tripLengthWords = policy.list("bolt.trip_length")
+    private val evidenceWords = policy.list("bolt.offer_evidence")
     /** Why the last [read] returned null (see [JeenyScreenReader.lastMiss]). */
     var lastMiss: String? = null
         private set
@@ -84,7 +87,7 @@ class BoltScreenReader(private val config: EngineConfig) {
         val rows = rows(records)
         var price = priceRec?.let { fare(it.text) }
         var fareTop = if (price != null) priceRec?.top else null
-        if (price == null) splitFare(records, rows)?.let { (value, top) -> price = value; fareTop = top }
+        if (price == null && policy.switches.splitFare) splitFare(records, rows)?.let { (value, top) -> price = value; fareTop = top }
         val floor = (fareTop ?: priceRec?.top)?.let { it - 8 } ?: (screenHeight * 0.45).toInt()
 
         val addresses = records.filter { r -> r.top >= floor && isAddress(r) }
@@ -92,12 +95,12 @@ class BoltScreenReader(private val config: EngineConfig) {
         val pickup = if (addresses.size >= 2) addresses.first() else null
         val destination = addresses.lastOrNull()
 
-        val tripLength = rows.filter { TRIP_LENGTH.matcher(it.text).find() }.map { it.top }
+        val tripLength = rows.filter { hasWord(it.text, tripLengthWords) }.map { it.top }
         val isPickupTime = { top: Int -> tripLength.none { kotlin.math.abs(it - top) <= ROW_GAP } }
         val minutes = records.filter { it.top >= floor && isPickupTime(it.top) }.mapNotNull { r ->
             val m = MINUTES.matcher(r.text)
             if (m.find()) m.group(1)?.toIntOrNull()?.let { r.top to it } else null
-        }.minByOrNull { it.first }?.second ?: splitMinutes(records, rows, fareTop, floor, isPickupTime)
+        }.minByOrNull { it.first }?.second ?: if (policy.switches.splitFare) splitMinutes(records, rows, fareTop, floor, isPickupTime) else null
 
         val payment = if (config.paymentFilterMode == PaymentMode.ALL) Payment.UNKNOWN else {
             val all = records.joinToString(" ") { it.text }.lowercase()
@@ -191,8 +194,8 @@ class BoltScreenReader(private val config: EngineConfig) {
     /** Everything an offer shows except a readable button: the net fare, Bolt or a reject word, and two time lines below the fare. */
     private fun unlabelledOffer(records: List<Rec>, rows: List<Row>, price: Double?, minutes: Int?, fareTop: Int?): Boolean {
         if (price == null || minutes == null || fareTop == null) return false
-        if (records.none { NET_WORD.matcher(it.text).find() }) return false
-        if (records.none { BOLT_OR_REJECT.matcher(it.text).find() }) return false
+        if (records.none { hasWord(it.text, netWords) }) return false
+        if (records.none { hasWord(it.text, evidenceWords) }) return false
         val times = rows.filter { it.top > fareTop + BELOW_FARE && MINUTES.matcher(it.text).find() }.map { it.top }.sorted()
         return times.zipWithNext().any { (a, b) -> b - a > TIME_LINES_GAP }
     }
@@ -228,13 +231,29 @@ class BoltScreenReader(private val config: EngineConfig) {
         val PRICE: Pattern = Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*(?:$CURRENCY_MARK)|(?:$CURRENCY_MARK)\\s*(\\d+(?:[.,]\\d+)?)", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
         private const val NET = "صافي(?:\\s+الأرباح)?|net(?:\\s+earnings)?"
         private val NET_FARE: Pattern = Pattern.compile("(?:$NET)\\s*[:：-]?\\s*(\\d{1,5}(?:\\.\\d{1,2})?)|(\\d{1,5}(?:\\.\\d{1,2})?)\\s*\\(?\\s*(?:$NET)", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
-        private val NET_WORD: Pattern = Pattern.compile("صافي|\\bnet\\b", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
         private val CURRENCY_WORD: Pattern = Pattern.compile("$CURRENCY_MARK|صافي|\\bnet\\b", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
         private val MINUTE_WORD: Pattern = Pattern.compile("دقيقة|دقائق|دقيقه|\\bmins?\\b", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
-        private val TRIP_LENGTH: Pattern = Pattern.compile("مدة\\s+الرحلة|وقت\\s+الرحلة|مدة\\s+المشوار|trip\\s+duration|ride\\s+duration", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
-        private val BOLT_OR_REJECT: Pattern = Pattern.compile("\\bbolt\\b|بولت|رفض|\\breject\\b|\\bdecline\\b", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
         private val LONE_AMOUNT: Pattern = Pattern.compile("\\s*\\d{1,5}(?:\\.\\d{1,2})?\\s*")
         private val LONE_MINUTES: Pattern = Pattern.compile("\\s*\\d{1,3}\\s*")
+        val NET_WORDS = listOf("صافي", "net")
+        val TRIP_LENGTH_WORDS = listOf("مدة الرحلة", "وقت الرحلة", "مدة المشوار", "trip duration", "ride duration")
+        val OFFER_EVIDENCE_WORDS = listOf("bolt", "بولت", "رفض", "reject", "decline")
+
+        /** [words] appear in [text] as whole words, so «net» is not found in «network». */
+        fun hasWord(text: String, words: List<String>): Boolean {
+            val lower = text.lowercase()
+            return words.any { w ->
+                val word = w.lowercase()
+                var at = lower.indexOf(word)
+                while (at >= 0) {
+                    val before = lower.getOrNull(at - 1)
+                    val after = lower.getOrNull(at + word.length)
+                    if ((before == null || !before.isLetterOrDigit()) && (after == null || !after.isLetterOrDigit())) return@any true
+                    at = lower.indexOf(word, at + 1)
+                }
+                false
+            }
+        }
         private const val ROW_GAP = 18
         private const val NEAR_GAP = 42
         private const val BELOW_FARE = 24

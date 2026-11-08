@@ -40,7 +40,7 @@ class PostClickRetryTest {
     }
 
     @Test fun retries_stay_inside_the_window_and_start_with_a_touch() {
-        assertEquals(220L, PostClickRetry.DELAYS_MS.last())
+        assertTrue(PostClickRetry.delays("jeeny").last() <= 220L)
         assertTrue(PostClickRetry.usesGesture(0))
         assertFalse(PostClickRetry.usesGesture(1))
     }

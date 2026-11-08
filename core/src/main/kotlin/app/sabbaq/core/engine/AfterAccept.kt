@@ -5,12 +5,16 @@ object DirectionsButton {
     /** Tries after the accept is confirmed, as the trip screen settles (milliseconds between tries). */
     val DELAYS_MS = longArrayOf(360L, 500L, 850L, 1400L, 2200L)
     private const val MAX_NODES = 500
-    private val JEENY = listOf("عرض الاتجاهات", "view directions")
-    private const val BOLT_ID = "externalNavigationButton"
-    private val PETRA = listOf("التنقل", "navigate")
-    private val GOOGLE = listOf("جوجل", "google")
+    val JEENY = listOf("عرض الاتجاهات", "view directions")
+    val BOLT_IDS = listOf("externalNavigationButton")
+    val PETRA = listOf("التنقل", "navigate")
+    val GOOGLE = listOf("جوجل", "google")
 
-    fun find(root: UiNode, app: RideApp): UiNode? {
+    fun find(root: UiNode, app: RideApp, policy: EnginePolicy = EnginePolicy.DEFAULT): UiNode? {
+        val jeeny = policy.list("maps.jeeny")
+        val boltIds = policy.list("maps.bolt_ids")
+        val petra = policy.list("maps.petra")
+        val google = policy.list("maps.google")
         val queue = ArrayDeque<UiNode>().apply { addLast(root) }
         var visited = 0
         var petraWord: UiNode? = null
@@ -19,11 +23,11 @@ object DirectionsButton {
             val node = queue.removeFirst()
             val lower = (node.text ?: node.description).orEmpty().lowercase()
             when (app) {
-                RideApp.JEENY -> if (JEENY.any { it in lower }) return target(node)
-                RideApp.BOLT -> if (node.viewId?.substringAfterLast('/') == BOLT_ID) return target(node)
+                RideApp.JEENY -> if (jeeny.any { it in lower }) return target(node)
+                RideApp.BOLT -> if (node.viewId?.substringAfterLast('/') in boltIds) return target(node)
                 RideApp.PETRA -> {
-                    if (GOOGLE.any { it in lower }) googleSeen = true
-                    if (petraWord == null && PETRA.any { it in lower }) petraWord = node
+                    if (google.any { it in lower }) googleSeen = true
+                    if (petraWord == null && petra.any { it in lower }) petraWord = node
                 }
             }
             for (i in 0 until node.childCount) runCatching { node.child(i) }.getOrNull()?.let { queue.addLast(it) }

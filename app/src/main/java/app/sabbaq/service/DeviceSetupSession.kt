@@ -20,7 +20,7 @@ internal class DeviceSetupSession(
     private val service: AccessibilityService,
     private val main: Handler,
     private val onPackages: (Set<String>) -> Unit,
-    private val onFinished: (DeviceSetup.Step, Boolean) -> Unit,
+    private val onFinished: (DeviceSetup.Step, Boolean, String) -> Unit,
 ) {
     private val family = DeviceSetup.familyOf(Build.MANUFACTURER, Build.BRAND)
     private var step: DeviceSetup.Step? = null
@@ -28,6 +28,7 @@ internal class DeviceSetupSession(
     private var moves = 0
     private var scrolls = 0
     private val tried = HashSet<String>()
+    private var lastSeen = "none"
     private val check = Runnable { tick() }
 
     val active: Boolean get() = step != null
@@ -41,6 +42,7 @@ internal class DeviceSetupSession(
         moves = 0
         scrolls = 0
         tried.clear()
+        lastSeen = "none"
         onPackages(packages)
         main.postDelayed(check, 500L)
     }
@@ -59,8 +61,10 @@ internal class DeviceSetupSession(
         var wait = DeviceSetup.CHECK_MS
         if (root != null && here != null && here in DeviceSetup.packages(family)) {
             val node = LiveNode(root)
-            if (runCatching { DeviceSetup.isCorrect(family, step, node) }.getOrDefault(false)) { finish(step, true); return }
-            val entry = if (moves < DeviceSetup.MAX_MOVES) runCatching { DeviceSetup.nextEntry(family, step, node, tried) }.getOrNull() else null
+            lastSeen = "pkg=" + here.lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '.' }.take(40) + "," + runCatching { DeviceSetup.shape(node) }.getOrDefault("app=0,tog=0")
+            val policy = app.sabbaq.fleet.EnginePolicyRepository.policy()
+            if (runCatching { DeviceSetup.isCorrect(family, step, node, policy = policy) }.getOrDefault(false)) { finish(step, true); return }
+            val entry = if (moves < DeviceSetup.MAX_MOVES && policy.switches.setupMoves) runCatching { DeviceSetup.nextEntry(family, step, node, tried, policy = policy) }.getOrNull() else null
             if (entry != null) {
                 tried += entry.first
                 moves++
@@ -78,6 +82,6 @@ internal class DeviceSetupSession(
         val key = DeviceSetup.key(family, step)
         if (verified) Settings.markDeviceSetupDone(key) else Settings.markDeviceSetupTried(key)
         stop()
-        onFinished(step, verified)
+        onFinished(step, verified, "$lastSeen,mv=$moves,sc=$scrolls")
     }
 }

@@ -7,9 +7,9 @@ package app.sabbaq.core.engine
 object SplitFare {
     class Spot(val x: Int, val y: Int, val value: Double = 0.0)
 
-    private val EARNING = listOf("ستربح", "سوف تربح", "ارباحك", "أرباحك", "you'll earn", "you will earn")
+    val EARNING = listOf("ستربح", "سوف تربح", "ارباحك", "أرباحك", "you'll earn", "you will earn")
 
-    fun isEarning(lower: String): Boolean = EARNING.any { it in lower }
+    fun isEarning(lower: String, words: List<String> = EARNING): Boolean = words.any { it in lower }
 
     fun nearest(numbers: List<Spot>, units: List<Spot>, earnings: List<Spot>, screenHeight: Int): Double? =
         pick(numbers, units, screenHeight * 0.15, screenHeight * 0.10) ?: pick(numbers, earnings, screenHeight * 0.17, screenHeight * 0.15)

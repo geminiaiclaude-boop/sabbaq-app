@@ -20,6 +20,12 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
     private val tripWords = policy.list("petra.trip_words")
     private val noise = policy.list("petra.noise")
     private val acceptWords = policy.list("petra.accept_words")
+    private val cardIds = policy.list("petra.card_ids").toSet()
+    private val pointLabelIds = policy.list("petra.point_label_ids").toSet()
+    private val pointSubtitleIds = policy.list("petra.point_subtitle_ids").toSet()
+    private val pickupLabels = policy.list("petra.pickup_labels")
+    private val dropoffLabels = policy.list("petra.dropoff_labels")
+    private val splitFare = policy.switches.splitFare
     /** Why the last [read] returned null (see [JeenyScreenReader.lastMiss]). */
     var lastMiss: String? = null
         private set
@@ -60,7 +66,7 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
         if (records.any { it.id in cancelIds }) { lastMiss = "cancel_screen"; return null }
         val hasAcceptId = records.any { it.id in acceptIds }
         val hasRejectId = records.any { it.id in rejectIds }
-        val offerCard = hasAcceptId || hasRejectId || records.any { it.id == CARD_LAYOUT_ID }
+        val offerCard = hasAcceptId || hasRejectId || records.any { it.id in cardIds }
         if (records.any { it.id in tripIds } || (!offerCard && records.any { r -> tripWords.any { it in r.text } })) {
             return ParsedRide(isActiveRide = true, nodesVisited = visited)
         }
@@ -72,11 +78,11 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
             if (m.find()) (m.group(1)?.takeIf { it.isNotBlank() } ?: m.group(2))?.replace(',', '.')?.toDoubleOrNull()
             // The fare's own view can show the number alone.
             else if (r.id in priceIds && LONE_NUMBER.matcher(r.text).matches()) r.text.trim().replace(',', '.').toDoubleOrNull() else null
-        } ?: cardFare(records, priceIds)
+        } ?: if (splitFare) cardFare(records, priceIds) else null
         val floor = priceRec?.let { it.top - 8 } ?: (screenHeight * 0.45).toInt()
 
         val dropoffRec = records.firstOrNull { it.id == "drop_off_location_title_label" && it.text.isNotBlank() }
-            ?: pointSubtitle(records, DROPOFF_LABELS)
+            ?: pointSubtitle(records, dropoffLabels)
         val dropoff = dropoffRec?.text
         val dropoffTop = dropoffRec?.top ?: Int.MAX_VALUE
         val candidates = records.filter { it.top >= floor && isAddress(it) }.sortedBy { it.top }
@@ -94,7 +100,7 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
         val ambiguous = dropoff.isNullOrBlank()
 
         val timeRec = records.firstOrNull { it.id in timeIds && it.text.isNotBlank() }
-            ?: pointSubtitle(records, PICKUP_LABELS)?.takeIf { MINUTES.matcher(it.text).find() }
+            ?: pointSubtitle(records, pickupLabels)?.takeIf { MINUTES.matcher(it.text).find() }
             ?: records.filter { it.top >= floor && MINUTES.matcher(it.text).find() }.minByOrNull { it.top }
         val minutes = timeRec?.let { r ->
             val m = MINUTES.matcher(r.text)
@@ -126,14 +132,14 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
 
     /** The subtitle under the point row whose label says [labels]: the nearest one at or below it. */
     private fun pointSubtitle(records: List<Rec>, labels: List<String>): Rec? {
-        val label = records.firstOrNull { r -> r.id == POINT_LABEL_ID && labels.any { it in r.text } } ?: return null
-        return records.filter { it.id == POINT_SUBTITLE_ID && it.text.isNotBlank() && it.top >= label.top }.minByOrNull { it.top - label.top }
+        val label = records.firstOrNull { r -> r.id in pointLabelIds && labels.any { it in r.text } } ?: return null
+        return records.filter { it.id in pointSubtitleIds && it.text.isNotBlank() && it.top >= label.top }.minByOrNull { it.top - label.top }
     }
 
     private fun isAddress(r: Rec): Boolean {
         val t = BoltScreenReader.clean(r.text)
         if (t.length < 4 || r.id in ignoredIds) return false
-        if (r.id == "drop_off_location_title_label" || r.id == POINT_SUBTITLE_ID) return !MINUTES.matcher(t).find()
+        if (r.id == "drop_off_location_title_label" || r.id in pointSubtitleIds) return !MINUTES.matcher(t).find()
         if (DISTANCE.matcher(t).find() || MINUTES.matcher(t).find() || PRICE.matcher(t).find()) return false
         val lower = t.lowercase()
         if (noise.any { it in lower }) return false
@@ -168,9 +174,9 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
         val TRIP_WORDS = listOf("نقطة الإنطلاق", "إلغاء الرحلة")
         private val LONE_NUMBER: Pattern = Pattern.compile("\\s*\\d{1,5}(?:[.,]\\d{1,3})?\\s*")
         private const val NEAR_GAP = 42
-        const val CARD_LAYOUT_ID = "accept_reject_layout"
-        const val POINT_LABEL_ID = "point_label"
-        const val POINT_SUBTITLE_ID = "point_subtitle"
+        val CARD_IDS = listOf("accept_reject_layout")
+        val POINT_LABEL_IDS = listOf("point_label")
+        val POINT_SUBTITLE_IDS = listOf("point_subtitle")
         val PICKUP_LABELS = listOf("نقطة الإنطلاق", "نقطة الانطلاق")
         val DROPOFF_LABELS = listOf("نقطة الوصول")
         val ACCEPT_WORDS = listOf("قبول")

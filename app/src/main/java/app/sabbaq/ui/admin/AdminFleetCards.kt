@@ -56,7 +56,7 @@ internal fun AdminVersionReportCard(session: AdminSession) {
                 Text(v.version, style = MaterialTheme.typography.labelLarge)
                 Text(
                     if (ar) "أجهزة ${v.devices} · سائقون ${v.drivers} · قبول مؤكد ${v.confirmed}/${v.accepted} ($rate) · غير مؤكد ${v.unconfirmed} · " +
-                        "فشل قراءة ${v.readMisses} · رفض بالشروط ${v.rejected} · انهيار ${v.crashes} · إنهاء من أندرويد ${v.systemKills}" +
+                        "فشل قراءة ${v.readMisses} (شاشات ليست عروضًا ${v.otherScreens}) · رفض بالشروط ${v.rejected} · انهيار ${v.crashes} · إنهاء من أندرويد ${v.systemKills}" +
                         (v.tapP50Ms?.let { " · وسيط الضغط ${it}ms" } ?: "")
                     else "devices ${v.devices} · drivers ${v.drivers} · confirmed ${v.confirmed}/${v.accepted} ($rate) · unconfirmed ${v.unconfirmed} · " +
                         "read misses ${v.readMisses} · rejected by conditions ${v.rejected} · crashes ${v.crashes} · killed by Android ${v.systemKills}" +

@@ -18,10 +18,9 @@ object PartialFrame {
      * The wait left before deciding on an offer whose fare was not read, 0 to decide now. Only a driver's
      * fare condition can be broken by a late fare; after the hold the missing fare rejects nothing.
      */
-    fun priceHoldMs(hasAccept: Boolean, price: Double?, priceFilterOn: Boolean, elapsedMs: Long, provider: String = "jeeny"): Long {
+    fun priceHoldMs(hasAccept: Boolean, price: Double?, priceFilterOn: Boolean, elapsedMs: Long, holdMs: Long = PRICE_HOLD_MS): Long {
         if (!hasAccept || price != null || !priceFilterOn) return 0L
-        val hold = if (provider == "bolt") BOLT_PRICE_HOLD_MS else PRICE_HOLD_MS
-        return (hold - elapsedMs.coerceAtLeast(0L)).coerceAtLeast(0L)
+        return (holdMs - elapsedMs.coerceAtLeast(0L)).coerceAtLeast(0L)
     }
 
     /**

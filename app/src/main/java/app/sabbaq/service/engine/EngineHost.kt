@@ -55,7 +55,9 @@ class EngineHost(
         fun onClickRetried(pending: PendingRide, method: String)
         /** Windows trip mode reads while it runs, empty when it ends. */
         fun onTripModePackages(packages: Set<String>)
-        fun onTripModeFinished(other: RideApp, offline: Boolean)
+        fun onTripModeFinished(other: RideApp, offline: Boolean, stuck: UiNode?)
+        /** The confirmed trip's screen showed no known directions control: what to add to the policy. */
+        fun onDirectionsMissing(app: RideApp, screen: UiNode)
         /** An event waited [lagMs] for the main thread; [spans] is what held it (BusyRing.summary). */
         fun onMainThreadLate(lagMs: Long, spans: String)
         fun onPendingOutcome(outcome: PendingOutcome)
@@ -100,7 +102,7 @@ class EngineHost(
     }
 
     private val tripMode = TripModeRunner(service, main,
-        onPackages = { listener.onTripModePackages(it) }, onFinished = { other, offline -> listener.onTripModeFinished(other, offline) })
+        onPackages = { listener.onTripModePackages(it) }, onFinished = { other, offline, stuck -> listener.onTripModeFinished(other, offline, stuck) })
 
     /** [rereads]: how many extra reads of a half-read offer this frame already is (PartialFrame). */
     private data class Frame(val detectedAtMs: Long, val abandons: Int, val rereads: Int = 0, val priceHolds: Int = 0)
@@ -282,7 +284,8 @@ class EngineHost(
             newestDecidedReadStart = result.startUptime
             if (!allowed()) return
             val hold = if (!config().policy.switches.partialReread || frame.priceHolds >= MAX_PRICE_HOLDS) 0L else PartialFrame.priceHoldMs(
-                result.parsed?.acceptNode != null, result.parsed?.price, config().priceFilterOn, System.currentTimeMillis() - frame.detectedAtMs, result.parsed?.provider.orEmpty())
+                result.parsed?.acceptNode != null, result.parsed?.price, config().priceFilterOn, System.currentTimeMillis() - frame.detectedAtMs,
+                config().policy.timing.let { t -> if (result.parsed?.provider == "bolt") t.boltPriceHoldMs else t.priceHoldMs })
             if (hold > 0L) {
                 val next = frame.copy(abandons = 0, priceHolds = frame.priceHolds + 1)
                 main.postDelayed({ if (allowed() && flow.pending == null) bookRootRead(next) }, hold)
@@ -383,7 +386,7 @@ class EngineHost(
 
     /** Taps again while the decided offer is still on screen (PostClickRetry); the read happens off the main thread. */
     private fun retryClick(pending: PendingRide, attempt: Int, tappedAt: Long, height: Int) {
-        val delays = PostClickRetry.delays(pending.provider)
+        val delays = PostClickRetry.delays(pending.provider, config().policy.timing)
         if (attempt >= delays.size || !config().policy.switches.postClickRetry) return
         val wait = (tappedAt + delays[attempt] - SystemClock.uptimeMillis()).coerceAtLeast(0L)
         main.postDelayed({
@@ -521,11 +524,15 @@ class EngineHost(
                 readerPool.execute {
                     val root = runCatching { service.rootInActiveWindow }.getOrNull()
                     val app = root?.let { appOf(it.packageName?.toString(), config()) }
-                    val button = if (root == null || app == null) null else runCatching { DirectionsButton.find(LiveNode(root), app) }.getOrNull()
+                    val button = if (root == null || app == null) null else runCatching { DirectionsButton.find(LiveNode(root), app, config().policy) }.getOrNull()
                     main.post {
                         when {
                             app == null -> startTripMode(accepted)
                             button != null -> { clickLadder(button); startTripMode(accepted) }
+                            attempt + 1 >= DirectionsButton.DELAYS_MS.size -> {
+                                root?.let { listener.onDirectionsMissing(app, LiveNode(it)) }
+                                startTripMode(accepted)
+                            }
                             else -> openDirections(attempt + 1, accepted)
                         }
                     }
@@ -536,7 +543,7 @@ class EngineHost(
     }
 
     private fun startTripMode(accepted: RideApp?) {
-        if (accepted != null && config().tripModeEnabled) tripMode.start(accepted)
+        if (accepted != null && config().tripModeEnabled && config().policy.switches.tripMode) tripMode.start(accepted, config().policy)
     }
 
     private fun handleOutcome(outcome: PendingOutcome) {

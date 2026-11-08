@@ -7,13 +7,17 @@ package app.sabbaq.core.engine
  * nor touch what follows an accepted one.
  */
 object PostClickRetry {
-    /** Milliseconds after the first tap. */
-    val DELAYS_MS = longArrayOf(60L, 130L, 220L)
+    /**
+     * Milliseconds after the first tap: every gap up to the window. Bolt's button can answer a click and do
+     * nothing for longer, so its window is longer. Both come from the engine policy.
+     */
+    fun delays(provider: String, timing: EnginePolicy.Timing = EnginePolicy.DEFAULT.timing): LongArray {
+        val window = if (provider == "bolt") timing.boltClickRetryWindowMs else timing.clickRetryWindowMs
+        val gap = timing.clickRetryGapMs.coerceAtLeast(1L)
+        return LongArray((window / gap).toInt().coerceIn(0, MAX_RETRIES)) { (it + 1) * gap }
+    }
 
-    /** Bolt's button can answer a click and do nothing for longer: up to ten tries, 65 ms apart. */
-    private val BOLT_DELAYS_MS = LongArray(9) { (it + 1) * 65L }
-
-    fun delays(provider: String): LongArray = if (provider == "bolt") BOLT_DELAYS_MS else DELAYS_MS
+    const val MAX_RETRIES = 12
 
     /** The first retry is a real touch: it is what an ignored accessibility click needs. */
     fun usesGesture(attempt: Int): Boolean = attempt % 2 == 0

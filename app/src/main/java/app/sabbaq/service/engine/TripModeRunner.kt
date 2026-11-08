@@ -19,7 +19,7 @@ internal class TripModeRunner(
     private val service: AccessibilityService,
     private val main: Handler,
     private val onPackages: (Set<String>) -> Unit,
-    private val onFinished: (RideApp, Boolean) -> Unit,
+    private val onFinished: (RideApp, Boolean, UiNode?) -> Unit,
 ) {
     @Volatile var busy = false
         private set
@@ -28,8 +28,12 @@ internal class TripModeRunner(
     private var lastActionAt = 0L
     private var menuOpened = false
     private var savedMap: String? = null
+    private var stuck: UiNode? = null
 
-    fun start(accepted: RideApp) {
+    private var policy = app.sabbaq.core.engine.EnginePolicy.DEFAULT
+
+    fun start(accepted: RideApp, policy: app.sabbaq.core.engine.EnginePolicy) {
+        this.policy = policy
         if (busy) return
         val other = TripMode.otherApp(accepted) ?: return
         val launch = launchIntent(other) ?: return
@@ -39,6 +43,7 @@ internal class TripModeRunner(
         lastActionAt = 0L
         menuOpened = false
         savedMap = null
+        stuck = null
         onPackages(packagesOf(other))
         waitForMap(run, other, launch)
     }
@@ -69,13 +74,18 @@ internal class TripModeRunner(
     private fun scan(run: Int, other: RideApp) {
         if (run != generation) return
         val now = SystemClock.uptimeMillis()
-        if (now - startedAt > TripMode.TIMEOUT_MS) { comeBack(run, other, false, 0); return }
         val root = runCatching { service.rootInActiveWindow }.getOrNull()
         val here = root?.packageName?.toString()
+        if (now - startedAt > TripMode.TIMEOUT_MS) {
+            // The screen that showed no known word: a redacted sample of it tells what to add to the policy.
+            stuck = if (root != null && here != null && here in packagesOf(other)) LiveNode(root) else null
+            comeBack(run, other, false, 0)
+            return
+        }
         // Only the other app's own window: whatever else came to the front is left alone.
         if (root != null && here != null && here in packagesOf(other)) {
             val node: UiNode = LiveNode(root)
-            val step = runCatching { if (other == RideApp.PETRA) TripMode.petraStep(node) else TripMode.jeenyStep(node, menuOpened) }.getOrDefault(TripStep.Wait)
+            val step = runCatching { if (other == RideApp.PETRA) TripMode.petraStep(node, policy) else TripMode.jeenyStep(node, menuOpened, policy) }.getOrDefault(TripStep.Wait)
             when (step) {
                 is TripStep.Done -> { comeBack(run, other, true, 0); return }
                 is TripStep.Tap -> if (now - lastActionAt >= TripMode.ACT_GAP_MS && step.node.click()) {
@@ -109,7 +119,8 @@ internal class TripModeRunner(
         if (run != generation) return
         busy = false
         onPackages(emptySet())
-        onFinished(other, offline)
+        onFinished(other, offline, stuck.takeIf { !offline })
+        stuck = null
     }
 
     private fun frontPackage(): String? = runCatching { service.rootInActiveWindow?.packageName?.toString() }.getOrNull()

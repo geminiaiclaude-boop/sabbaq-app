@@ -161,13 +161,9 @@ internal fun AdminEngineSection(session: AdminSession) {
                 when (part) {
                     DraftPart.TIMING -> {
                         AdminField(if (ar) "إعادة قراءة العرض الناقص بعد (مللي ثانية، حتى 3)" else "Re-read a half-read offer after (ms, up to 3)",
-                            draft.rereads, { draft = draft.copy(rereads = it) }, hint = if (ar) "المدمج: 150، 400 · كل قيمة 50–2000" else "Built-in: 150, 400 · each 50–2000", ltr = true)
+                            draft.rereads, { draft = draft.copy(rereads = it) }, hint = if (ar) "المدمج: 50، 150، 400 · كل قيمة 50–2000" else "Built-in: 50, 150, 400 · each 50–2000", ltr = true)
                         EnginePolicy.TIMING_BOUNDS.forEach { (key, range) ->
-                            val builtIn = EnginePolicy.DEFAULT.timing.let { t -> when (key) {
-                                "post_accept_timeout_ms" -> t.postAcceptTimeoutMs; "same_ride_cooldown_ms" -> t.sameRideCooldownMs
-                                "post_click_suppress_ms" -> t.postClickSuppressMs; "global_click_cooldown_ms" -> t.globalClickCooldownMs
-                                "late_capture_delay_ms" -> t.lateCaptureDelayMs; else -> t.turboSameOfferMs
-                            } }
+                            val builtIn = EnginePolicy.DEFAULT.timing.value(key)
                             AdminField(AdminEngine.timingLabel(key) + (if (ar) " (مللي ثانية)" else " (ms)"), draft.timing[key].orEmpty(),
                                 { v -> draft = draft.copy(timing = draft.timing + (key to v.filter(Char::isDigit))) }, keyboard = KeyboardType.Number, ltr = true,
                                 hint = (if (ar) "المدمج: $builtIn · المسموح ${range.first}–${range.last}" else "Built-in: $builtIn · allowed ${range.first}–${range.last}"))

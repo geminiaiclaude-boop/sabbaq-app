@@ -164,7 +164,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         // A time hint («يبعُد», «min», «away») on screen: the offer speaks about time even when no number is read.
         var timeHintSeen = false
         val reading = config.policy.reading
-        val phrases = reading.jeenyTimePhrases.map { it.text.lowercase() to it.minutes } + SPOKEN_MINUTES
+        val phrases = reading.jeenyTimePhrases.map { it.text.lowercase() to it.minutes } + config.policy.list("jeeny.spoken_minutes").map { it.lowercase() to 1 }
+        val earnWords = config.policy.list("jeeny.earn_words")
         val fareNumbers = ArrayList<SplitFare.Spot>()
         val fareUnits = ArrayList<SplitFare.Spot>()
         val fareEarnings = ArrayList<SplitFare.Spot>()
@@ -262,7 +263,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
 
                 if (price == null && !isTimeNode && !disabled && norm.length < 24) {
                     val hasDigit = norm.any { it in '0'..'9' }
-                    val earning = SplitFare.isEarning(lower)
+                    val earning = SplitFare.isEarning(lower, earnWords)
                     if (hasDigit && norm.length < 10 && !lex.currency.found(norm) && !earning && !lex.unit.found(norm) &&
                         !JeenyLexicon.LEADING_DISTANCE.found(lower) && !lex.time.found(norm)) {
                         val value = JeenyLexicon.firstNumber(norm)?.replace(",", ".")?.replace("٫", ".")?.toDoubleOrNull()
@@ -395,7 +396,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         // On a trip screen only an explicit accept word ("قبول" / "accept") makes an offer.
         if (activeRide && (accept == null || !acceptStrong)) return ParsedRide(isActiveRide = true, nodesVisited = visited)
 
-        val splitPrice = if (price != null) null else SplitFare.nearest(fareNumbers.filter { it.value != minutes?.toDouble() }, fareUnits, fareEarnings, screenHeight)
+        val splitPrice = if (price != null || !config.policy.switches.splitFare) null else SplitFare.nearest(fareNumbers.filter { it.value != minutes?.toDouble() }, fareUnits, fareEarnings, screenHeight)
         val finalPrice = price ?: splitPrice ?: fallbackPrice ?: if (currencySeen) currencyLessPrice else null
         val collectMode = collect || (addressWhenNoPrice && finalPrice == null)
         val destination: String?
@@ -500,7 +501,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
     companion object {
         private const val MAX_ACCEPT_TARGET_SHARE = 0.25
         /** Minutes said in words; under a minute counts as one, the smallest a condition can name. */
-        private val SPOKEN_MINUTES = listOf("ثلاثة أرباع دقيقة", "نصف دقيقة", "نص دقيقة", "ربع دقيقة", "half a minute", "half minute").map { it to 1 }
+        val SPOKEN_MINUTES = listOf("ثلاثة أرباع دقيقة", "نصف دقيقة", "نص دقيقة", "ربع دقيقة", "half a minute", "half minute")
 
         /** The earnings lines above the accept button (24.1.0), which would otherwise read as the destination. */
         private val NOT_ADDRESS = listOf("net payout", "service fee", "you'll get", "you'll earn", "رسوم الخدمة", "ستحصل")

@@ -124,6 +124,13 @@ class DriverOptionsTest {
         assertSame("a plain list opens this app", list, DeviceSetup.nextEntry(Family.OPPO, Step.BATTERY, root(list), emptySet())!!.second)
     }
 
+    @Test fun a_failed_check_reports_the_screen_shape_and_no_text() {
+        val shape = DeviceSetup.shape(root(FakeNode(text = "واتساب", rect = row(500)), toggle(505, false)))
+        assertEquals("app=0,tog=1", shape)
+        assertEquals("app=1,tog=1", DeviceSetup.shape(root(*appRow(true))))
+        assertFalse("واتساب" in shape)
+    }
+
     // Aliases.
     private val zones = """[{"name":"A","active":true,"points":[[0,0],[0,1],[1,1]],"aliases":["الجامعة الاردنية","UJ"]},
         {"name":"B","active":false,"points":[[0,0],[0,1],[1,1]],"aliases":["العبدلي"]}]"""
@@ -172,10 +179,10 @@ class DriverOptionsTest {
     }
 
     @Test fun bolt_keeps_trying_longer() {
-        assertEquals(9, PostClickRetry.delays("bolt").size)
-        assertEquals(585L, PostClickRetry.delays("bolt").last())
+        assertEquals(8, PostClickRetry.delays("bolt").size)
+        assertEquals(560L, PostClickRetry.delays("bolt").last())
         assertEquals(3, PostClickRetry.delays("jeeny").size)
-        assertEquals(150L, PartialFrame.priceHoldMs(true, null, true, 0L, "bolt"))
+        assertEquals(150L, PartialFrame.priceHoldMs(true, null, true, 0L, EnginePolicy.DEFAULT.timing.boltPriceHoldMs))
     }
 
     // Privacy of the sample.

@@ -138,9 +138,10 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     private val deviceSetup by lazy {
         DeviceSetupSession(this, android.os.Handler(android.os.Looper.getMainLooper()),
             onPackages = { setupPackages = it; applyTargetPackages() },
-            onFinished = { step, verified ->
+            onFinished = { step, verified, seen ->
                 TelemetryRepository.trace(TelemetryStage.DEVICE_INFO, if (verified) "setup_verified" else "setup_unverified",
-                    detail = "s=" + app.sabbaq.core.engine.DeviceSetup.key(app.sabbaq.core.engine.DeviceSetup.familyOf(android.os.Build.MANUFACTURER, android.os.Build.BRAND), step))
+                    detail = ("s=" + app.sabbaq.core.engine.DeviceSetup.key(app.sabbaq.core.engine.DeviceSetup.familyOf(android.os.Build.MANUFACTURER, android.os.Build.BRAND), step) +
+                        if (verified) "" else ",$seen").take(96))
                 if (verified) android.widget.Toast.makeText(this, if (app.sabbaq.LocaleManager.isArabic()) "تم التأكد من الإعداد ✓" else "Setting confirmed ✓", android.widget.Toast.LENGTH_SHORT).show()
             })
     }
@@ -158,8 +159,15 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         applyTargetPackages()
     }
 
-    override fun onTripModeFinished(other: app.sabbaq.core.engine.RideApp, offline: Boolean) {
+    override fun onDirectionsMissing(app: app.sabbaq.core.engine.RideApp, screen: app.sabbaq.core.engine.UiNode) {
+        val name = app.name.lowercase()
+        TelemetryRepository.trace(TelemetryStage.ACCEPT_LEARNED, "no_directions", provider = name)
+        ScreenSamples.capture(name, (screen as? LiveNode)?.packageName, "no_directions", screen)
+    }
+
+    override fun onTripModeFinished(other: app.sabbaq.core.engine.RideApp, offline: Boolean, stuck: app.sabbaq.core.engine.UiNode?) {
         val name = other.name.lowercase()
+        if (stuck != null) ScreenSamples.capture(name, (stuck as? LiveNode)?.packageName, "trip_mode_stuck", stuck)
         TelemetryRepository.trace(TelemetryStage.PAUSED, if (offline) "trip_mode:${name}_off" else "trip_mode:${name}_failed", provider = name)
         runCatching { TripModeNotice.show(this, other, offline) }
     }
