@@ -419,13 +419,18 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                     Stat(if (ar) "نقرات قبول" else "Accept taps", d.weekTaps)
                     Stat(if (ar) "قبول مؤكد" else "Confirmed", d.weekConfirmed)
                 }
-                if (d.rejectReasons.isNotEmpty()) {
-                    Text(if (ar) "أكثر أسباب الرفض (7 أيام)" else "Top rejection reasons (7 days)", style = MaterialTheme.typography.labelLarge)
-                    d.rejectReasons.forEach { AdminFact(AdminConsole.reasonLabel(it.code), it.count.toString()) }
-                }
+                Text(if (ar) "أكثر أسباب الرفض: اليوم (آخر 24 ساعة)" else "Top rejection reasons: today (last 24 hours)", style = MaterialTheme.typography.labelLarge)
+                if (d.rejectReasonsDay.isEmpty()) Text(if (ar) "لم يُرفض أي طلب خلال 24 ساعة." else "No offer was rejected in 24 hours.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                d.rejectReasonsDay.forEach { AdminFact(AdminConsole.reasonLabel(it.code), it.count.toString()) }
+                Text(if (ar) "أكثر أسباب الرفض: آخر 7 أيام" else "Top rejection reasons: last 7 days", style = MaterialTheme.typography.labelLarge)
+                if (d.rejectReasons.isEmpty()) Text(if (ar) "لم يُرفض أي طلب خلال 7 أيام." else "No offer was rejected in 7 days.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                d.rejectReasons.forEach { AdminFact(AdminConsole.reasonLabel(it.code), it.count.toString()) }
                 RejectionVerdict(d.rejectInsight, ar)
             }
         }
+        item(key = "complaints") { ComplaintAssistantCard(d, ar) }
         item(key = "account") {
             SabbaqCard(title = if (ar) "الحساب" else "Account") {
                 AdminFact(if (ar) "الجوال" else "Phone", r.phone.ifEmpty { if (ar) "بلا رقم" else "None" }, ltr = r.phone.isNotEmpty())
@@ -538,50 +543,58 @@ private fun FlagsRow(flags: Map<String, Boolean>) {
 }
 
 /**
- * Is the driver's rejection rate normal or a reading problem? From the side, distance and fare
- * source of each rejection (no fare value reaches the server), with what to do next.
+ * «مساعد الشكاوى»: what is wrong with this driver now, and the answer to the complaint the administration picks,
+ * with the words to tell the driver (ComplaintAssistant).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ComplaintAssistantCard(d: app.sabbaq.admin.AdminDriverDetail, ar: Boolean) {
+    var picked by rememberSaveable(d.row.id) { mutableStateOf<String?>(null) }
+    val now = remember(d) { java.time.Instant.now() }
+    val problems = remember(d) { app.sabbaq.admin.ComplaintAssistant.scan(d, now) }
+    SabbaqCard(title = if (ar) "مساعد الشكاوى" else "Complaint assistant", modifier = Modifier.testTag("admin-complaint-assistant"),
+        subtitle = if (ar) "ما يواجهه السائق الآن، ثم اختر ما يشتكي منه لترى السبب وما تقوله له." else "What the driver faces now; pick the complaint to see the cause and what to tell them.") {
+        if (problems.isEmpty()) Text(if (ar) "لا مشكلة ظاهرة في بيانات جواله الآن." else "No visible problem in their phone's data now.", style = MaterialTheme.typography.bodyMedium)
+        else problems.forEach { FindingLine(it, ar) }
+        HorizontalDivider()
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            app.sabbaq.admin.ComplaintAssistant.Complaint.entries.forEach { c ->
+                FilterChip(selected = picked == c.name, onClick = { picked = if (picked == c.name) null else c.name },
+                    label = { Text(app.sabbaq.admin.ComplaintAssistant.label(c)) })
+            }
+        }
+        val complaint = app.sabbaq.admin.ComplaintAssistant.Complaint.entries.firstOrNull { it.name == picked }
+        if (complaint != null) {
+            val answer = remember(d, complaint) { app.sabbaq.admin.ComplaintAssistant.answer(complaint, d, now) }
+            Text(answer.summary, style = MaterialTheme.typography.titleSmall)
+            answer.findings.forEach { FindingLine(it, ar) }
+        }
+    }
+}
+
+@Composable
+private fun FindingLine(f: app.sabbaq.admin.ComplaintAssistant.Finding, ar: Boolean) {
+    val color = when (f.level) {
+        app.sabbaq.admin.ComplaintAssistant.Level.PROBLEM -> MaterialTheme.colorScheme.error
+        app.sabbaq.admin.ComplaintAssistant.Level.NOTE -> MaterialTheme.colorScheme.onSurface
+        app.sabbaq.admin.ComplaintAssistant.Level.OK -> Monitoring
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text("• " + f.text, style = MaterialTheme.typography.bodySmall, color = color)
+        f.tell?.let { Text((if (ar) "قل له: " else "Tell them: ") + it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+/**
+ * The 7-day rejection analysis in sentences (RejectionExplain): what the offers were against the driver's limits,
+ * what that means, and what to do.
  */
 @Composable
 private fun RejectionVerdict(insight: List<app.sabbaq.admin.AdminReason>, ar: Boolean) {
-    val tallies = insight.map { app.sabbaq.core.engine.RejectionInsight.Tally(it.code, it.count) }
-    val (title, body) = when (app.sabbaq.core.engine.RejectionInsight.verdict(tallies)) {
-        app.sabbaq.core.engine.RejectionInsight.Verdict.NOT_ENOUGH ->
-            (if (ar) "تحليل الرفض: لا يكفي بعد" else "Rejection check: not enough yet") to
-                (if (ar) "يظهر بعد 5 رفضات بالسعر أو الوقت من نسخة تسجّل التفاصيل." else "Shows after 5 price or time rejections from an app version that records the details.")
-        app.sabbaq.core.engine.RejectionInsight.Verdict.READING_SUSPECT ->
-            (if (ar) "تحليل الرفض: يُشتبه في القراءة" else "Rejection check: reading suspected") to
-                (if (ar) "ربع الرفض أو أكثر بأجرة قُرئت بلا رمز عملة أو لم تُقرأ. راجع عيّنات «check_price» في بطاقة التعلم: آخر عقدة SabbaqRead فيها ما قرأه سبّاق، قارنه بالشاشة."
-                 else "A quarter or more of the rejections used a fare read without a currency sign or not read. Check the «check_price» samples in the learning card: their last node, SabbaqRead, holds what Sabbaq read; compare it with the screen.")
-        app.sabbaq.core.engine.RejectionInsight.Verdict.NEAR_LIMIT ->
-            (if (ar) "تحليل الرفض: طبيعي، لكنه قريب من حدّه" else "Rejection check: normal, close to the limit") to
-                (if (ar) "أغلب الطلبات المرفوضة على بعد 10% أو أقل من حدّ السائق. تعديل بسيط في حدّه يزيد القبول." else "Most rejected offers were within 10% of the driver's limit. A small change to the limit would accept more.")
-        app.sabbaq.core.engine.RejectionInsight.Verdict.NORMAL ->
-            (if (ar) "تحليل الرفض: طبيعي" else "Rejection check: normal") to
-                (if (ar) "الأجرة والوقت قُرئا من مصدر موثوق، والطلبات المرفوضة بعيدة عن حدود السائق." else "Fare and time were read from a reliable source, and the rejected offers were far from the driver's limits.")
-    }
-    Text(title, style = MaterialTheme.typography.labelLarge)
-    Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    insight.take(6).forEach { AdminFact(insightLabel(it.code, ar), it.count.toString()) }
-}
-
-/** "failed_price.p-lo-25-cur" → «الأجرة أقل من الحد بنسبة حتى 25% · برمز العملة». */
-private fun insightLabel(code: String, ar: Boolean): String = code.split('.').drop(1).joinToString(" · ") { part ->
-    val bits = part.split('-')
-    val what = if (bits.firstOrNull() == "p") (if (ar) "الأجرة" else "Fare") else (if (ar) "الوقت" else "Time")
-    val side = when (bits.getOrNull(1)) {
-        "lo" -> if (ar) "أقل من الحد" else "below the limit"
-        "hi" -> if (ar) "أعلى من الحد" else "above the limit"
-        else -> if (ar) "لم يُقرأ" else "not read"
-    }
-    val gap = bits.getOrNull(2)?.toIntOrNull()?.let { if (it >= 99) (if (ar) "بأكثر من 50%" else "by over 50%") else (if (ar) "بحتى $it%" else "by up to $it%") }.orEmpty()
-    val src = when (bits.getOrNull(3)) {
-        "cur" -> if (ar) "برمز العملة" else "with the currency sign"
-        "near" -> if (ar) "بجانب رمز العملة" else "beside the currency sign"
-        "bare" -> if (ar) "بلا رمز عملة" else "without a currency sign"
-        "id" -> if (ar) "من حقل الأجرة المتعلَّم" else "from the learned fare field"
-        else -> ""
-    }
-    listOf(what, side, gap, src).filter { it.isNotBlank() }.joinToString(" ")
+    val text = app.sabbaq.admin.RejectionExplain.of(insight)
+    Text(text.title, style = MaterialTheme.typography.labelLarge)
+    text.lines.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+    Text(text.advice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** The driver's conditions as the phone reports them (no values), and the switches that reject on a missing value. */

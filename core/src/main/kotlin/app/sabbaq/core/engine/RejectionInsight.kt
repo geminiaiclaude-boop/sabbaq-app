@@ -78,6 +78,36 @@ object RejectionInsight {
     enum class Verdict { NORMAL, NEAR_LIMIT, READING_SUSPECT, NOT_ENOUGH }
 
     /**
+     * The same tallies as plain counts, so the administration reads sentences instead of codes: how many offers
+     * were cheaper or dearer than the driver's limits, farther or nearer, not read at all, how many were within
+     * 10 % of the limit, and how many fares came from a number without a currency sign.
+     */
+    data class Summary(
+        val fareBelow: Long, val fareAbove: Long, val fareUnread: Long,
+        val timeAbove: Long, val timeBelow: Long, val timeUnread: Long,
+        val nearLimit: Long, val bareFare: Long,
+    ) {
+        val total: Long get() = fareBelow + fareAbove + fareUnread + timeAbove + timeBelow + timeUnread
+    }
+
+    fun summarize(tallies: List<Tally>): Summary {
+        var fb = 0L; var fa = 0L; var fu = 0L; var ta = 0L; var tb = 0L; var tu = 0L; var near = 0L; var bare = 0L
+        for (t in tallies) for (part in t.reason.split('.').drop(1)) {
+            val bits = part.split('-')
+            val price = bits.firstOrNull() == "p"
+            when (bits.getOrNull(1)) {
+                "lo" -> if (price) fb += t.count else tb += t.count
+                "hi" -> if (price) fa += t.count else ta += t.count
+                "none" -> if (price) fu += t.count else tu += t.count
+                else -> continue
+            }
+            if (bits.getOrNull(2) == "10") near += t.count
+            if (price && bits.getOrNull(3) == "bare") bare += t.count
+        }
+        return Summary(fb, fa, fu, ta, tb, tu, near, bare)
+    }
+
+    /**
      * The administration's reading of a driver's rejections: suspect when many fares were taken
      * from a number without a currency sign or not read at all; near the limit when most misses
      * are within 10 %; normal otherwise. Fewer than 5 explained rejections say nothing yet.

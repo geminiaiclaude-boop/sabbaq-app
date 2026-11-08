@@ -144,6 +144,7 @@ internal fun AdminHomeSection(home: AdminHome?, failure: String?, refreshing: Bo
             SabbaqCard(title = if (ar) "الأسطول الآن" else "The fleet now", icon = Icons.Outlined.Insights) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HomeTile(if (ar) "كل السائقين" else "All drivers", home.drivers, if (ar) "+${home.new7d} هذا الأسبوع" else "+${home.new7d} this week") { go(HomeTarget.Drivers(DriverFilter.ALL)) }
+                    HomeTile(if (ar) "أعضاء جدد اليوم" else "New members today", home.newToday, if (ar) "${home.new24h} آخر 24 ساعة" else "${home.new24h} in the last 24 hours") { go(HomeTarget.Drivers(DriverFilter.NEW)) }
                     HomeTile(if (ar) "يراقبون الآن" else "Monitoring now", home.monitoring, if (ar) "${home.online} متصل" else "${home.online} online") { go(HomeTarget.Drivers(DriverFilter.MONITORING)) }
                     HomeTile(if (ar) "مشتركون" else "Subscribers", home.subscribed) { go(HomeTarget.Drivers(DriverFilter.SUBSCRIBED)) }
                     HomeTile(if (ar) "في التجربة" else "On trial", home.trial) { go(HomeTarget.Drivers(DriverFilter.TRIAL)) }

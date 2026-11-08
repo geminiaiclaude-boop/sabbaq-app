@@ -16,6 +16,7 @@ class ArabicCountTest {
 
     @After fun restoreLocale() {
         Locale.setDefault(previous)
+        app.sabbaq.LocaleManager.testLanguage = null
     }
 
     @Test
@@ -42,7 +43,8 @@ class ArabicCountTest {
 
     @Test
     fun `english locale uses plain singular and plural`() {
-        Locale.setDefault(Locale.ENGLISH)
+        // The app's own language decides, never the device's (owner, 2026-11-08).
+        app.sabbaq.LocaleManager.testLanguage = app.sabbaq.LocaleManager.Language.ENGLISH
         assertEquals("1 condition", ArabicCount.conditions(1))
         assertEquals("7 conditions", ArabicCount.conditions(7))
         assertEquals("1 day", ArabicCount.days(1))

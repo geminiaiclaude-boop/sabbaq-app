@@ -26,6 +26,9 @@ data class AdminHome(
     /** Approved transfers this month, in minor units per currency (SAR, JOD). */
     val monthRevenue: Map<String, Long>,
     val monthCodes: Int,
+    /** Accounts created since midnight Saudi time, and in the last 24 hours (0055; 0 from an older server). */
+    val newToday: Int = 0,
+    val new24h: Int = 0,
 ) {
     /** Everything that needs a decision now; the home page's «تنتظرك» list and the badges. */
     val waiting: Int get() = pendingPayments + supportOpen + learningWaiting
@@ -76,6 +79,8 @@ object AdminControl {
             (v as? JsonPrimitive)?.longOrNull?.takeIf { k in CURRENCIES }?.let { k to it }
         }.toMap(),
         monthCodes = o.int("month_codes") ?: 0,
+        newToday = o.int("new_today") ?: 0,
+        new24h = o.int("new_24h") ?: 0,
     )
 
     /** Anything but an explicit `ok: true` is a refusal: an unreadable answer never opens the deletion. */

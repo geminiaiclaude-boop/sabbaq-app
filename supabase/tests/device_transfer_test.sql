@@ -162,3 +162,6 @@ reset role;
 
 -- The administration sees why drivers cannot sign in (0054).
 \ir login_health_test.sql
+
+-- New members on the home page and today's rejection reasons (0055).
+\ir admin_new_members_test.sql
