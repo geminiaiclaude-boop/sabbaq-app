@@ -46,3 +46,11 @@
     public static int e(...);
     public static int wtf(...);
 }
+
+# Rename with a pool of look-alike identifiers (I/l/O/o/0/1) instead of short sequential names,
+# so the decompiled result reads as visually confusable noise. Paths resolve next to this file
+# (app/). R8 draws unique names from each pool and generates its own once a pool is exhausted, so
+# the app is fully named regardless; serialized classes kept above are untouched. Marginal on its
+# own against a determined attacker, by design: the real protection stays server-side.
+-classobfuscationdictionary class-dictionary.txt
+-obfuscationdictionary obfuscation-dictionary.txt
