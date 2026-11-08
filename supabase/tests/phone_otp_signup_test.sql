@@ -7,6 +7,13 @@ values ('53000000-0000-0000-0000-000000000001', '+966553000001',
         '{"provider":"phone","providers":["phone"]}'::jsonb, '$2a$10$temporaryRandomOtpSignupHash');
 select 1 / case when exists (select 1 from auth.users where id = '53000000-0000-0000-0000-000000000001')
     then 1 else 0 end as otp_signup_with_temporary_password_is_accepted;
+select 1 / case when (select encrypted_password from auth.users where id = '53000000-0000-0000-0000-000000000001') = ''
+    then 1 else 0 end as phone_account_keeps_no_password;
+
+-- A password chosen later, by the owner or by whoever signed the number up first, is blanked too.
+update auth.users set encrypted_password = '$2a$10$chosenByAnotherPerson' where id = '53000000-0000-0000-0000-000000000001';
+select 1 / case when (select encrypted_password from auth.users where id = '53000000-0000-0000-0000-000000000001') = ''
+    then 1 else 0 end as phone_account_password_change_is_blanked;
 
 -- Not a customer until the code is verified.
 select 1 / case when not public.is_supported_customer_identity('53000000-0000-0000-0000-000000000001')
