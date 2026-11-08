@@ -196,7 +196,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.loginItems(result: Ad
             Text((if (ar) "ماذا تفعل: " else "What to do: ") + e.action, style = MaterialTheme.typography.bodySmall)
             Text((if (ar) "آخر مرة: " else "Last: ") + formatDateTime(g.lastAt) + (g.appVersion?.let { if (ar) " · سبّاق $it" else " · Sabbaq $it" } ?: ""),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("${g.code} · HTTP ${g.http}" + (g.providerCode?.let { " · $it" } ?: "") + (g.detail?.let { "\n$it" } ?: ""),
+            // The text comes from an anonymous phone: shown as its report, never as Sabbaq's advice.
+            Text("${g.code} · HTTP ${g.http}" + (g.providerCode?.let { " · $it" } ?: "") +
+                (g.detail?.let { (if (ar) "\nنص أرسله الجوال (غير موثّق): «" else "\nText the phone sent (unverified): «") + it + "»" } ?: ""),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

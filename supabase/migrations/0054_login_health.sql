@@ -15,14 +15,23 @@ create table if not exists private.login_failures (
     support_id text,
     app_version text,
     maker text,
-    sdk int
+    sdk int,
+    source text not null default ''
 );
 alter table private.login_failures enable row level security;
 revoke all on private.login_failures from public, anon, authenticated;
 create index if not exists login_failures_at on private.login_failures (at);
+create index if not exists login_failures_source on private.login_failures (source, at);
 
--- Anonymous on purpose: the driver is not signed in. Every field is checked, digit runs are blanked, 20 a day per
--- support id and 3000 a day in all, and rows older than 30 days are dropped.
+-- The caller's network address is never stored: only a keyed hash that changes every day, enough to cap one sender.
+create table if not exists private.login_report_salt (id int primary key default 1 check (id = 1), salt text not null);
+alter table private.login_report_salt enable row level security;
+revoke all on private.login_report_salt from public, anon, authenticated;
+insert into private.login_report_salt (salt) values (md5(gen_random_uuid()::text || clock_timestamp()::text)) on conflict (id) do nothing;
+
+-- Anonymous on purpose: the driver is not signed in, so everything here is what a phone claims. Every field is
+-- checked; digit runs and links are removed from the text; the caps count the sender's address, which the caller
+-- cannot pick (20 a day per sender, 1000 per step, 3000 in all); rows older than 30 days are dropped.
 create or replace function public.report_login_failure(
     p_stage text, p_code text, p_http int, p_provider_code text default null, p_detail text default null,
     p_support_id text default null, p_app_version text default null, p_maker text default null, p_sdk int default null
@@ -30,6 +39,9 @@ create or replace function public.report_login_failure(
 language plpgsql security definer set search_path = pg_catalog, public as $$
 declare
     v_detail text;
+    v_headers json;
+    v_ip text;
+    v_source text;
 begin
     if p_stage is null or p_stage not in ('google', 'otp_request', 'otp_verify') then return; end if;
     if p_code is null or p_code !~ '^[A-Za-z0-9_-]{2,48}$' then return; end if;
@@ -39,15 +51,27 @@ begin
     if p_app_version is not null and p_app_version !~ '^[A-Za-z0-9._-]{1,32}$' then p_app_version := null; end if;
     if p_maker is not null and p_maker !~ '^[a-z0-9 ._-]{1,24}$' then p_maker := null; end if;
     if p_sdk is not null and (p_sdk < 1 or p_sdk > 99) then p_sdk := null; end if;
-    v_detail := nullif(left(regexp_replace(regexp_replace(coalesce(p_detail, ''), '[[:cntrl:]]', ' ', 'g'), '[0-9+]{6,}', '#', 'g'), 200), '');
+    v_detail := coalesce(p_detail, '');
+    v_detail := regexp_replace(v_detail, '[[:cntrl:]]', ' ', 'g');
+    v_detail := regexp_replace(v_detail, '[0-9+]{6,}', '#', 'g');
+    v_detail := regexp_replace(v_detail, '(https?://|www\.)[^[:space:]]*', '[link]', 'gi');
+    v_detail := regexp_replace(v_detail, '[^[:space:]]+\.(com|net|org|io|me|sa|co|app|dev|info)(/[^[:space:]]*)?', '[link]', 'gi');
+    v_detail := nullif(left(v_detail, 200), '');
+
+    begin
+        v_headers := nullif(current_setting('request.headers', true), '')::json;
+    exception when others then v_headers := null;
+    end;
+    v_ip := coalesce(v_headers ->> 'cf-connecting-ip', split_part(coalesce(v_headers ->> 'x-forwarded-for', ''), ',', 1), '');
+    v_source := left(md5(trim(v_ip) || '|' || current_date::text || '|' || (select salt from private.login_report_salt)), 16);
 
     if (select count(*) from private.login_failures where at > now() - interval '1 day') >= 3000 then return; end if;
-    if p_support_id is not null and (select count(*) from private.login_failures
-        where support_id = p_support_id and at > now() - interval '1 day') >= 20 then return; end if;
+    if (select count(*) from private.login_failures where stage = p_stage and at > now() - interval '1 day') >= 1000 then return; end if;
+    if (select count(*) from private.login_failures where source = v_source and at > now() - interval '1 day') >= 20 then return; end if;
 
     delete from private.login_failures where at < now() - interval '30 days';
-    insert into private.login_failures (stage, code, http, provider_code, detail, support_id, app_version, maker, sdk)
-    values (p_stage, p_code, p_http, p_provider_code, v_detail, p_support_id, p_app_version, p_maker, p_sdk);
+    insert into private.login_failures (stage, code, http, provider_code, detail, support_id, app_version, maker, sdk, source)
+    values (p_stage, p_code, p_http, p_provider_code, v_detail, p_support_id, p_app_version, p_maker, p_sdk, v_source);
 end;
 $$;
 revoke all on function public.report_login_failure(text, text, int, text, text, text, text, text, int) from public;
@@ -63,7 +87,7 @@ begin
     return jsonb_build_object(
         'since', v_since,
         'groups', coalesce((select jsonb_agg(g order by g.last_at desc) from (
-            select stage, code, http, provider_code, count(*) n, count(distinct support_id) devices, max(at) last_at,
+            select stage, code, http, provider_code, count(*) n, count(distinct source) devices, max(at) last_at,
                    (array_agg(detail order by at desc) filter (where detail is not null))[1] detail,
                    (array_agg(app_version order by at desc) filter (where app_version is not null))[1] app_version
             from private.login_failures where at >= v_since
