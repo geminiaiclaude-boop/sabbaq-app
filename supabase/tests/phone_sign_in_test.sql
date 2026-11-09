@@ -105,16 +105,25 @@ do $$ begin
 end $$;
 select pg_temp.expect_ph(pg_temp.ask('0551234567', 'another1', 'login', (select code from tc2)) ->> 'decision' = 'wrong_reset', 'five wrong tries close the reset');
 
--- Limits: ten tries an hour on one number; twenty wrong passwords a day.
+-- Limits: ten wrong passwords an hour, twenty a day lock the password, never the recovery.
 delete from private.phone_access_attempts;
 do $$ begin
-    for i in 1..10 loop perform pg_temp.ask('0556666666', null, 'check'); end loop;
+    for i in 1..10 loop perform pg_temp.ask('0551234567', 'guess' || i || 'x', 'login'); end loop;
 end $$;
-select pg_temp.expect_ph(pg_temp.ask('0556666666', null, 'check') ->> 'decision' = 'limited', 'a number is limited');
+select pg_temp.expect_ph(pg_temp.ask('0551234567', 'newpass1', 'login') ->> 'decision' = 'limited', 'ten wrong passwords lock the hour');
+select pg_temp.expect_ph((pg_temp.ask('0551234567', null, 'check') ->> 'registered')::boolean, 'checks are not locked by someone else''s guesses');
 delete from private.phone_access_attempts;
 insert into private.phone_access_attempts (at, sender, phone, outcome)
     select now() - interval '3 hours', 'x' || g, '+966551234567', 'wrong_password' from generate_series(1, 20) g;
 select pg_temp.expect_ph(pg_temp.ask('0551234567', 'newpass1', 'login') ->> 'decision' = 'limited', 'twenty wrong passwords lock the day');
+-- During that lockout the owner still recovers: a fresh code works, and making it clears the wrong tries.
+set role authenticated;
+select set_config('request.jwt.claim.sub', '60000000-0000-0000-0000-000000000002', false);
+create temp table tc3 as select public.admin_password_reset_code('60000000-0000-0000-0000-000000000001') ->> 'code' code;
+reset role;
+insert into private.phone_access_attempts (at, sender, phone, outcome)
+    select now(), 'y' || g, '+966551234567', 'wrong_password' from generate_series(1, 20) g;
+select pg_temp.expect_ph(pg_temp.ask('0551234567', 'recovered1', 'login', (select code from tc3)) ->> 'decision' = 'login', 'the code works during a lockout');
 
 -- Deleting the account frees the number.
 delete from public.drivers where id = '60000000-0000-0000-0000-000000000001';

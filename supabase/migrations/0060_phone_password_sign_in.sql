@@ -6,7 +6,9 @@
 -- A forgotten password: the administration makes a six-digit code (30 minutes, five tries) and gives it to the account's
 -- own number only (WhatsApp, or a plain call when the number has no WhatsApp), never to whoever wrote from another
 -- number; the code then sets a new password. A number already on another account cannot be registered again.
--- Limits: 30 tries an hour from one network address, 10 an hour and 20 wrong passwords a day on one number.
+-- Limits: 30 tries an hour from one network address; on one number, 10 wrong passwords an hour and 20 a day. Someone who
+-- knows a number can lock its password that way, never its recovery: the administration's code is outside the number's
+-- limits (five tries per code), and making a code clears the number's wrong tries.
 -- The Edge function phone-access (service role) decides here, creates the account and opens the session.
 
 create table if not exists private.phone_accounts (
@@ -80,9 +82,11 @@ begin
     if v_phone is null then return jsonb_build_object('decision', 'bad_phone'); end if;
     delete from private.phone_access_attempts where at < now() - interval '2 days';
     if (select count(*) from private.phone_access_attempts where sender = v_sender and at > now() - interval '1 hour') >= 30
-       or (select count(*) from private.phone_access_attempts where phone = v_phone and at > now() - interval '1 hour') >= 10
-       or (select count(*) from private.phone_access_attempts where phone = v_phone and outcome = 'wrong_password'
-           and at > now() - interval '1 day') >= 20 then
+       or (p_reset is null and p_action = 'login' and (
+           (select count(*) from private.phone_access_attempts where phone = v_phone and outcome = 'wrong_password'
+            and at > now() - interval '1 hour') >= 10
+           or (select count(*) from private.phone_access_attempts where phone = v_phone and outcome = 'wrong_password'
+               and at > now() - interval '1 day') >= 20)) then
         insert into private.phone_access_attempts (sender, phone, outcome) values (v_sender, v_phone, 'limited');
         return jsonb_build_object('decision', 'limited');
     end if;
@@ -121,7 +125,7 @@ begin
             v_ok := true;
         else
             update private.phone_accounts set reset_tries = reset_tries + 1 where phone = v_phone;
-            insert into private.phone_access_attempts (sender, phone, outcome) values (v_sender, v_phone, 'wrong_password');
+            insert into private.phone_access_attempts (sender, phone, outcome) values (v_sender, v_phone, 'wrong_reset');
             return jsonb_build_object('decision', 'wrong_reset');
         end if;
     elsif p_password is not null and extensions.crypt(p_password, a.password_hash) = a.password_hash then
@@ -203,6 +207,7 @@ begin
     set reset_hash = encode(sha256(convert_to('reset:' || substr(v_phone, 2) || ':' || v_code, 'UTF8')), 'hex'),
         reset_until = now() + interval '30 minutes', reset_tries = 0
     where user_id = p_driver;
+    delete from private.phone_access_attempts where phone = v_phone and outcome in ('wrong_password', 'wrong_reset', 'limited');
     insert into public.audit_log (actor, action, target) values (auth.uid(), 'phone_password_reset', p_driver::text);
     return jsonb_build_object('ok', true, 'code', v_code, 'phone', v_phone, 'until', now() + interval '30 minutes');
 end $$;
