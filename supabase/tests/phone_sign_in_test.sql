@@ -42,7 +42,10 @@ select pg_temp.expect_ph((pg_temp.ask('0551234567', null, 'check') ->> 'register
 select pg_temp.expect_ph(pg_temp.ask('0551234567', '123', 'register') ->> 'decision' = 'weak_password', 'a short password');
 select pg_temp.expect_ph(pg_temp.ask('0551234567', 'sabbaq2026', 'register') ->> 'decision' = 'register', 'register allowed');
 insert into auth.users (id, email, phone, raw_app_meta_data, raw_user_meta_data) values
-    ('60000000-0000-0000-0000-000000000001', 'phone-966551234567@users.sabbaq.invalid', null, '{"provider":"email"}'::jsonb, '{}'::jsonb),
+    ('60000000-0000-0000-0000-000000000005', 'placeholder@example.test', null, '{}'::jsonb, '{}'::jsonb);
+insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
+    ('60000000-0000-0000-0000-000000000001', 'phone-966551234567@users.sabbaq.invalid', '{"provider":"email"}'::jsonb, '{}'::jsonb);
+insert into auth.users (id, email, phone, raw_app_meta_data, raw_user_meta_data) values
     ('60000000-0000-0000-0000-000000000002', 'ph-admin@example.test', null, '{}'::jsonb, '{}'::jsonb),
     ('60000000-0000-0000-0000-000000000003', 'phone-other@users.sabbaq.invalid', null, '{"provider":"email"}'::jsonb, '{}'::jsonb),
     ('60000000-0000-0000-0000-000000000004', null, '966558888888', '{"provider":"phone"}'::jsonb, '{}'::jsonb);
@@ -132,4 +135,29 @@ select pg_temp.expect_ph(not exists (select 1 from private.phone_accounts where 
 delete from private.phone_access_attempts;
 delete from public.drivers where id = '60000000-0000-0000-0000-000000000003';
 delete from public.admins where user_id = '60000000-0000-0000-0000-000000000002';
-delete from auth.users where id in ('60000000-0000-0000-0000-000000000002', '60000000-0000-0000-0000-000000000003', '60000000-0000-0000-0000-000000000004');
+delete from auth.users where id in ('60000000-0000-0000-0000-000000000002', '60000000-0000-0000-0000-000000000003', '60000000-0000-0000-0000-000000000004', '60000000-0000-0000-0000-000000000005');
+
+-- 0061–0063: Supabase Auth's admin createUser writes a random hash and confirms in later writes; the signup guard used to
+-- refuse it (production, 2026-11-09). Now the phone address always passes and never keeps a password, in any write order.
+insert into auth.users (id, email, email_confirmed_at, encrypted_password, raw_app_meta_data, raw_user_meta_data) values
+    ('61000000-0000-0000-0000-000000000001', 'phone-966500000071@users.sabbaq.invalid', null, '$2a$10$abcdefghijklmnopqrstuuabcdefghijklmnopqrstuvwxyzABCDE',
+     '{"provider":"email"}'::jsonb, '{}'::jsonb);
+update auth.users set email_confirmed_at = now(), raw_app_meta_data = raw_app_meta_data || '{"providers":["email"]}'::jsonb,
+                      encrypted_password = '$2a$10$abcdefghijklmnopqrstuuabcdefghijklmnopqrstuvwxyzABCDE'
+where id = '61000000-0000-0000-0000-000000000001';
+select pg_temp.expect_ph((select encrypted_password from auth.users where id = '61000000-0000-0000-0000-000000000001') = '', 'the phone account keeps no password');
+-- With no number behind it, that address is a squatter the Edge function removes; a real account is never one.
+select pg_temp.expect_ph(public.phone_access_squatter('phone-966500000071@users.sabbaq.invalid') = '61000000-0000-0000-0000-000000000001', 'a squatter is found');
+insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
+    ('61000000-0000-0000-0000-000000000004', 'phone-966551231111@users.sabbaq.invalid', '{"provider":"email"}'::jsonb, '{}'::jsonb);
+select public.phone_access_bind('0551231111', '61000000-0000-0000-0000-000000000004', 'devicealpha00001', null, 'realpass1', 'سائق حقيقي');
+select pg_temp.expect_ph(public.phone_access_squatter('phone-966551231111@users.sabbaq.invalid') is null, 'a real account is never a squatter');
+select pg_temp.expect_ph(public.phone_access_squatter('someone@example.test') is null, 'only phone sign-in addresses');
+do $$ begin
+    insert into auth.users (id, email, email_confirmed_at, encrypted_password, raw_app_meta_data, raw_user_meta_data) values
+        ('61000000-0000-0000-0000-000000000003', 'someone@example.test', now(), '$2a$10$x', '{"provider":"email"}'::jsonb, '{}'::jsonb);
+    raise exception 'EXPECTATION FAILED: an ordinary e-mail password sign-up passed';
+exception when invalid_parameter_value then null;
+end $$;
+delete from public.drivers where id = '61000000-0000-0000-0000-000000000004';
+delete from auth.users where id in ('61000000-0000-0000-0000-000000000001', '61000000-0000-0000-0000-000000000004');

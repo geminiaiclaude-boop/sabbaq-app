@@ -53,10 +53,24 @@ Deno.serve(async (req: Request) => {
     if (fullName.length < 2) return json({ error: "name_required" }, 400);
     const digits = String(decided.phone).replace(/[^0-9]/g, "");
     const email = `phone-${digits}@users.sabbaq.invalid`;
-    const { data: created, error: createError } = await supabase.auth.admin.createUser({
-      email, email_confirm: true, user_metadata: { full_name: fullName, sign_in: "phone_without_code" },
+    const create = () => supabase.auth.admin.createUser({
+      email, email_confirm: true, user_metadata: { full_name: fullName, sign_in: "phone_password" },
     });
-    if (createError || !created?.user) return json({ error: "taken" }, 409);
+    let { data: created, error: createError } = await create();
+    // The address exists but no number is behind it (the decision said «register»): a public sign-up took it first.
+    // It never signed in (unconfirmed, no password): remove it and create the real account (0063).
+    if ((createError as { code?: string } | null)?.code === "email_exists") {
+      const { data: squatter } = await supabase.rpc("phone_access_squatter", { p_email: email });
+      if (squatter) {
+        await supabase.auth.admin.deleteUser(squatter as string);
+        ({ data: created, error: createError } = await create());
+      }
+    }
+    if (createError || !created?.user) {
+      // Supabase Auth's own code tells support what failed.
+      const code = (createError as { code?: string } | null)?.code ?? "unknown";
+      return code === "email_exists" ? json({ error: "taken" }, 409) : json({ error: "server", reason: code }, 500);
+    }
     const { data: bound } = await supabase.rpc("phone_access_bind", {
       p_phone: decided.phone, p_user: created.user.id, p_device: device, p_fingerprint: fingerprint, p_password: password, p_full_name: fullName,
     });
