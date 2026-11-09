@@ -26,6 +26,7 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
     private val pickupLabels = policy.list("petra.pickup_labels")
     private val dropoffLabels = policy.list("petra.dropoff_labels")
     private val splitFare = policy.switches.splitFare
+    private val tapShare = policy.tap.maxTargetShare
     /** Why the last [read] returned null (see [JeenyScreenReader.lastMiss]). */
     var lastMiss: String? = null
         private set
@@ -50,7 +51,9 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
                 records += Rec(text, id, node.bounds().top)
                 val acceptText = acceptWords.any { w -> text == w || text.startsWith("$w ") }
                 if (accept == null && (acceptText || id in acceptIds)) {
-                    val target = if (node.isClickable) node else clickableAncestor(node)
+                    // A clickable ancestor taller than the policy's share is the whole card: tap the label itself (as Jeeny 24.1.0).
+                    val target = (if (node.isClickable) node else clickableAncestor(node))
+                        ?.let { if (it !== node && !ScreenProfiles.parentAllowed(it, tapShare, screenHeight)) node else it }
                     if (target != null) {
                         val b = target.bounds()
                         accept = target; clickX = b.centerX; clickY = b.centerY

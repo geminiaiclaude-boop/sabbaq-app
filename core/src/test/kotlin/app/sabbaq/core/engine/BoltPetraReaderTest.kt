@@ -34,6 +34,23 @@ class BoltPetraReaderTest {
         assertSame(accept, ride.acceptNode)
     }
 
+    /** Jeeny 24.1.0's lesson for every reader: an accept label inside a clickable card is tapped itself, never the card. */
+    @Test
+    fun a_clickable_card_around_the_accept_label_is_never_the_target() {
+        val boltLabel = FakeNode(text = "قبول", rect = Bounds(300, 2200, 780, 2280))
+        val boltCard = FakeNode(isClickable = true, rect = Bounds(0, 1200, 1080, 2400), children = listOf(
+            FakeNode(text = "21.84 ر.س", viewId = "ee.mtakso.driver:id/categoryPriceInfo", rect = row(1300)),
+            FakeNode(text = "3 دقيقة", rect = row(1400)), boltLabel))
+        val bolt = BoltScreenReader(EngineConfig()).read(FakeNode(rect = Bounds(0, 0, 1080, 2400), children = listOf(boltCard)), 2400)!!
+        assertSame(boltLabel, bolt.acceptNode)
+        val petraLabel = FakeNode(text = "قبول", viewId = "com.PetraRide_Captain:id/accept_button", rect = Bounds(560, 2200, 1020, 2280))
+        val petraCard = FakeNode(isClickable = true, rect = Bounds(0, 1200, 1080, 2400), children = listOf(
+            FakeNode(text = "1.68 د.أ", viewId = "com.PetraRide_Captain:id/estimated_trip_price", rect = row(1300)),
+            FakeNode(text = "3 دقيقة", viewId = "com.PetraRide_Captain:id/estimated_time_to_pick_up", rect = row(1400)), petraLabel))
+        val petra = PetraScreenReader().read(FakeNode(rect = Bounds(0, 0, 1080, 2400), children = listOf(petraCard)), 2400)!!
+        assertSame(petraLabel, petra.acceptNode)
+    }
+
     @Test
     fun bolt_wait_and_save_and_active_trip() {
         val (root, _) = bolt(listOf(FakeNode(text = "أنتظر ووفر", rect = row(1800))))

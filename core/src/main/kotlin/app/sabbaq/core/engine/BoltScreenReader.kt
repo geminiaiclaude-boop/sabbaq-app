@@ -58,7 +58,9 @@ class BoltScreenReader(private val config: EngineConfig) {
                 val acceptText = acceptWords.any { w -> text == w || text.startsWith("$w ") }
                 val acceptId = id in acceptIds
                 if (accept == null && (acceptText || acceptId)) {
-                    val target = if (node.isClickable) node else clickableAncestor(node, 4)
+                    // A clickable ancestor taller than the policy's share is the whole card: tap the label itself (as Jeeny 24.1.0).
+                    val target = (if (node.isClickable) node else clickableAncestor(node, 4))
+                        ?.let { if (it !== node && !ScreenProfiles.parentAllowed(it, policy.tap.maxTargetShare, screenHeight)) node else it }
                     if (target != null) {
                         val b = target.bounds()
                         if (acceptText || id != "button" || b.centerY >= (screenHeight * 0.72).toInt()) {
