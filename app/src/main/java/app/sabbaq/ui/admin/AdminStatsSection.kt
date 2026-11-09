@@ -55,6 +55,8 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
     var copied by remember { mutableStateOf(false) }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     LaunchedEffect(reload) { autoheal = AdminRepository.autohealLog().getOrNull() }
+    var rideApps by remember { mutableStateOf<app.sabbaq.admin.AdminRideAppStats?>(null) }
+    LaunchedEffect(days, reload) { rideApps = AdminRepository.rideAppStats(days).getOrNull() }
     LaunchedEffect(days, reload) {
         busy = true
         AdminRepository.appStats(days).fold(
@@ -95,6 +97,29 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
                         if (i > 0) HorizontalDivider()
                         MeasureRow(m, ar) { target -> go(target) }
                     }
+                }
+            }
+        }
+        rideApps?.let { ra ->
+            item(key = "ride-apps") {
+                SabbaqCard(title = if (ar) "تطبيقات الرحلات عند السائقين" else "Ride apps the drivers use", icon = Icons.Outlined.Insights) {
+                    SabbaqMessage(app.sabbaq.admin.RideAppStats.focus(ra), tone = SabbaqTone.Info)
+                    ra.apps.forEachIndexed { i, a ->
+                        if (i > 0) HorizontalDivider()
+                        val rate = app.sabbaq.admin.RideAppStats.confirmRate(a)
+                        Text(app.sabbaq.admin.RideAppStats.name(a.provider), style = MaterialTheme.typography.titleSmall)
+                        AdminFact(if (ar) "مثبت عند" else "Installed on", if (ar) "${a.installed} سائق · ${a.installedPaying} مشترك" else "${a.installed} drivers · ${a.installedPaying} paying")
+                        if (a.unreadable > 0) AdminFact(if (ar) "مثبت حيث لا يقرؤه سبّاق" else "Where Sabbaq cannot read it",
+                            if (ar) "${a.unreadable} سائق (ملف عمل أو نسخة مزدوجة)" else "${a.unreadable} drivers (work profile or dual app)")
+                        AdminFact(if (ar) "رأوا طلبات" else "Saw offers", if (ar) "${a.seeingOffers} سائق · ${a.offers} طلب" else "${a.seeingOffers} drivers · ${a.offers} offers")
+                        AdminFact(if (ar) "القبول المؤكد" else "Confirmed accepts",
+                            "${a.confirmed}/${a.taps}" + (rate?.let { " ($it%)" } ?: ""))
+                        if (a.versions.isNotEmpty()) AdminFact(if (ar) "النسخ" else "Versions",
+                            a.versions.joinToString(" · ") { (v, n) -> "$v ($n)" }, ltr = true)
+                    }
+                    Text(if (ar) "${ra.reporting} سائق أبلغ عن تطبيقاته من ${ra.active} نشط · ${ra.multi} لديه أكثر من تطبيق. النسخ الأقدم لا تبلّغ، فتُعدّ من الطلبات التي رأتها."
+                         else "${ra.reporting} of ${ra.active} active drivers reported their apps · ${ra.multi} have more than one. Older versions do not report; they count by the offers they saw.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

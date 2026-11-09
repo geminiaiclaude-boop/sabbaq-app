@@ -371,6 +371,19 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 if (d.flags.isNotEmpty()) FlagsRow(d.flags)
             }
         }
+        item(key = "region") {
+            val rg = d.region
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val cityName = remember(rg.city) { rg.city?.let { app.sabbaq.service.maps.MapPackStore.cityName(context, it) } }
+            SabbaqCard(title = if (ar) "الدولة والمدينة والمناطق" else "Country, city and zones") {
+                AdminFact(if (ar) "الدولة" else "Country", app.sabbaq.admin.DriverRegion.countryLabel(rg.country) +
+                    if (rg.countryFromPhone) (if (ar) " (من رقم الجوال)" else " (from the phone number)") else (if (ar) " (افتراضية: لا رقم جوال)" else " (default: no phone number)"))
+                app.sabbaq.admin.DriverRegion.lines(rg, cityName).forEach { (label, value) -> AdminFact(label, value) }
+                rg.regionAt?.let { AdminFact(if (ar) "آخر تقرير" else "Last report", formatDateTime(it) + " (" + AdminConsole.ago(it) + ")") }
+                app.sabbaq.admin.DriverRegion.rideAppsLine(rg.rideApps)?.let { AdminFact(if (ar) "تطبيقات الرحلات" else "Ride apps", it) }
+                app.sabbaq.admin.DriverRegion.hints(rg).forEach { app.sabbaq.ui.SabbaqMessage(it, tone = SabbaqTone.Info) }
+            }
+        }
         item(key = "plan") {
             SabbaqCard(title = if (ar) "الاشتراك" else "Subscription") {
                 AdminFact(if (ar) "الحالة" else "State", AdminConsole.planLabel(r.plan))

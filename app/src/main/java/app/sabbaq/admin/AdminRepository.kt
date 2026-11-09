@@ -331,6 +331,11 @@ object AdminRepository {
     }
 
     /** «الإحصائيات»: the fleet's performance, efficiency and quality over [days], against the period before (0056). */
+    /** Which ride apps the drivers have and use (0059). */
+    suspend fun rideAppStats(days: Int): Result<AdminRideAppStats> =
+        SupabaseClient.adminRpc("admin_ride_app_stats", buildJsonObject { put("p_days", days) })
+            .mapCatching { body -> RideAppStats.parse(json.parseToJsonElement(body) as JsonObject) }
+
     suspend fun appStats(days: Int): Result<AdminAppStats> =
         SupabaseClient.adminRpc("admin_app_stats", buildJsonObject { put("p_days", days) })
             .mapCatching { body -> AppStats.parse(json.parseToJsonElement(body) as JsonObject) }

@@ -78,6 +78,8 @@ data class AdminDriverDetail(
     val invited: Int, val rewarded: Int,
     val supportStatus: String?, val supportUnread: Int, val supportLastAt: Instant?, val supportMessages: Int,
     val notifications30d: Int,
+    /** Country, city, zones and ride apps for support (0059; empty from an older server). */
+    val region: DriverRegion = DriverRegion(),
 )
 
 data class AdminBatchStat(val batch: String, val total: Int, val redeemed: Int, val available: Int, val createdAt: Instant?)
@@ -219,6 +221,15 @@ object AdminConsole {
             supportStatus = support?.str("status"), supportUnread = support?.int("admin_unread") ?: 0,
             supportLastAt = support?.instant("last_message_at"), supportMessages = support?.int("messages") ?: 0,
             notifications30d = o.int("notifications_30d") ?: 0,
+            region = (live?.get("region") as? JsonObject).let { rg ->
+                val apps = live?.get("ride_apps") as? JsonObject
+                DriverRegion(
+                    country = account.str("country"),
+                    countryFromPhone = account.str("country_source") == "phone",
+                    region = DriverRegion.pairs(rg?.str("detail")), regionAt = rg?.instant("at"),
+                    rideApps = DriverRegion.pairs(apps?.str("detail")), rideAppsAt = apps?.instant("at"),
+                )
+            },
         )
     }
 

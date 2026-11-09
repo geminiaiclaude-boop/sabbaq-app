@@ -174,3 +174,6 @@ reset role;
 
 -- The engine heals itself (0058).
 \ir engine_autoheal_test.sql
+
+-- Installed ride apps and the driver page's country, city and zones (0059).
+\ir ride_apps_region_test.sql

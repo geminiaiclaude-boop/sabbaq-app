@@ -135,6 +135,21 @@ object TelemetryRepository {
         runCatching { trace(TelemetryStage.DEVICE_INFO, "conditions", detail = app.sabbaq.core.engine.ConditionFlags.of(app.sabbaq.Settings.engineConfig)) }
     }
 
+    /** Which ride apps this phone has (RideAppsReport), every 6 hours: the administration sees which app to focus on. */
+    private fun rideAppsNow() {
+        val ctx = appContext ?: return
+        val scan = runCatching { RideAppScanner.scan(ctx, ProfileRepository.current()) }.getOrNull() ?: return
+        val readable = scan.readable.map { it.provider }.toSet()
+        val elsewhere = (scan.otherProfile + scan.unknownPackage).map { it.provider }.toSet()
+        trace(TelemetryStage.DEVICE_INFO, "ride_apps", detail = app.sabbaq.core.RideAppsReport.detail(readable, elsewhere, ::installedVersion))
+        // The city pack's id and the zone state (RegionReport), so support sees where zones and places go wrong.
+        val city = runCatching { app.sabbaq.fleet.ZonePolicyRepository.city() }.getOrNull()
+        val places = runCatching { app.sabbaq.service.zones.ZoneStore.poiIndex()?.size }.getOrNull()
+        val effective = runCatching { app.sabbaq.fleet.FleetRepository.effectiveConfig(app.sabbaq.Settings.engineConfig) }.getOrNull() ?: return
+        trace(TelemetryStage.DEVICE_INFO, "region", detail = app.sabbaq.core.engine.zones.RegionReport.detail(
+            city, app.sabbaq.service.zones.ZoneStore.fixAgeMs(), effective, places))
+    }
+
     fun heartbeatNow() {
         worker.launch { runCatching { heartbeat(); drainCounters(); flush() } }
     }
@@ -185,6 +200,7 @@ object TelemetryRepository {
                         lastDeviceInfo = now
                         appContext?.let { trace(TelemetryStage.DEVICE_INFO, "periodic", detail = KeepAlive.deviceInfo(it)) }
                         conditionsNow()
+                        rideAppsNow()
                     }
                     drainCounters()
                     flush()
