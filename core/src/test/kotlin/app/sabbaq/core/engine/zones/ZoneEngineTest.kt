@@ -201,6 +201,32 @@ class ZoneEngineTest {
         assertEquals("wrong_direction", zones.evaluate(ride("برج المملكة"), home, true, null).rejectReason)
     }
 
+    /** Missing data never rejects: a fuzzy text match is a guess, so include zones and smart destination treat it as unknown. */
+    @Test fun a_fuzzy_place_match_never_rejects_by_itself() {
+        assertNull("fuzzy airport point outside Olaya", ZoneEngine(Env()).evaluate(ride("مطار الملك خالد"), includeCfg, true, null).rejectReason)
+        val strict = includeCfg.copy(destZonesRejectOnUnknown = true)
+        assertEquals("the driver's own unknown switch still applies", "dest_zone_unknown_reject",
+            ZoneEngine(Env()).evaluate(ride("مطار الملك خالد"), strict, true, null).rejectReason)
+        assertEquals("an exact match still rejects", "outside_dest_zone",
+            ZoneEngine(Env()).evaluate(ride("مطار الملك خالد الدولي"), includeCfg, true, null).rejectReason)
+        val southHome = EngineConfig(smartDestActive = true, smartDestLat = 24.60, smartDestLng = 46.70, priceEnabled = false, timeEnabled = false)
+        assertNull("fuzzy point north while heading south", ZoneEngine(Env()).evaluate(ride("مطار الملك خالد"), southHome, true, null).rejectReason)
+        assertEquals("wrong_direction", ZoneEngine(Env()).evaluate(ride("مطار الملك خالد الدولي"), southHome, true, null).rejectReason)
+    }
+
+    /** The same text resolves near the driver, so a verdict from Riyadh must not follow the driver to Jeddah. */
+    @Test fun a_remembered_exclude_verdict_belongs_to_the_driver_area() {
+        val env = Env()
+        val zones = ZoneEngine(env)
+        assertEquals("dest_excluded_zone", zones.evaluate(ride("مطار الملك خالد الدولي"), excludeCfg, true, null).rejectReason)
+        env.loc = doubleArrayOf(21.5, 39.2)
+        assertNull(zones.evaluate(ride("مطار الملك خالد الدولي"), excludeCfg, true, null).rejectReason)
+        env.loc = doubleArrayOf(24.75, 46.70)
+        env.index = null
+        assertEquals("back in the same area: still remembered", "dest_excluded_zone",
+            zones.evaluate(ride("مطار الملك خالد الدولي"), excludeCfg, true, null).rejectReason)
+    }
+
     @Test
     fun national_address_resolves_from_cache_and_queues_when_missing() {
         val env = Env()
