@@ -51,6 +51,8 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
     var stats by remember { mutableStateOf<AdminAppStats?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var autoheal by remember { mutableStateOf<Pair<Boolean, List<app.sabbaq.admin.AutohealStep>>?>(null) }
+    LaunchedEffect(reload) { autoheal = AdminRepository.autohealLog().getOrNull() }
     LaunchedEffect(days, reload) {
         busy = true
         AdminRepository.appStats(days).fold(
@@ -90,6 +92,21 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
                     inArea.forEachIndexed { i, m ->
                         if (i > 0) HorizontalDivider()
                         MeasureRow(m, ar) { target -> go(target) }
+                    }
+                }
+            }
+        }
+        autoheal?.let { (enabled, steps) ->
+            item(key = "autoheal") {
+                SabbaqCard(title = if (ar) "إصلاح المحرك الذاتي" else "The engine's self-repair") {
+                    Text(if (enabled) (if (ar) "يعمل: حين تكسر نسخة تطبيق رحلات القبول، يكتب المحرك ملف شاشة ويجرّبه في الظل ثم يفعّله ويعتمده وحده. لا يلزمك شيء."
+                                       else "On: when a ride-app version breaks accepting, the engine writes a screen profile, tries it in shadow, then turns it on and approves it by itself. Nothing is needed from you.")
+                         else (if (ar) "متوقف." else "Off."), style = MaterialTheme.typography.bodySmall)
+                    if (steps.isEmpty()) Text(if (ar) "لم يحتج المحرك إلى إصلاح بعد." else "The engine has not needed a repair yet.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    steps.take(10).forEach { st ->
+                        Text("${formatDateTime(st.at)} · ${st.provider} ${st.version} · ${st.label}" + (st.detail?.let { " · $it" } ?: ""),
+                            style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }

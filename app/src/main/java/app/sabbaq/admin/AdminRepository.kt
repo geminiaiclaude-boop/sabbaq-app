@@ -335,6 +335,16 @@ object AdminRepository {
         SupabaseClient.adminRpc("admin_app_stats", buildJsonObject { put("p_days", days) })
             .mapCatching { body -> AppStats.parse(json.parseToJsonElement(body) as JsonObject) }
 
+    /** What the engine fixed by itself (0058): whether it is on, and its latest steps, newest first. */
+    suspend fun autohealLog(): Result<Pair<Boolean, List<AutohealStep>>> =
+        SupabaseClient.adminRpc("admin_autoheal_log", buildJsonObject { put("p_limit", 20) }).mapCatching { body ->
+            val root = json.parseToJsonElement(body) as JsonObject
+            (root.bool("enabled") == true) to (root["log"] as? JsonArray).orEmpty().mapNotNull { e ->
+                val r = e as? JsonObject ?: return@mapNotNull null
+                AutohealStep(r.instant("at"), r.str("provider") ?: return@mapNotNull null, r.str("version").orEmpty(), r.str("stage").orEmpty(), r.int("policy"), r.str("detail"))
+            }
+        }
+
     /** «مشاكل الدخول»: failed sign-ins reported by the phones, grouped by cause, and the sign-ins that worked (0054). */
     suspend fun loginHealth(days: Int = 7): Result<AdminLoginHealth> =
         SupabaseClient.adminRpc("admin_login_health", buildJsonObject { put("p_days", days) }).mapCatching { body ->

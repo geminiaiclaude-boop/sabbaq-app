@@ -23,6 +23,34 @@ data class AdminAppStats(
     val profiles: List<ProfileOutcome> = emptyList(),
 )
 
+/** One step the engine took by itself (0058). */
+data class AutohealStep(val at: java.time.Instant?, val provider: String, val version: String, val stage: String, val policy: Int?, val detail: String?) {
+    /** The step in words. */
+    val label: String get() = if (LocaleManager.isArabic()) when (stage) {
+        "requested" -> "رصد مشكلة وطلب ملف شاشة"
+        "shadow" -> "كتب ملف شاشة ويجرّبه في الظل"
+        "live" -> "فعّل الملف بعد أن طابق"
+        "approved" -> "اعتمد الإصلاح لكل الجوالات"
+        "dropped" -> "ألغى ملفًا لم يثبت"
+        "invalid" -> "رفض ملفًا لم يجتز الفحص"
+        "no_key" -> "لا يوجد مفتاح Anthropic في أسرار الخادم"
+        "no_samples" -> "لا توجد عيّنات شاشة لهذه النسخة بعد"
+        "model_failed" -> "تعذر على النموذج كتابة الملف"
+        else -> stage
+    } else when (stage) {
+        "requested" -> "Found a problem and asked for a profile"
+        "shadow" -> "Wrote a profile, trying it in shadow"
+        "live" -> "Turned the profile on after it agreed"
+        "approved" -> "Approved the fix for every phone"
+        "dropped" -> "Dropped a profile that did not hold"
+        "invalid" -> "Refused a profile that failed the check"
+        "no_key" -> "No Anthropic key in the server's secrets"
+        "no_samples" -> "No screen samples for this version yet"
+        "model_failed" -> "The model could not write the profile"
+        else -> stage
+    }
+}
+
 data class RideVersion(val provider: String, val version: String, val drivers: Long, val taps: Long, val confirmed: Long, val firstSeen: java.time.Instant?)
 
 data class ProfileOutcome(val id: String, val outcome: String, val count: Long, val drivers: Long)

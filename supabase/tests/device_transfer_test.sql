@@ -171,3 +171,6 @@ reset role;
 
 -- The remote engine's schema 5: tap rules and screen profiles (0057).
 \ir engine_policy_v5_test.sql
+
+-- The engine heals itself (0058).
+\ir engine_autoheal_test.sql
