@@ -91,6 +91,22 @@ class JeenyFieldCardTest {
         assertTrue(DecisionEngine.decide(ride, EngineConfig(priceEnabled = true, minPrice = 1.0, timeEnabled = true, maxTime = 5)).accept)
     }
 
+    /** Amman in English (an AutoRide video, 2026): «21 mins away», a «1.6x» surge beside the fare, «Accept Offer». */
+    @Test
+    fun english_card_with_a_surge_beside_the_fare() {
+        top = 900
+        val accept = FakeNode(className = "android.widget.FrameLayout", isClickable = true, rect = Bounds(60, 2200, 1020, 2320),
+            children = listOf(FakeNode(text = "Accept Offer", rect = Bounds(300, 2230, 780, 2290))))
+        val root = FakeNode(className = "android.widget.FrameLayout", rect = Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode(text = "45 mins", rect = Bounds(900, 640, 1060, 700)),
+            line("Economy"), line(desc = "Close", clickable = true), line("21 mins away"), line("5.3 Km"),
+            line("JOD 3.49"), line("1.6x"), line("Al Abdali - Ibn Fadlan"), line("Ash Shahid 99"), accept))
+        val ride = JeenyScreenReader(EngineConfig()) { 0L }.read(root, 2400)!!
+        assertEquals(3.49, ride.price!!, 1e-9)
+        assertEquals("the card's «away» line, not a map label", 21, ride.minutes)
+        assertSame(accept, ride.acceptNode)
+    }
+
     private fun groupCard(tripLabel: String, pickupLabel: String, pickup: Int, fare: String, value: Double, from: String, to: String) {
         top = 900
         val accept = FakeNode(className = "android.widget.FrameLayout", isClickable = true, rect = Bounds(60, 2200, 1020, 2320),

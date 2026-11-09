@@ -242,7 +242,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 val hinted = lex.timeHints.any { it in lower }
                 if (hinted && !disabled) timeHintSeen = true
                 // The card's «يبعد N دقائق» is the pickup time; a bare «17 mins» read before it may be the map's trip label.
-                val anchored = PICKUP_TIME_MARKS.any { lower.startsWith(it) }
+                val anchored = PICKUP_TIME_MARKS.any { lower.startsWith(it) } || lower.endsWith(" away")
                 if ((minutes == null || (anchored && !minutesAnchored && minutesSource == "read")) && !disabled && (hinted || lex.hasTimeExtra)) {
                     val m = lex.time.matcher(norm)
                     if (m.find() && m.group(1)?.toIntOrNull() != null) {
