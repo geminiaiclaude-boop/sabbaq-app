@@ -72,6 +72,23 @@ class JeenyFieldCardTest {
         groupCard("50 mins", "4 mins", 4, "26.10 ⃁", 26.10, "صالح بن راشد، حي الاجاويد", "جدة موتور زون، Jeddah Saudi Arabia, District")
     }
 
+    /** Amman (a video shared on Facebook, 2026): the currency leads the fare, the distance is in metres, no «ستربح». */
+    @Test
+    fun jordan_card_with_the_currency_before_the_fare_and_metres() {
+        top = 900
+        val accept = FakeNode(className = "android.widget.FrameLayout", isClickable = true, rect = Bounds(60, 2200, 1020, 2320),
+            children = listOf(FakeNode(text = "قبول العرض", rect = Bounds(300, 2230, 780, 2290))))
+        val root = FakeNode(className = "android.widget.FrameLayout", rect = Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode(text = "Amman City Airport", rect = Bounds(200, 860, 520, 940)),
+            line(desc = "إغلاق", clickable = true), line("إيكونومي"), line("يبعُد 1 دقائق"), line("يبعد 557م"),
+            line("JOD 1.50"), line("Marka - Abbas Mirza Street, 2"), line("مطار ماركا عمان، Amman"), accept))
+        val ride = JeenyScreenReader(EngineConfig()) { 0L }.read(root, 2400)!!
+        assertEquals(1.50, ride.price!!, 1e-9)
+        assertEquals(1, ride.minutes)
+        assertSame(accept, ride.acceptNode)
+        assertTrue(DecisionEngine.decide(ride, EngineConfig(priceEnabled = true, minPrice = 1.0, timeEnabled = true, maxTime = 5)).accept)
+    }
+
     private fun groupCard(tripLabel: String, pickupLabel: String, pickup: Int, fare: String, value: Double, from: String, to: String) {
         top = 900
         val accept = FakeNode(className = "android.widget.FrameLayout", isClickable = true, rect = Bounds(60, 2200, 1020, 2320),
