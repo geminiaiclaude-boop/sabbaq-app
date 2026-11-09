@@ -453,7 +453,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
     private fun isAddressCandidate(raw: String, norm: String, lower: String): Boolean {
         if (raw.isBlank() || raw.length <= 2) return false
         // Only at the start: «الصافية» is a real district.
-        if (lower.startsWith("صافي") || NOT_ADDRESS.any { it in lower }) return false
+        if (lower.startsWith("صافي") || NOT_ADDRESS.any { it in lower } || RIDE_CHIP.any { lower.startsWith(it) }) return false
         if (lex.noise.found(norm) || lex.online.found(norm)) return false
         if (JeenyLexicon.LEADING_DISTANCE.found(lower) || lex.time.found(norm)) return false
         if (norm.startsWith("يبعُد") || norm.startsWith("يبعد")) return false
@@ -498,7 +498,10 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
 
         /** The earnings lines above the accept button (24.1.0), which would otherwise read as the destination. */
         private val PICKUP_TIME_MARKS = listOf("يبعد", "يبعُد", "تبعد", "away", "pickup in", "pick up in")
-        private val NOT_ADDRESS = listOf("net payout", "service fee", "you'll get", "you'll earn", "رسوم الخدمة", "ستحصل")
+        private val NOT_ADDRESS = listOf("net payout", "service fee", "you'll get", "you'll earn", "رسوم الخدمة", "ستحصل",
+            "net earning", "after fees", "بعد الرسوم")
+        /** The ride-type chip above an English card («Ride to Makkah»): a label, not the pickup. */
+        private val RIDE_CHIP = listOf("ride to ", "trip to ")
         /** [ParsedRide.acceptWord] when the button was found by a fleet-learned id, not by a word. */
         const val LEARNED_ACCEPT_ID = -2
         /** Text, or the description when the node has no text at all (`Pk.dispatch`). */

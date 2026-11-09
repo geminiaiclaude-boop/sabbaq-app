@@ -107,6 +107,24 @@ class JeenyFieldCardTest {
         assertSame(accept, ride.acceptNode)
     }
 
+    /** Jeddah to Makkah in English (TikTok): a «Ride to Makkah» chip and an «earning after fees» line are not addresses. */
+    @Test
+    fun english_saudi_card_keeps_only_the_two_addresses() {
+        top = 900
+        val accept = FakeNode(className = "android.widget.FrameLayout", isClickable = true, rect = Bounds(60, 2200, 1020, 2320),
+            children = listOf(FakeNode(text = "Accept Offer", rect = Bounds(300, 2230, 780, 2290))))
+        val root = FakeNode(className = "android.widget.FrameLayout", rect = Bounds(0, 0, 1080, 2400), children = listOf(
+            line("Ride to Makkah"), line(desc = "Close", clickable = true), line("3 mins away"), line("13 km"),
+            line("You'll earn"), line("⃁ 74.33"), line("Net earning after fees and VAT"),
+            line("Ar Rawdah - Ibn Abi Al Izz"), line("أسواق ومخابز العثيمي، Makkah Saudi"), accept))
+        val zoned = EngineConfig(destExcludeZonesEnabled = true)
+        val ride = JeenyScreenReader(zoned) { 0L }.read(root, 2400)!!
+        assertEquals(74.33, ride.price!!, 1e-9)
+        assertEquals(3, ride.minutes)
+        assertEquals(listOf("Ar Rawdah - Ibn Abi Al Izz", "أسواق ومخابز العثيمي، Makkah Saudi"), ride.addresses)
+        assertEquals("Ar Rawdah - Ibn Abi Al Izz", ride.pickup)
+    }
+
     private fun groupCard(tripLabel: String, pickupLabel: String, pickup: Int, fare: String, value: Double, from: String, to: String) {
         top = 900
         val accept = FakeNode(className = "android.widget.FrameLayout", isClickable = true, rect = Bounds(60, 2200, 1020, 2320),
