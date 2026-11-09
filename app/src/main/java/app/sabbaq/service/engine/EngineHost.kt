@@ -357,10 +357,11 @@ class EngineHost(
         val parseMs = booked?.elapsedMs ?: (SystemClock.uptimeMillis() - started)
         if (parsed != null && parsed.acceptNode != null) listener.onOffer(parsed, source)
         val verifyRoot = root
+        val verifyApp = app
         val action = flow.onFrame(
             parsed = parsed, config = cfg, fromRoot = verifyRoot != null, isJeeny = app == RideApp.JEENY, parseMs = parseMs,
             frameDetectedMs = detectedAtMs,
-            verify = { verifyRoot?.let { PostAcceptVerifier.verify(LiveNode(it), config().policy) } ?: PostAcceptOutcome.Inconclusive },
+            verify = { verifyRoot?.let { verifyOn(it, verifyApp) } ?: PostAcceptOutcome.Inconclusive },
             isBolt = app == RideApp.BOLT,
             onPendingOutcome = ::handleOutcome,
         )
@@ -592,9 +593,15 @@ class EngineHost(
      */
     private fun verifyActiveWindow(): PostAcceptOutcome {
         val root = runCatching { service.rootInActiveWindow }.getOrNull() ?: return PostAcceptOutcome.Inconclusive
-        if (appOf(root.packageName?.toString(), config()) == null) return PostAcceptOutcome.Inconclusive
-        return runCatching { PostAcceptVerifier.verify(LiveNode(root), config().policy) }.getOrDefault(PostAcceptOutcome.Inconclusive)
+        val app = appOf(root.packageName?.toString(), config()) ?: return PostAcceptOutcome.Inconclusive
+        return verifyOn(root, app)
     }
+
+    /** A screen profile's after-tap signals apply only to its own ride app and versions, so both are passed (schema 5). */
+    private fun verifyOn(root: AccessibilityNodeInfo, app: RideApp?): PostAcceptOutcome = runCatching {
+        val cfg = config()
+        PostAcceptVerifier.verify(LiveNode(root), cfg.policy, app, app?.let { profileVersion(it, cfg) })
+    }.getOrDefault(PostAcceptOutcome.Inconclusive)
 
     /** The driver's option: taps the confirmed trip's directions once; stops if the ride app is left. */
     private fun openDirections(attempt: Int, accepted: RideApp?) {

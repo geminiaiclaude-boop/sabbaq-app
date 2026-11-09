@@ -131,6 +131,8 @@ class ScreenProfilesTest {
             "confirm":[{"contains":"راكبك بانتظارك"}],"still_offer":[{"starts":"قبول العرض"}]}]}""").getOrThrow()
         val trip = FakeNode(className = "android.widget.FrameLayout", rect = Bounds(0, 0, 1080, 2400), children = listOf(FakeNode(text = "راكبك بانتظارك", rect = Bounds(0, 300, 1080, 400))))
         assertTrue(PostAcceptVerifier.verify(trip, p) is PostAcceptOutcome.Confirmed)
+        assertTrue(PostAcceptVerifier.verify(trip, p, RideApp.JEENY, "24.1.0") is PostAcceptOutcome.Confirmed)
+        assertEquals("a Jeeny profile never confirms a Bolt tap", PostAcceptOutcome.Inconclusive, PostAcceptVerifier.verify(trip, p, RideApp.BOLT, "6.1"))
         assertEquals(PostAcceptOutcome.StillOffer, PostAcceptVerifier.verify(card(), p))
         // Without the profile the built-in words do not know this trip screen.
         assertEquals(PostAcceptOutcome.Inconclusive, PostAcceptVerifier.verify(trip))
