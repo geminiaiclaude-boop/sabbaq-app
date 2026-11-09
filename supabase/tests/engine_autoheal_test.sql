@@ -21,18 +21,31 @@ delete from private.autoheal_log;
 insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
     ('58000000-0000-0000-0000-000000000001', 'ah-driver1@example.test', '{}'::jsonb, '{}'::jsonb),
     ('58000000-0000-0000-0000-000000000002', 'ah-driver2@example.test', '{}'::jsonb, '{}'::jsonb),
-    ('58000000-0000-0000-0000-000000000003', 'ah-expired@example.test', '{}'::jsonb, '{}'::jsonb);
+    ('58000000-0000-0000-0000-000000000003', 'ah-expired@example.test', '{}'::jsonb, '{}'::jsonb),
+    ('58000000-0000-0000-0000-000000000004', 'ah-twin@example.test', '{}'::jsonb, '{}'::jsonb),
+    ('58000000-0000-0000-0000-000000000005', 'ah-new@example.test', '{}'::jsonb, '{}'::jsonb);
 insert into public.drivers (id, full_name, status, trial_until) values
     ('58000000-0000-0000-0000-000000000001', 'سائق 1', 'active', now() + interval '3 days'),
     ('58000000-0000-0000-0000-000000000002', 'سائق 2', 'active', now() + interval '3 days'),
-    ('58000000-0000-0000-0000-000000000003', 'منتهٍ', 'active', now() - interval '1 day') on conflict (id) do nothing;
+    ('58000000-0000-0000-0000-000000000003', 'منتهٍ', 'active', now() - interval '1 day'),
+    ('58000000-0000-0000-0000-000000000004', 'حساب ثانٍ على جهاز 1', 'active', now() + interval '3 days'),
+    ('58000000-0000-0000-0000-000000000005', 'حساب جديد', 'active', now() + interval '3 days') on conflict (id) do nothing;
+-- Accounts at least two days old, each on its own phone; account 4 shares phone 1, account 5 is a day old.
+update public.drivers set created_at = now() - interval '10 days', device_id = 'ah-device-' || right(id::text, 1) where id::text like '58000000-%';
+update public.drivers set device_id = 'ah-device-1' where id = '58000000-0000-0000-0000-000000000004';
+update public.drivers set created_at = now() - interval '1 day' where id = '58000000-0000-0000-0000-000000000005';
 
 -- A driver without access breaking things is no signal.
 select pg_temp.ev('58000000-0000-0000-0000-000000000003', 'CLICK_RESULT', 'gesture', 50, 'ep0');
 select pg_temp.expect_ah(private.autoheal_job() = 'healthy', 'an expired driver''s telemetry is ignored');
 
--- Jeeny 24.1.0 breaks accepting for a paying driver: 9 taps, none confirmed.
+-- Jeeny 24.1.0 breaks accepting: one phone (two accounts on it) and a day-old account are not enough.
 select pg_temp.ev('58000000-0000-0000-0000-000000000001', 'CLICK_RESULT', 'gesture', 9, 'ep0');
+select pg_temp.ev('58000000-0000-0000-0000-000000000004', 'CLICK_RESULT', 'gesture', 9, 'ep0');
+select pg_temp.ev('58000000-0000-0000-0000-000000000005', 'CLICK_RESULT', 'gesture', 9, 'ep0');
+select pg_temp.expect_ah(private.autoheal_job() = 'healthy', 'two accounts on one phone and a new account are one source');
+-- A second phone sees it too.
+select pg_temp.ev('58000000-0000-0000-0000-000000000002', 'CLICK_RESULT', 'gesture', 3, 'ep0');
 select pg_temp.expect_ah(private.autoheal_job() = 'requested:jeeny:24.1.0', 'the broken version is found and the function asked');
 select pg_temp.expect_ah(private.autoheal_job() = 'healthy', 'the same version is asked once a day');
 
@@ -65,9 +78,10 @@ select pg_temp.expect_ah((select body -> 'profiles' -> 0 ->> 'mode' from public.
 select pg_temp.expect_ah((select body -> 'profiles' -> 0 ->> 'id' from public.engine_policies where status = 'rollout') = 'ah_jeeny_24_1_0', 'the engine names the profile');
 create temp table ah_tag as select 'ep' || version tag from public.engine_policies where status = 'rollout';
 
--- One driver sending 500 «agree» reports cannot make it live.
+-- One phone sending 500 «agree» reports from two accounts cannot make it live.
 select pg_temp.ev('58000000-0000-0000-0000-000000000001', 'ACCEPT_LEARNED', 'pf:agree:ah_jeeny_24_1_0', 500, (select tag from ah_tag));
-select pg_temp.expect_ah(private.autoheal_job() = 'shadow_waiting', 'one driver alone cannot promote a profile');
+select pg_temp.ev('58000000-0000-0000-0000-000000000004', 'ACCEPT_LEARNED', 'pf:agree:ah_jeeny_24_1_0', 500, (select tag from ah_tag));
+select pg_temp.expect_ah(private.autoheal_job() = 'shadow_waiting', 'one phone alone cannot promote a profile');
 -- A second paying driver agrees too (each driver counts at most 15): 30 reads, all agree.
 select pg_temp.ev('58000000-0000-0000-0000-000000000002', 'ACCEPT_LEARNED', 'pf:agree:ah_jeeny_24_1_0', 15, (select tag from ah_tag));
 select pg_temp.expect_ah(private.autoheal_job() = 'to_live', 'two independent drivers agreeing make it live');
