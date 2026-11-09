@@ -24,7 +24,11 @@ create table if not exists private.autoheal_settings (
     shadow_agree_pct   integer not null default 90,
     shadow_min_reads   integer not null default 20,
     live_confirm_pct   integer not null default 70,
-    live_min_taps      integer not null default 10
+    live_min_taps      integer not null default 10,
+    -- Telemetry and samples are what phones say about themselves: every step needs this many independent drivers
+    -- with an active trial or subscription, and one driver counts for at most per_driver_cap events.
+    min_drivers        integer not null default 2,
+    per_driver_cap     integer not null default 15
 );
 insert into private.autoheal_settings (id) values (1) on conflict (id) do nothing;
 alter table private.autoheal_settings enable row level security;
@@ -146,6 +150,49 @@ begin
 end $$;
 revoke all on function private.profile_errors(jsonb) from public, anon, authenticated;
 
+-- Drivers whose telemetry may move the engine: active account with a running trial or subscription.
+create or replace function private.autoheal_eligible(p_driver uuid) returns boolean
+language sql stable security definer set search_path = pg_catalog, public as $$
+    select exists (select 1 from public.drivers d where d.id = p_driver and d.status = 'active'
+                   and greatest(coalesce(d.trial_until, '-infinity'), coalesce(d.pro_until, '-infinity')) > now())
+$$;
+revoke all on function private.autoheal_eligible(uuid) from public, anon, authenticated;
+
+-- One count per driver, capped, from eligible drivers only: (total, drivers).
+create or replace function private.autoheal_count(p_since timestamptz, p_tag text, p_stage text, p_reason_like text,
+                                                  p_provider text default null, p_version text default null)
+returns table (total bigint, drivers bigint)
+language sql stable security definer set search_path = pg_catalog, public as $$
+    select coalesce(sum(least(n, (select per_driver_cap from private.autoheal_settings where id = 1))), 0)::bigint, count(*)::bigint
+    from (select ingested_by, sum(event_count) n from public.offer_telemetry_events
+          where received_at >= p_since and stage = p_stage and reason_code like p_reason_like
+            and (p_tag is null or config_version = p_tag)
+            and (p_provider is null or provider = p_provider) and (p_version is null or target_app_version = p_version)
+            and private.autoheal_eligible(ingested_by)
+          group by ingested_by) per
+$$;
+revoke all on function private.autoheal_count(timestamptz, text, text, text, text, text) from public, anon, authenticated;
+
+-- The samples the model reads: from eligible drivers only, at most 3 each, and only when two drivers or more sent
+-- them, so one modified phone cannot write the screen the model learns from.
+create or replace function public.autoheal_samples(p_secret text, p_provider text, p_version text) returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+declare v_min integer := (select min_drivers from private.autoheal_settings where id = 1);
+begin
+    if not public.autoheal_authorized(p_secret) then raise exception 'unauthorized' using errcode = '42501'; end if;
+    return (with ranked as (
+                select s.reason, s.nodes, s.received_at, s.ingested_by,
+                       row_number() over (partition by s.ingested_by order by s.received_at desc) rn
+                from public.screen_samples s
+                where s.provider = p_provider and s.target_app_version = p_version and private.autoheal_eligible(s.ingested_by)),
+            picked as (select * from ranked where rn <= 3)
+            select case when (select count(distinct ingested_by) from picked) >= v_min
+                        then coalesce((select jsonb_agg(jsonb_build_object('reason', reason, 'nodes', nodes) order by received_at desc)
+                                       from (select * from picked order by received_at desc limit 10) x), '[]'::jsonb)
+                        else '[]'::jsonb end);
+end $$;
+revoke all on function public.autoheal_samples(text, text, text) from public, anon, authenticated;
+
 -- The profile id the engine gives a ride-app version («ah_jeeny_24_1_0»).
 create or replace function private.autoheal_id(p_provider text, p_version text) returns text
 language sql immutable as $$
@@ -216,6 +263,7 @@ do $$ begin
         execute 'grant execute on function public.autoheal_authorized(text) to service_role';
         execute 'grant execute on function public.autoheal_submit(text, text, text, jsonb, text) to service_role';
         execute 'grant execute on function public.autoheal_note(text, text, text, text, text) to service_role';
+        execute 'grant execute on function public.autoheal_samples(text, text, text) to service_role';
     end if;
 end $$;
 
@@ -227,6 +275,7 @@ declare
     s private.autoheal_settings;
     c public.engine_policies;
     v_provider text; v_version text; v_id text; v_agree bigint; v_differ bigint; v_taps bigint; v_conf bigint;
+    v_agree_drivers bigint; v_conf_drivers bigint;
     v_body jsonb; v_new integer; r record;
 begin
     select * into s from private.autoheal_settings where id = 1;
@@ -240,11 +289,10 @@ begin
         v_id := private.autoheal_id(v_provider, v_version);
         if c.note like 'autoheal:%' then
             -- Shadow: how often the profile read what the built-in reader read, on the phones that run it.
-            select coalesce(sum(event_count) filter (where reason_code = 'pf:agree:' || v_id), 0),
-                   coalesce(sum(event_count) filter (where reason_code = 'pf:differ:' || v_id), 0)
-            into v_agree, v_differ from public.offer_telemetry_events
-            where stage = 'ACCEPT_LEARNED' and received_at >= c.rollout_at and config_version = 'ep' || c.version;
-            if v_agree + v_differ >= s.shadow_min_reads and v_agree * 100 >= s.shadow_agree_pct * (v_agree + v_differ) then
+            select total, drivers into v_agree, v_agree_drivers from private.autoheal_count(c.rollout_at, 'ep' || c.version, 'ACCEPT_LEARNED', 'pf:agree:' || v_id);
+            select total into v_differ from private.autoheal_count(c.rollout_at, 'ep' || c.version, 'ACCEPT_LEARNED', 'pf:differ:' || v_id);
+            if v_agree_drivers >= s.min_drivers and v_agree + v_differ >= s.shadow_min_reads
+               and v_agree * 100 >= s.shadow_agree_pct * (v_agree + v_differ) then
                 v_body := jsonb_set(c.body, '{profiles}', (select jsonb_agg(case when x ->> 'id' = v_id then x || '{"mode":"live"}'::jsonb else x end)
                                                           from jsonb_array_elements(c.body -> 'profiles') x));
                 update public.engine_policies set status = 'retired', ended_at = now(), end_reason = 'autoheal:to_live' where version = c.version;
@@ -269,11 +317,10 @@ begin
             return 'shadow_waiting';
         end if;
         -- Live: approved once its taps on that version confirm.
-        select coalesce(sum(event_count) filter (where stage = 'CLICK_RESULT' and reason_code not like 'not\_dispatched%'), 0),
-               coalesce(sum(event_count) filter (where stage = 'CONFIRMATION_CONFIRMED'), 0)
-        into v_taps, v_conf from public.offer_telemetry_events
-        where received_at >= c.rollout_at and config_version = 'ep' || c.version and provider = v_provider and target_app_version = v_version;
-        if v_taps >= s.live_min_taps and v_conf * 100 >= s.live_confirm_pct * v_taps then
+        select total into v_taps from private.autoheal_count(c.rollout_at, 'ep' || c.version, 'CLICK_RESULT', '%', v_provider, v_version);
+        v_taps := v_taps - (select total from private.autoheal_count(c.rollout_at, 'ep' || c.version, 'CLICK_RESULT', 'not\_dispatched%', v_provider, v_version));
+        select total, drivers into v_conf, v_conf_drivers from private.autoheal_count(c.rollout_at, 'ep' || c.version, 'CONFIRMATION_CONFIRMED', '%', v_provider, v_version);
+        if v_conf_drivers >= s.min_drivers and v_taps >= s.live_min_taps and v_conf * 100 >= s.live_confirm_pct * v_taps then
             update public.engine_policies set status = 'retired', ended_at = now(), end_reason = 'replaced:' || c.version where status = 'active';
             update public.engine_policies set status = 'active', promoted_at = now(), rollout_pct = 100 where version = c.version;
             insert into private.autoheal_log (provider, version, stage, policy, detail) values (v_provider, v_version, 'approved', c.version, format('confirmed %s of %s', v_conf, v_taps));
@@ -301,7 +348,7 @@ begin
                coalesce(sum(event_count) filter (where stage = 'OFFER_DETECTED' and reason_code = 'new_offer'), 0) offers
         from public.offer_telemetry_events
         where received_at > now() - interval '6 hours' and provider in ('jeeny', 'bolt', 'petra')
-          and target_app_version ~ '^[0-9]{1,4}(\.[0-9]{1,5}){0,3}$'
+          and target_app_version ~ '^[0-9]{1,4}(\.[0-9]{1,5}){0,3}$' and private.autoheal_eligible(ingested_by)
         group by 1, 2
         order by 3 desc, 5 desc
     loop

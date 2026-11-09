@@ -1,5 +1,6 @@
 -- The engine heals itself (0058): a broken ride-app version is found, a profile is checked and published in shadow,
--- becomes live when it agrees, and is approved when its taps confirm; a bad profile is refused.
+-- becomes live when it agrees, and is approved when its taps confirm; a bad profile is refused; one driver alone, or a
+-- driver without a trial or subscription, can never move it.
 \set ON_ERROR_STOP on
 
 create or replace function pg_temp.expect_ah(p_ok boolean, p_what text) returns void language plpgsql as $$
@@ -8,19 +9,30 @@ begin
 end;
 $$;
 
+-- One telemetry row for [driver] under [tag].
+create or replace function pg_temp.ev(p_driver text, p_stage text, p_reason text, p_n integer, p_tag text) returns void language sql as $$
+    insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage, reason_code, detail, event_count, ingested_by, received_at, target_app_version, config_version)
+    values (gen_random_uuid(), now(), 'a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5', 'sabbaq', '2.0.6-x', 34, 'jeeny', p_stage, p_reason, null, p_n, p_driver::uuid, now() + interval '1 second', '24.1.0', p_tag)
+$$;
+
 reset role;
 delete from public.engine_policies;
 delete from private.autoheal_log;
 insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
-    ('58000000-0000-0000-0000-000000000001', 'ah-driver@example.test', '{}'::jsonb, '{}'::jsonb);
+    ('58000000-0000-0000-0000-000000000001', 'ah-driver1@example.test', '{}'::jsonb, '{}'::jsonb),
+    ('58000000-0000-0000-0000-000000000002', 'ah-driver2@example.test', '{}'::jsonb, '{}'::jsonb),
+    ('58000000-0000-0000-0000-000000000003', 'ah-expired@example.test', '{}'::jsonb, '{}'::jsonb);
 insert into public.drivers (id, full_name, status, trial_until) values
-    ('58000000-0000-0000-0000-000000000001', 'سائق الإصلاح', 'active', now() + interval '3 days') on conflict (id) do nothing;
+    ('58000000-0000-0000-0000-000000000001', 'سائق 1', 'active', now() + interval '3 days'),
+    ('58000000-0000-0000-0000-000000000002', 'سائق 2', 'active', now() + interval '3 days'),
+    ('58000000-0000-0000-0000-000000000003', 'منتهٍ', 'active', now() - interval '1 day') on conflict (id) do nothing;
 
--- Jeeny 24.1.0 breaks accepting: 9 taps, none confirmed.
-insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage, reason_code, detail, event_count, ingested_by, received_at, target_app_version, config_version) values
-    (gen_random_uuid(), now(), 'a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5', 'sabbaq', '2.0.6-x', 34, 'jeeny', 'CLICK_RESULT', 'gesture', null, 9, '58000000-0000-0000-0000-000000000001', now() - interval '1 hour', '24.1.0', 'ep0'),
-    (gen_random_uuid(), now(), 'a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5', 'sabbaq', '2.0.6-x', 34, 'jeeny', 'CONFIRMATION_TIMEOUT', 'offer_disappeared_after_click', null, 9, '58000000-0000-0000-0000-000000000001', now() - interval '1 hour', '24.1.0', 'ep0');
+-- A driver without access breaking things is no signal.
+select pg_temp.ev('58000000-0000-0000-0000-000000000003', 'CLICK_RESULT', 'gesture', 50, 'ep0');
+select pg_temp.expect_ah(private.autoheal_job() = 'healthy', 'an expired driver''s telemetry is ignored');
 
+-- Jeeny 24.1.0 breaks accepting for a paying driver: 9 taps, none confirmed.
+select pg_temp.ev('58000000-0000-0000-0000-000000000001', 'CLICK_RESULT', 'gesture', 9, 'ep0');
 select pg_temp.expect_ah(private.autoheal_job() = 'requested:jeeny:24.1.0', 'the broken version is found and the function asked');
 select pg_temp.expect_ah(private.autoheal_job() = 'healthy', 'the same version is asked once a day');
 
@@ -30,8 +42,16 @@ do $$ begin
     raise exception 'EXPECTATION FAILED: a wrong secret was let in';
 exception when insufficient_privilege then null;
 end $$;
-
 create temp table ah_secret as select secret from private.autoheal_secret;
+
+-- Samples from one driver are not enough for the model; from two they are, at most 3 each.
+insert into public.screen_samples (ingested_by, provider, target_app_version, app_version, reason, signature, nodes, day)
+select '58000000-0000-0000-0000-000000000001'::uuid, 'jeeny', '24.1.0', '2.0.6-x', 'miss_no_accept', lpad(to_hex(g), 16, 'a'), '[{"c":"FrameLayout","b":[0,0,1080,2400],"d":0}]'::jsonb, current_date from generate_series(1, 5) g;
+select pg_temp.expect_ah(public.autoheal_samples((select secret from ah_secret), 'jeeny', '24.1.0') = '[]'::jsonb, 'one driver''s samples are not used');
+insert into public.screen_samples (ingested_by, provider, target_app_version, app_version, reason, signature, nodes, day)
+values ('58000000-0000-0000-0000-000000000002', 'jeeny', '24.1.0', '2.0.6-x', 'miss_no_accept', 'bbbbbbbbbbbbbbbb', '[{"c":"FrameLayout","b":[0,0,1080,2400],"d":0}]'::jsonb, current_date);
+select pg_temp.expect_ah(jsonb_array_length(public.autoheal_samples((select secret from ah_secret), 'jeeny', '24.1.0')) = 4, 'two drivers: at most 3 each');
+
 -- A profile that fails the phones' rules is refused and never published.
 select pg_temp.expect_ah((public.autoheal_submit((select secret from ah_secret), 'jeeny', '24.1.0',
     '{"when":[{"regex":".*"}],"accept":{"find":[{"starts":"قبول العرض"}]}}'::jsonb) ->> 'error') = 'invalid', 'a bad profile is refused');
@@ -43,23 +63,24 @@ create temp table ah_res as select public.autoheal_submit((select secret from ah
 select pg_temp.expect_ah((select (r ->> 'ok')::boolean from ah_res), 'a good profile is accepted');
 select pg_temp.expect_ah((select body -> 'profiles' -> 0 ->> 'mode' from public.engine_policies where status = 'rollout') = 'shadow', 'published in shadow only');
 select pg_temp.expect_ah((select body -> 'profiles' -> 0 ->> 'id' from public.engine_policies where status = 'rollout') = 'ah_jeeny_24_1_0', 'the engine names the profile');
-select pg_temp.expect_ah((select body ->> 'schema' from public.engine_policies where status = 'rollout') = '5', 'schema 5');
-select pg_temp.expect_ah(private.autoheal_job() = 'shadow_waiting', 'too few shadow reads to decide');
+create temp table ah_tag as select 'ep' || version tag from public.engine_policies where status = 'rollout';
 
--- 19 of 20 shadow reads agree: it goes live.
-insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage, reason_code, detail, event_count, ingested_by, received_at, target_app_version, config_version)
-select gen_random_uuid(), now(), 'a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5', 'sabbaq', '2.0.6-x', 34, 'jeeny', 'ACCEPT_LEARNED', x.reason, null, x.n,
-       '58000000-0000-0000-0000-000000000001', now(), '24.1.0', 'ep' || p.version
-from public.engine_policies p, (values ('pf:agree:ah_jeeny_24_1_0', 19), ('pf:differ:ah_jeeny_24_1_0', 1)) x(reason, n) where p.status = 'rollout';
-select pg_temp.expect_ah(private.autoheal_job() = 'to_live', 'agreeing in shadow makes it live');
+-- One driver sending 500 «agree» reports cannot make it live.
+select pg_temp.ev('58000000-0000-0000-0000-000000000001', 'ACCEPT_LEARNED', 'pf:agree:ah_jeeny_24_1_0', 500, (select tag from ah_tag));
+select pg_temp.expect_ah(private.autoheal_job() = 'shadow_waiting', 'one driver alone cannot promote a profile');
+-- A second paying driver agrees too (each driver counts at most 15): 30 reads, all agree.
+select pg_temp.ev('58000000-0000-0000-0000-000000000002', 'ACCEPT_LEARNED', 'pf:agree:ah_jeeny_24_1_0', 15, (select tag from ah_tag));
+select pg_temp.expect_ah(private.autoheal_job() = 'to_live', 'two independent drivers agreeing make it live');
 select pg_temp.expect_ah((select body -> 'profiles' -> 0 ->> 'mode' from public.engine_policies where status = 'rollout') = 'live', 'the candidate is now live');
+truncate ah_tag; insert into ah_tag select 'ep' || version from public.engine_policies where status = 'rollout';
 
--- Its taps confirm on that version: approved for every phone.
-insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage, reason_code, detail, event_count, ingested_by, received_at, target_app_version, config_version)
-select gen_random_uuid(), now(), 'a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5', 'sabbaq', '2.0.6-x', 34, 'jeeny', x.stage, x.reason, null, x.n,
-       '58000000-0000-0000-0000-000000000001', now() + interval '1 second', '24.1.0', 'ep' || p.version
-from public.engine_policies p, (values ('CLICK_RESULT', 'semantic', 12), ('CONFIRMATION_CONFIRMED', 'post_click_confirmed', 10)) x(stage, reason, n) where p.status = 'rollout';
-select pg_temp.expect_ah(private.autoheal_job() = 'approved', 'confirming taps approve it');
+-- Confirmed taps from one driver are not enough; from two they approve it.
+select pg_temp.ev('58000000-0000-0000-0000-000000000001', 'CLICK_RESULT', 'semantic', 12, (select tag from ah_tag));
+select pg_temp.ev('58000000-0000-0000-0000-000000000001', 'CONFIRMATION_CONFIRMED', 'post_click_confirmed', 12, (select tag from ah_tag));
+select pg_temp.expect_ah(private.autoheal_job() = 'live_waiting', 'one driver''s confirmations do not approve');
+select pg_temp.ev('58000000-0000-0000-0000-000000000002', 'CLICK_RESULT', 'semantic', 5, (select tag from ah_tag));
+select pg_temp.ev('58000000-0000-0000-0000-000000000002', 'CONFIRMATION_CONFIRMED', 'post_click_confirmed', 5, (select tag from ah_tag));
+select pg_temp.expect_ah(private.autoheal_job() = 'approved', 'confirming taps from two drivers approve it');
 select pg_temp.expect_ah((select body -> 'profiles' -> 0 ->> 'mode' from public.engine_policies where status = 'active') = 'live', 'the approved policy carries the live profile');
 select pg_temp.expect_ah((select array_agg(stage order by id) from private.autoheal_log) = array['requested', 'invalid', 'shadow', 'live', 'approved'], 'every step is logged');
 
@@ -68,8 +89,9 @@ update private.autoheal_settings set enabled = false;
 select pg_temp.expect_ah(private.autoheal_job() = 'off', 'the switch turns it off');
 update private.autoheal_settings set enabled = true;
 
-delete from public.offer_telemetry_events where ingested_by = '58000000-0000-0000-0000-000000000001';
+delete from public.screen_samples where ingested_by::text like '58000000-%';
+delete from public.offer_telemetry_events where ingested_by::text like '58000000-%';
 delete from public.engine_policies;
 delete from private.autoheal_log;
-delete from public.drivers where id = '58000000-0000-0000-0000-000000000001';
-delete from auth.users where id = '58000000-0000-0000-0000-000000000001';
+delete from public.drivers where id::text like '58000000-%';
+delete from auth.users where id::text like '58000000-%';
