@@ -27,3 +27,7 @@ The non-negotiable rules, in short:
     no code branches for one; every requested change goes into this APK. If the owner decides to
     publish on Google Play, the same APK is prepared then, not before (owner, 2026-11-03;
     `OneVersionTest`).
+
+11. A ride-app version broke accepting or reading (the admin panel's «إصلاح المحرك الذاتي» card shows a waiting
+    request, or the owner sends «إصلاح محرك سبّاق: <app> <version>»): follow `.claude/skills/engine-repair/SKILL.md`.
+    Fix it with a screen profile published in shadow (docs/REMOTE_ENGINE_V5.md), never with an app update.

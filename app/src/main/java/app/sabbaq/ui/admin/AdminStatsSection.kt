@@ -52,6 +52,8 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
     var failure by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var autoheal by remember { mutableStateOf<Pair<Boolean, List<app.sabbaq.admin.AutohealStep>>?>(null) }
+    var copied by remember { mutableStateOf(false) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     LaunchedEffect(reload) { autoheal = AdminRepository.autohealLog().getOrNull() }
     LaunchedEffect(days, reload) {
         busy = true
@@ -99,9 +101,17 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
         autoheal?.let { (enabled, steps) ->
             item(key = "autoheal") {
                 SabbaqCard(title = if (ar) "إصلاح المحرك الذاتي" else "The engine's self-repair") {
-                    Text(if (enabled) (if (ar) "يعمل: حين تكسر نسخة تطبيق رحلات القبول، يكتب المحرك ملف شاشة ويجرّبه في الظل ثم يفعّله ويعتمده وحده. لا يلزمك شيء."
-                                       else "On: when a ride-app version breaks accepting, the engine writes a screen profile, tries it in shadow, then turns it on and approves it by itself. Nothing is needed from you.")
+                    Text(if (enabled) (if (ar) "يعمل: حين تكسر نسخة تطبيق رحلات القبول يظهر هنا طلب إصلاح. انسخه إلى Claude Code، فيكتب ملف الشاشة ويجرّبه في الظل، ثم يفعّله المحرك ويعتمده وحده."
+                                       else "On: when a ride-app version breaks accepting, a repair request shows here. Copy it to Claude Code; it writes the screen profile and tries it in shadow, then the engine turns it on and approves it by itself.")
                          else (if (ar) "متوقف." else "Off."), style = MaterialTheme.typography.bodySmall)
+                    app.sabbaq.admin.EngineRepairRequest.waiting(steps).forEach { w ->
+                        SabbaqMessage(if (ar) "${w.provider} ${w.version} يحتاج إصلاحًا: انسخ الطلب وأرسله إلى Claude Code، وأكمل الباقي وحدي."
+                                      else "${w.provider} ${w.version} needs a repair: copy the request and send it to Claude Code; the rest is automatic.", tone = SabbaqTone.Error)
+                        SabbaqButton(if (ar) "انسخ الطلب لـClaude Code" else "Copy the request for Claude Code", style = SabbaqButtonStyle.Secondary,
+                            modifier = Modifier.testTag("admin-autoheal-copy"),
+                            onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(app.sabbaq.admin.EngineRepairRequest.text(w))); copied = true })
+                    }
+                    if (copied) Text(if (ar) "نُسخ الطلب." else "Request copied.", style = MaterialTheme.typography.bodySmall)
                     if (steps.isEmpty()) Text(if (ar) "لم يحتج المحرك إلى إصلاح بعد." else "The engine has not needed a repair yet.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     steps.take(10).forEach { st ->

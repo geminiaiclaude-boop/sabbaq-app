@@ -1,10 +1,11 @@
 -- 0058: the engine heals itself (owner, 2026-11-09: «without touching accept speed or the administration»). When a
--- ride-app version breaks accepting or reading (Jeeny 24.1.0, 2026-11-08: 29 taps, none confirmed), the database asks
--- the engine-autoheal function to write a screen profile from that screen's field samples with an AI model; the
--- profile is checked by the same rules as the phones and goes to every phone in shadow (read and compare, never
--- tap), becomes live when it agrees with the built-in reader 90% of the time or more, and becomes the approved
--- policy when its taps confirm. The guard (0031) still rolls back anything that does worse. Everything runs on the
--- server: phones only receive policies, as before.
+-- ride-app version breaks accepting or reading (Jeeny 24.1.0, 2026-11-08: 29 taps, none confirmed), a screen profile
+-- is written from that screen's field samples. The owner has no model API key (2026-11-09), so by default the writer
+-- is Claude Code: the request shows in the administration («Copy for Claude Code»), the owner sends it, and Claude
+-- Code follows .claude/skills/engine-repair; with writer = 'edge' and ANTHROPIC_API_KEY set, the engine-autoheal
+-- function writes it instead. Either way the profile is checked by the phones' rules and goes to every phone in
+-- shadow (read and compare, never tap), becomes live when it agrees with the built-in reader 90% of the time or more,
+-- and becomes the approved policy when its taps confirm. The guard (0031) still rolls back anything that does worse.
 
 create table if not exists private.autoheal_secret (
     id      integer primary key default 1 check (id = 1),
@@ -28,7 +29,9 @@ create table if not exists private.autoheal_settings (
     -- Telemetry and samples are what phones say about themselves: every step needs this many independent drivers
     -- with an active trial or subscription, and one driver counts for at most per_driver_cap events.
     min_drivers        integer not null default 2,
-    per_driver_cap     integer not null default 15
+    per_driver_cap     integer not null default 15,
+    -- Who writes the profile: Claude Code on the owner's request, or the engine-autoheal function with a model key.
+    writer             text not null default 'claude_code' check (writer in ('claude_code', 'edge'))
 );
 insert into private.autoheal_settings (id) values (1) on conflict (id) do nothing;
 alter table private.autoheal_settings enable row level security;
@@ -39,7 +42,7 @@ create table if not exists private.autoheal_log (
     at          timestamptz not null default now(),
     provider    text not null,
     version     text not null,
-    stage       text not null check (stage in ('requested', 'no_key', 'no_samples', 'model_failed', 'invalid', 'shadow', 'live', 'approved', 'dropped')),
+    stage       text not null check (stage in ('requested', 'waiting', 'no_key', 'no_samples', 'model_failed', 'invalid', 'shadow', 'live', 'approved', 'dropped')),
     policy      integer,
     detail      text check (detail is null or char_length(detail) <= 500)
 );
@@ -369,12 +372,21 @@ begin
         -- A conclusive step blocks the version for a day; an attempt that found nothing (no samples yet, no key, the
         -- model failed) is retried after three hours.
         if exists (select 1 from private.autoheal_log l where l.provider = r.provider and l.version = r.version
-                   and ((l.stage in ('shadow', 'live', 'approved', 'dropped', 'invalid') and l.at > now() - interval '24 hours')
+                   and ((l.stage in ('waiting', 'shadow', 'live', 'approved', 'dropped', 'invalid') and l.at > now() - interval '24 hours')
                         or l.at > now() - interval '3 hours')) then continue; end if;
+        if s.writer = 'edge' then
+            insert into private.autoheal_log (provider, version, stage, detail)
+            values (r.provider, r.version, 'requested', format('taps %s confirmed %s misses %s offers %s', r.taps, r.confirmed, r.misses, r.offers));
+            perform private.autoheal_kick(r.provider, r.version);
+            return 'requested:' || r.provider || ':' || r.version;
+        end if;
+        -- Claude Code writes it: the request waits in the administration until the owner sends it.
         insert into private.autoheal_log (provider, version, stage, detail)
-        values (r.provider, r.version, 'requested', format('taps %s confirmed %s misses %s offers %s', r.taps, r.confirmed, r.misses, r.offers));
-        perform private.autoheal_kick(r.provider, r.version);
-        return 'requested:' || r.provider || ':' || r.version;
+        values (r.provider, r.version, 'waiting', format('taps %s confirmed %s misses %s offers %s', r.taps, r.confirmed, r.misses, r.offers));
+        perform private.autoheal_notify('نسخة تطبيق رحلات تحتاج إصلاحًا',
+            format('%s %s: %s نقرة تأكد منها %s، و%s قراءة فاشلة. افتح «الإحصائيات» ← «إصلاح المحرك الذاتي» وانسخ الطلب إلى Claude Code.',
+                   r.provider, r.version, r.taps, r.confirmed, r.misses), 'warning');
+        return 'waiting:' || r.provider || ':' || r.version;
     end loop;
     return 'healthy';
 end $$;

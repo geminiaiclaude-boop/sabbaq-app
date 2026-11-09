@@ -28,6 +28,7 @@ data class AutohealStep(val at: java.time.Instant?, val provider: String, val ve
     /** The step in words. */
     val label: String get() = if (LocaleManager.isArabic()) when (stage) {
         "requested" -> "رصد مشكلة وطلب ملف شاشة"
+        "waiting" -> "ينتظر Claude Code: انسخ الطلب وأرسله"
         "shadow" -> "كتب ملف شاشة ويجرّبه في الظل"
         "live" -> "فعّل الملف بعد أن طابق"
         "approved" -> "اعتمد الإصلاح لكل الجوالات"
@@ -39,6 +40,7 @@ data class AutohealStep(val at: java.time.Instant?, val provider: String, val ve
         else -> stage
     } else when (stage) {
         "requested" -> "Found a problem and asked for a profile"
+        "waiting" -> "Waiting for Claude Code: copy the request and send it"
         "shadow" -> "Wrote a profile, trying it in shadow"
         "live" -> "Turned the profile on after it agreed"
         "approved" -> "Approved the fix for every phone"
@@ -49,6 +51,17 @@ data class AutohealStep(val at: java.time.Instant?, val provider: String, val ve
         "model_failed" -> "The model could not write the profile"
         else -> stage
     }
+}
+
+/** The message the owner sends to Claude Code for a waiting repair (.claude/skills/engine-repair). */
+object EngineRepairRequest {
+    /** Waiting requests: the newest step of each ride-app version is still «waiting». */
+    fun waiting(steps: List<AutohealStep>): List<AutohealStep> =
+        steps.groupBy { it.provider to it.version }.values.mapNotNull { it.maxByOrNull { s -> s.at ?: java.time.Instant.EPOCH } }.filter { it.stage == "waiting" }
+
+    fun text(step: AutohealStep): String =
+        "إصلاح محرك سبّاق: ${step.provider} ${step.version} — طلب من الإصلاح الذاتي (${step.detail.orEmpty()}). " +
+            "نفّذ .claude/skills/engine-repair/SKILL.md في مستودع سبّاق على الفرع الحالي."
 }
 
 data class RideVersion(val provider: String, val version: String, val drivers: Long, val taps: Long, val confirmed: Long, val firstSeen: java.time.Instant?)

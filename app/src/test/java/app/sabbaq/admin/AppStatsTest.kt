@@ -77,6 +77,20 @@ class AppStatsTest {
         assertTrue((broken.check().exceptionOrNull() as app.sabbaq.core.engine.EnginePolicy.Invalid).errors.contains("profiles"))
     }
 
+    @Test fun only_versions_still_waiting_offer_a_request_for_claude_code() {
+        val t0 = java.time.Instant.parse("2026-11-09T10:00:00Z")
+        val steps = listOf(
+            AutohealStep(t0, "jeeny", "24.1.0", "waiting", null, "taps 29 confirmed 0"),
+            AutohealStep(t0, "bolt", "6.1", "waiting", null, null),
+            AutohealStep(t0.plusSeconds(600), "bolt", "6.1", "shadow", 12, "claude-code"),
+        )
+        val waiting = EngineRepairRequest.waiting(steps)
+        assertEquals(listOf("jeeny" to "24.1.0"), waiting.map { it.provider to it.version })
+        val text = EngineRepairRequest.text(waiting.single())
+        assertTrue(text, "jeeny 24.1.0" in text && ".claude/skills/engine-repair/SKILL.md" in text)
+        assertTrue(waiting.single().label, "Claude Code" in waiting.single().label)
+    }
+
     @Test fun no_data_is_not_called_good() {
         val empty = stats("""{"days":1,"current":{},"previous":{},"daily":[],"versions":[],"members":{},"login_failures":{}}""")
         val m = AppStats.measures(empty).associateBy { it.name }

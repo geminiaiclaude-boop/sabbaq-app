@@ -46,7 +46,15 @@ select pg_temp.ev('58000000-0000-0000-0000-000000000005', 'CLICK_RESULT', 'gestu
 select pg_temp.expect_ah(private.autoheal_job() = 'healthy', 'two accounts on one phone and a new account are one source');
 -- A second phone sees it too.
 select pg_temp.ev('58000000-0000-0000-0000-000000000002', 'CLICK_RESULT', 'gesture', 3, 'ep0');
-select pg_temp.expect_ah(private.autoheal_job() = 'requested:jeeny:24.1.0', 'the broken version is found and the function asked');
+select pg_temp.expect_ah(private.autoheal_job() = 'waiting:jeeny:24.1.0', 'by default the request waits for Claude Code');
+select pg_temp.expect_ah((select stage from private.autoheal_log order by id desc limit 1) = 'waiting', 'logged as waiting');
+-- With a model key, the edge writer is asked instead (once the waiting request is a day old).
+update private.autoheal_log set at = now() - interval '25 hours';
+update private.autoheal_settings set writer = 'edge';
+select pg_temp.expect_ah(private.autoheal_job() = 'requested:jeeny:24.1.0', 'the edge writer is asked when chosen');
+update private.autoheal_settings set writer = 'claude_code';
+delete from private.autoheal_log;
+insert into private.autoheal_log (provider, version, stage) values ('jeeny', '24.1.0', 'requested');
 select pg_temp.expect_ah(private.autoheal_job() = 'healthy', 'the same version is asked once a day');
 
 -- Only the database's secret opens the door.
