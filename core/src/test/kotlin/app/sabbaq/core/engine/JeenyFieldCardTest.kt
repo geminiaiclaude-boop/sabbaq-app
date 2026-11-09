@@ -69,6 +69,8 @@ class JeenyFieldCardTest {
     fun the_pickup_time_on_the_card_wins_over_the_trip_time_on_the_map() {
         groupCard("17 mins", "5 mins", 5, "6.57 ⃁", 6.57, "أبي الفضائل العبادي, Al Fayha", "Amnah Bint Aby Mohamed")
         // A second screenshot (Jeddah, shared on X): «50 mins» at the destination, «4 mins» at the pickup.
+        // Al-Kharj (TikTok): «74 mins» to Riyadh, and the map's «10 mins» even disagrees with the card's «يبعد 9 دقائق».
+        groupCard("74 mins", "10 mins", 9, "60.42 ⃁", 60.42, "Mus'ab Ibn Umair, Al Salam", "الملك عبدالعزيز ابن عبدالرحمن سعود الفرعي ...RHDA")
         groupCard("50 mins", "4 mins", 4, "26.10 ⃁", 26.10, "صالح بن راشد، حي الاجاويد", "جدة موتور زون، Jeddah Saudi Arabia, District")
     }
 
