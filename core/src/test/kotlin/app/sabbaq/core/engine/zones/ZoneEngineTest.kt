@@ -101,6 +101,9 @@ class ZoneEngineTest {
         assertEquals(8.5249375, short.lng, 1e-9)
         assertNull("a short code needs the driver", PlusCodes.resolve(0.0, 0.0, "9G8F+6X"))
         assertEquals("rrrd2929", PlusCodes.nationalCode("حي العليا RRRD2929"))
+        // Jeddah addresses from a drivers' group (2026-11): the short address leads, often after «Near».
+        assertEquals("jima4657", PlusCodes.nationalCode("Near JIMA4657, عبد الخالق البعلبكي, Madain Al Fahd District"))
+        assertEquals("jdbb3498", PlusCodes.nationalCode("JDBB3498 Hussain Al Ashary, Jeddah Saudi"))
         assertNull(PlusCodes.nationalCode("RRRD29290"))
     }
 
@@ -216,12 +219,12 @@ class ZoneEngineTest {
 
     /** "Aa" and "BB" share a String hash: two lists that differ only there must keep their own aliases. */
     @Test fun aliases_of_two_lists_with_the_same_hash_never_mix() {
-        val one = """[{"name":"Aa","active":true,"aliases":["الجامعه"],"points":[[1,1],[1,2],[2,2]]}]"""
-        val two = """[{"name":"BB","active":true,"aliases":["المستشفى"],"points":[[1,1],[1,2],[2,2]]}]"""
+        val one = """[{"name":"z","active":true,"aliases":["AaAa"],"points":[[1,1],[1,2],[2,2]]}]"""
+        val two = """[{"name":"z","active":true,"aliases":["BBBB"],"points":[[1,1],[1,2],[2,2]]}]"""
         assertEquals(one.hashCode(), two.hashCode())
-        assertTrue(ZoneAliases.matches("بوابة الجامعة", one))
-        assertFalse(ZoneAliases.matches("بوابة الجامعة", two))
-        assertTrue(ZoneAliases.matches("المستشفى العام", two))
+        assertTrue(ZoneAliases.matches("gate AaAa", one))
+        assertFalse(ZoneAliases.matches("gate AaAa", two))
+        assertTrue(ZoneAliases.matches("gate BBBB", two))
     }
 
     /** The same text resolves near the driver, so a verdict from Riyadh must not follow the driver to Jeddah. */

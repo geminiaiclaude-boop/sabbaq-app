@@ -64,6 +64,26 @@ class JeenyFieldCardTest {
         assertTapped(root, frame)
     }
 
+    /** A drivers' group screenshot (Jeddah, 2026-11): the map labels the destination «17 mins» above the pickup «5 mins». */
+    @Test
+    fun the_pickup_time_on_the_card_wins_over_the_trip_time_on_the_map() {
+        top = 900
+        val accept = FakeNode(className = "android.widget.FrameLayout", isClickable = true, rect = Bounds(60, 2200, 1020, 2320),
+            children = listOf(FakeNode(text = "قبول العرض", rect = Bounds(300, 2230, 780, 2290))))
+        val root = FakeNode(className = "android.widget.FrameLayout", rect = Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode(text = "17 mins", rect = Bounds(900, 640, 1060, 700)),
+            FakeNode(text = "5 mins", rect = Bounds(20, 820, 180, 880)),
+            line(desc = "إغلاق", clickable = true), line("مشوار داخل المدينة"), line("يبعد 5 دقائق"), line("يبعد 1.66 km"),
+            line("ستربح"), line("6.57 ⃁"), line("صافي الأرباح بعد الرسوم وضريبة القيمة المضافة"),
+            line("أبي الفضائل العبادي, Al Fayha"), line("Amnah Bint Aby Mohamed"), accept))
+        val ride = JeenyScreenReader(EngineConfig()) { 0L }.read(root, 2400)!!
+        assertEquals(6.57, ride.price!!, 1e-9)
+        assertEquals(5, ride.minutes)
+        assertSame(accept, ride.acceptNode)
+        assertTrue("a time limit of 10 minutes keeps this offer",
+            DecisionEngine.decide(ride, EngineConfig(timeEnabled = true, maxTime = 10)).accept)
+    }
+
     @Test
     fun a_driver_price_limit_above_the_fare_rejects_with_the_reference_reason() {
         val (root, _) = card(line("5.84 ⃁"))

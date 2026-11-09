@@ -163,6 +163,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         var currencyLessDecimals = -1
         var minutes: Int? = null
         var minutesSource = ""
+        var minutesAnchored = false
         // A time hint («يبعُد», «min», «away») on screen: the offer speaks about time even when no number is read.
         var timeHintSeen = false
         val reading = config.policy.reading
@@ -240,10 +241,13 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 var isTimeNode = false
                 val hinted = lex.timeHints.any { it in lower }
                 if (hinted && !disabled) timeHintSeen = true
-                if (minutes == null && !disabled && (hinted || lex.hasTimeExtra)) {
+                // The card's «يبعد N دقائق» is the pickup time; a bare «17 mins» read before it may be the map's trip label.
+                val anchored = PICKUP_TIME_MARKS.any { lower.startsWith(it) }
+                if ((minutes == null || (anchored && !minutesAnchored && minutesSource == "read")) && !disabled && (hinted || lex.hasTimeExtra)) {
                     val m = lex.time.matcher(norm)
-                    if (m.find()) {
+                    if (m.find() && m.group(1)?.toIntOrNull() != null) {
                         minutes = m.group(1)?.toIntOrNull()
+                        minutesAnchored = anchored
                         if (minutes != null) {
                             minutesSource = "read"
                             timeViewId = node.viewIdSafe()
@@ -493,6 +497,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         val SPOKEN_MINUTES = listOf("ثلاثة أرباع دقيقة", "نصف دقيقة", "نص دقيقة", "ربع دقيقة", "half a minute", "half minute")
 
         /** The earnings lines above the accept button (24.1.0), which would otherwise read as the destination. */
+        private val PICKUP_TIME_MARKS = listOf("يبعد", "يبعُد", "تبعد", "away", "pickup in", "pick up in")
         private val NOT_ADDRESS = listOf("net payout", "service fee", "you'll get", "you'll earn", "رسوم الخدمة", "ستحصل")
         /** [ParsedRide.acceptWord] when the button was found by a fleet-learned id, not by a word. */
         const val LEARNED_ACCEPT_ID = -2
