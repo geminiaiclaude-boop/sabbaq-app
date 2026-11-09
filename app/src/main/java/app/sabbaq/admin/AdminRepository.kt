@@ -157,10 +157,15 @@ object AdminRepository {
         return SupabaseClient.adminRpc("admin_verify_phone", buildJsonObject { put("p_driver", driverId); put("p_verified", verified) }).map { }
     }
 
-    /** The driver changed phones: the next phone that signs in with the number keeps it (0060). */
-    suspend fun releasePhone(driverId: String): Result<Unit> {
+    /**
+     * A forgotten password: a six-digit code (30 minutes, five tries) the administration gives to the account's own number
+     * only, by WhatsApp or a call, so whoever writes from another number never gets it (0060).
+     */
+    suspend fun passwordResetCode(driverId: String): Result<String> {
         if (!UUID_PATTERN.matches(driverId)) return rejected()
-        return SupabaseClient.adminRpc("admin_release_phone", buildJsonObject { put("p_driver", driverId) }).map { }
+        return SupabaseClient.adminRpc("admin_password_reset_code", buildJsonObject { put("p_driver", driverId) }).mapCatching { body ->
+            (json.parseToJsonElement(body) as JsonObject).str("code")?.takeIf { Regex("^[0-9]{6}$").matches(it) } ?: error("no_code")
+        }
     }
 
     // ---- A driver's access: extend, end now, suspend or reactivate (all audited on the server)

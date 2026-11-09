@@ -1,4 +1,4 @@
--- 0060: sign in with a phone number and no SMS code; the phone it was registered on is its key.
+-- 0060: sign in with a phone number and a password, no SMS code.
 \set ON_ERROR_STOP on
 
 create or replace function pg_temp.expect_ph(p_ok boolean, p_what text) returns void language plpgsql as $$
@@ -8,6 +8,11 @@ end;
 $$;
 grant execute on function pg_temp.expect_ph(boolean, text) to authenticated, anon;
 
+create or replace function pg_temp.ask(p_phone text, p_password text, p_action text, p_reset text default null)
+returns jsonb language sql as $$
+    select public.phone_access_decide(p_phone, 'devicealpha00001', null, p_password, p_reset, p_action, 'net-' || md5(random()::text))
+$$;
+
 reset role;
 delete from private.phone_access_attempts;
 select pg_temp.expect_ph(private.phone_e164('0551234567') = '+966551234567', 'Saudi 05 number');
@@ -15,45 +20,52 @@ select pg_temp.expect_ph(private.phone_e164('٠٥٥١٢٣٤٥٦٧') = '+96655123
 select pg_temp.expect_ph(private.phone_e164('00966 55 123 4567') = '+966551234567', 'international with 00');
 select pg_temp.expect_ph(private.phone_e164('0791234567') = '+962791234567', 'Jordan 07 number');
 select pg_temp.expect_ph(private.phone_e164('0161234567') is null, 'a landline is not a mobile');
+select pg_temp.expect_ph(not private.phone_password_ok('12345') and not private.phone_password_ok(' abcdef') and private.phone_password_ok('abc123'), 'password rule');
 
--- Nobody but the service role asks.
+-- Nobody but the service role asks or binds.
 set role authenticated;
 do $$ begin
-    perform public.phone_access_decide('0551234567', 'aaaaaaaaaaaaaaaa', null, 'check', 's');
+    perform public.phone_access_decide('0551234567', 'aaaaaaaaaaaaaaaa', null, 'secret1', null, 'check', 's');
     raise exception 'EXPECTATION FAILED: a signed-in user asked the phone decision';
 exception when insufficient_privilege then null;
 end $$;
 set role anon;
 do $$ begin
-    perform public.phone_access_bind('0551234567', gen_random_uuid(), 'aaaaaaaaaaaaaaaa', null, 'x');
+    perform public.phone_access_bind('0551234567', gen_random_uuid(), 'aaaaaaaaaaaaaaaa', null, 'secret1', 'x');
     raise exception 'EXPECTATION FAILED: anyone bound a number';
 exception when insufficient_privilege then null;
 end $$;
 reset role;
 
--- A new number: check says free, register is allowed, the Edge function creates the user, bind ties number and phone.
-select pg_temp.expect_ph((public.phone_access_decide('0551234567', 'devicealpha00001', null, 'check', 'net1') ->> 'registered')::boolean = false, 'a new number is free');
-select pg_temp.expect_ph(public.phone_access_decide('0551234567', 'devicealpha00001', null, 'register', 'net1') ->> 'decision' = 'register', 'register allowed');
-insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
-    ('60000000-0000-0000-0000-000000000001', 'phone-966551234567@users.sabbaq.invalid', '{"provider":"email"}'::jsonb, '{}'::jsonb),
-    ('60000000-0000-0000-0000-000000000002', 'ph-admin@example.test', '{}'::jsonb, '{}'::jsonb),
-    ('60000000-0000-0000-0000-000000000003', 'phone-other@users.sabbaq.invalid', '{"provider":"email"}'::jsonb, '{}'::jsonb);
+-- A new number: free; register needs a usable password; bind keeps only the bcrypt hash.
+select pg_temp.expect_ph((pg_temp.ask('0551234567', null, 'check') ->> 'registered')::boolean = false, 'a new number is free');
+select pg_temp.expect_ph(pg_temp.ask('0551234567', '123', 'register') ->> 'decision' = 'weak_password', 'a short password');
+select pg_temp.expect_ph(pg_temp.ask('0551234567', 'sabbaq2026', 'register') ->> 'decision' = 'register', 'register allowed');
+insert into auth.users (id, email, phone, raw_app_meta_data, raw_user_meta_data) values
+    ('60000000-0000-0000-0000-000000000001', 'phone-966551234567@users.sabbaq.invalid', null, '{"provider":"email"}'::jsonb, '{}'::jsonb),
+    ('60000000-0000-0000-0000-000000000002', 'ph-admin@example.test', null, '{}'::jsonb, '{}'::jsonb),
+    ('60000000-0000-0000-0000-000000000003', 'phone-other@users.sabbaq.invalid', null, '{"provider":"email"}'::jsonb, '{}'::jsonb),
+    ('60000000-0000-0000-0000-000000000004', null, '966558888888', '{"provider":"phone"}'::jsonb, '{}'::jsonb);
 insert into public.admins (user_id) values ('60000000-0000-0000-0000-000000000002');
-select pg_temp.expect_ph((public.phone_access_bind('0551234567', '60000000-0000-0000-0000-000000000001', 'devicealpha00001', repeat('a', 64), 'سائق الجوال') ->> 'ok')::boolean, 'bound');
+insert into public.drivers (id, full_name, phone) values ('60000000-0000-0000-0000-000000000003', 'سائق آخر', '0557777777') on conflict (id) do nothing;
+select pg_temp.expect_ph((public.phone_access_bind('0551234567', '60000000-0000-0000-0000-000000000001', 'devicealpha00001', null, 'sabbaq2026', 'سائق الجوال') ->> 'ok')::boolean, 'bound');
 select pg_temp.expect_ph((select phone from public.drivers where id = '60000000-0000-0000-0000-000000000001') = '+966551234567', 'the driver row carries the number');
-select pg_temp.expect_ph((public.phone_access_bind('0551234567', '60000000-0000-0000-0000-000000000003', 'devicebeta000002', null, 'x') ->> 'error') = 'taken', 'one account per number');
-select pg_temp.expect_ph(public.phone_access_decide('0551234567', 'devicebeta000002', null, 'register', 'net1') ->> 'decision' = 'taken', 'register on a taken number');
-select pg_temp.expect_ph((public.phone_access_decide('0551234567', 'devicebeta000002', null, 'check', 'net1') ->> 'registered')::boolean, 'now registered');
+select pg_temp.expect_ph((select password_hash from private.phone_accounts where phone = '+966551234567') like '$2a$10$%', 'a bcrypt hash, never the password');
+select pg_temp.expect_ph((select coalesce(encrypted_password, '') from auth.users where id = '60000000-0000-0000-0000-000000000001') = '', 'Supabase Auth keeps no password');
+select pg_temp.expect_ph((public.phone_access_bind('0551234567', '60000000-0000-0000-0000-000000000003', 'devicebeta000002', null, 'other123', 'x') ->> 'error') = 'taken', 'one account per number');
+select pg_temp.expect_ph(pg_temp.ask('0551234567', 'other123', 'register') ->> 'decision' = 'taken', 'register on a taken number');
+select pg_temp.expect_ph(pg_temp.ask('0558888888', 'other123', 'register') ->> 'decision' = 'taken', 'an SMS-confirmed number on another account');
+select pg_temp.expect_ph(pg_temp.ask('0557777777', 'other123', 'register') ->> 'decision' = 'taken', 'another driver''s number');
 
--- Signing in: the same phone (or the same hardware after a reset) opens; another phone does not.
-select pg_temp.expect_ph(public.phone_access_decide('0551234567', 'devicealpha00001', null, 'login', 'net1') ->> 'decision' = 'login', 'the registered phone signs in');
-select pg_temp.expect_ph(public.phone_access_decide('0551234567', 'devicealpha00001', null, 'login', 'net1') ->> 'email' = 'phone-966551234567@users.sabbaq.invalid', 'with the account e-mail for the session link');
-select pg_temp.expect_ph(public.phone_access_decide('0551234567', 'devicebeta000002', null, 'login', 'net2') ->> 'decision' = 'other_device', 'knowing the number is not enough');
-select pg_temp.expect_ph(public.phone_access_decide('0551234567', 'devicereset00003', repeat('a', 64), 'login', 'net2') ->> 'decision' = 'login', 'same hardware after a factory reset');
-select pg_temp.expect_ph(public.phone_access_decide('0559999999', 'devicealpha00001', null, 'login', 'net2') ->> 'decision' = 'not_registered', 'an unknown number');
-select pg_temp.expect_ph(public.phone_access_decide('0551234567', 'bad id!', null, 'login', 'net2') ->> 'decision' = 'bad_device', 'a malformed device id');
+-- Signing in: the password opens from any phone; a wrong one never does.
+delete from private.phone_access_attempts;
+select pg_temp.expect_ph(pg_temp.ask('0551234567', 'sabbaq2026', 'login') ->> 'decision' = 'login', 'the right password signs in');
+select pg_temp.expect_ph(pg_temp.ask('0551234567', 'sabbaq2026', 'login') ->> 'email' = 'phone-966551234567@users.sabbaq.invalid', 'with the account e-mail for the session link');
+select pg_temp.expect_ph(pg_temp.ask('0551234567', 'Sabbaq2026', 'login') ->> 'decision' = 'wrong_password', 'a wrong password');
+select pg_temp.expect_ph(pg_temp.ask('0551234567', null, 'login') ->> 'decision' = 'wrong_password', 'no password');
+select pg_temp.expect_ph(pg_temp.ask('0559999999', 'sabbaq2026', 'login') ->> 'decision' = 'not_registered', 'an unknown number');
 
--- The administration: unverified at first, confirm, release for a new phone.
+-- The administration: unverified at first, confirm, and a code for a forgotten password.
 set role authenticated;
 select set_config('request.jwt.claim.sub', '60000000-0000-0000-0000-000000000001', false);
 do $$ begin
@@ -61,28 +73,54 @@ do $$ begin
     raise exception 'EXPECTATION FAILED: a driver confirmed their own number';
 exception when insufficient_privilege then null;
 end $$;
+do $$ begin
+    perform public.admin_password_reset_code('60000000-0000-0000-0000-000000000001');
+    raise exception 'EXPECTATION FAILED: a driver made their own reset code';
+exception when insufficient_privilege then null;
+end $$;
 select set_config('request.jwt.claim.sub', '60000000-0000-0000-0000-000000000002', false);
 select pg_temp.expect_ph((public.admin_driver_detail('60000000-0000-0000-0000-000000000001') #>> '{account,phone_account,verified_at}') is null, 'unverified at first');
 select public.admin_verify_phone('60000000-0000-0000-0000-000000000001', true);
 select pg_temp.expect_ph((public.admin_driver_detail('60000000-0000-0000-0000-000000000001') #>> '{account,phone_account,verified_at}') is not null, 'confirmed by the administration');
-select public.admin_release_phone('60000000-0000-0000-0000-000000000001');
-select pg_temp.expect_ph((public.admin_driver_detail('60000000-0000-0000-0000-000000000001') #>> '{account,phone_account,device_bound}')::boolean = false, 'released');
+create temp table tc as select public.admin_password_reset_code('60000000-0000-0000-0000-000000000001') r;
+select pg_temp.expect_ph((public.admin_driver_detail('60000000-0000-0000-0000-000000000001') #>> '{account,phone_account,reset_until}') is not null, 'a reset is open');
 reset role;
+select pg_temp.expect_ph((select r ->> 'code' from tc) ~ '^[0-9]{6}$', 'six digits');
+select pg_temp.expect_ph((select r ->> 'phone' from tc) = '+966551234567', 'the code names the account''s own number');
 select pg_temp.expect_ph((select count(*) from public.verified_identity_digests('60000000-0000-0000-0000-000000000001') where kind = 'phone') = 1, 'a confirmed number is a verified identity');
-select pg_temp.expect_ph(public.phone_access_decide('0551234567', 'devicebeta000002', null, 'login', 'net3') ->> 'decision' = 'login', 'after release the new phone signs in');
-select pg_temp.expect_ph(public.phone_access_decide('0551234567', 'devicealpha00001', null, 'login', 'net3') ->> 'decision' = 'other_device', 'and the old phone no longer does');
-
--- Limits: ten tries an hour on one number.
+delete from private.phone_access_attempts;
+select pg_temp.expect_ph(pg_temp.ask('0551234567', 'newpass1', 'login', case when (select r ->> 'code' from tc) = '000000' then '111111' else '000000' end) ->> 'decision' = 'wrong_reset', 'a wrong code');
+select pg_temp.expect_ph(pg_temp.ask('0551234567', 'newpass1', 'login', (select r ->> 'code' from tc)) ->> 'decision' = 'login', 'the code sets the new password');
+select pg_temp.expect_ph(pg_temp.ask('0551234567', 'sabbaq2026', 'login') ->> 'decision' = 'wrong_password', 'the old password no longer works');
+select pg_temp.expect_ph(pg_temp.ask('0551234567', 'newpass1', 'login') ->> 'decision' = 'login', 'the new one does');
+select pg_temp.expect_ph(pg_temp.ask('0551234567', 'another1', 'login', (select r ->> 'code' from tc)) ->> 'decision' = 'wrong_reset', 'a code works once');
+-- Five wrong codes close a reset.
+set role authenticated;
+select set_config('request.jwt.claim.sub', '60000000-0000-0000-0000-000000000002', false);
+create temp table tc2 as select public.admin_password_reset_code('60000000-0000-0000-0000-000000000001') ->> 'code' code;
+reset role;
 delete from private.phone_access_attempts;
 do $$ begin
-    for i in 1..10 loop perform public.phone_access_decide('0557777777', 'devicealpha00001', null, 'check', 'net' || i); end loop;
+    for i in 1..5 loop perform pg_temp.ask('0551234567', 'another1', 'login', lpad(i::text, 6, '9')); end loop;
 end $$;
-select pg_temp.expect_ph(public.phone_access_decide('0557777777', 'devicealpha00001', null, 'check', 'net99') ->> 'decision' = 'limited', 'a number is limited');
+select pg_temp.expect_ph(pg_temp.ask('0551234567', 'another1', 'login', (select code from tc2)) ->> 'decision' = 'wrong_reset', 'five wrong tries close the reset');
+
+-- Limits: ten tries an hour on one number; twenty wrong passwords a day.
+delete from private.phone_access_attempts;
+do $$ begin
+    for i in 1..10 loop perform pg_temp.ask('0556666666', null, 'check'); end loop;
+end $$;
+select pg_temp.expect_ph(pg_temp.ask('0556666666', null, 'check') ->> 'decision' = 'limited', 'a number is limited');
+delete from private.phone_access_attempts;
+insert into private.phone_access_attempts (at, sender, phone, outcome)
+    select now() - interval '3 hours', 'x' || g, '+966551234567', 'wrong_password' from generate_series(1, 20) g;
+select pg_temp.expect_ph(pg_temp.ask('0551234567', 'newpass1', 'login') ->> 'decision' = 'limited', 'twenty wrong passwords lock the day');
 
 -- Deleting the account frees the number.
 delete from public.drivers where id = '60000000-0000-0000-0000-000000000001';
 delete from auth.users where id = '60000000-0000-0000-0000-000000000001';
 select pg_temp.expect_ph(not exists (select 1 from private.phone_accounts where phone = '+966551234567'), 'the number goes with the account');
 delete from private.phone_access_attempts;
+delete from public.drivers where id = '60000000-0000-0000-0000-000000000003';
 delete from public.admins where user_id = '60000000-0000-0000-0000-000000000002';
-delete from auth.users where id in ('60000000-0000-0000-0000-000000000002', '60000000-0000-0000-0000-000000000003');
+delete from auth.users where id in ('60000000-0000-0000-0000-000000000002', '60000000-0000-0000-0000-000000000003', '60000000-0000-0000-0000-000000000004');

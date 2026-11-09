@@ -1222,14 +1222,24 @@ Write your problem or question and our team will reply here during working hours
     <string name="login_phone_continue">Continue</string>
     <string name="login_phone_checking">Checking the number…</string>
     <string name="login_phone_signin_title">Your number is registered</string>
-    <string name="login_phone_signin_body">Sign in with this number on this phone.</string>
+    <string name="login_phone_signin_body">Enter your password to sign in with this number.</string>
     <string name="login_phone_signin">Sign in</string>
     <string name="login_phone_signup_title">New account</string>
-    <string name="login_phone_signup_body">This number is not registered. Enter your name to create an account linked to this number and this phone. The administration sees your number as «unverified» until it confirms it with you as Sabbaq.</string>
+    <string name="login_phone_signup_body">This number is not registered. Enter your name and choose a password; you will sign in with them from any phone. The administration sees your number as «unverified» until it confirms it with you as Sabbaq.</string>
     <string name="login_phone_name">Your name</string>
     <string name="login_phone_signup">Create the account</string>
     <string name="login_phone_other_number">Use another number</string>
     <string name="login_phone_signing_in">Signing in…</string>
     <string name="login_err_mobile_format">Enter a Saudi mobile starting 05 or a Jordanian one starting 07, 10 digits.</string>
     <string name="login_err_name">Enter your name (at least two letters).</string>
+    <string name="login_phone_password">Password</string>
+    <string name="login_phone_new_password">New password</string>
+    <string name="login_phone_password_hint">At least 6 characters. Keep it to yourself.</string>
+    <string name="login_phone_password_show">Show</string>
+    <string name="login_phone_password_hide">Hide</string>
+    <string name="login_phone_forgot">Forgot the password?</string>
+    <string name="login_phone_remembered">I remember it</string>
+    <string name="login_phone_reset_label">Code from the administration</string>
+    <string name="login_phone_reset_hint">Contact the administration: it sends six digits to the number of this account (WhatsApp or a call).</string>
+    <string name="login_err_password">The password needs at least 6 characters, with no space at its start or end.</string>
 </resources>

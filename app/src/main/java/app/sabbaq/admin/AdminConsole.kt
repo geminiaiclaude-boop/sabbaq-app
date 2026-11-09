@@ -85,7 +85,7 @@ data class AdminDriverDetail(
 )
 
 /** The phone sign-in's number (0060): unverified until the administration confirms it. */
-data class DriverPhoneAccount(val phone: String, val verifiedAt: Instant?, val createdAt: Instant?, val lastLoginAt: Instant?, val deviceBound: Boolean)
+data class DriverPhoneAccount(val phone: String, val verifiedAt: Instant?, val createdAt: Instant?, val lastLoginAt: Instant?, val resetUntil: Instant?)
 
 data class AdminBatchStat(val batch: String, val total: Int, val redeemed: Int, val available: Int, val createdAt: Instant?)
 
@@ -228,7 +228,7 @@ object AdminConsole {
             notifications30d = o.int("notifications_30d") ?: 0,
             phoneAccount = (account["phone_account"] as? JsonObject)?.let { pa ->
                 DriverPhoneAccount(pa.str("phone") ?: return@let null, pa.instant("verified_at"), pa.instant("created_at"),
-                    pa.instant("last_login_at"), pa.bool("device_bound") == true)
+                    pa.instant("last_login_at"), pa.instant("reset_until"))
             },
             region = (live?.get("region") as? JsonObject).let { rg ->
                 val apps = live?.get("ride_apps") as? JsonObject

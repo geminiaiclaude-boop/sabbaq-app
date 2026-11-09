@@ -1229,14 +1229,24 @@
     <string name="login_phone_continue">متابعة</string>
     <string name="login_phone_checking">جارٍ التحقق من الرقم…</string>
     <string name="login_phone_signin_title">رقمك مسجّل لدينا</string>
-    <string name="login_phone_signin_body">سجّل الدخول بهذا الرقم على هذا الجوال.</string>
+    <string name="login_phone_signin_body">اكتب كلمة المرور للدخول بهذا الرقم.</string>
     <string name="login_phone_signin">تسجيل الدخول</string>
     <string name="login_phone_signup_title">حساب جديد</string>
-    <string name="login_phone_signup_body">هذا الرقم غير مسجّل. اكتب اسمك لإنشاء حساب مربوط بهذا الرقم وهذا الجوال. يظهر رقمك للإدارة «غير مؤكد» حتى تؤكده بالتواصل معك باسم سبّاق.</string>
+    <string name="login_phone_signup_body">هذا الرقم غير مسجّل. اكتب اسمك واختر كلمة مرور، وبهما تدخل من أي جوال. يظهر رقمك للإدارة «غير مؤكد» حتى تؤكده بالتواصل معك باسم سبّاق.</string>
     <string name="login_phone_name">اسمك</string>
     <string name="login_phone_signup">إنشاء الحساب</string>
     <string name="login_phone_other_number">استخدم رقمًا آخر</string>
     <string name="login_phone_signing_in">جارٍ الدخول…</string>
     <string name="login_err_mobile_format">أدخل رقم جوال سعودي يبدأ بـ05 أو أردني يبدأ بـ07، من 10 أرقام.</string>
     <string name="login_err_name">اكتب اسمك (حرفان على الأقل).</string>
+    <string name="login_phone_password">كلمة المرور</string>
+    <string name="login_phone_new_password">كلمة المرور الجديدة</string>
+    <string name="login_phone_password_hint">6 أحرف على الأقل. لا تعطها لأحد.</string>
+    <string name="login_phone_password_show">إظهار</string>
+    <string name="login_phone_password_hide">إخفاء</string>
+    <string name="login_phone_forgot">نسيت كلمة المرور؟</string>
+    <string name="login_phone_remembered">تذكرتها</string>
+    <string name="login_phone_reset_label">رمز من الإدارة</string>
+    <string name="login_phone_reset_hint">تواصل مع الإدارة: ترسل 6 أرقام إلى رقم هذا الحساب نفسه (واتساب أو مكالمة).</string>
+    <string name="login_err_password">كلمة المرور من 6 أحرف على الأقل، بلا مسافة في أولها أو آخرها.</string>
 </resources>

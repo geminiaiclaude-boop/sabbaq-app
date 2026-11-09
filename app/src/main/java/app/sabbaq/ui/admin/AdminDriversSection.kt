@@ -309,6 +309,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
     var resetting by remember { mutableStateOf(false) }
     var zoneLimit by remember { mutableStateOf(false) }
     var editCode by remember { mutableStateOf(false) }
+    var resetCode by remember(driverId) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(driverId, reload) {
         loading = true
@@ -451,8 +452,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                     AdminFact(if (ar) "تأكيد الرقم" else "Number check", if (pa.verifiedAt != null)
                         (if (ar) "مؤكد في ${formatDate(pa.verifiedAt)}" else "Confirmed on ${formatDate(pa.verifiedAt)}")
                         else (if (ar) "غير مؤكد: سجّل بلا رمز تحقق" else "Unverified: registered without a code"))
-                    AdminFact(if (ar) "جوال الدخول" else "Sign-in phone", if (pa.deviceBound) (if (ar) "مربوط بجواله" else "Bound to their phone")
-                        else (if (ar) "مسموح لأول جوال يدخل" else "Open to the next phone that signs in"))
+                    pa.resetUntil?.let { AdminFact(if (ar) "رمز كلمة مرور صالح حتى" else "Password code valid until", formatDateTime(it)) }
                     pa.lastLoginAt?.let { AdminFact(if (ar) "آخر دخول بالرقم" else "Last phone sign-in", formatDateTime(it)) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = {
@@ -463,14 +463,32 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                                 )
                             }
                         }) { Text(if (pa.verifiedAt == null) (if (ar) "تأكيد الرقم" else "Confirm the number") else (if (ar) "إلغاء التأكيد" else "Withdraw")) }
-                        if (pa.deviceBound) TextButton(onClick = {
+                        TextButton(onClick = {
                             scope.launch {
-                                AdminRepository.releasePhone(d.row.id).fold(
-                                    onSuccess = { notice = success(if (ar) "يدخل الآن بالرقم من جواله الجديد." else "They can now sign in with the number on their new phone."); reload++ },
-                                    onFailure = { notice = session.failureOf(it, if (ar) "تعذر السماح بجوال جديد." else "Could not allow a new phone.") },
+                                AdminRepository.passwordResetCode(d.row.id).fold(
+                                    onSuccess = { code -> resetCode = code; reload++ },
+                                    onFailure = { notice = session.failureOf(it, if (ar) "تعذر إنشاء رمز كلمة المرور." else "Could not make a password code.") },
                                 )
                             }
-                        }) { Text(if (ar) "السماح بجوال جديد" else "Allow a new phone") }
+                        }) { Text(if (ar) "رمز لكلمة مرور جديدة" else "Code for a new password") }
+                    }
+                    resetCode?.let { code ->
+                        // The code goes to the account's own number only (WhatsApp or a plain call): never to whoever wrote from another number.
+                        val message = if (ar) "رمز سبّاق لتعيين كلمة مرور جديدة: $code — اكتبه في صفحة الدخول بعد «نسيت كلمة المرور؟» خلال 30 دقيقة، ولا تعطه لأحد."
+                            else "Sabbaq code to set a new password: $code. Enter it on the sign-in page after «Forgot the password?» within 30 minutes, and never share it."
+                        val digits = pa.phone.filter(Char::isDigit)
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        app.sabbaq.ui.SabbaqMessage(if (ar) "الرمز: $code (30 دقيقة، 5 محاولات). أعطه لرقم الحساب ${pa.phone} نفسه فقط: برسالة واتساب إليه، أو بمكالمة إليه إن لم يكن عليه واتساب. لا تعطه لمن تواصل من رقم آخر."
+                            else "Code: $code (30 minutes, five tries). Give it to the account's own number ${pa.phone} only: a WhatsApp message to it, or a call to it when it has no WhatsApp. Never to whoever contacted you from another number.", tone = SabbaqTone.Info)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = {
+                                runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse("https://wa.me/$digits?text=" + android.net.Uri.encode(message)))) }
+                            }) { Text(if (ar) "واتساب إلى الرقم" else "WhatsApp the number") }
+                            TextButton(onClick = {
+                                runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:+$digits"))) }
+                            }) { Text(if (ar) "اتصل بالرقم" else "Call the number") }
+                        }
                     }
                 }
                 d.email?.let { AdminFact(if (ar) "البريد" else "Email", it, ltr = true) }

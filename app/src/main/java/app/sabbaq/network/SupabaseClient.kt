@@ -911,15 +911,13 @@ object SupabaseClient {
     }
 
     /**
-     * Phone sign-in without an SMS code (0060, Edge function phone-access): whether [phone] is registered, so the screen
-     * opens the sign-in page or the sign-up page.
+     * Phone sign-in with a password, no SMS code (0060, Edge function phone-access): whether [phone] is registered, so the
+     * screen opens the sign-in page or the sign-up page.
      */
-    suspend fun phoneRegistered(phone: String, deviceId: String): Result<Boolean> = networkCall {
+    suspend fun phoneRegistered(phone: String): Result<Boolean> = networkCall {
         val safePhone = NetworkInputValidator.mobileE164(phone)
             ?: return@networkCall invalidInput(phoneFormatMessage())
-        val response = phoneAccess(buildJsonObject {
-            put("action", "check"); put("phone", safePhone); put("device_id", deviceId)
-        })
+        val response = phoneAccess(buildJsonObject { put("action", "check"); put("phone", safePhone) })
         if (!response.isSuccessful) return@networkCall phoneAccessFailure(response)
         val registered = runCatching { json.parseToJsonElement(response.body).jsonObject["registered"]?.jsonPrimitive?.booleanOrNull }.getOrNull()
             ?: return@networkCall Result.failure(ClientRequestException(phoneAccessMessage("server")))
@@ -927,21 +925,26 @@ object SupabaseClient {
     }.reportedAs("phone_access")
 
     /**
-     * Signs in with [phone] on this phone, or creates the account when [fullName] is given (0060). The number is the
-     * account's name and this phone its key; the session comes from a one-time hash exchanged at /auth/v1/verify.
+     * Signs in with [phone] and [password] from any phone, creates the account when [fullName] is given, or sets
+     * [password] as the new one with the administration's [resetCode] (0060). The session comes from a one-time hash
+     * exchanged at /auth/v1/verify; the password never reaches Supabase Auth.
      */
-    suspend fun phoneSignIn(phone: String, deviceId: String, fullName: String? = null): Result<String> = phoneSignInCall(phone, deviceId, fullName).reportedAs("phone_access")
+    suspend fun phoneSignIn(phone: String, password: String, deviceId: String?, fullName: String? = null, resetCode: String? = null): Result<String> =
+        phoneSignInCall(phone, password, deviceId, fullName, resetCode).reportedAs("phone_access")
 
-    private suspend fun phoneSignInCall(phone: String, deviceId: String, fullName: String?): Result<String> {
+    private suspend fun phoneSignInCall(phone: String, password: String, deviceId: String?, fullName: String?, resetCode: String?): Result<String> {
         val safePhone = NetworkInputValidator.mobileE164(phone) ?: return invalidInput(phoneFormatMessage())
+        if (password.length !in 6..72 || password.trim() != password) return invalidInput(phoneAccessMessage("weak_password"))
         val attempt = sessions.beginAuthentication()
         val fingerprint = DeviceFingerprint.current()
         return networkCall {
             val response = phoneAccess(buildJsonObject {
                 put("action", if (fullName != null) "register" else "login")
-                put("phone", safePhone); put("device_id", deviceId)
+                put("phone", safePhone); put("password", password)
+                deviceId?.let { put("device_id", it) }
                 fingerprint?.let { put("fingerprint", it) }
                 fullName?.let { put("full_name", it) }
+                resetCode?.filter(Char::isDigit)?.takeIf { it.length == 6 }?.let { put("reset", it) }
             })
             if (!response.isSuccessful) return@networkCall phoneAccessFailure(response)
             val hash = runCatching { json.parseToJsonElement(response.body).jsonObject["token_hash"]?.jsonPrimitive?.contentOrNull }.getOrNull()
@@ -977,7 +980,9 @@ object SupabaseClient {
     internal fun phoneAccessMessage(code: String): String {
         val ar = LocaleManager.isArabic()
         return when (code) {
-            "other_device" -> if (ar) "هذا الرقم مسجّل على جوال آخر. تواصل مع الإدارة لنقله إلى هذا الجوال. [P-OTHER-DEVICE]" else "This number is registered on another phone. Contact the administration to move it here. [P-OTHER-DEVICE]"
+            "wrong_password" -> if (ar) "كلمة المرور غير صحيحة. إن نسيتها اطلب رمزًا من الإدارة. [P-PASSWORD]" else "Wrong password. If you forgot it, ask the administration for a code. [P-PASSWORD]"
+            "wrong_reset" -> if (ar) "رمز الإدارة غير صحيح أو انتهت مدته (30 دقيقة). اطلب رمزًا جديدًا. [P-RESET]" else "The administration's code is wrong or expired (30 minutes). Ask for a new one. [P-RESET]"
+            "weak_password" -> if (ar) "كلمة المرور من 6 أحرف على الأقل، بلا مسافة في أولها أو آخرها. [P-WEAK]" else "The password needs at least 6 characters, with no space at its start or end. [P-WEAK]"
             "not_registered" -> if (ar) "هذا الرقم غير مسجّل. أنشئ حسابًا جديدًا. [P-NOT-REGISTERED]" else "This number is not registered. Create a new account. [P-NOT-REGISTERED]"
             "taken" -> if (ar) "هذا الرقم مسجّل الآن. اختر «تسجيل الدخول». [P-TAKEN]" else "This number is registered now. Choose «Sign in». [P-TAKEN]"
             "limited" -> if (ar) "محاولات كثيرة. حاول مجددًا بعد ساعة. [P-LIMITED]" else "Too many tries. Try again in an hour. [P-LIMITED]"

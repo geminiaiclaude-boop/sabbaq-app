@@ -1,16 +1,23 @@
--- 0060 (owner, 2026-11-09): sign in with a phone number without an SMS code (the SMS provider is on a trial account).
--- The number is the account's name and the phone it was registered on is its key: Sabbaq's Android id is readable by no
--- other app, so knowing a driver's number never opens their account from another phone. A number that is not registered
--- opens the sign-up page, a registered one the sign-in page. The number shows to the administration as unverified until
--- an administrator confirms it (by WhatsApp, as Sabbaq); a confirmed number counts as a verified identity (bans, trials).
--- Moving to a new phone: the administration releases the number, and the next phone that signs in with it keeps it.
+-- 0060 (owner, 2026-11-09): sign in with a phone number and a password, without an SMS code (the SMS provider is on a
+-- trial account). A number that is not registered opens the sign-up page (name and password), a registered one the
+-- sign-in page; the password opens the account from any phone. It is kept here as a bcrypt hash (pgcrypto), never in
+-- Supabase Auth, whose users stay password-less (0004/0053). The number shows to the administration as unverified until
+-- an administrator confirms it after speaking to its owner as Sabbaq; a confirmed number is a verified identity.
+-- A forgotten password: the administration makes a six-digit code (30 minutes, five tries) and gives it to the account's
+-- own number only (WhatsApp, or a plain call when the number has no WhatsApp), never to whoever wrote from another
+-- number; the code then sets a new password. A number already on another account cannot be registered again.
+-- Limits: 30 tries an hour from one network address, 10 an hour and 20 wrong passwords a day on one number.
 -- The Edge function phone-access (service role) decides here, creates the account and opens the session.
 
 create table if not exists private.phone_accounts (
     phone text primary key check (phone ~ '^\+(9665[0-9]{8}|9627[789][0-9]{7})$'),
     user_id uuid not null unique references auth.users(id) on delete cascade,
+    password_hash text not null,
     device_digest text,
     fingerprint text,
+    reset_hash text,
+    reset_until timestamptz,
+    reset_tries int not null default 0,
     created_at timestamptz not null default now(),
     last_login_at timestamptz,
     verified_at timestamptz,
@@ -43,14 +50,21 @@ language sql immutable set search_path = pg_catalog as $$
     end from d
 $$;
 
+-- A password the driver can type: 6 to 72 characters (bcrypt reads 72 bytes at most).
+create or replace function private.phone_password_ok(p text) returns boolean
+language sql immutable set search_path = pg_catalog as $$
+    select p is not null and char_length(p) between 6 and 72 and octet_length(p) <= 72 and p !~ '^\s|\s$'
+$$;
+
 /*
- * The Edge function's question: what may this phone do with this number? Never an error for a guess: the answer is one
- * word. Limits: 30 tries an hour from one network address, 10 an hour on one number.
+ * The Edge function's question: what may this caller do with this number? Never an error for a guess: the answer is one
+ * word.
  *   check    → registered true/false
- *   login    → login (with the account and its e-mail) | not_registered | other_device
- *   register → register (the Edge function creates the account, then calls phone_access_bind) | taken
+ *   login    → login (with the account and its e-mail) | not_registered | wrong_password | weak_password
+ *              With p_reset (the administration's code) the password becomes p_password.
+ *   register → register (the Edge function creates the account, then calls phone_access_bind) | taken | weak_password
  */
-create or replace function public.phone_access_decide(p_phone text, p_device text, p_fingerprint text, p_action text, p_sender text)
+create or replace function public.phone_access_decide(p_phone text, p_device text, p_fingerprint text, p_password text, p_reset text, p_action text, p_sender text)
 returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $$
 declare
     v_phone text := private.phone_e164(p_phone);
@@ -58,58 +72,89 @@ declare
     v_fp text := case when p_fingerprint ~ '^[0-9a-f]{64}$' then p_fingerprint end;
     v_sender text := left(coalesce(nullif(p_sender, ''), 'unknown'), 64);
     a private.phone_accounts%rowtype;
-    v_outcome text;
-    v_email text;
     v_found boolean;
+    v_ok boolean := false;
+    v_email text;
 begin
     if p_action not in ('check', 'login', 'register') then return jsonb_build_object('decision', 'bad_request'); end if;
     if v_phone is null then return jsonb_build_object('decision', 'bad_phone'); end if;
-    if v_device is null then return jsonb_build_object('decision', 'bad_device'); end if;
     delete from private.phone_access_attempts where at < now() - interval '2 days';
     if (select count(*) from private.phone_access_attempts where sender = v_sender and at > now() - interval '1 hour') >= 30
-       or (select count(*) from private.phone_access_attempts where phone = v_phone and at > now() - interval '1 hour') >= 10 then
+       or (select count(*) from private.phone_access_attempts where phone = v_phone and at > now() - interval '1 hour') >= 10
+       or (select count(*) from private.phone_access_attempts where phone = v_phone and outcome = 'wrong_password'
+           and at > now() - interval '1 day') >= 20 then
         insert into private.phone_access_attempts (sender, phone, outcome) values (v_sender, v_phone, 'limited');
         return jsonb_build_object('decision', 'limited');
     end if;
     select * into a from private.phone_accounts where phone = v_phone for update;
     v_found := found;
+
     if p_action = 'check' then
-        v_outcome := case when v_found then 'registered' else 'free' end;
-        insert into private.phone_access_attempts (sender, phone, outcome) values (v_sender, v_phone, 'check:' || v_outcome);
+        insert into private.phone_access_attempts (sender, phone, outcome) values (v_sender, v_phone, 'check');
         return jsonb_build_object('decision', 'check', 'registered', v_found, 'phone', v_phone);
     end if;
+
     if p_action = 'register' then
-        if v_found then v_outcome := 'taken'; else v_outcome := 'register'; end if;
-        insert into private.phone_access_attempts (sender, phone, outcome) values (v_sender, v_phone, v_outcome);
-        return jsonb_build_object('decision', v_outcome, 'phone', v_phone);
+        if not private.phone_password_ok(p_password) then return jsonb_build_object('decision', 'weak_password'); end if;
+        -- Never a number another account already carries: SMS-confirmed, or any driver's number.
+        if v_found or exists (select 1 from auth.users u where regexp_replace(coalesce(u.phone, ''), '[^0-9]', '', 'g') = substr(v_phone, 2))
+           or exists (select 1 from public.drivers d where private.phone_e164(d.phone) = v_phone) then
+            insert into private.phone_access_attempts (sender, phone, outcome) values (v_sender, v_phone, 'taken');
+            return jsonb_build_object('decision', 'taken');
+        end if;
+        insert into private.phone_access_attempts (sender, phone, outcome) values (v_sender, v_phone, 'register');
+        return jsonb_build_object('decision', 'register', 'phone', v_phone);
     end if;
+
     if not v_found then
         insert into private.phone_access_attempts (sender, phone, outcome) values (v_sender, v_phone, 'not_registered');
         return jsonb_build_object('decision', 'not_registered');
     end if;
-    -- The phone it was registered on (or the same hardware after a reset), or any phone once the administration released it.
-    if (a.device_digest is null and a.fingerprint is null) or a.device_digest = v_device or (v_fp is not null and a.fingerprint = v_fp) then
-        update private.phone_accounts set device_digest = v_device, fingerprint = coalesce(v_fp, fingerprint), last_login_at = now()
-        where phone = v_phone;
-        select email into v_email from auth.users where id = a.user_id;
-        insert into private.phone_access_attempts (sender, phone, outcome) values (v_sender, v_phone, 'login');
-        return jsonb_build_object('decision', 'login', 'user_id', a.user_id, 'email', v_email);
+    if p_reset is not null then
+        -- The administration's code sets a new password (30 minutes, five tries, once).
+        if not private.phone_password_ok(p_password) then return jsonb_build_object('decision', 'weak_password'); end if;
+        if a.reset_hash is not null and a.reset_until > now() and a.reset_tries < 5
+           and a.reset_hash = encode(sha256(convert_to('reset:' || substr(v_phone, 2) || ':' || p_reset, 'UTF8')), 'hex') then
+            update private.phone_accounts set password_hash = extensions.crypt(p_password, extensions.gen_salt('bf', 10)),
+                                              reset_hash = null, reset_until = null, reset_tries = 0
+            where phone = v_phone;
+            v_ok := true;
+        else
+            update private.phone_accounts set reset_tries = reset_tries + 1 where phone = v_phone;
+            insert into private.phone_access_attempts (sender, phone, outcome) values (v_sender, v_phone, 'wrong_password');
+            return jsonb_build_object('decision', 'wrong_reset');
+        end if;
+    elsif p_password is not null and extensions.crypt(p_password, a.password_hash) = a.password_hash then
+        v_ok := true;
     end if;
-    insert into private.phone_access_attempts (sender, phone, outcome) values (v_sender, v_phone, 'other_device');
-    return jsonb_build_object('decision', 'other_device');
+    if not v_ok then
+        insert into private.phone_access_attempts (sender, phone, outcome) values (v_sender, v_phone, 'wrong_password');
+        return jsonb_build_object('decision', 'wrong_password');
+    end if;
+    -- The phone and its hardware are recorded for the administration, never trusted.
+    update private.phone_accounts set device_digest = coalesce(v_device, device_digest), fingerprint = coalesce(v_fp, fingerprint),
+                                      last_login_at = now()
+    where phone = v_phone;
+    select email into v_email from auth.users where id = a.user_id;
+    insert into private.phone_access_attempts (sender, phone, outcome) values (v_sender, v_phone, 'login');
+    return jsonb_build_object('decision', 'login', 'user_id', a.user_id, 'email', v_email);
 end $$;
-revoke all on function public.phone_access_decide(text, text, text, text, text) from public, anon, authenticated;
+revoke all on function public.phone_access_decide(text, text, text, text, text, text, text) from public, anon, authenticated;
 
-/* After the Edge function created the account: the number, the phone and the driver row, in one step. */
-create or replace function public.phone_access_bind(p_phone text, p_user uuid, p_device text, p_fingerprint text, p_full_name text)
+/* After the Edge function created the account: the number, the password's hash and the driver row, in one step. */
+create or replace function public.phone_access_bind(p_phone text, p_user uuid, p_device text, p_fingerprint text, p_password text, p_full_name text)
 returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $$
 declare
     v_phone text := private.phone_e164(p_phone);
     v_name text := left(btrim(coalesce(p_full_name, '')), 80);
 begin
-    if v_phone is null or p_user is null or p_device !~ '^[A-Za-z0-9]{8,64}$' then return jsonb_build_object('ok', false, 'error', 'bad_request'); end if;
-    insert into private.phone_accounts (phone, user_id, device_digest, fingerprint, last_login_at)
-    values (v_phone, p_user, public.identity_digest('device', p_device), case when p_fingerprint ~ '^[0-9a-f]{64}$' then p_fingerprint end, now());
+    if v_phone is null or p_user is null or not private.phone_password_ok(p_password) then
+        return jsonb_build_object('ok', false, 'error', 'bad_request');
+    end if;
+    insert into private.phone_accounts (phone, user_id, password_hash, device_digest, fingerprint, last_login_at)
+    values (v_phone, p_user, extensions.crypt(p_password, extensions.gen_salt('bf', 10)),
+            case when p_device ~ '^[A-Za-z0-9]{8,64}$' then public.identity_digest('device', p_device) end,
+            case when p_fingerprint ~ '^[0-9a-f]{64}$' then p_fingerprint end, now());
     insert into public.drivers (id, full_name, phone) values (p_user, nullif(v_name, ''), v_phone)
     on conflict (id) do update set phone = coalesce(public.drivers.phone, excluded.phone),
                                    full_name = coalesce(public.drivers.full_name, excluded.full_name);
@@ -118,12 +163,13 @@ begin
 exception when unique_violation then
     return jsonb_build_object('ok', false, 'error', 'taken');
 end $$;
-revoke all on function public.phone_access_bind(text, uuid, text, text, text) from public, anon, authenticated;
+revoke all on function public.phone_access_bind(text, uuid, text, text, text, text) from public, anon, authenticated;
+
 -- Only the Edge function's service role may ask or bind (the local test database has no such role).
 do $$ begin
     if exists (select 1 from pg_roles where rolname = 'service_role') then
-        execute 'grant execute on function public.phone_access_decide(text, text, text, text, text) to service_role';
-        execute 'grant execute on function public.phone_access_bind(text, uuid, text, text, text) to service_role';
+        execute 'grant execute on function public.phone_access_decide(text, text, text, text, text, text, text) to service_role';
+        execute 'grant execute on function public.phone_access_bind(text, uuid, text, text, text, text) to service_role';
     end if;
 end $$;
 
@@ -142,18 +188,26 @@ end $$;
 revoke all on function public.admin_verify_phone(uuid, boolean) from public, anon;
 grant execute on function public.admin_verify_phone(uuid, boolean) to authenticated;
 
-/* The driver changed phones: the next phone that signs in with the number keeps it. */
-create or replace function public.admin_release_phone(p_driver uuid) returns jsonb
+/* A forgotten password: a six-digit code for the account's own number, shown once to the administrator. */
+create or replace function public.admin_password_reset_code(p_driver uuid) returns jsonb
 language plpgsql security definer set search_path = pg_catalog, public as $$
+declare
+    v_phone text;
+    v_code text;
 begin
     perform public.require_admin();
-    update private.phone_accounts set device_digest = null, fingerprint = null where user_id = p_driver;
-    if not found then raise exception 'no_phone_account' using errcode = 'P0002'; end if;
-    insert into public.audit_log (actor, action, target) values (auth.uid(), 'phone_released', p_driver::text);
-    return jsonb_build_object('ok', true);
+    select phone into v_phone from private.phone_accounts where user_id = p_driver for update;
+    if v_phone is null then raise exception 'no_phone_account' using errcode = 'P0002'; end if;
+    v_code := lpad((('x' || encode(extensions.gen_random_bytes(4), 'hex'))::bit(32)::bigint % 1000000)::text, 6, '0');
+    update private.phone_accounts
+    set reset_hash = encode(sha256(convert_to('reset:' || substr(v_phone, 2) || ':' || v_code, 'UTF8')), 'hex'),
+        reset_until = now() + interval '30 minutes', reset_tries = 0
+    where user_id = p_driver;
+    insert into public.audit_log (actor, action, target) values (auth.uid(), 'phone_password_reset', p_driver::text);
+    return jsonb_build_object('ok', true, 'code', v_code, 'phone', v_phone, 'until', now() + interval '30 minutes');
 end $$;
-revoke all on function public.admin_release_phone(uuid) from public, anon;
-grant execute on function public.admin_release_phone(uuid) to authenticated;
+revoke all on function public.admin_password_reset_code(uuid) from public, anon;
+grant execute on function public.admin_password_reset_code(uuid) to authenticated;
 
 /* A number the administration confirmed is a verified identity like an SMS-confirmed one (0005): bans and trials see it. */
 create or replace function public.verified_identity_digests(p_user_id uuid)
@@ -199,7 +253,7 @@ begin
             'country_source', case when regexp_replace(coalesce(d.phone, ''), '[^0-9]', '', 'g') = '' then 'default' else 'phone' end,
             -- A number registered without a code (0060): unverified until the administration confirms it.
             'phone_account', (select jsonb_build_object('phone', pa.phone, 'verified_at', pa.verified_at, 'created_at', pa.created_at,
-                                                       'last_login_at', pa.last_login_at, 'device_bound', pa.device_digest is not null or pa.fingerprint is not null)
+                                                       'last_login_at', pa.last_login_at, 'reset_until', case when pa.reset_until > now() then pa.reset_until end)
                               from private.phone_accounts pa where pa.user_id = d.id)),
         'plan', jsonb_build_object(
             'state', v_row.plan, 'trial_until', d.trial_until, 'pro_until', d.pro_until,
