@@ -177,3 +177,6 @@ reset role;
 
 -- Installed ride apps and the driver page's country, city and zones (0059).
 \ir ride_apps_region_test.sql
+
+-- Phone sign-in without an SMS code (0060).
+\ir phone_sign_in_test.sql

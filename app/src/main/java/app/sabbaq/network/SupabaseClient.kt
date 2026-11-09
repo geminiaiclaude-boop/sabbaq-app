@@ -910,6 +910,84 @@ object SupabaseClient {
         }
     }
 
+    /**
+     * Phone sign-in without an SMS code (0060, Edge function phone-access): whether [phone] is registered, so the screen
+     * opens the sign-in page or the sign-up page.
+     */
+    suspend fun phoneRegistered(phone: String, deviceId: String): Result<Boolean> = networkCall {
+        val safePhone = NetworkInputValidator.mobileE164(phone)
+            ?: return@networkCall invalidInput(phoneFormatMessage())
+        val response = phoneAccess(buildJsonObject {
+            put("action", "check"); put("phone", safePhone); put("device_id", deviceId)
+        })
+        if (!response.isSuccessful) return@networkCall phoneAccessFailure(response)
+        val registered = runCatching { json.parseToJsonElement(response.body).jsonObject["registered"]?.jsonPrimitive?.booleanOrNull }.getOrNull()
+            ?: return@networkCall Result.failure(ClientRequestException(phoneAccessMessage("server")))
+        Result.success(registered)
+    }.reportedAs("phone_access")
+
+    /**
+     * Signs in with [phone] on this phone, or creates the account when [fullName] is given (0060). The number is the
+     * account's name and this phone its key; the session comes from a one-time hash exchanged at /auth/v1/verify.
+     */
+    suspend fun phoneSignIn(phone: String, deviceId: String, fullName: String? = null): Result<String> = phoneSignInCall(phone, deviceId, fullName).reportedAs("phone_access")
+
+    private suspend fun phoneSignInCall(phone: String, deviceId: String, fullName: String?): Result<String> {
+        val safePhone = NetworkInputValidator.mobileE164(phone) ?: return invalidInput(phoneFormatMessage())
+        val attempt = sessions.beginAuthentication()
+        val fingerprint = DeviceFingerprint.current()
+        return networkCall {
+            val response = phoneAccess(buildJsonObject {
+                put("action", if (fullName != null) "register" else "login")
+                put("phone", safePhone); put("device_id", deviceId)
+                fingerprint?.let { put("fingerprint", it) }
+                fullName?.let { put("full_name", it) }
+            })
+            if (!response.isSuccessful) return@networkCall phoneAccessFailure(response)
+            val hash = runCatching { json.parseToJsonElement(response.body).jsonObject["token_hash"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+                ?: return@networkCall Result.failure(ClientRequestException(phoneAccessMessage("server")))
+            val verify = execute(requestBuilder(endpoint("auth/v1/verify"))
+                .post(buildJsonObject { put("type", "magiclink"); put("token_hash", hash) }.toString().toRequestBody(jsonMediaType))
+                .build())
+            if (!verify.isSuccessful) return@networkCall httpFailure("phone_access", verify)
+            val token = accessTokenFrom(verify.body)
+                ?: return@networkCall Result.failure(ClientRequestException(phoneAccessMessage("server")))
+            val profile = ensureDriverProfile(token, fullName)
+            if (profile.isFailure) return@networkCall Result.failure(profile.exceptionOrNull()!!)
+            claimPendingReferral(token)
+            if (!sessions.activate(attempt, token)) return@networkCall staleSessionFailure()
+            refreshToken = tokenPairFrom(verify.body)?.second
+            accessIssuedAt = SystemClock.elapsedRealtime()
+            Result.success(token)
+        }
+    }
+
+    private fun phoneAccess(body: kotlinx.serialization.json.JsonObject): HttpResponse =
+        execute(requestBuilder(endpoint("functions/v1/phone-access")).post(body.toString().toRequestBody(jsonMediaType)).build())
+
+    private fun phoneAccessFailure(response: HttpResponse): Result<Nothing> {
+        val code = runCatching { json.parseToJsonElement(response.body).jsonObject["error"]?.jsonPrimitive?.contentOrNull }.getOrNull() ?: "server"
+        return Result.failure(ClientRequestException(phoneAccessMessage(code), response.code, code, null))
+    }
+
+    private fun phoneFormatMessage(): String = if (LocaleManager.isArabic()) "أدخل رقم جوال سعودي يبدأ بـ05 أو أردني يبدأ بـ07، من 10 أرقام."
+        else "Enter a Saudi mobile starting 05 or a Jordanian one starting 07, 10 digits."
+
+    /** The driver's words for each answer of phone-access, with a support code. */
+    internal fun phoneAccessMessage(code: String): String {
+        val ar = LocaleManager.isArabic()
+        return when (code) {
+            "other_device" -> if (ar) "هذا الرقم مسجّل على جوال آخر. تواصل مع الإدارة لنقله إلى هذا الجوال. [P-OTHER-DEVICE]" else "This number is registered on another phone. Contact the administration to move it here. [P-OTHER-DEVICE]"
+            "not_registered" -> if (ar) "هذا الرقم غير مسجّل. أنشئ حسابًا جديدًا. [P-NOT-REGISTERED]" else "This number is not registered. Create a new account. [P-NOT-REGISTERED]"
+            "taken" -> if (ar) "هذا الرقم مسجّل الآن. اختر «تسجيل الدخول». [P-TAKEN]" else "This number is registered now. Choose «Sign in». [P-TAKEN]"
+            "limited" -> if (ar) "محاولات كثيرة. حاول مجددًا بعد ساعة. [P-LIMITED]" else "Too many tries. Try again in an hour. [P-LIMITED]"
+            "name_required" -> if (ar) "اكتب اسمك (حرفان على الأقل). [P-NAME]" else "Enter your name (at least two letters). [P-NAME]"
+            "bad_phone" -> phoneFormatMessage() + " [P-FORMAT]"
+            "bad_device" -> if (ar) "تعذر التعرّف على هذا الجوال. [P-DEVICE]" else "This phone could not be identified. [P-DEVICE]"
+            else -> if (ar) "تعذر الدخول بالرقم الآن. تحقق من الاتصال وحاول مجددًا. [P-SERVER]" else "Phone sign-in is not available right now. Check the connection and try again. [P-SERVER]"
+        }
+    }
+
     /** يقرأ سياسة الاشتراك العامة من RPC بلا جلسة ولا يقدم بديلًا محليًا عند الفشل. */
     suspend fun fetchPublicOffer(): Result<PublicOffer> = networkCall {
         val request = requestBuilder(endpoint("rest/v1/rpc/public_offer"))
@@ -1790,6 +1868,30 @@ internal object NetworkInputValidator {
         return "+$national".takeIf(SAUDI_E164::matches)
     }
 
+    /** A Saudi (+9665…) or Jordanian (+9627[789]…) mobile in E.164, the numbers the phone sign-in accepts (0060). */
+    fun mobileE164(raw: String): String? {
+        saudiE164(raw)?.let { return it }
+        val compact = buildString {
+            raw.trim().forEach { character ->
+                when {
+                    character in '0'..'9' || character == '+' -> append(character)
+                    character in '٠'..'٩' -> append('0' + (character.code - '٠'.code))
+                    character in '۰'..'۹' -> append('0' + (character.code - '۰'.code))
+                    character.isWhitespace() || character == '-' || character == '(' || character == ')' -> Unit
+                    else -> return null
+                }
+            }
+        }
+        val national = when {
+            JORDAN_E164.matches(compact) -> return compact
+            compact.startsWith("00962") -> compact.substring(2)
+            compact.startsWith("962") -> compact
+            compact.startsWith("07") -> "962${compact.substring(1)}"
+            else -> return null
+        }
+        return "+$national".takeIf(JORDAN_E164::matches)
+    }
+
     /** يطبع الأرقام العربية إلى ASCII ويرفض أي مسافة/محرف غير الرقم. */
     fun otpCode(raw: String): String? {
         val normalized = buildString {
@@ -1835,6 +1937,7 @@ internal object NetworkInputValidator {
     private val SAUDI_COUNTRY_PREFIX = Regex("^9665\\d{8}$")
     private val SAUDI_LOCAL_PREFIX = Regex("^05\\d{8}$")
     private val SAUDI_BARE_PREFIX = Regex("^5\\d{8}$")
+    private val JORDAN_E164 = Regex("^\\+9627[789]\\d{7}$")
     private val OTP_CODE = Regex("^\\d{6}$")
 }
 

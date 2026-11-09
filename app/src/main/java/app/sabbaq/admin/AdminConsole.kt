@@ -80,7 +80,12 @@ data class AdminDriverDetail(
     val notifications30d: Int,
     /** Country, city, zones and ride apps for support (0059; empty from an older server). */
     val region: DriverRegion = DriverRegion(),
+    /** A number registered without an SMS code (0060); null for Google and older accounts. */
+    val phoneAccount: DriverPhoneAccount? = null,
 )
+
+/** The phone sign-in's number (0060): unverified until the administration confirms it. */
+data class DriverPhoneAccount(val phone: String, val verifiedAt: Instant?, val createdAt: Instant?, val lastLoginAt: Instant?, val deviceBound: Boolean)
 
 data class AdminBatchStat(val batch: String, val total: Int, val redeemed: Int, val available: Int, val createdAt: Instant?)
 
@@ -221,6 +226,10 @@ object AdminConsole {
             supportStatus = support?.str("status"), supportUnread = support?.int("admin_unread") ?: 0,
             supportLastAt = support?.instant("last_message_at"), supportMessages = support?.int("messages") ?: 0,
             notifications30d = o.int("notifications_30d") ?: 0,
+            phoneAccount = (account["phone_account"] as? JsonObject)?.let { pa ->
+                DriverPhoneAccount(pa.str("phone") ?: return@let null, pa.instant("verified_at"), pa.instant("created_at"),
+                    pa.instant("last_login_at"), pa.bool("device_bound") == true)
+            },
             region = (live?.get("region") as? JsonObject).let { rg ->
                 val apps = live?.get("ride_apps") as? JsonObject
                 DriverRegion(

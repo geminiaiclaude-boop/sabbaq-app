@@ -446,6 +446,33 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
         item(key = "account") {
             SabbaqCard(title = if (ar) "الحساب" else "Account") {
                 AdminFact(if (ar) "الجوال" else "Phone", r.phone.ifEmpty { if (ar) "بلا رقم" else "None" }, ltr = r.phone.isNotEmpty())
+                d.phoneAccount?.let { pa ->
+                    // Registered without an SMS code (0060): the administration confirms it after speaking to the driver as Sabbaq.
+                    AdminFact(if (ar) "تأكيد الرقم" else "Number check", if (pa.verifiedAt != null)
+                        (if (ar) "مؤكد في ${formatDate(pa.verifiedAt)}" else "Confirmed on ${formatDate(pa.verifiedAt)}")
+                        else (if (ar) "غير مؤكد: سجّل بلا رمز تحقق" else "Unverified: registered without a code"))
+                    AdminFact(if (ar) "جوال الدخول" else "Sign-in phone", if (pa.deviceBound) (if (ar) "مربوط بجواله" else "Bound to their phone")
+                        else (if (ar) "مسموح لأول جوال يدخل" else "Open to the next phone that signs in"))
+                    pa.lastLoginAt?.let { AdminFact(if (ar) "آخر دخول بالرقم" else "Last phone sign-in", formatDateTime(it)) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = {
+                            scope.launch {
+                                AdminRepository.verifyPhone(d.row.id, pa.verifiedAt == null).fold(
+                                    onSuccess = { notice = success(if (pa.verifiedAt == null) (if (ar) "تم تأكيد الرقم." else "The number is confirmed.") else (if (ar) "أُلغي تأكيد الرقم." else "The confirmation was withdrawn.")); reload++ },
+                                    onFailure = { notice = session.failureOf(it, if (ar) "تعذر تغيير تأكيد الرقم." else "Could not change the number check.") },
+                                )
+                            }
+                        }) { Text(if (pa.verifiedAt == null) (if (ar) "تأكيد الرقم" else "Confirm the number") else (if (ar) "إلغاء التأكيد" else "Withdraw")) }
+                        if (pa.deviceBound) TextButton(onClick = {
+                            scope.launch {
+                                AdminRepository.releasePhone(d.row.id).fold(
+                                    onSuccess = { notice = success(if (ar) "يدخل الآن بالرقم من جواله الجديد." else "They can now sign in with the number on their new phone."); reload++ },
+                                    onFailure = { notice = session.failureOf(it, if (ar) "تعذر السماح بجوال جديد." else "Could not allow a new phone.") },
+                                )
+                            }
+                        }) { Text(if (ar) "السماح بجوال جديد" else "Allow a new phone") }
+                    }
+                }
                 d.email?.let { AdminFact(if (ar) "البريد" else "Email", it, ltr = true) }
                 AdminFact(if (ar) "حالة الحساب" else "Account status", driverStatusLabel(r.status))
                 AdminFact(if (ar) "تاريخ التسجيل" else "Registered", formatDate(r.createdAt))

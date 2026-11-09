@@ -151,6 +151,18 @@ object AdminRepository {
         return SupabaseClient.adminRpc("admin_reset_device", buildJsonObject { put("p_driver", driverId) }).map { }
     }
 
+    /** Confirms (or withdraws) a number registered without an SMS code, after speaking to its owner (0060). */
+    suspend fun verifyPhone(driverId: String, verified: Boolean): Result<Unit> {
+        if (!UUID_PATTERN.matches(driverId)) return rejected()
+        return SupabaseClient.adminRpc("admin_verify_phone", buildJsonObject { put("p_driver", driverId); put("p_verified", verified) }).map { }
+    }
+
+    /** The driver changed phones: the next phone that signs in with the number keeps it (0060). */
+    suspend fun releasePhone(driverId: String): Result<Unit> {
+        if (!UUID_PATTERN.matches(driverId)) return rejected()
+        return SupabaseClient.adminRpc("admin_release_phone", buildJsonObject { put("p_driver", driverId) }).map { }
+    }
+
     // ---- A driver's access: extend, end now, suspend or reactivate (all audited on the server)
 
     /** Adds [days] (1-3650) to the subscription, from the later of now and its current end. */

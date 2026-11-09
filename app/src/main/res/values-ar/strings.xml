@@ -1224,4 +1224,19 @@
     <string name="support_report_copied">تم نسخ التقرير</string>
     <string name="ds_verify_action">فتح والتحقق</string>
     <string name="ds_manual_action">فعّلته بنفسي</string>
+    <string name="login_mobile">رقم الجوال</string>
+    <string name="login_phone_prompt">اكتب رقمك: إن كان مسجّلًا تدخل، وإن كان جديدًا تنشئ حسابك.</string>
+    <string name="login_phone_continue">متابعة</string>
+    <string name="login_phone_checking">جارٍ التحقق من الرقم…</string>
+    <string name="login_phone_signin_title">رقمك مسجّل لدينا</string>
+    <string name="login_phone_signin_body">سجّل الدخول بهذا الرقم على هذا الجوال.</string>
+    <string name="login_phone_signin">تسجيل الدخول</string>
+    <string name="login_phone_signup_title">حساب جديد</string>
+    <string name="login_phone_signup_body">هذا الرقم غير مسجّل. اكتب اسمك لإنشاء حساب مربوط بهذا الرقم وهذا الجوال. يظهر رقمك للإدارة «غير مؤكد» حتى تؤكده بالتواصل معك باسم سبّاق.</string>
+    <string name="login_phone_name">اسمك</string>
+    <string name="login_phone_signup">إنشاء الحساب</string>
+    <string name="login_phone_other_number">استخدم رقمًا آخر</string>
+    <string name="login_phone_signing_in">جارٍ الدخول…</string>
+    <string name="login_err_mobile_format">أدخل رقم جوال سعودي يبدأ بـ05 أو أردني يبدأ بـ07، من 10 أرقام.</string>
+    <string name="login_err_name">اكتب اسمك (حرفان على الأقل).</string>
 </resources>

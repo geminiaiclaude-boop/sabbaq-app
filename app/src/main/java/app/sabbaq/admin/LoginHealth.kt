@@ -35,6 +35,7 @@ object LoginHealth {
         "google" -> t("الدخول بـGoogle", "Google sign-in")
         "otp_request" -> t("طلب رمز الجوال", "Phone code request")
         "otp_verify" -> t("إدخال رمز الجوال", "Phone code entry")
+        "phone_access" -> t("الدخول برقم الجوال", "Phone number sign-in")
         else -> stage
     }
 

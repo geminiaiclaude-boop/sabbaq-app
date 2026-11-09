@@ -1,0 +1,67 @@
+// phone-access: sign in with a phone number and no SMS code (migration 0060, owner 2026-11-09).
+// The phone it was registered on is the key: public.phone_access_decide answers with one word, this function only
+// creates the account (a synthetic e-mail, no password) and opens the session with a one-time magic-link hash the app
+// exchanges at /auth/v1/verify. Deployed with verify_jwt off: the app calls it before it has a session.
+// Body: {"action":"check"|"login"|"register","phone":"05…","device_id":"<Android id>","fingerprint":"<64 hex>?","full_name":"…"}
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+
+const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+  auth: { persistSession: false },
+});
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+// One sender a day: Cloudflare's own header, else the last X-Forwarded-For hop (the first one is the caller's word).
+async function sender(req: Request): Promise<string> {
+  const ip = req.headers.get("cf-connecting-ip") ??
+    (req.headers.get("x-forwarded-for") ?? "").split(",").map((s) => s.trim()).filter(Boolean).pop() ?? "unknown";
+  const day = new Date().toISOString().slice(0, 10);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${day}:${ip}`));
+  return [...new Uint8Array(digest)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function session(email: string) {
+  const { data, error } = await supabase.auth.admin.generateLink({ type: "magiclink", email });
+  if (error || !data?.properties?.hashed_token) return json({ error: "session_failed" }, 500);
+  return json({ ok: true, token_hash: data.properties.hashed_token });
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method !== "POST") return json({ error: "method" }, 405);
+  const body = await req.json().catch(() => null);
+  const action = typeof body?.action === "string" ? body.action : "";
+  const phone = typeof body?.phone === "string" ? body.phone.slice(0, 32) : "";
+  const device = typeof body?.device_id === "string" ? body.device_id.slice(0, 64) : "";
+  const fingerprint = typeof body?.fingerprint === "string" ? body.fingerprint.slice(0, 64) : null;
+  const fullName = typeof body?.full_name === "string" ? body.full_name.trim().slice(0, 80) : "";
+
+  const { data: decided, error } = await supabase.rpc("phone_access_decide", {
+    p_phone: phone, p_device: device, p_fingerprint: fingerprint, p_action: action, p_sender: await sender(req),
+  });
+  if (error || !decided) return json({ error: "server" }, 500);
+  const decision = decided.decision as string;
+
+  if (decision === "check") return json({ ok: true, registered: decided.registered === true });
+  if (decision === "login") return await session(decided.email);
+  if (decision === "register") {
+    if (fullName.length < 2) return json({ error: "name_required" }, 400);
+    const digits = String(decided.phone).replace(/[^0-9]/g, "");
+    const email = `phone-${digits}@users.sabbaq.invalid`;
+    const { data: created, error: createError } = await supabase.auth.admin.createUser({
+      email, email_confirm: true, user_metadata: { full_name: fullName, sign_in: "phone_without_code" },
+    });
+    if (createError || !created?.user) return json({ error: "taken" }, 409);
+    const { data: bound } = await supabase.rpc("phone_access_bind", {
+      p_phone: decided.phone, p_user: created.user.id, p_device: device, p_fingerprint: fingerprint, p_full_name: fullName,
+    });
+    if (bound?.ok !== true) {
+      await supabase.auth.admin.deleteUser(created.user.id);
+      return json({ error: bound?.error ?? "taken" }, 409);
+    }
+    return await session(email);
+  }
+  const status = decision === "limited" ? 429 : decision === "other_device" || decision === "taken" ? 409
+    : decision === "not_registered" ? 404 : 400;
+  return json({ error: decision }, status);
+});

@@ -1217,4 +1217,19 @@ Write your problem or question and our team will reply here during working hours
     <string name="support_report_copied">Report copied</string>
     <string name="ds_verify_action">Open and check</string>
     <string name="ds_manual_action">I set it myself</string>
+    <string name="login_mobile">Mobile number</string>
+    <string name="login_phone_prompt">Enter your number: if it is registered you sign in, if it is new you create your account.</string>
+    <string name="login_phone_continue">Continue</string>
+    <string name="login_phone_checking">Checking the number…</string>
+    <string name="login_phone_signin_title">Your number is registered</string>
+    <string name="login_phone_signin_body">Sign in with this number on this phone.</string>
+    <string name="login_phone_signin">Sign in</string>
+    <string name="login_phone_signup_title">New account</string>
+    <string name="login_phone_signup_body">This number is not registered. Enter your name to create an account linked to this number and this phone. The administration sees your number as «unverified» until it confirms it with you as Sabbaq.</string>
+    <string name="login_phone_name">Your name</string>
+    <string name="login_phone_signup">Create the account</string>
+    <string name="login_phone_other_number">Use another number</string>
+    <string name="login_phone_signing_in">Signing in…</string>
+    <string name="login_err_mobile_format">Enter a Saudi mobile starting 05 or a Jordanian one starting 07, 10 digits.</string>
+    <string name="login_err_name">Enter your name (at least two letters).</string>
 </resources>
