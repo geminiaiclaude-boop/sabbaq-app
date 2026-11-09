@@ -19,6 +19,17 @@ data class DriverRegion(
     val city: String? get() = region["city"]?.takeIf { it != "unknown" }
 
     companion object {
+        /** The country with where it came from: the phone number, else the mobile network the phone reports, else the default. */
+        fun countryLine(r: DriverRegion): String {
+            val ar = LocaleManager.isArabic()
+            val network = r.region["cc"]?.uppercase()
+            return when {
+                r.countryFromPhone -> countryLabel(r.country) + (if (ar) " (من رقم الجوال)" else " (from the phone number)")
+                network != null -> countryLabel(network) + (if (ar) " (من شبكة الجوال)" else " (from the mobile network)")
+                else -> countryLabel(r.country) + (if (ar) " (افتراضية: لا رقم جوال)" else " (default: no phone number)")
+            }
+        }
+
         fun pairs(detail: String?): Map<String, String> = detail.orEmpty().split(',').mapNotNull { part ->
             val i = part.indexOf('=')
             if (i <= 0) null else part.substring(0, i).trim() to part.substring(i + 1).trim()

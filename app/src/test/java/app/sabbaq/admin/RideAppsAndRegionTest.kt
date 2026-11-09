@@ -41,6 +41,11 @@ class RideAppsAndRegionTest {
         assertTrue(hints.any { "«مناطق أذهب إليها» بلا أي منطقة" in it })
         assertEquals("جيني 24.1.0 · بولت: غير مثبت · بترا: مثبت حيث لا يقرؤه سبّاق", DriverRegion.rideAppsLine(r.rideApps))
         assertEquals("السعودية", DriverRegion.countryLabel("SA"))
+        assertEquals("السعودية (من رقم الجوال)", DriverRegion.countryLine(r))
+        // A Google sign-in has no phone number: the mobile network's country the phone reports wins over the default.
+        val google = DriverRegion("SA", false, DriverRegion.pairs("cc=jo,city=unknown"))
+        assertEquals("الأردن (من شبكة الجوال)", DriverRegion.countryLine(google))
+        assertEquals("السعودية (افتراضية: لا رقم جوال)", DriverRegion.countryLine(DriverRegion("SA", false)))
     }
 
     @Test fun an_unknown_city_and_no_report_are_explained() {

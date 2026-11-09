@@ -22,5 +22,7 @@ class RegionReportTest {
         val d = RegionReport.detail(null, null, EngineConfig(globalDestExcludeOptOut = true, destExcludeZonesJson = "{broken"), null)
         assertEquals("city=unknown,fix=none,in=0:0,ex=0:0,sh=0:0,pl=none", d)
         assertTrue(serverDetail.matches(RegionReport.detail("Al Khobar / الخبر", Long.MAX_VALUE, EngineConfig(), Int.MAX_VALUE)))
+        assertTrue(RegionReport.detail(null, null, EngineConfig(), null, "SA").startsWith("cc=sa,city=unknown"))
+        assertTrue("an odd network code is left out", RegionReport.detail(null, null, EngineConfig(), null, "s1a").startsWith("city="))
     }
 }

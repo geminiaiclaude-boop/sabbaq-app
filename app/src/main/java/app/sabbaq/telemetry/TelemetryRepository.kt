@@ -147,8 +147,14 @@ object TelemetryRepository {
         val places = runCatching { app.sabbaq.service.zones.ZoneStore.poiIndex()?.size }.getOrNull()
         val effective = runCatching { app.sabbaq.fleet.FleetRepository.effectiveConfig(app.sabbaq.Settings.engineConfig) }.getOrNull() ?: return
         trace(TelemetryStage.DEVICE_INFO, "region", detail = app.sabbaq.core.engine.zones.RegionReport.detail(
-            city, app.sabbaq.service.zones.ZoneStore.fixAgeMs(), effective, places))
+            city, app.sabbaq.service.zones.ZoneStore.fixAgeMs(), effective, places, networkCountry(ctx)))
     }
+
+    /** The mobile network's (else the SIM's) two-letter country; no permission is needed. */
+    private fun networkCountry(context: Context): String? = runCatching {
+        val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? android.telephony.TelephonyManager
+        tm?.networkCountryIso?.takeIf { it.isNotBlank() } ?: tm?.simCountryIso?.takeIf { it.isNotBlank() }
+    }.getOrNull()
 
     fun heartbeatNow() {
         worker.launch { runCatching { heartbeat(); drainCounters(); flush() } }
