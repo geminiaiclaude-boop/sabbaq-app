@@ -67,18 +67,24 @@ class JeenyFieldCardTest {
     /** A drivers' group screenshot (Jeddah, 2026-11): the map labels the destination «17 mins» above the pickup «5 mins». */
     @Test
     fun the_pickup_time_on_the_card_wins_over_the_trip_time_on_the_map() {
+        groupCard("17 mins", "5 mins", 5, "6.57 ⃁", 6.57, "أبي الفضائل العبادي, Al Fayha", "Amnah Bint Aby Mohamed")
+        // A second screenshot (Jeddah, shared on X): «50 mins» at the destination, «4 mins» at the pickup.
+        groupCard("50 mins", "4 mins", 4, "26.10 ⃁", 26.10, "صالح بن راشد، حي الاجاويد", "جدة موتور زون، Jeddah Saudi Arabia, District")
+    }
+
+    private fun groupCard(tripLabel: String, pickupLabel: String, pickup: Int, fare: String, value: Double, from: String, to: String) {
         top = 900
         val accept = FakeNode(className = "android.widget.FrameLayout", isClickable = true, rect = Bounds(60, 2200, 1020, 2320),
             children = listOf(FakeNode(text = "قبول العرض", rect = Bounds(300, 2230, 780, 2290))))
         val root = FakeNode(className = "android.widget.FrameLayout", rect = Bounds(0, 0, 1080, 2400), children = listOf(
-            FakeNode(text = "17 mins", rect = Bounds(900, 640, 1060, 700)),
-            FakeNode(text = "5 mins", rect = Bounds(20, 820, 180, 880)),
-            line(desc = "إغلاق", clickable = true), line("مشوار داخل المدينة"), line("يبعد 5 دقائق"), line("يبعد 1.66 km"),
-            line("ستربح"), line("6.57 ⃁"), line("صافي الأرباح بعد الرسوم وضريبة القيمة المضافة"),
-            line("أبي الفضائل العبادي, Al Fayha"), line("Amnah Bint Aby Mohamed"), accept))
+            FakeNode(text = tripLabel, rect = Bounds(900, 640, 1060, 700)),
+            FakeNode(text = pickupLabel, rect = Bounds(20, 820, 180, 880)),
+            line(desc = "إغلاق", clickable = true), line("مشوار داخل المدينة"), line("يبعد $pickup دقائق"), line("يبعد 1.66 km"),
+            line("ستربح"), line(fare), line("صافي الأرباح بعد الرسوم وضريبة القيمة المضافة"),
+            line(from), line(to), accept))
         val ride = JeenyScreenReader(EngineConfig()) { 0L }.read(root, 2400)!!
-        assertEquals(6.57, ride.price!!, 1e-9)
-        assertEquals(5, ride.minutes)
+        assertEquals(value, ride.price!!, 1e-9)
+        assertEquals(pickup, ride.minutes)
         assertSame(accept, ride.acceptNode)
         assertTrue("a time limit of 10 minutes keeps this offer",
             DecisionEngine.decide(ride, EngineConfig(timeEnabled = true, maxTime = 10)).accept)
