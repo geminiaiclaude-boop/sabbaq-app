@@ -147,7 +147,9 @@ update auth.users set email_confirmed_at = now(), raw_app_meta_data = raw_app_me
 where id = '61000000-0000-0000-0000-000000000001';
 select pg_temp.expect_ph((select encrypted_password from auth.users where id = '61000000-0000-0000-0000-000000000001') = '', 'the phone account keeps no password');
 -- With no number behind it, that address is a squatter the Edge function removes; a real account is never one.
-select pg_temp.expect_ph(public.phone_access_squatter('phone-966500000071@users.sabbaq.invalid') = '61000000-0000-0000-0000-000000000001', 'a squatter is found');
+select pg_temp.expect_ph(public.phone_access_squatter('phone-966500000071@users.sabbaq.invalid') is null, 'a sign-up in progress is never a squatter (0064)');
+update auth.users set created_at = now() - interval '11 minutes' where id = '61000000-0000-0000-0000-000000000001';
+select pg_temp.expect_ph(public.phone_access_squatter('phone-966500000071@users.sabbaq.invalid') = '61000000-0000-0000-0000-000000000001', 'an old orphan is a squatter');
 insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
     ('61000000-0000-0000-0000-000000000004', 'phone-966551231111@users.sabbaq.invalid', '{"provider":"email"}'::jsonb, '{}'::jsonb);
 select public.phone_access_bind('0551231111', '61000000-0000-0000-0000-000000000004', 'devicealpha00001', null, 'realpass1', 'سائق حقيقي');
