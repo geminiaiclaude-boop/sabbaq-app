@@ -71,5 +71,6 @@ class DecisionEngineTest {
     @Test
     fun arabic_folding_matches_hamza_and_ta_marbuta_variants() {
         assertEquals(DecisionEngine.fold("الرياض الجديدة أ"), DecisionEngine.fold("الرياض الجديده ا"))
+        assertEquals("Persian digits, no-break spaces and edges", "مخرج 15 الرياض", DecisionEngine.fold("  مخرج ۱۵  الرياض\n"))
     }
 }

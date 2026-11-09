@@ -175,9 +175,12 @@ object DecisionEngine {
     fun fold(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
         val sb = StringBuilder(raw.length)
-        for (c in raw) {
+        for (ch in raw) {
+            val c = if (ch.isWhitespace()) ' ' else ch.lowercaseChar()
             when {
+                c == ' ' -> if (sb.isNotEmpty() && sb[sb.length - 1] != ' ') sb.append(' ')
                 c in '٠'..'٩' -> sb.append('0' + (c - '٠'))
+                c in '۰'..'۹' -> sb.append('0' + (c - '۰'))
                 c == 'أ' || c == 'إ' || c == 'آ' || c == 'ٱ' || c == 'ٲ' || c == 'ٳ' -> sb.append('ا')
                 c == 'ة' -> sb.append('ه')
                 c == 'ى' || c == 'ئ' || c == 'ی' -> sb.append('ي')
@@ -187,7 +190,8 @@ object DecisionEngine {
                 else -> sb.append(c)
             }
         }
-        return sb.toString().lowercase().replace(Regex("\\s+"), " ").trim()
+        if (sb.isNotEmpty() && sb[sb.length - 1] == ' ') sb.setLength(sb.length - 1)
+        return sb.toString()
     }
 
     private fun reject(reason: String) = Decision(false, false, false, false, reason)

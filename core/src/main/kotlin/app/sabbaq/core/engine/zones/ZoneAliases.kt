@@ -16,7 +16,8 @@ object ZoneAliases {
     const val MAX_PER_ZONE = 10
     const val MAX_LENGTH = 60
     private val json = Json { ignoreUnknownKeys = true }
-    private val cache = java.util.concurrent.ConcurrentHashMap<Int, List<String>>()
+    // Keyed by the list itself: two lists with the same hash must never share aliases.
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
 
     fun clean(typed: List<String>): List<String> = typed.map { it.trim() }.filter { it.length in 2..MAX_LENGTH }
         .distinctBy { DecisionEngine.fold(it) }.take(MAX_PER_ZONE)
@@ -30,7 +31,7 @@ object ZoneAliases {
 
     private fun words(folded: String) = folded.map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").trim().replace(Regex("\\s+"), " ")
 
-    private fun aliases(zonesJson: String): List<String> = cache.getOrPut(zonesJson.hashCode()) {
+    private fun aliases(zonesJson: String): List<String> = cache.getOrPut(zonesJson) {
         if (cache.size > 16) cache.clear()
         runCatching {
             (json.parseToJsonElement(zonesJson) as JsonArray).filterIsInstance<JsonObject>()

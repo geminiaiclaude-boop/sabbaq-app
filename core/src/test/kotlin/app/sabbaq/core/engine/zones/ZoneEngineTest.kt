@@ -214,6 +214,16 @@ class ZoneEngineTest {
         assertEquals("wrong_direction", ZoneEngine(Env()).evaluate(ride("مطار الملك خالد الدولي"), southHome, true, null).rejectReason)
     }
 
+    /** "Aa" and "BB" share a String hash: two lists that differ only there must keep their own aliases. */
+    @Test fun aliases_of_two_lists_with_the_same_hash_never_mix() {
+        val one = """[{"name":"Aa","active":true,"aliases":["الجامعه"],"points":[[1,1],[1,2],[2,2]]}]"""
+        val two = """[{"name":"BB","active":true,"aliases":["المستشفى"],"points":[[1,1],[1,2],[2,2]]}]"""
+        assertEquals(one.hashCode(), two.hashCode())
+        assertTrue(ZoneAliases.matches("بوابة الجامعة", one))
+        assertFalse(ZoneAliases.matches("بوابة الجامعة", two))
+        assertTrue(ZoneAliases.matches("المستشفى العام", two))
+    }
+
     /** The same text resolves near the driver, so a verdict from Riyadh must not follow the driver to Jeddah. */
     @Test fun a_remembered_exclude_verdict_belongs_to_the_driver_area() {
         val env = Env()
