@@ -119,10 +119,18 @@ object ComplaintAssistant {
                 "Last 24 hours: ${d.dayOffers} seen, ${d.dayMatched} matched, ${d.dayRejected} rejected, ${d.dayTaps} taps, ${d.dayConfirmed} confirmed."))
             if (d.weekMatched > 0 && d.weekTaps == 0L) f += Finding(Level.PROBLEM, t("طابقت طلبات شروطه هذا الأسبوع ولم يُنقر أي منها: شيء يمنع النقر.", "Offers matched this week but none was tapped: something blocks tapping."),
                 t("أرسل «تشخيص الشكوى» للمطوّر.", "Send the complaint diagnosis to the developer."))
-            if (d.weekTaps >= 5 && d.weekConfirmed * 2 < d.weekTaps) f += Finding(Level.PROBLEM,
-                t("نقر سبّاق ${d.weekTaps} مرة هذا الأسبوع وتأكد ${d.weekConfirmed} فقط: أغلب النقرات لم تقبل الطلب أو سبقه سائق آخر.",
-                    "Sabbaq tapped ${d.weekTaps} times this week and only ${d.weekConfirmed} were confirmed: most taps did not take the offer, or another driver was faster."),
-                t("فعّل «التيربو» إن لم يكن مفعّلًا، وأغلق التطبيقات التي تظهر فوق الشاشة.", "Turn on «Turbo» if it is off, and close apps that draw over the screen."))
+            if (d.weekTaps >= 5 && d.weekConfirmed * 2 < d.weekTaps) {
+                f += Finding(Level.PROBLEM,
+                    t("نقر سبّاق ${d.weekTaps} مرة هذا الأسبوع وتأكد ${d.weekConfirmed} فقط: أغلب النقرات لم تقبل الطلب أو سبقه سائق آخر.",
+                        "Sabbaq tapped ${d.weekTaps} times this week and only ${d.weekConfirmed} were confirmed: most taps did not take the offer, or another driver was faster."),
+                    t("فعّل «التيربو» إن لم يكن مفعّلًا، وأغلق التطبيقات التي تظهر فوق الشاشة.", "Turn on «Turbo» if it is off, and close apps that draw over the screen."))
+                // A new ride-app version that moved its button breaks every driver on it (Jeeny 24.1.0, 2026-11-08): it is fixed
+                // remotely, not by the driver.
+                d.rideAppVersion?.let { v ->
+                    f += Finding(Level.NOTE, t("تطبيق الرحلات عنده بالنسخة $v. إن كانت النسخة نفسها تهبط عند سائقين آخرين فالخلل في قراءتها: «الإحصائيات» ← «إصلاح المحرك الذاتي» يُظهر طلب الإصلاح، وClaude Code يصلحه عن بعد بلا تحديث.",
+                        "Their ride app is version $v. If the same version drops for other drivers, reading it is broken: «Statistics» → «The engine's self-repair» shows the repair request, and Claude Code fixes it remotely with no update."))
+                }
+            }
             val top = d.rejectReasonsDay.firstOrNull() ?: d.rejectReasons.firstOrNull()
             if (top != null && d.dayRejected > 0 && d.dayMatched == 0L) f += Finding(Level.PROBLEM,
                 t("كل الطلبات اليوم رُفضت، وأكثر سبب: ${AdminConsole.reasonLabel(top.code)} (${top.count}).", "Every offer today was rejected; top reason: ${AdminConsole.reasonLabel(top.code)} (${top.count})."),
