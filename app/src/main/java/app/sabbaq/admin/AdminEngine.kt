@@ -11,6 +11,7 @@ import app.sabbaq.network.SupabaseClient.FeatureFailure
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -55,7 +56,48 @@ data class EngineDraft(
     val unknownTime: String = "",
     /** One time phrase per line, «text = minutes». */
     val phrases: String = "",
+    /** Tap rules (schema 5): parents the accept label may climb, the tallest share of the screen a target may take, and the method order. */
+    val tapClimb: String = "",
+    val tapShare: String = "",
+    val tapMethods: String = "",
+    /** Screen profiles as a JSON array (schema 5, docs/REMOTE_ENGINE_V5.md); "" none. */
+    val profiles: String = "",
+    /** Zone and place rules (schema 5), by key of EnginePolicy.ZONE_KEYS as typed; "" built-in. */
+    val zones: Map<String, String> = emptyMap(),
 ) {
+    /** The «zones» section, or null when every field keeps the built-in value. */
+    private fun zonesJson(): JsonObject? {
+        val typed = zones.filterValues { it.isNotBlank() }
+        if (typed.isEmpty()) return null
+        return buildJsonObject {
+            for ((k, v) in typed) {
+                val t = v.trim()
+                if (k == "geocode_order") putJsonArray(k) { split(t).forEach { add(JsonPrimitive(it)) } }
+                else {
+                    // A number stays a number; anything else is sent as typed so the check names the field.
+                    val whole = t.toLongOrNull(); val real = t.toDoubleOrNull()
+                    when { whole != null -> put(k, whole); real != null -> put(k, real); else -> put(k, t) }
+                }
+            }
+        }
+    }
+
+    /** The «tap» section, or null when every field keeps the built-in value. */
+    private fun tap(): JsonObject? {
+        if (tapClimb.isBlank() && tapShare.isBlank() && tapMethods.isBlank()) return null
+        return buildJsonObject {
+            tapClimb.trim().takeIf { it.isNotEmpty() }?.let { v -> val n = v.toIntOrNull(); if (n != null) put("climb_hops", n) else put("climb_hops", v) }
+            tapShare.trim().takeIf { it.isNotEmpty() }?.let { v -> val d = v.toDoubleOrNull(); if (d != null) put("max_target_share", d) else put("max_target_share", v) }
+            if (tapMethods.isNotBlank()) putJsonArray("methods") { split(tapMethods).forEach { add(JsonPrimitive(it)) } }
+        }
+    }
+
+    /** The profiles as JSON; text that is not JSON is sent as a string so the check names the field. */
+    private fun profilesJson(): JsonElement? {
+        if (profiles.isBlank()) return null
+        return runCatching { Json.parseToJsonElement(profiles.trim()) }.getOrElse { JsonPrimitive(profiles) }
+    }
+
     /** The «reading» section, or null when every field keeps the built-in value. */
     private fun reading(): JsonObject? {
         if (missingMinutes.isBlank() && unknownTime.isBlank() && phrases.isBlank()) return null
@@ -76,9 +118,12 @@ data class EngineDraft(
 
     fun body(): JsonObject = buildJsonObject {
         val reading = reading()
+        val tap = tap()
+        val profilesJson = profilesJson()
+        val zonesJson = zonesJson()
         val schema2 = reading != null || EnginePolicy.SCHEMA2_LISTS.any { split(adds[it]).isNotEmpty() || split(removes[it]).isNotEmpty() }
         val schema4 = EnginePolicy.SCHEMA4_KEYS.any { split(adds[it]).isNotEmpty() || split(removes[it]).isNotEmpty() || timing[it].orEmpty().isNotBlank() || switches[it] == false }
-        put("schema", if (schema4) 4 else if (EnginePolicy.SCHEMA3_SWITCHES.any { switches[it] == false }) 3 else if (schema2) 2 else 1)
+        put("schema", if (tap != null || profilesJson != null || zonesJson != null) 5 else if (schema4) 4 else if (EnginePolicy.SCHEMA3_SWITCHES.any { switches[it] == false }) 3 else if (schema2) 2 else 1)
         put("lists", buildJsonObject {
             for (key in EnginePolicy.LISTS.keys) {
                 val add = split(adds[key]); val remove = split(removes[key])
@@ -103,12 +148,17 @@ data class EngineDraft(
         })
         put("switches", buildJsonObject { switches.forEach { (k, v) -> if (!v) put(k, false) } })
         reading?.let { put("reading", it) }
+        tap?.let { put("tap", it) }
+        profilesJson?.let { put("profiles", it) }
+        zonesJson?.let { put("zones", it) }
     }
 
     /** The draft as the phones would read it, or every reason it would be refused. */
     fun check(): Result<EnginePolicy> = EnginePolicy.parse(buildJsonObject { put("version", 1); put("body", body()) })
 
     companion object {
+        private val prettyJson = Json { prettyPrint = true }
+
         fun split(text: String?): List<String> = text.orEmpty().split(',', '،', '\n').map { it.trim() }.filter { it.isNotEmpty() }
 
         /** «text = minutes» lines (also «text: minutes»); a line without a separator keeps an empty minutes field. */
@@ -125,7 +175,20 @@ data class EngineDraft(
             val timing = body["timing"] as? JsonObject
             val switches = body["switches"] as? JsonObject
             val reading = body["reading"] as? JsonObject
+            val tap = body["tap"] as? JsonObject
+            val zones = body["zones"] as? JsonObject
             return EngineDraft(
+                zones = EnginePolicy.ZONE_KEYS.mapNotNull { k ->
+                    when (val v = zones?.get(k)) {
+                        is JsonArray -> k to v.mapNotNull { (it as? JsonPrimitive)?.content }.joinToString(", ")
+                        is JsonPrimitive -> k to v.content
+                        else -> null
+                    }
+                }.toMap(),
+                tapClimb = (tap?.get("climb_hops") as? JsonPrimitive)?.content.orEmpty(),
+                tapShare = (tap?.get("max_target_share") as? JsonPrimitive)?.content.orEmpty(),
+                tapMethods = (tap?.get("methods") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }.joinToString(", "),
+                profiles = body["profiles"]?.let { prettyJson.encodeToString(JsonElement.serializer(), it) }.orEmpty(),
                 missingMinutes = (reading?.get("jeeny_missing_minutes") as? JsonPrimitive)?.content.orEmpty(),
                 unknownTime = (reading?.get("unknown_time") as? JsonPrimitive)?.content.orEmpty(),
                 phrases = (reading?.get("jeeny_time_phrases") as? JsonArray).orEmpty().mapNotNull { e ->
@@ -213,8 +276,8 @@ object AdminEngine {
                     val root = sampleTree(o["nodes"] as? JsonArray) ?: return@mapNotNull null
                     val provider = o.str("provider") ?: "jeeny"
                     ReplayDiff((o["id"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null, provider, o.str("reason").orEmpty(),
-                        SampleReplay.read(root, provider, EngineConfig(policy = current)),
-                        SampleReplay.read(root, provider, EngineConfig(policy = draft)))
+                        SampleReplay.read(root, provider, EngineConfig(policy = current), o.str("target_app_version")),
+                        SampleReplay.read(root, provider, EngineConfig(policy = draft), o.str("target_app_version")))
                 }
             }
 
@@ -233,8 +296,46 @@ object AdminEngine {
 
     fun listLabel(key: String): String = (if (ar) LIST_AR else LIST_EN)[key] ?: key
 
+    /** Jeeny 24.1.0's offer screen (2026-11-08), the example the administration starts a profile from. */
+    val PROFILE_EXAMPLE = """[
+  {
+    "id": "jeeny_24_1_offer",
+    "app": "jeeny",
+    "versions": {"from": "24.1.0"},
+    "mode": "shadow",
+    "kind": "offer",
+    "when": [{"starts": "قبول العرض"}],
+    "accept": {"find": [{"starts": "قبول العرض"}], "climb": 3, "max_share": 0.25, "point": "label"},
+    "price": {"find": [{"in": "accept"}, {"contains": "ر.س", "region": [0.3, 1.0]}], "take": "currency_number", "range": [1, 800]},
+    "minutes": {"find": [{"contains": "يبعد"}, {"contains": "دقيقة"}], "take": "number", "range": [0, 120]}
+  }
+]"""
+
+    private val PROFILE_INDEX = Regex("profiles\\[(\\d+)]")
+
     /** One refusal reason in words. */
     fun errorLabel(code: String): String {
+        if (code.startsWith("profiles")) {
+            val n = PROFILE_INDEX.find(code)?.groupValues?.get(1)?.toIntOrNull()?.plus(1)
+            val field = code.substringAfter(':', "").ifEmpty { code }
+            return when {
+                code == "profiles" -> if (ar) "ملفات الشاشات: يجب أن تكون مصفوفة JSON صحيحة." else "Screen profiles: must be a valid JSON array."
+                code == "profiles:too_many" -> if (ar) "ملفات الشاشات: 20 ملفًا على الأكثر." else "Screen profiles: at most 20."
+                field == "duplicate_id" -> if (ar) "ملف الشاشة $n: المعرّف مكرر." else "Screen profile $n: duplicate id."
+                field == "accept_required" -> if (ar) "ملف الشاشة $n: ملف العرض يحتاج «accept» إلا في وضع block." else "Screen profile $n: an offer profile needs «accept» unless it is block."
+                else -> if (ar) "ملف الشاشة $n: الحقل «$field» غير صالح (انظر docs/REMOTE_ENGINE_V5.md)." else "Screen profile $n: field «$field» is invalid (see docs/REMOTE_ENGINE_V5.md)."
+            }
+        }
+        if (code.startsWith("tap:") || code.startsWith("unknown_tap:")) return if (ar) when (code.substringAfter(':')) {
+            "climb_hops" -> "النقر: الصعود من 0 إلى 6."
+            "max_target_share" -> "النقر: أطول هدف بين 0.05 و1.0."
+            "methods" -> "النقر: الطرق من semantic وparent وgesture، بلا تكرار."
+            else -> "النقر: حقل غير معروف."
+        } else "Tapping: climb 0–6, tallest target 0.05–1.0, methods from semantic, parent, gesture without repeats."
+        if (code.startsWith("zones:") || code.startsWith("unknown_zones:")) return if (ar)
+            "المناطق والأماكن: «${code.substringAfter(':')}» خارج حدوده (البُعد 1–50 كم، الحفظ 0–3600000، النطاق 0.2–3 درجة، الطريق 30000–600000، والمصادر من server وphone وphoton وnominatim بلا تكرار)."
+            else "Zones and places: «${code.substringAfter(':')}» is out of bounds (distance 1–50 km, keep 0–3600000, region 0.2–3°, corridor 30000–600000, sources from server, phone, photon, nominatim without repeats)."
+        if (code == "schema_needs_5") return if (ar) "النقر وملفات الشاشات تحتاج الصيغة 5؛ أعد إنشاء المسودة." else "Taps and screen profiles need schema 5; recreate the draft."
         val (kind, key) = code.substringBefore(':') to code.substringAfter(':', "")
         val what = if (key.isEmpty()) "" else if (key in EnginePolicy.LISTS) listLabel(key) else key
         return if (ar) when (kind) {

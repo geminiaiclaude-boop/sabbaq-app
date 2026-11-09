@@ -97,6 +97,9 @@ internal sealed interface HomeTarget {
     data object Support : HomeTarget
     data object Learning : HomeTarget
     data object GroupMessage : HomeTarget
+    data object Engine : HomeTarget
+    data object Releases : HomeTarget
+    data object LoginProblems : HomeTarget
 }
 
 /**

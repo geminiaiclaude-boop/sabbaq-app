@@ -145,6 +145,53 @@ object AdminDiagnostics {
 
     fun stageLabel(stage: String): String = stages()[stage] ?: stage
 
+    /**
+     * A stage's reason in words (owner, 2026-11-08: the diagnosis showed raw codes such as monitoring_off:driver_stop):
+     * the phone-health, keeper, rejection and gate meanings this file already holds, then the stop causes; an
+     * unknown code stays as it is so nothing is hidden.
+     */
+    fun reasonLabel(stage: String, reason: String?): String {
+        val r = reason ?: return if (ar) "بلا سبب" else "no reason"
+        val base = r.substringBefore('.')
+        if (stage == "REJECTED") return AdminConsole.reasonLabel(base).takeIf { it != base } ?: rejection()[base]?.first ?: r
+        health()[r]?.let { return it.first }
+        keeper()[r]?.let { return it.first }
+        GATE[r]?.let { return if (ar) it.first else it.second }
+        if (r.startsWith("monitoring_off:")) {
+            val who = when (r.substringAfter(':')) {
+                "driver_stop" -> if (ar) "أوقفها السائق" else "the driver stopped it"
+                "bubble_stop" -> if (ar) "أوقفها من الزر العائم" else "stopped from the floating button"
+                "notification_stop" -> if (ar) "أوقفها من الإشعار" else "stopped from the notification"
+                "session_refused" -> if (ar) "رفض الخادم جلسته" else "the server refused the session"
+                "signed_out" -> if (ar) "خرج من حسابه" else "signed out"
+                "start_failed", "bubble_start_failed" -> if (ar) "تعذر بدؤها" else "could not start"
+                else -> r.substringAfter(':')
+            }
+            return (if (ar) "توقفت المتابعة: " else "Monitoring stopped: ") + who
+        }
+        return when (r) {
+            "offer_disappeared_after_click", "confirmation_timeout" -> if (ar) "نُقر القبول ولم يتأكد" else "Accept tapped, not confirmed"
+            "new_offer_appeared" -> if (ar) "ظهر طلب جديد قبل تأكيد القبول" else "A new offer appeared before the accept was confirmed"
+            "new_offer" -> if (ar) "طلب جديد" else "New offer"
+            "not_offer_screen", "online_screen" -> if (ar) "شاشة ليست طلبًا" else "Not an offer screen"
+            "trip_screen" -> if (ar) "شاشة رحلة" else "Trip screen"
+            "no_minutes" -> if (ar) "لم يُقرأ وقت الوصول" else "Pickup time not read"
+            "no_accept" -> if (ar) "لم يُوجد زر القبول" else "Accept button not found"
+            "no_price" -> if (ar) "لم تُقرأ الأجرة" else "Fare not read"
+            else -> r
+        }
+    }
+
+    private val GATE = mapOf(
+        "service_paused" to ("المتابعة متوقفة" to "Monitoring stopped"),
+        "subscription_expired" to ("الاشتراك منتهٍ" to "Subscription ended"),
+        "subscription_unknown" to ("الجوال لا يعرف نهاية الاشتراك" to "The phone does not know when the subscription ends"),
+        "clock_tampered" to ("ساعة الجوال أُرجعت" to "The phone clock was set back"),
+        "update_required" to ("يلزم تحديث سبّاق" to "Sabbaq needs an update"),
+        "app_tampered" to ("نسخة غير رسمية" to "Unofficial copy"),
+        "duplicate" to ("الطلب نفسه نُقر قبل قليل" to "The same offer was just tapped"),
+    )
+
     fun funnelRows(array: JsonArray?): List<AdminFunnelRow> = array.orEmpty().mapNotNull { element ->
         val row = element as? JsonObject ?: return@mapNotNull null
         AdminFunnelRow(row.str("stage") ?: return@mapNotNull null, row.str("reason_code"), (row.int("count") ?: 0).toLong(), row.int("devices"), row.str("detail"))

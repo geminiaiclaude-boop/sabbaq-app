@@ -56,7 +56,10 @@ import kotlinx.coroutines.launch
 
 private enum class DraftPart(val prefixes: List<String>) {
     JEENY(listOf("jeeny.")), BOLT(listOf("bolt.")), PETRA(listOf("petra.")), CONFIRM(listOf("verify.", "host.")),
+    // Schema 4's lists had no place here: trip mode, the phone makers' settings screens and the maps buttons.
+    MORE(listOf("trip.", "setup.", "maps.")),
     READING(emptyList()), TIMING(emptyList()), SWITCHES(emptyList()),
+    SCREENS(emptyList()),
 }
 
 /**
@@ -154,6 +157,8 @@ internal fun AdminEngineSection(session: AdminSession) {
                                 DraftPart.CONFIRM -> if (ar) "التأكيد والإشارة" else "Confirm & signal"
                                 DraftPart.READING -> if (ar) "القراءة" else "Reading"
                                 DraftPart.SWITCHES -> if (ar) "المفاتيح" else "Switches"
+                                DraftPart.MORE -> if (ar) "وضع الرحلة والإعدادات والخرائط" else "Trip mode, settings & maps"
+                                DraftPart.SCREENS -> if (ar) "النقر وملفات الشاشات" else "Taps & screen profiles"
                             })
                         })
                     }
@@ -170,6 +175,7 @@ internal fun AdminEngineSection(session: AdminSession) {
                         }
                     }
                     DraftPart.READING -> ReadingDraft(draft, ar) { draft = it }
+                    DraftPart.SCREENS -> ScreensDraft(draft, ar) { draft = it }
                     DraftPart.SWITCHES -> EnginePolicy.SWITCHES.forEach { key ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(AdminEngine.switchLabel(key), modifier = Modifier.weight(1f))
@@ -390,4 +396,43 @@ private fun ReadingDraft(draft: EngineDraft, ar: Boolean, onChange: (EngineDraft
     AdminField(if (ar) "عبارات تعني عددًا من الدقائق (سطر لكل عبارة: نص = دقائق)" else "Phrases that mean minutes (one per line: text = minutes)",
         draft.phrases, { onChange(draft.copy(phrases = it)) }, maxLength = 1200,
         hint = if (ar) "مثال: أقل من دقيقة = 0 · حتى 20 عبارة · تُجرَّب حين لا يظهر رقم" else "Example: less than a minute = 0 · up to 20 · tried when no number shows")
+}
+
+/**
+ * Schema 5 (docs/REMOTE_ENGINE_V5.md): how a tap is aimed and sent, and ride-app screens described as data. The
+ * profiles are checked as typed with the phones' own parser, and a new profile should go out as «shadow» first.
+ */
+@Composable
+private fun ScreensDraft(draft: EngineDraft, ar: Boolean, onChange: (EngineDraft) -> Unit) {
+    val tap = EnginePolicy.DEFAULT.tap
+    Text(if (ar) "النقر" else "Tapping", style = MaterialTheme.typography.titleSmall)
+    AdminField(if (ar) "كم عنصرًا يصعد من نص القبول إلى زر قابل للنقر (0–6)" else "How many parents the accept text may climb to a clickable control (0–6)",
+        draft.tapClimb, { v -> onChange(draft.copy(tapClimb = v.filter(Char::isDigit).take(1))) }, keyboard = KeyboardType.Number, ltr = true,
+        hint = (if (ar) "المدمج: " else "Built-in: ") + tap.climbHops)
+    AdminField(if (ar) "أطول هدف نقر كنسبة من الشاشة (0.05–1.0)" else "Tallest tap target as a share of the screen (0.05–1.0)",
+        draft.tapShare, { v -> onChange(draft.copy(tapShare = v.filter { it.isDigit() || it == '.' }.take(4))) }, keyboard = KeyboardType.Decimal, ltr = true,
+        hint = (if (ar) "المدمج: ${tap.maxTargetShare} · عنصر أطول يُعدّ بطاقة كاملة فلا يُنقر" else "Built-in: ${tap.maxTargetShare} · anything taller is a whole card and is never tapped"))
+    AdminField(if (ar) "ترتيب طرق النقر" else "Tap method order", draft.tapMethods, { onChange(draft.copy(tapMethods = it)) }, ltr = true,
+        hint = (if (ar) "المدمج: " else "Built-in: ") + tap.methods.joinToString(", ") + (if (ar) " · semantic نقر العنصر، parent نقر الأب، gesture لمسة" else " · semantic the node, parent its parent, gesture a touch"))
+    Text(if (ar) "ملفات الشاشات (JSON)" else "Screen profiles (JSON)", style = MaterialTheme.typography.titleSmall)
+    Text(if (ar) "كل ملف يصف شاشة تطبيق رحلات: علاماتها، وزر القبول، والأجرة، والدقائق، والوجهة، وإشارات ما بعد النقر. ابدأ بالوضع shadow (قراءة ومقارنة فقط) ثم live، وblock يوقف النقر على تلك الشاشة فورًا."
+         else "Each profile describes a ride-app screen: its markers, accept control, fare, minutes, destination and after-tap signals. Start as shadow (read and compare only), then live; block stops tapping on that screen at once.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    AdminField(if (ar) "الملفات" else "Profiles", draft.profiles, { onChange(draft.copy(profiles = it)) }, maxLength = 40_000, ltr = true,
+        hint = if (ar) "مصفوفة JSON · حتى 20 ملفًا · المرجع: docs/REMOTE_ENGINE_V5.md" else "A JSON array · up to 20 profiles · reference: docs/REMOTE_ENGINE_V5.md")
+    Text(if (ar) "المناطق والأماكن" else "Zones and places", style = MaterialTheme.typography.titleSmall)
+    val z = EnginePolicy.DEFAULT.zones
+    listOf(
+        Triple("unknown_exclude_radius_km", if (ar) "بُعد منطقة مستثناة يجعل الوجهة المجهولة خطرًا (كم، 1–50)" else "Avoided-zone distance that makes an unknown destination a risk (km, 1–50)", z.unknownExcludeRadiusKm.toString()),
+        Triple("verdict_ttl_ms", if (ar) "مدة حفظ حكم الوجهة (مللي ثانية، 0–3600000)" else "How long a destination verdict is kept (ms, 0–3600000)", z.verdictTtlMs.toString()),
+        Triple("region_deg", if (ar) "أبعد نتيجة عنوان مقبولة عن السائق (درجات، 0.2–3)" else "Farthest address result accepted from the driver (degrees, 0.2–3)", z.regionDeg.toString()),
+        Triple("geocode_order", if (ar) "ترتيب مصادر تحديد العنوان" else "Address lookup order", z.geocodeOrder.joinToString(", ")),
+        Triple("corridor_every_ms", if (ar) "تحديث أسماء الطريق إلى المناطق كل (مللي ثانية، 30000–600000)" else "Refresh street names on the way to zones every (ms, 30000–600000)", z.corridorEveryMs.toString()),
+    ).forEach { (key, label, builtIn) ->
+        AdminField(label, draft.zones[key].orEmpty(), { v -> onChange(draft.copy(zones = draft.zones + (key to v))) }, ltr = true,
+            hint = (if (ar) "المدمج: " else "Built-in: ") + builtIn)
+    }
+    TextButton(onClick = { onChange(draft.copy(profiles = AdminEngine.PROFILE_EXAMPLE)) }) {
+        Text(if (ar) "أدرج مثالًا: شاشة عرض جيني 24.1.0" else "Insert an example: Jeeny 24.1.0's offer screen")
+    }
 }

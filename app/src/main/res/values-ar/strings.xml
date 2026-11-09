@@ -797,6 +797,7 @@
     <string name="adm_sec_telemetry">تشخيص الشكاوى</string>
     <string name="adm_sec_profiles">ملفات التطبيقات</string>
     <string name="adm_sec_home">الرئيسية</string>
+    <string name="adm_sec_stats">الإحصائيات</string>
     <string name="adm_sec_payments">المدفوعات</string>
     <string name="adm_sec_comms">التواصل</string>
     <string name="adm_sec_settings">الإعدادات</string>

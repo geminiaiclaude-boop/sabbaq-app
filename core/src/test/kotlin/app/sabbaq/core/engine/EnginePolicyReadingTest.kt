@@ -128,7 +128,7 @@ class EnginePolicyReadingTest {
         assertTrue("schema_needs_2" in errors("""{"schema":1,"reading":{"unknown_time":"fail"}}"""))
         assertTrue("schema_needs_2" in errors("""{"reading":{"unknown_time":"fail"}}"""))
         assertTrue("schema_needs_2" in errors("""{"lists":{"host.offer_signal":{"add":["kk"]}}}"""))
-        assertTrue("schema" in errors("""{"schema":5}"""))
+        assertTrue("schema" in errors("""{"schema":6}"""))
         assertTrue("schema_needs_3" in errors("""{"schema":2,"switches":{"post_click_retry":false}}"""))
         assertFalse(parse("""{"schema":3,"switches":{"post_click_retry":false}}""").getOrThrow().switches.postClickRetry)
         assertTrue(parse("""{"schema":1,"lists":{"jeeny.accept":{"add":["خذها"]}}}""").isSuccess)

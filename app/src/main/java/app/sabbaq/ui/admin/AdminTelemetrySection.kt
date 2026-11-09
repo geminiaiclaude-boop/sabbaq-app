@@ -90,6 +90,14 @@ internal fun AdminTelemetrySection(session: AdminSession, consume: () -> AdminRe
                 busy = false
             }
             is AdminRequest.DiagnoseSupportId -> { supportId = request.supportId; search() }
+            AdminRequest.LoginHealth -> {
+                busy = true
+                AdminRepository.loginHealth().fold(
+                    onSuccess = { view = TelemetryView.Login(it); failed = false },
+                    onFailure = { view = null; failed = true; notice = session.failureOf(it, (if (LocaleManager.isArabic()) "تعذر تحميل مشاكل الدخول." else "Could not load the sign-in problems.")) },
+                )
+                busy = false
+            }
             else -> Unit
         }
     }
@@ -134,7 +142,7 @@ internal fun AdminTelemetrySection(session: AdminSession, consume: () -> AdminRe
 }
 
 private fun funnelLine(row: AdminFunnelRow, withDevices: Boolean): String = buildString {
-    append(AdminDiagnostics.stageLabel(row.stage)); append(" · "); append(row.reason ?: (if (LocaleManager.isArabic()) "بدون سبب" else "no reason")); append(" · "); append(row.count)
+    append(AdminDiagnostics.stageLabel(row.stage)); append(" · "); append(AdminDiagnostics.reasonLabel(row.stage, row.reason)); append(" · "); append(row.count)
     if (withDevices) { append((if (LocaleManager.isArabic()) " حدث · " else " events · ")); append(row.devices ?: 0); append((if (LocaleManager.isArabic()) " جهاز" else " devices")) }
     row.detail?.let { append(" · "); append(it) }
 }
@@ -160,7 +168,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.diagnosisItems(result
     itemsIndexed(result.events, key = { index, _ -> "e$index" }) { index, event ->
         Text(buildString {
             append("${index + 1}. "); append(formatDateTime(event.at)); append(" · "); append(AdminDiagnostics.stageLabel(event.stage))
-            append(" · "); append(event.reason ?: (if (LocaleManager.isArabic()) "بدون سبب" else "no reason")); append(" ×"); append(event.count)
+            append(" · "); append(AdminDiagnostics.reasonLabel(event.stage, event.reason)); append(" ×"); append(event.count)
             append((if (LocaleManager.isArabic()) " · سبّاق " else " · Sabbaq ")); append(event.appVersion ?: (if (LocaleManager.isArabic()) "غير محدد" else "Not set")); append((if (LocaleManager.isArabic()) " · جيني " else " · Jeeny ")); append(event.targetVersion ?: (if (LocaleManager.isArabic()) "غير معروف" else "Unknown"))
             event.latencyMs?.let { append(if (LocaleManager.isArabic()) " · زمن الاستجابة $it ملّي ثانية" else " · response time $it ms") }
         }, style = MaterialTheme.typography.bodySmall)

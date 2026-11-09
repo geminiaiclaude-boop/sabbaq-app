@@ -1,0 +1,162 @@
+package app.sabbaq.ui.admin
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import app.sabbaq.LocaleManager
+import app.sabbaq.admin.AdminAppStats
+import app.sabbaq.admin.AdminRepository
+import app.sabbaq.admin.AppStats
+import app.sabbaq.admin.DriverFilter
+import app.sabbaq.ui.SabbaqAnimatedMessage
+import app.sabbaq.ui.SabbaqButton
+import app.sabbaq.ui.SabbaqButtonStyle
+import app.sabbaq.ui.SabbaqCard
+import app.sabbaq.ui.SabbaqMessage
+import app.sabbaq.ui.SabbaqTone
+
+/**
+ * «الإحصائيات» (owner, 2026-11-08): the app's performance, efficiency and quality over the fleet, each measure
+ * against the period before with whether it is good, what it means, and a button to where it is managed.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) {
+    val ar = LocaleManager.isArabic()
+    var days by rememberSaveable { mutableIntStateOf(7) }
+    var reload by remember { mutableIntStateOf(0) }
+    var stats by remember { mutableStateOf<AdminAppStats?>(null) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(days, reload) {
+        busy = true
+        AdminRepository.appStats(days).fold(
+            onSuccess = { stats = it; failure = null },
+            onFailure = { failure = session.failureOf(it, if (ar) "تعذر تحميل الإحصائيات. تحقق من الاتصال." else "Could not load the statistics. Check the connection.").text },
+        )
+        busy = false
+    }
+    LazyColumn(Modifier.fillMaxSize().testTag("admin-stats"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "period") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1, 7, 30).forEach { d ->
+                    FilterChip(selected = days == d, onClick = { days = d }, label = {
+                        Text(when (d) { 1 -> if (ar) "اليوم" else "Today"; 7 -> if (ar) "7 أيام" else "7 days"; else -> if (ar) "30 يومًا" else "30 days" })
+                    })
+                }
+            }
+        }
+        failure?.let { item(key = "failure") { SabbaqAnimatedMessage(it, SabbaqTone.Error) } }
+        val s = stats
+        if (s == null) {
+            item(key = "loading") { Text(if (busy) (if (ar) "جارٍ التحميل…" else "Loading…") else "", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            return@LazyColumn
+        }
+        val measures = AppStats.measures(s)
+        item(key = "headline") {
+            val bad = measures.any { it.health == AppStats.Health.BAD }
+            SabbaqMessage(AppStats.headline(measures), tone = if (bad) SabbaqTone.Error else SabbaqTone.Success)
+            Text(if (ar) "مقارنة بالـ${s.days} ${if (s.days == 1) "يوم" else "أيام"} التي قبلها." else "Compared with the ${s.days} days before.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        AppStats.Area.entries.forEach { area ->
+            val inArea = measures.filter { it.area == area }
+            if (inArea.isEmpty()) return@forEach
+            item(key = "area-${area.name}") {
+                SabbaqCard(title = AppStats.areaLabel(area), icon = Icons.Outlined.Insights) {
+                    inArea.forEachIndexed { i, m ->
+                        if (i > 0) HorizontalDivider()
+                        MeasureRow(m, ar) { target -> go(target) }
+                    }
+                }
+            }
+        }
+        if (s.versions.isNotEmpty()) item(key = "versions") {
+            SabbaqCard(title = if (ar) "النسخ المستخدمة اليوم" else "Versions in use today") {
+                s.versions.forEach { (v, n) -> AdminFact(v, if (ar) "$n جهاز" else "$n devices", ltr = true) }
+                TextButton(onClick = { go(HomeTarget.Releases) }) { Text(if (ar) "إدارة الإصدارات" else "Manage releases") }
+            }
+        }
+        if (s.daily.size > 1) item(key = "daily") {
+            SabbaqCard(title = if (ar) "يومًا بيوم" else "Day by day") {
+                s.daily.reversed().forEach { d ->
+                    val p = d.period
+                    Text(if (ar) "${d.day}: ${p.devices} جهاز · ${p.offers} طلب · ${p.confirmed}/${p.taps} قبول مؤكد · ${p.crashes} عطل · ${p.kills} إيقاف"
+                         else "${d.day}: ${p.devices} devices · ${p.offers} offers · ${p.confirmed}/${p.taps} confirmed · ${p.crashes} crashes · ${p.kills} kills",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        item(key = "refresh") {
+            SabbaqButton(if (ar) "تحديث" else "Refresh", onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, busy = busy,
+                busyText = if (ar) "جارٍ التحديث…" else "Refreshing…")
+        }
+    }
+}
+
+// The drivers page's «monitoring» green: the same colour means «good» across the administration.
+private val GoodGreen = androidx.compose.ui.graphics.Color(0xFF1E9E5A)
+
+@Composable
+private fun MeasureRow(m: AppStats.Measure, ar: Boolean, go: (HomeTarget) -> Unit) {
+    val color = when (m.health) {
+        AppStats.Health.GOOD -> GoodGreen
+        AppStats.Health.WATCH -> MaterialTheme.colorScheme.tertiary
+        AppStats.Health.BAD -> MaterialTheme.colorScheme.error
+        AppStats.Health.NO_DATA -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val healthText = when (m.health) {
+        AppStats.Health.GOOD -> if (ar) "جيد" else "Good"
+        AppStats.Health.WATCH -> if (ar) "تابِع" else "Watch"
+        AppStats.Health.BAD -> if (ar) "يحتاج تدخلًا" else "Needs action"
+        AppStats.Health.NO_DATA -> if (ar) "لا بيانات" else "No data"
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(m.name, style = MaterialTheme.typography.titleSmall)
+            Text("${m.value} · $healthText", style = MaterialTheme.typography.titleSmall, color = color)
+        }
+        m.before?.let { Text((if (ar) "قبلها: " else "Before: ") + it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Text(m.meaning, style = MaterialTheme.typography.bodySmall)
+        if (m.health == AppStats.Health.BAD || m.health == AppStats.Health.WATCH) m.action?.let {
+            Text((if (ar) "ماذا تفعل: " else "What to do: ") + it, style = MaterialTheme.typography.bodySmall, color = color)
+        }
+        target(m.manage)?.let { (label, t) -> TextButton(onClick = { go(t) }) { Text(label) } }
+    }
+}
+
+private fun target(m: AppStats.Manage): Pair<String, HomeTarget>? {
+    val ar = LocaleManager.isArabic()
+    return when (m) {
+        AppStats.Manage.ENGINE -> (if (ar) "المحرك عن بعد" else "Remote engine") to HomeTarget.Engine
+        AppStats.Manage.RELEASES -> (if (ar) "الإصدارات" else "Releases") to HomeTarget.Releases
+        AppStats.Manage.LEARNING -> (if (ar) "التعلم وعيّنات الشاشات" else "Learning and screen samples") to HomeTarget.Learning
+        AppStats.Manage.DEVICE_READINESS -> (if (ar) "إشعار للسائقين بخطوات البطارية" else "Notify drivers of the battery steps") to HomeTarget.GroupMessage
+        AppStats.Manage.LOGIN -> (if (ar) "مشاكل الدخول" else "Sign-in problems") to HomeTarget.LoginProblems
+        AppStats.Manage.DRIVERS -> (if (ar) "السائقون" else "Drivers") to HomeTarget.Drivers(DriverFilter.ALL)
+        AppStats.Manage.NONE -> null
+    }
+}

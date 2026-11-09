@@ -23,7 +23,30 @@ data class EnginePolicy(
     val timing: Timing = Timing(),
     val switches: Switches = Switches(),
     val reading: Reading = Reading(),
+    /** How taps are aimed and sent (schema 5). */
+    val tap: TapRules = TapRules(),
+    /** Ride-app screens described as data (schema 5, docs/REMOTE_ENGINE_V5.md). */
+    val profiles: List<ScreenProfile> = emptyList(),
+    /** The zone stage's thresholds (schema 5). */
+    val zones: ZoneRules = ZoneRules(),
 ) {
+    /**
+     * How the zone stage decides (schema 5): around the driver, how far an avoided zone still makes an unknown
+     * destination a risk, and how long a destination's verdict is reused. The defaults are the engine's own.
+     */
+    data class ZoneRules(
+        val unknownExcludeRadiusKm: Double = 15.0,
+        val verdictTtlMs: Long = 600_000L,
+        /** Places: a geocoded answer farther than this (degrees) from the driver is another city's street. */
+        val regionDeg: Double = 1.0,
+        /** Places: the order addresses are placed in ("server" Sabbaq's shared cache, "phone" the phone's geocoder, "photon", "nominatim"). */
+        val geocodeOrder: List<String> = GEOCODERS,
+        /** How often the street names on the way to the driver's zones are fetched while monitoring. */
+        val corridorEveryMs: Long = 90_000L,
+    ) {
+        companion object { val GEOCODERS = listOf("server", "phone", "photon", "nominatim") }
+    }
+
     /**
      * How screens are read beyond the word lists (schema 2, owner 2026-11-04: the reference engine
      * is the floor, not the ceiling). A Jeeny offer that shows its fare and accept control but no
@@ -223,7 +246,7 @@ data class EnginePolicy(
         /** Lists older phones (schema 1) do not know: a policy using them, or "reading", is schema 2. */
         val SCHEMA2_LISTS = setOf("verify.still_offer", "verify.active_ride", "host.offer_signal")
         /** The newest policy schema this build reads; sent with every policy request. */
-        const val SCHEMA = 4
+        const val SCHEMA = 5
         const val MAX_FIXED_MINUTES = 60
         const val MAX_PHRASES = 20
         const val MAX_PHRASE_MINUTES = 120
@@ -268,7 +291,7 @@ data class EnginePolicy(
             if (version == null || version < 1) errors += "version"
             val body = o["body"] as? JsonObject
             if (body == null) return Result.failure(Invalid(errors + "body"))
-            for (k in body.keys) if (k !in setOf("schema", "lists", "timing", "switches", "reading")) errors += "unknown:$k"
+            for (k in body.keys) if (k !in setOf("schema", "lists", "timing", "switches", "reading", "tap", "profiles", "zones")) errors += "unknown:$k"
             val schemaEl = body["schema"]
             val schema = if (schemaEl == null) 1 else (schemaEl as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
             if (schema == null || schema !in 1..SCHEMA) errors += "schema"
@@ -280,6 +303,8 @@ data class EnginePolicy(
             if (usesSchema3 && schema != null && schema < 3) errors += "schema_needs_3"
             val usesSchema4 = listOf("lists", "timing", "switches").any { part -> (body[part] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA4_KEYS } }
             if (usesSchema4 && schema != null && schema < 4) errors += "schema_needs_4"
+            // Older phones refuse "tap" and "profiles" as unknown: a policy using them is schema 5.
+            if (SCHEMA5_KEYS.any { body.containsKey(it) } && schema != null && schema < 5) errors += "schema_needs_5"
 
             val lists = LinkedHashMap<String, Delta>()
             (body["lists"] ?: JsonObject(emptyMap())).let { el ->
@@ -388,11 +413,60 @@ data class EnginePolicy(
                 reading = Reading(missing, passes, phrases)
             }
 
-            return if (errors.isEmpty()) Result.success(EnginePolicy(version!!, lists, timing, switches, reading))
+            var tap = TapRules()
+            body["tap"]?.let { el ->
+                val obj = el as? JsonObject
+                if (obj == null) { errors += "tap"; return@let }
+                for (k in obj.keys) if (k !in TAP_KEYS) errors += "unknown_tap:$k"
+                val climb = obj["climb_hops"]?.let { v -> (v as? JsonPrimitive)?.let(::wholeNumber)?.takeIf { it in TapRules.CLIMB } ?: run { errors += "tap:climb_hops"; null } }
+                val share = obj["max_target_share"]?.let { v ->
+                    (v as? JsonPrimitive)?.takeIf { !it.isString }?.contentOrNull?.toDoubleOrNull()?.takeIf { it in TapRules.SHARE } ?: run { errors += "tap:max_target_share"; null }
+                }
+                val methods = obj["methods"]?.let { v ->
+                    val m = strings(v)
+                    if (m == null || m.isEmpty() || m.size > TapRules.METHODS.size || m.any { it !in TapRules.METHODS } || m.toSet().size != m.size) { errors += "tap:methods"; null } else m
+                }
+                tap = TapRules(climb ?: TapRules().climbHops, share ?: TapRules().maxTargetShare, methods ?: TapRules.DEFAULT_METHODS)
+            }
+            val profiles = if (body.containsKey("profiles")) ScreenProfile.parseAll(body["profiles"], errors) else emptyList()
+            var zones = ZoneRules()
+            body["zones"]?.let { el ->
+                val obj = el as? JsonObject
+                if (obj == null) { errors += "zones"; return@let }
+                for (k in obj.keys) if (k !in ZONE_KEYS) errors += "unknown_zones:$k"
+                val radius = obj["unknown_exclude_radius_km"]?.let { v ->
+                    (v as? JsonPrimitive)?.takeIf { !it.isString }?.contentOrNull?.toDoubleOrNull()?.takeIf { it in ZONE_RADIUS } ?: run { errors += "zones:unknown_exclude_radius_km"; null }
+                }
+                val ttl = obj["verdict_ttl_ms"]?.let { v ->
+                    (v as? JsonPrimitive)?.let(::wholeNumber)?.toLong()?.takeIf { it in ZONE_TTL } ?: run { errors += "zones:verdict_ttl_ms"; null }
+                }
+                val region = obj["region_deg"]?.let { v ->
+                    (v as? JsonPrimitive)?.takeIf { !it.isString }?.contentOrNull?.toDoubleOrNull()?.takeIf { it in ZONE_REGION } ?: run { errors += "zones:region_deg"; null }
+                }
+                val order = obj["geocode_order"]?.let { v ->
+                    val o = strings(v)
+                    if (o == null || o.isEmpty() || o.any { it !in ZoneRules.GEOCODERS } || o.toSet().size != o.size) { errors += "zones:geocode_order"; null } else o
+                }
+                val corridor = obj["corridor_every_ms"]?.let { v ->
+                    (v as? JsonPrimitive)?.let(::wholeNumber)?.toLong()?.takeIf { it in ZONE_CORRIDOR } ?: run { errors += "zones:corridor_every_ms"; null }
+                }
+                val d = ZoneRules()
+                zones = ZoneRules(radius ?: d.unknownExcludeRadiusKm, ttl ?: d.verdictTtlMs, region ?: d.regionDeg, order ?: d.geocodeOrder, corridor ?: d.corridorEveryMs)
+            }
+
+            return if (errors.isEmpty()) Result.success(EnginePolicy(version!!, lists, timing, switches, reading, tap, profiles, zones))
             else Result.failure(Invalid(errors))
         }
 
         val READING_KEYS = setOf("jeeny_missing_minutes", "unknown_time", "jeeny_time_phrases")
+        val TAP_KEYS = setOf("climb_hops", "max_target_share", "methods")
+        val ZONE_KEYS = setOf("unknown_exclude_radius_km", "verdict_ttl_ms", "region_deg", "geocode_order", "corridor_every_ms")
+        val ZONE_REGION = 0.2..3.0
+        val ZONE_CORRIDOR = 30_000L..600_000L
+        val ZONE_RADIUS = 1.0..50.0
+        val ZONE_TTL = 0L..3_600_000L
+        /** Parts phones of schema 4 and below refuse as unknown: a policy using one is schema 5. */
+        val SCHEMA5_KEYS = setOf("tap", "profiles", "zones")
 
         /** A JSON number without a fraction or exponent, as an Int; null otherwise (strings too). */
         private fun wholeNumber(p: JsonPrimitive): Int? =

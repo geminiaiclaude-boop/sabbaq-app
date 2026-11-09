@@ -49,6 +49,8 @@ data class ParsedRide(
      * was taken with unknown minutes); "" when the reader does not say (Bolt, Petra, learned ids).
      */
     val minutesSource: String = "",
+    /** The live screen profile that read this offer (schema 5), whose follow-up taps run after the accept tap. */
+    val profileId: String? = null,
 ) {
     /** The reference engine's screen-offer hash: same values at the same tap point = same frame. */
     val screenHash: Int get() = identityHash(price, minutes, destination) * 31 * 31 + clickX * 31 + clickY
@@ -343,21 +345,9 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
 
                 // A weak word further down («عرض», «موافق») never replaces an explicit accept control.
                 if (!isReject && !disabled && isAccept && (!acceptStrong || lex.strongAccept.found(norm))) {
-                    var target = node
-                    if (!node.isClickable) {
-                        var ancestor = node.parentSafe()
-                        var hops = 0
-                        while (ancestor != null && !ancestor.isClickable && hops < 3) {
-                            ancestor = ancestor.parentSafe()
-                            hops++
-                        }
-                        // Jeeny's floating offer card is clickable and only opens the app (24.1.0): a target
-                        // that tall is the card, not the button, so the tap stays on the label itself.
-                        if (ancestor != null && ancestor.isClickable) {
-                            val area = ancestor.bounds()
-                            if (area.bottom - area.top <= screenHeight * MAX_ACCEPT_TARGET_SHARE) target = ancestor
-                        }
-                    }
+                    // Jeeny's floating offer card is clickable and only opens the app (24.1.0): a target taller than
+                    // the policy's share is the card, not the button, so the tap stays on the label itself (schema 5).
+                    val target = ScreenProfiles.target(node, config.policy.tap.climbHops, config.policy.tap.maxTargetShare, screenHeight)
                     val own = node.bounds()
                     accept = target
                     clickX = own.centerX
@@ -499,7 +489,6 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
     }
 
     companion object {
-        private const val MAX_ACCEPT_TARGET_SHARE = 0.25
         /** Minutes said in words; under a minute counts as one, the smallest a condition can name. */
         val SPOKEN_MINUTES = listOf("ثلاثة أرباع دقيقة", "نصف دقيقة", "نص دقيقة", "ربع دقيقة", "half a minute", "half minute")
 

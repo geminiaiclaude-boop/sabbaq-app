@@ -43,6 +43,29 @@ class EnginePolicyServerContractTest {
         assertEquals(EnginePolicy.MAX_WORD.toLong(), (spec["max_word"] as JsonPrimitive).long)
     }
 
+    @Test fun same_tap_bounds_and_profile_envelope() {
+        val tap = spec["tap"] as JsonObject
+        val climb = (tap["climb_hops"] as JsonArray).map { (it as JsonPrimitive).long.toInt() }
+        assertEquals(listOf(TapRules.CLIMB.first, TapRules.CLIMB.last), climb)
+        val share = (tap["max_target_share"] as JsonArray).map { (it as JsonPrimitive).content.toDouble() }
+        assertEquals(listOf(TapRules.SHARE.start, TapRules.SHARE.endInclusive), share)
+        assertEquals(TapRules.METHODS, (tap["methods"] as JsonArray).map { (it as JsonPrimitive).content }.toSet())
+        assertEquals(EnginePolicy.TAP_KEYS, tap.keys)
+        val profiles = spec["profiles"] as JsonObject
+        assertEquals(ScreenProfile.KEYS, (profiles["keys"] as JsonArray).map { (it as JsonPrimitive).content }.toSet())
+        assertEquals(ScreenProfile.MAX_PROFILES.toLong(), (profiles["max"] as JsonPrimitive).long)
+        assertEquals(ScreenProfile.MAX_SELECTORS.toLong(), (profiles["max_selectors"] as JsonPrimitive).long)
+        assertEquals(EnginePolicy.SCHEMA5_KEYS, (spec["schema5_keys"] as JsonArray).map { (it as JsonPrimitive).content }.toSet())
+        val zones = spec["zones"] as JsonObject
+        assertEquals(EnginePolicy.ZONE_KEYS, zones.keys)
+        fun range(k: String) = (zones[k] as JsonArray).map { (it as JsonPrimitive).content.toDouble() }
+        assertEquals(listOf(EnginePolicy.ZONE_RADIUS.start, EnginePolicy.ZONE_RADIUS.endInclusive), range("unknown_exclude_radius_km"))
+        assertEquals(listOf(EnginePolicy.ZONE_REGION.start, EnginePolicy.ZONE_REGION.endInclusive), range("region_deg"))
+        assertEquals(listOf(EnginePolicy.ZONE_TTL.first.toDouble(), EnginePolicy.ZONE_TTL.last.toDouble()), range("verdict_ttl_ms"))
+        assertEquals(listOf(EnginePolicy.ZONE_CORRIDOR.first.toDouble(), EnginePolicy.ZONE_CORRIDOR.last.toDouble()), range("corridor_every_ms"))
+        assertEquals(EnginePolicy.ZoneRules.GEOCODERS, (zones["geocode_order"] as JsonArray).map { (it as JsonPrimitive).content })
+    }
+
     @Test fun same_schema_and_reading_bounds() {
         assertEquals(EnginePolicy.SCHEMA.toLong(), (spec["schema"] as JsonPrimitive).long)
         assertEquals(EnginePolicy.SCHEMA2_LISTS.toSet(), (spec["schema2_lists"] as JsonArray).map { (it as JsonPrimitive).content }.toSet())

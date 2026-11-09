@@ -75,6 +75,13 @@ class ComplaintAssistantTest {
         }
     }
 
+    @Test fun the_diagnosis_names_reasons_in_words_and_keeps_unknown_codes() {
+        assertTrue("أوقفها السائق" in AdminDiagnostics.reasonLabel("PAUSED", "monitoring_off:driver_stop"))
+        assertEquals("الأجرة خارج نطاقه", AdminDiagnostics.reasonLabel("REJECTED", "failed_price.p-lo-25-cur"))
+        assertEquals("الاشتراك منتهٍ", AdminDiagnostics.reasonLabel("GATE_BLOCKED", "subscription_expired"))
+        assertEquals("brand_new_code", AdminDiagnostics.reasonLabel("GATE_BLOCKED", "brand_new_code"))
+    }
+
     @Test fun the_rejection_analysis_reads_as_sentences() {
         val text = RejectionExplain.of(listOf(AdminReason("failed_price.p-lo-10-cur", 30), AdminReason("failed_price.p-lo-50-cur", 10)))
         assertTrue(text.title, "شروط السائق ضيقة" in text.title)

@@ -55,9 +55,13 @@ import app.sabbaq.ui.SabbaqCard
 import app.sabbaq.ui.SabbaqMessage
 import kotlinx.coroutines.delay
 
-/** Six sections (owner, 2026-11-03): what waits first, then drivers, money, messages, diagnosis and settings. */
+/**
+ * Seven sections (owner, 2026-11-03; statistics 2026-11-08): what waits first, the app's statistics, then drivers,
+ * money, messages, diagnosis and settings.
+ */
 enum class AdminSection(val labelRes: Int) {
     HOME(R.string.adm_sec_home),
+    STATS(R.string.adm_sec_stats),
     DRIVERS(R.string.adm_sec_drivers),
     PAYMENTS(R.string.adm_sec_payments),
     COMMS(R.string.adm_sec_comms),
@@ -83,6 +87,7 @@ sealed interface AdminRequest {
     data class OpenDriver(val driverId: String) : AdminRequest
     data class OpenDrivers(val filter: app.sabbaq.admin.DriverFilter, val query: String) : AdminRequest
     data object NotifyGroup : AdminRequest
+    data object LoginHealth : AdminRequest
 }
 
 private enum class Access { CHECKING, GRANTED, DENIED, FAILED }
@@ -183,7 +188,7 @@ private fun AdminWorkspace(session: AdminSession) {
     val open: (AdminRequest) -> Unit = { next ->
         request = next
         when (next) {
-            is AdminRequest.DiagnoseDriver, is AdminRequest.DiagnoseSupportId -> section = AdminSection.DIAGNOSIS
+            is AdminRequest.DiagnoseDriver, is AdminRequest.DiagnoseSupportId, AdminRequest.LoginHealth -> section = AdminSection.DIAGNOSIS
             is AdminRequest.NotifyDriver, AdminRequest.NotifyGroup -> { section = AdminSection.COMMS; commsPart = CommsPart.NOTIFICATIONS }
             is AdminRequest.MessageDriver -> { section = AdminSection.COMMS; commsPart = CommsPart.SUPPORT }
             is AdminRequest.OpenDriver, is AdminRequest.OpenDrivers -> section = AdminSection.DRIVERS
@@ -197,6 +202,9 @@ private fun AdminWorkspace(session: AdminSession) {
             HomeTarget.Support -> { section = AdminSection.COMMS; commsPart = CommsPart.SUPPORT }
             HomeTarget.Learning -> { section = AdminSection.SETTINGS; settingsPart = SettingsPart.LEARNING }
             HomeTarget.GroupMessage -> open(AdminRequest.NotifyGroup)
+            HomeTarget.Engine -> { section = AdminSection.SETTINGS; settingsPart = SettingsPart.ENGINE }
+            HomeTarget.Releases -> { section = AdminSection.SETTINGS; settingsPart = SettingsPart.RELEASES }
+            HomeTarget.LoginProblems -> open(AdminRequest.LoginHealth)
         }
     }
     BackHandler(enabled = section != AdminSection.HOME) { section = AdminSection.HOME }
@@ -261,6 +269,7 @@ private fun AdminWorkspace(session: AdminSession) {
             val consume: () -> AdminRequest? = { request.also { request = null } }
             when (section) {
                 AdminSection.HOME -> AdminHomeSection(h, homeFailure, homeLoading, onRefresh = { homeReload++ }, go = go)
+                AdminSection.STATS -> AdminStatsSection(session, go)
                 AdminSection.DRIVERS -> AdminDriversSection(session, consume, open)
                 AdminSection.PAYMENTS -> Column(Modifier.fillMaxSize()) {
                     AdminSubTabs(listOf(PaymentsPart.REQUESTS to (if (ar) "طلبات التحويل" else "Transfer requests"),

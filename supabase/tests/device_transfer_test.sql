@@ -165,3 +165,9 @@ reset role;
 
 -- New members on the home page and today's rejection reasons (0055).
 \ir admin_new_members_test.sql
+
+-- The app's statistics (0056).
+\ir admin_app_stats_test.sql
+
+-- The remote engine's schema 5: tap rules and screen profiles (0057).
+\ir engine_policy_v5_test.sql

@@ -1,0 +1,311 @@
+-- 0057: the remote engine's schema 5 (owner, 2026-11-08: «a whole production layer that updates and develops the
+-- engine remotely, every aspect», docs/REMOTE_ENGINE_V5.md). Jeeny 24.1.0 made its offer card clickable and the
+-- published app tapped the card instead of the button: the fix was two numbers in the code. Now how a tap is aimed
+-- and sent ("tap") and whole ride-app screens ("profiles": markers, accept, fare, minutes, destination, after-tap
+-- signals, shadow/live/block) come from the server. Phones of schema 4 and below never receive a schema-5 policy.
+
+create or replace function private.engine_policy_spec() returns jsonb
+language sql immutable as $$
+    select '{
+      "lists": {
+        "jeeny.accept": "word", "jeeny.strong_accept": "word", "jeeny.reject": "word", "jeeny.rule": "word",
+        "jeeny.online": "word", "jeeny.active_ride": "word", "jeeny.time_words": "word", "jeeny.time_hints": "word",
+        "jeeny.currency": "word", "jeeny.noise": "word", "jeeny.unit": "word", "jeeny.card": "word", "jeeny.cash": "word",
+        "jeeny.network": "word",
+        "bolt.noise": "word", "bolt.card": "word", "bolt.cash": "word", "bolt.active_words": "word",
+        "bolt.accept_words": "word", "bolt.active_ids": "id", "bolt.ignored_ids": "id", "bolt.accept_ids": "id", "bolt.price_ids": "id",
+        "petra.noise": "word", "petra.trip_words": "word", "petra.accept_words": "word", "petra.trip_ids": "id", "petra.cancel_ids": "id",
+        "petra.ignored_ids": "id", "petra.accept_ids": "id", "petra.reject_ids": "id", "petra.price_ids": "id",
+        "petra.time_ids": "id",
+        "verify.still_offer": "word", "verify.active_ride": "word", "host.offer_signal": "word",
+        "setup.no_restrictions": "word",
+        "setup.background": "word",
+        "setup.background_text": "word",
+        "setup.auto_launch": "word",
+        "setup.autostart": "word",
+        "setup.vivo_power": "word",
+        "setup.quick_freeze": "word",
+        "setup.cleanup": "word",
+        "setup.never_sleeping": "word",
+        "setup.memory_excluded": "word",
+        "setup.app_launch": "word",
+        "setup.manual_sheet": "word",
+        "setup.battery_entry": "word",
+        "setup.battery_menu": "word",
+        "setup.apps_menu": "word",
+        "setup.picker": "word",
+        "setup.vivo_battery_menu": "word",
+        "setup.special_access": "word",
+        "setup.toolbox": "word",
+        "setup.main_menu": "word",
+        "setup.memory_menu": "word",
+        "trip.petra_go_offline": "word",
+        "trip.petra_confirm": "word",
+        "trip.petra_offline": "word",
+        "trip.petra_prompt": "word",
+        "trip.jeeny_available": "word",
+        "trip.jeeny_busy": "word",
+        "trip.jeeny_end": "word",
+        "trip.jeeny_offline": "word",
+        "trip.jeeny_menu": "word",
+        "maps.jeeny": "word",
+        "maps.petra": "word",
+        "maps.google": "word",
+        "maps.bolt_ids": "id",
+        "jeeny.earn_words": "word",
+        "jeeny.spoken_minutes": "word",
+        "bolt.net_words": "word",
+        "bolt.trip_length": "word",
+        "bolt.offer_evidence": "word",
+        "petra.card_ids": "id",
+        "petra.point_label_ids": "id",
+        "petra.point_subtitle_ids": "id",
+        "petra.pickup_labels": "word",
+        "petra.dropoff_labels": "word"
+      },
+      "timing": {
+        "post_accept_timeout_ms": [3000, 15000], "same_ride_cooldown_ms": [500, 10000],
+        "post_click_suppress_ms": [1000, 10000], "global_click_cooldown_ms": [50, 2000],
+        "late_capture_delay_ms": [0, 300], "turbo_same_offer_ms": [100, 2000],
+        "price_hold_ms": [0, 400],
+        "bolt_price_hold_ms": [0, 400],
+        "click_retry_gap_ms": [40, 200],
+        "click_retry_window_ms": [0, 1000],
+        "bolt_click_retry_window_ms": [0, 1500]
+      },
+      "reread": [50, 2000, 3],
+      "switches": ["root_tap", "turbo", "partial_reread", "learned_id_fallback", "beside_reject_fallback",
+                   "missed_offer_watch", "paused_reminder", "post_click_retry", "split_fare", "trip_mode", "setup_moves"],
+      "max_entries": 60, "max_word": 40,
+      "schema": 5,
+      "schema5_keys": ["tap", "profiles", "zones"],
+      "zones": {"unknown_exclude_radius_km": [1, 50], "verdict_ttl_ms": [0, 3600000], "region_deg": [0.2, 3.0],
+                "corridor_every_ms": [30000, 600000], "geocode_order": ["server", "phone", "photon", "nominatim"]},
+      "tap": {"climb_hops": [0, 6], "max_target_share": [0.05, 1.0], "methods": ["semantic", "parent", "gesture"]},
+      "profiles": {"max": 20, "max_selectors": 8, "max_text": 40, "max_nodes": 2000,
+                   "keys": ["id", "app", "versions", "mode", "kind", "when", "unless", "accept", "price", "minutes", "destination", "pickup", "confirm", "still_offer",
+                           "addresses", "payment", "rating", "wait_save", "after_accept"],
+                   "apps": ["jeeny", "bolt", "petra"], "modes": ["shadow", "live", "block"], "kinds": ["offer", "trip", "not_offer"]},
+      "schema4_keys": ["setup.no_restrictions", "setup.background", "setup.background_text", "setup.auto_launch", "setup.autostart", "setup.vivo_power", "setup.quick_freeze", "setup.cleanup", "setup.never_sleeping", "setup.memory_excluded", "setup.app_launch", "setup.manual_sheet", "setup.battery_entry", "setup.battery_menu", "setup.apps_menu", "setup.picker", "setup.vivo_battery_menu", "setup.special_access", "setup.toolbox", "setup.main_menu", "setup.memory_menu", "trip.petra_go_offline", "trip.petra_confirm", "trip.petra_offline", "trip.petra_prompt", "trip.jeeny_available", "trip.jeeny_busy", "trip.jeeny_end", "trip.jeeny_offline", "trip.jeeny_menu", "maps.jeeny", "maps.petra", "maps.google", "maps.bolt_ids", "jeeny.earn_words", "jeeny.spoken_minutes", "bolt.net_words", "bolt.trip_length", "bolt.offer_evidence", "petra.card_ids", "petra.point_label_ids", "petra.point_subtitle_ids", "petra.pickup_labels", "petra.dropoff_labels", "price_hold_ms", "bolt_price_hold_ms", "click_retry_gap_ms", "click_retry_window_ms", "bolt_click_retry_window_ms", "split_fare", "trip_mode", "setup_moves"],
+      "schema3_switches": ["post_click_retry"],
+      "schema2_lists": ["verify.still_offer", "verify.active_ride", "host.offer_signal"],
+      "reading": {"max_fixed_minutes": 60, "max_phrases": 20, "max_phrase_minutes": 120}
+    }'::jsonb
+$$;
+
+create or replace function private.engine_policy_errors(p_body jsonb) returns text[]
+language plpgsql immutable set search_path = pg_catalog, public as $$
+declare
+    s jsonb := private.engine_policy_spec();
+    e text[] := '{}';
+    k text; v jsonb; kind text; part text; item jsonb; n numeric; v_schema int := 1;
+begin
+    if p_body is null or jsonb_typeof(p_body) <> 'object' then return array['body']; end if;
+    if octet_length(p_body::text) > 60000 then return array['too_large']; end if;
+    for k in select jsonb_object_keys(p_body) loop
+        if k not in ('schema', 'lists', 'timing', 'switches', 'reading', 'tap', 'profiles', 'zones') then e := e || ('unknown:' || k); end if;
+    end loop;
+    if p_body ? 'schema' then
+        if p_body -> 'schema' not in ('1'::jsonb, '2'::jsonb, '3'::jsonb, '4'::jsonb, '5'::jsonb) then e := e || 'schema'::text; v_schema := null;
+        else v_schema := (p_body ->> 'schema')::int; end if;
+    end if;
+    if v_schema in (1, 2) and jsonb_typeof(p_body -> 'switches') = 'object' and exists (
+        select 1 from jsonb_object_keys(p_body -> 'switches') x
+        where x in (select jsonb_array_elements_text(s -> 'schema3_switches'))) then
+        e := e || 'schema'::text;
+    end if;
+    if v_schema in (1, 2, 3) and exists (
+        select 1 from unnest(array['lists', 'timing', 'switches']) sect
+        where jsonb_typeof(p_body -> sect) = 'object'
+          and exists (select 1 from jsonb_object_keys(p_body -> sect) x where x in (select jsonb_array_elements_text(s -> 'schema4_keys')))) then
+        e := e || 'schema'::text;
+    end if;
+    -- Phones of schema 4 and below refuse "tap" and "profiles": a policy using them is schema 5.
+    if v_schema in (1, 2, 3, 4) and (p_body ? 'tap' or p_body ? 'profiles' or p_body ? 'zones') then e := e || 'schema_needs_5'::text; end if;
+    -- A policy using a schema-2 part must say so, so that it is never served to older phones.
+    if v_schema = 1 and (p_body ? 'reading' or (jsonb_typeof(p_body -> 'lists') = 'object' and exists (
+            select 1 from jsonb_object_keys(p_body -> 'lists') x
+            where x in (select jsonb_array_elements_text(s -> 'schema2_lists')))))
+    then e := e || 'schema_needs_2'::text; end if;
+
+    if p_body ? 'lists' then
+        if jsonb_typeof(p_body -> 'lists') <> 'object' then e := e || 'lists'::text;
+        else for k, v in select * from jsonb_each(p_body -> 'lists') loop
+            kind := s -> 'lists' ->> k;
+            if kind is null then e := e || ('unknown_list:' || k); continue; end if;
+            if jsonb_typeof(v) <> 'object' or exists (select 1 from jsonb_object_keys(v) x where x not in ('add', 'remove')) then
+                e := e || ('list:' || k); continue;
+            end if;
+            foreach part in array array['add', 'remove'] loop
+                if not v ? part or v -> part = 'null'::jsonb then continue; end if;
+                if jsonb_typeof(v -> part) <> 'array' or jsonb_array_length(v -> part) > (s ->> 'max_entries')::int then
+                    e := e || ('list:' || k); continue;
+                end if;
+                for item in select * from jsonb_array_elements(v -> part) loop
+                    if jsonb_typeof(item) <> 'string'
+                       or (kind = 'id' and (item #>> '{}') !~ '^[A-Za-z0-9_]{1,64}$')
+                       or (kind = 'word' and (char_length(btrim(item #>> '{}')) = 0
+                            or char_length(btrim(item #>> '{}')) > (s ->> 'max_word')::int
+                            or (item #>> '{}') ~ '[[:cntrl:]]')) then
+                        e := e || ('entry:' || k); exit;
+                    end if;
+                end loop;
+            end loop;
+        end loop; end if;
+    end if;
+
+    if p_body ? 'timing' then
+        if jsonb_typeof(p_body -> 'timing') <> 'object' then e := e || 'timing'::text;
+        else for k, v in select * from jsonb_each(p_body -> 'timing') loop
+            if k = 'reread_delays_ms' then
+                if jsonb_typeof(v) <> 'array' or jsonb_array_length(v) > (s -> 'reread' ->> 2)::int
+                   or exists (select 1 from jsonb_array_elements(v) x where jsonb_typeof(x) <> 'number'
+                              or (x #>> '{}')::numeric <> trunc((x #>> '{}')::numeric)
+                              or (x #>> '{}')::numeric not between (s -> 'reread' ->> 0)::numeric and (s -> 'reread' ->> 1)::numeric) then
+                    e := e || 'timing:reread_delays_ms'::text;
+                end if;
+            elsif s -> 'timing' ? k then
+                if jsonb_typeof(v) <> 'number' then e := e || ('timing:' || k); continue; end if;
+                n := (v #>> '{}')::numeric;
+                if n <> trunc(n) or n not between (s -> 'timing' -> k ->> 0)::numeric and (s -> 'timing' -> k ->> 1)::numeric then
+                    e := e || ('timing:' || k);
+                end if;
+            else e := e || ('unknown_timing:' || k);
+            end if;
+        end loop; end if;
+    end if;
+
+    if p_body ? 'switches' then
+        if jsonb_typeof(p_body -> 'switches') <> 'object' then e := e || 'switches'::text;
+        else for k, v in select * from jsonb_each(p_body -> 'switches') loop
+            if not (s -> 'switches') ? k then e := e || ('unknown_switch:' || k);
+            elsif jsonb_typeof(v) <> 'boolean' then e := e || ('switch:' || k);
+            end if;
+        end loop; end if;
+    end if;
+
+    if p_body ? 'reading' then
+        if jsonb_typeof(p_body -> 'reading') <> 'object' then e := e || 'reading'::text;
+        else
+            for k in select jsonb_object_keys(p_body -> 'reading') loop
+                if k not in ('jeeny_missing_minutes', 'unknown_time', 'jeeny_time_phrases') then e := e || ('unknown_reading:' || k); end if;
+            end loop;
+            v := p_body -> 'reading' -> 'jeeny_missing_minutes';
+            if v is not null and not (
+                 v in ('"skip"'::jsonb, '"unknown"'::jsonb)
+                 or (jsonb_typeof(v) = 'number' and (v #>> '{}') ~ '^[0-9]+$' and (v #>> '{}')::numeric <= (s -> 'reading' ->> 'max_fixed_minutes')::numeric))
+            then e := e || 'reading:jeeny_missing_minutes'::text; end if;
+            v := p_body -> 'reading' -> 'unknown_time';
+            if v is not null and v not in ('"pass"'::jsonb, '"fail"'::jsonb) then e := e || 'reading:unknown_time'::text; end if;
+            v := p_body -> 'reading' -> 'jeeny_time_phrases';
+            if v is not null and (jsonb_typeof(v) <> 'array' or jsonb_array_length(v) > (s -> 'reading' ->> 'max_phrases')::int
+                 or exists (select 1 from jsonb_array_elements(v) x where
+                      jsonb_typeof(x) <> 'object'
+                      or exists (select 1 from jsonb_object_keys(x) y where y not in ('text', 'minutes'))
+                      or jsonb_typeof(x -> 'text') is distinct from 'string'
+                      or char_length(btrim(x ->> 'text')) not between 1 and (s ->> 'max_word')::int
+                      or (x ->> 'text') ~ '[[:cntrl:]]'
+                      or jsonb_typeof(x -> 'minutes') is distinct from 'number'
+                      or (x ->> 'minutes') !~ '^[0-9]+$'
+                      or (x ->> 'minutes')::numeric > (s -> 'reading' ->> 'max_phrase_minutes')::numeric))
+            then e := e || 'reading:jeeny_time_phrases'::text; end if;
+        end if;
+    end if;
+
+    if p_body ? 'tap' then
+        if jsonb_typeof(p_body -> 'tap') <> 'object' then e := e || 'tap'::text;
+        else
+            for k, v in select * from jsonb_each(p_body -> 'tap') loop
+                if k = 'climb_hops' then
+                    if jsonb_typeof(v) <> 'number' or (v #>> '{}') !~ '^[0-9]+$'
+                       or (v #>> '{}')::numeric not between (s -> 'tap' -> 'climb_hops' ->> 0)::numeric and (s -> 'tap' -> 'climb_hops' ->> 1)::numeric
+                    then e := e || 'tap:climb_hops'::text; end if;
+                elsif k = 'max_target_share' then
+                    if jsonb_typeof(v) <> 'number'
+                       or (v #>> '{}')::numeric not between (s -> 'tap' -> 'max_target_share' ->> 0)::numeric and (s -> 'tap' -> 'max_target_share' ->> 1)::numeric
+                    then e := e || 'tap:max_target_share'::text; end if;
+                elsif k = 'methods' then
+                    if jsonb_typeof(v) <> 'array' or jsonb_array_length(v) = 0 or jsonb_array_length(v) > 3
+                       or exists (select 1 from jsonb_array_elements(v) x where jsonb_typeof(x) <> 'string'
+                                  or not (s -> 'tap' -> 'methods') ? (x #>> '{}'))
+                       or (select count(distinct x #>> '{}') from jsonb_array_elements(v) x) <> jsonb_array_length(v)
+                    then e := e || 'tap:methods'::text; end if;
+                else e := e || ('unknown_tap:' || k);
+                end if;
+            end loop;
+        end if;
+    end if;
+
+    if p_body ? 'zones' then
+        if jsonb_typeof(p_body -> 'zones') <> 'object' then e := e || 'zones'::text;
+        else
+            for k, v in select * from jsonb_each(p_body -> 'zones') loop
+                if k = 'geocode_order' then
+                    if jsonb_typeof(v) <> 'array' or jsonb_array_length(v) = 0
+                       or exists (select 1 from jsonb_array_elements(v) x where jsonb_typeof(x) <> 'string' or not (s -> 'zones' -> 'geocode_order') ? (x #>> '{}'))
+                       or (select count(distinct x #>> '{}') from jsonb_array_elements(v) x) <> jsonb_array_length(v)
+                    then e := e || 'zones:geocode_order'::text; end if;
+                elsif (s -> 'zones') ? k then
+                    if jsonb_typeof(v) <> 'number'
+                       or (k in ('verdict_ttl_ms', 'corridor_every_ms') and (v #>> '{}') !~ '^[0-9]+$')
+                       or (v #>> '{}')::numeric not between (s -> 'zones' -> k ->> 0)::numeric and (s -> 'zones' -> k ->> 1)::numeric
+                    then e := e || ('zones:' || k); end if;
+                else e := e || ('unknown_zones:' || k);
+                end if;
+            end loop;
+        end if;
+    end if;
+
+    -- Profiles: the envelope here (count, keys, app, mode, kind, ids, sizes); every phone checks each selector
+    -- and refuses the whole policy on any fault, keeping the one it had (docs/REMOTE_ENGINE_V5.md).
+    if p_body ? 'profiles' then
+        if jsonb_typeof(p_body -> 'profiles') <> 'array' or jsonb_array_length(p_body -> 'profiles') > (s -> 'profiles' ->> 'max')::int then
+            e := e || 'profiles'::text;
+        else
+            for item in select * from jsonb_array_elements(p_body -> 'profiles') loop
+                if jsonb_typeof(item) <> 'object'
+                   or exists (select 1 from jsonb_object_keys(item) x where not (s -> 'profiles' -> 'keys') ? x)
+                   or coalesce(item ->> 'id', '') !~ '^[a-z0-9_]{1,32}$'
+                   or not (s -> 'profiles' -> 'apps') ? coalesce(item ->> 'app', '')
+                   or (item ? 'mode' and not (s -> 'profiles' -> 'modes') ? coalesce(item ->> 'mode', ''))
+                   or (item ? 'kind' and not (s -> 'profiles' -> 'kinds') ? coalesce(item ->> 'kind', ''))
+                   or jsonb_typeof(item -> 'when') is distinct from 'array'
+                   or jsonb_array_length(item -> 'when') not between 1 and (s -> 'profiles' ->> 'max_selectors')::int
+                   or (coalesce(item ->> 'kind', 'offer') = 'offer' and coalesce(item ->> 'mode', 'shadow') <> 'block'
+                       and jsonb_typeof(item -> 'accept') is distinct from 'object')
+                then e := e || ('profile:' || coalesce(item ->> 'id', '?')); end if;
+            end loop;
+            if (select count(distinct x ->> 'id') from jsonb_array_elements(p_body -> 'profiles') x) <> jsonb_array_length(p_body -> 'profiles') then
+                e := e || 'profiles:duplicate_id'::text;
+            end if;
+        end if;
+    end if;
+    return e;
+end $$;
+
+-- An approved schema-5 policy must not leave older phones with nothing: they get the newest active or retired policy
+-- they can read (by schema and app code), so the fixes they already had stay with them.
+create or replace function public.engine_policy(p_app_code integer default null, p_schema integer default 1) returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+declare v_uid uuid := auth.uid(); c public.engine_policies; a public.engine_policies;
+begin
+    if v_uid is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
+    if private.account_blocked(v_uid) then return jsonb_build_object('version', 0); end if;
+    select * into c from public.engine_policies where status in ('pilot', 'rollout');
+    if found and (c.min_app_code is null or coalesce(p_app_code, 0) >= c.min_app_code)
+       and coalesce((c.body ->> 'schema')::int, 1) <= coalesce(p_schema, 1)
+       and private.engine_policy_serves(c, v_uid) then
+        return jsonb_build_object('version', c.version, 'body', c.body, 'role', 'candidate');
+    end if;
+    select * into a from public.engine_policies
+    where status in ('active', 'retired')
+      and (min_app_code is null or coalesce(p_app_code, 0) >= min_app_code)
+      and coalesce((body ->> 'schema')::int, 1) <= coalesce(p_schema, 1)
+    order by (status = 'active') desc, version desc limit 1;
+    if found then
+        return jsonb_build_object('version', a.version, 'body', a.body, 'role', 'active');
+    end if;
+    return jsonb_build_object('version', 0);
+end $$;
+revoke all on function public.engine_policy(integer, integer) from public, anon;
+grant execute on function public.engine_policy(integer, integer) to authenticated;

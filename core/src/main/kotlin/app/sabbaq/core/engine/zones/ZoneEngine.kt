@@ -145,7 +145,7 @@ class ZoneEngine(private val env: ZoneEnvironment) {
         val key = DecisionEngine.fold(dest)
         val zonesHash = config.destExcludeZonesJson.hashCode() * 31 + globalJson.hashCode()
         val now = env.nowMs()
-        val cached = verdicts[key]?.takeIf { it.zonesHash == zonesHash && now - it.atMs < VERDICT_TTL_MS }
+        val cached = verdicts[key]?.takeIf { it.zonesHash == zonesHash && now - it.atMs < config.policy.zones.verdictTtlMs }
         if (cached != null && cached.excluded) return ZoneOutcome(cached.reason, diag, cached.evidence)
         if (cached != null && cached.cleared) return ZoneOutcome(null, diag)
 
@@ -201,8 +201,8 @@ class ZoneEngine(private val env: ZoneEnvironment) {
 
     /** An exclude zone (own or shared) lies within 15 km of the driver. */
     private fun excludeZoneNearby(config: EngineConfig, globalJson: String, dLat: Double, dLng: Double): Boolean =
-        ZoneGeo.hasZones(ZoneGeo.nearDriver(config.destExcludeZonesJson, dLat, dLng, UNKNOWN_EXCLUDE_RADIUS_KM)) ||
-            ZoneGeo.hasZones(ZoneGeo.nearDriver(globalJson, dLat, dLng, UNKNOWN_EXCLUDE_RADIUS_KM))
+        ZoneGeo.hasZones(ZoneGeo.nearDriver(config.destExcludeZonesJson, dLat, dLng, config.policy.zones.unknownExcludeRadiusKm)) ||
+            ZoneGeo.hasZones(ZoneGeo.nearDriver(globalJson, dLat, dLng, config.policy.zones.unknownExcludeRadiusKm))
 
     /**
      * `b9.execute`: 1 inside an exclude zone, 0 clearly outside (or no zones), -1 undecided — no

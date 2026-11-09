@@ -44,7 +44,11 @@ object RideApps {
         TargetApp.BOTH -> arrayOf(JEENY_PACKAGE, BOLT_PACKAGE, PETRA_PACKAGE, "com.PetraRide_Captain")
     }
 
-    /** Reads one screen with the reader the reference engine uses for [app] (Jeeny: learned ids first). */
+    /**
+     * Reads one screen: the policy's screen profiles first (schema 5, docs/REMOTE_ENGINE_V5.md), then the reader the
+     * reference engine uses for [app] (Jeeny: learned ids first). A live profile names what it reads and the built-in
+     * reader fills the rest; a shadow profile is only compared ([onProfile]); a block profile stops every tap there.
+     */
     fun read(
         app: RideApp,
         root: UiNode,
@@ -60,6 +64,66 @@ object RideApps {
         minutesSettled: Boolean = false,
         /** Receives why the screen gave no offer (reason, detail) when the result is null. */
         onMiss: ((String, String?) -> Unit)? = null,
+        /** The ride app's installed version, which a profile may be limited to. */
+        appVersion: String? = null,
+        /** A profile that applied: its id and "live", "block", "agree" or "differ:<fields>" (shadow). */
+        onProfile: ((String, String) -> Unit)? = null,
+    ): ParsedRide? {
+        val policy = config.policy
+        val builtIn = { builtIn(app, root, screenHeight, config, learnedIds, uptimeMs, hardDeadline, idleDeadline, abort, collectAddresses, minutesSettled, onMiss) }
+        if (policy.profiles.isEmpty()) return builtIn()
+        val read = ScreenProfiles.read(policy.profiles, app, appVersion, root, screenHeight, policy.list("jeeny.currency"), policy.tap) ?: return builtIn()
+        val p = read.profile
+        val provider = app.name.lowercase()
+        return when (p.mode) {
+            ScreenProfile.Mode.BLOCK -> { onProfile?.invoke(p.id, "block"); onMiss?.invoke("profile_block", "id=${p.id}"); null }
+            ScreenProfile.Mode.SHADOW -> builtIn().also { built -> onProfile?.invoke(p.id, compare(read, built)) }
+            ScreenProfile.Mode.LIVE -> when (p.kind) {
+                ScreenProfile.Kind.TRIP -> { onProfile?.invoke(p.id, "live"); ParsedRide(isActiveRide = true, provider = provider) }
+                ScreenProfile.Kind.NOT_OFFER -> { onProfile?.invoke(p.id, "live"); onMiss?.invoke("not_offer_screen", "id=${p.id}"); null }
+                ScreenProfile.Kind.OFFER -> {
+                    val built = builtIn()
+                    val accept = read.accept
+                    if (accept == null) { onProfile?.invoke(p.id, "differ:accept"); built } else {
+                        onProfile?.invoke(p.id, "live")
+                        (built ?: ParsedRide(provider = provider)).copy(
+                            acceptNode = accept, clickX = read.clickX, clickY = read.clickY,
+                            acceptViewId = runCatching { accept.viewId }.getOrNull(),
+                            price = read.price ?: built?.price,
+                            priceSource = if (read.price != null) "profile" else built?.priceSource.orEmpty(),
+                            minutes = read.minutes ?: built?.minutes,
+                            destination = read.destination ?: built?.destination,
+                            pickup = read.pickup ?: built?.pickup,
+                            addresses = read.addresses ?: built?.addresses.orEmpty(),
+                            payment = read.payment ?: built?.payment ?: Payment.UNKNOWN,
+                            rating = read.rating ?: built?.rating,
+                            waitAndSave = read.waitSave ?: built?.waitAndSave ?: false,
+                            isActiveRide = false,
+                            profileId = p.id,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /** "agree", or which fields the shadow profile read differently from the built-in reader. */
+    fun compare(read: ProfileRead, built: ParsedRide?): String {
+        val differ = buildList {
+            if ((read.accept != null) != (built?.acceptNode != null)) add("accept")
+            if (read.profile.price != null && !same(read.price, built?.price)) add("price")
+            if (read.profile.minutes != null && read.minutes != built?.minutes) add("minutes")
+            if (read.profile.destination != null && read.destination != null && built?.destination != null && read.destination != built.destination) add("dest")
+        }
+        return if (differ.isEmpty()) "agree" else "differ:" + differ.joinToString("-")
+    }
+
+    private fun same(a: Double?, b: Double?): Boolean = (a == null && b == null) || (a != null && b != null && kotlin.math.abs(a - b) < 0.01)
+
+    private fun builtIn(
+        app: RideApp, root: UiNode, screenHeight: Int, config: EngineConfig, learnedIds: LearnedOfferIds?, uptimeMs: () -> Long,
+        hardDeadline: Long, idleDeadline: Long, abort: AtomicBoolean?, collectAddresses: Boolean, minutesSettled: Boolean,
+        onMiss: ((String, String?) -> Unit)?,
     ): ParsedRide? = when (app) {
         RideApp.BOLT -> {
             val reader = BoltScreenReader(config)

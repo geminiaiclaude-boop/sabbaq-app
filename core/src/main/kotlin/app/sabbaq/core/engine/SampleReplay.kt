@@ -35,7 +35,7 @@ object SampleReplay {
     }
 
     /** What one read gave: the accept control, the minutes and fare, or why it was not an offer. */
-    data class Outcome(val accept: Boolean, val minutes: Int?, val price: Double?, val trip: Boolean, val miss: String?) {
+    data class Outcome(val accept: Boolean, val minutes: Int?, val price: Double?, val trip: Boolean, val miss: String?, val profile: String? = null) {
         val offer: Boolean get() = accept
     }
 
@@ -63,16 +63,18 @@ object SampleReplay {
         return root
     }
 
-    /** Reads [root] as the [provider]'s reader would with [config] (and its engine policy). */
-    fun read(root: Node, provider: String, config: EngineConfig): Outcome {
+    /** Reads [root] as the [provider]'s reader would with [config] (its engine policy, and the screen profiles for [appVersion]). */
+    fun read(root: Node, provider: String, config: EngineConfig, appVersion: String? = null): Outcome {
         val app = when (provider) { "bolt" -> RideApp.BOLT; "petra" -> RideApp.PETRA; else -> RideApp.JEENY }
         val height = maxOf(heightOf(root), 1600)
         var miss: String? = null
+        var profile: String? = null
         val ride = runCatching {
             RideApps.read(app, root, height, config.copy(targetApp = TargetApp.entries.first { it.name == app.name }), null, { 0L },
-                collectAddresses = true, minutesSettled = true, onMiss = { r, _ -> miss = r })
+                collectAddresses = true, minutesSettled = true, onMiss = { r, _ -> miss = r },
+                appVersion = appVersion, onProfile = { id, what -> profile = "$id:$what" })
         }.getOrElse { miss = "error"; null }
-        return Outcome(ride?.acceptNode != null, ride?.minutes, ride?.price, ride?.isActiveRide == true, miss)
+        return Outcome(ride?.acceptNode != null, ride?.minutes, ride?.price, ride?.isActiveRide == true, miss, profile)
     }
 
     private fun heightOf(root: Node): Int {

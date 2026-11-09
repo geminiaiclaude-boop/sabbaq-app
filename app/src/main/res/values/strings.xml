@@ -790,6 +790,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="adm_sec_telemetry">Complaint diagnosis</string>
     <string name="adm_sec_profiles">App profiles</string>
     <string name="adm_sec_home">Home</string>
+    <string name="adm_sec_stats">Statistics</string>
     <string name="adm_sec_payments">Payments</string>
     <string name="adm_sec_comms">Messages</string>
     <string name="adm_sec_settings">Settings</string>

@@ -22,7 +22,16 @@ object PostAcceptVerifier {
     )
     private const val MAX_NODES = 400
 
-    fun verify(root: UiNode, policy: EnginePolicy = EnginePolicy.DEFAULT): PostAcceptOutcome {
+    fun verify(root: UiNode, policy: EnginePolicy = EnginePolicy.DEFAULT, app: RideApp? = null, appVersion: String? = null): PostAcceptOutcome {
+        // A live screen profile's own after-tap signals decide first (schema 5); the words below stay the floor.
+        if (policy.profiles.isNotEmpty()) {
+            val height = runCatching { root.bounds().bottom }.getOrDefault(0).coerceAtLeast(1)
+            when (ScreenProfiles.confirmState(policy.profiles, app, appVersion, root, height)) {
+                true -> return PostAcceptOutcome.Confirmed(null)
+                false -> return PostAcceptOutcome.StillOffer
+                null -> Unit
+            }
+        }
         val texts = collectTexts(root)
         val still = policy.list("verify.still_offer").map { it.lowercase() }
         val active = policy.list("verify.active_ride").map { it.lowercase() }

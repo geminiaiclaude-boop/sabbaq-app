@@ -332,9 +332,12 @@ object TelemetryRepository {
         targetAppVersion = installedVersion(emission.key.provider),
     )
 
-    /** Called on the worker only; cached so PackageManager is queried at most every few minutes. */
+    /**
+     * The ride app's installed version; cached so PackageManager is queried at most every few minutes. Also read by
+     * the engine when the policy has screen profiles, which may be limited to versions (schema 5).
+     */
     @Suppress("DEPRECATION")
-    private fun installedVersion(provider: String): String? {
+    fun installedVersion(provider: String): String? {
         val candidates = listOfNotNull(providerPackages[provider]) +
             runCatching { ProfileRepository.packagesOf(provider) }.getOrDefault(emptyList())
         if (candidates.isEmpty()) return null

@@ -330,6 +330,11 @@ object AdminRepository {
         )
     }
 
+    /** «الإحصائيات»: the fleet's performance, efficiency and quality over [days], against the period before (0056). */
+    suspend fun appStats(days: Int): Result<AdminAppStats> =
+        SupabaseClient.adminRpc("admin_app_stats", buildJsonObject { put("p_days", days) })
+            .mapCatching { body -> AppStats.parse(json.parseToJsonElement(body) as JsonObject) }
+
     /** «مشاكل الدخول»: failed sign-ins reported by the phones, grouped by cause, and the sign-ins that worked (0054). */
     suspend fun loginHealth(days: Int = 7): Result<AdminLoginHealth> =
         SupabaseClient.adminRpc("admin_login_health", buildJsonObject { put("p_days", days) }).mapCatching { body ->
