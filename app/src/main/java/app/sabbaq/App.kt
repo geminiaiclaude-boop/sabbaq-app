@@ -16,6 +16,7 @@ class App : Application() {
         CrashLog.install(this)
         LocaleManager.restore(this)
         Settings.init(this)
+        runCatching { Settings.applyNightMode() }
         app.sabbaq.service.zones.ZoneStore.init(this)
         runCatching { OfferDecisionLogStore.init(this) }
         runCatching { app.sabbaq.stats.OfferStatsStore.init(this) }

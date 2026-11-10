@@ -1,5 +1,6 @@
 package app.sabbaq.service
 
+import app.sabbaq.notifications.NotificationAccent
 import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
@@ -28,7 +29,7 @@ internal object TripModeNotice {
         KeeperService.createChannels(ctx)
         val notification = NotificationCompat.Builder(ctx, KeeperService.ALERT_CHANNEL_ID)
             .setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setSmallIcon(app.sabbaq.R.drawable.ic_stat_sabbaq).setColor(0xFF4E2A84.toInt())
+            .setSmallIcon(app.sabbaq.R.drawable.ic_stat_sabbaq).setColor(NotificationAccent.NAVY)
             .setAutoCancel(true).build()
         ctx.getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification)
     }

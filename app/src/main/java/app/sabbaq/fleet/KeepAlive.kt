@@ -1,5 +1,6 @@
 package app.sabbaq.fleet
 
+import app.sabbaq.notifications.NotificationAccent
 import android.app.ActivityManager
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -163,7 +164,7 @@ object KeepAlive {
         val notification = androidx.core.app.NotificationCompat.Builder(ctx, app.sabbaq.service.KeeperService.ALERT_CHANNEL_ID)
             .setContentTitle(if (ar) "سبّاق توقف في الخلفية" else "Sabbaq was stopped in the background")
             .setContentText(text).setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text))
-            .setSmallIcon(app.sabbaq.R.drawable.ic_stat_sabbaq).setColor(0xFF4E2A84.toInt()).setAutoCancel(true)
+            .setSmallIcon(app.sabbaq.R.drawable.ic_stat_sabbaq).setColor(NotificationAccent.NAVY).setAutoCancel(true)
             .apply { if (open != null) setContentIntent(open) }.build()
         ctx.getSystemService(android.app.NotificationManager::class.java)?.notify(1093, notification)
         TelemetryRepository.trace(TelemetryStage.PAUSED, "kill_nudge", detail = "k=$kills,p=${if (pending) 1 else 0}", provider = "sabbaq")

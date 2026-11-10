@@ -1,5 +1,6 @@
 package app.sabbaq.service
 
+import app.sabbaq.notifications.NotificationAccent
 import app.sabbaq.fleet.FloatingBubble
 import android.os.PowerManager
 import app.sabbaq.fleet.FleetRepository
@@ -484,7 +485,7 @@ class KeeperService : Service() {
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setSmallIcon(app.sabbaq.R.drawable.ic_stat_sabbaq)
-            .setColor(0xFF4E2A84.toInt())
+            .setColor(NotificationAccent.NAVY)
             .setAutoCancel(true)
             .setContentIntent(openAppIntent())
             .build()
@@ -512,7 +513,7 @@ class KeeperService : Service() {
             else -> (if (LocaleManager.isArabic()) "يراقب العروض وفق الإعدادات التي اخترتها." else "It monitors orders according to the settings you chose.")
         })
         .setSmallIcon(app.sabbaq.R.drawable.ic_stat_sabbaq)
-        .setColor(0xFF4E2A84.toInt())
+        .setColor(NotificationAccent.NAVY)
         .setCategory(NotificationCompat.CATEGORY_SERVICE)
         .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         .setOngoing(true)

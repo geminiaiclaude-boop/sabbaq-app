@@ -258,7 +258,24 @@ object Settings {
     var themeMode: ThemeMode
         get() = runCatching { ThemeMode.valueOf(prefs().getString("theme_mode", null) ?: ThemeMode.LIGHT.name) }
             .getOrDefault(ThemeMode.LIGHT)
-        set(value) { prefs().edit().putString("theme_mode", value.name).apply() }
+        set(value) { prefs().edit().putString("theme_mode", value.name).apply(); applyNightMode(value) }
+
+    /** Hands the chosen look to Android, so the window behind Compose and the launch splash follow it. */
+    fun applyNightMode(mode: ThemeMode = themeMode) {
+        val compat = when (mode) {
+            ThemeMode.SYSTEM -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+            ThemeMode.LIGHT -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
+            ThemeMode.DARK -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
+        }
+        if (androidx.appcompat.app.AppCompatDelegate.getDefaultNightMode() != compat) androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(compat)
+        if (android.os.Build.VERSION.SDK_INT >= 31) runCatching {
+            appContext?.getSystemService(android.app.UiModeManager::class.java)?.setApplicationNightMode(when (mode) {
+                ThemeMode.SYSTEM -> android.app.UiModeManager.MODE_NIGHT_AUTO
+                ThemeMode.LIGHT -> android.app.UiModeManager.MODE_NIGHT_NO
+                ThemeMode.DARK -> android.app.UiModeManager.MODE_NIGHT_YES
+            })
+        }
+    }
 
     private fun prefs(): SharedPreferences = preferences
         ?: throw IllegalStateException("يجب استدعاء Settings.init قبل استخدام الإعدادات")

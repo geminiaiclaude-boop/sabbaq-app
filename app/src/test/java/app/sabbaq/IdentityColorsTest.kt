@@ -1,0 +1,29 @@
+package app.sabbaq
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * The navy identity (owner, 2026-11-10) reaches what Android draws outside Compose too: notification
+ * accents, the window behind the first frame and the launch splash. The logo keeps its own colours.
+ */
+class IdentityColorsTest {
+    private val retired = listOf("4E2A84", "F5F2FA", "120B1F", "D3BFFF")
+
+    @Test fun no_retired_purple_outside_the_logo() {
+        val hits = (File("src/main/java").walkTopDown().filter { it.extension == "kt" } +
+            File("src/main/res").walkTopDown().filter { it.name == "themes.xml" })
+            .flatMap { f -> retired.filter { f.readText().contains(it, ignoreCase = true) }.map { "${f.path}: $it" } }
+            .toList()
+        assertEquals(emptyList<String>(), hits)
+    }
+
+    @Test fun the_chosen_look_reaches_android_from_the_first_frame() {
+        val settings = File("src/main/java/app/sabbaq/Settings.kt").readText()
+        assertTrue(settings.contains("applyNightMode(value)") && settings.contains("AppCompatDelegate.MODE_NIGHT_NO"))
+        assertTrue(File("src/main/java/app/sabbaq/App.kt").readText().contains("Settings.applyNightMode()"))
+        assertTrue(File("src/main/res/values-v31/themes.xml").readText().contains("windowSplashScreenBackground\">#1F2A37"))
+    }
+}

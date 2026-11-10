@@ -118,7 +118,21 @@ internal fun LinkifiedText(text: String, style: TextStyle, modifier: Modifier = 
             append(text.substring(at))
         }
     }
-    Text(annotated, style = style, modifier = modifier)
+    // The platform handler throws when no app opens the link (no browser): a tap must never crash Sabbaq.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val safe = remember(context) {
+        object : androidx.compose.ui.platform.UriHandler {
+            override fun openUri(uri: String) {
+                runCatching {
+                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(uri))
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
+        }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides safe) {
+        Text(annotated, style = style, modifier = modifier)
+    }
 }
 
 /** A photo in a message: a thumbnail that opens full screen; [localFile] is a not yet sent photo. */

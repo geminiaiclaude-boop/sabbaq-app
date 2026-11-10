@@ -125,7 +125,17 @@ private fun StatValue(label: String, count: Long, numberFormat: NumberFormat, ti
 @Composable
 internal fun TodayStatsStrip(onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    LaunchedEffect(context) { OfferStatsStore.init(context) }
+    // The strip stays on screen across midnight: the store rolls to the new day at each midnight,
+    // so yesterday's numbers never read as today's.
+    LaunchedEffect(context) {
+        OfferStatsStore.init(context)
+        while (true) {
+            OfferStatsStore.refresh()
+            val now = java.time.ZonedDateTime.now()
+            val midnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
+            kotlinx.coroutines.delay(java.time.Duration.between(now, midnight).toMillis() + 1_000L)
+        }
+    }
     val today by OfferStatsStore.snapshots.collectAsState()
     val t = today.today
     val ar = LocaleManager.isArabic()
