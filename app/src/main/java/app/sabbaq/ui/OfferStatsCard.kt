@@ -144,18 +144,27 @@ internal fun TodayStatsStrip(onOpen: () -> Unit, modifier: Modifier = Modifier) 
         Triple(stringResource(R.string.ui_accepted), t.acceptedOffers, LocalSabbaqBrand.current.success),
         Triple(stringResource(R.string.ui_not_accepted), t.rejectedOffers, MaterialTheme.colorScheme.onSurfaceVariant),
     )
-    Column(modifier.fillMaxWidth().testTag("today-stats"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(R.string.osc_today), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            tiles.forEach { (label, value, color) ->
-                Surface(
-                    shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                    modifier = Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = stringResource(R.string.ui_activity), onClick = onOpen),
-                ) {
-                    Column(Modifier.padding(vertical = 10.dp, horizontal = 4.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                        Text(numbers.format(value), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
-                        Text(label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    // Framed like a condition on «طلبات تناسبك» (owner, 2026-11-10): surface, medium corners, the brand rim.
+    androidx.compose.material3.Card(
+        modifier = modifier.fillMaxWidth().testTag("today-stats"),
+        shape = MaterialTheme.shapes.medium,
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.osc_today), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                tiles.forEach { (label, value, color) ->
+                    Surface(
+                        shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = stringResource(R.string.ui_activity), onClick = onOpen),
+                    ) {
+                        Column(Modifier.padding(vertical = 10.dp, horizontal = 4.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                            Text(numbers.format(value), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
+                            Text(label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }
