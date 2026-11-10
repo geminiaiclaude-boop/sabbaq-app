@@ -56,7 +56,8 @@ internal object ReferralParser {
                 val o = item as? JsonObject ?: return@mapNotNull null
                 ReferredDriver(
                     name = o.str("name").orEmpty(),
-                    phone = o.str("phone")?.takeIf { it.matches(Regex("^\\+?[0-9]{7,15}$")) },
+                    // The server shows only the last two digits of an invited driver's number (0066).
+                    phone = o.str("phone")?.takeIf { it.matches(Regex("^(\\+?[0-9]{7,15}|••[0-9]{2})$")) },
                     claimedAt = o.str("claimed_at")?.let { runCatching { Instant.parse(it) }.getOrNull() ?: runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() },
                     status = o.str("status") ?: "awaiting_first_payment",
                     rewardDays = o.int("reward_days") ?: 0,

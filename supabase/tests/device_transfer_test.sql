@@ -180,3 +180,6 @@ reset role;
 
 -- Phone sign-in without an SMS code (0060).
 \ir phone_sign_in_test.sql
+
+-- The server review's fixes (0066).
+\ir server_review_test.sql
