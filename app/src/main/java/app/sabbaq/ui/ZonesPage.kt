@@ -1,6 +1,15 @@
 package app.sabbaq.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.graphicsLayer
+import app.sabbaq.ui.map.MapArea
+import app.sabbaq.core.engine.zones.SharedZones
+import kotlinx.serialization.json.JsonArray
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -120,14 +129,22 @@ internal fun distanceKm(zone: EditableZone): Double? {
     return ZoneGeo.centreKm(zone.points.map { doubleArrayOf(it.latitude, it.longitude) }, me[0], me[1])
 }
 
+/** The three zone pages opened from «شروط القيادة» (owner, 2026-11-09): where to go, what to avoid, government places. */
+enum class ZoneKind { GO, AVOID, GOV }
+
+/** An «add» button sets this just before its page opens, so the page opens straight on the drawing map. */
+internal object ZonePageRequest {
+    var addOnOpen by mutableStateOf(false)
+}
+
 /**
- * The zones page, for a driver who has never drawn a zone: what it is for in one sentence, then
- * the green list (where orders should end) and the red list (where they should not), each with
- * its switch, its zones and its own «add» button, the administration's shared zones, and the fine
- * settings folded at the bottom. Everything edits the same draft as the conditions, saved at once.
+ * One zone page (owner, 2026-11-09, replacing the single «الأماكن والمناطق» page): what it is for, the map of its
+ * zones, a card that opens the zones added to it, and the button that draws a new one. The government page shows the
+ * administration's places in the driver's city and the switch that applies them, off by default.
  */
 @Composable
-internal fun ZonesPage(
+internal fun ZoneKindPage(
+    kind: ZoneKind,
     draft: FilterDraft,
     errors: Map<String, String>,
     onDraftChange: (FilterDraft) -> Unit,
@@ -137,11 +154,12 @@ internal fun ZonesPage(
     var deleting by remember { mutableStateOf<ZoneRef?>(null) }
     var viewing by remember { mutableStateOf<EditableZone?>(null) }
     var naming by remember { mutableStateOf<ZoneRef?>(null) }
-    var diagnosing by remember { mutableStateOf(false) }
+    var listOpen by rememberSaveable { mutableStateOf(false) }
     var warming by remember { mutableStateOf<List<GeoPoint>?>(null) }
     var notice by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val include = draft.zones(exclude = false)
     val exclude = draft.zones(exclude = true)
+    val isExclude = kind == ZoneKind.AVOID
     val farLimit = draft.excludeProximityKm.toDoubleOrNull() ?: 60.0
     val policy by ZonePolicyRepository.policy.collectAsState()
     val context = LocalContext.current
@@ -149,27 +167,35 @@ internal fun ZonesPage(
     // The warming takes up to a minute; it must apply to the draft as it is then, not as it was.
     val latestDraft by rememberUpdatedState(draft)
     val latestChange by rememberUpdatedState(onDraftChange)
+    val pack = remember { MapPackStore.currentCity(context) }
+    val government = remember(policy.zonesJson, pack?.id) {
+        SharedZones.listedFor(policy.zonesJson, pack?.id).map { o -> ZoneJson.parse(JsonArray(listOf(o)).toString()).first() }
+    }
+
+    LaunchedEffect(kind) {
+        if (ZonePageRequest.addOnOpen) {
+            ZonePageRequest.addOnOpen = false
+            if (kind != ZoneKind.GOV) editing = ZoneRef(exclude = isExclude, index = null)
+        }
+    }
 
     fun limitText(): String = context.getString(R.string.zp_limit, policy.maxActiveZones)
 
     /** Switches a zone on or off; on only within the administration's limit. */
-    fun setActive(isExclude: Boolean, index: Int, on: Boolean) {
+    fun setActive(isEx: Boolean, index: Int, on: Boolean) {
         val d = latestDraft
-        val list = d.zones(isExclude).toMutableList()
+        val list = d.zones(isEx).toMutableList()
         val zone = list.getOrNull(index) ?: return
         if (on && !ZoneLimit.canActivate(ZoneLimit.activeCount(d.zonesJson, d.excludeZonesJson), policy.maxActiveZones)) {
             notice = limitText() to true
             return
         }
         list[index] = zone.copy(active = on)
-        latestChange(d.withZones(isExclude, list))
+        latestChange(d.withZones(isEx, list))
     }
 
-    /**
-     * The reference's activation: the zone waits switched off while its streets and places are
-     * cached, then switches on (within the limit) and says how many names it holds.
-     */
-    fun warmThenActivate(isExclude: Boolean, zone: EditableZone) {
+    /** The reference's activation: the zone waits switched off while its streets and places are cached, then switches on. */
+    fun warmThenActivate(isEx: Boolean, zone: EditableZone) {
         if (warming != null) return
         warming = zone.points
         notice = context.getString(R.string.zp_warming, zone.name) to false
@@ -177,18 +203,15 @@ internal fun ZonesPage(
             val result = ZoneWarmer.warmAsync(zone.corners()).await()
             warming = null
             val d = latestDraft
-            val list = d.zones(isExclude).toMutableList()
+            val list = d.zones(isEx).toMutableList()
             val i = list.indexOfFirst { it.points == zone.points }
             if (i < 0) { notice = null; return@launch }
-            // Could not prepare (busy map servers, no connection): the zone is switched on anyway. It
-            // only rejects a ride whose destination is known to be inside it, and the street names
-            // still arrive later from the road and city warm-ups (owner, 2026-10-31: a saved avoid
-            // zone that stayed off looked like a save that failed).
+            // A zone that could not be prepared is switched on anyway (owner, 2026-10-31).
             val rest = ZoneJson.write(list.filterIndexed { k, _ -> k != i })
-            val others = if (isExclude) ZoneLimit.activeCount(d.zonesJson, rest) else ZoneLimit.activeCount(rest, d.excludeZonesJson)
+            val others = if (isEx) ZoneLimit.activeCount(d.zonesJson, rest) else ZoneLimit.activeCount(rest, d.excludeZonesJson)
             val allowed = ZoneLimit.canActivate(others, policy.maxActiveZones)
             list[i] = list[i].copy(pending = false, active = allowed)
-            latestChange(d.withZones(isExclude, list))
+            latestChange(d.withZones(isEx, list))
             notice = when {
                 !allowed -> limitText() to true
                 !result.ok -> context.getString(R.string.zp_warm_failed, zone.name) to false
@@ -201,7 +224,6 @@ internal fun ZonesPage(
     /** Caches a just-saved zone's street names in the background; the zone already works meanwhile. */
     fun warmNames(zone: EditableZone) {
         warming = zone.points
-        // Retried in the background after a failure (ZoneWarmer.warmUntilDone); each attempt reports here.
         ZoneWarmer.warmUntilDone(zone.corners()) { result ->
             scope.launch {
                 if (warming == zone.points) warming = null
@@ -215,93 +237,98 @@ internal fun ZonesPage(
     }
 
     BackRow(onBack)
-    SabbaqPageHeader(stringResource(R.string.zone_group_title), stringResource(R.string.zp_intro)) {
-        val activeNow = ZoneLimit.activeCount(draft.zonesJson, draft.excludeZonesJson)
-        val of = ZoneLimit.countOf(policy.maxActiveZones, include.size + exclude.size)
-        Text(
-            if (of != null) stringResource(R.string.zp_active_of, activeNow, of)
-            else stringResource(R.string.zp_active_count, activeNow),
-            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.testTag("zones-active-count"),
-        )
+    val mine = if (isExclude) exclude else include
+    val listOn = if (isExclude) draft.excludeZonesEnabled else draft.zonesEnabled
+    SabbaqPageHeader(
+        stringResource(when (kind) { ZoneKind.GO -> R.string.zone_include_title; ZoneKind.AVOID -> R.string.zone_exclude_title; ZoneKind.GOV -> R.string.zk_gov_title }),
+        stringResource(when (kind) { ZoneKind.GO -> R.string.zk_go_intro; ZoneKind.AVOID -> R.string.zk_avoid_intro; ZoneKind.GOV -> R.string.zk_gov_intro }),
+    ) {
+        if (kind != ZoneKind.GOV) {
+            val activeNow = ZoneLimit.activeCount(draft.zonesJson, draft.excludeZonesJson)
+            val of = ZoneLimit.countOf(policy.maxActiveZones, include.size + exclude.size)
+            Text(
+                if (of != null) stringResource(R.string.zp_active_of, activeNow, of) else stringResource(R.string.zp_active_count, activeNow),
+                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("zones-active-count"),
+            )
+        }
     }
-    ZoneLocationNotice(draft)
+    if (kind != ZoneKind.GOV) ZoneLocationNotice(draft)
     notice?.let { (text, warn) ->
         Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("zones-notice"),
             color = if (warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
     }
+    val error = errors[if (isExclude) "excludeZones" else "zones"]
+    if (kind != ZoneKind.GOV && error != null) Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 
-    // Two lists, each a card of its own: the switch that makes it a condition, its zones, and
-    // the button that adds one to it. The fine settings wait folded at the bottom.
-    ZoneListCard(
-        exclude = false, zones = include, listOn = draft.zonesEnabled, farLimitKm = farLimit, error = errors["zones"], warming = warming,
-        onListOn = { onDraftChange(draft.copy(zonesEnabled = it)) },
-        onAdd = { editing = ZoneRef(exclude = false, index = null) },
-        onToggle = { i, on -> if (on && include[i].pending) warmThenActivate(false, include[i]) else setActive(false, i, on) },
-        onWarm = { warmThenActivate(false, include[it]) },
-        onShowMap = { viewing = include[it] },
-        onNames = { naming = ZoneRef(false, it) },
-        onEdit = { editing = ZoneRef(false, it) },
-        onDelete = { deleting = ZoneRef(false, it) },
-    )
-    ZoneListCard(
-        exclude = true, zones = exclude, listOn = draft.excludeZonesEnabled, farLimitKm = farLimit, error = errors["excludeZones"], warming = warming,
-        onListOn = { onDraftChange(draft.copy(excludeZonesEnabled = it)) },
-        onAdd = { editing = ZoneRef(exclude = true, index = null) },
-        onToggle = { i, on -> if (on && exclude[i].pending) warmThenActivate(true, exclude[i]) else setActive(true, i, on) },
-        onWarm = { warmThenActivate(true, exclude[it]) },
-        onShowMap = { viewing = exclude[it] },
-        onNames = { naming = ZoneRef(true, it) },
-        onEdit = { editing = ZoneRef(true, it) },
-        onDelete = { deleting = ZoneRef(true, it) },
-    )
-    // The administration's default places are exclusions too, so they come right after the driver's own.
-    SharedZonesCard(policy.zonesJson, draft, onDraftChange) { viewing = it }
-
-    var moreOpen by rememberSaveable { mutableStateOf(errors.keys.any { it in ZONE_ADVANCED_KEYS }) }
-    SabbaqCard(
-        title = stringResource(R.string.zp_more_title),
-        subtitle = stringResource(R.string.zp_more_sub),
-        icon = Icons.Outlined.Tune,
-        modifier = Modifier.testTag("zones-settings"),
-    ) {
-        TextButton(onClick = { moreOpen = !moreOpen }, modifier = Modifier.testTag("zones-more-toggle")) {
-            Text(stringResource(if (moreOpen) R.string.zone_adv_hide else R.string.zone_adv_show))
+    // The map of this page's zones; a zone is opened from the card under it.
+    val off = remember(draft.globalZonesOffJson) { SharedZones.parseOff(draft.globalZonesOffJson) }
+    val areas = when (kind) {
+        ZoneKind.GOV -> government.map { z ->
+            val on = draft.governmentZones && SharedZones.key(z.city, z.name) !in off
+            MapArea(z.points, if (on) "#2563eb" else "#787878", "#1d4ed8", if (on) 0.26 else 0.12)
         }
-        if (moreOpen) {
-            if (draft.zonesEnabled) {
-                UnknownDestinationChoice(
-                    title = stringResource(R.string.zp_unknown_include_title),
-                    reject = draft.zonesRejectOnUnknown,
-                    acceptLabel = stringResource(R.string.zp_unknown_accept),
-                    explanation = stringResource(if (draft.zonesRejectOnUnknown) R.string.zp_unknown_reject_b else R.string.zp_unknown_accept_b),
-                    tag = "zones-unknown",
-                ) { onDraftChange(draft.copy(zonesRejectOnUnknown = it)) }
-                SwitchLine(stringResource(R.string.zone_on_the_way), draft.zonesOnTheWay, "zones-on-the-way") { onDraftChange(draft.copy(zonesOnTheWay = it)) }
-            }
-            if (draft.excludeZonesEnabled) {
-                UnknownDestinationChoice(
-                    title = stringResource(R.string.zp_unknown_exclude_title),
-                    reject = draft.excludeZonesRejectOnUnknown,
-                    acceptLabel = stringResource(R.string.zp_unknown_accept_alert),
-                    explanation = stringResource(if (draft.excludeZonesRejectOnUnknown) R.string.zone_exclude_reject_unknown else R.string.zp_unknown_accept_alert_b),
-                    tag = "zones-exclude-unknown",
-                ) { onDraftChange(draft.copy(excludeZonesRejectOnUnknown = it)) }
-            }
-            ZoneFineSettings(draft, errors, onDraftChange)
-            if (policy.maxActiveZones > 0) {
-                Text(stringResource(R.string.zp_limit_note, policy.maxActiveZones), style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            SabbaqButton(
-                stringResource(R.string.zp_diag_open),
-                onClick = { diagnosing = true },
-                style = SabbaqButtonStyle.Secondary,
-                modifier = Modifier.testTag("zones-diagnose"),
-            )
+        else -> mine.map { z ->
+            val on = z.active && listOn
+            MapArea(z.points, if (!on) "#787878" else if (isExclude) "#dc2828" else "#1e9650", if (isExclude) "#c81e1e" else "#148246", if (on) 0.28 else 0.12)
         }
     }
+    var mapOpen by remember { mutableStateOf(false) }
+    ZonesOverviewMap(areas, Modifier.fillMaxWidth().height(260.dp).clip(MaterialTheme.shapes.medium).testTag("zones-overview-map")) { mapOpen = true }
+    if (mapOpen) {
+        val shown = when (kind) {
+            ZoneKind.GO -> include.map { MapZone(it, false) }
+            ZoneKind.AVOID -> exclude.map { MapZone(it, true) }
+            ZoneKind.GOV -> government.map { MapZone(it, true) }
+        }
+        ZoneMapDialog(stringResource(when (kind) { ZoneKind.GO -> R.string.zone_include_title; ZoneKind.AVOID -> R.string.zone_exclude_title; ZoneKind.GOV -> R.string.zk_gov_title }),
+            shown, null) { mapOpen = false }
+    }
+
+    if (kind == ZoneKind.GOV) {
+        GovernmentZonesPanel(draft, onDraftChange, government, off, cityName = pack?.let { if (app.sabbaq.LocaleManager.isArabic()) it.name_ar else it.name_en },
+            onOpenList = { listOpen = true })
+    } else {
+        AddedZonesCard(
+            count = mine.size, activeCount = if (listOn) mine.count { it.active } else 0, exclude = isExclude,
+            onOpen = { listOpen = true },
+        )
+        SabbaqButton(
+            stringResource(if (isExclude) R.string.zp_add_exclude else R.string.zp_add_include),
+            onClick = { editing = ZoneRef(exclude = isExclude, index = null) },
+            icon = Icons.Outlined.Add,
+            modifier = Modifier.testTag(if (isExclude) "zones-exclude-add" else "zones-include-add"),
+        )
+    }
+    if (kind == ZoneKind.GO) SmartDestinationCondition(draft, errors, onDraftChange)
     Text(stringResource(R.string.zone_privacy_note), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+    if (listOpen) {
+        Dialog(onDismissRequest = { listOpen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize().testTag("zones-list-page"), color = MaterialTheme.colorScheme.background) {
+                Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BackRow { listOpen = false }
+                    if (kind == ZoneKind.GOV) {
+                        SharedZonesCard(policy.zonesJson, draft, onDraftChange, startOpen = true) { viewing = it }
+                    } else {
+                        val list = mine
+                        ZoneListCard(
+                            exclude = isExclude, zones = list, listOn = listOn, farLimitKm = farLimit, error = error, warming = warming,
+                            onListOn = { onDraftChange(if (isExclude) draft.copy(excludeZonesEnabled = it) else draft.copy(zonesEnabled = it)) },
+                            onAdd = { listOpen = false; editing = ZoneRef(exclude = isExclude, index = null) },
+                            onToggle = { i, on -> if (on && list[i].pending) warmThenActivate(isExclude, list[i]) else setActive(isExclude, i, on) },
+                            onWarm = { warmThenActivate(isExclude, list[it]) },
+                            onShowMap = { viewing = list[it] },
+                            onNames = { naming = ZoneRef(isExclude, it) },
+                            onEdit = { listOpen = false; editing = ZoneRef(isExclude, it) },
+                            onDelete = { deleting = ZoneRef(isExclude, it) },
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     editing?.let { ref ->
         val list = if (ref.exclude) exclude else include
@@ -309,6 +336,8 @@ internal fun ZonesPage(
             initial = ref.index?.let { list.getOrNull(it) },
             initialExclude = ref.exclude,
             onDismiss = { editing = null },
+            // Each page is one kind: no kind tabs in the editor (owner, 2026-11-09).
+            kindChoice = false,
             onSave = { drawn, toExclude ->
                 editing = null
                 val before = ref.index?.let { list.getOrNull(it) }
@@ -372,6 +401,155 @@ internal fun ZonesPage(
         if (zone == null) { naming = null; return@let }
         ZoneNamesDialog(zone, ref.exclude, draft, onDraftChange) { naming = null }
     }
+}
+
+/**
+ * A map that only shows: the page's zones, fitted, over the driver's city. It does not move under the finger inside the
+ * scrolling page (UX review 2026-11-09); a tap opens it full screen.
+ */
+@Composable
+private fun ZonesOverviewMap(areas: List<MapArea>, modifier: Modifier, onOpen: () -> Unit) {
+    val context = LocalContext.current
+    val map = rememberSabbaqMap()
+    val packStatus by MapPackStore.status.collectAsState()
+    remember {
+        map.editable = false
+        map.moveTo(ZoneStore.driverLocation()?.let { GeoPoint(it[0], it[1]) } ?: GeoPoint(24.7136, 46.6753), 11.0, animate = false)
+        true
+    }
+    LaunchedEffect(Unit) { MapPackStore.ensure(context) }
+    LaunchedEffect(packStatus) { if (packStatus is MapPackStore.Status.Ready) map.loadStyle(context) }
+    LaunchedEffect(areas) {
+        map.setAreas(areas)
+        val all = areas.flatMap { it.points }
+        if (all.size >= 3) map.fit(all, animate = false)
+    }
+    Box(modifier) {
+        SabbaqMap(map, Modifier.fillMaxSize())
+        // Takes every touch, so a scroll over the map scrolls the page and a tap opens the full map.
+        Box(Modifier.fillMaxSize().clickable(onClickLabel = stringResource(R.string.zk_map_open), onClick = onOpen))
+        Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
+            Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Outlined.Map, contentDescription = null, modifier = Modifier.size(16.dp))
+                Text(stringResource(R.string.zk_map_open), style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}
+
+/** The card under the map that opens the zones added to this page. */
+@Composable
+private fun AddedZonesCard(count: Int, activeCount: Int, exclude: Boolean, onOpen: () -> Unit) {
+    val accent = if (exclude) ExcludeColor else IncludeColor
+    Surface(
+        shape = MaterialTheme.shapes.medium, color = accent.copy(alpha = 0.08f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+            .clickable(onClickLabel = stringResource(R.string.zk_added_open), onClick = onOpen).testTag("zones-added-card"),
+    ) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(if (exclude) Icons.Outlined.Block else Icons.Outlined.Place, contentDescription = null, tint = accent)
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.zk_added_title), style = MaterialTheme.typography.titleSmall)
+                Text(if (count == 0) stringResource(R.string.zk_added_none) else stringResource(R.string.zk_added_counts, count, activeCount),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, contentDescription = null, modifier = Modifier.graphicsLayer { rotationZ = 180f })
+        }
+    }
+}
+
+/** The government page's switch (off by default) and the card that opens its places. */
+@Composable
+private fun GovernmentZonesPanel(
+    draft: FilterDraft,
+    onDraftChange: (FilterDraft) -> Unit,
+    places: List<EditableZone>,
+    off: Set<String>,
+    cityName: String?,
+    onOpenList: () -> Unit,
+) {
+    SabbaqCard(title = stringResource(R.string.zk_gov_switch), subtitle = stringResource(R.string.zk_gov_switch_sub), modifier = Modifier.testTag("zones-gov-card")) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(if (draft.governmentZones) R.string.zk_gov_on else R.string.zk_gov_off), style = MaterialTheme.typography.titleSmall,
+                color = if (draft.governmentZones) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            RiskySwitch(checked = draft.governmentZones, risk = Risk.READY_ZONES, label = stringResource(R.string.zk_gov_title),
+                modifier = Modifier.testTag("zones-gov-switch"),
+                onCheckedChange = { onDraftChange(draft.copy(governmentZones = it, globalZonesOptOut = false)) })
+        }
+    }
+    val onCount = if (draft.governmentZones) places.count { SharedZones.key(it.city, it.name) !in off } else 0
+    Surface(
+        shape = MaterialTheme.shapes.medium, color = Color(0xFF2563EB).copy(alpha = 0.08f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2563EB).copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+            .clickable(onClickLabel = stringResource(R.string.zk_added_open), onClick = onOpenList).testTag("zones-gov-places"),
+    ) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Outlined.Map, contentDescription = null, tint = Color(0xFF2563EB))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.zk_gov_places, cityName ?: stringResource(R.string.zk_gov_no_city)), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.zk_added_counts, places.size, onCount), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, contentDescription = null, modifier = Modifier.graphicsLayer { rotationZ = 180f })
+        }
+    }
+}
+
+/**
+ * «خيارات المناطق المتقدمة» on «طلبات تناسبك» (owner, 2026-11-09, moved from the old zones page): what an order
+ * with an unknown destination does for each list, the fine settings, the limit, and the zones diagnosis.
+ */
+@Composable
+internal fun ZoneAdvancedCard(draft: FilterDraft, errors: Map<String, String>, onDraftChange: (FilterDraft) -> Unit) {
+    val policy by ZonePolicyRepository.policy.collectAsState()
+    var diagnosing by remember { mutableStateOf(false) }
+    var moreOpen by rememberSaveable { mutableStateOf(errors.keys.any { it in ZONE_ADVANCED_KEYS }) }
+    SabbaqCard(style = SabbaqCardStyle.Muted, 
+        title = stringResource(R.string.zp_more_title),
+        subtitle = stringResource(R.string.zp_more_sub),
+        icon = Icons.Outlined.Tune,
+        modifier = Modifier.testTag("zones-settings"),
+    ) {
+        TextButton(onClick = { moreOpen = !moreOpen }, modifier = Modifier.testTag("zones-more-toggle")) {
+            Text(stringResource(if (moreOpen) R.string.zone_adv_hide else R.string.zone_adv_show))
+        }
+        if (moreOpen) {
+            if (draft.zonesEnabled) {
+                UnknownDestinationChoice(
+                    title = stringResource(R.string.zp_unknown_include_title),
+                    reject = draft.zonesRejectOnUnknown,
+                    acceptLabel = stringResource(R.string.zp_unknown_accept),
+                    explanation = stringResource(if (draft.zonesRejectOnUnknown) R.string.zp_unknown_reject_b else R.string.zp_unknown_accept_b),
+                    tag = "zones-unknown",
+                ) { onDraftChange(draft.copy(zonesRejectOnUnknown = it)) }
+                SwitchLine(stringResource(R.string.zone_on_the_way), draft.zonesOnTheWay, "zones-on-the-way") { onDraftChange(draft.copy(zonesOnTheWay = it)) }
+            }
+            if (draft.excludeZonesEnabled) {
+                UnknownDestinationChoice(
+                    title = stringResource(R.string.zp_unknown_exclude_title),
+                    reject = draft.excludeZonesRejectOnUnknown,
+                    acceptLabel = stringResource(R.string.zp_unknown_accept_alert),
+                    explanation = stringResource(if (draft.excludeZonesRejectOnUnknown) R.string.zone_exclude_reject_unknown else R.string.zp_unknown_accept_alert_b),
+                    tag = "zones-exclude-unknown",
+                ) { onDraftChange(draft.copy(excludeZonesRejectOnUnknown = it)) }
+            }
+            ZoneFineSettings(draft, errors, onDraftChange)
+            if (policy.maxActiveZones > 0) {
+                Text(stringResource(R.string.zp_limit_note, policy.maxActiveZones), style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            SabbaqButton(
+                stringResource(R.string.zp_diag_open),
+                onClick = { diagnosing = true },
+                style = SabbaqButtonStyle.Secondary,
+                modifier = Modifier.testTag("zones-diagnose"),
+            )
+        }
+    }
     if (diagnosing) ZoneDiagnosisDialog(draft) { diagnosing = false }
 }
 
@@ -406,9 +584,9 @@ private fun UnknownDestinationChoice(
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = reject, onClick = { onReject(true) }, label = { Text(stringResource(R.string.zp_unknown_reject)) },
+            SabbaqChip(selected = reject, onClick = { onReject(true) }, label = { Text(stringResource(R.string.zp_unknown_reject)) },
                 modifier = Modifier.weight(1f).testTag("$tag-reject"))
-            FilterChip(selected = !reject, onClick = { onReject(false) }, label = { Text(acceptLabel) },
+            SabbaqChip(selected = !reject, onClick = { onReject(false) }, label = { Text(acceptLabel) },
                 modifier = Modifier.weight(1f).testTag("$tag-accept"))
         }
         Text(explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -546,33 +724,6 @@ private fun ZoneRow(
 }
 
 /**
- * «الأماكن والمناطق» on «طلبات تناسبك»: one summary line of the two lists and the button to the
- * zones page, where they are drawn and switched.
- */
-@Composable
-internal fun ZonesSummary(draft: FilterDraft, onOpenZones: () -> Unit) {
-    val include = draft.zones(exclude = false)
-    val exclude = draft.zones(exclude = true)
-    val goOn = if (draft.zonesEnabled) include.count { it.active } else 0
-    val avoidOn = if (draft.excludeZonesEnabled) exclude.count { it.active } else 0
-    Column(Modifier.fillMaxWidth().testTag("zones-summary"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            if (include.isEmpty() && exclude.isEmpty()) stringResource(R.string.zp_summary_none)
-            else stringResource(R.string.zp_summary_counts, goOn, avoidOn),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        SabbaqButton(
-            stringResource(R.string.zp_manage),
-            onClick = onOpenZones,
-            style = SabbaqButtonStyle.Secondary,
-            icon = Icons.Outlined.Place,
-            modifier = Modifier.testTag("zones-open"),
-        )
-    }
-}
-
-/**
  * The reference's zone editor: the zone's name (or one suggested from the map), its kind, a place
  * search, and the map. A tap adds a corner, a corner can be dragged, and a tap on a corner
  * removes it; undo, clear and «موقعي» sit above the map. Saved with at least three corners.
@@ -590,6 +741,8 @@ internal fun ZoneEditorDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var name by rememberSaveable { mutableStateOf(initial?.name.orEmpty()) }
+    var aliasText by rememberSaveable { mutableStateOf(initial?.aliases.orEmpty().joinToString("، ")) }
+    val aliases = { app.sabbaq.core.engine.zones.ZoneAliases.clean(aliasText.split(',', '،', '\n')) }
     var exclude by rememberSaveable { mutableStateOf(initialExclude) }
     val points = rememberSaveable(saver = PointsSaver) { mutableStateListOf<GeoPoint>().apply { initial?.points?.let(::addAll) } }
     var error by remember { mutableStateOf<String?>(null) }
@@ -727,9 +880,9 @@ internal fun ZoneEditorDialog(
                 }
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (kindChoice) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(selected = !exclude, onClick = { exclude = false; redraw() }, label = { Text(stringResource(R.string.zp_kind_include)) },
+                        SabbaqChip(selected = !exclude, onClick = { exclude = false; redraw() }, label = { Text(stringResource(R.string.zp_kind_include)) },
                             modifier = Modifier.weight(1f).testTag("zone-kind-include"))
-                        FilterChip(selected = exclude, onClick = { exclude = true; redraw() }, label = { Text(stringResource(R.string.zp_kind_exclude)) },
+                        SabbaqChip(selected = exclude, onClick = { exclude = true; redraw() }, label = { Text(stringResource(R.string.zp_kind_exclude)) },
                             modifier = Modifier.weight(1f).testTag("zone-kind-exclude"))
                     }
                     OutlinedTextField(
@@ -776,9 +929,9 @@ internal fun ZoneEditorDialog(
                     MapPackLine(packStatus)
                     city?.let { c ->
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(selected = !wholeMap, onClick = { wholeMap = false }, label = { Text(stringResource(R.string.zp_city_map, c.name)) },
+                            SabbaqChip(selected = !wholeMap, onClick = { wholeMap = false }, label = { Text(stringResource(R.string.zp_city_map, c.name)) },
                                 modifier = Modifier.testTag("zone-city-map"))
-                            FilterChip(selected = wholeMap, onClick = { wholeMap = true }, label = { Text(stringResource(R.string.zp_whole_map)) },
+                            SabbaqChip(selected = wholeMap, onClick = { wholeMap = true }, label = { Text(stringResource(R.string.zp_whole_map)) },
                                 modifier = Modifier.testTag("zone-whole-map"))
                         }
                     }
@@ -833,13 +986,20 @@ internal fun ZoneEditorDialog(
                         }
                     }
                 }
+                // The administration's shared zones go through the server's own zone rules, which do not know aliases.
+                if (kindChoice) OutlinedTextField(
+                    value = aliasText, onValueChange = { aliasText = it.take(400) },
+                    label = { Text(stringResource(R.string.zp_aliases)) },
+                    supportingText = { Text(stringResource(R.string.zp_aliases_help)) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("zone-aliases"),
+                )
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
                 Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.zone_cancel)) }
                     Button(enabled = !busy, onClick = {
                         when {
                             points.size < 3 -> error = pointsNeeded
-                            name.isNotBlank() -> onSave(EditableZone(name.trim(), initial?.active ?: true, points.toList()), exclude)
+                            name.isNotBlank() -> onSave(EditableZone(name.trim(), initial?.active ?: true, points.toList(), aliases = aliases()), exclude)
                             // No name typed: the place it was drawn from, else the place at its centre.
                             else -> {
                                 busy = true
@@ -851,7 +1011,7 @@ internal fun ZoneEditorDialog(
                                     // Never refused for a name: the field is gone (owner, 2026-10-31), so a zone
                                     // with no place name around it still saves under a plain one.
                                     name = (derived ?: unnamed).take(60)
-                                    onSave(EditableZone(name, initial?.active ?: true, points.toList()), exclude)
+                                    onSave(EditableZone(name, initial?.active ?: true, points.toList(), aliases = aliases()), exclude)
                                 }
                             }
                         }

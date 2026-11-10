@@ -20,6 +20,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
@@ -150,6 +151,23 @@ object AdminRepository {
         return SupabaseClient.adminRpc("admin_reset_device", buildJsonObject { put("p_driver", driverId) }).map { }
     }
 
+    /** Confirms (or withdraws) a number registered without an SMS code, after speaking to its owner (0060). */
+    suspend fun verifyPhone(driverId: String, verified: Boolean): Result<Unit> {
+        if (!UUID_PATTERN.matches(driverId)) return rejected()
+        return SupabaseClient.adminRpc("admin_verify_phone", buildJsonObject { put("p_driver", driverId); put("p_verified", verified) }).map { }
+    }
+
+    /**
+     * A forgotten password: a six-digit code (30 minutes, five tries) the administration gives to the account's own number
+     * only, by WhatsApp or a call, so whoever writes from another number never gets it (0060).
+     */
+    suspend fun passwordResetCode(driverId: String): Result<String> {
+        if (!UUID_PATTERN.matches(driverId)) return rejected()
+        return SupabaseClient.adminRpc("admin_password_reset_code", buildJsonObject { put("p_driver", driverId) }).mapCatching { body ->
+            (json.parseToJsonElement(body) as JsonObject).str("code")?.takeIf { Regex("^[0-9]{6}$").matches(it) } ?: error("no_code")
+        }
+    }
+
     // ---- A driver's access: extend, end now, suspend or reactivate (all audited on the server)
 
     /** Adds [days] (1-3650) to the subscription, from the later of now and its current end. */
@@ -166,12 +184,53 @@ object AdminRepository {
         }).map { }
     }
 
+    /**
+     * Blocks the person, not only the account (0041): the account is banned and every digest that
+     * identifies them (device, trial devices, hardware fingerprint, verified email and phone) is put
+     * on the blocklist, so any account they open on the same phone or identity is refused.
+     */
+    suspend fun blockAccount(driverId: String, reason: String?): Result<Unit> {
+        if (!UUID_PATTERN.matches(driverId)) return rejected()
+        return SupabaseClient.adminRpc("admin_block_account", buildJsonObject {
+            put("p_driver", driverId); put("p_reason", reason?.trim()?.take(200)?.ifBlank { null })
+        }).mapCatching { body ->
+            if ((json.parseToJsonElement(body) as JsonObject)["ok"]?.jsonPrimitive?.booleanOrNull == true) Unit
+            else throw FeatureException(FeatureFailure.REJECTED)
+        }
+    }
+
+    /** Lifts the block: removes this person's digests and restores the account. */
+    suspend fun unblockAccount(driverId: String): Result<Unit> {
+        if (!UUID_PATTERN.matches(driverId)) return rejected()
+        return SupabaseClient.adminRpc("admin_unblock_account", buildJsonObject { put("p_driver", driverId) }).map { }
+    }
+
     /** «active» lets the driver work again; «banned» suspends the account (the app shows «حسابك موقوف»). */
     suspend fun setStatus(driverId: String, status: String, note: String?): Result<Unit> {
         if (!UUID_PATTERN.matches(driverId) || status !in setOf("active", "banned")) return rejected()
         return SupabaseClient.adminRpc("admin_set_status", buildJsonObject {
             put("p_driver", driverId); put("p_status", status); put("p_note", note?.trim()?.take(500)?.ifBlank { null })
         }).map { }
+    }
+
+    /** What deleting this account would take with it, or why it cannot be deleted (0039). */
+    suspend fun accountDeletionCheck(driverId: String): Result<AdminDeletionCheck> {
+        if (!UUID_PATTERN.matches(driverId)) return rejected()
+        return SupabaseClient.adminRpc("admin_account_deletion_check", buildJsonObject { put("p_driver", driverId) })
+            .mapCatching { body -> AdminControl.deletionCheck(json.parseToJsonElement(body) as JsonObject) }
+    }
+
+    /**
+     * Deletes the account permanently; the answer is null when it is gone, else the server's refusal.
+     * The server is asked again before any file goes, since stored files cannot come back. Repeating
+     * after a failure is safe: deleting files that are already gone succeeds.
+     */
+    suspend fun deleteAccount(driverId: String): Result<String?> {
+        val check = accountDeletionCheck(driverId).getOrElse { return Result.failure(it) }
+        check.refusal?.let { return Result.success(it) }
+        SupabaseClient.adminDeleteDriverFiles(driverId.lowercase()).onFailure { return Result.failure(it) }
+        return SupabaseClient.adminRpc("admin_delete_account", buildJsonObject { put("p_driver", driverId); put("p_confirmation", "DELETE") })
+            .mapCatching { body -> AdminControl.deletionCheck(json.parseToJsonElement(body) as JsonObject).refusal }
     }
 
     /** Sets the driver's own invite code (4-20 letters, digits or '-'), e.g. a marketer's code. */
@@ -287,6 +346,57 @@ object AdminRepository {
             },
         )
     }
+
+    /** «الإحصائيات»: the fleet's performance, efficiency and quality over [days], against the period before (0056). */
+    /** The server that runs the app: database, files, connections, jobs, pushes (0067). */
+    suspend fun serverHealth(): Result<AdminServerHealth> =
+        SupabaseClient.adminRpc("admin_server_health", buildJsonObject { })
+            .mapCatching { body -> ServerHealth.parse(json.parseToJsonElement(body) as JsonObject) }
+
+    /** The new drivers' journey from sign-up to the first accept (0071). */
+    suspend fun onboardingFunnel(days: Int): Result<AdminOnboardingFunnel> =
+        SupabaseClient.adminRpc("admin_onboarding_funnel", buildJsonObject { put("p_days", days) })
+            .mapCatching { body -> OnboardingFunnel.parse(json.parseToJsonElement(body) as JsonObject) }
+
+    /** Which ride apps the drivers have and use (0059). */
+    suspend fun rideAppStats(days: Int): Result<AdminRideAppStats> =
+        SupabaseClient.adminRpc("admin_ride_app_stats", buildJsonObject { put("p_days", days) })
+            .mapCatching { body -> RideAppStats.parse(json.parseToJsonElement(body) as JsonObject) }
+
+    suspend fun appStats(days: Int): Result<AdminAppStats> =
+        SupabaseClient.adminRpc("admin_app_stats", buildJsonObject { put("p_days", days) })
+            .mapCatching { body -> AppStats.parse(json.parseToJsonElement(body) as JsonObject) }
+
+    /** What the engine fixed by itself (0058): whether it is on, and its latest steps, newest first. */
+    suspend fun autohealLog(): Result<Pair<Boolean, List<AutohealStep>>> =
+        SupabaseClient.adminRpc("admin_autoheal_log", buildJsonObject { put("p_limit", 20) }).mapCatching { body ->
+            val root = json.parseToJsonElement(body) as JsonObject
+            (root.bool("enabled") == true) to (root["log"] as? JsonArray).orEmpty().mapNotNull { e ->
+                val r = e as? JsonObject ?: return@mapNotNull null
+                AutohealStep(r.instant("at"), r.str("provider") ?: return@mapNotNull null, r.str("version").orEmpty(), r.str("stage").orEmpty(), r.int("policy"), r.str("detail"))
+            }
+        }
+
+    /** «مشاكل الدخول»: failed sign-ins reported by the phones, grouped by cause, and the sign-ins that worked (0054). */
+    suspend fun loginHealth(days: Int = 7): Result<AdminLoginHealth> =
+        SupabaseClient.adminRpc("admin_login_health", buildJsonObject { put("p_days", days) }).mapCatching { body ->
+            val root = json.parseToJsonElement(body) as JsonObject
+            val s = root["signins"] as? JsonObject
+            AdminLoginHealth(
+                groups = (root["groups"] as? JsonArray).orEmpty().mapNotNull { e ->
+                    val r = e as? JsonObject ?: return@mapNotNull null
+                    LoginFailureGroup(r.str("stage") ?: return@mapNotNull null, r.str("code") ?: return@mapNotNull null, r.int("http") ?: 0,
+                        r.str("provider_code"), r.int("n") ?: 0, r.int("devices") ?: 0, r.instant("last_at"), r.str("detail"), r.str("app_version"))
+                },
+                recent = (root["recent"] as? JsonArray).orEmpty().mapNotNull { e ->
+                    val r = e as? JsonObject ?: return@mapNotNull null
+                    LoginFailure(r.instant("at"), r.str("stage") ?: return@mapNotNull null, r.str("code") ?: return@mapNotNull null, r.int("http") ?: 0,
+                        r.str("provider_code"), r.str("detail"), r.str("support_id"), r.str("app_version"), r.str("maker"), r.int("sdk"))
+                },
+                signins = LoginSignins(s?.int("google_users") ?: 0, s?.int("phone_users") ?: 0, s?.instant("last_google"), s?.instant("last_phone"),
+                    s?.int("new_24h") ?: 0, s?.int("signins_24h") ?: 0),
+            )
+        }
 
     // ---- Activation codes
 

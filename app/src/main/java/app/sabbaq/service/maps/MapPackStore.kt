@@ -136,6 +136,12 @@ object MapPackStore {
         return runCatching { MapPacks.parse(file.readText()) }.getOrNull().also { manifestMemo = file.lastModified() to it }
     }
 
+    /** A city pack's name in the app's language from the stored list (the driver page shows the city a phone reports). */
+    fun cityName(context: Context, id: String?): String? {
+        val pack = cachedManifest(context)?.packs?.firstOrNull { it.id == id } ?: return null
+        return if (app.sabbaq.LocaleManager.isArabic()) pack.name_ar else pack.name_en
+    }
+
     /** The city map pack the driver is in (its id names the city of the default zones), from the stored list. */
     fun currentCity(context: Context): MapPack? {
         val here = ZoneStore.driverLocation() ?: return null

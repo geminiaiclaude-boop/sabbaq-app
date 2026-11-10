@@ -71,6 +71,13 @@ internal enum class AccessGap {
             else -> NEVER
         }
 
+        /**
+         * A free trial the server still offers this account. Signing in starts it by itself, but an
+         * account already signed in never passed through that step and stayed on this page without it.
+         */
+        fun trialWaiting(eligible: Boolean?, enabled: Boolean?, days: Int?): Boolean =
+            eligible == true && enabled == true && (days ?: 0) > 0
+
         /** When access ended, if the server said: the paid end, else the trial end, else the lease end. */
         fun endedAt(snapshot: SubscriptionSnapshot?): Instant? =
             snapshot?.proUntil ?: snapshot?.trialUntil ?: snapshot?.validUntil
@@ -95,8 +102,16 @@ internal fun SubscriptionRequiredPage(snapshot: SubscriptionSnapshot?, onOpenAcc
     val waText = stringResource(R.string.pay_whatsapp_renew_message, SupabaseClient.accountLabel() ?: "—")
     var offer by remember { mutableStateOf<Payments.Offer?>(null) }
     LaunchedEffect(Unit) {
+        var trialTried = false
         while (true) {
             runCatching { SupabaseClient.revalidateLicense() }
+            val latest = SupabaseClient.subscriptionSnapshot()
+            if (!trialTried && AccessGap.trialWaiting(latest?.trialEligible, latest?.trialEnabled, latest?.trialDays)) {
+                trialTried = true
+                if (SupabaseClient.startTrial().getOrNull() == true) {
+                    if (SupabaseClient.hasValidLicense()) Celebrations.accessGranted(SupabaseClient.subscriptionSnapshot())
+                }
+            }
             Payments.offer().getOrNull()?.let { offer = it }
             delay(60_000)
         }
@@ -136,7 +151,7 @@ internal fun SubscriptionRequiredPage(snapshot: SubscriptionSnapshot?, onOpenAcc
         }
 
         // 2. What it means for the driver.
-        SabbaqCard(title = stringResource(R.string.pay_gap_means_title), icon = Icons.Outlined.Info) {
+        SabbaqCard(style = SabbaqCardStyle.Muted, title = stringResource(R.string.pay_gap_means_title), icon = Icons.Outlined.Info) {
             GapLine(Icons.Outlined.PauseCircle, stringResource(R.string.pay_gap_engine_t), stringResource(R.string.pay_gap_engine_b))
             if (gap != AccessGap.CLOSED) {
                 GapLine(Icons.Outlined.TaskAlt, stringResource(R.string.pay_gap_kept_t), stringResource(R.string.pay_gap_kept_b))

@@ -1,5 +1,6 @@
 package app.sabbaq.core.engine
 
+import app.sabbaq.core.Bounds
 import java.util.regex.Pattern
 
 /**
@@ -7,6 +8,10 @@ import java.util.regex.Pattern
  * reader keys on them: `categoryPriceInfo` for the price, `newOrderAddressText` for addresses,
  * `riderInfoText` / `clientRating` for the rating, `acceptButton` / `button` or «قبول» for the
  * accept control, and a few active-trip ids to recognise a running ride.
+ *
+ * Beyond the reference, for Bolt's newer screens (their shape taken from another app's handling of them): the
+ * number and its unit can be separate nodes, the trip's length is not the pickup time, and the accept bar at the
+ * bottom can carry no readable label at all.
  */
 class BoltScreenReader(private val config: EngineConfig) {
     private val policy = config.policy
@@ -19,11 +24,15 @@ class BoltScreenReader(private val config: EngineConfig) {
     private val cashWords = policy.list("bolt.cash")
     private val noise = policy.list("bolt.noise")
     private val acceptWords = policy.list("bolt.accept_words")
+    private val netWords = policy.list("bolt.net_words")
+    private val tripLengthWords = policy.list("bolt.trip_length")
+    private val evidenceWords = policy.list("bolt.offer_evidence")
     /** Why the last [read] returned null (see [JeenyScreenReader.lastMiss]). */
     var lastMiss: String? = null
         private set
 
-    private class Rec(val text: String, val id: String, val top: Int, val node: UiNode)
+    private class Rec(val text: String, val id: String, val top: Int, val node: UiNode, val left: Int = 0)
+    private class Row(val text: String, val top: Int)
 
     fun read(root: UiNode, screenHeight: Int): ParsedRide? {
         val cap = if (screenHeight <= 1600) 300 else 500
@@ -34,17 +43,24 @@ class BoltScreenReader(private val config: EngineConfig) {
         var accept: UiNode? = null
         var clickX = 0
         var clickY = 0
+        val rootBounds = runCatching { root.bounds() }.getOrNull()
+        val screenWidth = rootBounds?.let { it.right - it.left } ?: 0
+        val screenBottom = rootBounds?.bottom?.takeIf { it > 0 } ?: screenHeight
+        var bottomBar: UiNode? = null
         while (queue.isNotEmpty() && visited < cap) {
             val node = queue.removeFirst()
             visited++
             val text = clean(node.text ?: node.description.orEmpty())
             val id = runCatching { node.viewId }.getOrNull()?.substringAfterLast('/').orEmpty()
             if (text.isNotBlank() || id.isNotBlank()) {
-                records += Rec(text, id, node.bounds().top, node)
+                val box = node.bounds()
+                records += Rec(text, id, box.top, node, box.left)
                 val acceptText = acceptWords.any { w -> text == w || text.startsWith("$w ") }
                 val acceptId = id in acceptIds
                 if (accept == null && (acceptText || acceptId)) {
-                    val target = if (node.isClickable) node else clickableAncestor(node, 4)
+                    // A clickable ancestor taller than the policy's share is the whole card: tap the label itself (as Jeeny 24.1.0).
+                    val target = (if (node.isClickable) node else clickableAncestor(node, 4))
+                        ?.let { if (it !== node && !ScreenProfiles.parentAllowed(it, policy.tap.maxTargetShare, screenHeight)) node else it }
                     if (target != null) {
                         val b = target.bounds()
                         if (acceptText || id != "button" || b.centerY >= (screenHeight * 0.72).toInt()) {
@@ -52,6 +68,11 @@ class BoltScreenReader(private val config: EngineConfig) {
                         }
                     }
                 }
+            }
+            if (node.isClickable && bottomBar == null && text.isBlank()) {
+                val box = node.bounds()
+                val h = box.bottom - box.top
+                if (box.right - box.left >= screenWidth * 0.55 && h >= 28 && h <= screenHeight * 0.16 && box.centerY >= screenHeight * 0.8) bottomBar = node
             }
             for (i in 0 until node.childCount) {
                 val child = runCatching { node.child(i) }.getOrNull() ?: continue
@@ -65,21 +86,23 @@ class BoltScreenReader(private val config: EngineConfig) {
 
         val priceRec = records.firstOrNull { it.id in priceIds && it.text.isNotBlank() }
             ?: records.firstOrNull { PRICE.matcher(it.text).find() }
-        val price = priceRec?.let { r ->
-            val m = PRICE.matcher(r.text)
-            if (m.find()) (m.group(1)?.takeIf { it.isNotBlank() } ?: m.group(2))?.replace(',', '.')?.toDoubleOrNull() else null
-        }
-        val floor = priceRec?.let { it.top - 8 } ?: (screenHeight * 0.45).toInt()
+        val rows = rows(records)
+        var price = priceRec?.let { fare(it.text) }
+        var fareTop = if (price != null) priceRec?.top else null
+        if (price == null && policy.switches.splitFare) splitFare(records, rows)?.let { (value, top) -> price = value; fareTop = top }
+        val floor = (fareTop ?: priceRec?.top)?.let { it - 8 } ?: (screenHeight * 0.45).toInt()
 
         val addresses = records.filter { r -> r.top >= floor && isAddress(r) }
             .sortedBy { it.top }.map { it.text }.distinct()
         val pickup = if (addresses.size >= 2) addresses.first() else null
         val destination = addresses.lastOrNull()
 
-        val minutes = records.filter { it.top >= floor }.mapNotNull { r ->
+        val tripLength = rows.filter { hasWord(it.text, tripLengthWords) }.map { it.top }
+        val isPickupTime = { top: Int -> tripLength.none { kotlin.math.abs(it - top) <= ROW_GAP } }
+        val minutes = records.filter { it.top >= floor && isPickupTime(it.top) }.mapNotNull { r ->
             val m = MINUTES.matcher(r.text)
             if (m.find()) m.group(1)?.toIntOrNull()?.let { r.top to it } else null
-        }.minByOrNull { it.first }?.second
+        }.minByOrNull { it.first }?.second ?: if (policy.switches.splitFare) splitMinutes(records, rows, fareTop, floor, isPickupTime) else null
 
         val payment = if (config.paymentFilterMode == PaymentMode.ALL) Payment.UNKNOWN else {
             val all = records.joinToString(" ") { it.text }.lowercase()
@@ -103,6 +126,12 @@ class BoltScreenReader(private val config: EngineConfig) {
         val waitAndSave = records.any { isWaitAndSave(it.text) }
         val ambiguous = destination == null
 
+        if (accept == null && policy.switches.besideRejectFallback && unlabelledOffer(records, rows, price, minutes, fareTop)) {
+            val target = bottomBar ?: PointTarget(Bounds(screenWidth / 2 - 1, screenBottom - maxOf((screenHeight * 0.058).toInt(), 36) - 1,
+                screenWidth / 2 + 1, screenBottom - maxOf((screenHeight * 0.058).toInt(), 36) + 1))
+            val b = target.bounds()
+            accept = target; clickX = b.centerX; clickY = b.centerY
+        }
         val node = accept ?: run {
             lastMiss = if (price == null && minutes == null && ambiguous) "not_offer_screen" else "no_accept"
             return null
@@ -113,6 +142,64 @@ class BoltScreenReader(private val config: EngineConfig) {
             addressAmbiguous = ambiguous, clickX = clickX, clickY = clickY, addresses = addresses,
             pickup = pickup, payment = payment, rating = rating, waitAndSave = waitAndSave, nodesVisited = visited,
         )
+    }
+
+    /** Nodes on one visual line, joined in reading order. */
+    private fun rows(records: List<Rec>): List<Row> {
+        val out = ArrayList<Row>()
+        var lineTop = Int.MIN_VALUE
+        var line = ArrayList<Rec>()
+        fun flush() { if (line.isNotEmpty()) out += Row(line.sortedBy { it.left }.joinToString(" ") { it.text }, lineTop) }
+        for (r in records.filter { it.text.isNotBlank() }.sortedBy { it.top }) {
+            if (line.isEmpty() || r.top - lineTop <= ROW_GAP) { if (line.isEmpty()) lineTop = r.top; line.add(r) }
+            else { flush(); line = arrayListOf(r); lineTop = r.top }
+        }
+        flush()
+        return out
+    }
+
+    private fun fare(text: String): Double? {
+        val m = PRICE.matcher(text)
+        if (m.find()) return (m.group(1)?.takeIf { it.isNotBlank() } ?: m.group(2))?.replace(',', '.')?.toDoubleOrNull()
+        val net = NET_FARE.matcher(text)
+        if (net.find()) return (net.group(1) ?: net.group(2))?.toDoubleOrNull()
+        return null
+    }
+
+    /** A fare whose number and currency are separate nodes: on one line, or the nearest number within [NEAR_GAP]. */
+    private fun splitFare(records: List<Rec>, rows: List<Row>): Pair<Double, Int>? {
+        rows.forEach { row -> if (!DISTANCE.matcher(row.text).find()) fare(row.text)?.let { return it to row.top } }
+        for (unit in records.filter { CURRENCY_WORD.matcher(it.text).find() }) {
+            val number = records.filter { it !== unit && kotlin.math.abs(it.top - unit.top) <= NEAR_GAP && LONE_AMOUNT.matcher(it.text).matches() }
+                .minByOrNull { kotlin.math.abs(it.top - unit.top) } ?: continue
+            number.text.trim().toDoubleOrNull()?.let { return it to unit.top }
+        }
+        return null
+    }
+
+    /** Pickup minutes split over nodes, below the fare: «4» beside «دقيقة». */
+    private fun splitMinutes(records: List<Rec>, rows: List<Row>, fareTop: Int?, floor: Int, isPickupTime: (Int) -> Boolean): Int? {
+        val lowest = fareTop?.let { it + BELOW_FARE } ?: floor
+        for (row in rows) {
+            if (row.top < lowest || !isPickupTime(row.top)) continue
+            val m = MINUTES.matcher(row.text)
+            if (m.find()) return m.group(1)?.toIntOrNull()
+        }
+        for (word in records.filter { it.top >= lowest && isPickupTime(it.top) && MINUTE_WORD.matcher(it.text).find() }) {
+            val number = records.filter { it !== word && kotlin.math.abs(it.top - word.top) <= NEAR_GAP && LONE_MINUTES.matcher(it.text).matches() }
+                .minByOrNull { kotlin.math.abs(it.top - word.top) } ?: continue
+            return number.text.trim().toIntOrNull()
+        }
+        return null
+    }
+
+    /** Everything an offer shows except a readable button: the net fare, Bolt or a reject word, and two time lines below the fare. */
+    private fun unlabelledOffer(records: List<Rec>, rows: List<Row>, price: Double?, minutes: Int?, fareTop: Int?): Boolean {
+        if (price == null || minutes == null || fareTop == null) return false
+        if (records.none { hasWord(it.text, netWords) }) return false
+        if (records.none { hasWord(it.text, evidenceWords) }) return false
+        val times = rows.filter { it.top > fareTop + BELOW_FARE && MINUTES.matcher(it.text).find() }.map { it.top }.sorted()
+        return times.zipWithNext().any { (a, b) -> b - a > TIME_LINES_GAP }
     }
 
     private fun isAddress(r: Rec): Boolean {
@@ -142,7 +229,37 @@ class BoltScreenReader(private val config: EngineConfig) {
         /** Patterns the reference engine builds with `Xw(pattern, flags)` compile CASE_INSENSITIVE | UNICODE_CASE (0x42). */
         private val BIDI: Pattern = Pattern.compile("[\\u200E\\u200F\\u061C\\u202A-\\u202E\\u2066-\\u2069]")
         val MINUTES: Pattern = Pattern.compile("(?<!\\d)(\\d+)\\s*(?:دقيقة|دقائق|دقيقه|دقائ|mins|min)", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
-        val PRICE: Pattern = Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*(?:ر\\.?\\s?س|﷼|sar)|(?:ر\\.?\\s?س|﷼|sar)\\s*(\\d+(?:[.,]\\d+)?)", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
+        private const val CURRENCY_MARK = "ر\\.?\\s?س|﷼|⃁|sar|\\bsr\\b|ريال"
+        val PRICE: Pattern = Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*(?:$CURRENCY_MARK)|(?:$CURRENCY_MARK)\\s*(\\d+(?:[.,]\\d+)?)", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
+        private const val NET = "صافي(?:\\s+الأرباح)?|net(?:\\s+earnings)?"
+        private val NET_FARE: Pattern = Pattern.compile("(?:$NET)\\s*[:：-]?\\s*(\\d{1,5}(?:\\.\\d{1,2})?)|(\\d{1,5}(?:\\.\\d{1,2})?)\\s*\\(?\\s*(?:$NET)", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
+        private val CURRENCY_WORD: Pattern = Pattern.compile("$CURRENCY_MARK|صافي|\\bnet\\b", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
+        private val MINUTE_WORD: Pattern = Pattern.compile("دقيقة|دقائق|دقيقه|\\bmins?\\b", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
+        private val LONE_AMOUNT: Pattern = Pattern.compile("\\s*\\d{1,5}(?:\\.\\d{1,2})?\\s*")
+        private val LONE_MINUTES: Pattern = Pattern.compile("\\s*\\d{1,3}\\s*")
+        val NET_WORDS = listOf("صافي", "net")
+        val TRIP_LENGTH_WORDS = listOf("مدة الرحلة", "وقت الرحلة", "مدة المشوار", "trip duration", "ride duration")
+        val OFFER_EVIDENCE_WORDS = listOf("bolt", "بولت", "رفض", "reject", "decline")
+
+        /** [words] appear in [text] as whole words, so «net» is not found in «network». */
+        fun hasWord(text: String, words: List<String>): Boolean {
+            val lower = text.lowercase()
+            return words.any { w ->
+                val word = w.lowercase()
+                var at = lower.indexOf(word)
+                while (at >= 0) {
+                    val before = lower.getOrNull(at - 1)
+                    val after = lower.getOrNull(at + word.length)
+                    if ((before == null || !before.isLetterOrDigit()) && (after == null || !after.isLetterOrDigit())) return@any true
+                    at = lower.indexOf(word, at + 1)
+                }
+                false
+            }
+        }
+        private const val ROW_GAP = 18
+        private const val NEAR_GAP = 42
+        private const val BELOW_FARE = 24
+        private const val TIME_LINES_GAP = 35
         val DISTANCE: Pattern = Pattern.compile("\\d+(?:[.,]\\d+)?\\s*(?:km|كم|متر)", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
         val CITY: Pattern = Pattern.compile("جدة|الرياض|مكة|المكرمة|المدينة|الدمام|الخبر|الطائف|تبوك|بريدة|خميس|أبها|الجبيل|ينبع|نجران|جازان|حائل|القطيف|الأحساء|عرعر|سكاكا")
         val POSTCODE: Pattern = Pattern.compile("\\d{4,5}")
@@ -166,7 +283,7 @@ class BoltScreenReader(private val config: EngineConfig) {
         fun clean(raw: String): String {
             val stripped = BIDI.matcher(raw).replaceAll("")
             if (stripped.isBlank()) return ""
-            return JeenyLexicon.latinDigits(stripped).trim()
+            return JeenyLexicon.latinDigits(stripped).replace('٫', '.').trim()
         }
 
         /** «ووفر», or "wait" and "save" together (`Y2.process`). */

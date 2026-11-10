@@ -1,5 +1,6 @@
 package app.sabbaq.service.zones
 
+import app.sabbaq.fleet.EnginePolicyRepository
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -286,12 +287,14 @@ object GeocodeWorker {
             while (isActive) {
                 val text = ZoneStore.takeNext() ?: break
                 val near = ZoneStore.driverLocation()
-                // Sabbaq's server first: one shared answer for every driver, Google behind it.
-                when (val server = runCatching { SupabaseClient.geocodeResolve(ZoneStore.sharedKey(text), text, near) }
-                    .getOrDefault(SupabaseClient.GeocodeAnswer.Unavailable)) {
-                    is SupabaseClient.GeocodeAnswer.Found -> { ZoneStore.finish(text, server.points); continue }
-                    SupabaseClient.GeocodeAnswer.NotFound -> { ZoneStore.finishNotFound(text); continue }
-                    SupabaseClient.GeocodeAnswer.Unavailable -> Unit
+                // Sabbaq's server first: one shared answer for every driver, Google behind it (the policy may reorder or drop it).
+                if ("server" in EnginePolicyRepository.policy().zones.geocodeOrder) {
+                    when (val server = runCatching { SupabaseClient.geocodeResolve(ZoneStore.sharedKey(text), text, near) }
+                        .getOrDefault(SupabaseClient.GeocodeAnswer.Unavailable)) {
+                        is SupabaseClient.GeocodeAnswer.Found -> { ZoneStore.finish(text, server.points); continue }
+                        SupabaseClient.GeocodeAnswer.NotFound -> { ZoneStore.finishNotFound(text); continue }
+                        SupabaseClient.GeocodeAnswer.Unavailable -> Unit
+                    }
                 }
                 ZoneStore.finish(text, freeLookup(app, text, near))
                 delay(1_100L)
@@ -319,11 +322,20 @@ object GeocodeWorker {
      * driver's region (±1°) are dropped so a same-named street in another city never wins.
      */
     private suspend fun freeLookup(context: Context, text: String, near: DoubleArray?): List<DoubleArray> {
+        val rules = EnginePolicyRepository.policy().zones
         fun local(points: List<DoubleArray>) = if (near == null) points
-            else points.filter { kotlin.math.abs(it[0] - near[0]) <= 1.0 && kotlin.math.abs(it[1] - near[1]) <= 1.0 }
-        return local(runCatching { androidGeocoder(context, text, near) }.getOrDefault(emptyList()))
-            .ifEmpty { local(CityIndexStore.suggestRemote(text, 3).flatMap { it.points.take(1) }) }
-            .ifEmpty { local(runCatching { nominatim(text, near) }.getOrDefault(emptyList())) }
+            else points.filter { kotlin.math.abs(it[0] - near[0]) <= rules.regionDeg && kotlin.math.abs(it[1] - near[1]) <= rules.regionDeg }
+        // The free sources in the policy's order (schema 5); the built-in order is the phone's geocoder, Photon, Nominatim.
+        for (source in rules.geocodeOrder) {
+            val found = when (source) {
+                "phone" -> local(runCatching { androidGeocoder(context, text, near) }.getOrDefault(emptyList()))
+                "photon" -> local(CityIndexStore.suggestRemote(text, 3).flatMap { it.points.take(1) })
+                "nominatim" -> local(runCatching { nominatim(text, near) }.getOrDefault(emptyList()))
+                else -> emptyList()
+            }
+            if (found.isNotEmpty()) return found
+        }
+        return emptyList()
     }
 
     /** A name for a drawn zone from its centre («اقترح الاسم من الخريطة»): district, else locality. */

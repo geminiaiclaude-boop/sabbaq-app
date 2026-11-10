@@ -175,7 +175,7 @@ object ZoneWarmer {
      */
     fun corridorLoop(config: () -> EngineConfig, running: () -> Boolean): Job = scope.launch {
         while (isActive) {
-            delay(CORRIDOR_EVERY_MS)
+            delay(runCatching { app.sabbaq.fleet.EnginePolicyRepository.policy().zones.corridorEveryMs }.getOrDefault(CORRIDOR_EVERY_MS))
             val cfg = config()
             if (running() && cfg.destZonesEnabled && cfg.destZonesOnTheWayEnabled) {
                 runCatching { warmCorridor(cfg, ZoneStore.driverLocation()) }

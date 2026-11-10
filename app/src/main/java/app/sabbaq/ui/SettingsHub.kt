@@ -205,7 +205,7 @@ internal fun SettingsHubPage(
 
         SettingsSection.Diagnostics -> {
             LiveAcceptTestEntry(Modifier.sabbaqEntrance(0))
-            SupportIdCard(Modifier.sabbaqEntrance(1))
+            // The support code now sits with the account ID in «حسابي» (UX review 2026-11-09).
         }
 
         SettingsSection.Platforms -> SupportedPlatformsCard(Modifier.sabbaqEntrance(0))
@@ -243,29 +243,6 @@ internal fun LiveAcceptTestEntry(modifier: Modifier = Modifier) {
             text = stringResource(R.string.live_test_start),
             onClick = { runCatching { context.startActivity(android.content.Intent(context, LiveAcceptTestActivity::class.java)) } },
             icon = Icons.Outlined.PlayArrow,
-        )
-    }
-}
-
-/** The support id from the diagnostics page, so a complaint can be linked without opening «حسابي». */
-@Composable
-private fun SupportIdCard(modifier: Modifier = Modifier) {
-    val id = TelemetryRepository.currentCorrelationId() ?: return
-    @Suppress("DEPRECATION")
-    val clipboard = LocalClipboardManager.current
-    var copied by rememberSaveable { mutableStateOf(false) }
-    SabbaqCard(
-        title = stringResource(R.string.support_id_title),
-        subtitle = stringResource(R.string.support_id_sub),
-        icon = Icons.Outlined.Info,
-        modifier = modifier,
-    ) {
-        Text(id, style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Ltr))
-        SabbaqButton(
-            text = if (copied) stringResource(R.string.support_id_copied) else stringResource(R.string.support_id_copy),
-            onClick = { clipboard.setText(AnnotatedString(id)); copied = true },
-            style = SabbaqButtonStyle.Secondary,
-            icon = Icons.Outlined.ContentCopy,
         )
     }
 }

@@ -18,7 +18,10 @@ import app.sabbaq.support.SupportConversation
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -506,6 +509,16 @@ object SupabaseClient {
      */
     private suspend fun deleteMyFiles(bucket: String, pattern: Regex): Result<Unit> {
         val folder = accountId() ?: return Result.failure(FeatureException(FeatureFailure.SESSION))
+        return deleteFolderFiles(bucket, folder, pattern)
+    }
+
+    /** The administration deletes a driver's receipts and support files before deleting the account (0039). */
+    suspend fun adminDeleteDriverFiles(driverId: String): Result<Unit> {
+        deleteFolderFiles("receipts", driverId, RECEIPT_PATH).onFailure { return Result.failure(it) }
+        return deleteFolderFiles("support", driverId, SupportConversation.FILE_PATH)
+    }
+
+    private suspend fun deleteFolderFiles(bucket: String, folder: String, pattern: Regex): Result<Unit> {
         repeat(50) {
             val listBody = buildJsonObject { put("prefix", folder); put("limit", 1000); put("offset", 0) }.toString().toRequestBody(jsonMediaType)
             val names = featureCall({ token -> authenticatedRequest(endpoint("storage/v1/object/list/$bucket"), token, listBody) }) { response ->
@@ -763,7 +776,9 @@ object SupabaseClient {
      * يبدأ Google Credential Manager من Activity فقط، ثم يستبدل Google ID token بجلسة
      * Supabase ويفحص إنشاء ملف السائق قبل كشف رمز الجلسة للمستدعي.
      */
-    suspend fun signInWithGoogle(context: Context): Result<String> {
+    suspend fun signInWithGoogle(context: Context): Result<String> = googleSignIn(context).reportedAs("google")
+
+    private suspend fun googleSignIn(context: Context): Result<String> {
         val webClientId = NetworkInputValidator.googleWebClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
             ?: return invalidInput((if (LocaleManager.isArabic()) "الدخول باستخدام Google غير متاح في هذا الإصدار. حدّث التطبيق أو جرّب رقم الجوال." else "Google sign-in is not available in this version. Update the app or try the phone number."))
         val activity = context.findActivity()
@@ -791,9 +806,11 @@ object SupabaseClient {
             throw cancelled
         } catch (credEx: GetCredentialException) {
             val type = credEx.type.substringAfterLast('.').ifBlank { "UNKNOWN" }
-            return Result.failure(ClientRequestException((if (LocaleManager.isArabic()) "تعذر الحصول على هوية Google من خدمات الجهاز. [G-PLAY-$type]" else "Could not get the Google identity from the device services. [G-PLAY-$type]")))
-        } catch (_: Exception) {
-            return Result.failure(ClientRequestException((if (LocaleManager.isArabic()) "تعذر بدء تسجيل الدخول باستخدام Google. [G-INIT-FAIL]" else "Could not start Google sign-in. [G-INIT-FAIL]")))
+            return Result.failure(ClientRequestException((if (LocaleManager.isArabic()) "تعذر الحصول على هوية Google من خدمات الجهاز. [G-PLAY-$type]" else "Could not get the Google identity from the device services. [G-PLAY-$type]"),
+                detail = credEx.javaClass.simpleName))
+        } catch (error: Exception) {
+            return Result.failure(ClientRequestException((if (LocaleManager.isArabic()) "تعذر بدء تسجيل الدخول باستخدام Google. [G-INIT-FAIL]" else "Could not start Google sign-in. [G-INIT-FAIL]"),
+                detail = error.javaClass.simpleName))
         }
         val idToken = NetworkInputValidator.token(googleCredential.idToken)
             ?: return invalidInput((if (LocaleManager.isArabic()) "رمز هوية Google غير صالح أو منتهي الصلاحية. [G-TOKEN-INVALID]" else "The Google identity token is invalid or expired. [G-TOKEN-INVALID]"))
@@ -831,7 +848,9 @@ object SupabaseClient {
     }
 
     /** يرسل تحدي OTP إلى رقم سعودي بعد تحويله فقط إلى +9665XXXXXXXX. */
-    suspend fun requestPhoneOtp(phone: String): Result<Unit> {
+    suspend fun requestPhoneOtp(phone: String): Result<Unit> = phoneOtpRequest(phone).reportedAs("otp_request")
+
+    private suspend fun phoneOtpRequest(phone: String): Result<Unit> {
         val safePhone = NetworkInputValidator.saudiE164(phone)
             ?: return invalidInput("أدخل رقم جوالك السعودي المكوّن من 10 أرقام ويبدأ بـ05.")
         val attempt = sessions.beginAuthentication()
@@ -855,7 +874,9 @@ object SupabaseClient {
      * يتحقق من ستة أرقام فقط ثم ينشئ ملف السائق قبل تفعيل الجلسة الذاكرية.
      * لا يُحفظ الرمز أو nonce أو أي token على القرص.
      */
-    suspend fun verifyPhoneOtp(phone: String, code: String): Result<String> {
+    suspend fun verifyPhoneOtp(phone: String, code: String): Result<String> = phoneOtpVerify(phone, code).reportedAs("otp_verify")
+
+    private suspend fun phoneOtpVerify(phone: String, code: String): Result<String> {
         val safePhone = NetworkInputValidator.saudiE164(phone)
             ?: return invalidInput("أدخل رقم جوالك السعودي المكوّن من 10 أرقام ويبدأ بـ05.")
         val safeCode = NetworkInputValidator.otpCode(code)
@@ -889,6 +910,89 @@ object SupabaseClient {
         }
     }
 
+    /**
+     * Phone sign-in with a password, no SMS code (0060, Edge function phone-access): whether [phone] is registered, so the
+     * screen opens the sign-in page or the sign-up page.
+     */
+    suspend fun phoneRegistered(phone: String): Result<Boolean> = networkCall {
+        val safePhone = NetworkInputValidator.mobileE164(phone)
+            ?: return@networkCall invalidInput(phoneFormatMessage())
+        val response = phoneAccess(buildJsonObject { put("action", "check"); put("phone", safePhone) })
+        if (!response.isSuccessful) return@networkCall phoneAccessFailure(response)
+        val registered = runCatching { json.parseToJsonElement(response.body).jsonObject["registered"]?.jsonPrimitive?.booleanOrNull }.getOrNull()
+            ?: return@networkCall Result.failure(ClientRequestException(phoneAccessMessage("server")))
+        Result.success(registered)
+    }.reportedAs("phone_access")
+
+    /**
+     * Signs in with [phone] and [password] from any phone, creates the account when [fullName] is given, or sets
+     * [password] as the new one with the administration's [resetCode] (0060). The session comes from a one-time hash
+     * exchanged at /auth/v1/verify; the password never reaches Supabase Auth.
+     */
+    suspend fun phoneSignIn(phone: String, password: String, deviceId: String?, fullName: String? = null, resetCode: String? = null): Result<String> =
+        phoneSignInCall(phone, password, deviceId, fullName, resetCode).reportedAs("phone_access")
+
+    private suspend fun phoneSignInCall(phone: String, password: String, deviceId: String?, fullName: String?, resetCode: String?): Result<String> {
+        val safePhone = NetworkInputValidator.mobileE164(phone) ?: return invalidInput(phoneFormatMessage())
+        if (password.length !in 6..72 || password.trim() != password) return invalidInput(phoneAccessMessage("weak_password"))
+        val attempt = sessions.beginAuthentication()
+        val fingerprint = DeviceFingerprint.current()
+        return networkCall {
+            val response = phoneAccess(buildJsonObject {
+                put("action", if (fullName != null) "register" else "login")
+                put("phone", safePhone); put("password", password)
+                deviceId?.let { put("device_id", it) }
+                fingerprint?.let { put("fingerprint", it) }
+                fullName?.let { put("full_name", it) }
+                resetCode?.filter(Char::isDigit)?.takeIf { it.length == 6 }?.let { put("reset", it) }
+            })
+            if (!response.isSuccessful) return@networkCall phoneAccessFailure(response)
+            val hash = runCatching { json.parseToJsonElement(response.body).jsonObject["token_hash"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+                ?: return@networkCall Result.failure(ClientRequestException(phoneAccessMessage("server")))
+            val verify = execute(requestBuilder(endpoint("auth/v1/verify"))
+                .post(buildJsonObject { put("type", "magiclink"); put("token_hash", hash) }.toString().toRequestBody(jsonMediaType))
+                .build())
+            if (!verify.isSuccessful) return@networkCall httpFailure("phone_access", verify)
+            val token = accessTokenFrom(verify.body)
+                ?: return@networkCall Result.failure(ClientRequestException(phoneAccessMessage("server")))
+            val profile = ensureDriverProfile(token, fullName)
+            if (profile.isFailure) return@networkCall Result.failure(profile.exceptionOrNull()!!)
+            claimPendingReferral(token)
+            if (!sessions.activate(attempt, token)) return@networkCall staleSessionFailure()
+            refreshToken = tokenPairFrom(verify.body)?.second
+            accessIssuedAt = SystemClock.elapsedRealtime()
+            Result.success(token)
+        }
+    }
+
+    private fun phoneAccess(body: kotlinx.serialization.json.JsonObject): HttpResponse =
+        execute(requestBuilder(endpoint("functions/v1/phone-access")).post(body.toString().toRequestBody(jsonMediaType)).build())
+
+    private fun phoneAccessFailure(response: HttpResponse): Result<Nothing> {
+        val code = runCatching { json.parseToJsonElement(response.body).jsonObject["error"]?.jsonPrimitive?.contentOrNull }.getOrNull() ?: "server"
+        return Result.failure(ClientRequestException(phoneAccessMessage(code), response.code, code, null))
+    }
+
+    private fun phoneFormatMessage(): String = if (LocaleManager.isArabic()) "أدخل رقم جوال سعودي يبدأ بـ05 أو أردني يبدأ بـ07، من 10 أرقام."
+        else "Enter a Saudi mobile starting 05 or a Jordanian one starting 07, 10 digits."
+
+    /** The driver's words for each answer of phone-access, with a support code. */
+    internal fun phoneAccessMessage(code: String): String {
+        val ar = LocaleManager.isArabic()
+        return when (code) {
+            "wrong_password" -> if (ar) "كلمة المرور غير صحيحة. إن نسيتها اطلب رمزًا من الإدارة. [P-PASSWORD]" else "Wrong password. If you forgot it, ask the administration for a code. [P-PASSWORD]"
+            "wrong_reset" -> if (ar) "رمز الإدارة غير صحيح أو انتهت مدته (30 دقيقة). اطلب رمزًا جديدًا. [P-RESET]" else "The administration's code is wrong or expired (30 minutes). Ask for a new one. [P-RESET]"
+            "weak_password" -> if (ar) "كلمة المرور من 6 أحرف على الأقل، بلا مسافة في أولها أو آخرها. [P-WEAK]" else "The password needs at least 6 characters, with no space at its start or end. [P-WEAK]"
+            "not_registered" -> if (ar) "هذا الرقم غير مسجّل. أنشئ حسابًا جديدًا. [P-NOT-REGISTERED]" else "This number is not registered. Create a new account. [P-NOT-REGISTERED]"
+            "taken" -> if (ar) "هذا الرقم مسجّل الآن. اختر «تسجيل الدخول». [P-TAKEN]" else "This number is registered now. Choose «Sign in». [P-TAKEN]"
+            "limited" -> if (ar) "محاولات كثيرة. حاول مجددًا بعد ساعة. [P-LIMITED]" else "Too many tries. Try again in an hour. [P-LIMITED]"
+            "name_required" -> if (ar) "اكتب اسمك (حرفان على الأقل). [P-NAME]" else "Enter your name (at least two letters). [P-NAME]"
+            "bad_phone" -> phoneFormatMessage() + " [P-FORMAT]"
+            "bad_device" -> if (ar) "تعذر التعرّف على هذا الجوال. [P-DEVICE]" else "This phone could not be identified. [P-DEVICE]"
+            else -> if (ar) "تعذر الدخول بالرقم الآن. تحقق من الاتصال وحاول مجددًا. [P-SERVER]" else "Phone sign-in is not available right now. Check the connection and try again. [P-SERVER]"
+        }
+    }
+
     /** يقرأ سياسة الاشتراك العامة من RPC بلا جلسة ولا يقدم بديلًا محليًا عند الفشل. */
     suspend fun fetchPublicOffer(): Result<PublicOffer> = networkCall {
         val request = requestBuilder(endpoint("rest/v1/rpc/public_offer"))
@@ -917,6 +1021,28 @@ object SupabaseClient {
     /** Told every licence answer (CelebrationCenter.observe). */
     @Volatile var subscriptionListener: ((SubscriptionSnapshot) -> Unit)? = null
 
+    @Volatile private var fingerprintReportedFor: String? = null
+
+    /**
+     * Tells the server the phone's one-way hardware digest (0040), once per account in each run of the
+     * app and before anything a trial depends on. Failing to report never blocks the driver: the
+     * Android-id check still stands, and the next check tries again.
+     */
+    private suspend fun reportDeviceFingerprint(token: String) {
+        val account = accountId() ?: return
+        if (fingerprintReportedFor == account) return
+        val fingerprint = DeviceFingerprint.current() ?: return
+        networkCall {
+            val request = authenticatedRequest(
+                endpoint("rest/v1/rpc/report_device_fingerprint"),
+                token,
+                buildJsonObject { put("p_fingerprint", fingerprint) }.toString().toRequestBody(jsonMediaType)
+            )
+            val response = execute(request)
+            if (response.isSuccessful) Result.success(Unit) else httpFailure("report_device_fingerprint", response)
+        }.onSuccess { fingerprintReportedFor = account }
+    }
+
     /**
      * يبدأ التجربة على الخادم للجهاز المربوط فقط. الرد `ok` لا يكوّن lease محليًا؛
      * يجب أن يعقبَه `license_status` ناجح، وتكون قيمة النتيجة هي نتيجة إعادة الفحص.
@@ -926,6 +1052,7 @@ object SupabaseClient {
             ?: return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد"))
         val deviceId = session.deviceId
             ?: return Result.failure(ClientRequestException("أعد تسجيل الدخول قبل بدء تجربتك."))
+        reportDeviceFingerprint(session.token)
         return networkCall {
             val request = authenticatedRequest(
                 endpoint("rest/v1/rpc/start_trial"),
@@ -962,6 +1089,8 @@ object SupabaseClient {
     suspend fun deleteAccount(): Result<Unit> {
         val session = sessions.snapshot()
             ?: return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد"))
+        // A banned account's deletion is refused by the server (0044): keep its files until the administration decides.
+        if (subscriptionSnapshot()?.state == LicenseState.BANNED) return Result.failure(ClientRequestException(if (LocaleManager.isArabic()) "لا يمكن حذف حساب محظور من التطبيق. تواصل مع إدارة سبّاق." else "A blocked account cannot be deleted from the app. Contact Sabbaq's administration."))
         // Receipt photos and support files first: the account's rows go with it, stored files do not (0029, 0033).
         if (deleteMyReceipts().isFailure) {
             return Result.failure(ClientRequestException(if (LocaleManager.isArabic()) "تعذر حذف صور الإيصالات. تحقق من الاتصال ثم أعد المحاولة."
@@ -989,6 +1118,7 @@ object SupabaseClient {
                 Result.failure(ClientRequestException(
                     when (result["error"]?.jsonPrimitive?.contentOrNull) {
                         "admin_account" -> "حسابات الإدارة لا تُحذف من التطبيق؛ تواصل مع مسؤول النظام."
+                        "account_blocked" -> if (LocaleManager.isArabic()) "لا يمكن حذف حساب محظور من التطبيق. تواصل مع إدارة سبّاق." else "A blocked account cannot be deleted from the app. Contact Sabbaq's administration."
                         "not_found" -> "لم يعد هذا الحساب موجودًا."
                         else -> "تعذر حذف الحساب الآن. حاول مجددًا بعد قليل."
                     }
@@ -1065,6 +1195,7 @@ object SupabaseClient {
         if (!sessions.isCurrentToken(safeToken)) {
             return Result.failure(ClientRequestException("انتهت الجلسة أو تغيّرت؛ سجّل الدخول من جديد"))
         }
+        reportDeviceFingerprint(safeToken)
 
         return networkCall {
             val requestStartedAt = sessions.monotonicNow()
@@ -1134,6 +1265,8 @@ object SupabaseClient {
     suspend fun revalidateLicense(): Result<Boolean> {
         // Renew before the access token ages out, and once more if the server already refused it.
         if (refreshToken != null && SystemClock.elapsedRealtime() - accessIssuedAt > RENEW_AFTER_MILLIS) renewAccessToken()
+        // Phones already signed in fill the ledger too, without signing in again.
+        sessions.snapshot()?.token?.let { reportDeviceFingerprint(it) }
         val first = revalidateOnce()
         if (first.exceptionOrNull() is SessionExpiredException) {
             if (renewAccessToken()) return revalidateOnce()
@@ -1258,15 +1391,34 @@ object SupabaseClient {
                 ?.let { Result.success(it) } ?: Result.failure(FeatureException(FeatureFailure.UNAVAILABLE))
         }
 
+    /** `announcements` (0068): the live announcements for this account, newest first, as JSON. */
+    suspend fun announcements(): Result<String> =
+        supportCall("rpc/announcements", buildJsonObject { }) { response ->
+            if (response.isSuccessful) Result.success(response.body) else Result.failure(FeatureException.fromStatus(response.code))
+        }
+
+    /** `announcement_seen` (0068): the popup was shown, or one of its buttons tapped; counted once per account. */
+    suspend fun announcementSeen(id: Long, clicked: Boolean): Result<Unit> =
+        supportCall("rpc/announcement_seen", buildJsonObject { put("p_id", id); put("p_clicked", clicked) }) { response ->
+            if (response.isSuccessful) Result.success(Unit) else Result.failure(FeatureException.fromStatus(response.code))
+        }
+
     /** `social_links` (0032): Sabbaq's social accounts switched on, as JSON. */
     suspend fun socialLinks(): Result<String> =
         supportCall("rpc/social_links", buildJsonObject { }) { response ->
             if (response.isSuccessful) Result.success(response.body) else Result.failure(FeatureException.fromStatus(response.code))
         }
 
-    /** `engine_policy` (0031): the engine policy for this phone, {"version": 0} when none applies. */
+    /**
+     * `engine_policy` (0031, schema since 0038): the engine policy for this phone, {"version": 0}
+     * when none applies. The schema it reads is sent, so a policy written for a newer one is
+     * never served to it.
+     */
     suspend fun enginePolicy(): Result<JsonObject> =
-        supportCall("rpc/engine_policy", buildJsonObject { put("p_app_code", app.sabbaq.BuildConfig.VERSION_CODE) }) { response ->
+        supportCall("rpc/engine_policy", buildJsonObject {
+            put("p_app_code", app.sabbaq.BuildConfig.VERSION_CODE)
+            put("p_schema", app.sabbaq.core.engine.EnginePolicy.SCHEMA)
+        }) { response ->
             if (!response.isSuccessful) return@supportCall Result.failure(FeatureException.fromStatus(response.code))
             (runCatching { json.parseToJsonElement(response.body) as JsonObject }.getOrNull())
                 ?.let { Result.success(it) } ?: Result.failure(FeatureException(FeatureFailure.UNAVAILABLE))
@@ -1553,8 +1705,9 @@ object SupabaseClient {
         val providerCode = runCatching {
             json.parseToJsonElement(response.body).jsonObject["error_code"]?.jsonPrimitive?.contentOrNull
         }.getOrNull()
-        val message = CustomerErrorMessages.forResponse(response.code, providerCode, serverErrorDetail(response.body), operation)
-        return Result.failure(ClientRequestException(message))
+        val detail = serverErrorDetail(response.body)
+        val message = CustomerErrorMessages.forResponse(response.code, providerCode, detail, operation)
+        return Result.failure(ClientRequestException(message, response.code, providerCode, detail))
     }
 
     private fun serverErrorDetail(body: String): String? {
@@ -1581,12 +1734,40 @@ object SupabaseClient {
         } catch (_: ResponseTooLargeException) {
             Result.failure(ClientRequestException("تعذر إكمال هذه الخطوة. حاول مجددًا بعد قليل."))
         } catch (_: IOException) {
-            Result.failure(ClientRequestException("تعذر الاتصال بالخدمة؛ تحقق من الشبكة وحاول لاحقًا"))
+            Result.failure(ClientRequestException("تعذر الاتصال بالخدمة؛ تحقق من الشبكة وحاول لاحقًا", http = 0))
         } catch (error: ClientRequestException) {
             Result.failure(error)
         } catch (_: Exception) {
             Result.failure(ClientRequestException("تعذر إكمال العملية بسبب استجابة غير متوقعة"))
         }
+    }
+
+    private val loginReports = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val lastLoginReport = HashMap<String, Long>()
+
+    /**
+     * A failed sign-in step goes to the administration's «مشاكل الدخول» card (`report_login_failure`, 0054) without
+     * a session: the step, the support code the driver saw, the status and Supabase's own words, never the number,
+     * the code or a token. The same failure is sent once a minute at most; sending never delays or changes [this].
+     */
+    private fun <T> Result<T>.reportedAs(stage: String): Result<T> {
+        val error = exceptionOrNull() ?: return this
+        if (error is CancellationException) return this
+        val request = error as? ClientRequestException
+        val code = LoginFailureReport.code(error.message, request?.http ?: -1)
+        val now = SystemClock.elapsedRealtime()
+        synchronized(lastLoginReport) {
+            val last = lastLoginReport["$stage/$code"]
+            if (last != null && now - last < 60_000L) return this
+            lastLoginReport["$stage/$code"] = now
+        }
+        val body = LoginFailureReport.body(stage, code, request?.http ?: -1, request?.providerCode, request?.detail,
+            app.sabbaq.telemetry.TelemetryRepository.currentCorrelationId(), BuildConfig.VERSION_NAME,
+            android.os.Build.MANUFACTURER, android.os.Build.VERSION.SDK_INT)
+        loginReports.launch {
+            runCatching { execute(requestBuilder(endpoint("rest/v1/rpc/report_login_failure")).post(body.toString().toRequestBody(jsonMediaType)).build()) }
+        }
+        return this
     }
 
     private fun <T> invalidInput(message: String): Result<T> = Result.failure(ClientRequestException(message))
@@ -1598,7 +1779,13 @@ object SupabaseClient {
         val isSuccessful: Boolean get() = code in 200..299
     }
 
-    private class ClientRequestException(message: String) : Exception(message)
+    /** [http] is the server's status (0: no answer, -1: refused on the phone); the rest is what Supabase said. */
+    private class ClientRequestException(
+        message: String,
+        val http: Int = -1,
+        val providerCode: String? = null,
+        val detail: String? = null,
+    ) : Exception(message)
     private class SessionExpiredException : Exception("انتهت الجلسة؛ جارٍ تجديدها")
     private class RefreshRefusedException : Exception("رفض الخادم تجديد الجلسة")
     private class ResponseTooLargeException : IOException()
@@ -1698,6 +1885,30 @@ internal object NetworkInputValidator {
         return "+$national".takeIf(SAUDI_E164::matches)
     }
 
+    /** A Saudi (+9665…) or Jordanian (+9627[789]…) mobile in E.164, the numbers the phone sign-in accepts (0060). */
+    fun mobileE164(raw: String): String? {
+        saudiE164(raw)?.let { return it }
+        val compact = buildString {
+            raw.trim().forEach { character ->
+                when {
+                    character in '0'..'9' || character == '+' -> append(character)
+                    character in '٠'..'٩' -> append('0' + (character.code - '٠'.code))
+                    character in '۰'..'۹' -> append('0' + (character.code - '۰'.code))
+                    character.isWhitespace() || character == '-' || character == '(' || character == ')' -> Unit
+                    else -> return null
+                }
+            }
+        }
+        val national = when {
+            JORDAN_E164.matches(compact) -> return compact
+            compact.startsWith("00962") -> compact.substring(2)
+            compact.startsWith("962") -> compact
+            compact.startsWith("07") -> "962${compact.substring(1)}"
+            else -> return null
+        }
+        return "+$national".takeIf(JORDAN_E164::matches)
+    }
+
     /** يطبع الأرقام العربية إلى ASCII ويرفض أي مسافة/محرف غير الرقم. */
     fun otpCode(raw: String): String? {
         val normalized = buildString {
@@ -1743,6 +1954,7 @@ internal object NetworkInputValidator {
     private val SAUDI_COUNTRY_PREFIX = Regex("^9665\\d{8}$")
     private val SAUDI_LOCAL_PREFIX = Regex("^05\\d{8}$")
     private val SAUDI_BARE_PREFIX = Regex("^5\\d{8}$")
+    private val JORDAN_E164 = Regex("^\\+9627[789]\\d{7}$")
     private val OTP_CODE = Regex("^\\d{6}$")
 }
 

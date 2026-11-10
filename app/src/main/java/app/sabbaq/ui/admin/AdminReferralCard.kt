@@ -18,8 +18,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.sabbaq.LocaleManager
+import app.sabbaq.R
 import app.sabbaq.admin.AdminRepository
 import app.sabbaq.ui.SabbaqButton
 import app.sabbaq.ui.SabbaqButtonStyle
@@ -49,24 +51,23 @@ internal fun AdminReferralCard(session: AdminSession) {
         busy = false
     }
 
-    SabbaqCard(title = if (ar) "الإحالات والمكافآت" else "Referrals and rewards", icon = Icons.Outlined.CardGiftcard,
+    SabbaqCard(title = stringResource(R.string.ref_nav), icon = Icons.Outlined.CardGiftcard,
         modifier = Modifier.testTag("admin-referrals")) {
         state?.let { s ->
-            Text(if (ar) "الإحالات: ${s.claims} · مكافآت صُرفت: ${s.rewarded} · رُفضت كاحتيال: ${s.rejected}"
-                 else "Referrals: ${s.claims} · rewards paid: ${s.rewarded} · rejected as fraud: ${s.rejected}",
+            Text(stringResource(R.string.ad_referrals_rewards_paid_rejected_as, s.claims, s.rewarded, s.rejected),
                 style = MaterialTheme.typography.labelMedium)
             s.top.take(10).forEach { t ->
                 Text("${t.name} (${t.code}): ${t.rewarded}/${t.invited}", style = MaterialTheme.typography.bodySmall)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (ar) "استقبال إحالات جديدة" else "Accept new referrals", modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.ad_accept_new_referrals), modifier = Modifier.weight(1f))
             Switch(checked = enabled, onCheckedChange = { enabled = it }, enabled = state != null && !busy, modifier = Modifier.testTag("admin-ref-enabled"))
         }
-        AdminField(if (ar) "أيام المكافأة لكل إحالة مدفوعة (1–90)" else "Reward days per paid referral (1–90)", days, { days = it.filter(Char::isDigit) }, enabled = state != null && !busy)
-        AdminField(if (ar) "مهلة إدخال الرمز بعد التسجيل بالأيام (1–30)" else "Days after sign-up to enter a code (1–30)", window, { window = it.filter(Char::isDigit) }, enabled = state != null && !busy)
+        AdminField(stringResource(R.string.ad_reward_days_per_paid_referral), days, { days = it.filter(Char::isDigit) }, enabled = state != null && !busy)
+        AdminField(stringResource(R.string.ad_days_after_sign_up_to), window, { window = it.filter(Char::isDigit) }, enabled = state != null && !busy)
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-        SabbaqButton(if (ar) "حفظ إعدادات الإحالات" else "Save referral settings", enabled = state != null && !busy, busy = busy,
+        SabbaqButton(stringResource(R.string.ad_save_referral_settings), enabled = state != null && !busy, busy = busy,
             modifier = Modifier.testTag("admin-ref-save"), onClick = {
                 val d = days.toIntOrNull()
                 val w = window.toIntOrNull()
@@ -82,6 +83,6 @@ internal fun AdminReferralCard(session: AdminSession) {
                     busy = false
                 }
             })
-        SabbaqButton(if (ar) "إعادة التحميل" else "Reload", onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
+        SabbaqButton(stringResource(R.string.ad_reload), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
     }
 }

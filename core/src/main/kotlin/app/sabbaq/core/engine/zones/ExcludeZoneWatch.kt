@@ -21,14 +21,13 @@ class ExcludeZoneWatch(private val nowMs: () -> Long) {
 
     /** `Mb.connect`: exclude zones are on and at least one usable zone applies (own, or the global list unless opted out). */
     fun applies(config: EngineConfig): Boolean =
-        config.destExcludeZonesEnabled &&
-            (ZoneGeo.hasZones(config.destExcludeZonesJson) || (!config.globalDestExcludeOptOut && ZoneGeo.hasZones(config.globalDestExcludeZonesJson)))
+        (config.destExcludeZonesEnabled && ZoneGeo.hasZones(config.destExcludeZonesJson)) ||
+            (config.sharedZonesOn && ZoneGeo.hasZones(config.globalDestExcludeZonesJson))
 
     /** `Mb.handler`: the point is inside one of those zones. */
     fun inside(config: EngineConfig, lat: Double, lng: Double): Boolean {
-        if (!config.destExcludeZonesEnabled) return false
-        if (ZoneGeo.insideAny(lat, lng, config.destExcludeZonesJson)) return true
-        return !config.globalDestExcludeOptOut && ZoneGeo.insideAny(lat, lng, config.globalDestExcludeZonesJson)
+        if (config.destExcludeZonesEnabled && ZoneGeo.insideAny(lat, lng, config.destExcludeZonesJson)) return true
+        return config.sharedZonesOn && ZoneGeo.insideAny(lat, lng, config.globalDestExcludeZonesJson)
     }
 
     /** Remembers an accepted destination for the geocoder path (two hours, 64 entries). */
@@ -38,6 +37,18 @@ class ExcludeZoneWatch(private val nowMs: () -> Long) {
         if (key.isEmpty()) return
         accepted.remove(key)
         accepted[key] = nowMs()
+        while (accepted.size > MAX_ENTRIES) accepted.remove(accepted.keys.first())
+    }
+
+    /** The accepted destinations still inside the two-hour window, to keep across a restart of the process. */
+    @Synchronized
+    fun exportAccepted(): Map<String, Long> = accepted.filterValues { nowMs() - it <= ACCEPT_WINDOW_MS }
+
+    @Synchronized
+    fun restoreAccepted(saved: Map<String, Long>) {
+        saved.entries.filter { nowMs() - it.value <= ACCEPT_WINDOW_MS }.sortedBy { it.value }.forEach { (k, at) ->
+            if (k !in accepted) accepted[k] = at
+        }
         while (accepted.size > MAX_ENTRIES) accepted.remove(accepted.keys.first())
     }
 

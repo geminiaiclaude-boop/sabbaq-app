@@ -18,7 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.sabbaq.ui.map.GeoPoint
 
-/** Debug only: the zones page with sample zones in memory (nothing is saved), or the zone editor searching «العليا». */
+/** Debug only: the «go» and «avoid» zone pages with sample zones in memory (nothing is saved), or the zone editor searching «العليا». */
 @Composable
 internal fun ZonesPreview(editor: Boolean) {
     val olaya = EditableZone("العليا", true, listOf(GeoPoint(24.700, 46.670), GeoPoint(24.700, 46.700), GeoPoint(24.680, 46.700), GeoPoint(24.680, 46.670)))
@@ -32,7 +32,8 @@ internal fun ZonesPreview(editor: Boolean) {
             .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        ZonesPage(draft, emptyMap(), { draft = it }, onBack = {})
+        ZoneKindPage(ZoneKind.GO, draft, emptyMap(), { draft = it }, onBack = {})
+        ZoneKindPage(ZoneKind.AVOID, draft, emptyMap(), { draft = it }, onBack = {})
     }
     if (editor) ZoneEditorDialog(initial = null, initialExclude = false, onDismiss = {}, onSave = { _, _ -> }, initialQuery = "العليا الرياض")
 }

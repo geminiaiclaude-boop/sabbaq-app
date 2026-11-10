@@ -37,6 +37,30 @@ class AdminEngineTest {
         assertEquals(draft.check().getOrThrow(), again.check().getOrThrow())
     }
 
+    @Test fun the_reading_part_makes_a_schema_two_body_that_comes_back_the_same() {
+        val draft = EngineDraft(missingMinutes = "5", unknownTime = "fail", phrases = "أقل من دقيقة = 1\nقريب جدًا: 2")
+        val policy = draft.check().getOrThrow()
+        assertEquals(EnginePolicy.MissingMinutes.Fixed(5), policy.reading.jeenyMissingMinutes)
+        assertFalse(policy.reading.unknownTimePasses)
+        assertEquals(listOf("أقل من دقيقة" to 1, "قريب جدًا" to 2), policy.reading.jeenyTimePhrases.map { it.text to it.minutes })
+        assertEquals("2", draft.body()["schema"].toString())
+        assertEquals(policy, EngineDraft.of(draft.body()).check().getOrThrow())
+    }
+
+    @Test fun a_draft_stays_schema_one_until_it_uses_a_schema_two_part() {
+        assertEquals("1", EngineDraft(adds = mapOf("jeeny.accept" to "خذها")).body()["schema"].toString())
+        assertEquals("2", EngineDraft(adds = mapOf("verify.active_ride" to "انطلقنا الآن")).body()["schema"].toString())
+        assertTrue(EngineDraft(adds = mapOf("verify.active_ride" to "انطلقنا الآن")).check().isSuccess)
+    }
+
+    @Test fun reading_mistakes_are_named_in_words() {
+        listOf(EngineDraft(missingMinutes = "61"), EngineDraft(unknownTime = "x"), EngineDraft(phrases = "بلا فاصل")).forEach { draft ->
+            val errors = (draft.check().exceptionOrNull() as EnginePolicy.Invalid).errors
+            assertTrue(errors.isNotEmpty())
+            errors.forEach { assertFalse(it, AdminEngine.errorLabel(it).startsWith("حقل غير معروف")) }
+        }
+    }
+
     @Test fun mistakes_are_named_before_anything_is_sent() {
         val errors = (EngineDraft(timing = mapOf("post_accept_timeout_ms" to "100"), rereads = "10, x",
             adds = mapOf("petra.accept_ids" to "accept button")).check().exceptionOrNull() as EnginePolicy.Invalid).errors

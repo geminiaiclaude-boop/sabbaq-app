@@ -6,6 +6,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Base64
 import java.util.Properties
+import java.security.MessageDigest
 import org.gradle.api.GradleException
 
 plugins {
@@ -111,6 +112,9 @@ android {
         for (key in listOf("FIREBASE_PROJECT_ID", "FIREBASE_SENDER_ID", "FIREBASE_APP_ID", "FIREBASE_API_KEY")) {
             buildConfigField("String", key, buildConfigString(setting(key).orEmpty()))
         }
+        // SHA-256 of each genuine release certificate (public fingerprints, comma-separated). The app
+        // refuses to tap under any other signature; debug builds skip the check (TamperInspector).
+        buildConfigField("String", "SIGNING_CERT_SHA256", buildConfigString(setting("SIGNING_CERT_SHA256").orEmpty().lowercase()))
     }
 
     signingConfigs {
@@ -218,12 +222,21 @@ val verifyReleaseConfiguration by tasks.registering {
         if (errors.isNotEmpty()) {
             throw GradleException("فشل فحص ما قبل إصدار release:\n${errors.joinToString("\n") { " - $it" }}")
         }
+        var certDigest = ""
         try {
             val store = KeyStore.getInstance(releaseStoreFile!!, setting("SABBAQ_KEYSTORE_PASSWORD")!!.toCharArray())
             val key = store.getKey(setting("SABBAQ_KEY_ALIAS"), setting("SABBAQ_KEY_PASSWORD")!!.toCharArray())
             if (key !is PrivateKey) throw GradleException("Alias التوقيع لا يحتوي مفتاحاً خاصاً")
+            certDigest = MessageDigest.getInstance("SHA-256")
+                .digest(store.getCertificate(setting("SABBAQ_KEY_ALIAS")).encoded).joinToString("") { "%02x".format(it) }
         } catch (_: Exception) {
             throw GradleException("تعذر فتح مفتاح التوقيع؛ راجع نوع الملف وكلمات المرور والـ alias دون نشرها")
+        }
+        // A key the app does not list would stop every driver's taps, so such a release never builds.
+        val pinnedCerts = setting("SIGNING_CERT_SHA256").orEmpty().lowercase().split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val actualCert = certDigest
+        if (actualCert !in pinnedCerts) {
+            throw GradleException("شهادة التوقيع $actualCert غير مدرجة في SIGNING_CERT_SHA256")
         }
     }
 }

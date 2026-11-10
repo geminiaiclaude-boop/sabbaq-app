@@ -159,6 +159,12 @@ object Settings {
         set(value) { runCatching { prefs().edit().putInt("floating_bubble_y", value).apply() } }
 
     /** The driver confirmed the phone maker's auto-start setting (it cannot be read back). */
+    /** A phone-maker setting the screen showed as set (DeviceSetup), or the driver said so after a check could not tell. */
+    fun deviceSetupDone(key: String): Boolean = runCatching { prefs().getBoolean("device_setup_done_$key", false) }.getOrDefault(false)
+    fun markDeviceSetupDone(key: String) { runCatching { prefs().edit().putBoolean("device_setup_done_$key", true).apply() } }
+    fun deviceSetupTried(key: String): Boolean = runCatching { prefs().getBoolean("device_setup_tried_$key", false) }.getOrDefault(false)
+    fun markDeviceSetupTried(key: String) { runCatching { prefs().edit().putBoolean("device_setup_tried_$key", true).apply() } }
+
     var autostartConfirmed: Boolean
         get() = runCatching { prefs().getBoolean(KEY_AUTOSTART_CONFIRMED, false) }.getOrDefault(false)
         set(value) { runCatching { prefs().edit().putBoolean(KEY_AUTOSTART_CONFIRMED, value).apply() } }
@@ -248,10 +254,28 @@ object Settings {
             }
         }
 
+    /** Light until the driver picks another look; the phone's own dark mode no longer decides (owner, 2026-11-10). */
     var themeMode: ThemeMode
-        get() = runCatching { ThemeMode.valueOf(prefs().getString("theme_mode", "SYSTEM") ?: "SYSTEM") }
-            .getOrDefault(ThemeMode.SYSTEM)
-        set(value) { prefs().edit().putString("theme_mode", value.name).apply() }
+        get() = runCatching { ThemeMode.valueOf(prefs().getString("theme_mode", null) ?: ThemeMode.LIGHT.name) }
+            .getOrDefault(ThemeMode.LIGHT)
+        set(value) { prefs().edit().putString("theme_mode", value.name).apply(); applyNightMode(value) }
+
+    /** Hands the chosen look to Android, so the window behind Compose and the launch splash follow it. */
+    fun applyNightMode(mode: ThemeMode = themeMode) {
+        val compat = when (mode) {
+            ThemeMode.SYSTEM -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+            ThemeMode.LIGHT -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
+            ThemeMode.DARK -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
+        }
+        if (androidx.appcompat.app.AppCompatDelegate.getDefaultNightMode() != compat) androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(compat)
+        if (android.os.Build.VERSION.SDK_INT >= 31) runCatching {
+            appContext?.getSystemService(android.app.UiModeManager::class.java)?.setApplicationNightMode(when (mode) {
+                ThemeMode.SYSTEM -> android.app.UiModeManager.MODE_NIGHT_AUTO
+                ThemeMode.LIGHT -> android.app.UiModeManager.MODE_NIGHT_NO
+                ThemeMode.DARK -> android.app.UiModeManager.MODE_NIGHT_YES
+            })
+        }
+    }
 
     private fun prefs(): SharedPreferences = preferences
         ?: throw IllegalStateException("يجب استدعاء Settings.init قبل استخدام الإعدادات")

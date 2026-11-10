@@ -1,5 +1,8 @@
 package app.sabbaq.ui.admin
 
+import androidx.compose.ui.res.stringResource
+import app.sabbaq.R
+import app.sabbaq.ui.SabbaqChip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -77,7 +80,7 @@ internal fun <T> AdminSubTabs(options: List<Pair<T, String>>, selected: T, onSel
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         options.forEach { (value, label) ->
             val count = badge(value)
-            FilterChip(
+            SabbaqChip(
                 selected = value == selected, onClick = { onSelect(value) },
                 label = {
                     if (count > 0) BadgedBox(badge = { Badge { Text(if (count > 99) "99+" else count.toString()) } }) { Text(label, maxLines = 1) }
@@ -97,6 +100,9 @@ internal sealed interface HomeTarget {
     data object Support : HomeTarget
     data object Learning : HomeTarget
     data object GroupMessage : HomeTarget
+    data object Engine : HomeTarget
+    data object Releases : HomeTarget
+    data object LoginProblems : HomeTarget
 }
 
 /**
@@ -106,14 +112,13 @@ internal sealed interface HomeTarget {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AdminHomeSection(home: AdminHome?, failure: String?, refreshing: Boolean, onRefresh: () -> Unit, go: (HomeTarget) -> Unit) {
-    val ar = LocaleManager.isArabic()
     var query by rememberSaveable { mutableStateOf("") }
     LazyColumn(Modifier.fillMaxSize().testTag("admin-home"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "search") {
             OutlinedTextField(
                 value = query, onValueChange = { query = it.take(40) }, singleLine = true,
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                label = { Text(if (ar) "ابحث عن سائق بالاسم أو الجوال" else "Find a driver by name or phone") },
+                label = { Text(stringResource(R.string.ad_find_a_driver_by_name)) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { if (query.isNotBlank()) go(HomeTarget.Drivers(DriverFilter.ALL, query.trim())) }),
                 modifier = Modifier.fillMaxWidth().testTag("admin-home-search"),
@@ -122,54 +127,55 @@ internal fun AdminHomeSection(home: AdminHome?, failure: String?, refreshing: Bo
         failure?.let { item(key = "failure") { SabbaqAnimatedMessage(it, SabbaqTone.Error) } }
         if (home == null) {
             item(key = "loading") {
-                Text(if (refreshing) (if (ar) "جارٍ التحميل…" else "Loading…") else "", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (refreshing) (stringResource(R.string.ref_loading)) else "", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            item(key = "retry") { SabbaqButton(if (ar) "إعادة المحاولة" else "Try again", onClick = onRefresh, style = SabbaqButtonStyle.Secondary) }
+            item(key = "retry") { SabbaqButton(stringResource(R.string.zp_map_retry), onClick = onRefresh, style = SabbaqButtonStyle.Secondary) }
             return@LazyColumn
         }
         item(key = "waiting") {
-            SabbaqCard(title = if (ar) "تنتظرك" else "Waiting for you", icon = Icons.Outlined.NotificationsActive, modifier = Modifier.testTag("admin-home-waiting")) {
+            SabbaqCard(title = stringResource(R.string.ad_waiting_for_you), icon = Icons.Outlined.NotificationsActive, modifier = Modifier.testTag("admin-home-waiting")) {
                 val rows = buildList {
-                    if (home.pendingPayments > 0) add(Triple(if (ar) "تحويلات بانتظار المراجعة" else "Transfers to review", home.pendingPayments, HomeTarget.PaymentRequests))
-                    if (home.supportOpen > 0) add(Triple(if (ar) "محادثات دعم غير مقروءة (${home.supportUnread} رسالة)" else "Unread support chats (${home.supportUnread} messages)", home.supportOpen, HomeTarget.Support))
-                    if (home.learningWaiting > 0) add(Triple(if (ar) "كلمات تنتظر اعتمادك" else "Words waiting for approval", home.learningWaiting, HomeTarget.Learning))
-                    if (home.expiring3d > 0) add(Triple(if (ar) "اشتراكات تنتهي خلال 3 أيام" else "Access ending within 3 days", home.expiring3d, HomeTarget.Drivers(DriverFilter.EXPIRING)))
+                    if (home.pendingPayments > 0) add(Triple(stringResource(R.string.ad_transfers_to_review), home.pendingPayments, HomeTarget.PaymentRequests))
+                    if (home.supportOpen > 0) add(Triple(stringResource(R.string.ad_unread_support_chats_messages, home.supportUnread), home.supportOpen, HomeTarget.Support))
+                    if (home.learningWaiting > 0) add(Triple(stringResource(R.string.ad_words_waiting_for_approval), home.learningWaiting, HomeTarget.Learning))
+                    if (home.expiring3d > 0) add(Triple(stringResource(R.string.ad_access_ending_within_3_days), home.expiring3d, HomeTarget.Drivers(DriverFilter.EXPIRING)))
                 }
-                if (rows.isEmpty()) Text(if (ar) "لا شيء ينتظرك الآن." else "Nothing waits for you now.", style = MaterialTheme.typography.bodyMedium,
+                if (rows.isEmpty()) Text(stringResource(R.string.ad_nothing_waits_for_you_now), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 rows.forEach { (label, count, target) -> WaitingRow(label, count) { go(target) } }
             }
         }
         item(key = "fleet") {
-            SabbaqCard(title = if (ar) "الأسطول الآن" else "The fleet now", icon = Icons.Outlined.Insights) {
+            SabbaqCard(title = stringResource(R.string.ad_the_fleet_now), icon = Icons.Outlined.Insights) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HomeTile(if (ar) "كل السائقين" else "All drivers", home.drivers, if (ar) "+${home.new7d} هذا الأسبوع" else "+${home.new7d} this week") { go(HomeTarget.Drivers(DriverFilter.ALL)) }
-                    HomeTile(if (ar) "يراقبون الآن" else "Monitoring now", home.monitoring, if (ar) "${home.online} متصل" else "${home.online} online") { go(HomeTarget.Drivers(DriverFilter.MONITORING)) }
-                    HomeTile(if (ar) "مشتركون" else "Subscribers", home.subscribed) { go(HomeTarget.Drivers(DriverFilter.SUBSCRIBED)) }
-                    HomeTile(if (ar) "في التجربة" else "On trial", home.trial) { go(HomeTarget.Drivers(DriverFilter.TRIAL)) }
-                    HomeTile(if (ar) "ينتهي خلال 3 أيام" else "Ending in 3 days", home.expiring3d) { go(HomeTarget.Drivers(DriverFilter.EXPIRING)) }
-                    HomeTile(if (ar) "منتهٍ" else "Expired", home.expired) { go(HomeTarget.Drivers(DriverFilter.EXPIRED)) }
-                    HomeTile(if (ar) "موقوف" else "Suspended", home.banned) { go(HomeTarget.Drivers(DriverFilter.BANNED)) }
+                    HomeTile(stringResource(R.string.ad_all_drivers), home.drivers, stringResource(R.string.ad_this_week, home.new7d)) { go(HomeTarget.Drivers(DriverFilter.ALL)) }
+                    HomeTile(stringResource(R.string.ad_new_members_today), home.newToday, stringResource(R.string.ad_in_the_last_24_hours, home.new24h)) { go(HomeTarget.Drivers(DriverFilter.NEW)) }
+                    HomeTile(stringResource(R.string.ad_monitoring_now), home.monitoring, stringResource(R.string.ad_online, home.online)) { go(HomeTarget.Drivers(DriverFilter.MONITORING)) }
+                    HomeTile(stringResource(R.string.ad_subscribers_2), home.subscribed) { go(HomeTarget.Drivers(DriverFilter.SUBSCRIBED)) }
+                    HomeTile(stringResource(R.string.ad_on_trial), home.trial) { go(HomeTarget.Drivers(DriverFilter.TRIAL)) }
+                    HomeTile(stringResource(R.string.ad_ending_in_3_days), home.expiring3d) { go(HomeTarget.Drivers(DriverFilter.EXPIRING)) }
+                    HomeTile(stringResource(R.string.ad_expired_2), home.expired) { go(HomeTarget.Drivers(DriverFilter.EXPIRED)) }
+                    HomeTile(stringResource(R.string.ad_suspended), home.banned) { go(HomeTarget.Drivers(DriverFilter.BANNED)) }
                 }
             }
         }
         item(key = "month") {
-            SabbaqCard(title = if (ar) "هذا الشهر" else "This month", icon = Icons.Outlined.Payments) {
-                if (home.monthRevenue.isEmpty()) AdminFact(if (ar) "الإيراد" else "Income", if (ar) "لا تحويلات مقبولة بعد" else "No approved transfers yet")
+            SabbaqCard(title = stringResource(R.string.osc_month), icon = Icons.Outlined.Payments) {
+                if (home.monthRevenue.isEmpty()) AdminFact(stringResource(R.string.ad_income), stringResource(R.string.ad_no_approved_transfers_yet))
                 home.monthRevenue.forEach { (currency, minor) ->
-                    AdminFact(if (ar) "الإيراد" else "Income", Payments.money(minor.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " " + AdminControl.currencyLabel(currency))
+                    AdminFact(stringResource(R.string.ad_income), Payments.money(minor.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " " + AdminControl.currencyLabel(currency))
                 }
-                AdminFact(if (ar) "تحويلات مقبولة" else "Approved transfers", home.monthApproved.toString())
-                AdminFact(if (ar) "أكواد مستخدمة" else "Codes redeemed", home.monthCodes.toString())
-                TextButton(onClick = { go(HomeTarget.Revenue) }) { Text(if (ar) "تقرير الإيرادات" else "Revenue report") }
+                AdminFact(stringResource(R.string.ad_approved_transfers), home.monthApproved.toString())
+                AdminFact(stringResource(R.string.ad_codes_redeemed), home.monthCodes.toString())
+                TextButton(onClick = { go(HomeTarget.Revenue) }) { Text(stringResource(R.string.ad_revenue_report)) }
             }
         }
         item(key = "quick") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SabbaqButton(if (ar) "إشعار لمجموعة" else "Message a group", onClick = { go(HomeTarget.GroupMessage) }, style = SabbaqButtonStyle.Secondary,
+                SabbaqButton(stringResource(R.string.ad_message_a_group), onClick = { go(HomeTarget.GroupMessage) }, style = SabbaqButtonStyle.Secondary,
                     modifier = Modifier.weight(1f))
-                SabbaqButton(if (ar) "تحديث" else "Refresh", onClick = onRefresh, style = SabbaqButtonStyle.Secondary, busy = refreshing,
-                    busyText = if (ar) "جارٍ التحديث…" else "Refreshing…", modifier = Modifier.weight(1f))
+                SabbaqButton(stringResource(R.string.sub_refresh), onClick = onRefresh, style = SabbaqButtonStyle.Secondary, busy = refreshing,
+                    busyText = stringResource(R.string.ad_refreshing), modifier = Modifier.weight(1f))
             }
         }
     }
@@ -209,36 +215,37 @@ internal fun AdminRevenueCard(session: AdminSession) {
         AdminRepository.revenue(months).fold({ report = it; notice = null },
             { notice = session.failureOf(it, if (ar) "تعذر تحميل تقرير الإيرادات." else "Could not load the revenue report.") })
     }
-    SabbaqCard(title = if (ar) "تقرير الإيرادات" else "Revenue report", icon = Icons.Outlined.Insights, modifier = Modifier.testTag("admin-revenue"),
-        subtitle = if (ar) "التحويلات التي وافقت عليها الإدارة، بتوقيت السعودية." else "Transfers the administration approved, Saudi time.") {
-        AdminChoice(if (ar) "المدة" else "Period", listOf(3 to (if (ar) "3 أشهر" else "3 months"), 6 to (if (ar) "6 أشهر" else "6 months"),
-            12 to (if (ar) "سنة" else "A year"), 24 to (if (ar) "سنتان" else "Two years")), months, onSelect = { months = it })
+    SabbaqCard(title = stringResource(R.string.ad_revenue_report), icon = Icons.Outlined.Insights, modifier = Modifier.testTag("admin-revenue"),
+        subtitle = stringResource(R.string.ad_transfers_the_administration_approved_saudi)) {
+        AdminChoice(stringResource(R.string.ad_period), listOf(3 to (stringResource(R.string.ad_3_months)), 6 to (stringResource(R.string.ad_6_months)),
+            12 to (stringResource(R.string.ad_a_year)), 24 to (stringResource(R.string.ad_two_years))), months, onSelect = { months = it })
         SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
         val list = report
         when {
-            list == null -> Text(if (ar) "جارٍ التحميل…" else "Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            list.all { it.transfers.isEmpty() && it.codes == 0 } -> Text(if (ar) "لا إيرادات في هذه المدة." else "No income in this period.",
+            list == null -> Text(stringResource(R.string.ref_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            list.all { it.transfers.isEmpty() && it.codes == 0 } -> Text(stringResource(R.string.ad_no_income_in_this_period),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             else -> {
                 val totals = list.flatMap { it.transfers }.groupBy { it.currency }.mapValues { (_, l) -> l.sumOf { it.amountMinor } to l.sumOf { it.count } }
                 totals.forEach { (c, t) ->
-                    Text((if (ar) "المجموع: " else "Total: ") + money(t.first) + " " + AdminControl.currencyLabel(c) + (if (ar) " · ${t.second} تحويل" else " · ${t.second} transfers"),
+                    Text((stringResource(R.string.ad_total_2)) + money(t.first) + " " + AdminControl.currencyLabel(c) + (stringResource(R.string.ad_transfers, t.second)),
                         style = MaterialTheme.typography.titleSmall)
                 }
                 list.forEach { m ->
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Text(AdminControl.monthLabel(m.month), style = MaterialTheme.typography.labelLarge)
-                    if (m.transfers.isEmpty()) AdminFact(if (ar) "التحويلات" else "Transfers", if (ar) "لا شيء" else "None")
+                    if (m.transfers.isEmpty()) AdminFact(stringResource(R.string.ad_transfers_2), stringResource(R.string.ad_none))
                     m.transfers.forEach { t ->
                         AdminFact(money(t.amountMinor) + " " + AdminControl.currencyLabel(t.currency),
-                            if (ar) "${t.count} تحويل · شهري ${t.month1} · 3 أشهر ${t.month3} · سنوي ${t.month12}" + (if (t.other > 0) " · أخرى ${t.other}" else "")
-                            else "${t.count} transfers · monthly ${t.month1} · 3 months ${t.month3} · yearly ${t.month12}" + (if (t.other > 0) " · other ${t.other}" else ""))
+                            stringResource(R.string.ad_revenue_transfers,
+                                t.count, t.month1, t.month3, t.month12) +
+                                (if (t.other > 0) stringResource(R.string.ad_revenue_other, t.other) else ""))
                     }
-                    if (m.codes > 0) AdminFact(if (ar) "أكواد مستخدمة" else "Codes redeemed", m.codes.toString())
+                    if (m.codes > 0) AdminFact(stringResource(R.string.ad_codes_redeemed), m.codes.toString())
                 }
             }
         }
-        SabbaqButton(if (ar) "تحديث" else "Refresh", onClick = { reload++ }, style = SabbaqButtonStyle.Secondary)
+        SabbaqButton(stringResource(R.string.sub_refresh), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary)
     }
 }
 
@@ -270,17 +277,17 @@ internal fun AdminAuditSection(session: AdminSession) {
 
     LazyColumn(Modifier.fillMaxSize().testTag("admin-audit"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item(key = "head") {
-            SabbaqCard(title = if (ar) "سجل التدقيق" else "Audit log", icon = Icons.Outlined.History,
-                subtitle = if (ar) "من غيّر ماذا ومتى. لا يُعدَّل ولا يُحذف." else "Who changed what and when. It cannot be edited or deleted.") {
+            SabbaqCard(title = stringResource(R.string.ad_audit_log), icon = Icons.Outlined.History,
+                subtitle = stringResource(R.string.ad_who_changed_what_and_when)) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = action == null, onClick = { action = null }, label = { Text(if (ar) "الكل" else "All") })
-                    actions.forEach { a -> FilterChip(selected = action == a, onClick = { action = a }, label = { Text(AdminControl.actionLabel(a), maxLines = 1) }) }
+                    SabbaqChip(selected = action == null, onClick = { action = null }, label = { Text(stringResource(R.string.afe_target_all)) })
+                    actions.forEach { a -> SabbaqChip(selected = action == a, onClick = { action = a }, label = { Text(AdminControl.actionLabel(a), maxLines = 1) }) }
                 }
                 SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
             }
         }
         if (!loading && items.isEmpty()) item(key = "empty") {
-            Text(if (ar) "لا سجلات." else "No entries.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.ad_no_entries), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         items(items, key = { it.id }) { e ->
             Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -288,18 +295,18 @@ internal fun AdminAuditSection(session: AdminSession) {
                     Text(AdminControl.actionLabel(e.action), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                     Text(formatDateTime(e.at), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(listOfNotNull(e.actor?.let { (if (ar) "بواسطة " else "by ") + it }, (e.targetName ?: e.target?.take(40))?.let { (if (ar) "على " else "on ") + it })
-                    .joinToString(" · ").ifEmpty { if (ar) "الخادم" else "Server" },
+                Text(listOfNotNull(e.actor?.let { (stringResource(R.string.ad_by)) + it }, (e.targetName ?: e.target?.take(40))?.let { (stringResource(R.string.ad_on)) + it })
+                    .joinToString(" · ").ifEmpty { stringResource(R.string.ad_server) },
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 e.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 HorizontalDivider(Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
         item(key = "more") {
-            if (hasMore) SabbaqButton(if (ar) "عرض الأقدم" else "Show older", style = SabbaqButtonStyle.Secondary, busy = loading,
-                busyText = if (ar) "جارٍ التحميل…" else "Loading…", onClick = { scope.launch { load(items.lastOrNull()?.id) } })
-            else SabbaqButton(if (ar) "تحديث" else "Refresh", style = SabbaqButtonStyle.Secondary, busy = loading,
-                busyText = if (ar) "جارٍ التحميل…" else "Loading…", onClick = { reload++ })
+            if (hasMore) SabbaqButton(stringResource(R.string.ad_show_older), style = SabbaqButtonStyle.Secondary, busy = loading,
+                busyText = stringResource(R.string.ref_loading), onClick = { scope.launch { load(items.lastOrNull()?.id) } })
+            else SabbaqButton(stringResource(R.string.sub_refresh), style = SabbaqButtonStyle.Secondary, busy = loading,
+                busyText = stringResource(R.string.ref_loading), onClick = { reload++ })
         }
     }
 }
@@ -332,26 +339,26 @@ internal fun AdminAdminsCard(session: AdminSession) {
     }
     LazyColumn(Modifier.fillMaxSize().testTag("admin-admins"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "card") {
-            SabbaqCard(title = if (ar) "المدراء" else "Administrators", icon = Icons.Outlined.AdminPanelSettings,
-                subtitle = if (ar) "كل مدير يملك لوحة الإدارة كاملة. تُسجَّل كل إضافة وإزالة." else "Every administrator has the full panel. Each addition and removal is audited.") {
+            SabbaqCard(title = stringResource(R.string.ad_administrators), icon = Icons.Outlined.AdminPanelSettings,
+                subtitle = stringResource(R.string.ad_every_administrator_has_the_full)) {
                 val l = list
-                if (l == null) Text(if (ar) "جارٍ التحميل…" else "Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (l == null) Text(stringResource(R.string.ref_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 l?.forEach { a ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(a.label + if (a.me) (if (ar) " (أنت)" else " (you)") else "", style = MaterialTheme.typography.titleSmall)
-                            Text((if (ar) "آخر دخول: " else "Last sign-in: ") + formatDateTime(a.lastSignIn), style = MaterialTheme.typography.bodySmall,
+                            Text(a.label + if (a.me) (stringResource(R.string.ad_you)) else "", style = MaterialTheme.typography.titleSmall)
+                            Text((stringResource(R.string.ad_last_sign_in)) + formatDateTime(a.lastSignIn), style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (!a.me && l.size > 1) TextButton(onClick = { confirmRemove = a }, enabled = !busy) {
-                            Text(if (ar) "إزالة" else "Remove", color = MaterialTheme.colorScheme.error)
+                            Text(stringResource(R.string.ad_remove), color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
-                AdminField(if (ar) "بريد أو جوال المدير الجديد" else "New administrator's e-mail or phone", identity, { identity = it }, maxLength = 120,
-                    ltr = true, enabled = !busy, hint = if (ar) "حساب سجّل الدخول في سبّاق من قبل." else "An account that has signed in to Sabbaq before.",
+                AdminField(stringResource(R.string.ad_new_administrator_s_e_mail), identity, { identity = it }, maxLength = 120,
+                    ltr = true, enabled = !busy, hint = stringResource(R.string.ad_an_account_that_has_signed),
                     modifier = Modifier.testTag("admin-add-identity"))
-                SabbaqButton(if (ar) "إضافة مدير" else "Add administrator", enabled = !busy, busy = busy, busyText = if (ar) "جارٍ التنفيذ…" else "Working…",
+                SabbaqButton(stringResource(R.string.ad_add_administrator), enabled = !busy, busy = busy, busyText = stringResource(R.string.ad_working),
                     modifier = Modifier.testTag("admin-add"), onClick = {
                         if (!AdminControl.identityOk(identity)) notice = failure(if (ar) "أدخل بريدًا صحيحًا أو رقم جوال." else "Enter a valid e-mail or phone number.")
                         else confirmAdd = true
@@ -361,9 +368,9 @@ internal fun AdminAdminsCard(session: AdminSession) {
         }
     }
     if (confirmAdd) AdminConfirm(
-        title = if (ar) "إضافة مدير" else "Add an administrator",
-        text = if (ar) "سيملك ${identity.trim()} لوحة الإدارة كاملة: السائقين والمدفوعات والإعدادات." else "${identity.trim()} will have the full panel: drivers, payments and settings.",
-        confirm = if (ar) "إضافة" else "Add",
+        title = stringResource(R.string.ad_add_an_administrator),
+        text = stringResource(R.string.ad_will_have_the_full_panel, identity.trim()),
+        confirm = stringResource(R.string.ad_add),
         onConfirm = {
             scope.launch {
                 busy = true
@@ -378,9 +385,9 @@ internal fun AdminAdminsCard(session: AdminSession) {
     )
     confirmRemove?.let { a ->
         AdminConfirm(
-            title = if (ar) "إزالة مدير" else "Remove an administrator",
-            text = if (ar) "لن يستطيع ${a.label} فتح لوحة الإدارة بعد الآن." else "${a.label} will no longer be able to open the panel.",
-            confirm = if (ar) "إزالة" else "Remove",
+            title = stringResource(R.string.ad_remove_an_administrator),
+            text = stringResource(R.string.ad_will_no_longer_be_able, a.label),
+            confirm = stringResource(R.string.ad_remove),
             onConfirm = {
                 scope.launch {
                     busy = true

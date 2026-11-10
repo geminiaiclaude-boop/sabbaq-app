@@ -23,7 +23,14 @@ object SnipingGate {
         nowMs: Long,
         /** The administration's minimum version is above this build (Sabbaq's update channel). */
         updateRequired: Boolean = false,
+        /**
+         * The build is not the genuine signed Sabbaq (resigned/repackaged, or debuggable/under a
+         * debugger): a reverse-engineered copy. A real signed release is never any of these, so this
+         * never refuses a legitimate driver, and it leaves the engine off for a tampered one.
+         */
+        tampered: Boolean = false,
     ): Result {
+        if (tampered) return Result(false, "app_tampered", newestSeenMs)
         if (!disclosureAccepted) return Result(false, "disclosure_required", newestSeenMs)
         if (!monitoringWanted) return Result(false, "service_paused", newestSeenMs)
         if (updateRequired) return Result(false, "update_required", newestSeenMs)

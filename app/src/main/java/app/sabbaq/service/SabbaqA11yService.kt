@@ -62,6 +62,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         runtimeStatus.lifecycle(Settings.isActive, null)
         runCatching { OfferStatsStore.init(applicationContext) }
         runCatching { OfferDecisionLogStore.init(applicationContext) }
+        app.sabbaq.security.TamperInspector.warmUp(this)
         TelemetryRepository.serviceConnected = true
         DiagnosisRepository.funnel.serviceConnected(true)
         host = EngineHost(this, { FleetRepository.effectiveConfig(Settings.engineConfig) }, ::canProcess, this)
@@ -88,6 +89,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
             newestSeenMs = Settings.newestSeenMs,
             nowMs = System.currentTimeMillis(),
             updateRequired = FleetRepository.updateRequired(),
+            // A resigned, repackaged or debugged copy of Sabbaq does not tap (owner, 2026-11-06).
+            tampered = app.sabbaq.security.TamperInspector.tampered(this),
         )
         // The gate never lowers it; only a licence answer's server time does (SupabaseClient).
         if (result.newestSeenMs - Settings.newestSeenMs >= NEWEST_SEEN_WRITE_STEP_MS) Settings.newestSeenMs = result.newestSeenMs
@@ -101,6 +104,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         liveness.accessibilityEvent(now)
         runtimeStatus.event(now)
         val packageName = event.packageName?.toString() ?: return
+        // A settings screen or the other ride app, watched only for the driver's check or trip mode.
+        if (packageName in setupPackages && RideApps.of(packageName, Settings.engineConfig.targetApp) == null) return
         if (packageName == applicationContext.packageName) {
             if (LiveAcceptTest.isArmed(now)) handleLiveAcceptTest(now)
             return
@@ -128,6 +133,45 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         }
     }
 
+    private var tripPackages = emptySet<String>()
+    private var setupPackages = emptySet<String>()
+    private val deviceSetup by lazy {
+        DeviceSetupSession(this, android.os.Handler(android.os.Looper.getMainLooper()),
+            onPackages = { setupPackages = it; applyTargetPackages() },
+            onFinished = { step, verified, seen ->
+                TelemetryRepository.trace(TelemetryStage.DEVICE_INFO, if (verified) "setup_verified" else "setup_unverified",
+                    detail = ("s=" + app.sabbaq.core.engine.DeviceSetup.key(app.sabbaq.core.engine.DeviceSetup.familyOf(android.os.Build.MANUFACTURER, android.os.Build.BRAND), step) +
+                        if (verified) "" else ",$seen").take(96))
+                if (verified) android.widget.Toast.makeText(this, if (app.sabbaq.LocaleManager.isArabic()) "تم التأكد من الإعداد ✓" else "Setting confirmed ✓", android.widget.Toast.LENGTH_SHORT).show()
+            })
+    }
+
+    /** The driver started a check from Sabbaq; the settings screen opens next. */
+    fun beginDeviceSetupCheck(step: app.sabbaq.core.engine.DeviceSetup.Step) = deviceSetup.start(step)
+
+    override fun onMainThreadLate(lagMs: Long, spans: String) {
+        TelemetryRepository.trace(TelemetryStage.DEVICE_INFO, "main_thread_late",
+            detail = ("lag=$lagMs," + spans.replace('/', '-')).take(96), provider = provider)
+    }
+
+    override fun onTripModePackages(packages: Set<String>) {
+        tripPackages = packages
+        applyTargetPackages()
+    }
+
+    override fun onDirectionsMissing(app: app.sabbaq.core.engine.RideApp, screen: app.sabbaq.core.engine.UiNode) {
+        val name = app.name.lowercase()
+        TelemetryRepository.trace(TelemetryStage.ACCEPT_LEARNED, "no_directions", provider = name)
+        ScreenSamples.capture(name, (screen as? LiveNode)?.packageName, "no_directions", screen)
+    }
+
+    override fun onTripModeFinished(other: app.sabbaq.core.engine.RideApp, offline: Boolean, stuck: app.sabbaq.core.engine.UiNode?) {
+        val name = other.name.lowercase()
+        if (stuck != null) ScreenSamples.capture(name, (stuck as? LiveNode)?.packageName, "trip_mode_stuck", stuck)
+        TelemetryRepository.trace(TelemetryStage.PAUSED, if (offline) "trip_mode:${name}_off" else "trip_mode:${name}_failed", provider = name)
+        runCatching { TripModeNotice.show(this, other, offline) }
+    }
+
     /** Called on the main thread after the driver saves settings. */
     fun onConfigSaved() {
         applyTargetPackages()
@@ -138,7 +182,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     /** The reference engine's `applyTargetAppRouting`: listen only to the ride apps the driver chose (and Sabbaq's own test card). */
     private fun applyTargetPackages() {
         val info = serviceInfo ?: return
-        val wanted = RideApps.packages(Settings.engineConfig.targetApp, applicationContext.packageName)
+        val wanted = (RideApps.packages(Settings.engineConfig.targetApp, applicationContext.packageName).toList() +
+            tripPackages + setupPackages).distinct().toTypedArray()
         if (info.packageNames?.contentEquals(wanted) == true) return
         info.packageNames = wanted
         runCatching { serviceInfo = info }
@@ -149,7 +194,10 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         provider = ride.provider
         liveness.offerDetected(now)
         runtimeStatus.offer(now)
-        record(DiagnosticStage.OFFER_DETECTED, now, if (ride.price == null) "price_missing" else "complete", detail = "src=$source,n=${ride.nodesVisited}")
+        // Offers whose minutes did not come from a number on screen are counted apart (policy "reading").
+        val minutesTag = when (ride.minutesSource) { "unknown", "fixed", "phrase" -> ",min=" + ride.minutesSource; else -> "" }
+        record(DiagnosticStage.OFFER_DETECTED, now, if (ride.price == null) "price_missing" else "complete",
+            detail = "src=$source,n=${ride.nodesVisited}$minutesTag")
         missedOffers.offerSeen(now)
         // OFFER_DETECTED above is per screen read (about ten per offer); "new_offer" counts each offer once (0024).
         if (DiagnosisRepository.funnel.offer(fingerprint(ride))) TelemetryRepository.trace(TelemetryStage.OFFER_DETECTED, "new_offer", provider = provider)
@@ -206,6 +254,11 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
             OfferDecisionLogStore.recordOutcome(provider,
                 if (method == "gesture" || method == "turbo" || method == "root") DecisionLogOutcome.GESTURE_CLICK_SENT else DecisionLogOutcome.SEMANTIC_CLICK_SENT)
         }
+    }
+
+    override fun onClickRetried(pending: PendingRide, method: String) {
+        // Not CLICK_RESULT: the server counts those as taps, one for each decided offer.
+        TelemetryRepository.trace(TelemetryStage.ACCEPT_DISPATCHED, "click_retry_$method", provider = pending.provider)
     }
 
     override fun onPendingOutcome(outcome: PendingOutcome) {
@@ -282,8 +335,9 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         ScreenSamples.capture(provider, root.packageName?.toString(), reason, LiveNode(root))
     }
 
-    override fun onReadMiss(kind: String, reason: String, detail: String?, screen: UiNode?, packageName: String?) {
+    override fun onReadMiss(kind: String, readReason: String, detail: String?, screen: UiNode?, packageName: String?) {
         val now = SystemClock.elapsedRealtime()
+        val reason = if (PartialFrame.notAnOffer(readReason, detail)) "not_offer_screen" else readReason
         if (kind == "failed") {
             DiagnosisRepository.funnel.readFailed(reason)
             record(DiagnosticStage.ROOT_UNAVAILABLE, now, reason)
@@ -461,6 +515,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     }
 
     override fun onDestroy() {
+        deviceSetup.stop()
         removeExcludeWarning()
         runCatching { toneGenerator?.release() }
         toneGenerator = null

@@ -64,6 +64,10 @@ data class EngineConfig(
     val turboModeEnabled: Boolean = false,
     /** The reference engine's `stealth_gestures_enabled` (off by default): a jittered, human-length gesture tap (TapStyle). */
     val stealthGesturesEnabled: Boolean = false,
+    /** Taps the trip's directions button once the accept is confirmed (off by default; beyond the reference). */
+    val autoOpenMaps: Boolean = false,
+    /** Trip mode: after a confirmed accept, stop taking offers in the other ride app (off by default; TripMode). */
+    val tripModeEnabled: Boolean = false,
     val clickX: Int? = null,
     val clickY: Int? = null,
     /** Geographic zones (the reference engine `dest_zones_*`): accept only destinations inside these polygons. */
@@ -86,6 +90,11 @@ data class EngineConfig(
     /** Shared exclude zones published to every driver; [globalDestExcludeOptOut] ignores them. */
     val globalDestExcludeZonesJson: String = "[]",
     val globalDestExcludeOptOut: Boolean = false,
+    /**
+     * «المناطق الحكومية» (owner, 2026-11-09): the administration's shared zones apply only when the driver switches
+     * them on, off by default and apart from the driver's own avoid zones. A config saved before has no value: off.
+     */
+    val governmentZonesEnabled: Boolean = false,
     /** The default zones the driver switched off one by one ([zones.SharedZones.key] of each, as a JSON list). */
     val globalDestExcludeOffJson: String = "[]",
     val globalZoneProximityKm: Double = 0.0,
@@ -119,11 +128,14 @@ data class EngineConfig(
     val needsFullTree: Boolean get() = destCheckEnabled || excludeOn || zoneStageOn || paymentFilterMode != PaymentMode.ALL
 
     /** Any geographic rule is switched on, so the decision takes the full path (b9 fast-path guard). */
-    val zoneStageOn: Boolean get() = smartDestActive || destZonesEnabled || destExcludeZonesEnabled
+    val zoneStageOn: Boolean get() = smartDestActive || destZonesEnabled || destExcludeZonesEnabled || sharedZonesOn
+
+    /** The administration's shared zones apply: the driver's government switch is on and not opted out. */
+    val sharedZonesOn: Boolean get() = governmentZonesEnabled && !globalDestExcludeOptOut
 
     /** The reader records map markers for the direction check (`Pk`: bearing on and some zone list in use). */
     val markersWanted: Boolean get() = destZonesBearingEnabled && (destZonesEnabled ||
-        (destExcludeZonesEnabled && destExcludeZonesJson.length > 2) || (!globalDestExcludeOptOut && globalDestExcludeZonesJson.length > 2))
+        (destExcludeZonesEnabled && destExcludeZonesJson.length > 2) || (sharedZonesOn && globalDestExcludeZonesJson.length > 2))
 
     /** Compiled once per change of the extra words or the policy: a reader is made for every frame. */
     fun lexicon(): JeenyLexicon {

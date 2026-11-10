@@ -18,8 +18,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.sabbaq.LocaleManager
+import app.sabbaq.R
 import app.sabbaq.admin.AdminRepository
 import app.sabbaq.ui.SabbaqButton
 import app.sabbaq.ui.SabbaqButtonStyle
@@ -60,33 +62,33 @@ internal fun AdminGeocodeCard(session: AdminSession) {
         busy = false
     }
 
-    SabbaqCard(title = if (ar) "تحديد مواقع العناوين (Google)" else "Address geocoding (Google)", icon = Icons.Outlined.Place,
+    SabbaqCard(title = stringResource(R.string.ad_address_geocoding_google), icon = Icons.Outlined.Place,
         modifier = Modifier.testTag("admin-geocode")) {
         Text(
-            if (ar) "يحدد خادم سبّاق مواقع عناوين الطلبات للمناطق مرة واحدة لكل عنوان ويشاركها بين السائقين. عند الإيقاف أو بلوغ الحد يستخدم التطبيق OpenStreetMap."
-            else "Sabbaq's server places order addresses for zones once per address and shares them with every driver. When off or capped, the app uses OpenStreetMap.",
+            stringResource(R.string.ad_sabbaq_s_server_places_order),
             style = MaterialTheme.typography.bodySmall,
         )
         state?.let { s ->
             Text(
-                if (ar) "هذا الشهر: ${s.monthCalls} طلبًا إلى Google · ${s.cachedAddresses} عنوانًا محفوظًا · المفتاح ${if (s.hasKey) "محفوظ" else "غير مضبوط"}"
-                else "This month: ${s.monthCalls} Google requests · ${s.cachedAddresses} cached addresses · key ${if (s.hasKey) "set" else "not set"}",
+                stringResource(R.string.ad_geocode_month,
+                    s.monthCalls, s.cachedAddresses,
+                    stringResource(if (s.hasKey) R.string.ad_geocode_key_set else R.string.ad_geocode_key_not_set)),
                 style = MaterialTheme.typography.labelMedium,
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (ar) "تشغيل Google" else "Use Google", modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.ad_use_google), modifier = Modifier.weight(1f))
             Switch(checked = enabled, onCheckedChange = { enabled = it }, enabled = state != null && !busy,
                 modifier = Modifier.testTag("admin-geocode-enabled"))
         }
-        AdminField(if (ar) "مفتاح Google Geocoding (يُكتب فقط)" else "Google Geocoding key (write-only)", key, { key = it.trim() },
-            hint = if (ar) "اتركه فارغًا للإبقاء على المفتاح الحالي" else "Leave empty to keep the current key", enabled = state != null && !busy)
-        AdminField(if (ar) "الحد الشهري للطلبات" else "Monthly request cap", monthly, { monthly = it.filter(Char::isDigit) }, enabled = state != null && !busy)
-        AdminField(if (ar) "الحد اليومي لكل سائق" else "Daily cap per driver", daily, { daily = it.filter(Char::isDigit) }, enabled = state != null && !busy)
+        AdminField(stringResource(R.string.ad_google_geocoding_key_write_only), key, { key = it.trim() },
+            hint = stringResource(R.string.ad_leave_empty_to_keep_the), enabled = state != null && !busy)
+        AdminField(stringResource(R.string.ad_monthly_request_cap), monthly, { monthly = it.filter(Char::isDigit) }, enabled = state != null && !busy)
+        AdminField(stringResource(R.string.ad_daily_cap_per_driver), daily, { daily = it.filter(Char::isDigit) }, enabled = state != null && !busy)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                if (ar) "أسماء الأماكن من Google Places عند تكييش المنطقة (مدفوع، طلبان لكل نقطة)${places?.let { " · ${it.cells} خلية محفوظة" } ?: ""}"
-                else "Google Places names when warming a zone (paid, two requests per point)${places?.let { " · ${it.cells} stored cells" } ?: ""}",
+                stringResource(R.string.ad_places_names) +
+                    (places?.let { stringResource(R.string.ad_places_cells, it.cells) } ?: ""),
                 modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
             )
             Switch(checked = places?.enabled == true, enabled = places != null && !busy, modifier = Modifier.testTag("admin-places-enabled"),
@@ -101,8 +103,8 @@ internal fun AdminGeocodeCard(session: AdminSession) {
                 })
         }
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-        SabbaqButton(if (ar) "حفظ إعدادات تحديد المواقع" else "Save geocoding settings", enabled = state != null && !busy, busy = busy,
-            busyText = if (ar) "جارٍ الحفظ…" else "Saving…", modifier = Modifier.testTag("admin-geocode-save"), onClick = {
+        SabbaqButton(stringResource(R.string.ad_save_geocoding_settings), enabled = state != null && !busy, busy = busy,
+            busyText = stringResource(R.string.ma_logout_saving_btn), modifier = Modifier.testTag("admin-geocode-save"), onClick = {
                 val m = monthly.toIntOrNull()
                 val d = daily.toIntOrNull()
                 if (m == null || d == null || (key.isNotEmpty() && !AdminRepository.GEOCODE_KEY.matches(key))) {
@@ -117,10 +119,10 @@ internal fun AdminGeocodeCard(session: AdminSession) {
                     busy = false
                 }
             })
-        SabbaqButton(if (ar) "إعادة التحميل" else "Reload", onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
-        AdminField(if (ar) "عنوان موقعه خاطئ (يُنسى ويُبحث عنه من جديد)" else "An address placed wrongly (forgotten and looked up again)", forget,
+        SabbaqButton(stringResource(R.string.ad_reload), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
+        AdminField(stringResource(R.string.ad_an_address_placed_wrongly_forgotten), forget,
             { forget = it }, maxLength = 200, enabled = !busy, modifier = Modifier.testTag("admin-geocode-forget"))
-        SabbaqButton(if (ar) "نسيان هذا العنوان" else "Forget this address", style = SabbaqButtonStyle.Secondary, enabled = !busy && forget.trim().length >= 2,
+        SabbaqButton(stringResource(R.string.ad_forget_this_address), style = SabbaqButtonStyle.Secondary, enabled = !busy && forget.trim().length >= 2,
             onClick = {
                 scope.launch {
                     busy = true

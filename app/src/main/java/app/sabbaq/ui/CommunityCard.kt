@@ -38,16 +38,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import app.sabbaq.LocaleManager
+import app.sabbaq.R
 import app.sabbaq.fleet.SocialLink
 import app.sabbaq.fleet.SocialLinks
 
 /** Each platform's colour and a neutral icon (no brand marks are drawn). */
 internal object SocialStyle {
     fun color(kind: String): Color = when (kind) {
-        "whatsapp_group", "whatsapp_channel" -> Color(0xFF25D366)
+        "whatsapp_quick", "whatsapp_group", "whatsapp_channel" -> Color(0xFF25D366)
         "facebook" -> Color(0xFF1877F2)
         "tiktok" -> Color(0xFF111111)
         "instagram" -> Color(0xFFE1306C)
@@ -59,6 +60,7 @@ internal object SocialStyle {
     }
 
     fun icon(kind: String): ImageVector = when (kind) {
+        "whatsapp_quick" -> Icons.Outlined.Forum
         "whatsapp_group" -> Icons.Outlined.Groups
         "whatsapp_channel" -> Icons.Outlined.Campaign
         "facebook" -> Icons.Outlined.ThumbUp
@@ -79,10 +81,9 @@ internal object SocialStyle {
 internal fun CommunityCard(modifier: Modifier = Modifier) {
     val links by SocialLinks.links.collectAsState()
     if (links.isEmpty()) return
-    val ar = LocaleManager.isArabic()
     SabbaqCard(
-        title = if (ar) "مجتمع سبّاق" else "Sabbaq community",
-        subtitle = if (ar) "انضم إلى سائقي سبّاق وتابع الجديد والنصائح." else "Join Sabbaq drivers and follow the news and tips.",
+        title = stringResource(R.string.settings_community),
+        subtitle = stringResource(R.string.ui_join_sabbaq_drivers_and_follow),
         icon = Icons.Outlined.Groups,
         modifier = modifier.testTag("community-card"),
     ) {
@@ -121,7 +122,6 @@ internal fun SupportGroupShortcut(modifier: Modifier = Modifier) {
     val links by SocialLinks.links.collectAsState()
     val group = links.firstOrNull { it.kind == "whatsapp_group" } ?: return
     val context = LocalContext.current
-    val ar = LocaleManager.isArabic()
     Surface(
         shape = RoundedCornerShape(14.dp), color = SocialStyle.color(group.kind).copy(alpha = 0.12f),
         modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
@@ -130,9 +130,28 @@ internal fun SupportGroupShortcut(modifier: Modifier = Modifier) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(Icons.Outlined.Groups, contentDescription = null, tint = SocialStyle.color(group.kind))
-            Text(if (ar) "اسأل سائقي سبّاق في مجموعة واتساب" else "Ask Sabbaq drivers in the WhatsApp group",
+            Text(stringResource(R.string.ui_ask_sabbaq_drivers_in_the),
                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+/** Above the bottom bar on every driver page (0069): Sabbaq's WhatsApp community in one tap; hidden until the administration sets it. */
+@Composable
+internal fun WhatsAppQuickButton(modifier: Modifier = Modifier) {
+    val link by SocialLinks.quick.collectAsState()
+    val target = link ?: return
+    val context = LocalContext.current
+    Surface(
+        shape = CircleShape, color = SocialStyle.color(target.kind), shadowElevation = 6.dp,
+        modifier = modifier.size(56.dp).clip(CircleShape)
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.ui_sabbaq_on_whatsapp)) { SocialLinks.open(context, target) }
+            .testTag("whatsapp-quick"),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(SocialStyle.icon(target.kind), contentDescription = stringResource(R.string.ui_sabbaq_on_whatsapp),
+                tint = Color.White, modifier = Modifier.size(28.dp))
         }
     }
 }

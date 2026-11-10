@@ -1,6 +1,11 @@
 package app.sabbaq.ui.admin
 
+import androidx.compose.ui.res.stringResource
+import app.sabbaq.R
+import app.sabbaq.ui.SabbaqChip
 import app.sabbaq.network.SupabaseClient
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -155,8 +160,8 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
         deletingFile?.let { (message, audio) ->
             val ar = LocaleManager.isArabic()
             androidx.compose.material3.AlertDialog(onDismissRequest = { deletingFile = null },
-                title = { Text(if (audio) (if (ar) "حذف الرسالة الصوتية؟" else "Delete the voice message?") else (if (ar) "حذف الصورة؟" else "Delete the photo?")) },
-                text = { Text(if (ar) "يُحذف الملف نهائيًا من التخزين ولا يراه السائق بعد الآن. تبقى الرسالة وكلماتها." else "The file is deleted from storage for good and the driver no longer sees it. The message and its words stay.") },
+                title = { Text(if (audio) (stringResource(R.string.ad_delete_the_voice_message)) else (stringResource(R.string.ad_delete_the_photo))) },
+                text = { Text(stringResource(R.string.ad_the_file_is_deleted_from)) },
                 confirmButton = {
                     androidx.compose.material3.TextButton(onClick = {
                         deletingFile = null
@@ -171,9 +176,9 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                                 onFailure = { notice = session.failureOf(it, if (ar) "تعذر حذف الملف. أعد المحاولة." else "Could not delete the file. Try again.") },
                             )
                         }
-                    }) { Text(if (ar) "حذف" else "Delete", color = MaterialTheme.colorScheme.error) }
+                    }) { Text(stringResource(R.string.sup_discard), color = MaterialTheme.colorScheme.error) }
                 },
-                dismissButton = { androidx.compose.material3.TextButton(onClick = { deletingFile = null }) { Text(if (ar) "إلغاء" else "Cancel") } })
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { deletingFile = null }) { Text(stringResource(R.string.ss_cancel)) } })
         }
         ConversationView(
             conversation = conversation?.takeIf { selected == current },
@@ -268,7 +273,7 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(value = search, onValueChange = { search = it.take(40) }, singleLine = true, modifier = Modifier.weight(1f),
                         placeholder = { Text(if (LocaleManager.isArabic()) "بحث باسم السائق" else "Search by driver name") })
-                    FilterChip(selected = unreadOnly, onClick = { unreadOnly = !unreadOnly },
+                    SabbaqChip(selected = unreadOnly, onClick = { unreadOnly = !unreadOnly },
                         label = { Text((if (LocaleManager.isArabic()) "غير المقروءة" else "Unread") + " ${threads.orEmpty().count { it.unread > 0 }}") })
                 }
                 OutlinedButton(onClick = { refreshTick++ }, enabled = !loadingList) { Text(if (loadingList) (if (LocaleManager.isArabic()) "جارٍ التحديث…" else "Refreshing…") else (if (LocaleManager.isArabic()) "تحديث" else "Refresh")) }
@@ -312,6 +317,7 @@ private fun ThreadRow(thread: AdminThread, onClick: () -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ConversationView(
     conversation: AdminConversation?,
@@ -338,6 +344,9 @@ private fun ConversationView(
     LaunchedEffect(focusReply) { if (focusReply) { runCatching { replyFocus.requestFocus() }; onReplyFocused() } }
     val count = conversation?.messages?.size ?: 0
     LaunchedEffect(count) { if (count > 0) listState.animateScrollToItem(count - 1) }
+    // The keyboard opening keeps the newest message in sight, and the extra rows give way to the reply.
+    val typing = WindowInsets.isImeVisible
+    LaunchedEffect(typing) { if (typing && count > 0) listState.scrollToItem(count - 1) }
     Column(Modifier.fillMaxSize().imePadding().testTag("admin-conversation")) {
         Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
@@ -349,7 +358,7 @@ private fun ConversationView(
                         Text(meta.ifEmpty { (if (LocaleManager.isArabic()) "لا توجد بيانات إضافية" else "No additional data") }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 8.dp).horizontalScroll(rememberScrollState())) {
+                if (!typing) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 8.dp).horizontalScroll(rememberScrollState())) {
                     OutlinedButton(onClick = onOpenDriver) { Text(if (LocaleManager.isArabic()) "صفحة السائق" else "Driver page") }
                     OutlinedButton(onClick = onDiagnose, enabled = conversation?.correlationId != null) { Text((if (LocaleManager.isArabic()) "تشخيص الشكوى" else "Diagnose complaint")) }
                     OutlinedButton(onClick = onToggle, enabled = conversation != null && !toggling) {
@@ -371,7 +380,7 @@ private fun ConversationView(
             }
         }
         HorizontalDivider()
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
+        if (!typing) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             quickReplies().forEach { (label, text) ->
                 AssistChip(onClick = { onQuickReply(text) }, label = { Text(label, maxLines = 1) })
@@ -404,8 +413,8 @@ private fun AdminSupportBubble(message: SupportMessage, conversation: AdminConve
     val ar = LocaleManager.isArabic()
     val fromAdmin = message.sender == app.sabbaq.support.SupportSender.ADMIN
     var menu by remember { mutableStateOf(false) }
-    val what = listOfNotNull(message.body.takeIf { it.isNotBlank() }, if (message.hasImage) (if (ar) "صورة" else "photo") else null,
-        if (message.hasAudio) (if (ar) "رسالة صوتية" else "voice message") else null).joinToString(" · ")
+    val what = listOfNotNull(message.body.takeIf { it.isNotBlank() }, if (message.hasImage) (stringResource(R.string.ad_photo)) else null,
+        if (message.hasAudio) (stringResource(R.string.ad_voice_message)) else null).joinToString(" · ")
     // The administration's messages sit on the reading side's end, like the driver's own view.
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (fromAdmin) Alignment.End else Alignment.Start) {
         androidx.compose.foundation.layout.Box {
@@ -424,19 +433,19 @@ private fun AdminSupportBubble(message: SupportMessage, conversation: AdminConve
         // The administration removes an unsuitable photo or voice note (0035); the message stays.
         if (message.id != null) Row {
             if (message.imagePath != null) androidx.compose.material3.TextButton(onClick = { onDeleteFile(false) }) {
-                Text(if (ar) "حذف الصورة" else "Delete the photo", style = MaterialTheme.typography.labelMedium, color = colors.error)
+                Text(stringResource(R.string.ad_delete_the_photo_2), style = MaterialTheme.typography.labelMedium, color = colors.error)
             }
             if (message.audioPath != null) androidx.compose.material3.TextButton(onClick = { onDeleteFile(true) }) {
-                Text(if (ar) "حذف الرسالة الصوتية" else "Delete the voice message", style = MaterialTheme.typography.labelMedium, color = colors.error)
+                Text(stringResource(R.string.ad_delete_the_voice_message_2), style = MaterialTheme.typography.labelMedium, color = colors.error)
             }
         }
         val who = when {
-            message.auto -> if (ar) "رد تلقائي" else "Automatic reply"
-            fromAdmin -> if (ar) "الإدارة" else "Administration"
-            else -> if (ar) "السائق" else "Driver"
+            message.auto -> stringResource(R.string.ad_automatic_reply)
+            fromAdmin -> stringResource(R.string.ma_sec_admin)
+            else -> stringResource(R.string.ad_driver)
         }
         val read = fromAdmin && SupportConversation.readByOther(message, conversation.thread)
-        val tick = if (!fromAdmin) "" else if (read) (if (ar) " · ✓✓ قرأها السائق" else " · ✓✓ read by the driver") else " · ✓"
+        val tick = if (!fromAdmin) "" else if (read) (stringResource(R.string.ad_read_by_the_driver)) else " · ✓"
         Text("$who · ${formatDateTime(java.time.Instant.ofEpochMilli(message.createdAtEpochMs))}$tick",
             style = MaterialTheme.typography.labelSmall, color = if (read) colors.primary else colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 6.dp))
     }

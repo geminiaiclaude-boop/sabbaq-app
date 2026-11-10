@@ -1,0 +1,86 @@
+// phone-access: sign in with a phone number and a password, no SMS code (migration 0060, owner 2026-11-09).
+// The password's bcrypt hash lives in private.phone_accounts, never in Supabase Auth; a forgotten one is reset with the
+// administration's six-digit code. public.phone_access_decide answers with one word; this function only
+// creates the account (a synthetic e-mail, no password) and opens the session with a one-time magic-link hash the app
+// exchanges at /auth/v1/verify. Deployed with verify_jwt off: the app calls it before it has a session.
+// Body: {"action":"check"|"login"|"register","phone":"05…","password":"…","reset":"<6 digits>?","full_name":"…",
+//        "device_id":"<Android id>?","fingerprint":"<64 hex>?"}
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+
+const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+  auth: { persistSession: false },
+});
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+// One sender a day: Cloudflare's own header, else the last X-Forwarded-For hop (the first one is the caller's word).
+async function sender(req: Request): Promise<string> {
+  const ip = req.headers.get("cf-connecting-ip") ??
+    (req.headers.get("x-forwarded-for") ?? "").split(",").map((s) => s.trim()).filter(Boolean).pop() ?? "unknown";
+  const day = new Date().toISOString().slice(0, 10);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${day}:${ip}`));
+  return [...new Uint8Array(digest)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function session(email: string) {
+  const { data, error } = await supabase.auth.admin.generateLink({ type: "magiclink", email });
+  if (error || !data?.properties?.hashed_token) return json({ error: "session_failed" }, 500);
+  return json({ ok: true, token_hash: data.properties.hashed_token });
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method !== "POST") return json({ error: "method" }, 405);
+  const body = await req.json().catch(() => null);
+  const action = typeof body?.action === "string" ? body.action : "";
+  const phone = typeof body?.phone === "string" ? body.phone.slice(0, 32) : "";
+  const device = typeof body?.device_id === "string" ? body.device_id.slice(0, 64) : "";
+  const fingerprint = typeof body?.fingerprint === "string" ? body.fingerprint.slice(0, 64) : null;
+  const password = typeof body?.password === "string" ? body.password.slice(0, 200) : null;
+  const reset = typeof body?.reset === "string" && /^[0-9]{6}$/.test(body.reset) ? body.reset : null;
+  const fullName = typeof body?.full_name === "string" ? body.full_name.trim().slice(0, 80) : "";
+
+  const { data: decided, error } = await supabase.rpc("phone_access_decide", {
+    p_phone: phone, p_device: device, p_fingerprint: fingerprint, p_password: password, p_reset: reset, p_action: action,
+    p_sender: await sender(req),
+  });
+  if (error || !decided) return json({ error: "server" }, 500);
+  const decision = decided.decision as string;
+
+  if (decision === "check") return json({ ok: true, registered: decided.registered === true });
+  if (decision === "login") return await session(decided.email);
+  if (decision === "register") {
+    if (fullName.length < 2) return json({ error: "name_required" }, 400);
+    const digits = String(decided.phone).replace(/[^0-9]/g, "");
+    const email = `phone-${digits}@users.sabbaq.invalid`;
+    const create = () => supabase.auth.admin.createUser({
+      email, email_confirm: true, user_metadata: { full_name: fullName, sign_in: "phone_password" },
+    });
+    let { data: created, error: createError } = await create();
+    // The address exists but no number is behind it (the decision said «register»): a public sign-up took it first.
+    // It never signed in (unconfirmed, no password): remove it and create the real account (0063).
+    if ((createError as { code?: string } | null)?.code === "email_exists") {
+      const { data: squatter } = await supabase.rpc("phone_access_squatter", { p_email: email });
+      if (squatter) {
+        await supabase.auth.admin.deleteUser(squatter as string);
+        ({ data: created, error: createError } = await create());
+      }
+    }
+    if (createError || !created?.user) {
+      // Supabase Auth's own code tells support what failed.
+      const code = (createError as { code?: string } | null)?.code ?? "unknown";
+      return code === "email_exists" ? json({ error: "taken" }, 409) : json({ error: "server", reason: code }, 500);
+    }
+    const { data: bound } = await supabase.rpc("phone_access_bind", {
+      p_phone: decided.phone, p_user: created.user.id, p_device: device, p_fingerprint: fingerprint, p_password: password, p_full_name: fullName,
+    });
+    if (bound?.ok !== true) {
+      await supabase.auth.admin.deleteUser(created.user.id);
+      return json({ error: bound?.error ?? "taken" }, 409);
+    }
+    return await session(email);
+  }
+  const status = decision === "limited" ? 429 : decision === "taken" ? 409
+    : decision === "wrong_password" || decision === "wrong_reset" ? 401 : decision === "not_registered" ? 404 : 400;
+  return json({ error: decision }, status);
+});

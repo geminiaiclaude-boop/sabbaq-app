@@ -43,6 +43,14 @@ data class ParsedRide(
      * sign, "bare" a number without one (the weakest), "id" the learned fare view; "" unknown.
      */
     val priceSource: String = "",
+    /**
+     * Where the minutes came from: "read" a number on screen, "phrase" a time phrase of the
+     * policy, "fixed" the policy's value for an offer without a number, "unknown" none (the offer
+     * was taken with unknown minutes); "" when the reader does not say (Bolt, Petra, learned ids).
+     */
+    val minutesSource: String = "",
+    /** The live screen profile that read this offer (schema 5), whose follow-up taps run after the accept tap. */
+    val profileId: String? = null,
 ) {
     /** The reference engine's screen-offer hash: same values at the same tap point = same frame. */
     val screenHash: Int get() = identityHash(price, minutes, destination) * 31 * 31 + clickX * 31 + clickY
@@ -124,6 +132,12 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         hardDeadline: Long = 0L,
         idleDeadline: Long = 0L,
         abort: AtomicBoolean? = null,
+        /**
+         * The re-reads of this half-read offer are over: a missing minutes number is really missing,
+         * not drawn late, and the policy's rule for it may apply. Earlier reads stay a miss, so a
+         * number that arrives a moment later still meets the driver's time condition.
+         */
+        minutesSettled: Boolean = false,
     ): ParsedRide? {
         val maxNodes = when {
             screenHeight <= 1600 -> 300
@@ -148,10 +162,21 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         var currencyLessPrice: Double? = null
         var currencyLessDecimals = -1
         var minutes: Int? = null
+        var minutesSource = ""
+        var minutesAnchored = false
+        // A time hint («يبعُد», «min», «away») on screen: the offer speaks about time even when no number is read.
+        var timeHintSeen = false
+        val reading = config.policy.reading
+        val phrases = reading.jeenyTimePhrases.map { it.text.lowercase() to it.minutes } + config.policy.list("jeeny.spoken_minutes").map { it.lowercase() to 1 }
+        val earnWords = config.policy.list("jeeny.earn_words")
+        val fareNumbers = ArrayList<SplitFare.Spot>()
+        val fareUnits = ArrayList<SplitFare.Spot>()
+        val fareEarnings = ArrayList<SplitFare.Spot>()
         var accept: UiNode? = null
         var acceptFound = false
         var acceptStrong = false
         var acceptWord = -1
+        var acceptLabelFare: Double? = null
         var reject: UiNode? = null
         var activeRide = false
         var online = false
@@ -214,18 +239,47 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 if (!activeRide && lex.activeRide.found(norm)) activeRide = true
 
                 var isTimeNode = false
-                if (minutes == null && !disabled && (lex.timeHints.any { it in lower } || lex.hasTimeExtra)) {
+                val hinted = lex.timeHints.any { it in lower }
+                if (hinted && !disabled) timeHintSeen = true
+                // The card's «يبعد N دقائق» is the pickup time; a bare «17 mins» read before it may be the map's trip label.
+                val anchored = PICKUP_TIME_MARKS.any { lower.startsWith(it) } || lower.endsWith(" away")
+                if ((minutes == null || (anchored && !minutesAnchored && minutesSource == "read")) && !disabled && (hinted || lex.hasTimeExtra)) {
                     val m = lex.time.matcher(norm)
-                    if (m.find()) {
+                    if (m.find() && m.group(1)?.toIntOrNull() != null) {
                         minutes = m.group(1)?.toIntOrNull()
+                        minutesAnchored = anchored
                         if (minutes != null) {
+                            minutesSource = "read"
                             timeViewId = node.viewIdSafe()
                             isTimeNode = true
                         }
                     }
                 }
+                // The policy's time phrases: an exact text that stands for minutes, when no number was read.
+                if (minutes == null && !disabled && phrases.isNotEmpty()) {
+                    phrases.firstOrNull { (text, _) -> text in lower }?.let { (_, value) ->
+                        minutes = value
+                        minutesSource = "phrase"
+                        timeViewId = node.viewIdSafe()
+                        isTimeNode = true
+                    }
+                }
 
                 if (!currencySeen && lex.currency.found(norm)) currencySeen = true
+
+                if (price == null && !isTimeNode && !disabled && norm.length < 24) {
+                    val hasDigit = norm.any { it in '0'..'9' }
+                    val earning = SplitFare.isEarning(lower, earnWords)
+                    if (hasDigit && norm.length < 10 && !lex.currency.found(norm) && !earning && !lex.unit.found(norm) &&
+                        !JeenyLexicon.LEADING_DISTANCE.found(lower) && !lex.time.found(norm)) {
+                        val value = JeenyLexicon.firstNumber(norm)?.replace(",", ".")?.replace("٫", ".")?.toDoubleOrNull()
+                        val b = node.bounds()
+                        if (value != null && value in 0.5..500.0 && b.top > priceFloor) fareNumbers += SplitFare.Spot(b.centerX, b.centerY, value)
+                    } else if (!hasDigit && (lex.currency.found(norm) || earning)) {
+                        val b = node.bounds()
+                        (if (earning) fareEarnings else fareUnits) += SplitFare.Spot(b.centerX, b.centerY)
+                    }
+                }
 
                 if (price == null && !isTimeNode && !disabled) {
                     if (!currencySeen && !lex.currency.found(norm) && '$' !in norm) {
@@ -274,7 +328,9 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 }
 
                 // A trip phrase ("عرض الاتجاهات") is never an accept control, even though "عرض" is an accept word.
-                val isAccept = lex.accept.found(norm) && !lex.rule.found(norm) && !lex.activeRide.found(norm)
+                // A weak word counts only as a whole word: «معرض السيارات» as a destination read as the button and ended the read.
+                val isAccept = lex.accept.found(norm) && (lex.strongAccept.found(norm) || lex.acceptWholeWord.found(norm)) &&
+                    !lex.rule.found(norm) && !lex.activeRide.found(norm)
                 val isReject = lex.reject.found(norm)
 
                 if ((collect || (addressWhenNoPrice && price == null && fallbackPrice == null)) &&
@@ -293,17 +349,11 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                     node.viewIdSafe()?.substringAfter(":id/")?.lowercase() in learnedIds
                 ) learnedAccept = node
 
-                if (!isReject && !disabled && isAccept) {
-                    var target = node
-                    if (!node.isClickable) {
-                        var ancestor = node.parentSafe()
-                        var hops = 0
-                        while (ancestor != null && !ancestor.isClickable && hops < 3) {
-                            ancestor = ancestor.parentSafe()
-                            hops++
-                        }
-                        if (ancestor != null && ancestor.isClickable) target = ancestor
-                    }
+                // A weak word further down («عرض», «موافق») never replaces an explicit accept control.
+                if (!isReject && !disabled && isAccept && (!acceptStrong || lex.strongAccept.found(norm))) {
+                    // Jeeny's floating offer card is clickable and only opens the app (24.1.0): a target taller than
+                    // the policy's share is the card, not the button, so the tap stays on the label itself (schema 5).
+                    val target = ScreenProfiles.target(node, config.policy.tap.climbHops, config.policy.tap.maxTargetShare, screenHeight)
                     val own = node.bounds()
                     accept = target
                     clickX = own.centerX
@@ -311,19 +361,21 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                     acceptViewId = target.viewIdSafe()
                     acceptFound = true
                     acceptStrong = lex.strongAccept.found(norm)
+                    acceptLabelFare = fareInAcceptLabel(norm)
                     acceptWord = lex.acceptWordIndex(lower)
                 }
             }
 
             enqueueChildren(node, queue, maxNodes)
 
-            val hasPrice = price != null || fallbackPrice != null
+            val hasPrice = price != null || fallbackPrice != null || acceptLabelFare != null
             if (hasPrice && minutes != null && acceptFound && (addresses.size >= 2 || !collect)) break
             if (activeRide && !acceptFound && hasPrice) break
             if (online) break
         }
 
         if (aborted) return ParsedRide(aborted = true, nodesVisited = visited)
+        if (price == null) price = acceptLabelFare
         if (online) { lastMiss = "online_screen"; lastMissDetail = "n=$visited"; return null }
 
         val hasAnyPrice = price != null || fallbackPrice != null
@@ -340,13 +392,14 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         // On a trip screen only an explicit accept word ("قبول" / "accept") makes an offer.
         if (activeRide && (accept == null || !acceptStrong)) return ParsedRide(isActiveRide = true, nodesVisited = visited)
 
-        val finalPrice = price ?: fallbackPrice ?: if (currencySeen) currencyLessPrice else null
+        val splitPrice = if (price != null || !config.policy.switches.splitFare) null else SplitFare.nearest(fareNumbers.filter { it.value != minutes?.toDouble() }, fareUnits, fareEarnings, screenHeight)
+        val finalPrice = price ?: splitPrice ?: fallbackPrice ?: if (currencySeen) currencyLessPrice else null
         val collectMode = collect || (addressWhenNoPrice && finalPrice == null)
         val destination: String?
         val ambiguous: Boolean
         when {
             dropoffLabelled != null -> { destination = dropoffLabelled; ambiguous = false }
-            addresses.size >= 2 -> { destination = addresses.last(); ambiguous = false }
+            addresses.size >= 2 -> { destination = SplitAddress.join(addresses.toList()).last(); ambiguous = false }
             else -> { destination = null; ambiguous = true }
         }
         val pickup = pickupLabelled ?: if (addresses.size >= 2) addresses.first().takeIf { it != destination } else null
@@ -354,16 +407,27 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
             (ambiguous && (collect || (collectMode && config.snipingNoDest)))
 
         val node = accept
-        if (minutes != null && (finalPrice != null || priceOptional) && node != null) {
+        // An offer whose fare and accept control were read and that speaks about time, but shows no
+        // minutes number («يبعُد دقائق»): what it becomes is the policy's choice (Sabbaq: unknown minutes).
+        var unknownMinutes = false
+        // Only an explicit accept word: a trip's confirm dialog («تأكيد») must never be tapped as an offer.
+        if (minutesSettled && minutes == null && node != null && acceptStrong && (finalPrice != null || priceOptional) && timeHintSeen) {
+            when (val rule = reading.jeenyMissingMinutes) {
+                EnginePolicy.MissingMinutes.Skip -> Unit
+                EnginePolicy.MissingMinutes.Unknown -> { unknownMinutes = true; minutesSource = "unknown" }
+                is EnginePolicy.MissingMinutes.Fixed -> { minutes = rule.minutes; minutesSource = "fixed" }
+            }
+        }
+        if ((minutes != null || unknownMinutes) && (finalPrice != null || priceOptional) && node != null) {
             return ParsedRide(
-                price = finalPrice, minutes = minutes, destination = destination, acceptNode = node,
+                price = finalPrice, minutes = minutes, destination = destination, acceptNode = node, minutesSource = minutesSource,
                 addressAmbiguous = ambiguous, clickX = clickX, clickY = clickY, addresses = addresses.toList(),
                 pickup = pickup, acceptViewId = acceptViewId,
                 payment = when { cardSeen -> Payment.CARD; cashSeen -> Payment.CASH; else -> Payment.UNKNOWN }, priceViewId = priceViewId, timeViewId = timeViewId,
                 nodesVisited = visited,
                 markers = markers.map { intArrayOf((it shr 32).toInt(), it.toInt()) },
                 acceptWord = acceptWord,
-                priceSource = when { price != null -> "cur"; fallbackPrice != null -> "near"; finalPrice != null -> "bare"; else -> "" },
+                priceSource = when { price != null -> "cur"; splitPrice != null || fallbackPrice != null -> "near"; finalPrice != null -> "bare"; else -> "" },
             )
         }
         val sawPrice = finalPrice != null || currencySeen
@@ -374,14 +438,28 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
             else -> "no_price"
         }
         lastMissDetail = "p=${if (sawPrice) 1 else 0},m=${if (minutes != null) 1 else 0},a=${if (node != null) 1 else 0}," +
-            "aw=$acceptWord,t=${if (activeRide) 1 else 0},n=$visited" + if (visited >= maxNodes) ",cap=1" else ""
+            "aw=$acceptWord,as=${if (acceptStrong) 1 else 0},t=${if (activeRide) 1 else 0},n=$visited" + if (visited >= maxNodes) ",cap=1" else ""
         return null
+    }
+
+    /** Jeeny can put the fare in the button instead of on its own line: «قبول العرض | 25.50 ر.س» (24.1.0). */
+    private fun fareInAcceptLabel(norm: String): Double? {
+        if ('|' !in norm || !lex.strongAccept.found(norm)) return null
+        val segment = norm.substringAfterLast('|')
+        if (lex.unit.found(segment) || lex.time.found(segment)) return null
+        val value = JeenyLexicon.amount(JeenyLexicon.firstNumber(segment)) ?: return null
+        return value.takeIf { it in 0.1..800.0 }
     }
 
     /** Address rule (`Pk.callback`): readable text that is not a value, a label or a status line. */
     private fun isAddressCandidate(raw: String, norm: String, lower: String): Boolean {
         if (raw.isBlank() || raw.length <= 2) return false
-        if (lex.noise.found(norm) || lex.online.found(norm)) return false
+        // Only at the start: «الصافية» is a real district.
+        // Jeeny writes «You’ll earn» with a typographic apostrophe.
+        val plain = lower.replace('’', '\'').replace('‘', '\'').replace('ʼ', '\'')
+        if (plain.startsWith("صافي") || NOT_ADDRESS.any { it in plain } || RIDE_CHIP.any { plain.startsWith(it) } || plain.trim() in RIDE_TYPE ||
+            SplitFare.isEarning(plain, config.policy.list("jeeny.earn_words"))) return false
+        if (lex.noiseWord.found(norm) || lex.online.found(norm)) return false
         if (JeenyLexicon.LEADING_DISTANCE.found(lower) || lex.time.found(norm)) return false
         if (norm.startsWith("يبعُد") || norm.startsWith("يبعد")) return false
         if (JeenyLexicon.NUMERIC_ONLY.matcher(raw).matches()) return false
@@ -420,6 +498,17 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
     }
 
     companion object {
+        /** Minutes said in words; under a minute counts as one, the smallest a condition can name. */
+        val SPOKEN_MINUTES = listOf("ثلاثة أرباع دقيقة", "نصف دقيقة", "نص دقيقة", "ربع دقيقة", "half a minute", "half minute")
+
+        /** The earnings lines above the accept button (24.1.0), which would otherwise read as the destination. */
+        private val PICKUP_TIME_MARKS = listOf("يبعد", "يبعُد", "تبعد", "away", "pickup in", "pick up in")
+        private val NOT_ADDRESS = listOf("net payout", "service fee", "you'll get", "you'll earn", "رسوم الخدمة", "ستحصل",
+            "net earning", "after fees", "بعد الرسوم")
+        /** The ride-type chip above an English card («Ride to Makkah»): a label, not the pickup. */
+        private val RIDE_CHIP = listOf("ride to ", "trip to ")
+        /** The ride-type chip as the whole line («City Ride», owner's sample 2026-11-09). */
+        private val RIDE_TYPE = setOf("city ride", "مشوار داخل المدينة")
         /** [ParsedRide.acceptWord] when the button was found by a fleet-learned id, not by a word. */
         const val LEARNED_ACCEPT_ID = -2
         /** Text, or the description when the node has no text at all (`Pk.dispatch`). */

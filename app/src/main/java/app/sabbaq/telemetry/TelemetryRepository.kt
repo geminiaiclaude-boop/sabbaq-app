@@ -135,6 +135,27 @@ object TelemetryRepository {
         runCatching { trace(TelemetryStage.DEVICE_INFO, "conditions", detail = app.sabbaq.core.engine.ConditionFlags.of(app.sabbaq.Settings.engineConfig)) }
     }
 
+    /** Which ride apps this phone has (RideAppsReport), every 6 hours: the administration sees which app to focus on. */
+    private fun rideAppsNow() {
+        val ctx = appContext ?: return
+        val scan = runCatching { RideAppScanner.scan(ctx, ProfileRepository.current()) }.getOrNull() ?: return
+        val readable = scan.readable.map { it.provider }.toSet()
+        val elsewhere = (scan.otherProfile + scan.unknownPackage).map { it.provider }.toSet()
+        trace(TelemetryStage.DEVICE_INFO, "ride_apps", detail = app.sabbaq.core.RideAppsReport.detail(readable, elsewhere, ::installedVersion))
+        // The city pack's id and the zone state (RegionReport), so support sees where zones and places go wrong.
+        val city = runCatching { app.sabbaq.fleet.ZonePolicyRepository.city() }.getOrNull()
+        val places = runCatching { app.sabbaq.service.zones.ZoneStore.poiIndex()?.size }.getOrNull()
+        val effective = runCatching { app.sabbaq.fleet.FleetRepository.effectiveConfig(app.sabbaq.Settings.engineConfig) }.getOrNull() ?: return
+        trace(TelemetryStage.DEVICE_INFO, "region", detail = app.sabbaq.core.engine.zones.RegionReport.detail(
+            city, app.sabbaq.service.zones.ZoneStore.fixAgeMs(), effective, places, networkCountry(ctx)))
+    }
+
+    /** The mobile network's (else the SIM's) two-letter country; no permission is needed. */
+    internal fun networkCountry(context: Context): String? = runCatching {
+        val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? android.telephony.TelephonyManager
+        tm?.networkCountryIso?.takeIf { it.isNotBlank() } ?: tm?.simCountryIso?.takeIf { it.isNotBlank() }
+    }.getOrNull()
+
     fun heartbeatNow() {
         worker.launch { runCatching { heartbeat(); drainCounters(); flush() } }
     }
@@ -185,6 +206,7 @@ object TelemetryRepository {
                         lastDeviceInfo = now
                         appContext?.let { trace(TelemetryStage.DEVICE_INFO, "periodic", detail = KeepAlive.deviceInfo(it)) }
                         conditionsNow()
+                        rideAppsNow()
                     }
                     drainCounters()
                     flush()
@@ -242,11 +264,11 @@ object TelemetryRepository {
         prefs.edit().putString(CRASH_MARKER, marker).apply()
         val lines = text.lines()
         val type = lines.getOrNull(2)?.substringAfterLast('.')?.lowercase()?.filter { it.isLetterOrDigit() || it == '_' }
-        val frame = lines.firstOrNull { it.trim().startsWith("at app.sabbaq.") }?.trim()?.removePrefix("at ")
+        val frame = CrashLog.firstOwnFrame(lines)
         val location = frame?.let {
             val method = it.substringBefore('(').split('.').takeLast(2).joinToString(".")
             val line = it.substringAfterLast(':', "").substringBefore(')')
-            "at=$method:$line".lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it in "._:=" }.take(96)
+            (if (line.isEmpty()) "at=$method" else "at=$method:$line").lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it in "._:=" }.take(96)
         }
         return toEvent(id, TelemetryAggregator.Emission(
             TelemetryAggregator.Key(TelemetryStage.APP_CRASH, type?.ifBlank { null } ?: "unknown", SERVICE_PROVIDER), 1, location),
@@ -332,9 +354,12 @@ object TelemetryRepository {
         targetAppVersion = installedVersion(emission.key.provider),
     )
 
-    /** Called on the worker only; cached so PackageManager is queried at most every few minutes. */
+    /**
+     * The ride app's installed version; cached so PackageManager is queried at most every few minutes. Also read by
+     * the engine when the policy has screen profiles, which may be limited to versions (schema 5).
+     */
     @Suppress("DEPRECATION")
-    private fun installedVersion(provider: String): String? {
+    fun installedVersion(provider: String): String? {
         val candidates = listOfNotNull(providerPackages[provider]) +
             runCatching { ProfileRepository.packagesOf(provider) }.getOrDefault(emptyList())
         if (candidates.isEmpty()) return null

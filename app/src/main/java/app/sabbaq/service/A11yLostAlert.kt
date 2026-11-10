@@ -1,5 +1,6 @@
 package app.sabbaq.service
 
+import app.sabbaq.notifications.NotificationAccent
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -35,14 +36,14 @@ object A11yLostAlert {
         val text = if (ar) "خدمة الوصول متوقفة. اضغط لإعادة تفعيلها واستئناف القنص." else "Accessibility service is off. Tap to re-enable it and resume sniping."
         KeeperService.createChannels(ctx)
         val open = PendingIntent.getActivity(ctx, NOTIFICATION_ID,
-            Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            app.sabbaq.ui.AccessibilitySetup.accessibilitySettingsIntent(ctx).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(ctx, KeeperService.ALERT_CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setSmallIcon(app.sabbaq.R.drawable.ic_stat_sabbaq)
-            .setColor(0xFF4E2A84.toInt())
+            .setColor(NotificationAccent.NAVY)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setAutoCancel(true)
             .setContentIntent(open)

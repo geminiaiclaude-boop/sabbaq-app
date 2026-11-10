@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import app.sabbaq.core.engine.Decision
+import app.sabbaq.core.engine.DirectionsButton
 import app.sabbaq.core.engine.EngineConfig
 import app.sabbaq.core.engine.FlowAction
 import app.sabbaq.core.engine.JeenyScreenReader
@@ -19,6 +20,7 @@ import app.sabbaq.core.engine.RideApp
 import app.sabbaq.core.engine.RideApps
 import app.sabbaq.core.engine.OfferFlow
 import app.sabbaq.core.engine.PartialFrame
+import app.sabbaq.core.engine.PostClickRetry
 import app.sabbaq.fleet.EnginePolicyRepository
 import app.sabbaq.core.engine.TapStyle
 import app.sabbaq.core.engine.ParsedRide
@@ -27,6 +29,9 @@ import app.sabbaq.core.engine.PendingRide
 import app.sabbaq.core.engine.PostAcceptOutcome
 import app.sabbaq.core.engine.PostAcceptVerifier
 import app.sabbaq.core.engine.UiNode
+import app.sabbaq.core.engine.ScreenProfiles
+import app.sabbaq.core.TelemetryStage
+import app.sabbaq.telemetry.TelemetryRepository
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -49,6 +54,17 @@ class EngineHost(
         fun onOffer(ride: ParsedRide, source: String)
         fun onRejected(ride: ParsedRide, decision: Decision, firstTime: Boolean)
         fun onTap(ride: ParsedRide, decision: Decision, pending: PendingRide, method: String, latencyMs: Long)
+        /** A further tap of the offer already reported by [onTap]; it is no new decision. */
+        fun onClickRetried(pending: PendingRide, method: String)
+        /** A live screen profile's follow-up tap after the accept tap (schema 5, "after_accept"). */
+        fun onFollowUpTap(profileId: String, step: Int, method: String) {}
+        /** Windows trip mode reads while it runs, empty when it ends. */
+        fun onTripModePackages(packages: Set<String>)
+        fun onTripModeFinished(other: RideApp, offline: Boolean, stuck: UiNode?)
+        /** The confirmed trip's screen showed no known directions control: what to add to the policy. */
+        fun onDirectionsMissing(app: RideApp, screen: UiNode)
+        /** An event waited [lagMs] for the main thread; [spans] is what held it (BusyRing.summary). */
+        fun onMainThreadLate(lagMs: Long, spans: String)
         fun onPendingOutcome(outcome: PendingOutcome)
         fun onIdle(reason: String)
         /**
@@ -72,9 +88,29 @@ class EngineHost(
     private var newestDecidedReadStart = 0L
     private var lastEventProcessedMs = 0L
     private var toneGenerator: ToneGenerator? = null
+    private val busy = app.sabbaq.core.engine.BusyRing()
+    private var lastBusyReportMs = 0L
+
+    /** Runs [work] on the main thread and records how long it held it (BusyRing). */
+    private inline fun <T> span(kind: Char, work: () -> T): T {
+        val start = SystemClock.uptimeMillis()
+        try { return work() } finally { busy.record(kind, start, SystemClock.uptimeMillis() - start) }
+    }
+
+    /** An event reached the engine late: report which main-thread work came before it, at most every 10 minutes. */
+    private fun noteEventLag(eventTimeMs: Long) {
+        val now = SystemClock.uptimeMillis()
+        val lag = now - eventTimeMs
+        if (eventTimeMs <= 0L || lag < app.sabbaq.core.engine.BusyRing.LATE_MS || now - lastBusyReportMs < app.sabbaq.core.engine.BusyRing.REPORT_GAP_MS) return
+        lastBusyReportMs = now
+        listener.onMainThreadLate(lag, busy.summary(now, lag + 50L))
+    }
+
+    private val tripMode = TripModeRunner(service, main,
+        onPackages = { listener.onTripModePackages(it) }, onFinished = { other, offline, stuck -> listener.onTripModeFinished(other, offline, stuck) })
 
     /** [rereads]: how many extra reads of a half-read offer this frame already is (PartialFrame). */
-    private data class Frame(val detectedAtMs: Long, val abandons: Int, val rereads: Int = 0)
+    private data class Frame(val detectedAtMs: Long, val abandons: Int, val rereads: Int = 0, val priceHolds: Int = 0)
     private class Miss(val reason: String, val detail: String?, val screen: UiNode, val packageName: String?)
     private class BookedResult(
         val root: AccessibilityNodeInfo?, val parsed: ParsedRide?, val startUptime: Long, val elapsedMs: Long, val aborted: Boolean,
@@ -94,12 +130,14 @@ class EngineHost(
         runCatching { toneGenerator = ToneGenerator(AudioManager.STREAM_ALARM, 100) }
         warmUpGesture()
         RootShell.checkAsync()
+        runCatching { readerPool.execute { runCatching { app.sabbaq.core.engine.ReaderWarmup.run(config()) } } }
     }
 
     fun onDestroy() {
         locationTracker.stop()
         corridorJob?.cancel()
         corridorJob = null
+        tripMode.stop()
         main.removeCallbacksAndMessages(null)
         synchronized(bookingLock) { inFlight.forEach { it.set(true) }; inFlight.clear(); bookedFrame = null }
         readerPool.shutdownNow()
@@ -112,6 +150,9 @@ class EngineHost(
 
     /** `handleJeenyEvent` (§4). */
     fun onEvent(event: AccessibilityEvent) {
+        // Trip mode is working in the other ride app: nothing there is an offer to take.
+        if (tripMode.busy) return
+        noteEventLag(event.eventTime)
         val type = event.eventType
         if (type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val now = System.currentTimeMillis()
@@ -127,14 +168,15 @@ class EngineHost(
         var probe: Probe? = null
         if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && now - lastEventProcessedMs < flow.eventThrottleMs) {
             event.source?.let { src ->
-                probe = probeOfferSignal(src)
+                probe = span('P') { probeOfferSignal(src) }
                 if (probe == Probe.NO_SIGNAL) return
             }
         }
         lastEventProcessedMs = now
         if (!allowed()) return
         val cfg = config()
-        if (cfg.instantTurbo && flow.pending == null) {
+        // A blind turbo tap needs the ride app on a lit, unlocked screen: never on the lock screen.
+        if (cfg.instantTurbo && flow.pending == null && screenInUse()) {
             val src = event.source
             if (src != null && quickScan(src, 0)) {
                 val turboApp = RideApps.of(event.packageName?.toString(), cfg.targetApp)
@@ -156,7 +198,7 @@ class EngineHost(
                 if (signal == Probe.HAS_SIGNAL && !config().needsFullTree) subtree = src
             }
         }
-        processFrame(now, subtree, allowAsyncBook = contentChange && flow.pending == null, booked = null)
+        span(if (subtree != null) 'S' else 'R') { processFrame(now, subtree, allowAsyncBook = contentChange && flow.pending == null, booked = null) }
     }
 
     private enum class Probe { HAS_SIGNAL, NO_SIGNAL, UNKNOWN }
@@ -169,7 +211,7 @@ class EngineHost(
             if (depth > 4) return false
             if (SystemClock.uptimeMillis() > deadline) { timedOut = true; return false }
             val label = (n.text?.toString() ?: n.contentDescription?.toString() ?: "").lowercase()
-            if (label.isNotBlank() && PROBE_WORDS.any { it in label }) return true
+            if (label.isNotBlank() && probeWords().any { it in label }) return true
             for (i in 0 until minOf(n.childCount, 8)) {
                 if (timedOut) return false
                 val child = runCatching { n.getChild(i) }.getOrNull() ?: continue
@@ -216,7 +258,9 @@ class EngineHost(
                 parsed = runCatching {
                     RideApps.read(app, LiveNode(root), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() },
                         idleDeadline = idle, abort = abort,
-                        onMiss = { r, d -> if (!abort.get()) miss = Miss(r, d, LiveNode(root), root.packageName?.toString()) })
+                        minutesSettled = !cfg.policy.switches.partialReread || frame.rereads >= cfg.policy.timing.rereadDelaysMs.size,
+                        onMiss = { r, d -> if (!abort.get()) miss = Miss(r, d, LiveNode(root), root.packageName?.toString()) },
+                        appVersion = profileVersion(app, cfg), onProfile = ::reportProfile)
                 }.onFailure { EnginePolicyRepository.readerFailed() }.getOrNull()
             } else {
                 val why = if (root == null) "root_unavailable" else "other_app"
@@ -227,7 +271,7 @@ class EngineHost(
         val aborted = abort.get() || parsed?.aborted == true
         synchronized(bookingLock) { inFlight.remove(abort) }
         val result = BookedResult(root, parsed, start, SystemClock.uptimeMillis() - start, aborted, miss)
-        main.post { finishBookedRead(frame, result) }
+        main.post { span('A') { finishBookedRead(frame, result) } }
     }
 
     /**
@@ -246,6 +290,14 @@ class EngineHost(
             if (result.startUptime < newestDecidedReadStart) return
             newestDecidedReadStart = result.startUptime
             if (!allowed()) return
+            val hold = if (!config().policy.switches.partialReread || frame.priceHolds >= MAX_PRICE_HOLDS) 0L else PartialFrame.priceHoldMs(
+                result.parsed?.acceptNode != null, result.parsed?.price, config().priceFilterOn, System.currentTimeMillis() - frame.detectedAtMs,
+                config().policy.timing.let { t -> if (result.parsed?.provider == "bolt") t.boltPriceHoldMs else t.priceHoldMs })
+            if (hold > 0L) {
+                val next = frame.copy(abandons = 0, priceHolds = frame.priceHolds + 1)
+                main.postDelayed({ if (allowed() && flow.pending == null) bookRootRead(next) }, hold)
+                return
+            }
             processFrame(frame.detectedAtMs, null, allowAsyncBook = false, booked = result, rereads = frame.rereads)
             if (reread) {
                 val next = Frame(frame.detectedAtMs, 0, frame.rereads + 1)
@@ -273,8 +325,11 @@ class EngineHost(
             source = "subtree"
             app = appOf(subtree.packageName?.toString(), cfg) ?: return
             parsed = RideApps.read(app, LiveNode(subtree), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() },
-                hardDeadline = SystemClock.uptimeMillis() + OfferFlow.SUBTREE_PARSE_BUDGET_MS)
+                hardDeadline = SystemClock.uptimeMillis() + OfferFlow.SUBTREE_PARSE_BUDGET_MS,
+                appVersion = profileVersion(app, cfg), onProfile = ::reportProfile)
             if (parsed?.aborted == true || (parsed?.acceptNode == null && parsed?.isActiveRide != true)) parsed = null
+            // Decided by the full read, which holds an offer whose fare has not drawn yet.
+            if (parsed?.acceptNode != null && parsed?.price == null && cfg.priceFilterOn && cfg.policy.switches.partialReread) parsed = null
         }
         if (parsed == null && booked == null) {
             if (allowAsyncBook) {
@@ -293,7 +348,8 @@ class EngineHost(
             root = active
             app = activeApp
             parsed = RideApps.read(activeApp, LiveNode(active), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() },
-                onMiss = { r, d -> listener.onReadMiss("miss", r, d, LiveNode(active), active.packageName?.toString()) })
+                onMiss = { r, d -> listener.onReadMiss("miss", r, d, LiveNode(active), active.packageName?.toString()) },
+                appVersion = profileVersion(activeApp, cfg), onProfile = ::reportProfile)
         }
         if (parsed?.fromFastIds == true) source = "fast_ids"
         // Measures what the extra reads of half-read offers catch (OFFER_DETECTED src=reread).
@@ -301,10 +357,11 @@ class EngineHost(
         val parseMs = booked?.elapsedMs ?: (SystemClock.uptimeMillis() - started)
         if (parsed != null && parsed.acceptNode != null) listener.onOffer(parsed, source)
         val verifyRoot = root
+        val verifyApp = app
         val action = flow.onFrame(
             parsed = parsed, config = cfg, fromRoot = verifyRoot != null, isJeeny = app == RideApp.JEENY, parseMs = parseMs,
             frameDetectedMs = detectedAtMs,
-            verify = { verifyRoot?.let { PostAcceptVerifier.verify(LiveNode(it)) } ?: PostAcceptOutcome.Inconclusive },
+            verify = { verifyRoot?.let { verifyOn(it, verifyApp) } ?: PostAcceptOutcome.Inconclusive },
             isBolt = app == RideApp.BOLT,
             onPendingOutcome = ::handleOutcome,
         )
@@ -320,12 +377,16 @@ class EngineHost(
         val pending = action.pending
         val target = action.ride.acceptNode
         if (target == null && !cfg.hasBlindCoords) return
-        main.postDelayed({ flow.onWatchdog(pending)?.let(::handleOutcome) }, cfg.policy.timing.watchdogMs + pending.delayMs)
+        main.postDelayed({ flow.onWatchdog(pending, ::verifyActiveWindow)?.let(::handleOutcome) }, cfg.policy.timing.watchdogMs + pending.delayMs)
         val tap = Runnable {
             val point = if (cfg.hasBlindCoords) pending.tapX to pending.tapY else null
             val finish = { method: String ->
                 listener.onTap(action.ride, action.decision, pending, method, System.currentTimeMillis() - detectedAtMs)
                 if (isJeeny && action.ride.destination == null) lateCapture(pending, cfg, height)
+                if (!method.startsWith("not_dispatched")) {
+                    retryClick(pending, 0, SystemClock.uptimeMillis(), height)
+                    followUp(action.ride.profileId, 0, SystemClock.uptimeMillis(), height)
+                }
             }
             when {
                 !allowed() -> finish("not_dispatched:gate")
@@ -336,14 +397,105 @@ class EngineHost(
         if (pending.delayMs > 0) main.postDelayed(tap, pending.delayMs) else tap.run()
     }
 
-    /** `executeFallbackClicks` (§8): click, parent click, then a 40 ms tap at the node's centre. */
+    /**
+     * A live screen profile's taps after the accept tap (schema 5, "after_accept"): each step waits for its control up to
+     * its window, polling the ride app's window off the main thread, and taps it; a step that never shows ends the chain.
+     */
+    private fun followUp(profileId: String?, step: Int, since: Long, height: Int) {
+        val cfg = config()
+        val steps = cfg.policy.profiles.firstOrNull { it.id == profileId && it.mode == app.sabbaq.core.engine.ScreenProfile.Mode.LIVE }?.afterAccept ?: return
+        val s = steps.getOrNull(step) ?: return
+        if (SystemClock.uptimeMillis() - since > s.withinMs || !allowed()) {
+            if (step < steps.size) reportProfile(profileId!!, "differ:step$step")
+            return
+        }
+        main.postDelayed({
+            try {
+                readerPool.execute {
+                    val root = runCatching { service.rootInActiveWindow }.getOrNull()
+                    val ok = root != null && appOf(root.packageName?.toString(), config()) != null
+                    val node = if (ok) ScreenProfiles.followUp(s, LiveNode(root!!), height, config().policy.tap) else null
+                    main.post {
+                        if (node != null && allowed() && isRideAppNode(node)) {
+                            val method = clickLadder(node)
+                            listener.onFollowUpTap(profileId!!, step, method)
+                            followUp(profileId, step + 1, SystemClock.uptimeMillis(), height)
+                        } else followUp(profileId, step, since, height)
+                    }
+                }
+            } catch (_: RejectedExecutionException) {
+            }
+        }, FOLLOW_UP_POLL_MS)
+    }
+
+    /** Taps again while the decided offer is still on screen (PostClickRetry); the read happens off the main thread. */
+    private fun retryClick(pending: PendingRide, attempt: Int, tappedAt: Long, height: Int) {
+        val delays = PostClickRetry.delays(pending.provider, config().policy.timing)
+        if (attempt >= delays.size || !config().policy.switches.postClickRetry) return
+        val wait = (tappedAt + delays[attempt] - SystemClock.uptimeMillis()).coerceAtLeast(0L)
+        main.postDelayed({
+            if (flow.pending === pending && allowed()) try {
+                readerPool.execute {
+                    val cfg = config()
+                    val root = runCatching { service.rootInActiveWindow }.getOrNull()
+                    val app = root?.let { appOf(it.packageName?.toString(), cfg) }
+                    val read = if (root == null || app == null) null else runCatching {
+                        RideApps.read(app, LiveNode(root), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() }, minutesSettled = true,
+                            appVersion = profileVersion(app, cfg))
+                    }.getOrNull()
+                    main.post {
+                        val node = read?.acceptNode
+                        if (node != null && allowed() && isRideAppNode(node) && PostClickRetry.sameOffer(pending, flow.pending, read)) {
+                            val b = node.bounds()
+                            val method = if (PostClickRetry.usesGesture(attempt) && !b.isEmpty && styledGesture(b.centerX.toFloat(), b.centerY.toFloat(), b.right - b.left, b.bottom - b.top)) "gesture"
+                                else clickLadder(node)
+                            listener.onClickRetried(pending, method)
+                            retryClick(pending, attempt + 1, tappedAt, height)
+                        }
+                    }
+                }
+            } catch (_: RejectedExecutionException) {
+            }
+        }, wait)
+    }
+
+    /** The ride app's version, read only when the policy has screen profiles that may be limited to versions (schema 5). */
+    private fun profileVersion(app: RideApp, cfg: EngineConfig): String? =
+        if (cfg.policy.profiles.isEmpty()) null else runCatching { TelemetryRepository.installedVersion(app.name.lowercase()) }.getOrNull()
+
+    /** A screen profile that applied, once per profile and outcome every few seconds (ACCEPT_LEARNED "pf:<what>:<id>"). */
+    private fun reportProfile(id: String, what: String) {
+        val kind = what.substringBefore(':')
+        val key = "$kind:$id"
+        val now = SystemClock.elapsedRealtime()
+        synchronized(profileReports) {
+            if (now - (profileReports[key] ?: Long.MIN_VALUE / 2) < PROFILE_REPORT_GAP_MS) return
+            profileReports[key] = now
+        }
+        TelemetryRepository.trace(TelemetryStage.ACCEPT_LEARNED, "pf:$kind:$id".take(48),
+            detail = what.substringAfter(':', "").takeIf { it.isNotEmpty() }?.let { "f=$it" })
+    }
+    private val profileReports = HashMap<String, Long>()
+
+    /**
+     * `executeFallbackClicks` (§8): click, parent click, then a 40 ms tap at the node's centre, in the order the policy
+     * gives (schema 5); the parent is clicked only when it is not taller than the policy's share of the screen, so a
+     * clickable card (Jeeny 24.1.0) is never pressed for its button.
+     */
     fun clickLadder(node: UiNode?, point: Pair<Int, Int>? = null): String {
         val b = node?.bounds()
         if (point == null && (b == null || b.isEmpty)) return "not_dispatched:empty_bounds"
-        if (node != null) {
-            if (node.click()) return "semantic"
-            if (runCatching { node.parent()?.click() }.getOrNull() == true) return "parent"
+        val tap = config().policy.tap
+        val height = service.resources.displayMetrics.heightPixels
+        for (method in tap.methods) when (method) {
+            "semantic" -> if (node != null && node.click()) return "semantic"
+            "parent" -> if (node != null) {
+                val parent = runCatching { node.parent() }.getOrNull()
+                if (ScreenProfiles.parentAllowed(parent, tap.maxTargetShare, height) && runCatching { parent?.click() }.getOrNull() == true) return "parent"
+            }
+            "gesture" -> break
         }
+        if ("gesture" !in tap.methods) return "not_dispatched:no_method"
         val x = point?.first ?: b!!.centerX
         val y = point?.second ?: b!!.centerY
         // A blind point has no node: the reference sizes its jitter box 200 × 120.
@@ -360,6 +512,7 @@ class EngineHost(
         val y = point?.second ?: b!!.centerY
         val w = if (point == null && b != null) b.right - b.left else TapStyle.BLIND_WIDTH
         val h = if (point == null && b != null) b.bottom - b.top else TapStyle.BLIND_HEIGHT
+        app.sabbaq.fleet.FloatingBubble.letTouchesThrough()
         RootShell.tap(x, y, w, h, cfg.turboModeEnabled) { sent ->
             main.post { finish(if (sent) "root" else clickLadder(node, point)) }
         }
@@ -376,7 +529,7 @@ class EngineHost(
 
     /** Turbo's instant tap: the saved point, 40 ms hold, then the late capture fills the report. */
     private fun turboTap(pending: PendingRide, cfg: EngineConfig, packageName: String?) {
-        main.postDelayed({ flow.onWatchdog(pending)?.let(::handleOutcome) }, cfg.policy.timing.watchdogMs)
+        main.postDelayed({ flow.onWatchdog(pending, ::verifyActiveWindow)?.let(::handleOutcome) }, cfg.policy.timing.watchdogMs)
         val finish = { method: String ->
             val ride = ParsedRide(clickX = pending.tapX, clickY = pending.tapY, provider = pending.provider)
             listener.onTap(ride, Decision(true, true, true, true, null), pending, method, System.currentTimeMillis() - pending.detectedAtMs)
@@ -394,16 +547,22 @@ class EngineHost(
     }
 
     private fun gestureAt(x: Float, y: Float, holdMs: Long = OfferFlow.MIN_TAP_HOLD_MS): Boolean {
+        app.sabbaq.fleet.FloatingBubble.letTouchesThrough()
         val path = Path().apply { moveTo(x, y) }
         val gesture = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0L, holdMs)).build()
         return runCatching { service.dispatchGesture(gesture, null, null) }.getOrDefault(false)
     }
 
+    private fun screenInUse(): Boolean = runCatching {
+        (service.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).isInteractive &&
+            !(service.getSystemService(android.content.Context.KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked
+    }.getOrDefault(true)
+
     /** `quickScanForOfferSignal`: an offer word within depth 4, 8 children per node, no time budget. */
     private fun quickScan(node: AccessibilityNodeInfo, depth: Int): Boolean {
         if (depth > 4) return false
         val label = (node.text?.toString() ?: node.contentDescription?.toString() ?: "").lowercase()
-        if (label.isNotBlank() && PROBE_WORDS.any { it in label }) return true
+        if (label.isNotBlank() && probeWords().any { it in label }) return true
         for (i in 0 until minOf(node.childCount, 8)) {
             val child = runCatching { node.getChild(i) }.getOrNull() ?: continue
             if (quickScan(child, depth + 1)) return true
@@ -426,8 +585,60 @@ class EngineHost(
         }, cfg.policy.timing.lateCaptureDelayMs)
     }
 
+    /**
+     * One final reading of the active window when the watchdog fires: the trip screen means the tap
+     * was accepted even if no full-window frame confirmed it in time (common without root, where the
+     * accept tap jumps straight to the trip screen). Returns Inconclusive when the window cannot be
+     * read or is not the ride app, so a tap that never took is never counted as accepted.
+     */
+    private fun verifyActiveWindow(): PostAcceptOutcome {
+        val root = runCatching { service.rootInActiveWindow }.getOrNull() ?: return PostAcceptOutcome.Inconclusive
+        val app = appOf(root.packageName?.toString(), config()) ?: return PostAcceptOutcome.Inconclusive
+        return verifyOn(root, app)
+    }
+
+    /** A screen profile's after-tap signals apply only to its own ride app and versions, so both are passed (schema 5). */
+    private fun verifyOn(root: AccessibilityNodeInfo, app: RideApp?): PostAcceptOutcome = runCatching {
+        val cfg = config()
+        PostAcceptVerifier.verify(LiveNode(root), cfg.policy, app, app?.let { profileVersion(it, cfg) })
+    }.getOrDefault(PostAcceptOutcome.Inconclusive)
+
+    /** The driver's option: taps the confirmed trip's directions once; stops if the ride app is left. */
+    private fun openDirections(attempt: Int, accepted: RideApp?) {
+        if (attempt >= DirectionsButton.DELAYS_MS.size) { startTripMode(accepted); return }
+        main.postDelayed({
+            try {
+                readerPool.execute {
+                    val root = runCatching { service.rootInActiveWindow }.getOrNull()
+                    val app = root?.let { appOf(it.packageName?.toString(), config()) }
+                    val button = if (root == null || app == null) null else runCatching { DirectionsButton.find(LiveNode(root), app, config().policy) }.getOrNull()
+                    main.post {
+                        when {
+                            app == null -> startTripMode(accepted)
+                            button != null -> { clickLadder(button); startTripMode(accepted) }
+                            attempt + 1 >= DirectionsButton.DELAYS_MS.size -> {
+                                root?.let { listener.onDirectionsMissing(app, LiveNode(it)) }
+                                startTripMode(accepted)
+                            }
+                            else -> openDirections(attempt + 1, accepted)
+                        }
+                    }
+                }
+            } catch (_: RejectedExecutionException) {
+            }
+        }, DirectionsButton.DELAYS_MS[attempt])
+    }
+
+    private fun startTripMode(accepted: RideApp?) {
+        if (accepted != null && config().tripModeEnabled && config().policy.switches.tripMode) tripMode.start(accepted, config().policy)
+    }
+
     private fun handleOutcome(outcome: PendingOutcome) {
-        if (outcome is PendingOutcome.Confirmed) playAcceptTone()
+        if (outcome is PendingOutcome.Confirmed) {
+            playAcceptTone()
+            val accepted = RideApp.entries.firstOrNull { it.name.equals(outcome.pending.provider, ignoreCase = true) }
+            if (config().autoOpenMaps) openDirections(0, accepted) else startTripMode(accepted)
+        }
         listener.onPendingOutcome(outcome)
     }
 
@@ -459,8 +670,17 @@ class EngineHost(
     private companion object {
         /** The reference engine's accept tone id (A11y 1103: startTone(86, 800)). */
         const val ACCEPT_TONE = 86
+        const val MAX_PRICE_HOLDS = 2
+        const val PROFILE_REPORT_GAP_MS = 5_000L
+        const val FOLLOW_UP_POLL_MS = 120L
         val NOISE_WIDGETS = listOf("scrollbar", "edittext", "progressbar", "seekbar", "switch", "toast")
-        val PROBE_WORDS = listOf("jod", "sar", "$", "د.أ", "﷼", "ريال", "mins", "min ", "دقيق", "away",
-            "accept", "reject", "قبول", "رفض", "عرض")
+    }
+
+    // The offer-signal words of the live policy ("host.offer_signal"), lower-cased once per policy.
+    @Volatile private var probeCache: Pair<app.sabbaq.core.engine.EnginePolicy, List<String>>? = null
+    private fun probeWords(): List<String> {
+        val policy = config().policy
+        probeCache?.let { (p, words) -> if (p === policy) return words }
+        return policy.list("host.offer_signal").map { it.lowercase() }.also { probeCache = policy to it }
     }
 }

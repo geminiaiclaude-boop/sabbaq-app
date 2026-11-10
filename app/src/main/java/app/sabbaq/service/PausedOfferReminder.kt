@@ -1,5 +1,6 @@
 package app.sabbaq.service
 
+import app.sabbaq.notifications.NotificationAccent
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -49,7 +50,7 @@ object PausedOfferReminder {
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setSmallIcon(app.sabbaq.R.drawable.ic_stat_sabbaq)
-            .setColor(0xFF4E2A84.toInt())
+            .setColor(NotificationAccent.NAVY)
             .setAutoCancel(true)
             .setContentIntent(open)
             .build()

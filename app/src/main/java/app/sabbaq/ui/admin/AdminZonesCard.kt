@@ -1,5 +1,8 @@
 package app.sabbaq.ui.admin
 
+import androidx.compose.ui.res.stringResource
+import app.sabbaq.R
+import app.sabbaq.ui.SabbaqChip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -103,38 +106,37 @@ internal fun AdminZonesCard(session: AdminSession) {
         busy = false
     }
 
-    SabbaqCard(title = if (ar) "استثناءات الوجهة الافتراضية" else "Default destination exclusions", icon = Icons.Outlined.Place,
+    SabbaqCard(title = stringResource(R.string.ad_default_destination_exclusions), icon = Icons.Outlined.Place,
         modifier = Modifier.testTag("admin-zones")) {
         Text(
-            if (ar) "هذه الوجهات تُطبَّق تلقائيًا على كل سائقي الدولة المختارة كاستثناء افتراضي (يستطيع السائق إيقافها لنفسه). تُنفَّذ بأمان: لا تُرفض الرحلة إلا إذا تأكّد أن وجهتها داخل المنطقة."
-            else "These destinations apply automatically to every driver of the chosen country as a default exclusion (a driver can switch them off for themselves). They act safely: a ride is rejected only when its destination is known to be inside the zone.",
+            stringResource(R.string.ad_these_destinations_apply_automatically_to),
             style = MaterialTheme.typography.bodySmall,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             AdminZones.COUNTRIES.forEach { c ->
-                FilterChip(selected = country == c, onClick = { country = c }, enabled = !busy,
-                    label = { Text(if (c == "SA") (if (ar) "السعودية" else "Saudi Arabia") else (if (ar) "الأردن" else "Jordan")) },
+                SabbaqChip(selected = country == c, onClick = { country = c }, enabled = !busy,
+                    label = { Text(if (c == "SA") (stringResource(R.string.ad_saudi_arabia)) else (stringResource(R.string.ad_jordan))) },
                     modifier = Modifier.testTag("admin-zones-country-$c"))
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (ar) "تطبيقها على هذه الدولة" else "Apply them to this country", modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.ad_apply_them_to_this_country), modifier = Modifier.weight(1f))
             Switch(checked = enabled, onCheckedChange = { enabled = it }, enabled = policy != null && !busy, modifier = Modifier.testTag("admin-zones-enabled"))
         }
         Text(
-            if (enabled) (if (ar) "تُطبَّق المناطق أدناه على هذه الدولة." else "The zones below apply to this country.")
-            else (if (ar) "لا يُطبَّق أي استثناء على هذه الدولة (المناطق محفوظة)." else "No exclusion applies to this country (the zones are kept)."),
+            if (enabled) (stringResource(R.string.ad_the_zones_below_apply_to))
+            else (stringResource(R.string.ad_no_exclusion_applies_to_this)),
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (zones.isEmpty()) Text(if (ar) "لا توجد مناطق بعد" else "No zones yet", style = MaterialTheme.typography.bodySmall)
+        if (zones.isEmpty()) Text(stringResource(R.string.zone_none), style = MaterialTheme.typography.bodySmall)
         // By city: every city that has zones, and the country-wide ones; a driver sees only their city's.
         val usedCities = zones.map { it.city }.distinct().sortedBy { cityName(it) }
         if (zones.isNotEmpty()) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = cityFilter == null, onClick = { cityFilter = null },
-                    label = { Text((if (ar) "الكل" else "All") + " (" + zones.size + ")") }, modifier = Modifier.testTag("admin-zones-city-all"))
+                SabbaqChip(selected = cityFilter == null, onClick = { cityFilter = null },
+                    label = { Text((stringResource(R.string.afe_target_all)) + " (" + zones.size + ")") }, modifier = Modifier.testTag("admin-zones-city-all"))
                 usedCities.forEach { c ->
-                    FilterChip(selected = cityFilter == c, onClick = { cityFilter = c },
+                    SabbaqChip(selected = cityFilter == c, onClick = { cityFilter = c },
                         label = { Text(cityName(c) + " (" + zones.count { it.city == c } + ")") }, modifier = Modifier.testTag("admin-zones-city-$c"))
                 }
             }
@@ -149,21 +151,21 @@ internal fun AdminZonesCard(session: AdminSession) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text(z.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(cityName(z.city) + " · " + z.points.size + (if (ar) " نقطة" else " corners"),
+                            Text(cityName(z.city) + " · " + z.points.size + (stringResource(R.string.ad_corners)),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        TextButton(onClick = { describing = i }, enabled = !busy) { Text(if (ar) "المدينة والنوع" else "City & type") }
-                        TextButton(onClick = { editing = i }, enabled = !busy) { Text(if (ar) "الحدود" else "Shape") }
-                        TextButton(onClick = { deleting = i }, enabled = !busy) { Text(if (ar) "حذف" else "Delete", color = MaterialTheme.colorScheme.error) }
+                        TextButton(onClick = { describing = i }, enabled = !busy) { Text(stringResource(R.string.ad_city_type)) }
+                        TextButton(onClick = { editing = i }, enabled = !busy) { Text(stringResource(R.string.ad_shape)) }
+                        TextButton(onClick = { deleting = i }, enabled = !busy) { Text(stringResource(R.string.sup_discard), color = MaterialTheme.colorScheme.error) }
                     }
                 }
             }
         }
-        SabbaqButton(if (ar) "منطقة جديدة" else "New zone", onClick = { adding = true }, style = SabbaqButtonStyle.Secondary,
+        SabbaqButton(stringResource(R.string.zp_new_zone), onClick = { adding = true }, style = SabbaqButtonStyle.Secondary,
             enabled = policy != null && !busy && zones.size < AdminZones.MAX_ZONES, modifier = Modifier.testTag("admin-zones-new"))
         if (country == "SA") {
             // The ready list (docs/default-zones-sa.json): airports and the Diplomatic Quarter, each with its city and type.
-            SabbaqButton(if (ar) "إضافة القائمة الجاهزة (مطارات وحي السفارات)" else "Add the ready list (airports and the Diplomatic Quarter)",
+            SabbaqButton(stringResource(R.string.ad_add_the_ready_list_airports),
                 style = SabbaqButtonStyle.Secondary, enabled = policy != null && !busy, modifier = Modifier.testTag("admin-zones-ready"), onClick = {
                     val ready = runCatching { context.assets.open("zones/default_zones_sa.json").bufferedReader().use { it.readText() } }
                         .getOrNull()?.let(ZoneJson::parse).orEmpty()
@@ -174,11 +176,11 @@ internal fun AdminZonesCard(session: AdminSession) {
                         else "${added.size} zones added (existing ones were not repeated). Review them, then press «Update the default destination exclusions» to publish."
                 })
         }
-        SabbaqButton(if (ar) "تحرير القائمة نصًا (JSON)" else "Edit the list as text (JSON)", style = SabbaqButtonStyle.Secondary,
+        SabbaqButton(stringResource(R.string.ad_edit_the_list_as_text), style = SabbaqButtonStyle.Secondary,
             enabled = policy != null && !busy, modifier = Modifier.testTag("admin-zones-text"),
             onClick = { textDraft = ZoneJson.write(zones); textError = null })
-        SabbaqButton(if (ar) "تحديث استثناءات الوجهة الافتراضية" else "Update the default destination exclusions",
-            enabled = policy != null && !busy, busy = busy, busyText = if (ar) "جارٍ الحفظ…" else "Saving…",
+        SabbaqButton(stringResource(R.string.ad_update_the_default_destination_exclusions),
+            enabled = policy != null && !busy, busy = busy, busyText = stringResource(R.string.ma_logout_saving_btn),
             modifier = Modifier.testTag("admin-zones-save"), onClick = {
                 scope.launch {
                     busy = true
@@ -190,12 +192,12 @@ internal fun AdminZonesCard(session: AdminSession) {
                 }
             })
 
-        Text(if (ar) "حدود المناطق" else "Zone limits", style = MaterialTheme.typography.titleSmall)
-        AdminField(if (ar) "حدّ المناطق المفعّلة للمستخدمين (0 = بلا حد)" else "Zones a driver may have on (0 = no limit)", maxZones,
+        Text(stringResource(R.string.ad_zone_limits), style = MaterialTheme.typography.titleSmall)
+        AdminField(stringResource(R.string.ad_zones_a_driver_may_have), maxZones,
             { maxZones = it.filter(Char::isDigit).take(3) }, enabled = policy != null && !busy)
-        AdminField(if (ar) "يتجاهل المحرك المناطق الافتراضية الأبعد من (كم، 0 = كلها)" else "The engine ignores default zones farther than (km, 0 = all)", proximity,
+        AdminField(stringResource(R.string.ad_the_engine_ignores_default_zones), proximity,
             { proximity = it.filter { c -> c.isDigit() || c == '.' }.take(6) }, enabled = policy != null && !busy)
-        SabbaqButton(if (ar) "حفظ حدود المناطق" else "Save zone limits", enabled = policy != null && !busy, style = SabbaqButtonStyle.Secondary,
+        SabbaqButton(stringResource(R.string.ad_save_zone_limits), enabled = policy != null && !busy, style = SabbaqButtonStyle.Secondary,
             modifier = Modifier.testTag("admin-zones-limits-save"), onClick = {
                 val m = maxZones.toIntOrNull()
                 val km = proximity.toDoubleOrNull()
@@ -212,7 +214,7 @@ internal fun AdminZonesCard(session: AdminSession) {
                 }
             })
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        SabbaqButton(if (ar) "إعادة التحميل" else "Reload", onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
+        SabbaqButton(stringResource(R.string.ad_reload), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
     }
 
     if (adding || editing != null) {
@@ -237,11 +239,11 @@ internal fun AdminZonesCard(session: AdminSession) {
     textDraft?.let { draft ->
         AlertDialog(
             onDismissRequest = { textDraft = null },
-            title = { Text(if (ar) "مناطق الدولة نصًا" else "The country's zones as text") },
+            title = { Text(stringResource(R.string.ad_the_country_s_zones_as)) },
             text = {
                 Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(if (ar) "قائمة JSON حتى ${AdminZones.MAX_ZONES} منطقة: [{\"name\":\"…\",\"city\":\"riyadh\",\"category\":\"airport\",\"active\":true,\"points\":[[خط العرض, خط الطول], …]}]. city معرّف مدينة خريطة المدينة (احذفه لكل الدولة)، وcategory أحد: ${AdminZoneText.CATEGORIES.joinToString(" أو ")}. «تطبيق» يستبدل القائمة الظاهرة، ولا يُنشر شيء قبل «تحديث استثناءات الوجهة الافتراضية»."
-                        else "A JSON list of up to ${AdminZones.MAX_ZONES} zones: [{\"name\":\"…\",\"city\":\"riyadh\",\"category\":\"airport\",\"active\":true,\"points\":[[latitude, longitude], …]}]. city is a city map id (leave it out for the whole country); category is one of ${AdminZoneText.CATEGORIES.joinToString(", ")}. «Apply» replaces the list shown; nothing is published before «Update the default destination exclusions».",
+                    Text(stringResource(R.string.ad_zones_json_help,
+                        AdminZones.MAX_ZONES, AdminZoneText.CATEGORIES.joinToString(stringResource(R.string.ad_zones_category_join))),
                         style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(draft, { textDraft = it; textError = null }, minLines = 8,
                         textStyle = MaterialTheme.typography.bodySmall.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
@@ -259,9 +261,9 @@ internal fun AdminZonesCard(session: AdminSession) {
                         message = if (ar) "طُبّقت ${zones.size} منطقة. اضغط «تحديث استثناءات الوجهة الافتراضية» للنشر."
                             else "${zones.size} zones applied. Press «Update the default destination exclusions» to publish."
                     }
-                }) { Text(if (ar) "تطبيق" else "Apply") }
+                }) { Text(stringResource(R.string.ps_apply)) }
             },
-            dismissButton = { TextButton(onClick = { textDraft = null }) { Text(if (ar) "إلغاء" else "Cancel") } },
+            dismissButton = { TextButton(onClick = { textDraft = null }) { Text(stringResource(R.string.ss_cancel)) } },
         )
     }
     describing?.let { i ->
@@ -274,13 +276,13 @@ internal fun AdminZonesCard(session: AdminSession) {
             title = { Text(z.name) },
             text = {
                 Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(if (ar) "المدينة: السائق يرى أماكن مدينته فقط" else "City: a driver sees only their own city's places", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.ad_city_a_driver_sees_only), style = MaterialTheme.typography.titleSmall)
                     (listOf("") + cities.map { it.id }).forEach { c ->
-                        FilterChip(selected = city == c, onClick = { city = c }, label = { Text(cityName(c)) }, modifier = Modifier.testTag("admin-zone-city-$c"))
+                        SabbaqChip(selected = city == c, onClick = { city = c }, label = { Text(cityName(c)) }, modifier = Modifier.testTag("admin-zone-city-$c"))
                     }
-                    Text(if (ar) "النوع" else "Type", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.ad_type), style = MaterialTheme.typography.titleSmall)
                     SharedZones.CATEGORIES.forEach { c ->
-                        FilterChip(selected = category == c, onClick = { category = c }, label = { Text(categoryName(c)) }, modifier = Modifier.testTag("admin-zone-cat-$c"))
+                        SabbaqChip(selected = category == c, onClick = { category = c }, label = { Text(categoryName(c)) }, modifier = Modifier.testTag("admin-zone-cat-$c"))
                     }
                 }
             },
@@ -288,21 +290,21 @@ internal fun AdminZonesCard(session: AdminSession) {
                 TextButton(modifier = Modifier.testTag("admin-zone-describe-ok"), onClick = {
                     zones = zones.toMutableList().also { it[i] = z.copy(city = city, category = category) }
                     describing = null
-                }) { Text(if (ar) "تم" else "Done") }
+                }) { Text(stringResource(R.string.ss_done)) }
             },
         )
     }
     deleting?.let { i ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text(if (ar) "حذف المنطقة الافتراضية" else "Delete the default zone") },
+            title = { Text(stringResource(R.string.ad_delete_the_default_zone)) },
             text = { Text(zones.getOrNull(i)?.name.orEmpty()) },
             confirmButton = {
                 TextButton(onClick = { zones = zones.filterIndexed { k, _ -> k != i }; deleting = null }) {
-                    Text(if (ar) "حذف" else "Delete", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.sup_discard), color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text(if (ar) "إلغاء" else "Cancel") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.ss_cancel)) } },
         )
     }
 }
@@ -324,13 +326,13 @@ internal fun AdminDriverZoneLimitDialog(session: AdminSession, driverId: String,
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (ar) "حدّ مناطق المستخدم: $driverName" else "Driver zone limit: $driverName") },
+        title = { Text(stringResource(R.string.ad_driver_zone_limit, driverName)) },
         text = {
             androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 limit?.let {
-                    Text(if (ar) "الحد الافتراضي: ${it.default} (0 = بلا حد)" else "Default limit: ${it.default} (0 = no limit)", style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.ad_default_limit_0_no_limit, it.default), style = MaterialTheme.typography.bodySmall)
                 }
-                AdminField(if (ar) "حد هذا السائق (فارغ = الافتراضي)" else "This driver's limit (empty = default)", value,
+                AdminField(stringResource(R.string.ad_this_driver_s_limit_empty), value,
                     { value = it.filter(Char::isDigit).take(3) }, enabled = !busy)
                 message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }
@@ -349,8 +351,8 @@ internal fun AdminDriverZoneLimitDialog(session: AdminSession, driverId: String,
                     })
                     busy = false
                 }
-            }) { Text(if (ar) "حفظ" else "Save") }
+            }) { Text(stringResource(R.string.ad_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(if (ar) "إلغاء" else "Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ss_cancel)) } },
     )
 }

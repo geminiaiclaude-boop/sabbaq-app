@@ -25,4 +25,21 @@ class LiveNode(val info: AccessibilityNodeInfo) : UiNode {
         runCatching { info.findAccessibilityNodeInfosByViewId(viewId) }.getOrNull().orEmpty().map(::LiveNode)
     override fun click(): Boolean = runCatching { info.performAction(AccessibilityNodeInfo.ACTION_CLICK) }.getOrDefault(false)
     val packageName: String? get() = runCatching { info.packageName?.toString() }.getOrNull()
+    override val isCheckable: Boolean get() = runCatching { info.isCheckable }.getOrDefault(false)
+    override val isChecked: Boolean get() = runCatching { info.isChecked }.getOrDefault(false)
+    override val isSelected: Boolean get() = runCatching { info.isSelected }.getOrDefault(false)
+    override val stateText: String? get() =
+        if (android.os.Build.VERSION.SDK_INT >= 30) runCatching { info.stateDescription?.toString() }.getOrNull() else null
+
+    /** Scrolls the first scrollable view under this node forward. */
+    override fun scrollForward(): Boolean {
+        val queue = ArrayDeque<AccessibilityNodeInfo>().apply { addLast(info) }
+        var visited = 0
+        while (queue.isNotEmpty() && visited++ < 200) {
+            val n = queue.removeFirst()
+            if (runCatching { n.isScrollable }.getOrDefault(false)) return runCatching { n.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) }.getOrDefault(false)
+            for (i in 0 until runCatching { n.childCount }.getOrDefault(0)) runCatching { n.getChild(i) }.getOrNull()?.let { queue.addLast(it) }
+        }
+        return false
+    }
 }

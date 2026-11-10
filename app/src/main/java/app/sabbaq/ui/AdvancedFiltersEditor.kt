@@ -90,13 +90,13 @@ internal fun AdvancedFiltersEditor(
             filledCount = 1,
         ) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilterChip(
+                SabbaqChip(
                     selected = !draft.logicOr,
                     onClick = { onDraftChange(draft.copy(logicOr = false)) },
                     label = { Text(stringResource(R.string.afe_combo_all), style = MaterialTheme.typography.labelSmall) },
                     modifier = Modifier.height(32.dp).testTag("logic-and"),
                 )
-                FilterChip(
+                SabbaqChip(
                     selected = draft.logicOr,
                     onClick = { onDraftChange(draft.copy(logicOr = true)) },
                     label = { Text(stringResource(R.string.afe_combo_any), style = MaterialTheme.typography.labelSmall) },
@@ -107,6 +107,8 @@ internal fun AdvancedFiltersEditor(
         SmartDelayCondition(draft, errors, onDraftChange)
         TurboCondition(draft, errors, onDraftChange)
         StealthGesturesCondition(draft, onDraftChange)
+        AutoOpenMapsCondition(draft, onDraftChange)
+        TripModeCondition(draft, onDraftChange)
     }
 }
 
@@ -243,13 +245,13 @@ internal fun DestinationCondition(draft: FilterDraft, onDraftChange: (FilterDraf
         footer = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(
+                    SabbaqChip(
                         selected = include,
                         onClick = { onDraftChange(draft.copy(excludeMode = false)) },
                         label = { Text(stringResource(R.string.afe_dest_mode_include), style = MaterialTheme.typography.labelSmall) },
                         modifier = Modifier.height(32.dp).testTag("destination-include"),
                     )
-                    FilterChip(
+                    SabbaqChip(
                         selected = !include,
                         onClick = { onDraftChange(draft.copy(excludeMode = true)) },
                         label = { Text(stringResource(R.string.afe_dest_mode_exclude), style = MaterialTheme.typography.labelSmall) },
@@ -258,11 +260,12 @@ internal fun DestinationCondition(draft: FilterDraft, onDraftChange: (FilterDraf
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.afe_dest_reject_unknown), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                    Switch(
+                    RiskySwitch(
                         checked = if (include) draft.destIncludeRejectOnUnknown else draft.destExcludeRejectOnUnknown,
                         onCheckedChange = {
                             onDraftChange(if (include) draft.copy(destIncludeRejectOnUnknown = it) else draft.copy(destExcludeRejectOnUnknown = it))
                         },
+                        risk = Risk.REJECT_UNKNOWN, label = stringResource(R.string.afe_dest_reject_unknown),
                         modifier = Modifier.testTag("destination-reject-unknown"),
                     )
                 }
@@ -295,6 +298,7 @@ internal fun NoDestinationCondition(
         testKey = keyPrefix + "no-destination",
         framed = framed,
         onEnabledChange = { onDraftChange(draft.copy(snipingNoDest = it)) },
+        risk = Risk.NO_DESTINATION,
     ) {
         Text(
             stringResource(R.string.afe_no_dest_on),
@@ -324,7 +328,7 @@ internal fun TargetAppCondition(
                 TargetApp.JEENY to R.string.afe_target_jeeny, TargetApp.BOLT to R.string.afe_target_bolt,
                 TargetApp.PETRA to R.string.afe_target_petra, TargetApp.BOTH to R.string.afe_target_all,
             ).forEach { (app, label) ->
-                FilterChip(
+                SabbaqChip(
                     selected = draft.targetApp == app,
                     onClick = { onDraftChange(draft.copy(targetApp = app)) },
                     label = { Text(stringResource(label), style = MaterialTheme.typography.labelSmall) },
@@ -361,7 +365,8 @@ internal fun BoltOnlyConditions(draft: FilterDraft, errors: Map<String, String>,
         footer = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.afe_rating_reject_unknown), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                Switch(checked = draft.ratingRejectOnUnknown, onCheckedChange = { onDraftChange(draft.copy(ratingRejectOnUnknown = it)) },
+                RiskySwitch(checked = draft.ratingRejectOnUnknown, onCheckedChange = { onDraftChange(draft.copy(ratingRejectOnUnknown = it)) },
+                    risk = Risk.REJECT_UNKNOWN, label = stringResource(R.string.afe_rating_reject_unknown),
                     modifier = Modifier.testTag("rating-reject-unknown"))
             }
         },
@@ -401,6 +406,31 @@ internal fun StealthGesturesCondition(draft: FilterDraft, onDraftChange: (Filter
     ) { }
 }
 
+/** After a confirmed ride, stops offers in the other ride app; the driver decides, and turns it back on. */
+@Composable
+internal fun TripModeCondition(draft: FilterDraft, onDraftChange: (FilterDraft) -> Unit) {
+    ProConditionCard(
+        title = stringResource(R.string.afe_trip_mode_title),
+        subtitle = stringResource(R.string.afe_trip_mode_sub),
+        enabled = draft.tripMode,
+        testKey = "trip_mode",
+        onEnabledChange = { onDraftChange(draft.copy(tripMode = it)) },
+        risk = Risk.TRIP_MODE,
+    ) { }
+}
+
+/** Opens the map once a ride is confirmed; off by default. */
+@Composable
+internal fun AutoOpenMapsCondition(draft: FilterDraft, onDraftChange: (FilterDraft) -> Unit) {
+    ProConditionCard(
+        title = stringResource(R.string.afe_auto_maps_title),
+        subtitle = stringResource(R.string.afe_auto_maps_sub),
+        enabled = draft.autoOpenMaps,
+        testKey = "auto_maps",
+        onEnabledChange = { onDraftChange(draft.copy(autoOpenMaps = it)) },
+    ) { }
+}
+
 @Composable
 internal fun TurboCondition(draft: FilterDraft, errors: Map<String, String>, onDraftChange: (FilterDraft) -> Unit) {
     ProConditionCard(
@@ -409,6 +439,7 @@ internal fun TurboCondition(draft: FilterDraft, errors: Map<String, String>, onD
         enabled = draft.turboEnabled,
         testKey = "turbo",
         onEnabledChange = { onDraftChange(draft.copy(turboEnabled = it)) },
+        risk = Risk.TURBO,
         footer = {
             val x = app.sabbaq.Settings.lastConfirmedTapX
             val y = app.sabbaq.Settings.lastConfirmedTapY
@@ -445,23 +476,24 @@ internal fun PaymentCondition(draft: FilterDraft, onDraftChange: (FilterDraft) -
         footer = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.afe_payment_reject_unknown), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                Switch(
+                RiskySwitch(
                     checked = draft.paymentRejectOnUnknown,
                     onCheckedChange = { onDraftChange(draft.copy(paymentRejectOnUnknown = it)) },
+                    risk = Risk.REJECT_UNKNOWN, label = stringResource(R.string.afe_payment_reject_unknown),
                     modifier = Modifier.testTag("payment-reject-unknown"),
                 )
             }
         },
     ) { dimmed ->
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-            FilterChip(
+            SabbaqChip(
                 selected = draft.paymentMode == PaymentMode.CASH,
                 enabled = !dimmed,
                 onClick = { onDraftChange(draft.copy(paymentMode = PaymentMode.CASH)) },
                 label = { Text(stringResource(R.string.afe_payment_cash), style = MaterialTheme.typography.labelSmall) },
                 modifier = Modifier.height(32.dp).testTag("payment-cash"),
             )
-            FilterChip(
+            SabbaqChip(
                 selected = draft.paymentMode == PaymentMode.CARD,
                 enabled = !dimmed,
                 onClick = { onDraftChange(draft.copy(paymentMode = PaymentMode.CARD)) },

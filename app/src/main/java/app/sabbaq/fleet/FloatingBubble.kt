@@ -66,7 +66,7 @@ object FloatingBubble {
     fun permitted(context: Context): Boolean = AndroidSettings.canDrawOverlays(context)
 
     fun permissionIntent(context: Context): Intent =
-        Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+        app.sabbaq.ui.SettingsHighlight.forApp(context, Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     /**
@@ -79,7 +79,7 @@ object FloatingBubble {
     fun openPermission(context: Context) {
         val activity = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
             .firstOrNull { it is android.app.Activity } as? android.app.Activity
-        val intent = Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+        val intent = app.sabbaq.ui.SettingsHighlight.forApp(context, Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
         if (activity != null && runCatching { activity.startActivityForResult(intent, REQUEST_OVERLAY) }.isSuccess) return
         val listed = runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
         if (listed && Build.VERSION.SDK_INT >= 30) {
@@ -107,6 +107,29 @@ object FloatingBubble {
     }
 
     /** The dashboard switch turned off: the same as the control's own close button. */
+    private val restoreTouch = Runnable { setTouchable(true) }
+
+    /**
+     * The engine is about to touch the screen: the floating button lets touches through for a moment, so a tap on an
+     * accept button under it lands on the button. Must run on the main thread, before the gesture is sent.
+     */
+    fun letTouchesThrough(ms: Long = 600L) {
+        if (Looper.myLooper() != Looper.getMainLooper() || root == null) return
+        setTouchable(false)
+        main.removeCallbacks(restoreTouch)
+        main.postDelayed(restoreTouch, ms)
+    }
+
+    private fun setTouchable(touchable: Boolean) {
+        val view = root ?: return
+        val lp = params ?: return
+        val flag = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        val next = if (touchable) lp.flags and flag.inv() else lp.flags or flag
+        if (next == lp.flags) return
+        lp.flags = next
+        runCatching { (view.context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).updateViewLayout(view, lp) }
+    }
+
     fun hide() {
         Settings.floatingBubble = false
         refresh()

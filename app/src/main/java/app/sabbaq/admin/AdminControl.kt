@@ -26,6 +26,9 @@ data class AdminHome(
     /** Approved transfers this month, in minor units per currency (SAR, JOD). */
     val monthRevenue: Map<String, Long>,
     val monthCodes: Int,
+    /** Accounts created since midnight Saudi time, and in the last 24 hours (0055; 0 from an older server). */
+    val newToday: Int = 0,
+    val new24h: Int = 0,
 ) {
     /** Everything that needs a decision now; the home page's «تنتظرك» list and the badges. */
     val waiting: Int get() = pendingPayments + supportOpen + learningWaiting
@@ -47,6 +50,16 @@ data class AdminAccount(val userId: String, val email: String?, val phone: Strin
     val label: String get() = email ?: phone?.let { "+$it" } ?: userId.take(8)
 }
 
+/** What deleting an account would take with it (admin_account_deletion_check, 0039); [refusal] stops it. */
+data class AdminDeletionCheck(
+    val refusal: String?,
+    val activeSubscription: Boolean,
+    val approvedTransfers: Int,
+    val pendingTransfers: Int,
+    val supportMessages: Int,
+    val referrals: Int,
+)
+
 /** The groups a message can go to (admin_notify_segment); the server excludes suspended accounts. */
 enum class DriverSegment(val wire: String) {
     TRIAL("trial"), SUBSCRIBED("subscribed"), EXPIRING("expiring"), EXPIRED("expired"), NONE("none"), MONITORING("monitoring"), OFFLINE("offline"),
@@ -66,7 +79,30 @@ object AdminControl {
             (v as? JsonPrimitive)?.longOrNull?.takeIf { k in CURRENCIES }?.let { k to it }
         }.toMap(),
         monthCodes = o.int("month_codes") ?: 0,
+        newToday = o.int("new_today") ?: 0,
+        new24h = o.int("new_24h") ?: 0,
     )
+
+    /** Anything but an explicit `ok: true` is a refusal: an unreadable answer never opens the deletion. */
+    fun deletionCheck(o: JsonObject): AdminDeletionCheck {
+        val allowed = (o["ok"] as? JsonPrimitive)?.content == "true"
+        return AdminDeletionCheck(
+            refusal = if (allowed) null else o.str("error") ?: "unknown",
+            activeSubscription = (o["active_subscription"] as? JsonPrimitive)?.content == "true",
+            approvedTransfers = o.int("approved_transfers") ?: 0, pendingTransfers = o.int("pending_transfers") ?: 0,
+            supportMessages = o.int("support_messages") ?: 0, referrals = o.int("referrals") ?: 0,
+        )
+    }
+
+    /** The word typed to confirm a permanent deletion, in either language. */
+    fun deletionWordOk(text: String): Boolean = text.trim().let { it == "حذف" || it.equals("DELETE", ignoreCase = true) }
+
+    fun deletionRefusal(code: String): String = when (code) {
+        "self" -> if (ar) "لا يمكنك حذف حسابك أنت." else "You cannot delete your own account."
+        "admin_account" -> if (ar) "هذا حساب مدير. أزله من «المدراء» أولًا، ثم احذفه." else "This is an administrator's account. Remove it from Administrators first, then delete it."
+        "not_found" -> if (ar) "لم يعد هذا الحساب موجودًا." else "This account no longer exists."
+        else -> if (ar) "تعذر حذف الحساب." else "Could not delete the account."
+    }
 
     fun revenue(a: JsonArray?): List<AdminRevenueMonth> = a.orEmpty().mapNotNull { e ->
         val o = e as? JsonObject ?: return@mapNotNull null
@@ -210,9 +246,20 @@ object AdminControl {
         "upsert_profile" to "نشر ملف تطبيق رحلات",
         "engine_policy_draft" to "مسودة سياسة المحرك",
         "set_social_link" to "رابط تواصل",
+        "announcement_publish" to "بث إعلان",
+        "announcement_stop" to "إيقاف إعلان",
         "admin_clear_file" to "حذف ملف",
+        "admin_account_deleted" to "حذف حساب من الإدارة",
+        "block_account" to "حظر شخص وجهاز",
+        "unblock_account" to "رفع حظر",
+        "blocked_identity_signed_in" to "دخول شخص محظور",
         "engine_policy_rollout" to "تجربة سياسة المحرك",
         "engine_policy_promote" to "اعتماد سياسة المحرك",
+        "engine_autoheal" to "المحرك كتب ملف شاشة بنفسه",
+        "phone_register" to "سجّل حسابًا برقم جواله",
+        "phone_verified" to "تأكيد رقم الجوال",
+        "phone_unverified" to "إلغاء تأكيد رقم الجوال",
+        "phone_password_reset" to "رمز لكلمة مرور جديدة",
         "engine_policy_rollback" to "تراجع عن سياسة المحرك",
         "seed_default_zones" to "المناطق الافتراضية الأولى",
         "set_global_zones" to "نشر مناطق الإدارة",
@@ -260,9 +307,20 @@ object AdminControl {
         "upsert_profile" to "Ride-app profile",
         "engine_policy_draft" to "Engine policy draft",
         "set_social_link" to "Social link",
+        "announcement_publish" to "Announcement broadcast",
+        "announcement_stop" to "Announcement stopped",
         "admin_clear_file" to "File deleted",
+        "admin_account_deleted" to "Account deleted by the administration",
+        "block_account" to "Person and device blocked",
+        "unblock_account" to "Block lifted",
+        "blocked_identity_signed_in" to "A blocked person signed in",
         "engine_policy_rollout" to "Engine policy trial",
         "engine_policy_promote" to "Engine policy made active",
+        "engine_autoheal" to "The engine wrote a screen profile by itself",
+        "phone_register" to "Registered with their phone number",
+        "phone_verified" to "Phone number confirmed",
+        "phone_unverified" to "Phone number confirmation withdrawn",
+        "phone_password_reset" to "Code for a new password",
         "engine_policy_rollback" to "Engine policy rolled back",
         "seed_default_zones" to "Default zones seeded",
         "set_global_zones" to "Administration zones published",

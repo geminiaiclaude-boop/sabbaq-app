@@ -35,10 +35,23 @@ object AccessibilitySetup {
         installerPackageName == GOOGLE_PLAY_INSTALLER
 
     fun appDetailsIntent(context: Context): Intent =
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+        SettingsHighlight.forApp(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
             data = Uri.parse("package:${context.packageName}")
-        }
+        })
 
-    fun accessibilitySettingsIntent(): Intent =
-        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+    /**
+     * Accessibility settings scrolled to Sabbaq's row and highlighted. Samsung lists downloaded services in a sub-menu
+     * of their own, opened directly when the phone has it, so the driver does not hunt for it.
+     */
+    fun accessibilitySettingsIntent(context: Context): Intent {
+        // Only the phone's own settings may answer: another app declaring this action must never open instead.
+        @Suppress("DEPRECATION")
+        val owner = runCatching {
+            context.packageManager.resolveActivity(Intent("com.samsung.accessibility.installed_service"), 0)?.activityInfo
+        }.getOrNull()?.takeIf { it.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 }
+        val intent = if (owner != null) Intent("com.samsung.accessibility.installed_service").setClassName(owner.packageName, owner.name)
+            else Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        val key = context.packageName + "/" + app.sabbaq.service.SabbaqA11yService::class.java.name
+        return SettingsHighlight.mark(intent, key)
+    }
 }

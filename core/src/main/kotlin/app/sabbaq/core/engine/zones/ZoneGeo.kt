@@ -71,6 +71,9 @@ object ZoneGeo {
     /** `Zh.callback`: the JSON holds at least one usable zone. */
     fun hasZones(zonesJson: String): Boolean = polygons(zonesJson).isNotEmpty()
 
+    /** How many usable (active, drawn) zones the JSON holds. */
+    fun count(zonesJson: String): Int = polygons(zonesJson).size
+
     /** At least one zone is drawn (3+ points), switched on or not: an on list may wait for its zones' warming. */
     fun hasDrawn(zonesJson: String): Boolean = runCatching {
         json.parseToJsonElement(zonesJson).jsonArray.any { ((it as? JsonObject)?.get("points") as? JsonArray)?.size?.let { n -> n >= 3 } == true }

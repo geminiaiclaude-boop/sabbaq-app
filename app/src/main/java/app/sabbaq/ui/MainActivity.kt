@@ -252,6 +252,10 @@ class MainActivity : AppCompatActivity() {
             }
             val permissionRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
                 notificationsGranted = it
+                // Refused for good: Android no longer asks, so open Sabbaq's own notification page instead.
+                if (!it && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                    runCatching { startActivity(SettingsHighlight.notificationSettings(this@MainActivity)) }
+                }
             }
             val restrictedSettingsLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.StartActivityForResult()
@@ -260,7 +264,7 @@ class MainActivity : AppCompatActivity() {
                 // Restricted Settings menu action was accepted. Open the target
                 // screen after the user returns; the system then reflects the
                 // real state and shows no extra block when it was accepted.
-                runCatching { startActivity(AccessibilitySetup.accessibilitySettingsIntent()) }
+                runCatching { startActivity(AccessibilitySetup.accessibilitySettingsIntent(this)) }
                     .onFailure { permissionMessage = (if (LocaleManager.isArabic()) "تعذر فتح إعدادات إمكانية الوصول. حاول مجددًا من لوحة القيادة." else "Could not open the accessibility settings. Try again from the dashboard.") }
             }
             val endSession = {
@@ -288,8 +292,8 @@ class MainActivity : AppCompatActivity() {
             val showHeader = navigation.route != AppState.WELCOME && !showVideoOpening && !showIntro
             SideEffect {
                 val style = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-                    else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.argb(210, 31, 22, 51))
-                // The brand header is deep purple in both themes, so its status bar icons are light.
+                    else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.argb(210, 31, 42, 55))
+                // The brand header is navy in both themes, so its status bar icons are light.
                 val statusStyle = if (showHeader) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT) else style
                 enableEdgeToEdge(statusBarStyle = statusStyle, navigationBarStyle = style)
             }
@@ -384,7 +388,7 @@ class MainActivity : AppCompatActivity() {
                         if (AccessibilitySetup.requiresRestrictedSettingsGuidance(this@MainActivity)) {
                             showRestrictedA11yGuidance = true
                         } else {
-                            runCatching { startActivity(AccessibilitySetup.accessibilitySettingsIntent()) }
+                            runCatching { startActivity(AccessibilitySetup.accessibilitySettingsIntent(this)) }
                                 .onFailure { permissionMessage = (if (LocaleManager.isArabic()) "تعذر فتح إعدادات إمكانية الوصول. حاول مجددًا من لوحة القيادة." else "Could not open the accessibility settings. Try again from the dashboard.") }
                         }
                     },
@@ -422,6 +426,24 @@ class MainActivity : AppCompatActivity() {
                         app.sabbaq.celebrate.CelebrationCenter.dismiss()
                         driverDestinationRequest = DriverDestination.Account
                     })
+                }
+                // The announcements board (0068): asked once each time Sabbaq is opened, shown after the intro and any celebration.
+                var announcementAsked by rememberSaveable { mutableStateOf(savedInstanceState != null) }
+                LaunchedEffect(navigation.route) {
+                    if (!announcementAsked && navigation.route == AppState.DRIVER_PANEL) {
+                        announcementAsked = true
+                        app.sabbaq.notifications.Announcements.checkOnOpen(this@MainActivity)
+                    }
+                }
+                val announcement by app.sabbaq.notifications.Announcements.current.collectAsState()
+                val announcementScope = rememberCoroutineScope()
+                announcement?.takeIf { !showIntro && !showVideoOpening && celebration == null && navigation.route == AppState.DRIVER_PANEL }?.let { item ->
+                    AnnouncementDialog(item,
+                        onButton = { url ->
+                            announcementPage(url)?.let { driverDestinationRequest = it } ?: openAnnouncementLink(this@MainActivity, url)
+                            announcementScope.launch { app.sabbaq.notifications.Announcements.dismiss(clicked = true) }
+                        },
+                        onClose = { announcementScope.launch { app.sabbaq.notifications.Announcements.dismiss(clicked = false) } })
                 }
                 if (showVideoOpening) {
                     SabbaqVideoOpening(onFinished = {
@@ -564,7 +586,9 @@ internal fun SabbaqShell(
             Box(Modifier.fillMaxSize()) {
                 SabbaqAmbientBackground(Modifier.matchParentSize())
                 Column(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets)) {
-                    OfflineBanner(online = rememberIsOnline())
+                    val online = rememberIsOnline()
+                    OfflineBanner(online = online)
+                    WeakNetworkLine(online)
                     Box(Modifier.weight(1f).fillMaxWidth()) { content() }
                     // After the pages, so an open drawer closes before any page goes back.
                     BackHandler(enabled = drawerState.isOpen) { closeDrawer() }
@@ -618,31 +642,26 @@ private fun SabbaqTopBar(
     onOpenNotifications: () -> Unit,
 ) {
     val brand = LocalSabbaqBrand.current
-    // Deep purple brand header in both themes, finished by the signature yellow rule.
-    Surface(color = brand.heroStart, shadowElevation = 6.dp) {
-        Column(Modifier.background(Brush.horizontalGradient(listOf(brand.heroEnd, brand.heroStart)))) {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onOpenDrawer, modifier = Modifier.size(52.dp)) {
-                        Icon(Icons.Outlined.Menu, contentDescription = stringResource(R.string.ma_open_drawer_cd))
-                    }
-                },
-                title = { SabbaqBrand(compact = true, onHero = true) },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    navigationIconContentColor = brand.onHero,
-                    titleContentColor = brand.onHero,
-                    actionIconContentColor = brand.onHero,
-                ),
-                actions = {
-                    if (showDriverActions) {
-                        SupportButton(unread = unreadSupport, onClick = onOpenSupport)
-                        NotificationBell(unread = unreadNotifications, onClick = onOpenNotifications)
-                    }
-                },
-            )
-            Box(Modifier.fillMaxWidth().height(3.dp).background(brand.signature))
-        }
+    // The design lab's navy bar in both themes: rounded lower corners and a soft shadow (owner, 2026-11-10).
+    Surface(color = brand.heroStart, contentColor = brand.onHero, shape = SabbaqTopBarShape, shadowElevation = 10.dp) {
+        TopAppBar(
+            navigationIcon = {
+                SabbaqMenuButton(Icons.Outlined.Menu, stringResource(R.string.ma_open_drawer_cd), onOpenDrawer)
+            },
+            title = { SabbaqBrand(compact = true, onHero = true) },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = Color.Transparent,
+                navigationIconContentColor = brand.onHero,
+                titleContentColor = brand.onHero,
+                actionIconContentColor = brand.onHero,
+            ),
+            actions = {
+                if (showDriverActions) {
+                    SupportButton(unread = unreadSupport, onClick = onOpenSupport)
+                    NotificationBell(unread = unreadNotifications, onClick = onOpenNotifications)
+                }
+            },
+        )
     }
 }
 
@@ -821,7 +840,7 @@ private fun DrawerThemeChooser(themeMode: ThemeMode, onThemeChange: (ThemeMode) 
             Triple(ThemeMode.DARK, stringResource(R.string.ma_theme_dark), Icons.Outlined.DarkMode),
         ).forEach { (mode, label, icon) ->
             val themeCd = stringResource(R.string.ma_theme_cd, label)
-            FilterChip(
+            SabbaqChip(
                 selected = themeMode == mode,
                 onClick = { onThemeChange(mode) },
                 label = { Text(label) },

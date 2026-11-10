@@ -35,7 +35,7 @@ object DecisionEngine {
             val timeOk = timeMatches(price, minutes, config)
             val checks = buildList {
                 if (config.priceFilterOn) add("price" to priceOk)
-                if (config.timeFilterOn) add("time" to timeOk)
+                if (timeChecked(minutes, config)) add("time" to timeOk)
             }
             return combine(checks, config.logicMode, priceOk, timeOk, true, null)
         }
@@ -85,7 +85,7 @@ object DecisionEngine {
         }
         val checks = buildList {
             if (config.priceFilterOn) add("price" to priceOk)
-            if (config.timeFilterOn) add("time" to timeOk)
+            if (timeChecked(minutes, config)) add("time" to timeOk)
             if (config.destCheckEnabled) add("destination" to destinationOk)
         }
         val combined = combine(checks, config.logicMode, priceOk, timeOk, destinationOk, diagnostic)
@@ -138,8 +138,18 @@ object DecisionEngine {
     private fun timeMatches(price: Double?, minutes: Int?, config: EngineConfig): Boolean {
         val bypass = config.bypassTimeEnabled && price != null && price >= config.bypassTimePrice
         if (bypass || !config.timeFilterOn) return true
+        if (minutes == null && config.policy.reading.unknownTimePasses) return true
         return inRange(minutes, config.minTime, config.maxTime)
     }
+
+    /**
+     * Whether the time condition takes part in the decision. Unknown minutes neither reject nor
+     * approve (owner's rule: missing data never rejects): the condition simply sits out, so with
+     * OR logic the other conditions decide alone and an unknown time can never accept an offer.
+     * A policy with "unknown_time": "fail" restores the reference engine (unknown fails a bound).
+     */
+    private fun timeChecked(minutes: Int?, config: EngineConfig): Boolean =
+        config.timeFilterOn && (minutes != null || !config.policy.reading.unknownTimePasses)
 
     /** The reference engine `b9.dispatch`: 0 = unbounded; a missing value fails only a bounded range. */
     fun inRange(value: Double?, min: Double, max: Double): Boolean {
@@ -165,9 +175,12 @@ object DecisionEngine {
     fun fold(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
         val sb = StringBuilder(raw.length)
-        for (c in raw) {
+        for (ch in raw) {
+            val c = if (ch.isWhitespace()) ' ' else ch.lowercaseChar()
             when {
+                c == ' ' -> if (sb.isNotEmpty() && sb[sb.length - 1] != ' ') sb.append(' ')
                 c in '٠'..'٩' -> sb.append('0' + (c - '٠'))
+                c in '۰'..'۹' -> sb.append('0' + (c - '۰'))
                 c == 'أ' || c == 'إ' || c == 'آ' || c == 'ٱ' || c == 'ٲ' || c == 'ٳ' -> sb.append('ا')
                 c == 'ة' -> sb.append('ه')
                 c == 'ى' || c == 'ئ' || c == 'ی' -> sb.append('ي')
@@ -177,7 +190,8 @@ object DecisionEngine {
                 else -> sb.append(c)
             }
         }
-        return sb.toString().lowercase().replace(Regex("\\s+"), " ").trim()
+        if (sb.isNotEmpty() && sb[sb.length - 1] == ' ') sb.setLength(sb.length - 1)
+        return sb.toString()
     }
 
     private fun reject(reason: String) = Decision(false, false, false, false, reason)

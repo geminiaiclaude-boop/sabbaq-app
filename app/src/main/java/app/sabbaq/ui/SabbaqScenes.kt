@@ -91,12 +91,13 @@ internal fun SabbaqAmbientBackground(modifier: Modifier = Modifier) {
         animationSpec = infiniteRepeatable(tween(26_000, easing = LinearEasing)),
         label = "ambient-drift",
     )
+    // The design lab's page is flat cool grey (owner, 2026-11-10): the drifting glows are faint enough
+    // to read as light on paper, never as colour.
     Canvas(modifier.clipToBounds()) {
         val p = drift?.value ?: 0.9f
         val r = size.maxDimension
-        glow(Offset(size.width * (0.86f + 0.08f * cos(p)), size.height * (0.06f + 0.05f * sin(p))), r * 0.55f, colors.primary.copy(alpha = 0.12f))
-        glow(Offset(size.width * (0.08f + 0.07f * sin(p * 1.3f)), size.height * (0.52f + 0.06f * cos(p))), r * 0.48f, brand.heroAccent.copy(alpha = 0.10f))
-        glow(Offset(size.width * (0.72f + 0.06f * sin(p)), size.height * (0.98f + 0.03f * cos(p * 0.7f))), r * 0.45f, colors.primary.copy(alpha = 0.08f))
+        glow(Offset(size.width * (0.86f + 0.08f * cos(p)), size.height * (0.06f + 0.05f * sin(p))), r * 0.55f, colors.primary.copy(alpha = 0.04f))
+        glow(Offset(size.width * (0.08f + 0.07f * sin(p * 1.3f)), size.height * (0.52f + 0.06f * cos(p))), r * 0.48f, brand.heroAccent.copy(alpha = 0.03f))
     }
 }
 

@@ -1,5 +1,6 @@
 package app.sabbaq.service
 
+import app.sabbaq.notifications.NotificationAccent
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -69,7 +70,7 @@ class FloatingControlService : Service() {
         .setContentTitle(if (LocaleManager.isArabic()) "زر سبّاق العائم ظاهر" else "Sabbaq floating control is on")
         .setContentText(if (LocaleManager.isArabic()) "المتابعة متوقفة؛ شغّلها من الزر العائم." else "Monitoring is off; start it from the floating control.")
         .setSmallIcon(app.sabbaq.R.drawable.ic_stat_sabbaq)
-        .setColor(0xFF4E2A84.toInt())
+        .setColor(NotificationAccent.NAVY)
         .setCategory(NotificationCompat.CATEGORY_SERVICE)
         .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         .setOngoing(true)

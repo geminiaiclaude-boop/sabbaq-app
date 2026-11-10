@@ -44,7 +44,7 @@ internal fun DiagnosisCard(onAction: (DiagnosisAction) -> Unit, modifier: Modifi
         FunnelStep.EVENTS -> if (verdict.code == "waiting_for_offers") Icons.Outlined.HourglassEmpty else Icons.Outlined.ErrorOutline
         else -> Icons.Outlined.ErrorOutline
     }
-    SabbaqCard(title = stringResource(R.string.diag_card_title), subtitle = title, icon = icon, modifier = modifier.testTag("diagnosis-card")) {
+    SabbaqCard(style = SabbaqCardStyle.Muted, title = stringResource(R.string.diag_card_title), subtitle = title, icon = icon, modifier = modifier.testTag("diagnosis-card")) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("diagnosis-${verdict.code}"))
             if (detailed) {
@@ -88,6 +88,7 @@ private fun diagnosisText(v: FunnelVerdict): Pair<String, String> {
         "gate_subscription_unknown" -> stringResource(R.string.diag_sub_unknown_t) to stringResource(R.string.diag_sub_unknown_b)
         "gate_subscription_expired" -> stringResource(R.string.diag_sub_expired_t) to stringResource(R.string.diag_sub_expired_b)
         "gate_clock_tampered" -> stringResource(R.string.diag_clock_t) to stringResource(R.string.diag_clock_b)
+        "gate_app_tampered" -> stringResource(R.string.diag_tamper_t) to stringResource(R.string.diag_tamper_b)
         "gate_update_required" -> stringResource(R.string.upd_required_t) to stringResource(R.string.upd_required_b, "")
         "no_ride_app_events" -> stringResource(R.string.diag_no_events_t) to stringResource(R.string.diag_no_events_b)
         "offer_not_read" -> stringResource(R.string.diag_not_read_t) to stringResource(R.string.diag_not_read_b, readReason(reason))

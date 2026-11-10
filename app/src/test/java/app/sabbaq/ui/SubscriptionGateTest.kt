@@ -42,6 +42,12 @@ class SubscriptionGateTest {
     }
 
     @Test fun the_page_tells_which_situation_it_is() {
+        // A signed-in account the server still offers a trial gets it; nothing else does.
+        assertEquals(true, AccessGap.trialWaiting(true, true, 3))
+        assertEquals(false, AccessGap.trialWaiting(false, true, 3))
+        assertEquals(false, AccessGap.trialWaiting(true, false, 3))
+        assertEquals(false, AccessGap.trialWaiting(true, true, 0))
+        assertEquals(false, AccessGap.trialWaiting(null, null, null))
         assertEquals(AccessGap.ENDED, AccessGap.of(LicenseState.EXPIRED))
         assertEquals(AccessGap.ENDED, AccessGap.of(LicenseState.TRIAL))
         assertEquals(AccessGap.NEVER, AccessGap.of(LicenseState.PENDING))

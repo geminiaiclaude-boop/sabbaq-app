@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compiles the whole app module (app/src/main/java + core) with the Compose and serialization
+# Compiles the whole app module (app/src/main/java, app/src/debug/java + core) with the Compose and serialization
 # plugins against the cached libraries, no Gradle. R and BuildConfig are generated from the
 # names the code uses, so a missing resource is NOT caught here (aapt does that in CI).
 # Prints compiler errors, then the number of classes produced. The cache holds appcompat 1.2.0, so
@@ -35,13 +35,13 @@ mkdir -p "$T/stub"
 {
   echo 'package app.sabbaq'
   echo 'object R {'
-  for kind in $(grep -ho "R\.[a-z]*\.[A-Za-z_0-9]*" -r app/src/main/java | cut -d. -f2 | sort -u); do
+  for kind in $(grep -ho "R\.[a-z]*\.[A-Za-z_0-9]*" -r app/src/main/java app/src/debug/java | cut -d. -f2 | sort -u); do
     echo "object $kind {"
-    grep -ho "R\.$kind\.[A-Za-z_0-9]*" -r app/src/main/java | cut -d. -f3 | sort -u | sed 's/^/const val /; s/$/ = 0/'
+    grep -ho "R\.$kind\.[A-Za-z_0-9]*" -r app/src/main/java app/src/debug/java | cut -d. -f3 | sort -u | sed 's/^/const val /; s/$/ = 0/'
     echo '}'
   done
   echo '}'
-  echo 'object BuildConfig { const val APPLICATION_ID = "app.sabbaq.driver"; const val GOOGLE_WEB_CLIENT_ID = ""'
+  echo 'object BuildConfig { const val APPLICATION_ID = "app.sabbaq.driver"; const val SIGNING_CERT_SHA256 = ""; const val GOOGLE_WEB_CLIENT_ID = ""'
   echo '  const val SUPABASE_ANON_KEY = ""; const val SUPABASE_URL = ""; const val FIREBASE_APP_ID = ""; const val FIREBASE_API_KEY = ""; const val FIREBASE_PROJECT_ID = ""; const val FIREBASE_SENDER_ID = ""; const val VERSION_CODE = 1; const val VERSION_NAME = "check"; const val DEBUG = true }'
 } > "$T/stub/Generated.kt"
 OUT=$(mktemp -d)
@@ -67,7 +67,8 @@ ARGS="$T/args.txt"
   echo "-Xplugin=$(cygpath -m "$SER")"; echo "-Xplugin=$(cygpath -m "$COMPOSE")"
   echo "-cp"; echo "$(cygpath -m "$CORE_OUT")${CPW}"
   echo "-d"; echo "$(cygpath -m "$OUT")"
-  find app/src/main/java -name '*.kt' | while read -r f; do cygpath -m "$f"; done
+  # The debug source set compiles into every CI build (assembleDebug), so it is checked here too.
+  find app/src/main/java app/src/debug/java -name '*.kt' | while read -r f; do cygpath -m "$f"; done
   cygpath -m "$T/stub/Generated.kt"
 } > "$ARGS"
 "$J" -Xmx1200m -cp "$(cygpath -wp "$CP_C")" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler "@$(cygpath -m "$ARGS")" 2>&1 | grep -v "^warning" || true

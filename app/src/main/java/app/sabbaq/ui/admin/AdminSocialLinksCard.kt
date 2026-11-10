@@ -32,10 +32,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.background
 import app.sabbaq.LocaleManager
+import app.sabbaq.R
 import app.sabbaq.fleet.SocialLink
 import app.sabbaq.fleet.SocialLinks
 import app.sabbaq.network.SupabaseClient
@@ -113,11 +115,10 @@ internal fun AdminSocialLinksSection(session: AdminSession) {
 
     LazyColumn(Modifier.fillMaxSize().testTag("admin-social"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "intro") {
-            SabbaqCard(title = if (ar) "حسابات سبّاق" else "Sabbaq accounts", icon = Icons.Outlined.Groups,
-                subtitle = if (ar) "يراها السائقون في «الإعدادات» ← «مجتمع سبّاق» متى كان الرابط مضبوطًا والمفتاح شغّالًا، ومجموعة واتساب أيضًا في صفحة الدعم. الرابط الفارغ يخفي المنصة."
-                    else "Drivers see them in «Settings» → «Sabbaq community» when the link is set and switched on; the WhatsApp group also on the support page. An empty link hides the platform.") {
+            SabbaqCard(title = stringResource(R.string.ad_sabbaq_accounts), icon = Icons.Outlined.Groups,
+                subtitle = stringResource(R.string.ad_drivers_see_them_in_settings)) {
                 SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
-                if (!loaded) Text(if (ar) "جارٍ التحميل…" else "Loading…")
+                if (!loaded) Text(stringResource(R.string.ref_loading))
             }
         }
         if (loaded) items(SocialLinks.KINDS, key = { it }) { kind ->
@@ -127,20 +128,20 @@ internal fun AdminSocialLinksSection(session: AdminSession) {
                         Icon(SocialStyle.icon(kind), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                     }
                     Text(SocialLinks.label(kind), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                    Text(if (enabled[kind] == true) (if (ar) "ظاهر" else "Shown") else (if (ar) "مخفي" else "Hidden"),
+                    Text(if (enabled[kind] == true) (stringResource(R.string.ad_shown)) else (stringResource(R.string.ad_hidden)),
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Switch(checked = enabled[kind] == true, enabled = saving == null, onCheckedChange = { enabled[kind] = it; errors[kind] = null },
                         modifier = Modifier.testTag("admin-social-on-$kind"))
                 }
-                AdminField(if (ar) "الرابط" else "Link", urls[kind].orEmpty(), { urls[kind] = it.trim(); errors[kind] = null },
+                AdminField(stringResource(R.string.ad_link), urls[kind].orEmpty(), { urls[kind] = it.trim(); errors[kind] = null },
                     maxLength = 300, ltr = true, keyboard = KeyboardType.Uri, hint = SocialLinks.example(kind), error = errors[kind],
                     enabled = saving == null, modifier = Modifier.testTag("admin-social-url-$kind"))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SabbaqButton(if (ar) "حفظ" else "Save", fillWidth = false, busy = saving == kind, busyText = if (ar) "جارٍ الحفظ…" else "Saving…",
+                    SabbaqButton(stringResource(R.string.ad_save), fillWidth = false, busy = saving == kind, busyText = stringResource(R.string.ma_logout_saving_btn),
                         enabled = saving == null, onClick = { save(kind) })
                     val url = urls[kind].orEmpty()
                     if (SocialLinks.valid(kind, url)) TextButton(onClick = { SocialLinks.open(context, SocialLink(kind, url)) }) {
-                        Text(if (ar) "جرّب الرابط" else "Try the link")
+                        Text(stringResource(R.string.ad_try_the_link))
                     }
                 }
             }

@@ -1,5 +1,7 @@
 package app.sabbaq.ui
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
 import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
@@ -173,7 +175,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.saveable.listSaver
 
 /** وجهات لوحة السائق؛ يمكن استدعاء الشاشة مباشرة إلى أي منها في معاينات/اختبارات الواجهة. */
-enum class DriverDestination { Dashboard, Filters, Simulator, Account, History, Setup, Settings, Support, Referrals, Zones }
+enum class DriverDestination { Dashboard, Filters, Simulator, Account, History, Setup, Settings, Support, Referrals, Zones, ZonesAvoid, ZonesReady }
 
 private data class DriverStatus(val message: String, val isError: Boolean = false, val success: Boolean = false) {
     val tone: SabbaqTone get() = when {
@@ -262,8 +264,9 @@ fun SettingsScreen(
     var accessibilityEnabled by remember(context) { mutableStateOf(context.isSabbaqAccessibilityEnabled()) }
     var notificationsEnabled by remember(context) { mutableStateOf(context.hasNotificationPermission()) }
     var batteryUnrestricted by remember(context) { mutableStateOf(PowerSetup.isBatteryUnrestricted(context)) }
+    var deviceSetupTick by remember { mutableStateOf(0) }
     var hibernationOff by remember(context) { mutableStateOf(!app.sabbaq.fleet.KeepAlive.hibernationOn(context)) }
-    var autostartDone by remember { mutableStateOf(!PowerSetup.needsAutostart() || Settings.autostartConfirmed) }
+    var autostartDone by remember { mutableStateOf(!PowerSetup.needsAutostart() || Settings.autostartConfirmed || DeviceSetupUi.autostartDone()) }
     var licenseInMemory by remember { mutableStateOf(SupabaseClient.hasValidLicense()) }
     var subscriptionSnapshot by remember { mutableStateOf(SupabaseClient.subscriptionSnapshot()) }
     var checkingActivation by remember { mutableStateOf(false) }
@@ -322,7 +325,8 @@ fun SettingsScreen(
         notificationsEnabled = notifications
         batteryUnrestricted = PowerSetup.isBatteryUnrestricted(context)
         hibernationOff = !app.sabbaq.fleet.KeepAlive.hibernationOn(context)
-        autostartDone = !PowerSetup.needsAutostart() || Settings.autostartConfirmed
+        deviceSetupTick++
+        autostartDone = !PowerSetup.needsAutostart() || Settings.autostartConfirmed || DeviceSetupUi.autostartDone()
         licenseInMemory = licensed
         subscriptionSnapshot = SupabaseClient.subscriptionSnapshot()
         val persistedActive = Settings.isActive
@@ -669,9 +673,13 @@ fun SettingsScreen(
                 },
                 onRequestNotifications = onRequestNotificationPermission,
                 onOpenFilters = { navigateTo(DriverDestination.Filters) },
-                onOpenZones = { navigateTo(DriverDestination.Zones) },
+                onOpenZone = { kind, add ->
+                    ZonePageRequest.addOnOpen = add
+                    navigateTo(when (kind) { ZoneKind.GO -> DriverDestination.Zones; ZoneKind.AVOID -> DriverDestination.ZonesAvoid; ZoneKind.GOV -> DriverDestination.ZonesReady })
+                },
                 onOpenAccount = { navigateTo(DriverDestination.Account) },
                 onOpenSetupGuide = { navigateTo(DriverDestination.Setup) },
+                onOpenHistory = { navigateTo(DriverDestination.History) },
                 batteryUnrestricted = batteryUnrestricted,
                 hibernationOff = hibernationOff,
                 onOpenHibernation = {
@@ -777,9 +785,10 @@ fun SettingsScreen(
 
             DriverDestination.Simulator -> SimulatorPage(savedFilters = savedFilters)
 
-            DriverDestination.Zones -> DriverPage {
+            DriverDestination.Zones, DriverDestination.ZonesAvoid, DriverDestination.ZonesReady -> DriverPage {
                 SabbaqAnimatedMessage(filtersMessage?.message, filtersMessage?.tone ?: SabbaqTone.Info)
-                ZonesPage(draft, draftValidation.errors, ::updateDraft, onBack = ::goBack)
+                val kind = when (destination) { DriverDestination.ZonesAvoid -> ZoneKind.AVOID; DriverDestination.ZonesReady -> ZoneKind.GOV; else -> ZoneKind.GO }
+                androidx.compose.runtime.key(kind) { ZoneKindPage(kind, draft, draftValidation.errors, ::updateDraft, onBack = ::goBack) }
             }
 
             DriverDestination.Settings -> DriverPage {
@@ -816,7 +825,15 @@ fun SettingsScreen(
                             runCatching { context.startActivity(app.sabbaq.fleet.KeepAlive.hibernationIntent(context)) }
                                 .recoverCatching { context.startActivity(PowerSetup.appDetailsIntent(context)) }
                         })
-                        if (PowerSetup.needsAutostart()) add(ReadinessItem(Icons.Outlined.RestartAlt, stringResource(R.string.ss_ready_autostart_title), autostartDone,
+                        DeviceSetupUi.steps().filter { deviceSetupTick >= 0 }.forEach { step ->
+                            val manual = DeviceSetupUi.tried(step) && !DeviceSetupUi.isDone(step)
+                            add(ReadinessItem(Icons.Outlined.RestartAlt, DeviceSetupUi.title(step), DeviceSetupUi.isDone(step), DeviceSetupUi.done(),
+                                if (manual) DeviceSetupUi.notConfirmed() else DeviceSetupUi.how(step),
+                                stringResource(if (manual) R.string.ds_manual_action else R.string.ds_verify_action)) {
+                                if (manual) { DeviceSetupUi.markManual(step); deviceSetupTick++ } else DeviceSetupUi.open(context, step)
+                            })
+                        }
+                        if (DeviceSetupUi.family == app.sabbaq.core.engine.DeviceSetup.Family.OTHER && PowerSetup.needsAutostart()) add(ReadinessItem(Icons.Outlined.RestartAlt, stringResource(R.string.ss_ready_autostart_title), autostartDone,
                             stringResource(R.string.ss_setup_autostart_done), stringResource(R.string.ss_ready_autostart_why), stringResource(R.string.ss_setup_open_setting)) {
                             runCatching { context.startActivity(PowerSetup.autostartIntent(context)) }
                             Settings.autostartConfirmed = true
@@ -896,60 +913,46 @@ private fun DriverNavigationShell(
         val useRail = maxWidth >= 700.dp
         if (useRail) {
             Row(modifier = Modifier.fillMaxSize()) {
-                NavigationRail(modifier = Modifier.fillMaxHeight(), windowInsets = WindowInsets(0, 0, 0, 0)) {
-                    driverDestinations.forEach { item ->
-                        NavigationRailItem(
-                            selected = destination == item.destination,
-                            onClick = { onDestinationSelected(item.destination) },
-                            icon = { navIcon(item) },
-                            // The rail item is a fixed 80dp; two centred lines keep labels like
-                            // «طلبات تناسبك» whole instead of clipping at the screen edge.
-                            label = {
-                                Text(
-                                    stringResource(item.labelRes),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 2,
-                                )
-                            },
-                        )
+                // Wide screens: the same navy bar standing at the side, items stacked.
+                val brand = LocalSabbaqBrand.current
+                Surface(
+                    modifier = Modifier.fillMaxHeight().width(104.dp),
+                    color = brand.heroStart,
+                    shape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
+                    shadowElevation = 10.dp,
+                ) {
+                    Column(
+                        Modifier.fillMaxHeight().padding(vertical = 16.dp).selectableGroup(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        driverDestinations.forEach { item ->
+                            SabbaqBarItem(
+                                selected = destination == item.destination,
+                                label = stringResource(item.labelRes),
+                                onClick = { onDestinationSelected(item.destination) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { navIcon(item) }
+                        }
                     }
                 }
-                Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) { content() }
+                Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                    content()
+                    WhatsAppQuickButton(Modifier.align(Alignment.BottomEnd).padding(16.dp))
+                }
             }
         } else {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                floatingActionButton = { WhatsAppQuickButton() },
                 bottomBar = {
-                    val colors = MaterialTheme.colorScheme
-                    Column {
-                        HorizontalDivider(color = colors.outlineVariant)
-                        NavigationBar(
-                            windowInsets = WindowInsets(0, 0, 0, 0),
-                            containerColor = colors.surface,
-                            tonalElevation = 0.dp,
-                        ) {
-                            bottomDriverDestinations.forEach { item ->
-                                val selected = destination == item.destination
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { onDestinationSelected(item.destination) },
-                                    icon = { navIcon(item) },
-                                    label = {
-                                        Text(stringResource(item.labelRes), fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
-                                    },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = colors.onSecondaryContainer,
-                                        selectedTextColor = colors.primary,
-                                        indicatorColor = colors.secondaryContainer,
-                                        unselectedIconColor = colors.onSurfaceVariant,
-                                        unselectedTextColor = colors.onSurfaceVariant,
-                                    ),
-                                )
-                            }
-                        }
-                    }
+                    SabbaqBottomBar(
+                        items = bottomDriverDestinations,
+                        isSelected = { destination == it.destination },
+                        label = { stringResource(it.labelRes) },
+                        icon = { item, _ -> navIcon(item) },
+                        onSelect = { onDestinationSelected(it.destination) },
+                    )
                 },
             ) { padding ->
                 Box(
@@ -1019,30 +1022,17 @@ private fun ActiveSubscriptionStatusCard(
         (remaining.toMinutes().toFloat() / (days * 24 * 60f)).coerceIn(0f, 1f)
     } else null
 
-    val background = when {
-        isPro -> Brush.linearGradient(listOf(brand.heroStart, brand.heroEnd))
-        isTrial -> Brush.linearGradient(listOf(colors.primaryContainer, colors.secondaryContainer))
-        else -> Brush.linearGradient(listOf(colors.errorContainer, colors.errorContainer))
-    }
-    val content = when {
-        isPro -> brand.onHero
-        isTrial -> colors.onPrimaryContainer
-        else -> colors.onErrorContainer
-    }
+    val content = colors.onSurface
     val cardStateDescription = stringResource(R.string.ss_sub_state_desc, title, detail)
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .clickable(onClickLabel = stringResource(R.string.ss_open_account_label), role = Role.Button, onClick = onOpenAccount)
-            .semantics(mergeDescendants = true) { stateDescription = cardStateDescription },
-        shape = MaterialTheme.shapes.large,
-        color = Color.Transparent,
-        contentColor = content,
-        shadowElevation = if (isPro) 8.dp else 2.dp,
+    SabbaqCard(
+        modifier = modifier.semantics(mergeDescendants = true) { stateDescription = cardStateDescription },
+        style = SabbaqCardStyle.Plain,
+        destructive = !isPro && !isTrial,
+        onClick = onOpenAccount,
+        onClickLabel = stringResource(R.string.ss_open_account_label),
     ) {
-        Box(Modifier.background(background)) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MembershipBadge(isPro = isPro, isTrial = isTrial)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1051,7 +1041,6 @@ private fun ActiveSubscriptionStatusCard(
                             detail,
                             style = MaterialTheme.typography.bodySmall,
                             color = when {
-                                endingSoon && isPro -> brand.heroAccent
                                 endingSoon -> colors.error
                                 else -> content.copy(alpha = 0.85f)
                             },
@@ -1134,7 +1123,7 @@ private fun DashboardPage(
     onOpenA11y: () -> Unit,
     onRequestNotifications: () -> Unit,
     onOpenFilters: () -> Unit,
-    onOpenZones: () -> Unit,
+    onOpenZone: (ZoneKind, Boolean) -> Unit,
     onOpenAccount: () -> Unit,
     onOpenSetupGuide: () -> Unit,
     batteryUnrestricted: Boolean = true,
@@ -1144,6 +1133,7 @@ private fun DashboardPage(
     autostartDone: Boolean = true,
     onOpenBattery: () -> Unit = {},
     onOpenAutostart: () -> Unit = {},
+    onOpenHistory: () -> Unit = {},
 ) = DriverPage {
     val readiness = listOf(
         ReadinessItem(Icons.Outlined.AccessibilityNew, stringResource(R.string.ss_perm_a11y_title), accessibilityEnabled,
@@ -1192,6 +1182,10 @@ private fun DashboardPage(
         modifier = Modifier.sabbaqEntrance(1),
     )
     SabbaqAnimatedMessage(message?.message, message?.tone ?: SabbaqTone.Info)
+    // What stops the work comes right under «ابدأ», not after the conditions (UX review 2026-11-09).
+    val missing = (readiness + power).filterNot { it.ready }
+    if (missing.isNotEmpty()) MissingPermissionsCard(missing, onOpenSetupGuide, Modifier.sabbaqEntrance(1))
+    TodayStatsStrip(onOpen = onOpenHistory, modifier = Modifier.sabbaqEntrance(2))
     // Always on the dashboard, whether monitoring runs or not: the control works in both states.
     FloatingControlButton(Modifier.sabbaqEntrance(2))
     ActiveConditionsCockpit(
@@ -1202,69 +1196,67 @@ private fun DashboardPage(
         saveMessage = filtersMessage,
         onDraftChange = onQuickDraftChange,
         onOpenFilters = onOpenFilters,
-        onOpenZones = onOpenZones,
+        onOpenZone = onOpenZone,
         modifier = Modifier.sabbaqEntrance(2),
     )
     // «تشخيص الرصد» lives only in «النشاط والتشخيص», next to the statistics (owner, 2026-10-30).
-    val missing = (readiness + power).filterNot { it.ready }
-    if (missing.isNotEmpty()) MissingPermissionsCard(missing, Modifier.sabbaqEntrance(1))
-
-    SabbaqCard(
-        title = if (readyCount == readiness.size) stringResource(R.string.ss_card_ready_title) else stringResource(R.string.ss_card_before_start),
-        subtitle = if (readyCount == readiness.size) stringResource(R.string.ss_card_ready_sub)
-            else stringResource(R.string.ss_card_steps_left, ArabicCount.steps(readiness.size - readyCount)),
-        icon = Icons.Outlined.VerifiedUser,
-        modifier = Modifier.sabbaqEntrance(1),
-    ) {
-        val readyCountState = stringResource(R.string.ss_ready_count_state, readyCount, readiness.size)
-        val progress by animateFloatAsState(
-            targetValue = readyCount.toFloat() / readiness.size,
-            animationSpec = tween(SabbaqMotion.LONG, easing = SabbaqMotion.Emphasized),
-            label = "readiness-progress",
-        )
-        LinearProgressIndicator(
-            progress = { progress },
-            modifier = Modifier.fillMaxWidth().semantics { stateDescription = readyCountState },
-        )
-        readiness.forEachIndexed { index, item ->
-            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            ReadinessRow(item)
+    // A missing step is shown once, in the red card above; the two checklists below only confirm a ready phone.
+    if (missing.isEmpty()) {
+        SabbaqCard(
+            title = if (readyCount == readiness.size) stringResource(R.string.ss_card_ready_title) else stringResource(R.string.ss_card_before_start),
+            subtitle = if (readyCount == readiness.size) stringResource(R.string.ss_card_ready_sub)
+                else stringResource(R.string.ss_card_steps_left, ArabicCount.steps(readiness.size - readyCount)),
+            icon = Icons.Outlined.VerifiedUser,
+            modifier = Modifier.sabbaqEntrance(1),
+        ) {
+            val readyCountState = stringResource(R.string.ss_ready_count_state, readyCount, readiness.size)
+            val progress by animateFloatAsState(
+                targetValue = readyCount.toFloat() / readiness.size,
+                animationSpec = tween(SabbaqMotion.LONG, easing = SabbaqMotion.Emphasized),
+                label = "readiness-progress",
+            )
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth().semantics { stateDescription = readyCountState },
+            )
+            readiness.forEachIndexed { index, item ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ReadinessRow(item)
+            }
+            SabbaqButton(
+                if (readyCount < readiness.size) stringResource(R.string.ss_complete_setup_steps) else stringResource(R.string.ss_setup_guide),
+                onClick = onOpenSetupGuide,
+                style = if (readyCount < readiness.size) SabbaqButtonStyle.Secondary else SabbaqButtonStyle.Text,
+                icon = Icons.Outlined.Tune,
+            )
         }
-        SabbaqButton(
-            if (readyCount < readiness.size) stringResource(R.string.ss_complete_setup_steps) else stringResource(R.string.ss_setup_guide),
-            onClick = onOpenSetupGuide,
-            style = if (readyCount < readiness.size) SabbaqButtonStyle.Secondary else SabbaqButtonStyle.Text,
-            icon = Icons.Outlined.Tune,
-        )
-    }
 
-    val powerReady = power.all { it.ready }
-    SabbaqCard(
-        title = if (powerReady) stringResource(R.string.ss_card_full_power_on) else stringResource(R.string.ss_card_full_power_off),
-        subtitle = if (powerReady) stringResource(R.string.ss_card_full_power_on_sub)
-            else stringResource(R.string.ss_card_full_power_off_sub),
-        icon = Icons.Outlined.Bolt,
-        modifier = Modifier.sabbaqEntrance(2),
-    ) {
-        power.forEachIndexed { index, item ->
-            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            ReadinessRow(item)
+        val powerReady = power.all { it.ready }
+        SabbaqCard(
+            title = if (powerReady) stringResource(R.string.ss_card_full_power_on) else stringResource(R.string.ss_card_full_power_off),
+            subtitle = if (powerReady) stringResource(R.string.ss_card_full_power_on_sub)
+                else stringResource(R.string.ss_card_full_power_off_sub),
+            icon = Icons.Outlined.Bolt,
+            modifier = Modifier.sabbaqEntrance(2),
+        ) {
+            power.forEachIndexed { index, item ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ReadinessRow(item)
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            ReadinessRow(ReadinessItem(Icons.Outlined.Autorenew, stringResource(R.string.ss_resume_after_restart), true,
+                stringResource(R.string.ss_resume_after_restart_ready), "", "", {}))
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        ReadinessRow(ReadinessItem(Icons.Outlined.Autorenew, stringResource(R.string.ss_resume_after_restart), true,
-            stringResource(R.string.ss_resume_after_restart_ready), "", "", {}))
     }
 
     // Voice alerts live in «الإعدادات ← الصوت والتنبيهات»; statistics live in «النشاط والتشخيص».
-    SupportedPlatformsCard(Modifier.sabbaqEntrance(5))
-
-    SabbaqCard(title = stringResource(R.string.ss_card_during_work), icon = Icons.Outlined.Info, modifier = Modifier.sabbaqEntrance(6)) {
-        Text(
-            stringResource(R.string.ss_during_work_text),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    // A new driver's question; after the first week it stays in «الإعدادات ← المنصات المدعومة» (UX review 2026-11-09).
+    val context = LocalContext.current
+    val firstWeek = remember {
+        runCatching { System.currentTimeMillis() - context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime < 7L * 24 * 3_600_000 }
+            .getOrDefault(true)
     }
+    if (firstWeek) SupportedPlatformsCard(Modifier.sabbaqEntrance(5))
 }
 
 @Composable
@@ -1346,7 +1338,7 @@ private fun ActiveConditionsCockpit(
     saveMessage: DriverStatus?,
     onDraftChange: (FilterDraft) -> Unit,
     onOpenFilters: () -> Unit,
-    onOpenZones: () -> Unit,
+    onOpenZone: (ZoneKind, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     SabbaqCard(
@@ -1361,7 +1353,7 @@ private fun ActiveConditionsCockpit(
     ) {
         QuickConditionsPanel(draft, errors, onDraftChange)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        ZoneConditions(draft, errors, onDraftChange, onOpenZones, framed = false)
+        ZoneConditions(draft, errors, onDraftChange, onOpenZone, framed = false)
         SabbaqAnimatedMessage(saveMessage?.message, saveMessage?.tone ?: SabbaqTone.Info)
         SabbaqButton(
             stringResource(R.string.ss_conditions_more),
@@ -1418,7 +1410,8 @@ private fun OperationHero(
     val sweepAngle = ((clock?.value ?: 0.15f) * (if (isActive) 3f else 1f) * 360f) % 360f
 
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val dial = minOf(maxWidth, 340.dp)
+        // A quarter smaller than the first dial (owner, 2026-11-09), so the cards under it show sooner.
+        val dial = minOf(maxWidth * 0.75f, 255.dp)
         Box(
             modifier = Modifier
                 .size(dial)
@@ -1466,7 +1459,7 @@ private fun OperationHero(
             }
             Column(
                 modifier = Modifier
-                    .widthIn(max = dial * 0.72f)
+                    .widthIn(max = dial * 0.74f)
                     .semantics(mergeDescendants = false) { liveRegion = LiveRegionMode.Polite },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1662,30 +1655,19 @@ internal fun ReadinessRow(item: ReadinessItem) {
  * button that opens the exact system screen. Disappears once everything is granted.
  */
 @Composable
-private fun MissingPermissionsCard(missing: List<ReadinessItem>, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = colors.errorContainer,
-        contentColor = colors.onErrorContainer,
-        shadowElevation = 6.dp,
+private fun MissingPermissionsCard(missing: List<ReadinessItem>, onOpenGuide: () -> Unit, modifier: Modifier = Modifier) {
+    SabbaqCard(
+        title = stringResource(R.string.ss_missing_title, ArabicCount.permissions(missing.size)),
+        icon = Icons.Outlined.WarningAmber,
+        destructive = true,
+        modifier = modifier,
     ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Outlined.WarningAmber, contentDescription = null)
-                Text(
-                    stringResource(R.string.ss_missing_title, ArabicCount.permissions(missing.size)),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f).semantics { heading() },
-                )
-            }
-            Text(stringResource(R.string.ss_missing_text),
-                style = MaterialTheme.typography.bodyMedium)
-            missing.forEach { item ->
-                PermissionAction(item.icon, item.title, item.missingText, item.actionLabel, item.onAction)
-            }
+        Text(stringResource(R.string.ss_missing_text),
+            style = MaterialTheme.typography.bodyMedium)
+        missing.forEach { item ->
+            PermissionAction(item.icon, item.title, item.missingText, item.actionLabel, item.onAction)
         }
+        SabbaqButton(stringResource(R.string.ss_complete_setup_steps), onClick = onOpenGuide, style = SabbaqButtonStyle.Text, icon = Icons.Outlined.Tune)
     }
 }
 
@@ -1733,6 +1715,8 @@ private fun FiltersPage(
         errors = validationErrors,
         onDraftChange = onDraftChange,
     )
+    // The zones' fine settings, moved here from the old zones page (owner, 2026-11-09).
+    ZoneAdvancedCard(draft, validationErrors, onDraftChange)
     SabbaqCard(title = stringResource(R.string.ss_instant_save_title), subtitle = stringResource(R.string.ss_instant_save_sub), icon = Icons.Outlined.Autorenew) {
         if (isSaving) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())

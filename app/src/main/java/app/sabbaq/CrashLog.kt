@@ -28,6 +28,14 @@ object CrashLog {
 
     private fun file(context: Context) = File(context.applicationContext.filesDir, FILE_NAME)
 
+    /** The first frame outside the platform: release classes are renamed and moved out of app.sabbaq. */
+    internal fun firstOwnFrame(lines: List<String>): String? {
+        val platform = listOf("java.", "javax.", "android.", "androidx.", "dalvik.", "com.android.", "kotlin.", "kotlinx.", "libcore.", "sun.")
+        return lines.map { it.trim() }.firstOrNull { line ->
+            line.startsWith("at ") && platform.none { line.startsWith("at $it") }
+        }?.removePrefix("at ")
+    }
+
     /** Pure and message-free so it can be unit tested and safely shared. */
     internal fun format(error: Throwable, at: Instant, versionName: String, versionCode: Int): String = buildString {
         appendLine("Sabbaq $versionName ($versionCode)")

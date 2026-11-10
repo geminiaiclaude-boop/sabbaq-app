@@ -54,6 +54,30 @@ class OfferFlowTest {
     }
 
     @Test
+    fun the_watchdog_confirms_a_tap_when_the_last_read_shows_the_trip_screen() {
+        // Without root the accept tap jumps to the trip screen through a partial event that never
+        // ran verify; the watchdog's final reading sees the trip screen and confirms the tap.
+        val tap = frame(offer()) as FlowAction.Tap
+        now += OfferFlow.WATCHDOG_MS
+        val outcome = flow.onWatchdog(tap.pending) { PostAcceptOutcome.Confirmed("pickup") }
+        assertTrue(outcome is PendingOutcome.Confirmed)
+        assertNull(flow.pending)
+    }
+
+    @Test
+    fun the_watchdog_still_reports_disappeared_when_the_trip_screen_is_not_shown() {
+        // The offer is gone (expired/dismissed) or still on screen: a tap that never took is never
+        // counted as accepted, only the trip screen upgrades the result.
+        val gone = frame(offer()) as FlowAction.Tap
+        now += OfferFlow.WATCHDOG_MS
+        assertTrue(flow.onWatchdog(gone.pending) { PostAcceptOutcome.Inconclusive } is PendingOutcome.Disappeared)
+
+        val stuck = frame(offer()) as FlowAction.Tap
+        now += OfferFlow.WATCHDOG_MS
+        assertTrue(flow.onWatchdog(stuck.pending) { PostAcceptOutcome.StillOffer } is PendingOutcome.Disappeared)
+    }
+
+    @Test
     fun a_rejected_offer_is_reported_once() {
         val cfg = EngineConfig(priceEnabled = true, minPrice = 50.0)
         val first = frame(offer(), cfg = cfg) as FlowAction.Rejected

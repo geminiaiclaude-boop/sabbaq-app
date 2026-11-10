@@ -2,6 +2,7 @@ package app.sabbaq.core.engine
 
 import app.sabbaq.core.Bounds
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -31,6 +32,23 @@ class BoltPetraReaderTest {
         assertEquals("حي النرجس، الرياض", ride.pickup)
         assertEquals(4.7, ride.rating!!, 1e-9)
         assertSame(accept, ride.acceptNode)
+    }
+
+    /** Jeeny 24.1.0's lesson for every reader: an accept label inside a clickable card is tapped itself, never the card. */
+    @Test
+    fun a_clickable_card_around_the_accept_label_is_never_the_target() {
+        val boltLabel = FakeNode(text = "قبول", rect = Bounds(300, 2200, 780, 2280))
+        val boltCard = FakeNode(isClickable = true, rect = Bounds(0, 1200, 1080, 2400), children = listOf(
+            FakeNode(text = "21.84 ر.س", viewId = "ee.mtakso.driver:id/categoryPriceInfo", rect = row(1300)),
+            FakeNode(text = "3 دقيقة", rect = row(1400)), boltLabel))
+        val bolt = BoltScreenReader(EngineConfig()).read(FakeNode(rect = Bounds(0, 0, 1080, 2400), children = listOf(boltCard)), 2400)!!
+        assertSame(boltLabel, bolt.acceptNode)
+        val petraLabel = FakeNode(text = "قبول", viewId = "com.PetraRide_Captain:id/accept_button", rect = Bounds(560, 2200, 1020, 2280))
+        val petraCard = FakeNode(isClickable = true, rect = Bounds(0, 1200, 1080, 2400), children = listOf(
+            FakeNode(text = "1.68 د.أ", viewId = "com.PetraRide_Captain:id/estimated_trip_price", rect = row(1300)),
+            FakeNode(text = "3 دقيقة", viewId = "com.PetraRide_Captain:id/estimated_time_to_pick_up", rect = row(1400)), petraLabel))
+        val petra = PetraScreenReader().read(FakeNode(rect = Bounds(0, 0, 1080, 2400), children = listOf(petraCard)), 2400)!!
+        assertSame(petraLabel, petra.acceptNode)
     }
 
     @Test
@@ -98,5 +116,13 @@ class BoltPetraReaderTest {
         assertEquals("bolt", RideApps.read(RideApp.BOLT, FakeNode(rect = Bounds(0, 0, 1080, 2400), children = listOf(
             FakeNode(text = "21 ر.س", rect = row(1300)), FakeNode(text = "3 دقيقة", rect = row(1400)),
             FakeNode(text = "قبول", isClickable = true, rect = Bounds(60, 2150, 1020, 2300)))), 2400, EngineConfig(), null, { 0L })!!.provider)
+    }
+
+    @Test
+    fun only_a_listed_ride_app_window_may_be_sampled() {
+        for (p in listOf(RideApps.JEENY_PACKAGE, RideApps.BOLT_PACKAGE, RideApps.PETRA_PACKAGE, "com.PetraRide_Captain")) assertTrue(p, RideApps.isListed(p))
+        // The windows field samples caught after a tap on 2026-11-08, and a package that only looks like a ride app.
+        for (p in listOf("com.whatsapp", "com.sec.android.app.launcher", "com.google.android.googlequicksearchbox", "app.sabbaq.driver", "com.city.taxi.driver", null))
+            assertFalse(p.toString(), RideApps.isListed(p))
     }
 }

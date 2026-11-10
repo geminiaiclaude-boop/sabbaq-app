@@ -1,5 +1,6 @@
 package app.sabbaq.ui.admin
 
+import app.sabbaq.ui.SabbaqChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -140,9 +141,9 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
                     if (targetId != null) TextButton(onClick = { targetId = null; targetName = null }) { Text((if (LocaleManager.isArabic()) "إرسال للجميع بدلًا من ذلك" else "Send to everyone instead")) }
                 }
                 if (targetId == null) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = segment == null, onClick = { segment = null }, label = { Text(if (LocaleManager.isArabic()) "كل السائقين" else "All drivers") })
+                    SabbaqChip(selected = segment == null, onClick = { segment = null }, label = { Text(if (LocaleManager.isArabic()) "كل السائقين" else "All drivers") })
                     DriverSegment.entries.forEach { s ->
-                        FilterChip(selected = segment == s, onClick = { segment = s }, label = { Text(AdminControl.segmentLabel(s), maxLines = 1) },
+                        SabbaqChip(selected = segment == s, onClick = { segment = s }, label = { Text(AdminControl.segmentLabel(s), maxLines = 1) },
                             modifier = Modifier.testTag("admin-segment-${s.wire}"))
                     }
                 }

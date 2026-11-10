@@ -11,6 +11,13 @@ class CustomerErrorMessagesTest {
         listOf("SQL", "HTTP", "Supabase", "token", "تبادل هوية").forEach { assertFalse(message.contains(it)) }
         assertTrue(message.contains("[G-TOKEN-400]"))
     }
+    @Test fun `a blocked account is told so at sign-in`() {
+        val byCode = CustomerErrorMessages.forResponse(400, "user_banned", "User is banned", "تبادل هوية Google")
+        assertTrue(byCode.contains("تم حظر هذا الحساب"))
+        assertTrue(byCode.contains("[AUTH-BANNED]"))
+        assertTrue(CustomerErrorMessages.forResponse(400, null, "User is banned", "التحقق من الرمز").contains("[AUTH-BANNED]"))
+        assertFalse(CustomerErrorMessages.forResponse(400, null, "invalid_grant", "").contains("[AUTH-BANNED]"))
+    }
     @Test fun `expired code suggests a new code`() {
         val message = CustomerErrorMessages.forResponse(403, "otp_expired", null, "")
         assertTrue(message.contains("اطلب رمزًا جديدًا"))

@@ -12,6 +12,23 @@ import org.junit.Test
  * Sabbaq missed them, and a night of offers while monitoring was off.
  */
 class MissedOffersTest {
+    /** Field data 2026-11-06: 169 misses and 37 false «manual accepts» came from a trip's confirm dialog. */
+    @Test fun a_screen_with_no_sign_of_an_offer_is_not_reported_as_a_missed_offer() {
+        // «تأكيد» alone: no fare, no time.
+        assertTrue(PartialFrame.notAnOffer("no_minutes", "p=0,m=0,a=1,aw=6,t=0,n=16"))
+        // A fare alone: the wallet or earnings page.
+        assertTrue(PartialFrame.notAnOffer("no_accept", "p=1,m=0,a=0,aw=-1,t=0,n=69"))
+        // «قبول» is an offer even before its fare and time are drawn.
+        assertFalse(PartialFrame.notAnOffer("no_minutes", "p=0,m=0,a=1,aw=9,as=1,t=0,n=16"))
+        // Part of an offer was read.
+        assertFalse(PartialFrame.notAnOffer("no_minutes", "p=1,m=0,a=1,aw=6,t=0,n=19"))
+        assertFalse(PartialFrame.notAnOffer("no_price", "p=0,m=1,a=1,aw=9,t=0,n=18"))
+        assertFalse(PartialFrame.notAnOffer("no_accept", "p=1,m=1,a=0,aw=-1,t=0,n=19"))
+        assertFalse(PartialFrame.notAnOffer("no_accept", "p=0,m=1,a=0,aw=-1,t=0,n=61"))
+        // The dialog is still read again, in case it is an offer being drawn.
+        assertTrue(PartialFrame.worthRereading("no_minutes", "p=0,m=0,a=1,aw=6,t=0,n=16"))
+    }
+
     @Test fun a_half_read_offer_is_read_again_but_a_balance_screen_is_not() {
         // Accept seen, time missing (Jeeny's «يبعُد دقائق» before its number is drawn).
         assertTrue(PartialFrame.worthRereading("no_minutes", "p=1,m=0,a=1,aw=9,t=0,n=51"))
@@ -25,7 +42,7 @@ class MissedOffersTest {
         assertFalse(PartialFrame.worthRereading("no_minutes", "p=1,m=0,a=1,t=1,n=40"))
         assertFalse(PartialFrame.worthRereading("not_offer_screen", "p=0,m=0,a=0,t=0,n=12"))
         assertFalse(PartialFrame.worthRereading("no_minutes", null))
-        assertEquals(2, PartialFrame.REREAD_DELAYS_MS.size)
+        assertEquals(3, PartialFrame.REREAD_DELAYS_MS.size)
     }
 
     @Test fun a_trip_after_a_half_read_offer_and_no_tap_is_a_missed_offer() {

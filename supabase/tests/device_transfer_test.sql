@@ -138,3 +138,60 @@ reset role;
 
 -- push-send secret and admin file deletion (0035).
 \ir push_secret_admin_files_test.sql
+
+-- One administration WhatsApp number (0036).
+\ir one_admin_whatsapp_test.sql
+
+-- Learning candidates exclude the engine vocabulary (0037).
+\ir learning_candidates_test.sql
+
+-- Engine policy schema 2 (0038).
+\ir engine_policy_reading_test.sql
+
+-- The administration deletes an account permanently (0039).
+\ir admin_delete_account_test.sql
+
+-- One free trial per phone (0039, 0040).
+\ir one_trial_per_phone_test.sql
+
+-- Blocking a person, not only an account (0041).
+\ir block_account_test.sql
+
+-- A new Saudi number signs up by SMS code (0053).
+\ir phone_otp_signup_test.sql
+
+-- The administration sees why drivers cannot sign in (0054).
+\ir login_health_test.sql
+
+-- New members on the home page and today's rejection reasons (0055).
+\ir admin_new_members_test.sql
+
+-- The app's statistics (0056).
+\ir admin_app_stats_test.sql
+
+-- The remote engine's schema 5: tap rules and screen profiles (0057).
+\ir engine_policy_v5_test.sql
+
+-- The engine heals itself (0058).
+\ir engine_autoheal_test.sql
+
+-- Installed ride apps and the driver page's country, city and zones (0059).
+\ir ride_apps_region_test.sql
+
+-- Phone sign-in without an SMS code (0060).
+\ir phone_sign_in_test.sql
+
+-- The server review's fixes (0066).
+\ir server_review_test.sql
+
+-- The server's health for the administration (0067).
+\ir admin_server_health_test.sql
+
+-- The announcements board (0068).
+\ir announcements_test.sql
+
+-- The account ID in the drivers list (0070).
+\ir driver_list_id_test.sql
+
+-- The new driver's journey (0071).
+\ir onboarding_funnel_test.sql

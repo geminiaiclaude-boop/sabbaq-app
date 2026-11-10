@@ -22,7 +22,57 @@ data class EnginePolicy(
     val lists: Map<String, Delta> = emptyMap(),
     val timing: Timing = Timing(),
     val switches: Switches = Switches(),
+    val reading: Reading = Reading(),
+    /** How taps are aimed and sent (schema 5). */
+    val tap: TapRules = TapRules(),
+    /** Ride-app screens described as data (schema 5, docs/REMOTE_ENGINE_V5.md). */
+    val profiles: List<ScreenProfile> = emptyList(),
+    /** The zone stage's thresholds (schema 5). */
+    val zones: ZoneRules = ZoneRules(),
 ) {
+    /**
+     * How the zone stage decides (schema 5): around the driver, how far an avoided zone still makes an unknown
+     * destination a risk, and how long a destination's verdict is reused. The defaults are the engine's own.
+     */
+    data class ZoneRules(
+        val unknownExcludeRadiusKm: Double = 15.0,
+        val verdictTtlMs: Long = 600_000L,
+        /** Places: a geocoded answer farther than this (degrees) from the driver is another city's street. */
+        val regionDeg: Double = 1.0,
+        /** Places: the order addresses are placed in ("server" Sabbaq's shared cache, "phone" the phone's geocoder, "photon", "nominatim"). */
+        val geocodeOrder: List<String> = GEOCODERS,
+        /** How often the street names on the way to the driver's zones are fetched while monitoring. */
+        val corridorEveryMs: Long = 90_000L,
+    ) {
+        companion object { val GEOCODERS = listOf("server", "phone", "photon", "nominatim") }
+    }
+
+    /**
+     * How screens are read beyond the word lists (schema 2, owner 2026-11-04: the reference engine
+     * is the floor, not the ceiling). A Jeeny offer that shows its fare and accept control but no
+     * minutes number («يبعُد دقائق») is still an offer, with unknown minutes; unknown minutes never
+     * fail a time condition (missing data never rejects an offer). The reference behaviour
+     * ("skip", "fail") stays one published setting away.
+     */
+    data class Reading(
+        val jeenyMissingMinutes: MissingMinutes = MissingMinutes.Unknown,
+        val unknownTimePasses: Boolean = true,
+        /** Exact texts that stand for a number of minutes, tried when no number was read. */
+        val jeenyTimePhrases: List<TimePhrase> = emptyList(),
+    )
+
+    /** What a Jeeny offer without a minutes number becomes. */
+    sealed class MissingMinutes {
+        /** Not an offer (the reference engine). */
+        object Skip : MissingMinutes()
+        /** An offer whose minutes are unknown. */
+        object Unknown : MissingMinutes()
+        /** An offer [minutes] away. */
+        data class Fixed(val minutes: Int) : MissingMinutes()
+    }
+
+    data class TimePhrase(val text: String, val minutes: Int)
+
     data class Delta(val add: List<String> = emptyList(), val remove: List<String> = emptyList()) {
         /** [base] without the removed entries (any case), then the added ones, no duplicates. */
         fun over(base: List<String>): List<String> {
@@ -35,14 +85,32 @@ data class EnginePolicy(
     }
 
     data class Timing(
-        val rereadDelaysMs: List<Long> = listOf(150L, 400L),
+        val rereadDelaysMs: List<Long> = listOf(50L, 150L, 400L),
         val postAcceptTimeoutMs: Long = 6000L,
         val sameRideCooldownMs: Long = 2500L,
         val postClickSuppressMs: Long = 4000L,
         val globalClickCooldownMs: Long = 100L,
         val lateCaptureDelayMs: Long = 60L,
         val turboSameOfferMs: Long = 350L,
+        val priceHoldMs: Long = 120L,
+        val boltPriceHoldMs: Long = 150L,
+        val clickRetryGapMs: Long = 70L,
+        val clickRetryWindowMs: Long = 220L,
+        val boltClickRetryWindowMs: Long = 560L,
     ) {
+        /** The value of the timing [key] (TIMING_BOUNDS). */
+        fun value(key: String): Long = when (key) {
+            "post_accept_timeout_ms" -> postAcceptTimeoutMs; "same_ride_cooldown_ms" -> sameRideCooldownMs
+            "post_click_suppress_ms" -> postClickSuppressMs; "global_click_cooldown_ms" -> globalClickCooldownMs
+            "late_capture_delay_ms" -> lateCaptureDelayMs; "turbo_same_offer_ms" -> turboSameOfferMs
+            "price_hold_ms" -> priceHoldMs
+            "bolt_price_hold_ms" -> boltPriceHoldMs
+            "click_retry_gap_ms" -> clickRetryGapMs
+            "click_retry_window_ms" -> clickRetryWindowMs
+            "bolt_click_retry_window_ms" -> boltClickRetryWindowMs
+            else -> 0L
+        }
+
         /** The flow's own watchdog stays 250 ms after the confirmation window, as in the reference. */
         val watchdogMs: Long get() = postAcceptTimeoutMs + 250L
     }
@@ -55,6 +123,10 @@ data class EnginePolicy(
         val besideRejectFallback: Boolean = true,
         val missedOfferWatch: Boolean = true,
         val pausedReminder: Boolean = true,
+        val postClickRetry: Boolean = true,
+        val splitFare: Boolean = true,
+        val tripMode: Boolean = true,
+        val setupMoves: Boolean = true,
     )
 
     /** The list [key] as this policy makes it from its built-in [LISTS] entry. */
@@ -68,7 +140,7 @@ data class EnginePolicy(
      * screen samples like the built-in ones. Address-like lists (noise) are left out: their words
      * may be place names, and a sample never carries a place name.
      */
-    val samplerWords: List<String> get() = SAMPLER_LISTS.flatMap { lists[it]?.add.orEmpty() }
+    val samplerWords: List<String> get() = SAMPLER_LISTS.flatMap { lists[it]?.add.orEmpty() } + reading.jeenyTimePhrases.map { it.text }
 
     /** "ep<version>" in each telemetry event, so the fleet's numbers split by policy. */
     val tag: String get() = "ep$version"
@@ -122,7 +194,62 @@ data class EnginePolicy(
             "petra.reject_ids" to ListSpec(Kind.ID, PetraScreenReader.REJECT_IDS),
             "petra.price_ids" to ListSpec(Kind.ID, PetraScreenReader.PRICE_IDS),
             "petra.time_ids" to ListSpec(Kind.ID, PetraScreenReader.TIME_IDS),
+            "verify.still_offer" to ListSpec(Kind.WORD, PostAcceptVerifier.STILL_OFFER),
+            "verify.active_ride" to ListSpec(Kind.WORD, PostAcceptVerifier.ACTIVE_RIDE),
+            "host.offer_signal" to ListSpec(Kind.WORD, OfferSignal.WORDS),
+            "setup.no_restrictions" to ListSpec(Kind.WORD, DeviceSetup.NO_RESTRICTIONS),
+            "setup.background" to ListSpec(Kind.WORD, DeviceSetup.BACKGROUND),
+            "setup.background_text" to ListSpec(Kind.WORD, DeviceSetup.BACKGROUND_TEXT),
+            "setup.auto_launch" to ListSpec(Kind.WORD, DeviceSetup.AUTO_LAUNCH),
+            "setup.autostart" to ListSpec(Kind.WORD, DeviceSetup.AUTOSTART_WORDS),
+            "setup.vivo_power" to ListSpec(Kind.WORD, DeviceSetup.VIVO_POWER),
+            "setup.quick_freeze" to ListSpec(Kind.WORD, DeviceSetup.QUICK_FREEZE),
+            "setup.cleanup" to ListSpec(Kind.WORD, DeviceSetup.CLEANUP_LABELS),
+            "setup.never_sleeping" to ListSpec(Kind.WORD, DeviceSetup.NEVER_SLEEPING),
+            "setup.memory_excluded" to ListSpec(Kind.WORD, DeviceSetup.MEMORY_EXCLUDED),
+            "setup.app_launch" to ListSpec(Kind.WORD, DeviceSetup.APP_LAUNCH),
+            "setup.manual_sheet" to ListSpec(Kind.WORD, DeviceSetup.MANUAL_SHEET),
+            "setup.battery_entry" to ListSpec(Kind.WORD, DeviceSetup.BATTERY_ENTRY),
+            "setup.battery_menu" to ListSpec(Kind.WORD, DeviceSetup.BATTERY_MENU),
+            "setup.apps_menu" to ListSpec(Kind.WORD, DeviceSetup.APPS_MENU),
+            "setup.picker" to ListSpec(Kind.WORD, DeviceSetup.PICKER),
+            "setup.vivo_battery_menu" to ListSpec(Kind.WORD, DeviceSetup.VIVO_BATTERY_MENU),
+            "setup.special_access" to ListSpec(Kind.WORD, DeviceSetup.SPECIAL_ACCESS),
+            "setup.toolbox" to ListSpec(Kind.WORD, DeviceSetup.TOOLBOX),
+            "setup.main_menu" to ListSpec(Kind.WORD, DeviceSetup.MAIN_MENU),
+            "setup.memory_menu" to ListSpec(Kind.WORD, DeviceSetup.MEMORY_MENU),
+            "trip.petra_go_offline" to ListSpec(Kind.WORD, TripMode.PETRA_GO_OFFLINE),
+            "trip.petra_confirm" to ListSpec(Kind.WORD, TripMode.PETRA_CONFIRM),
+            "trip.petra_offline" to ListSpec(Kind.WORD, TripMode.PETRA_OFFLINE),
+            "trip.petra_prompt" to ListSpec(Kind.WORD, TripMode.PETRA_PROMPT),
+            "trip.jeeny_available" to ListSpec(Kind.WORD, TripMode.JEENY_AVAILABLE),
+            "trip.jeeny_busy" to ListSpec(Kind.WORD, TripMode.JEENY_BUSY),
+            "trip.jeeny_end" to ListSpec(Kind.WORD, TripMode.JEENY_END),
+            "trip.jeeny_offline" to ListSpec(Kind.WORD, TripMode.JEENY_OFFLINE),
+            "trip.jeeny_menu" to ListSpec(Kind.WORD, TripMode.JEENY_MENU),
+            "maps.jeeny" to ListSpec(Kind.WORD, DirectionsButton.JEENY),
+            "maps.petra" to ListSpec(Kind.WORD, DirectionsButton.PETRA),
+            "maps.google" to ListSpec(Kind.WORD, DirectionsButton.GOOGLE),
+            "maps.bolt_ids" to ListSpec(Kind.ID, DirectionsButton.BOLT_IDS),
+            "jeeny.earn_words" to ListSpec(Kind.WORD, SplitFare.EARNING),
+            "jeeny.spoken_minutes" to ListSpec(Kind.WORD, JeenyScreenReader.SPOKEN_MINUTES),
+            "bolt.net_words" to ListSpec(Kind.WORD, BoltScreenReader.NET_WORDS),
+            "bolt.trip_length" to ListSpec(Kind.WORD, BoltScreenReader.TRIP_LENGTH_WORDS),
+            "bolt.offer_evidence" to ListSpec(Kind.WORD, BoltScreenReader.OFFER_EVIDENCE_WORDS),
+            "petra.card_ids" to ListSpec(Kind.ID, PetraScreenReader.CARD_IDS),
+            "petra.point_label_ids" to ListSpec(Kind.ID, PetraScreenReader.POINT_LABEL_IDS),
+            "petra.point_subtitle_ids" to ListSpec(Kind.ID, PetraScreenReader.POINT_SUBTITLE_IDS),
+            "petra.pickup_labels" to ListSpec(Kind.WORD, PetraScreenReader.PICKUP_LABELS),
+            "petra.dropoff_labels" to ListSpec(Kind.WORD, PetraScreenReader.DROPOFF_LABELS),
         )
+
+        /** Lists older phones (schema 1) do not know: a policy using them, or "reading", is schema 2. */
+        val SCHEMA2_LISTS = setOf("verify.still_offer", "verify.active_ride", "host.offer_signal")
+        /** The newest policy schema this build reads; sent with every policy request. */
+        const val SCHEMA = 5
+        const val MAX_FIXED_MINUTES = 60
+        const val MAX_PHRASES = 20
+        const val MAX_PHRASE_MINUTES = 120
 
         /** Timing keys with their bounds (ms); the server checks the same (0031, contract test). */
         val TIMING_BOUNDS: Map<String, LongRange> = linkedMapOf(
@@ -132,6 +259,11 @@ data class EnginePolicy(
             "global_click_cooldown_ms" to 50L..2000L,
             "late_capture_delay_ms" to 0L..300L,
             "turbo_same_offer_ms" to 100L..2000L,
+            "price_hold_ms" to 0L..400L,
+            "bolt_price_hold_ms" to 0L..400L,
+            "click_retry_gap_ms" to 40L..200L,
+            "click_retry_window_ms" to 0L..1000L,
+            "bolt_click_retry_window_ms" to 0L..1500L,
         )
         val REREAD_BOUNDS = 50L..2000L
         const val MAX_REREADS = 3
@@ -140,7 +272,11 @@ data class EnginePolicy(
             "jeeny.active_ride", "jeeny.time_words", "jeeny.currency")
 
         val SWITCHES = listOf("root_tap", "turbo", "partial_reread", "learned_id_fallback", "beside_reject_fallback",
-            "missed_offer_watch", "paused_reminder")
+            "missed_offer_watch", "paused_reminder", "post_click_retry", "split_fare", "trip_mode", "setup_moves")
+        /** Switches older phones (schema 2 and below) refuse as unknown: a policy using one is schema 3. */
+        val SCHEMA3_SWITCHES = setOf("post_click_retry")
+        /** Lists, timings and switches older phones (schema 3 and below) refuse: a policy using one is schema 4. */
+        val SCHEMA4_KEYS = setOf("setup.no_restrictions", "setup.background", "setup.background_text", "setup.auto_launch", "setup.autostart", "setup.vivo_power", "setup.quick_freeze", "setup.cleanup", "setup.never_sleeping", "setup.memory_excluded", "setup.app_launch", "setup.manual_sheet", "setup.battery_entry", "setup.battery_menu", "setup.apps_menu", "setup.picker", "setup.vivo_battery_menu", "setup.special_access", "setup.toolbox", "setup.main_menu", "setup.memory_menu", "trip.petra_go_offline", "trip.petra_confirm", "trip.petra_offline", "trip.petra_prompt", "trip.jeeny_available", "trip.jeeny_busy", "trip.jeeny_end", "trip.jeeny_offline", "trip.jeeny_menu", "maps.jeeny", "maps.petra", "maps.google", "maps.bolt_ids", "jeeny.earn_words", "jeeny.spoken_minutes", "bolt.net_words", "bolt.trip_length", "bolt.offer_evidence", "petra.card_ids", "petra.point_label_ids", "petra.point_subtitle_ids", "petra.pickup_labels", "petra.dropoff_labels", "price_hold_ms", "bolt_price_hold_ms", "click_retry_gap_ms", "click_retry_window_ms", "bolt_click_retry_window_ms", "split_fare", "trip_mode", "setup_moves")
 
         /** A word: 1-40 characters, no control characters, not only spaces. */
         fun wordOk(w: String): Boolean = w.length in 1..MAX_WORD && w.isNotBlank() && w.none { it.isISOControl() }
@@ -155,8 +291,20 @@ data class EnginePolicy(
             if (version == null || version < 1) errors += "version"
             val body = o["body"] as? JsonObject
             if (body == null) return Result.failure(Invalid(errors + "body"))
-            for (k in body.keys) if (k !in setOf("schema", "lists", "timing", "switches")) errors += "unknown:$k"
-            (body["schema"] as? JsonPrimitive)?.intOrNull?.let { if (it != 1) errors += "schema" }
+            for (k in body.keys) if (k !in setOf("schema", "lists", "timing", "switches", "reading", "tap", "profiles", "zones")) errors += "unknown:$k"
+            val schemaEl = body["schema"]
+            val schema = if (schemaEl == null) 1 else (schemaEl as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
+            if (schema == null || schema !in 1..SCHEMA) errors += "schema"
+            // A policy using a schema-2 part must say so, so the server never sends it to older phones.
+            val usesSchema2 = body.containsKey("reading") ||
+                ((body["lists"] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA2_LISTS })
+            if (usesSchema2 && schema != null && schema < 2) errors += "schema_needs_2"
+            val usesSchema3 = (body["switches"] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA3_SWITCHES }
+            if (usesSchema3 && schema != null && schema < 3) errors += "schema_needs_3"
+            val usesSchema4 = listOf("lists", "timing", "switches").any { part -> (body[part] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA4_KEYS } }
+            if (usesSchema4 && schema != null && schema < 4) errors += "schema_needs_4"
+            // Older phones refuse "tap" and "profiles" as unknown: a policy using them is schema 5.
+            if (SCHEMA5_KEYS.any { body.containsKey(it) } && schema != null && schema < 5) errors += "schema_needs_5"
 
             val lists = LinkedHashMap<String, Delta>()
             (body["lists"] ?: JsonObject(emptyMap())).let { el ->
@@ -203,6 +351,11 @@ data class EnginePolicy(
                     globalClickCooldownMs = num("global_click_cooldown_ms", 100L),
                     lateCaptureDelayMs = num("late_capture_delay_ms", 60L),
                     turboSameOfferMs = num("turbo_same_offer_ms", 350L),
+                    priceHoldMs = num("price_hold_ms", 120L),
+                    boltPriceHoldMs = num("bolt_price_hold_ms", 150L),
+                    clickRetryGapMs = num("click_retry_gap_ms", 70L),
+                    clickRetryWindowMs = num("click_retry_window_ms", 220L),
+                    boltClickRetryWindowMs = num("bolt_click_retry_window_ms", 560L),
                 )
             }
 
@@ -216,12 +369,108 @@ data class EnginePolicy(
                     return (v as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: run { errors += "switch:$key"; true }
                 }
                 switches = Switches(flag("root_tap"), flag("turbo"), flag("partial_reread"), flag("learned_id_fallback"),
-                    flag("beside_reject_fallback"), flag("missed_offer_watch"), flag("paused_reminder"))
+                    flag("beside_reject_fallback"), flag("missed_offer_watch"), flag("paused_reminder"), flag("post_click_retry"), flag("split_fare"), flag("trip_mode"), flag("setup_moves"))
             }
 
-            return if (errors.isEmpty()) Result.success(EnginePolicy(version!!, lists, timing, switches))
+            var reading = Reading()
+            body["reading"]?.let { el ->
+                val obj = el as? JsonObject
+                if (obj == null) { errors += "reading"; return@let }
+                for (k in obj.keys) if (k !in READING_KEYS) errors += "unknown_reading:$k"
+                var missing: MissingMinutes = MissingMinutes.Unknown
+                obj["jeeny_missing_minutes"]?.let { v ->
+                    val p = v as? JsonPrimitive
+                    val n = p?.let(::wholeNumber)
+                    missing = when {
+                        p != null && p.isString && p.content == "skip" -> MissingMinutes.Skip
+                        p != null && p.isString && p.content == "unknown" -> MissingMinutes.Unknown
+                        n != null && n in 0..MAX_FIXED_MINUTES -> MissingMinutes.Fixed(n)
+                        else -> { errors += "reading:jeeny_missing_minutes"; MissingMinutes.Unknown }
+                    }
+                }
+                var passes = true
+                obj["unknown_time"]?.let { v ->
+                    val p = v as? JsonPrimitive
+                    passes = when {
+                        p != null && p.isString && p.content == "pass" -> true
+                        p != null && p.isString && p.content == "fail" -> false
+                        else -> { errors += "reading:unknown_time"; true }
+                    }
+                }
+                val phrases = ArrayList<TimePhrase>()
+                obj["jeeny_time_phrases"]?.let { v ->
+                    val arr = v as? JsonArray
+                    if (arr == null || arr.size > MAX_PHRASES) { errors += "reading:jeeny_time_phrases"; return@let }
+                    for (item in arr) {
+                        val o2 = item as? JsonObject
+                        val text = (o2?.get("text") as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+                        val mins = (o2?.get("minutes") as? JsonPrimitive)?.let(::wholeNumber)
+                        if (o2 == null || o2.keys.any { it !in setOf("text", "minutes") } || text == null || !wordOk(text) ||
+                            mins == null || mins !in 0..MAX_PHRASE_MINUTES) { errors += "reading:jeeny_time_phrases"; break }
+                        phrases += TimePhrase(text, mins)
+                    }
+                }
+                reading = Reading(missing, passes, phrases)
+            }
+
+            var tap = TapRules()
+            body["tap"]?.let { el ->
+                val obj = el as? JsonObject
+                if (obj == null) { errors += "tap"; return@let }
+                for (k in obj.keys) if (k !in TAP_KEYS) errors += "unknown_tap:$k"
+                val climb = obj["climb_hops"]?.let { v -> (v as? JsonPrimitive)?.let(::wholeNumber)?.takeIf { it in TapRules.CLIMB } ?: run { errors += "tap:climb_hops"; null } }
+                val share = obj["max_target_share"]?.let { v ->
+                    (v as? JsonPrimitive)?.takeIf { !it.isString }?.contentOrNull?.toDoubleOrNull()?.takeIf { it in TapRules.SHARE } ?: run { errors += "tap:max_target_share"; null }
+                }
+                val methods = obj["methods"]?.let { v ->
+                    val m = strings(v)
+                    if (m == null || m.isEmpty() || m.size > TapRules.METHODS.size || m.any { it !in TapRules.METHODS } || m.toSet().size != m.size) { errors += "tap:methods"; null } else m
+                }
+                tap = TapRules(climb ?: TapRules().climbHops, share ?: TapRules().maxTargetShare, methods ?: TapRules.DEFAULT_METHODS)
+            }
+            val profiles = if (body.containsKey("profiles")) ScreenProfile.parseAll(body["profiles"], errors) else emptyList()
+            var zones = ZoneRules()
+            body["zones"]?.let { el ->
+                val obj = el as? JsonObject
+                if (obj == null) { errors += "zones"; return@let }
+                for (k in obj.keys) if (k !in ZONE_KEYS) errors += "unknown_zones:$k"
+                val radius = obj["unknown_exclude_radius_km"]?.let { v ->
+                    (v as? JsonPrimitive)?.takeIf { !it.isString }?.contentOrNull?.toDoubleOrNull()?.takeIf { it in ZONE_RADIUS } ?: run { errors += "zones:unknown_exclude_radius_km"; null }
+                }
+                val ttl = obj["verdict_ttl_ms"]?.let { v ->
+                    (v as? JsonPrimitive)?.let(::wholeNumber)?.toLong()?.takeIf { it in ZONE_TTL } ?: run { errors += "zones:verdict_ttl_ms"; null }
+                }
+                val region = obj["region_deg"]?.let { v ->
+                    (v as? JsonPrimitive)?.takeIf { !it.isString }?.contentOrNull?.toDoubleOrNull()?.takeIf { it in ZONE_REGION } ?: run { errors += "zones:region_deg"; null }
+                }
+                val order = obj["geocode_order"]?.let { v ->
+                    val o = strings(v)
+                    if (o == null || o.isEmpty() || o.any { it !in ZoneRules.GEOCODERS } || o.toSet().size != o.size) { errors += "zones:geocode_order"; null } else o
+                }
+                val corridor = obj["corridor_every_ms"]?.let { v ->
+                    (v as? JsonPrimitive)?.let(::wholeNumber)?.toLong()?.takeIf { it in ZONE_CORRIDOR } ?: run { errors += "zones:corridor_every_ms"; null }
+                }
+                val d = ZoneRules()
+                zones = ZoneRules(radius ?: d.unknownExcludeRadiusKm, ttl ?: d.verdictTtlMs, region ?: d.regionDeg, order ?: d.geocodeOrder, corridor ?: d.corridorEveryMs)
+            }
+
+            return if (errors.isEmpty()) Result.success(EnginePolicy(version!!, lists, timing, switches, reading, tap, profiles, zones))
             else Result.failure(Invalid(errors))
         }
+
+        val READING_KEYS = setOf("jeeny_missing_minutes", "unknown_time", "jeeny_time_phrases")
+        val TAP_KEYS = setOf("climb_hops", "max_target_share", "methods")
+        val ZONE_KEYS = setOf("unknown_exclude_radius_km", "verdict_ttl_ms", "region_deg", "geocode_order", "corridor_every_ms")
+        val ZONE_REGION = 0.2..3.0
+        val ZONE_CORRIDOR = 30_000L..600_000L
+        val ZONE_RADIUS = 1.0..50.0
+        val ZONE_TTL = 0L..3_600_000L
+        /** Parts phones of schema 4 and below refuse as unknown: a policy using one is schema 5. */
+        val SCHEMA5_KEYS = setOf("tap", "profiles", "zones")
+
+        /** A JSON number without a fraction or exponent, as an Int; null otherwise (strings too). */
+        private fun wholeNumber(p: JsonPrimitive): Int? =
+            if (p.isString || p.content.any { it == '.' || it == 'e' || it == 'E' }) null else p.content.toIntOrNull()
 
         private fun strings(e: JsonElement?): List<String>? = when (e) {
             null, is JsonNull -> emptyList()

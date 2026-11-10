@@ -66,6 +66,8 @@ internal fun ProConditionCard(
     framed: Boolean = true,
     headerAction: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
+    /** A setting with effects the driver may not expect: a red switch that explains before it changes. */
+    risk: Risk? = null,
     inputs: @Composable RowScope.(dimmed: Boolean) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -97,16 +99,18 @@ internal fun ProConditionCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 inputs(!enabled)
-                Switch(
+                val switchModifier = Modifier
+                    .testTag("filter-switch-$testKey")
+                    .semantics {
+                        contentDescription = activateCd
+                        stateDescription = switchState
+                    }
+                if (risk != null) RiskySwitch(enabled, onEnabledChange, risk, title, switchModifier, enabled = switchEnabled)
+                else Switch(
                     checked = enabled,
                     enabled = switchEnabled,
                     onCheckedChange = onEnabledChange,
-                    modifier = Modifier
-                        .testTag("filter-switch-$testKey")
-                        .semantics {
-                            contentDescription = activateCd
-                            stateDescription = switchState
-                        },
+                    modifier = switchModifier,
                 )
             }
             footer?.invoke()

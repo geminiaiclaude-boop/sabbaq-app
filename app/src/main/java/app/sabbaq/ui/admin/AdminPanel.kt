@@ -1,6 +1,11 @@
 package app.sabbaq.ui.admin
 
+import app.sabbaq.ui.SabbaqChip
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.horizontalScroll
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,9 +60,13 @@ import app.sabbaq.ui.SabbaqCard
 import app.sabbaq.ui.SabbaqMessage
 import kotlinx.coroutines.delay
 
-/** Six sections (owner, 2026-11-03): what waits first, then drivers, money, messages, diagnosis and settings. */
+/**
+ * Seven sections (owner, 2026-11-03; statistics 2026-11-08): what waits first, the app's statistics, then drivers,
+ * money, messages, diagnosis and settings.
+ */
 enum class AdminSection(val labelRes: Int) {
     HOME(R.string.adm_sec_home),
+    STATS(R.string.adm_sec_stats),
     DRIVERS(R.string.adm_sec_drivers),
     PAYMENTS(R.string.adm_sec_payments),
     COMMS(R.string.adm_sec_comms),
@@ -69,7 +78,7 @@ enum class AdminSection(val labelRes: Int) {
 enum class PaymentsPart { REQUESTS, REVENUE, CODES, BANK }
 
 /** The sub-pages of «التواصل». */
-enum class CommsPart { SUPPORT, NOTIFICATIONS, SOCIAL }
+enum class CommsPart { SUPPORT, NOTIFICATIONS, ANNOUNCEMENTS, SOCIAL }
 
 /** The sub-pages of «الإعدادات». */
 enum class SettingsPart { OFFER, ENGINE, REFERRALS, RELEASES, PLACES, LEARNING, PROFILES, ADMINS, AUDIT }
@@ -83,6 +92,7 @@ sealed interface AdminRequest {
     data class OpenDriver(val driverId: String) : AdminRequest
     data class OpenDrivers(val filter: app.sabbaq.admin.DriverFilter, val query: String) : AdminRequest
     data object NotifyGroup : AdminRequest
+    data object LoginHealth : AdminRequest
 }
 
 private enum class Access { CHECKING, GRANTED, DENIED, FAILED }
@@ -166,7 +176,7 @@ private fun AdminGate(message: String, retry: () -> Unit, retryText: String = ""
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun AdminWorkspace(session: AdminSession) {
     val ar = LocaleManager.isArabic()
@@ -183,7 +193,7 @@ private fun AdminWorkspace(session: AdminSession) {
     val open: (AdminRequest) -> Unit = { next ->
         request = next
         when (next) {
-            is AdminRequest.DiagnoseDriver, is AdminRequest.DiagnoseSupportId -> section = AdminSection.DIAGNOSIS
+            is AdminRequest.DiagnoseDriver, is AdminRequest.DiagnoseSupportId, AdminRequest.LoginHealth -> section = AdminSection.DIAGNOSIS
             is AdminRequest.NotifyDriver, AdminRequest.NotifyGroup -> { section = AdminSection.COMMS; commsPart = CommsPart.NOTIFICATIONS }
             is AdminRequest.MessageDriver -> { section = AdminSection.COMMS; commsPart = CommsPart.SUPPORT }
             is AdminRequest.OpenDriver, is AdminRequest.OpenDrivers -> section = AdminSection.DRIVERS
@@ -197,6 +207,9 @@ private fun AdminWorkspace(session: AdminSession) {
             HomeTarget.Support -> { section = AdminSection.COMMS; commsPart = CommsPart.SUPPORT }
             HomeTarget.Learning -> { section = AdminSection.SETTINGS; settingsPart = SettingsPart.LEARNING }
             HomeTarget.GroupMessage -> open(AdminRequest.NotifyGroup)
+            HomeTarget.Engine -> { section = AdminSection.SETTINGS; settingsPart = SettingsPart.ENGINE }
+            HomeTarget.Releases -> { section = AdminSection.SETTINGS; settingsPart = SettingsPart.RELEASES }
+            HomeTarget.LoginProblems -> open(AdminRequest.LoginHealth)
         }
     }
     BackHandler(enabled = section != AdminSection.HOME) { section = AdminSection.HOME }
@@ -224,8 +237,10 @@ private fun AdminWorkspace(session: AdminSession) {
         AdminSection.SETTINGS to (h?.learningWaiting ?: 0),
     )
 
+    // Typing (a reply, a field): the panel's title and tabs give their room to what is typed.
+    val typing = WindowInsets.isImeVisible
     Column(Modifier.fillMaxSize()) {
-        Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
+        if (!typing) Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
             Column {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -236,18 +251,22 @@ private fun AdminWorkspace(session: AdminSession) {
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                PrimaryScrollableTabRow(selectedTabIndex = section.ordinal, edgePadding = 8.dp) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     AdminSection.entries.forEach { entry ->
                         val count = badges[entry] ?: 0
                         val label = stringResource(entry.labelRes)
                         val described = stringResource(R.string.adm_section_waiting_cd, label, count)
-                        Tab(
+                        SabbaqChip(
                             selected = entry == section,
                             onClick = { section = entry },
                             modifier = Modifier.testTag("admin-tab-${entry.name.lowercase()}").semantics {
                                 if (count > 0) contentDescription = described
                             },
-                            text = {
+                            label = {
                                 if (count > 0) {
                                     BadgedBox(badge = { Badge { Text(if (count > 99) "99+" else count.toString()) } }) { Text(label) }
                                 } else Text(label)
@@ -261,11 +280,12 @@ private fun AdminWorkspace(session: AdminSession) {
             val consume: () -> AdminRequest? = { request.also { request = null } }
             when (section) {
                 AdminSection.HOME -> AdminHomeSection(h, homeFailure, homeLoading, onRefresh = { homeReload++ }, go = go)
+                AdminSection.STATS -> AdminStatsSection(session, go)
                 AdminSection.DRIVERS -> AdminDriversSection(session, consume, open)
                 AdminSection.PAYMENTS -> Column(Modifier.fillMaxSize()) {
-                    AdminSubTabs(listOf(PaymentsPart.REQUESTS to (if (ar) "طلبات التحويل" else "Transfer requests"),
-                        PaymentsPart.REVENUE to (if (ar) "الإيرادات" else "Revenue"), PaymentsPart.CODES to stringResource(R.string.adm_sec_codes),
-                        PaymentsPart.BANK to (if (ar) "التحويل البنكي" else "Bank transfer")),
+                    AdminSubTabs(listOf(PaymentsPart.REQUESTS to (stringResource(R.string.ad_transfer_requests)),
+                        PaymentsPart.REVENUE to (stringResource(R.string.ad_revenue)), PaymentsPart.CODES to stringResource(R.string.adm_sec_codes),
+                        PaymentsPart.BANK to (stringResource(R.string.ad_bank_transfer))),
                         paymentsPart, { paymentsPart = it }, tag = { "admin-payments-${it.name.lowercase()}" },
                         badge = { if (it == PaymentsPart.REQUESTS) h?.pendingPayments ?: 0 else 0 })
                     Box(Modifier.weight(1f)) {
@@ -278,24 +298,25 @@ private fun AdminWorkspace(session: AdminSession) {
                     }
                 }
                 AdminSection.COMMS -> Column(Modifier.fillMaxSize()) {
-                    AdminSubTabs(listOf(CommsPart.SUPPORT to stringResource(R.string.adm_sec_support), CommsPart.NOTIFICATIONS to stringResource(R.string.adm_sec_notifications),
-                        CommsPart.SOCIAL to (if (ar) "حسابات سبّاق" else "Sabbaq accounts")),
+                    if (!typing) AdminSubTabs(listOf(CommsPart.SUPPORT to stringResource(R.string.adm_sec_support), CommsPart.NOTIFICATIONS to stringResource(R.string.adm_sec_notifications),
+                        CommsPart.ANNOUNCEMENTS to (stringResource(R.string.ad_announcements)), CommsPart.SOCIAL to (stringResource(R.string.ad_sabbaq_accounts))),
                         commsPart, { commsPart = it }, tag = { "admin-comms-${it.name.lowercase()}" },
                         badge = { if (it == CommsPart.SUPPORT) badges[AdminSection.COMMS] ?: 0 else 0 })
                     Box(Modifier.weight(1f)) {
                         when (commsPart) {
                             CommsPart.SUPPORT -> AdminSupportSection(session, consume, open, onUnread = { supportUnread = it })
                             CommsPart.NOTIFICATIONS -> AdminNotificationsSection(session, consume)
+                            CommsPart.ANNOUNCEMENTS -> AdminAnnouncementsSection(session)
                             CommsPart.SOCIAL -> AdminSocialLinksSection(session)
                         }
                     }
                 }
                 AdminSection.DIAGNOSIS -> AdminTelemetrySection(session, consume)
                 AdminSection.SETTINGS -> Column(Modifier.fillMaxSize()) {
-                    AdminSubTabs(listOf(SettingsPart.OFFER to stringResource(R.string.adm_sec_policy), SettingsPart.ENGINE to (if (ar) "المحرك عن بعد" else "Remote engine"), SettingsPart.REFERRALS to (if (ar) "الإحالات" else "Referrals"),
-                        SettingsPart.RELEASES to (if (ar) "الإصدارات" else "Releases"), SettingsPart.PLACES to (if (ar) "المناطق والمواقع" else "Places"),
-                        SettingsPart.LEARNING to (if (ar) "التعلم" else "Learning"), SettingsPart.PROFILES to stringResource(R.string.adm_sec_profiles),
-                        SettingsPart.ADMINS to (if (ar) "المدراء" else "Administrators"), SettingsPart.AUDIT to (if (ar) "سجل التدقيق" else "Audit log")),
+                    AdminSubTabs(listOf(SettingsPart.OFFER to stringResource(R.string.adm_sec_policy), SettingsPart.ENGINE to (stringResource(R.string.ad_remote_engine)), SettingsPart.REFERRALS to (stringResource(R.string.ad_referrals_2)),
+                        SettingsPart.RELEASES to (stringResource(R.string.ad_releases)), SettingsPart.PLACES to (stringResource(R.string.ad_places)),
+                        SettingsPart.LEARNING to (stringResource(R.string.ad_learning)), SettingsPart.PROFILES to stringResource(R.string.adm_sec_profiles),
+                        SettingsPart.ADMINS to (stringResource(R.string.ad_administrators)), SettingsPart.AUDIT to (stringResource(R.string.ad_audit_log))),
                         settingsPart, { settingsPart = it }, tag = { "admin-settings-${it.name.lowercase()}" },
                         badge = { if (it == SettingsPart.LEARNING) h?.learningWaiting ?: 0 else 0 })
                     Box(Modifier.weight(1f)) {

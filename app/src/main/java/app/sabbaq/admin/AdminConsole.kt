@@ -16,7 +16,7 @@ enum class LiveState { MONITORING, ONLINE, OFFLINE, NEVER }
 enum class DriverFilter(val wire: String) {
     ALL("all"), MONITORING("monitoring"), ONLINE("online"), OFFLINE("offline"),
     SUBSCRIBED("subscribed"), TRIAL("trial"), EXPIRING("expiring"), EXPIRED("expired"), NONE("none"),
-    AWAITING_PAYMENT("awaiting_payment"), PENDING("pending"), BANNED("banned"),
+    AWAITING_PAYMENT("awaiting_payment"), PENDING("pending"), BANNED("banned"), NEW("new"),
 }
 
 data class AdminDriverRow(
@@ -72,11 +72,20 @@ data class AdminDriverDetail(
     val rejectReasons: List<AdminReason>,
     /** 7-day rejections with side, distance band and fare source (0024): the input of RejectionInsight.verdict. */
     val rejectInsight: List<AdminReason> = emptyList(),
+    /** The top rejection reasons of the last 24 hours (0055; empty from an older server). */
+    val rejectReasonsDay: List<AdminReason> = emptyList(),
     val referredById: String?, val referredByName: String?,
     val invited: Int, val rewarded: Int,
     val supportStatus: String?, val supportUnread: Int, val supportLastAt: Instant?, val supportMessages: Int,
     val notifications30d: Int,
+    /** Country, city, zones and ride apps for support (0059; empty from an older server). */
+    val region: DriverRegion = DriverRegion(),
+    /** A number registered without an SMS code (0060); null for Google and older accounts. */
+    val phoneAccount: DriverPhoneAccount? = null,
 )
+
+/** The phone sign-in's number (0060): unverified until the administration confirms it. */
+data class DriverPhoneAccount(val phone: String, val verifiedAt: Instant?, val createdAt: Instant?, val lastLoginAt: Instant?, val resetUntil: Instant?)
 
 data class AdminBatchStat(val batch: String, val total: Int, val redeemed: Int, val available: Int, val createdAt: Instant?)
 
@@ -208,11 +217,28 @@ object AdminConsole {
                 val r = e as? JsonObject ?: return@mapNotNull null
                 AdminReason(r.str("reason") ?: return@mapNotNull null, (r.int("count") ?: 0).toLong())
             },
+            rejectReasonsDay = (activity?.get("reject_reasons_day") as? JsonArray).orEmpty().mapNotNull { e ->
+                val r = e as? JsonObject ?: return@mapNotNull null
+                AdminReason(r.str("reason") ?: return@mapNotNull null, (r.int("count") ?: 0).toLong())
+            },
             referredById = referredBy?.str("id"), referredByName = referredBy?.str("full_name"),
             invited = referrals?.int("invited") ?: 0, rewarded = referrals?.int("rewarded") ?: 0,
             supportStatus = support?.str("status"), supportUnread = support?.int("admin_unread") ?: 0,
             supportLastAt = support?.instant("last_message_at"), supportMessages = support?.int("messages") ?: 0,
             notifications30d = o.int("notifications_30d") ?: 0,
+            phoneAccount = (account["phone_account"] as? JsonObject)?.let { pa ->
+                DriverPhoneAccount(pa.str("phone") ?: return@let null, pa.instant("verified_at"), pa.instant("created_at"),
+                    pa.instant("last_login_at"), pa.instant("reset_until"))
+            },
+            region = (live?.get("region") as? JsonObject).let { rg ->
+                val apps = live?.get("ride_apps") as? JsonObject
+                DriverRegion(
+                    country = account.str("country"),
+                    countryFromPhone = account.str("country_source") == "phone",
+                    region = DriverRegion.pairs(rg?.str("detail")), regionAt = rg?.instant("at"),
+                    rideApps = DriverRegion.pairs(apps?.str("detail")), rideAppsAt = apps?.instant("at"),
+                )
+            },
         )
     }
 
@@ -263,6 +289,7 @@ object AdminConsole {
         DriverFilter.TRIAL -> if (ar) "تجربة" else "Trial"
         DriverFilter.EXPIRING -> if (ar) "ينتهي خلال 3 أيام" else "Ending in 3 days"
         DriverFilter.AWAITING_PAYMENT -> if (ar) "تحويل بانتظار المراجعة" else "Transfer to review"
+        DriverFilter.NEW -> if (ar) "جدد آخر 24 ساعة" else "New in 24 hours"
         DriverFilter.EXPIRED -> if (ar) "منتهٍ" else "Expired"
         DriverFilter.NONE -> if (ar) "بلا اشتراك" else "No plan"
         DriverFilter.PENDING -> if (ar) "بانتظار التفعيل" else "Pending"

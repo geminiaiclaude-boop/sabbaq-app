@@ -9,6 +9,11 @@ package app.sabbaq.core.engine
  * other word becomes a letter-shape token («حي النرجس» → «اا ااااا»), so addresses and names never
  * leave the device. Digit runs of seven or more (phone numbers, IDs), e-mail and link text are
  * dropped; the server rejects any sample that still carries them.
+ *
+ * The learner needs to read what it must learn (owner, 2026-11-07), so two narrow exceptions keep a
+ * new word, only on samples of an offer the reader missed: the label of a Compose button when the
+ * accept control was the part missing ([capture] offerLabels), and the one unknown word beside a
+ * number when the minutes or the fare were ([redact] besideNumber).
  */
 object ScreenSampler {
     const val MAX_NODES = 150
@@ -37,29 +42,43 @@ object ScreenSampler {
             .filter { it.isNotBlank() }
             .toSet()
 
-    fun capture(root: UiNode, known: Set<String>): Sample {
+    fun capture(root: UiNode, known: Set<String>, offerLabels: Boolean = false, besideNumber: Boolean = false): Sample {
         val nodes = ArrayList<Node>()
-        val queue = ArrayDeque<Pair<UiNode, Int>>()
-        queue.addLast(root to 0)
+        val area = if (offerLabels) runCatching { root.bounds() }.getOrNull() else null
+        val queue = ArrayDeque<Triple<UiNode, Int, Boolean>>()
+        queue.addLast(Triple(root, 0, false))
         while (queue.isNotEmpty() && nodes.size < MAX_NODES) {
-            val (node, depth) = queue.removeFirst()
+            val (node, depth, onButton) = queue.removeFirst()
             val raw = node.text?.takeIf { it.isNotBlank() } ?: node.description
             val b = runCatching { node.bounds() }.getOrNull()
+            val button = area != null && b != null && isComposeButton(node, b, area)
             nodes += Node(
                 className = node.className.orEmpty().substringAfterLast('.').filter { it.isLetterOrDigit() && it.code < 128 || it == '.' }.take(40),
                 viewId = node.viewId.orEmpty().substringAfter(":id/").lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '_' }.take(64),
                 bounds = if (b == null) intArrayOf(0, 0, 0, 0) else intArrayOf(b.left, b.top, b.right, b.bottom),
                 clickable = node.isClickable,
                 enabled = node.isEnabled,
-                text = redact(raw, node.isClickable && isButtonClass(node.className), known),
+                text = redact(raw, (node.isClickable && isButtonClass(node.className)) || onButton || button, known, besideNumber),
                 depth = depth,
             )
             for (i in 0 until node.childCount) {
                 if (nodes.size + queue.size >= MAX_NODES) break
-                node.child(i)?.let { queue.addLast(it to depth + 1) }
+                node.child(i)?.let { queue.addLast(Triple(it, depth + 1, button)) }
             }
         }
         return Sample(nodes, signature(nodes))
+    }
+
+    /**
+     * Jeeny's accept control as the fleet's samples show it: a clickable Compose view with no id, wide,
+     * short and low on the screen. The offer card around it is too tall, and a list row has an id or
+     * another class, so neither passes.
+     */
+    private fun isComposeButton(node: UiNode, b: app.sabbaq.core.Bounds, area: app.sabbaq.core.Bounds): Boolean {
+        if (!node.isClickable || !node.viewId.isNullOrEmpty() || node.className.orEmpty().substringAfterLast('.') != "View") return false
+        val width = area.right - area.left
+        val height = area.bottom - area.top
+        return b.right - b.left >= width * 0.6 && b.bottom - b.top <= height * 0.15 && b.centerY >= area.top + height * 0.65
     }
 
     /** Verbatim labels only on button-type views: a clickable row may carry a rider's name. */
@@ -71,20 +90,35 @@ object ScreenSampler {
      * control (see [isButtonClass]). Seven or more digits in the whole text, separators ignored
      * ("055 123 4567"), mean a phone or ID: every digit is then masked.
      */
-    fun redact(raw: String?, clickable: Boolean, known: Set<String>): String? {
+    fun redact(raw: String?, clickable: Boolean, known: Set<String>, besideNumber: Boolean = false): String? {
         val text = JeenyLexicon.latinDigits(raw.orEmpty()).replace(WHITESPACE, " ").trim()
         if (text.isEmpty()) return null
         val words = text.split(' ')
         val label = clickable && words.size <= BUTTON_LABEL_WORDS && text.length <= BUTTON_LABEL_MAX && text.none { it.isDigit() }
-        val out = words.mapNotNull { word ->
+        val kept = if (besideNumber && text.length <= BUTTON_LABEL_MAX) wordBesideNumber(words, known) else -1
+        val out = words.mapIndexedNotNull { index, word ->
             when {
                 '@' in word || word.contains("http", ignoreCase = true) || word.startsWith("www.", ignoreCase = true) -> null
-                label || word.lowercase() in known -> word
+                label || index == kept || word.lowercase() in known -> word
                 else -> shape(word)
             }
         }.joinToString(" ").trim()
         val masked = if (out.count { it.isDigit() } >= MAX_DIGITS) out.map { if (it.isDigit()) '#' else it }.joinToString("") else out
         return masked.take(MAX_TEXT).trim().ifEmpty { null }
+    }
+
+    /** The index of the only unknown word in a short text, when it touches a number; or -1. */
+    private fun wordBesideNumber(words: List<String>, known: Set<String>): Int {
+        if (words.size > BESIDE_NUMBER_WORDS) return -1
+        val unknown = words.indices.filter { !NUMBER.matches(words[it]) && words[it].lowercase() !in known }
+        val i = unknown.singleOrNull() ?: return -1
+        if (words[i].lowercase() in PLACE_WORDS) return -1
+        if (GLUED_TO_NUMBER.matches(words[i])) return i
+        if (words[i].none { it.isLetter() } || words[i].any { it.isDigit() }) return -1
+        // A name comes before a rating («أحمد 4.9», «أحمد 5») and a street before its number, so a word before a
+        // number is kept only before an amount of money; a unit otherwise follows its number.
+        return if (words.getOrNull(i - 1)?.let(NUMBER::matches) == true && words[i - 1].none { it == '.' || it == ',' || it == '٫' } ||
+            words.getOrNull(i - 1)?.let(MONEY::matches) == true || words.getOrNull(i + 1)?.let(MONEY::matches) == true) i else -1
     }
 
     /** Arabic letters → «ا», Latin letters → «a»; digits and currency/punctuation marks stay. */
@@ -124,6 +158,11 @@ object ScreenSampler {
     }
 
     private val WHITESPACE = Regex("\\s+")
+    private const val BESIDE_NUMBER_WORDS = 3
+    private val NUMBER = Regex("\\d{1,5}([.,٫]\\d{1,2})?")
+    private val GLUED_TO_NUMBER = Regex("\\d{1,3}\\p{L}{2,12}")
+    private val MONEY = Regex("\\d{1,5}[.,٫]\\d{2}")
+    private val PLACE_WORDS = setOf("شارع", "طريق", "حي", "دوار", "جسر", "مخرج", "بناية", "عمارة", "street", "st", "road", "rd", "exit", "gate", "ave")
     private const val MAX_DIGITS = 7
     private const val KEPT_MARKS = ".,:/%+-$€⃁﷼₡()"
 }

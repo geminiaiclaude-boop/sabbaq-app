@@ -55,6 +55,10 @@ object AdminDiagnostics {
     )
 
     private val REJECTION_AR = mapOf(
+        "failed_price" to ("الأجرة خارج حدود السعر التي وضعها" to "القراءة سليمة والرفض من شرطه؛ راجع معه حد السعر إن أراد طلبات أكثر."),
+        "failed_time" to ("وقت الوصول أطول من الحد الذي وضعه" to "القراءة سليمة والرفض من شرطه؛ راجع معه حد الوقت إن أراد طلبات أكثر."),
+        "failed_price_time" to ("الأجرة ووقت الوصول خارج شروطه معًا" to "القراءة سليمة والرفض من شرطيه؛ راجع معه حدي السعر والوقت إن أراد طلبات أكثر."),
+        "dest_exclude_zone_unknown_reject" to ("الوجهة غير معروفة وهو يرفض ما لا تُعرف وجهته" to "اطلب منه إيقاف رفض الوجهة غير المعروفة في المناطق المستثناة إن أراد هذه الطلبات."),
         "no_filters" to ("لم يحدد المستخدم أي شرط، والقبول دون شروط غير مفعّل" to "اطلب منه اختيار شروط من «الشروط» أو تفعيل «قبول الطلبات دون شروط»."),
         "destination_missing" to ("الطلبات لا تعرض الوجهة والمستخدم يشترط وجودها" to "جيني يخفي الوجهة غالبًا قبل القبول؛ اطلب منه تفعيل «قبول الطلبات بلا وجهة»."),
         "fare_too_low" to ("أجرة الطلبات أقل من الحد الأدنى الذي حدده" to "راجع معه الحد الأدنى للأجرة."),
@@ -109,6 +113,10 @@ object AdminDiagnostics {
     )
 
     private val REJECTION_EN = mapOf(
+        "failed_price" to ("The fare is outside the price limits they set" to "The reading is sound and their condition refused it; review the price limit with them if they want more orders."),
+        "failed_time" to ("The pickup time is above the limit they set" to "The reading is sound and their condition refused it; review the time limit with them if they want more orders."),
+        "failed_price_time" to ("Both the fare and the pickup time are outside their conditions" to "The reading is sound and their conditions refused it; review both limits with them if they want more orders."),
+        "dest_exclude_zone_unknown_reject" to ("The destination is unknown and they refuse unknown destinations" to "Ask them to turn off refusing unknown destinations for excluded zones if they want these orders."),
         "no_filters" to ("The user set no condition, and accept-without-conditions is off" to "Ask them to choose conditions in \"Conditions\" or enable \"Accept orders without conditions\"."),
         "destination_missing" to ("Orders do not show the destination and the user requires it" to "Jeeny often hides the destination before acceptance; ask them to enable \"Accept orders with no destination\"."),
         "fare_too_low" to ("Order fares are below the minimum they set" to "Review the minimum fare with them."),
@@ -136,6 +144,53 @@ object AdminDiagnostics {
     private fun stages() = if (ar) STAGES_AR else STAGES_EN
 
     fun stageLabel(stage: String): String = stages()[stage] ?: stage
+
+    /**
+     * A stage's reason in words (owner, 2026-11-08: the diagnosis showed raw codes such as monitoring_off:driver_stop):
+     * the phone-health, keeper, rejection and gate meanings this file already holds, then the stop causes; an
+     * unknown code stays as it is so nothing is hidden.
+     */
+    fun reasonLabel(stage: String, reason: String?): String {
+        val r = reason ?: return if (ar) "بلا سبب" else "no reason"
+        val base = r.substringBefore('.')
+        if (stage == "REJECTED") return AdminConsole.reasonLabel(base).takeIf { it != base } ?: rejection()[base]?.first ?: r
+        health()[r]?.let { return it.first }
+        keeper()[r]?.let { return it.first }
+        GATE[r]?.let { return if (ar) it.first else it.second }
+        if (r.startsWith("monitoring_off:")) {
+            val who = when (r.substringAfter(':')) {
+                "driver_stop" -> if (ar) "أوقفها السائق" else "the driver stopped it"
+                "bubble_stop" -> if (ar) "أوقفها من الزر العائم" else "stopped from the floating button"
+                "notification_stop" -> if (ar) "أوقفها من الإشعار" else "stopped from the notification"
+                "session_refused" -> if (ar) "رفض الخادم جلسته" else "the server refused the session"
+                "signed_out" -> if (ar) "خرج من حسابه" else "signed out"
+                "start_failed", "bubble_start_failed" -> if (ar) "تعذر بدؤها" else "could not start"
+                else -> r.substringAfter(':')
+            }
+            return (if (ar) "توقفت المتابعة: " else "Monitoring stopped: ") + who
+        }
+        return when (r) {
+            "offer_disappeared_after_click", "confirmation_timeout" -> if (ar) "نُقر القبول ولم يتأكد" else "Accept tapped, not confirmed"
+            "new_offer_appeared" -> if (ar) "ظهر طلب جديد قبل تأكيد القبول" else "A new offer appeared before the accept was confirmed"
+            "new_offer" -> if (ar) "طلب جديد" else "New offer"
+            "not_offer_screen", "online_screen" -> if (ar) "شاشة ليست طلبًا" else "Not an offer screen"
+            "trip_screen" -> if (ar) "شاشة رحلة" else "Trip screen"
+            "no_minutes" -> if (ar) "لم يُقرأ وقت الوصول" else "Pickup time not read"
+            "no_accept" -> if (ar) "لم يُوجد زر القبول" else "Accept button not found"
+            "no_price" -> if (ar) "لم تُقرأ الأجرة" else "Fare not read"
+            else -> r
+        }
+    }
+
+    private val GATE = mapOf(
+        "service_paused" to ("المتابعة متوقفة" to "Monitoring stopped"),
+        "subscription_expired" to ("الاشتراك منتهٍ" to "Subscription ended"),
+        "subscription_unknown" to ("الجوال لا يعرف نهاية الاشتراك" to "The phone does not know when the subscription ends"),
+        "clock_tampered" to ("ساعة الجوال أُرجعت" to "The phone clock was set back"),
+        "update_required" to ("يلزم تحديث سبّاق" to "Sabbaq needs an update"),
+        "app_tampered" to ("نسخة غير رسمية" to "Unofficial copy"),
+        "duplicate" to ("الطلب نفسه نُقر قبل قليل" to "The same offer was just tapped"),
+    )
 
     fun funnelRows(array: JsonArray?): List<AdminFunnelRow> = array.orEmpty().mapNotNull { element ->
         val row = element as? JsonObject ?: return@mapNotNull null
@@ -188,7 +243,7 @@ object AdminDiagnostics {
         val heartbeat = events.firstOrNull { it.stage == "HEARTBEAT" }
         if (heartbeat != null && !newer(heartbeat, setOf("OFFER_DETECTED", "CLICK_RESULT"))) health()[heartbeat.reason]?.let { return user(it) }
         val keeper = events.firstOrNull { it.stage == "PAUSED" && it.reason?.startsWith("keeper_") == true }
-        if (keeper != null && !newer(keeper, setOf("PACKAGE_SEEN", "OFFER_DETECTED", "CLICK_RESULT", "SERVICE_CONNECTED"))) keeper()[keeper.reason]?.let { return user(it) }
+        if (keeper != null && !newer(keeper, setOf("EVENT_RECEIVED", "PACKAGE_SEEN", "OFFER_DETECTED", "CLICK_RESULT", "SERVICE_CONNECTED"))) keeper()[keeper.reason]?.let { return user(it) }
         if (crash != null && (heartbeat == null || crash.atRaw >= heartbeat.atRaw)) {
             return Verdict((if (ar) "انهيار في سبّاق (${crash.reason ?: "غير محدد"})" else "A crash in Sabbaq (${crash.reason ?: "unspecified"})"), AdminAction.UPDATE,
                 (if (ar) "عطل برمجي يلزمه إصلاح وتحديث؛ موضع العطل: ${crash.detail ?: "غير معروف"}. وجّه المستخدم مؤقتًا لإعادة فتح سبّاق." else "A software fault that needs a fix and update; fault site: ${crash.detail ?: "unknown"}. Meanwhile, guide the user to reopen Sabbaq."))
@@ -198,13 +253,18 @@ object AdminDiagnostics {
         if (gate != null && (progress == null || gate.atRaw >= progress.atRaw)) when (gate.reason) {
             "disclosure_required" -> return Verdict((if (ar) "لم يوافق على إفصاح إمكانية الوصول" else "They did not accept the accessibility disclosure"), AdminAction.USER, (if (ar) "اطلب منه فتح سبّاق والموافقة على الإفصاح ثم تشغيل المتابعة." else "Ask them to open Sabbaq, accept the disclosure, then start monitoring."))
             "service_paused" -> return Verdict((if (ar) "المتابعة متوقفة في سبّاق" else "Monitoring is stopped in Sabbaq"), AdminAction.USER, (if (ar) "اطلب منه الضغط على «تشغيل المتابعة» في لوحة التحكم." else "Ask them to press \u00ab Start monitoring \u00bb on the dashboard."))
+            "subscription_expired" -> return Verdict((if (ar) "انتهى اشتراكه فتوقف القبول" else "The subscription ended, so accepting stopped"), AdminAction.USER, (if (ar) "جدّد الاشتراك أو مدّده من صفحة السائق." else "Renew or extend the subscription from the driver's page."))
+            "subscription_unknown" -> return Verdict((if (ar) "لا يعرف الجوال نهاية الاشتراك" else "The phone does not know when the subscription ends"), AdminAction.USER, (if (ar) "اطلب منه فتح سبّاق مع اتصال بالإنترنت ليتحقق من اشتراكه." else "Ask them to open Sabbaq online so it can check the subscription."))
+            "clock_tampered" -> return Verdict((if (ar) "أُرجعت ساعة الجوال فتوقف القبول" else "The phone's clock was set back, so accepting stopped"), AdminAction.USER, (if (ar) "اطلب منه جعل الوقت تلقائيًا في إعدادات الجوال." else "Ask them to set the phone's time to automatic."))
+            "update_required" -> return Verdict((if (ar) "يلزمه تحديث سبّاق ليعود القبول" else "Sabbaq needs an update before it accepts again"), AdminAction.USER, (if (ar) "نسخته أقدم من الحد الأدنى؛ اطلب منه التحديث." else "The installed version is below the minimum; ask them to update."))
+            "app_tampered" -> return Verdict((if (ar) "نسخة غير رسمية من سبّاق" else "An unofficial copy of Sabbaq"), AdminAction.USER, (if (ar) "توقيع النسخة غير معتمد؛ اطلب منه تثبيت سبّاق من مصدره الرسمي." else "The copy's signature is not approved; ask them to install Sabbaq from its official source."))
             "license_invalid" -> return Verdict((if (ar) "الاشتراك غير صالح على هذا الجهاز" else "The subscription is not valid on this device"), AdminAction.USER, (if (ar) "تحقق من الاشتراك في قسم السائقين، ثم اطلب منه إعادة تسجيل الدخول." else "Check the subscription in the drivers section, then ask them to sign in again."))
             "no_profiles", "no_parser", "no_adapter" -> return Verdict((if (ar) "ملفات التطبيقات المدعومة لم تُحمّل" else "The supported app profiles did not load"), AdminAction.UPDATE, (if (ar) "عطل في الإصدار؛ يلزم إصلاح وتحديث التطبيق." else "A fault in the build; the app needs a fix and update."))
         }
         if (total("OFFER_DETECTED") == 0L) {
             val root = total("ROOT_UNAVAILABLE"); val tree = total("TREE_REJECTED"); val miss = total("SIGNAL_MISS")
             return when {
-                total("PACKAGE_SEEN") == 0L -> Verdict((if (ar) "لم يصل أي حدث من تطبيق جيني إلى سبّاق" else "No event reached Sabbaq from the Jeeny app"), AdminAction.USER, (if (ar) "تأكد أن جيني مفتوح ومتصل وأن خدمة إمكانية الوصول لسبّاق مفعّلة، ثم انتظر طلبًا." else "Make sure Jeeny is open and connected and Sabbaq's accessibility service is on, then wait for an order."))
+                total("PACKAGE_SEEN") == 0L && total("EVENT_RECEIVED") == 0L -> Verdict((if (ar) "لم يصل أي حدث من تطبيق جيني إلى سبّاق" else "No event reached Sabbaq from the Jeeny app"), AdminAction.USER, (if (ar) "تأكد أن جيني مفتوح ومتصل وأن خدمة إمكانية الوصول لسبّاق مفعّلة، ثم انتظر طلبًا." else "Make sure Jeeny is open and connected and Sabbaq's accessibility service is on, then wait for an order."))
                 root > 0 && root >= tree && root >= miss -> Verdict((if (ar) "نافذة الطلب في جيني غير قابلة للقراءة" else "The Jeeny order window is not readable"), AdminAction.UPDATE, (if (ar) "سبب تقني (نافذة طافية/نظام)؛ يلزم إصلاح في التطبيق. السبب الدقيق في reason_code لمرحلة ROOT_UNAVAILABLE." else "A technical cause (overlay/system window); a fix in the app is needed. The exact cause is in the reason_code of the ROOT_UNAVAILABLE stage."))
                 tree > 0 && tree >= miss -> Verdict((if (ar) "شاشة جيني رُفضت أثناء القراءة" else "The Jeeny screen was rejected while reading"), AdminAction.UPDATE, (if (ar) "يلزم إصلاح في التطبيق؛ راجع reason_code لمرحلة TREE_REJECTED." else "A fix in the app is needed; check the reason_code of the TREE_REJECTED stage."))
                 total("OFFER_NOT_PARSED") > 0 -> Verdict((if (ar) "الطلب ظهر وتعذر استخراج تفاصيله" else "The order appeared but its details could not be extracted"), AdminAction.UPDATE, (if (ar) "تغيّرت واجهة جيني؛ يلزم تحديث المحلل. راجع detail للمعالم المفقودة." else "Jeeny's interface changed; the parser needs an update. Check detail for the missing markers."))
@@ -214,7 +274,9 @@ object AdminDiagnostics {
         }
         if (total("DECISION_ACCEPTED") == 0L) {
             val top = rows.filter { it.stage == "REJECTED" }.maxByOrNull { it.count }
-            rejection()[top?.reason]?.let { (cause, advice) ->
+            // A reason carries its detail after a dot (failed_price.p-lo-50-cur).
+            // A fare that was not read, or read without a currency, is no proof the reading was sound.
+            rejection()[top?.reason?.takeUnless { "-none" in it || "-bare" in it }?.substringBefore('.')]?.let { (cause, advice) ->
                 return Verdict(cause, if (advice.startsWith("سبب تقني") || advice.startsWith("A technical cause")) AdminAction.UPDATE else AdminAction.USER, advice)
             }
             return Verdict((if (ar) "الطلبات تُرى وكلها ترفضها شروط المستخدم" else "Orders are seen and all are rejected by the user's conditions"), AdminAction.USER, (if (ar) "راجع معه الشروط؛ أكثر سبب رفض: ${top?.reason ?: "غير محدد"}." else "Review the conditions with them; top rejection reason: ${top?.reason ?: "unspecified"}."))

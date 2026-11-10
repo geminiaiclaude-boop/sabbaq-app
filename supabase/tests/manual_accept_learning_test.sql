@@ -31,6 +31,17 @@ select pg_temp.expect_manual((select confirmed_by_manual and status = 'shadow' f
 select pg_temp.expect_manual((select confirmed_by_manual from public.lexicon_proposals where word = 'وافق على الرحلة'),
     'a manual accept proposes its accept word');
 
+-- 0047: what Jeeny's Compose screen really sends: a plain TextView label, and a time word after a known word.
+insert into public.screen_samples (ingested_by, provider, app_version, reason, signature, nodes)
+values ('f1ea0000-0000-0000-0000-000000000001', 'jeeny', '2.0.6', 'manual_no_accept', 'e4e4e4e4e4e4e4e4',
+        '[{"c":"TextView","t":"وافق الان"},{"c":"TextView","t":"اااا, ااا"},{"c":"TextView","t":"aaaa."}]'::jsonb),
+       ('f1ea0000-0000-0000-0000-000000000001', 'jeeny', '2.0.6', 'manual_no_minutes', 'e5e5e5e5e5e5e5e5',
+        '[{"c":"TextView","t":"يبعُد 7 دقيقتين"}]'::jsonb);
+select private.learn_from_fleet();
+select pg_temp.expect_manual(exists (select 1 from public.lexicon_proposals where word = 'وافق الان' and category = 'accept'), 'a Compose label is proposed');
+select pg_temp.expect_manual(exists (select 1 from public.lexicon_proposals where word = 'دقيقتين' and category = 'time'), 'a time word after a known word is proposed');
+select pg_temp.expect_manual(not exists (select 1 from public.lexicon_proposals where word in ('اااا, ااا', 'aaaa.')), 'a mask with punctuation is never proposed');
+
 -- Two shadow reads: the word waits for the administration, it is never adopted on its own.
 insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage, reason_code, event_count, detail, ingested_by)
 select gen_random_uuid(), now(), 'c0ffee00c0ffee00c0ffee00c0ffeea1', 'app.sabbaq', '2.0.5', 34, 'jeeny', 'ACCEPT_LEARNED',

@@ -1,5 +1,6 @@
 package app.sabbaq.fleet
 
+import app.sabbaq.notifications.NotificationAccent
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -69,7 +70,7 @@ object UpdateNotifier {
         )
         val notification = NotificationCompat.Builder(app, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_sabbaq)
-            .setColor(0xFF4E2A84.toInt())
+            .setColor(NotificationAccent.NAVY)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))

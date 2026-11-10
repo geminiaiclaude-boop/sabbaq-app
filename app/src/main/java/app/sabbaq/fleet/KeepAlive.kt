@@ -1,5 +1,6 @@
 package app.sabbaq.fleet
 
+import app.sabbaq.notifications.NotificationAccent
 import android.app.ActivityManager
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -33,6 +34,7 @@ object KeepAlive {
     private const val REQUEST_SOON = 4102
     private const val PREFS = "sabbaq_fleet"
     private const val KEY_LAST_EXIT = "last_exit_ts"
+    private const val KEY_LAST_NUDGE = "last_kill_nudge"
 
     private const val KEY_RETRIES = "restart_retries"
     private const val MAX_RETRIES = 5
@@ -86,9 +88,9 @@ object KeepAlive {
         runCatching { !context.packageManager.isAutoRevokeWhitelisted }.getOrDefault(false)
 
     /** The screen where the driver turns off "pause app activity if unused". */
-    fun hibernationIntent(context: Context): Intent =
+    fun hibernationIntent(context: Context): Intent = app.sabbaq.ui.SettingsHighlight.forApp(context,
         Intent(if (Build.VERSION.SDK_INT >= 30) Intent.ACTION_AUTO_REVOKE_PERMISSIONS else android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            Uri.fromParts("package", context.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            Uri.fromParts("package", context.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
     /** App standby bucket (API 28+), or 10 (active) when unknown. */
     fun standbyBucket(context: Context): Int = if (Build.VERSION.SDK_INT >= 28) runCatching {
@@ -115,11 +117,11 @@ object KeepAlive {
      */
     fun reportProcessExits(context: Context) {
         if (Build.VERSION.SDK_INT < 30) return
-        val app = context.applicationContext
-        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val ctx = context.applicationContext
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val since = prefs.getLong(KEY_LAST_EXIT, 0L)
         val exits = runCatching {
-            (app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getHistoricalProcessExitReasons(app.packageName, 0, 16)
+            (ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getHistoricalProcessExitReasons(ctx.packageName, 0, 16)
         }.getOrNull().orEmpty().filter { it.timestamp > since }
         if (exits.isEmpty()) return
         prefs.edit().putLong(KEY_LAST_EXIT, exits.maxOf { it.timestamp }).apply()
@@ -131,5 +133,40 @@ object KeepAlive {
             TelemetryRepository.trace(TelemetryStage.PROCESS_EXIT, reason,
                 detail = "imp=${exit.importance},p=$proc,sys=${if (ProcessExit.isSystemKill(reason)) 1 else 0}", provider = "sabbaq")
         }
+        val kills = exits.count { ProcessExit.isSystemKill(ProcessExit.reason(it.reason)) }
+        if (kills > 0 && app.sabbaq.Settings.monitoringWanted) runCatching { nudgeAfterKills(ctx, kills) }
+    }
+
+    /**
+     * Android ended Sabbaq in the background: if a setting that stops this is still open, say so once a day and
+     * open the readiness list. The driver changes nothing else; Sabbaq never asks twice in a day.
+     */
+    private fun nudgeAfterKills(ctx: Context, kills: Int) {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong(KEY_LAST_NUDGE, 0L) < 24 * 60 * 60_000L) return
+        val pending = app.sabbaq.ui.DeviceSetupUi.pendingKeys().isNotEmpty() || !app.sabbaq.ui.PowerSetup.isBatteryUnrestricted(ctx)
+        val ar = app.sabbaq.LocaleManager.isArabic()
+        val family = app.sabbaq.ui.DeviceSetupUi.family
+        // Phones without a known maker screen (Motorola among them) still keep apps alive when locked in recent apps.
+        val text = when {
+            pending && ar -> "أوقف أندرويد سبّاق في الخلفية $kills مرة. افتح سبّاق وأكمل إعدادات جهازك ليبقى يعمل."
+            pending -> "Android stopped Sabbaq in the background $kills times. Open Sabbaq and finish your phone's settings to keep it running."
+            family == app.sabbaq.core.engine.DeviceSetup.Family.OTHER && ar -> "أوقف أندرويد سبّاق $kills مرة. ثبّت سبّاق في قائمة التطبيقات الأخيرة (القفل) ليبقى يعمل."
+            family == app.sabbaq.core.engine.DeviceSetup.Family.OTHER -> "Android stopped Sabbaq $kills times. Lock Sabbaq in your recent apps to keep it running."
+            else -> return
+        }
+        prefs.edit().putLong(KEY_LAST_NUDGE, now).apply()
+        app.sabbaq.service.KeeperService.createChannels(ctx)
+        val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
+            android.app.PendingIntent.getActivity(ctx, 1093, it, android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+        }
+        val notification = androidx.core.app.NotificationCompat.Builder(ctx, app.sabbaq.service.KeeperService.ALERT_CHANNEL_ID)
+            .setContentTitle(if (ar) "سبّاق توقف في الخلفية" else "Sabbaq was stopped in the background")
+            .setContentText(text).setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text))
+            .setSmallIcon(app.sabbaq.R.drawable.ic_stat_sabbaq).setColor(NotificationAccent.NAVY).setAutoCancel(true)
+            .apply { if (open != null) setContentIntent(open) }.build()
+        ctx.getSystemService(android.app.NotificationManager::class.java)?.notify(1093, notification)
+        TelemetryRepository.trace(TelemetryStage.PAUSED, "kill_nudge", detail = "k=$kills,p=${if (pending) 1 else 0}", provider = "sabbaq")
     }
 }

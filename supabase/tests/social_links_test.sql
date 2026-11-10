@@ -37,7 +37,13 @@ select pg_temp.expect_sl(public.admin_set_social_link('myspace', 'https://myspac
 select pg_temp.expect_sl((public.admin_set_social_link('whatsapp_group', 'https://chat.whatsapp.com/AbCdEf123', true) ->> 'ok')::boolean, 'group');
 select pg_temp.expect_sl((public.admin_set_social_link('tiktok', ' https://www.tiktok.com/@sabbaq ', true) ->> 'ok')::boolean, 'tiktok, trimmed');
 select pg_temp.expect_sl((public.admin_set_social_link('facebook', 'https://www.facebook.com/sabbaq', false) ->> 'ok')::boolean, 'facebook saved, off');
-select pg_temp.expect_sl(jsonb_array_length(public.admin_social_links()) = 9, 'the administration sees every platform');
+select pg_temp.expect_sl(jsonb_array_length(public.admin_social_links()) = 10, 'the administration sees every platform');
+-- 0069: the quick button takes a group, a channel or a number, and nothing else.
+select pg_temp.expect_sl(public.admin_set_social_link('whatsapp_quick', 'https://wa.me.evil.com/966500000000', false) ->> 'error' = 'bad_url', 'quick: look-alike host');
+select pg_temp.expect_sl(public.admin_set_social_link('whatsapp_quick', 'https://wa.me/12', false) ->> 'error' = 'bad_url', 'quick: too short a number');
+select pg_temp.expect_sl(public.admin_set_social_link('whatsapp_quick', 'https://wa.me/966500000000?text=hi', false) ->> 'error' = 'bad_url', 'quick: no prefilled text');
+select pg_temp.expect_sl((public.admin_set_social_link('whatsapp_quick', 'https://chat.whatsapp.com/AbCdEf123', false) ->> 'ok')::boolean, 'quick: a group');
+select pg_temp.expect_sl((public.admin_set_social_link('whatsapp_quick', 'https://wa.me/966500000000', false) ->> 'ok')::boolean, 'quick: a number, off');
 
 -- Phones see only what is on, in order.
 set role anon;
@@ -51,4 +57,4 @@ select pg_temp.expect_sl((public.admin_set_social_link('tiktok', '', true) ->> '
 select pg_temp.expect_sl((public.admin_set_social_link('tiktok', null, false) ->> 'ok')::boolean, 'cleared');
 reset role;
 select pg_temp.expect_sl((select not enabled and url is null from public.social_links where kind = 'tiktok'), 'cleared and off');
-select pg_temp.expect_sl((select count(*) from public.audit_log where action = 'set_social_link') = 4, 'audited');
+select pg_temp.expect_sl((select count(*) from public.audit_log where action = 'set_social_link') = 6, 'audited');

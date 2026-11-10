@@ -166,11 +166,11 @@ internal fun TransferPaymentCard(
         Text(stringResource(R.string.pay_choose), style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             loaded.plans.forEach { p ->
-                FilterChip(selected = !custom && months == p.months, onClick = { custom = false; months = p.months },
+                SabbaqChip(selected = !custom && months == p.months, onClick = { custom = false; months = p.months },
                     label = { Text(planLabel(p.months)) }, modifier = Modifier.testTag("pay-plan-${p.months}"))
             }
         }
-        FilterChip(selected = custom, onClick = { custom = true }, label = { Text(stringResource(R.string.pay_custom)) })
+        SabbaqChip(selected = custom, onClick = { custom = true }, label = { Text(stringResource(R.string.pay_custom)) })
         if (custom) OutlinedTextField(value = customText, onValueChange = { customText = it.filter(Char::isDigit).take(2) },
             label = { Text(stringResource(R.string.pay_custom_months)) }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())

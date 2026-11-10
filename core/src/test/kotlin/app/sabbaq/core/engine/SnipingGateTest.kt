@@ -31,6 +31,15 @@ class SnipingGateTest {
     }
 
     @Test
+    fun a_tampered_build_never_taps_whatever_else_is_true() {
+        val r = SnipingGate.check(true, true, now + 86_400_000L, 0L, now, tampered = true)
+        assertFalse(r.allowed)
+        assertEquals("app_tampered", r.reason)
+        // The default is false, so a genuine build is unaffected.
+        assertTrue(SnipingGate.check(true, true, now + 86_400_000L, 0L, now).allowed)
+    }
+
+    @Test
     fun the_drivers_switch_and_consent_decide_first() {
         assertEquals("service_paused", SnipingGate.check(false, true, now + 1000, 0L, now).reason)
         assertEquals("disclosure_required", SnipingGate.check(true, false, now + 1000, 0L, now).reason)

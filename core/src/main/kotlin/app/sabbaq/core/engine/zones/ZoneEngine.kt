@@ -51,7 +51,7 @@ class ZoneEngine(private val env: ZoneEnvironment) {
         val dLng = loc?.getOrNull(1) ?: 0.0
         val driverKnown = !(dLat == 0.0 && dLng == 0.0)
 
-        val globalJson = if (config.destExcludeZonesEnabled && !config.globalDestExcludeOptOut && driverKnown) {
+        val globalJson = if (config.sharedZonesOn && driverKnown) {
             ZoneGeo.nearDriver(config.globalDestExcludeZonesJson, dLat, dLng, config.globalZoneProximityKm)
         } else "[]"
         val userExclude = config.destExcludeZonesEnabled && driverKnown && ZoneGeo.hasZones(config.destExcludeZonesJson)
@@ -91,9 +91,12 @@ class ZoneEngine(private val env: ZoneEnvironment) {
             }
         }
         if (hasDest && coords == null && needCoords) queueOnce(dest!!)
+        // A fuzzy text match is a guess: include zones and smart destination treat it as unknown, never as a rejection.
+        val loose = pointKind == "text" && matchType != "exact"
+        val firm = coords?.takeUnless { loose }
 
         if (smartOn && hasDest) {
-            val c = coords
+            val c = firm
             if (c != null) {
                 if (!ZoneGeo.sameDirection(dLat, dLng, c[0], c[1], config.smartDestLat, config.smartDestLng, config.smartDestAngle)) {
                     return ZoneOutcome("wrong_direction", diagnostic)
@@ -111,8 +114,8 @@ class ZoneEngine(private val env: ZoneEnvironment) {
             return ZoneOutcome(null, diag)
         }
 
-        if (includeOn) {
-            val c = coords
+        if (includeOn && !ZoneAliases.matches(dest, config.destZonesJson)) {
+            val c = firm
             if (c != null) {
                 val inside = ZoneGeo.insideAny(c[0], c[1], config.destZonesJson)
                 var onTheWay = false
@@ -140,10 +143,12 @@ class ZoneEngine(private val env: ZoneEnvironment) {
         }
 
         if (!userExclude && !globalOn) return ZoneOutcome(null, diag)
-        val key = DecisionEngine.fold(dest)
+        if (userExclude && ZoneAliases.matches(dest, config.destExcludeZonesJson)) return ZoneOutcome("dest_excluded_zone", diag)
+        if (globalOn && ZoneAliases.matches(dest, globalJson)) return ZoneOutcome("dest_global_excluded_zone", diag)
+        val key = "${DecisionEngine.fold(dest)}@${(dLat * 10).toLong()},${(dLng * 10).toLong()}"
         val zonesHash = config.destExcludeZonesJson.hashCode() * 31 + globalJson.hashCode()
         val now = env.nowMs()
-        val cached = verdicts[key]?.takeIf { it.zonesHash == zonesHash && now - it.atMs < VERDICT_TTL_MS }
+        val cached = verdicts[key]?.takeIf { it.zonesHash == zonesHash && now - it.atMs < config.policy.zones.verdictTtlMs }
         if (cached != null && cached.excluded) return ZoneOutcome(cached.reason, diag, cached.evidence)
         if (cached != null && cached.cleared) return ZoneOutcome(null, diag)
 
@@ -199,8 +204,8 @@ class ZoneEngine(private val env: ZoneEnvironment) {
 
     /** An exclude zone (own or shared) lies within 15 km of the driver. */
     private fun excludeZoneNearby(config: EngineConfig, globalJson: String, dLat: Double, dLng: Double): Boolean =
-        ZoneGeo.hasZones(ZoneGeo.nearDriver(config.destExcludeZonesJson, dLat, dLng, UNKNOWN_EXCLUDE_RADIUS_KM)) ||
-            ZoneGeo.hasZones(ZoneGeo.nearDriver(globalJson, dLat, dLng, UNKNOWN_EXCLUDE_RADIUS_KM))
+        ZoneGeo.hasZones(ZoneGeo.nearDriver(config.destExcludeZonesJson, dLat, dLng, config.policy.zones.unknownExcludeRadiusKm)) ||
+            ZoneGeo.hasZones(ZoneGeo.nearDriver(globalJson, dLat, dLng, config.policy.zones.unknownExcludeRadiusKm))
 
     /**
      * `b9.execute`: 1 inside an exclude zone, 0 clearly outside (or no zones), -1 undecided — no

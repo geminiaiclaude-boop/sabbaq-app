@@ -32,6 +32,56 @@ class ZoneEngineTest {
         override fun nowMs() = now
     }
 
+    /** What a competing app warned its drivers of (2026-11-07): exclude zones must never stop accepting. */
+    @Test fun exclude_zones_never_stop_accepting_by_themselves() {
+        val cfg = excludeCfg
+        val accept = { r: ParsedRide -> DecisionEngine.decide(r.copy(acceptNode = FakeAccept), cfg, false, ZoneEngine(Env())).accept }
+        assertTrue("no destination on the card", accept(ride(null)))
+        assertTrue("a place no map knows", accept(ride("مكان لا يعرفه احد تماما")))
+        assertTrue("a place outside the zones", accept(ride("برج المملكه")))
+        assertTrue("no position yet", DecisionEngine.decide(ride("مطار الملك خالد الدولي"), cfg, false, ZoneEngine(Env(null))).accept)
+        val broken = cfg.copy(destExcludeZonesJson = "{not json")
+        assertTrue("a damaged list", DecisionEngine.decide(ride("برج المملكه"), broken, false, ZoneEngine(Env())).accept)
+        assertFalse("the zone itself still rejects", accept(ride("مطار الملك خالد الدولي")))
+        val many = "[" + (0 until 500).joinToString(",") { i ->
+            val lat = 20.0 + i * 0.01
+            val pts = (0 until 60).joinToString(",") { p -> "[" + (lat + 0.001 * kotlin.math.sin(p / 9.55)) + "," + (46.0 + 0.001 * kotlin.math.cos(p / 9.55)) + "]" }
+            "{\"name\":\"z$i\",\"active\":true,\"points\":[$pts]}"
+        } + "]"
+        val heavy = cfg.copy(destExcludeZonesJson = many)
+        val zones = ZoneEngine(Env())
+        DecisionEngine.decide(ride("شارع التحليه العليا"), heavy, false, zones)
+        val started = System.nanoTime()
+        repeat(5) { DecisionEngine.decide(ride("شارع التحليه العليا " + it), heavy, false, zones) }
+        val eachMs = (System.nanoTime() - started) / 5_000_000
+        assertTrue("500 zones took $eachMs ms for one decision on the main thread", eachMs < 40)
+    }
+
+    /** «المناطق الجاهزة» (owner, 2026-11-09): the administration's zones reject only with their own switch, off by default. */
+    @Test fun ready_zones_apply_only_with_their_own_switch() {
+        val decide = { c: EngineConfig -> DecisionEngine.decide(ride("مطار الملك خالد الدولي").copy(acceptNode = FakeAccept), c, false, ZoneEngine(Env())) }
+        assertTrue("off by default", decide(EngineConfig(globalDestExcludeZonesJson = airport)).accept)
+        assertTrue("the avoid list alone does not switch them on", decide(EngineConfig(destExcludeZonesEnabled = true, globalDestExcludeZonesJson = airport)).accept)
+        val on = decide(EngineConfig(governmentZonesEnabled = true, globalDestExcludeZonesJson = airport))
+        assertFalse("their own switch, without the avoid list", on.accept)
+        assertTrue(decide(EngineConfig(governmentZonesEnabled = true, globalDestExcludeOptOut = true, globalDestExcludeZonesJson = airport)).accept)
+    }
+
+    private object FakeAccept : app.sabbaq.core.engine.UiNode {
+        override val text: String? = null
+        override val description: String? = null
+        override val className: String? = null
+        override val viewId: String? = null
+        override val isClickable = true
+        override val isEnabled = true
+        override val childCount = 0
+        override fun child(index: Int): app.sabbaq.core.engine.UiNode? = null
+        override fun parent(): app.sabbaq.core.engine.UiNode? = null
+        override fun bounds() = app.sabbaq.core.Bounds(0, 0, 1, 1)
+        override fun findByViewId(viewId: String): List<app.sabbaq.core.engine.UiNode> = emptyList()
+        override fun click() = true
+    }
+
     private fun ride(dest: String?, ambiguous: Boolean = dest == null) =
         ParsedRide(price = 20.0, minutes = 4, destination = dest, addressAmbiguous = ambiguous)
 
@@ -61,6 +111,9 @@ class ZoneEngineTest {
         assertEquals(8.5249375, short.lng, 1e-9)
         assertNull("a short code needs the driver", PlusCodes.resolve(0.0, 0.0, "9G8F+6X"))
         assertEquals("rrrd2929", PlusCodes.nationalCode("حي العليا RRRD2929"))
+        // Jeddah addresses from a drivers' group (2026-11): the short address leads, often after «Near».
+        assertEquals("jima4657", PlusCodes.nationalCode("Near JIMA4657, عبد الخالق البعلبكي, Madain Al Fahd District"))
+        assertEquals("jdbb3498", PlusCodes.nationalCode("JDBB3498 Hussain Al Ashary, Jeddah Saudi"))
         assertNull(PlusCodes.nationalCode("RRRD29290"))
     }
 
@@ -159,6 +212,42 @@ class ZoneEngineTest {
         val zones = ZoneEngine(Env(doubleArrayOf(24.75, 46.70)))
         assertNull(zones.evaluate(ride("مطار الملك خالد الدولي"), home, true, null).rejectReason)
         assertEquals("wrong_direction", zones.evaluate(ride("برج المملكة"), home, true, null).rejectReason)
+    }
+
+    /** Missing data never rejects: a fuzzy text match is a guess, so include zones and smart destination treat it as unknown. */
+    @Test fun a_fuzzy_place_match_never_rejects_by_itself() {
+        assertNull("fuzzy airport point outside Olaya", ZoneEngine(Env()).evaluate(ride("مطار الملك خالد"), includeCfg, true, null).rejectReason)
+        val strict = includeCfg.copy(destZonesRejectOnUnknown = true)
+        assertEquals("the driver's own unknown switch still applies", "dest_zone_unknown_reject",
+            ZoneEngine(Env()).evaluate(ride("مطار الملك خالد"), strict, true, null).rejectReason)
+        assertEquals("an exact match still rejects", "outside_dest_zone",
+            ZoneEngine(Env()).evaluate(ride("مطار الملك خالد الدولي"), includeCfg, true, null).rejectReason)
+        val southHome = EngineConfig(smartDestActive = true, smartDestLat = 24.60, smartDestLng = 46.70, priceEnabled = false, timeEnabled = false)
+        assertNull("fuzzy point north while heading south", ZoneEngine(Env()).evaluate(ride("مطار الملك خالد"), southHome, true, null).rejectReason)
+        assertEquals("wrong_direction", ZoneEngine(Env()).evaluate(ride("مطار الملك خالد الدولي"), southHome, true, null).rejectReason)
+    }
+
+    /** "Aa" and "BB" share a String hash: two lists that differ only there must keep their own aliases. */
+    @Test fun aliases_of_two_lists_with_the_same_hash_never_mix() {
+        val one = """[{"name":"z","active":true,"aliases":["AaAa"],"points":[[1,1],[1,2],[2,2]]}]"""
+        val two = """[{"name":"z","active":true,"aliases":["BBBB"],"points":[[1,1],[1,2],[2,2]]}]"""
+        assertEquals(one.hashCode(), two.hashCode())
+        assertTrue(ZoneAliases.matches("gate AaAa", one))
+        assertFalse(ZoneAliases.matches("gate AaAa", two))
+        assertTrue(ZoneAliases.matches("gate BBBB", two))
+    }
+
+    /** The same text resolves near the driver, so a verdict from Riyadh must not follow the driver to Jeddah. */
+    @Test fun a_remembered_exclude_verdict_belongs_to_the_driver_area() {
+        val env = Env()
+        val zones = ZoneEngine(env)
+        assertEquals("dest_excluded_zone", zones.evaluate(ride("مطار الملك خالد الدولي"), excludeCfg, true, null).rejectReason)
+        env.loc = doubleArrayOf(21.5, 39.2)
+        assertNull(zones.evaluate(ride("مطار الملك خالد الدولي"), excludeCfg, true, null).rejectReason)
+        env.loc = doubleArrayOf(24.75, 46.70)
+        env.index = null
+        assertEquals("back in the same area: still remembered", "dest_excluded_zone",
+            zones.evaluate(ride("مطار الملك خالد الدولي"), excludeCfg, true, null).rejectReason)
     }
 
     @Test

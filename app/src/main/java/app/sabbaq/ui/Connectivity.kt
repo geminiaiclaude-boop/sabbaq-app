@@ -112,3 +112,40 @@ internal fun OfflineBanner(online: Boolean, modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** True while the backend answers too slowly; measured only while the app is on screen. */
+@Composable
+internal fun rememberIsNetworkWeak(online: Boolean): Boolean {
+    var weak by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(online) {
+        weak = false
+        if (!online) return@LaunchedEffect
+        val host = runCatching { java.net.URI(app.sabbaq.BuildConfig.SUPABASE_URL).host }.getOrNull() ?: return@LaunchedEffect
+        var poor = 0
+        while (true) {
+            val latency = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val started = android.os.SystemClock.elapsedRealtime()
+                    java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, 443), app.sabbaq.core.engine.NetworkQuality.TIMEOUT_MS) }
+                    android.os.SystemClock.elapsedRealtime() - started
+                }.getOrNull()
+            }
+            poor = if (app.sabbaq.core.engine.NetworkQuality.poorProbe(latency)) poor + 1 else 0
+            weak = app.sabbaq.core.engine.NetworkQuality.weak(poor)
+            kotlinx.coroutines.delay(app.sabbaq.core.engine.NetworkQuality.PROBE_EVERY_MS)
+        }
+    }
+    return weak
+}
+
+/** One quiet line under the offline banner when the connection is slow, and nothing otherwise. */
+@Composable
+internal fun WeakNetworkLine(online: Boolean) {
+    if (!rememberIsNetworkWeak(online)) return
+    Text(
+        text = stringResource(R.string.network_weak),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}

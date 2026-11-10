@@ -370,6 +370,8 @@ internal fun SubscriptionScreen(
 
         AccountSectionHeader(stringResource(R.string.sub_sec_help))
         HelpCard(onOpenSupport = onOpenSupport)
+        // Next to contacting the administration, where it is used (UX review 2026-11-09).
+        AccountIdCard()
         CrashReportCard()
 
         AccountSectionHeader(stringResource(R.string.sub_sec_privacy))
@@ -458,7 +460,7 @@ private fun AccountHeader(
                 progress = { fraction },
                 modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)
                     .semantics { contentDescription = daysLeftCd },
-                color = if (daysLeft <= RENEWAL_WINDOW_DAYS) brand.signature else brand.heroAccent,
+                color = if (daysLeft <= RENEWAL_WINDOW_DAYS) MaterialTheme.colorScheme.errorContainer else brand.heroAccent,
                 trackColor = brand.onHero.copy(alpha = 0.18f),
             )
         }
@@ -546,13 +548,9 @@ private fun AccountRow(
     }
 }
 
-/** This phone's standing: whether access is confirmed here, the app version and the support id. */
+/** This phone's standing: whether access is confirmed here and the app version; the support code is in «معرّفك». */
 @Composable
 private fun DeviceCard(leaseInMemory: Boolean, state: LicenseState?) {
-    @Suppress("DEPRECATION")
-    val clipboard = LocalClipboardManager.current
-    val correlationId = TelemetryRepository.currentCorrelationId()
-    var copied by rememberSaveable { mutableStateOf(false) }
     SabbaqCard {
         AccountRow(
             icon = Icons.Outlined.Smartphone,
@@ -566,25 +564,6 @@ private fun DeviceCard(leaseInMemory: Boolean, state: LicenseState?) {
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         AccountRow(icon = Icons.Outlined.Info, label = stringResource(R.string.sub_app_version), value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", valueLtr = true)
-        correlationId?.let { id ->
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            AccountRow(
-                icon = Icons.Outlined.Fingerprint,
-                label = stringResource(R.string.sub_support_id),
-                value = id,
-                valueLtr = true,
-                trailing = {
-                    val copyCd = if (copied) stringResource(R.string.sub_support_id_copied_cd) else stringResource(R.string.sub_support_id_copy_cd)
-                    TextButton(
-                        onClick = { clipboard.setText(AnnotatedString(id)); copied = true },
-                        modifier = Modifier.semantics { contentDescription = copyCd },
-                    ) {
-                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text(if (copied) stringResource(R.string.sub_copied) else stringResource(R.string.sub_copy))
-                    }
-                },
-            )
-        }
     }
 }
 
@@ -631,7 +610,7 @@ private fun CrashReportCard() {
     val context = LocalContext.current
     var report by remember { mutableStateOf(CrashLog.read(context)) }
     val text = report ?: return
-    SabbaqCard(
+    SabbaqCard(style = SabbaqCardStyle.Muted, 
         title = stringResource(R.string.sub_crash_title),
         subtitle = stringResource(R.string.sub_crash_sub),
         icon = Icons.Outlined.BugReport,

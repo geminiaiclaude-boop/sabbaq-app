@@ -93,7 +93,8 @@ private enum class AuthJourney {
     DeviceTransfer
 }
 
-private const val OTP_COOLDOWN_MILLIS = 60_000L
+/** The phone sign-in's pages (0060): the number, then sign in (registered) or sign up (new). */
+internal enum class PhoneStage { Enter, SignIn, SignUp }
 
 @Composable
 fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent = AccessIntent.None) {
@@ -102,16 +103,19 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val phoneFocus = remember { FocusRequester() }
-    val otpFocus = remember { FocusRequester() }
+    val nameFocus = remember { FocusRequester() }
 
-    // حالة تركيب عابرة فقط: الجوال والرمز لا ينجوان من إعادة إنشاء العملية.
+    // The number, then the sign-in page (registered) or the sign-up page (new), 0060; no SMS code.
     var phone by rememberSaveable { mutableStateOf("") }
-    var otp by rememberSaveable { mutableStateOf("") }
-    var otpRequested by rememberSaveable { mutableStateOf(false) }
-    var otpCooldownEndsAt by rememberSaveable { mutableStateOf(0L) }
-    var otpCooldownSeconds by remember { mutableStateOf(0) }
+    var phoneStage by rememberSaveable { mutableStateOf(PhoneStage.Enter) }
+    var driverName by rememberSaveable { mutableStateOf("") }
+    // The password never survives the screen; «forgot» asks for the administration's six-digit code (0060).
+    var password by remember { mutableStateOf("") }
+    var passwordValidationRequested by remember { mutableStateOf(false) }
+    var resetCode by remember { mutableStateOf("") }
+    var forgot by remember { mutableStateOf(false) }
     var phoneValidationRequested by remember { mutableStateOf(false) }
-    var otpValidationRequested by remember { mutableStateOf(false) }
+    var nameValidationRequested by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var infoMessage by remember { mutableStateOf<String?>(null) }
     var offerErrorMessage by remember { mutableStateOf<String?>(null) }
@@ -120,11 +124,6 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
     var journey by remember { mutableStateOf(AuthJourney.Idle) }
     // Which sign-in method owns the current busy state, so only its button shows progress.
     var googleFlow by remember { mutableStateOf(false) }
-    // يظهر الجوال ما لم يؤكد الخادم أنه معطّل؛ فشل القراءة لا يُخفي طريقة قد تعمل.
-    var phoneAvailable by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
-        SupabaseClient.fetchAuthProviders().onSuccess { phoneAvailable = it.phone }
-    }
     var isAdmin by remember { mutableStateOf(false) }
     var activationCode by rememberSaveable { mutableStateOf("") }
     var activationValidationRequested by remember { mutableStateOf(false) }
@@ -152,17 +151,6 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
         accessIntent = AccessIntent.None
     }
 
-    LaunchedEffect(otpCooldownEndsAt) {
-        while (true) {
-            val remaining = ((otpCooldownEndsAt - SystemClock.elapsedRealtime() + 999L) / 1_000L)
-                .coerceAtLeast(0L)
-                .toInt()
-            otpCooldownSeconds = remaining
-            if (remaining == 0) break
-            delay(250L)
-        }
-    }
-
     fun hideKeyboard() {
         focusManager.clearFocus()
         keyboardController?.hide()
@@ -170,12 +158,14 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
 
     fun clearPhoneInput() {
         phone = ""
-        otp = ""
-        otpRequested = false
-        otpCooldownEndsAt = 0L
-        otpCooldownSeconds = 0
+        phoneStage = PhoneStage.Enter
+        driverName = ""
+        password = ""
+        passwordValidationRequested = false
+        resetCode = ""
+        forgot = false
         phoneValidationRequested = false
-        otpValidationRequested = false
+        nameValidationRequested = false
     }
 
     fun resetMessages() {
@@ -388,53 +378,64 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
         }
     }
 
-    fun requestOtp() {
-        if (journey != AuthJourney.Idle || otpCooldownSeconds > 0) return
-        phoneValidationRequested = true
-        if (!SaudiLoginInput.isSaudiMobile(phone)) return
+    fun androidId(): String? = AndroidSettings.Secure.getString(context.contentResolver, AndroidSettings.Secure.ANDROID_ID)
+        ?.takeIf { it.isNotBlank() }
 
+    /** «متابعة»: a registered number opens the sign-in page, a new one the sign-up page (0060). */
+    fun continueWithPhone() {
+        if (journey != AuthJourney.Idle) return
+        phoneValidationRequested = true
+        if (!SaudiLoginInput.isSupportedMobile(phone)) return
         hideKeyboard()
         resetMessages()
         journey = AuthJourney.Authenticating
         googleFlow = false
         scope.launch {
             try {
-                val result = SupabaseClient.requestPhoneOtp(phone)
+                val result = SupabaseClient.phoneRegistered(phone)
                 if (result.isFailure) {
-                    errorMessage = otpRequestErrorMessage(context, result.exceptionOrNull())
+                    errorMessage = codedMessage(result.exceptionOrNull()) ?: context.getString(R.string.login_err_otp_send)
                     return@launch
                 }
-                otp = ""
-                otpRequested = true
-                otpValidationRequested = false
-                otpCooldownEndsAt = SystemClock.elapsedRealtime() + OTP_COOLDOWN_MILLIS
-                infoMessage = context.getString(R.string.login_info_otp_sent)
+                phoneStage = if (result.getOrThrow()) PhoneStage.SignIn else PhoneStage.SignUp
+                nameValidationRequested = false
+                passwordValidationRequested = false
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                errorMessage = context.getString(R.string.login_err_otp_send)
+                errorMessage = SupabaseClient.phoneAccessMessage("server")
             } finally {
                 if (journey == AuthJourney.Authenticating) journey = AuthJourney.Idle
             }
         }
     }
 
-    fun verifyOtp() {
-        if (journey != AuthJourney.Idle || !otpRequested) return
-        otpValidationRequested = true
-        if (!SaudiLoginInput.isSixDigitOtp(otp)) return
-
+    /** «تسجيل الدخول» or «إنشاء الحساب»: the number and its password open the account from any phone. */
+    fun enterWithPhone() {
+        if (journey != AuthJourney.Idle || phoneStage == PhoneStage.Enter) return
+        val signUp = phoneStage == PhoneStage.SignUp
+        nameValidationRequested = signUp
+        passwordValidationRequested = true
+        if (signUp && driverName.trim().length < 2) return
+        if (!SaudiLoginInput.isUsablePassword(password)) return
+        if (forgot && resetCode.length != 6) return
+        val deviceId = androidId()
         hideKeyboard()
         resetMessages()
         journey = AuthJourney.Authenticating
         googleFlow = false
         scope.launch {
             try {
-                val result = SupabaseClient.verifyPhoneOtp(phone, SaudiLoginInput.normalizeOtp(otp))
-                // لا يبقى الرمز في الذاكرة بعد إرسال طلب التحقق، ناجحًا كان أو فاشلًا.
-                otp = ""
+                val result = SupabaseClient.phoneSignIn(phone, password, deviceId, if (signUp) driverName.trim() else null,
+                    resetCode.takeIf { forgot && !signUp })
+                password = ""
+                resetCode = ""
                 if (result.isFailure) {
-                    errorMessage = otpVerificationErrorMessage(context, result.exceptionOrNull())
+                    val message = result.exceptionOrNull()?.message.orEmpty()
+                    // The number changed hands between the check and now: show the page that fits it.
+                    if ("[P-TAKEN]" in message) phoneStage = PhoneStage.SignIn
+                    if ("[P-NOT-REGISTERED]" in message) phoneStage = PhoneStage.SignUp
+                    errorMessage = codedMessage(result.exceptionOrNull()) ?: SupabaseClient.phoneAccessMessage("server")
                     return@launch
                 }
                 clearPhoneInput()
@@ -443,7 +444,7 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
                 throw cancelled
             } catch (_: Exception) {
                 SupabaseClient.clearSession()
-                errorMessage = context.getString(R.string.login_err_otp_confirm)
+                errorMessage = SupabaseClient.phoneAccessMessage("server")
             } finally {
                 if (journey == AuthJourney.Authenticating) journey = AuthJourney.Idle
             }
@@ -525,16 +526,12 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
         }
     }
 
-    val phoneError = if (phoneValidationRequested && !SaudiLoginInput.isSaudiMobile(phone)) {
-        stringResource(R.string.login_err_phone_format)
+    val phoneError = if (phoneValidationRequested && !SaudiLoginInput.isSupportedMobile(phone)) {
+        stringResource(R.string.login_err_mobile_format)
     } else {
         null
     }
-    val otpError = if (otpValidationRequested && !SaudiLoginInput.isSixDigitOtp(otp)) {
-        stringResource(R.string.login_err_otp_format)
-    } else {
-        null
-    }
+    val nameError = if (nameValidationRequested && driverName.trim().length < 2) stringResource(R.string.login_err_name) else null
 
     Box(
         modifier = Modifier
@@ -628,37 +625,45 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
                                 else -> stringResource(R.string.login_title_signin)
                             },
                             phone = phone,
-                            otp = otp,
-                            otpRequested = otpRequested,
-                            otpCooldownSeconds = otpCooldownSeconds,
+                            stage = phoneStage,
+                            name = driverName,
                             phoneError = phoneError,
-                            otpError = otpError,
+                            nameError = nameError,
                             serverError = errorMessage,
                             infoMessage = infoMessage,
                             isBusy = isBusy,
                             googleBusy = isBusy && googleFlow,
-                            phoneAvailable = phoneAvailable || otpRequested,
                             journey = journey,
                             phoneFocus = phoneFocus,
-                            otpFocus = otpFocus,
+                            nameFocus = nameFocus,
                             onPhoneChange = {
-                                if (phone != it) {
-                                    otp = ""
-                                    otpRequested = false
-                                    otpValidationRequested = false
-                                }
+                                if (phone != it && phoneStage != PhoneStage.Enter) phoneStage = PhoneStage.Enter
                                 phone = it.take(32)
                                 phoneValidationRequested = false
                                 errorMessage = null
                             },
-                            onOtpChange = {
-                                otp = SaudiLoginInput.otpDigits(it).take(6)
-                                otpValidationRequested = false
+                            password = password,
+                            passwordError = if (passwordValidationRequested && !SaudiLoginInput.isUsablePassword(password)) stringResource(R.string.login_err_password) else null,
+                            resetCode = resetCode,
+                            forgot = forgot && phoneStage == PhoneStage.SignIn,
+                            onPasswordChange = { password = it.take(72); passwordValidationRequested = false; errorMessage = null },
+                            onResetChange = { resetCode = it.filter(Char::isDigit).take(6); errorMessage = null },
+                            onForgot = { forgot = !forgot; resetCode = ""; errorMessage = null },
+                            onNameChange = {
+                                driverName = it.take(80)
+                                nameValidationRequested = false
                                 errorMessage = null
                             },
                             onGoogle = ::submitGoogle,
-                            onRequestOtp = ::requestOtp,
-                            onVerifyOtp = ::verifyOtp
+                            onContinue = ::continueWithPhone,
+                            onEnter = ::enterWithPhone,
+                            onOtherNumber = {
+                                phoneStage = PhoneStage.Enter
+                                forgot = false
+                                password = ""
+                                resetCode = ""
+                                errorMessage = null
+                            },
                         )
                     }
                     }
@@ -713,24 +718,30 @@ private fun OrDivider() {
 private fun AuthenticationCard(
     title: String,
     phone: String,
-    otp: String,
-    otpRequested: Boolean,
-    otpCooldownSeconds: Int,
+    stage: PhoneStage,
+    name: String,
     phoneError: String?,
-    otpError: String?,
+    nameError: String?,
     serverError: String?,
     infoMessage: String?,
     isBusy: Boolean,
     googleBusy: Boolean,
-    phoneAvailable: Boolean,
     journey: AuthJourney,
     phoneFocus: FocusRequester,
-    otpFocus: FocusRequester,
+    nameFocus: FocusRequester,
+    password: String,
+    passwordError: String?,
+    resetCode: String,
+    forgot: Boolean,
+    onPasswordChange: (String) -> Unit,
+    onResetChange: (String) -> Unit,
+    onForgot: () -> Unit,
     onPhoneChange: (String) -> Unit,
-    onOtpChange: (String) -> Unit,
+    onNameChange: (String) -> Unit,
     onGoogle: () -> Unit,
-    onRequestOtp: () -> Unit,
-    onVerifyOtp: () -> Unit
+    onContinue: () -> Unit,
+    onEnter: () -> Unit,
+    onOtherNumber: () -> Unit,
 ) {
     SabbaqCard(
         title = title,
@@ -744,79 +755,123 @@ private fun AuthenticationCard(
             busyText = authProgressLabel(journey),
             enabled = !isBusy,
         )
-        if (phoneAvailable) {
         OrDivider()
         SabbaqSectionTitle(
-            title = stringResource(R.string.login_saudi_mobile),
-            subtitle = if (otpRequested) stringResource(R.string.login_otp_prompt_entered) else stringResource(R.string.login_otp_prompt)
+            title = when (stage) {
+                PhoneStage.Enter -> stringResource(R.string.login_mobile)
+                PhoneStage.SignIn -> stringResource(R.string.login_phone_signin_title)
+                PhoneStage.SignUp -> stringResource(R.string.login_phone_signup_title)
+            },
+            subtitle = when (stage) {
+                PhoneStage.Enter -> stringResource(R.string.login_phone_prompt)
+                PhoneStage.SignIn -> stringResource(R.string.login_phone_signin_body)
+                PhoneStage.SignUp -> stringResource(R.string.login_phone_signup_body)
+            }
         )
         OutlinedTextField(
             value = phone,
             onValueChange = onPhoneChange,
             enabled = !isBusy,
             singleLine = true,
-            label = { Text(stringResource(R.string.login_saudi_mobile)) },
+            label = { Text(stringResource(R.string.login_mobile)) },
             placeholder = { Text("05XXXXXXXX") },
             leadingIcon = { Icon(Icons.Outlined.Phone, contentDescription = null) },
             isError = phoneError != null,
             supportingText = phoneError?.let { { Text(it) } },
             textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = if (otpRequested) ImeAction.Next else ImeAction.Done),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone,
+                imeAction = if (stage == PhoneStage.SignUp) ImeAction.Next else ImeAction.Done),
             keyboardActions = KeyboardActions(
-                onNext = { if (otpRequested) otpFocus.requestFocus() },
-                onDone = { if (!otpRequested) onRequestOtp() else onVerifyOtp() }
+                onNext = { nameFocus.requestFocus() },
+                onDone = { if (stage == PhoneStage.Enter) onContinue() else onEnter() }
             ),
             modifier = Modifier.fillMaxWidth().focusRequester(phoneFocus)
         )
-        if (otpRequested) {
-            val otpStateDesc = stringResource(R.string.login_otp_desc)
+        if (stage == PhoneStage.SignUp) {
             OutlinedTextField(
-                value = otp,
-                onValueChange = onOtpChange,
+                value = name,
+                onValueChange = onNameChange,
                 enabled = !isBusy,
                 singleLine = true,
-                label = { Text(stringResource(R.string.login_otp_label)) },
-                placeholder = { Text("123456") },
-                leadingIcon = { Icon(Icons.Outlined.Key, contentDescription = null) },
-                isError = otpError != null,
-                supportingText = otpError?.let { { Text(it) } },
-                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onVerifyOtp() }),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(otpFocus)
-                    .semantics { stateDescription = otpStateDesc }
+                label = { Text(stringResource(R.string.login_phone_name)) },
+                isError = nameError != null,
+                supportingText = nameError?.let { { Text(it) } },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onEnter() }),
+                modifier = Modifier.fillMaxWidth().focusRequester(nameFocus)
             )
         }
+
+        if (stage != PhoneStage.Enter) {
+            if (forgot) {
+                OutlinedTextField(
+                    value = resetCode,
+                    onValueChange = onResetChange,
+                    enabled = !isBusy,
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.login_phone_reset_label)) },
+                    supportingText = { Text(stringResource(R.string.login_phone_reset_hint)) },
+                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            var shown by remember { mutableStateOf(false) }
+            OutlinedTextField(
+                value = password,
+                onValueChange = onPasswordChange,
+                enabled = !isBusy,
+                singleLine = true,
+                label = { Text(stringResource(if (forgot) R.string.login_phone_new_password else R.string.login_phone_password)) },
+                leadingIcon = { Icon(Icons.Outlined.Key, contentDescription = null) },
+                trailingIcon = {
+                    TextButton(onClick = { shown = !shown }) {
+                        Text(stringResource(if (shown) R.string.login_phone_password_hide else R.string.login_phone_password_show))
+                    }
+                },
+                visualTransformation = if (shown) androidx.compose.ui.text.input.VisualTransformation.None
+                    else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                isError = passwordError != null,
+                supportingText = { Text(passwordError ?: stringResource(R.string.login_phone_password_hint)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onEnter() }),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (stage == PhoneStage.SignIn) {
+                TextButton(onClick = onForgot, enabled = !isBusy, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(if (forgot) R.string.login_phone_remembered else R.string.login_phone_forgot))
+                }
+            }
         }
 
         SabbaqAnimatedMessage(infoMessage, SabbaqTone.Success)
         SabbaqAnimatedMessage(serverError, SabbaqTone.Error)
 
-        if (phoneAvailable && otpRequested) {
-            SabbaqButton(
-                text = stringResource(R.string.login_verify_continue),
-                onClick = onVerifyOtp,
+        when (stage) {
+            PhoneStage.Enter -> SabbaqButton(
+                text = stringResource(R.string.login_phone_continue),
+                onClick = onContinue,
+                enabled = !isBusy,
                 busy = isBusy && !googleBusy,
-                busyText = authProgressLabel(journey),
-            )
-            SabbaqButton(
-                text = if (otpCooldownSeconds > 0) stringResource(R.string.login_resend_in, otpCooldownSeconds) else stringResource(R.string.login_resend),
-                onClick = onRequestOtp,
-                enabled = !isBusy && otpCooldownSeconds == 0,
-                style = SabbaqButtonStyle.Text,
-                icon = Icons.Outlined.Autorenew,
-            )
-        } else if (phoneAvailable) {
-            SabbaqButton(
-                text = stringResource(R.string.login_send_otp),
-                onClick = onRequestOtp,
-                enabled = !isBusy && otpCooldownSeconds == 0,
-                busy = isBusy && !googleBusy,
-                busyText = stringResource(R.string.login_sending_otp),
+                busyText = stringResource(R.string.login_phone_checking),
                 style = SabbaqButtonStyle.Secondary,
             )
+            else -> {
+                SabbaqButton(
+                    text = if (stage == PhoneStage.SignIn) stringResource(R.string.login_phone_signin) else stringResource(R.string.login_phone_signup),
+                    onClick = onEnter,
+                    enabled = !isBusy,
+                    busy = isBusy && !googleBusy,
+                    busyText = stringResource(R.string.login_phone_signing_in),
+                )
+                SabbaqButton(
+                    text = stringResource(R.string.login_phone_other_number),
+                    onClick = onOtherNumber,
+                    enabled = !isBusy,
+                    style = SabbaqButtonStyle.Text,
+                    icon = Icons.Outlined.Autorenew,
+                )
+            }
         }
     }
 }
@@ -1024,6 +1079,15 @@ internal object SaudiLoginInput {
         return Regex("^(?:\\+9665|009665|9665|05|5)\\d{8}$").matches(compact)
     }
 
+    /** A Saudi 05… or a Jordanian 07[789]… mobile, as the phone sign-in accepts (0060). */
+    fun isSupportedMobile(value: String): Boolean {
+        val compact = normalizeDigits(value).filterNot { it.isWhitespace() || it == '-' || it == '(' || it == ')' }
+        return isSaudiMobile(value) || Regex("^(?:\\+9627|009627|9627|07)[789]\\d{7}$").matches(compact)
+    }
+
+    /** 6 to 72 characters, no space at either end: the server's rule for a phone sign-in password (0060). */
+    fun isUsablePassword(value: String): Boolean = value.length in 6..72 && value.trim() == value
+
     fun otpDigits(value: String): String = normalizeDigits(value).filter(Char::isDigit)
 
     fun normalizeOtp(value: String): String = otpDigits(value)
@@ -1073,19 +1137,6 @@ private fun googleErrorMessage(context: Context, error: Throwable?): String {
 
 /** A message already written for the driver, carrying its support code («… [OTP-EXPIRED]»), is shown as is. */
 private fun codedMessage(error: Throwable?): String? = error?.message?.takeIf { Regex("""\[[A-Z0-9-]{3,24}]""").containsMatchIn(it) }
-
-private fun otpRequestErrorMessage(context: Context, error: Throwable?): String = when (error?.message) {
-    "تم تجاوز حد المحاولات؛ يرجى الانتظار" -> context.getString(R.string.login_err_otp_rate)
-    "أدخل رقم جوال سعودي بصيغة +9665XXXXXXXX" -> context.getString(R.string.login_err_phone_invalid)
-    else -> codedMessage(error) ?: context.getString(R.string.login_err_otp_send)
-}
-
-private fun otpVerificationErrorMessage(context: Context, error: Throwable?): String = when (error?.message) {
-    "رمز التحقق يجب أن يتكون من 6 أرقام" -> context.getString(R.string.login_err_otp_six)
-    "اطلب رمز تحقق جديدًا قبل التحقق" -> context.getString(R.string.login_err_otp_request_first)
-    "تم تجاوز حد المحاولات؛ يرجى الانتظار" -> context.getString(R.string.login_err_otp_rate_new)
-    else -> codedMessage(error) ?: context.getString(R.string.login_err_otp_verify)
-}
 
 private fun licenseErrorMessage(context: Context, error: Throwable?): String = when (error?.message) {
     "الحساب مرتبط بجهاز آخر" -> context.getString(R.string.login_err_device_other)

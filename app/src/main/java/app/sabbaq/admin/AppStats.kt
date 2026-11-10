@@ -1,0 +1,225 @@
+package app.sabbaq.admin
+
+import app.sabbaq.LocaleManager
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+
+/** One period of the fleet's telemetry (`admin_app_stats`, 0056). */
+data class StatsPeriod(
+    val devices: Long = 0, val monitoring: Long = 0, val offers: Long = 0, val matched: Long = 0, val rejected: Long = 0,
+    val taps: Long = 0, val confirmed: Long = 0, val unconfirmed: Long = 0, val readMisses: Long = 0,
+    val crashes: Long = 0, val kills: Long = 0, val freezes: Long = 0, val tapP50: Long? = null, val tapP90: Long? = null,
+)
+
+data class StatsDay(val day: String, val period: StatsPeriod)
+
+data class AdminAppStats(
+    val days: Int, val current: StatsPeriod, val previous: StatsPeriod, val daily: List<StatsDay>,
+    val versions: List<Pair<String, Long>>, val newMembers: Long, val newMembersBefore: Long, val subscribed: Long, val trial: Long,
+    val loginFailures: Long, val loginFailuresBefore: Long,
+    /** Each ride-app version's taps and confirmations over 48 hours. */
+    val rideVersions: List<RideVersion> = emptyList(),
+    /** Each screen profile's outcomes on the phones (schema 5). */
+    val profiles: List<ProfileOutcome> = emptyList(),
+)
+
+/** One step the engine took by itself (0058). */
+data class AutohealStep(val at: java.time.Instant?, val provider: String, val version: String, val stage: String, val policy: Int?, val detail: String?) {
+    /** The step in words. */
+    val label: String get() = if (LocaleManager.isArabic()) when (stage) {
+        "requested" -> "رصد مشكلة وطلب ملف شاشة"
+        "waiting" -> "ينتظر Claude Code: انسخ الطلب وأرسله"
+        "shadow" -> "كتب ملف شاشة ويجرّبه في الظل"
+        "live" -> "فعّل الملف بعد أن طابق"
+        "approved" -> "اعتمد الإصلاح لكل الجوالات"
+        "dropped" -> "ألغى ملفًا لم يثبت"
+        "invalid" -> "رفض ملفًا لم يجتز الفحص"
+        "no_key" -> "لا يوجد مفتاح Anthropic في أسرار الخادم"
+        "no_samples" -> "لا توجد عيّنات شاشة لهذه النسخة بعد"
+        "model_failed" -> "تعذر على النموذج كتابة الملف"
+        else -> stage
+    } else when (stage) {
+        "requested" -> "Found a problem and asked for a profile"
+        "waiting" -> "Waiting for Claude Code: copy the request and send it"
+        "shadow" -> "Wrote a profile, trying it in shadow"
+        "live" -> "Turned the profile on after it agreed"
+        "approved" -> "Approved the fix for every phone"
+        "dropped" -> "Dropped a profile that did not hold"
+        "invalid" -> "Refused a profile that failed the check"
+        "no_key" -> "No Anthropic key in the server's secrets"
+        "no_samples" -> "No screen samples for this version yet"
+        "model_failed" -> "The model could not write the profile"
+        else -> stage
+    }
+}
+
+/** The message the owner sends to Claude Code for a waiting repair (.claude/skills/engine-repair). */
+object EngineRepairRequest {
+    /** Waiting requests: the newest step of each ride-app version is still «waiting». */
+    fun waiting(steps: List<AutohealStep>): List<AutohealStep> =
+        steps.groupBy { it.provider to it.version }.values.mapNotNull { it.maxByOrNull { s -> s.at ?: java.time.Instant.EPOCH } }.filter { it.stage == "waiting" }
+
+    fun text(step: AutohealStep): String =
+        "إصلاح محرك سبّاق: ${step.provider} ${step.version} — طلب من الإصلاح الذاتي (${step.detail.orEmpty()}). " +
+            "نفّذ .claude/skills/engine-repair/SKILL.md في مستودع سبّاق على الفرع الحالي."
+}
+
+data class RideVersion(val provider: String, val version: String, val drivers: Long, val taps: Long, val confirmed: Long, val firstSeen: java.time.Instant?)
+
+data class ProfileOutcome(val id: String, val outcome: String, val count: Long, val drivers: Long)
+
+/**
+ * The statistics layer's judgement (owner, 2026-11-08): each measure of performance, efficiency or quality, its
+ * value now and the period before, whether it is good, and where in the administration it is managed. Thresholds
+ * are the engine's own standards (tap within 150 ms, nine in ten offers read, eight in ten taps confirmed).
+ */
+object AppStats {
+    enum class Area { PERFORMANCE, EFFICIENCY, QUALITY, RIDE_APPS, GROWTH }
+    enum class Health { GOOD, WATCH, BAD, NO_DATA }
+
+    /** Where the administration acts on a measure. */
+    enum class Manage { ENGINE, RELEASES, DEVICE_READINESS, LOGIN, DRIVERS, LEARNING, NONE }
+
+    data class Measure(
+        val area: Area, val name: String, val value: String, val before: String?, val health: Health, val meaning: String,
+        val action: String?, val manage: Manage,
+    )
+
+    private fun t(ar: String, en: String) = if (LocaleManager.isArabic()) ar else en
+
+    fun parse(o: JsonObject): AdminAppStats {
+        fun period(p: JsonObject?) = StatsPeriod(
+            p.l("devices"), p.l("monitoring"), p.l("offers"), p.l("matched"), p.l("rejected"), p.l("taps"), p.l("confirmed"),
+            p.l("unconfirmed"), p.l("read_misses"), p.l("crashes"), p.l("kills"), p.l("freezes"),
+            p?.int("tap_p50")?.toLong(), p?.int("tap_p90")?.toLong())
+        val m = o["members"] as? JsonObject
+        val lf = o["login_failures"] as? JsonObject
+        return AdminAppStats(
+            days = o.int("days") ?: 7, current = period(o["current"] as? JsonObject), previous = period(o["previous"] as? JsonObject),
+            daily = (o["daily"] as? JsonArray).orEmpty().mapNotNull { e -> (e as? JsonObject)?.let { StatsDay(it.str("day") ?: return@mapNotNull null, period(it)) } },
+            versions = (o["versions"] as? JsonArray).orEmpty().mapNotNull { e -> (e as? JsonObject)?.let { (it.str("app_version") ?: return@mapNotNull null) to it.l("devices") } },
+            newMembers = m.l("new"), newMembersBefore = m.l("new_before"), subscribed = m.l("subscribed"), trial = m.l("trial"),
+            loginFailures = lf.l("current"), loginFailuresBefore = lf.l("previous"),
+            rideVersions = (o["ride_versions"] as? JsonArray).orEmpty().mapNotNull { e ->
+                val r = e as? JsonObject ?: return@mapNotNull null
+                RideVersion(r.str("provider") ?: return@mapNotNull null, r.str("target_app_version") ?: return@mapNotNull null,
+                    r.l("drivers"), r.l("taps"), r.l("confirmed"), r.instant("first_seen"))
+            },
+            profiles = (o["profiles"] as? JsonArray).orEmpty().mapNotNull { e ->
+                val r = e as? JsonObject ?: return@mapNotNull null
+                ProfileOutcome(r.str("id") ?: return@mapNotNull null, r.str("outcome").orEmpty(), r.l("n"), r.l("drivers"))
+            },
+        )
+    }
+
+    private fun JsonObject?.l(key: String): Long = this?.int(key)?.toLong() ?: 0L
+
+    private fun pct(part: Long, whole: Long): Int? = if (whole <= 0) null else ((part * 100.0) / whole).toInt()
+
+    private fun pctText(v: Int?) = v?.let { "$it%" } ?: "—"
+
+    fun measures(s: AdminAppStats): List<Measure> {
+        val c = s.current; val p = s.previous
+        val list = mutableListOf<Measure>()
+
+        // Performance: how fast Sabbaq taps.
+        val p50 = c.tapP50
+        list += Measure(Area.PERFORMANCE, t("سرعة النقر (الوسيط)", "Tap speed (median)"), p50?.let { t("$it مللي ثانية", "$it ms") } ?: "—",
+            s.previous.tapP50?.let { t("$it مللي ثانية", "$it ms") },
+            when { p50 == null -> Health.NO_DATA; p50 <= 150 -> Health.GOOD; p50 <= 300 -> Health.WATCH; else -> Health.BAD },
+            t("من ظهور الطلب إلى نقرة القبول. كل جزء من الثانية يسبق سائقًا آخر.", "From the offer appearing to the accept tap. Every fraction of a second beats another driver."),
+            t("فعّل «التيربو» افتراضيًا أو راجع توقيتات المحرك عن بعد.", "Turn Turbo on by default or review the remote engine's timings."), Manage.ENGINE)
+        list += Measure(Area.PERFORMANCE, t("أبطأ 10% من النقرات", "Slowest 10% of taps"), c.tapP90?.let { t("$it مللي ثانية", "$it ms") } ?: "—",
+            p.tapP90?.let { t("$it مللي ثانية", "$it ms") },
+            when { c.tapP90 == null -> Health.NO_DATA; c.tapP90 <= 400 -> Health.GOOD; c.tapP90 <= 800 -> Health.WATCH; else -> Health.BAD },
+            t("الأجهزة البطيئة أو المشغولة؛ إن ارتفع فجوال أو نسخة بعينها تبطئ.", "Slow or busy phones; when it rises, a phone model or version slows down."), null, Manage.NONE)
+
+        // Efficiency: from an offer seen to an accept that holds.
+        val read = pct(c.offers, c.offers + c.readMisses)
+        list += Measure(Area.EFFICIENCY, t("نسبة قراءة الطلبات", "Offers read"), pctText(read), pctText(pct(p.offers, p.offers + p.readMisses)),
+            when { read == null -> Health.NO_DATA; read >= 95 -> Health.GOOD; read >= 85 -> Health.WATCH; else -> Health.BAD },
+            t("من كل الطلبات التي ظهرت للسائقين، كم قرأ سبّاق كاملًا (${c.readMisses} فاتت قراءتها).", "Of all offers shown to drivers, how many Sabbaq read fully (${c.readMisses} missed)."),
+            t("راجع «عيّنات الشاشات» و«التعلم»، أو أضف كلمات من «المحرك عن بعد».", "Review the screen samples and learning, or add words in the remote engine."), Manage.LEARNING)
+        val confirm = pct(c.confirmed, c.taps)
+        list += Measure(Area.EFFICIENCY, t("نسبة القبول المؤكد", "Accepts confirmed"), pctText(confirm), pctText(pct(p.confirmed, p.taps)),
+            when { confirm == null -> Health.NO_DATA; confirm >= 80 -> Health.GOOD; confirm >= 60 -> Health.WATCH; else -> Health.BAD },
+            t("من كل نقرة قبول، كم انتهت برحلة فعلًا (${c.confirmed} من ${c.taps}). الباقي سبقه سائق آخر أو لم تقع النقرة.", "Of every accept tap, how many became a trip (${c.confirmed} of ${c.taps}). The rest were taken by another driver or missed."),
+            t("راجع «إعادة النقر» في المحرك عن بعد.", "Review «tap again» in the remote engine."), Manage.ENGINE)
+        list += Measure(Area.EFFICIENCY, t("طلبات رآها سبّاق", "Offers seen"), c.offers.toString(), p.offers.toString(), Health.GOOD,
+            t("طابق منها ${c.matched} شروط السائقين، ورُفض ${c.rejected} بشروطهم.", "${c.matched} matched drivers' conditions; ${c.rejected} were rejected by them."), null, Manage.NONE)
+
+        // Quality: stability on the phones.
+        val perDevice = { n: Long -> if (c.devices <= 0) null else n.toDouble() / c.devices / s.days }
+        val crashRate = perDevice(c.crashes)
+        list += Measure(Area.QUALITY, t("الأعطال", "Crashes"), c.crashes.toString(), p.crashes.toString(),
+            when { crashRate == null -> Health.NO_DATA; c.crashes == 0L -> Health.GOOD; crashRate < 0.1 -> Health.WATCH; else -> Health.BAD },
+            t("انهيار سبّاق على جوالات السائقين. أي رقم فوق الصفر عطل يحتاج إصلاحًا.", "Sabbaq crashing on drivers' phones. Anything above zero is a fault to fix."),
+            t("راجع «تقرير الإصدارات» لترى النسخة، وأرسل للمطوّر.", "See the version report for the version, and tell the developer."), Manage.RELEASES)
+        val killRate = perDevice(c.kills)
+        list += Measure(Area.QUALITY, t("إيقاف أندرويد لسبّاق", "Android killing Sabbaq"), c.kills.toString(), p.kills.toString(),
+            when { killRate == null -> Health.NO_DATA; killRate < 1 -> Health.GOOD; killRate < 3 -> Health.WATCH; else -> Health.BAD },
+            t("مرات أوقف فيها نظام الجوال سبّاق في الخلفية (${killRate?.let { String.format(java.util.Locale.ROOT, "%.1f", it) } ?: "—"} لكل جهاز يوميًا).",
+                "Times the phone's system stopped Sabbaq in the background (${killRate?.let { String.format(java.util.Locale.ROOT, "%.1f", it) } ?: "—"} per device a day)."),
+            t("راجع شركات الجوالات في «تقرير الإصدارات» وأرسل للسائقين إشعارًا بخطوات «جاهزية الجهاز».", "See the makers in the version report and send drivers the «device readiness» steps."), Manage.DEVICE_READINESS)
+        list += Measure(Area.QUALITY, t("تجمّد التطبيق", "App freezes"), c.freezes.toString(), p.freezes.toString(),
+            if (c.freezes == 0L) Health.GOOD else Health.WATCH,
+            t("مرات علّق فيها سبّاق فأغلقه أندرويد.", "Times Sabbaq hung and Android closed it."), null, Manage.RELEASES)
+        list += Measure(Area.QUALITY, t("فشل الدخول", "Failed sign-ins"), s.loginFailures.toString(), s.loginFailuresBefore.toString(),
+            when { s.loginFailures == 0L -> Health.GOOD; s.loginFailures <= s.newMembers -> Health.WATCH; else -> Health.BAD },
+            t("محاولات دخول فشلت مقابل ${s.newMembers} عضوًا جديدًا.", "Failed sign-ins against ${s.newMembers} new members."),
+            t("افتح «مشاكل الدخول» لترى السبب ومن يحلّه.", "Open «Sign-in problems» for the cause and who fixes it."), Manage.LOGIN)
+
+        // Ride apps: a new version that breaks accepting shows here first (Jeeny 24.1.0, 2026-11-08).
+        for (v in s.rideVersions) {
+            val rate = pct(v.confirmed, v.taps)
+            list += Measure(Area.RIDE_APPS, "${providerName(v.provider)} ${v.version}", pctText(rate), null,
+                when { v.taps < 5 -> Health.NO_DATA; rate!! >= 70 -> Health.GOOD; rate >= 40 -> Health.WATCH; else -> Health.BAD },
+                t("قبول مؤكد ${v.confirmed} من ${v.taps} نقرة عند ${v.drivers} سائق خلال 48 ساعة.", "${v.confirmed} of ${v.taps} taps confirmed for ${v.drivers} drivers in 48 hours."),
+                t("نسخة تطبيق رحلات يهبط معها القبول: أوقف النقر عليها بملف «block» فورًا، ثم انشر ملف شاشة لها في وضع «shadow» ثم «live» من «المحرك عن بعد» ← «النقر وملفات الشاشات».",
+                    "A ride-app version where accepting drops: stop tapping on it with a «block» profile at once, then publish a screen profile for it as «shadow» then «live» from the remote engine → «Taps & screen profiles»."),
+                Manage.ENGINE)
+        }
+        for ((id, outcomes) in s.profiles.groupBy { it.id }) {
+            val n = { o: String -> outcomes.filter { it.outcome == o }.sumOf { it.count } }
+            val agree = n("agree"); val differ = n("differ")
+            val shadowRate = pct(agree, agree + differ)
+            list += Measure(Area.RIDE_APPS, t("ملف الشاشة $id", "Screen profile $id"),
+                when { n("block") > 0 -> t("يوقف النقر (${n("block")})", "blocking (${n("block")})"); n("live") > 0 -> t("حي (${n("live")})", "live (${n("live")})")
+                       else -> t("ظل: يطابق ${pctText(shadowRate)}", "shadow: agrees ${pctText(shadowRate)}") }, null,
+                when { n("live") > 0 || n("block") > 0 -> Health.GOOD; shadowRate == null -> Health.NO_DATA; shadowRate >= 90 -> Health.GOOD; shadowRate >= 70 -> Health.WATCH; else -> Health.BAD },
+                t("${outcomes.sumOf { it.drivers }} سائق. في الظل يُقرأ الملف ولا يُستعمل، ويُقارن بالقارئ المدمج.", "${outcomes.sumOf { it.drivers }} drivers. In shadow the profile is read, not used, and compared with the built-in reader."),
+                t("إن طابق 90% أو أكثر في الظل فارفعه إلى «live».", "When it agrees 90% or more in shadow, promote it to «live»."), Manage.ENGINE)
+        }
+
+        // Growth: the fleet.
+        list += Measure(Area.GROWTH, t("أجهزة نشطة", "Active devices"), c.devices.toString(), p.devices.toString(),
+            when { c.devices == 0L -> Health.NO_DATA; c.devices >= p.devices -> Health.GOOD; else -> Health.WATCH },
+            t("جوالات أرسلت نبضة خلال الفترة؛ ${c.monitoring} سائق راقب فعلًا.", "Phones that reported in the period; ${c.monitoring} drivers actually monitored."), null, Manage.DRIVERS)
+        list += Measure(Area.GROWTH, t("أعضاء جدد", "New members"), s.newMembers.toString(), s.newMembersBefore.toString(),
+            if (s.newMembers >= s.newMembersBefore) Health.GOOD else Health.WATCH,
+            t("الآن ${s.subscribed} مشترك و${s.trial} في التجربة.", "Now ${s.subscribed} subscribers and ${s.trial} on trial."), null, Manage.DRIVERS)
+        return list
+    }
+
+    /** The one line at the top: the worst measure, or that all is well. */
+    fun headline(measures: List<Measure>): String {
+        val bad = measures.filter { it.health == Health.BAD }
+        val watch = measures.filter { it.health == Health.WATCH }
+        return when {
+            bad.isNotEmpty() -> t("يحتاج تدخلًا: ${bad.joinToString("، ") { it.name }}.", "Needs action: ${bad.joinToString(", ") { it.name }}.")
+            watch.isNotEmpty() -> t("جيد، مع متابعة: ${watch.joinToString("، ") { it.name }}.", "Good, keep an eye on: ${watch.joinToString(", ") { it.name }}.")
+            measures.all { it.health == Health.NO_DATA } -> t("لا بيانات بعد في هذه الفترة.", "No data in this period yet.")
+            else -> t("التطبيق يعمل جيدًا في كل المقاييس.", "The app is doing well on every measure.")
+        }
+    }
+
+    private fun providerName(p: String) = when (p) { "jeeny" -> t("جيني", "Jeeny"); "bolt" -> t("بولت", "Bolt"); "petra" -> t("بترا", "Petra"); else -> p }
+
+    fun areaLabel(a: Area): String = when (a) {
+        Area.PERFORMANCE -> t("الأداء", "Performance")
+        Area.EFFICIENCY -> t("الكفاءة", "Efficiency")
+        Area.QUALITY -> t("الجودة والاستقرار", "Quality and stability")
+        Area.RIDE_APPS -> t("تطبيقات الرحلات والمحرك عن بعد", "Ride apps and the remote engine")
+        Area.GROWTH -> t("الأسطول والنمو", "Fleet and growth")
+    }
+}

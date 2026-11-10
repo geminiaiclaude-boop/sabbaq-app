@@ -28,7 +28,7 @@ class EnginePolicyTest {
         val p = EnginePolicy.DEFAULT
         assertEquals(JeenyLexicon.ACCEPT, p.list("jeeny.accept"))
         assertEquals(BoltScreenReader.ACCEPT_IDS, p.list("bolt.accept_ids"))
-        assertEquals(listOf(150L, 400L), p.timing.rereadDelaysMs)
+        assertEquals(listOf(50L, 150L, 400L), p.timing.rereadDelaysMs)
         assertEquals(OfferFlow.POST_ACCEPT_TIMEOUT_MS, p.timing.postAcceptTimeoutMs)
         assertEquals(OfferFlow.WATCHDOG_MS, p.timing.watchdogMs)
         assertEquals(OfferFlow.SAME_RIDE_COOLDOWN_MS, p.timing.sameRideCooldownMs)
@@ -67,7 +67,7 @@ class EnginePolicyTest {
         assertTrue("entry:jeeny.accept" in errors("""{"lists":{"jeeny.accept":{"add":["${"x".repeat(41)}"]}}}"""))
         assertTrue("list:jeeny.accept" in errors("""{"lists":{"jeeny.accept":{"add":[${(1..61).joinToString(",") { "\"w$it\"" }}]}}}"""))
         assertTrue("version" in errors("""{}""", version = 0))
-        assertTrue("schema" in errors("""{"schema":2}"""))
+        assertTrue("schema" in errors("""{"schema":6}"""))
     }
 
     @Test fun a_reader_can_never_be_left_without_words() {

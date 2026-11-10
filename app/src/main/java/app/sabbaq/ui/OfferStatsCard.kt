@@ -1,5 +1,6 @@
 package app.sabbaq.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -23,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import app.sabbaq.LocaleManager
 import app.sabbaq.R
 import androidx.compose.ui.res.stringResource
 import app.sabbaq.core.OfferStatsTotals
@@ -114,3 +117,48 @@ private fun StatValue(label: String, count: Long, numberFormat: NumberFormat, ti
     }
 }
 
+/**
+ * Today on the work page, under the dial (owner, 2026-11-09): seen, matched the conditions, accepted and not
+ * accepted, one row of small tiles; any tile opens «النشاط والتشخيص». The same day totals as the statistics card.
+ */
+@Composable
+internal fun TodayStatsStrip(onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    // The strip stays on screen across midnight: the store rolls to the new day at each midnight,
+    // so yesterday's numbers never read as today's.
+    LaunchedEffect(context) {
+        OfferStatsStore.init(context)
+        while (true) {
+            OfferStatsStore.refresh()
+            val now = java.time.ZonedDateTime.now()
+            val midnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
+            kotlinx.coroutines.delay(java.time.Duration.between(now, midnight).toMillis() + 1_000L)
+        }
+    }
+    val today by OfferStatsStore.snapshots.collectAsState()
+    val t = today.today
+    val numbers = NumberFormat.getIntegerInstance(SabbaqLocale)
+    val tiles = listOf(
+        Triple(stringResource(R.string.ui_seen), t.visibleOffers, MaterialTheme.colorScheme.primary),
+        Triple(stringResource(R.string.ui_matched), (t.visibleOffers - t.rejectedOffers).coerceAtLeast(0), MaterialTheme.colorScheme.tertiary),
+        Triple(stringResource(R.string.ui_accepted), t.acceptedOffers, LocalSabbaqBrand.current.success),
+        Triple(stringResource(R.string.ui_not_accepted), t.rejectedOffers, MaterialTheme.colorScheme.onSurfaceVariant),
+    )
+    Column(modifier.fillMaxWidth().testTag("today-stats"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.osc_today), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            tiles.forEach { (label, value, color) ->
+                Surface(
+                    shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = stringResource(R.string.ui_activity), onClick = onOpen),
+                ) {
+                    Column(Modifier.padding(vertical = 10.dp, horizontal = 4.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                        Text(numbers.format(value), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
+                        Text(label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
