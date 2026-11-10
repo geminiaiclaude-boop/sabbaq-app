@@ -6,6 +6,7 @@ begin
     if not coalesce(p_ok, false) then raise exception 'EXPECTATION FAILED: %', p_what; end if;
 end;
 $$;
+grant execute on function pg_temp.expect_an(boolean, text) to authenticated, anon;
 
 reset role;
 insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
