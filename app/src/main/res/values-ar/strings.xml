@@ -1244,9 +1244,9 @@
     <string name="zk_go_intro">ارسم الأماكن التي تريد أن تنتهي فيها طلباتك. يقبل سبّاق الطلب متى كانت وجهته داخل إحداها.</string>
     <string name="zk_avoid_intro">ارسم الأماكن التي لا تريد الذهاب إليها. يرفض سبّاق الطلب متى كانت وجهته داخل إحداها.</string>
     <string name="zk_gov_intro">مطارات ومستشفيات وسفارات وجهات حكومية في مدينتك، رسمتها الإدارة جاهزة فلا ترسمها بنفسك. إن شغّلتها يرفض سبّاق الطلب المتجه إليها.</string>
-    <string name="zk_card_go">يقبل الطلبات التي تنتهي في أماكن تختارها.</string>
-    <string name="zk_card_avoid">يرفض الطلبات المتجهة إلى أماكن لا تريدها.</string>
-    <string name="zk_card_gov">مطارات ومستشفيات وسفارات جاهزة من الإدارة؛ مطفأة حتى تشغّلها.</string>
+    <string name="zk_card_go">يقبل سبّاق فقط الطلبات التي تنتهي داخل الأماكن التي ترسمها.</string>
+    <string name="zk_card_avoid">يرفض سبّاق الطلبات المتجهة إلى الأماكن التي ترسمها.</string>
+    <string name="zk_card_gov">يرفض سبّاق الطلبات المتجهة إلى المطارات والمستشفيات والسفارات في مدينتك. مطفأة حتى تشغّلها.</string>
     <string name="zk_card_count">%1$d مفعّلة من %2$d</string>
     <string name="zk_add">إضافة منطقة</string>
     <string name="zk_open">عرض</string>
@@ -1843,4 +1843,6 @@
     <string name="ad_sign_in_never">لم يحدث أبدًا</string>
     <string name="ad_zones_json_help">قائمة JSON حتى %1$s منطقة: [{\"name\":\"…\",\"city\":\"riyadh\",\"category\":\"airport\",\"active\":true,\"points\":[[خط العرض, خط الطول], …]}]. city معرّف مدينة خريطة المدينة (احذفه لكل الدولة)، وcategory أحد: %2$s. «تطبيق» يستبدل القائمة الظاهرة، ولا يُنشر شيء قبل «تحديث استثناءات الوجهة الافتراضية».</string>
     <string name="ad_zones_category_join">" أو "</string>
+    <string name="qc_hint_fare">يقبل سبّاق الطلب فقط إذا كانت أجرته بين الحدين اللذين تكتبهما.</string>
+    <string name="qc_hint_highfare">من هذه الأجرة فأعلى يقبل سبّاق الطلب حتى لو كان الراكب أبعد من وقتك.</string>
 </resources>

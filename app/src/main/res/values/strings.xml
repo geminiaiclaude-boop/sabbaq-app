@@ -1237,9 +1237,9 @@ Write your problem or question and our team will reply here during working hours
     <string name="zk_go_intro">Draw the places you want your rides to end in. Sabbaq accepts an offer whose destination is inside one of them.</string>
     <string name="zk_avoid_intro">Draw the places you do not want to go to. Sabbaq rejects an offer whose destination is inside one of them.</string>
     <string name="zk_gov_intro">Airports, hospitals, embassies and government sites in your city, drawn ready by the administration so you need not draw them. Switched on, Sabbaq rejects offers heading there.</string>
-    <string name="zk_card_go">Accepts offers that end in places you choose.</string>
-    <string name="zk_card_avoid">Rejects offers heading to places you avoid.</string>
-    <string name="zk_card_gov">Airports, hospitals and embassies, ready from the administration; off until you switch them on.</string>
+    <string name="zk_card_go">Sabbaq accepts only offers that end inside the places you draw.</string>
+    <string name="zk_card_avoid">Sabbaq rejects offers heading into the places you draw.</string>
+    <string name="zk_card_gov">Sabbaq rejects offers heading to airports, hospitals and embassies in your city. Off until you switch it on.</string>
     <string name="zk_card_count">%1$d on of %2$d</string>
     <string name="zk_add">Add a zone</string>
     <string name="zk_open">Open</string>
@@ -1836,4 +1836,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="ad_sign_in_never">never</string>
     <string name="ad_zones_json_help">A JSON list of up to %1$s zones: [{\"name\":\"…\",\"city\":\"riyadh\",\"category\":\"airport\",\"active\":true,\"points\":[[latitude, longitude], …]}]. city is a city map id (leave it out for the whole country); category is one of %2$s. «Apply» replaces the list shown; nothing is published before «Update the default destination exclusions».</string>
     <string name="ad_zones_category_join">", "</string>
+    <string name="qc_hint_fare">Sabbaq accepts an offer only when its fare is between your two limits.</string>
+    <string name="qc_hint_highfare">From this fare, Sabbaq accepts even when the rider is farther than your time limit.</string>
 </resources>

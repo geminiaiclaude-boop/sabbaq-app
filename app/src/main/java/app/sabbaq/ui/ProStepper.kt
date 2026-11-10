@@ -89,7 +89,9 @@ internal fun ProConditionCard(
                 headerAction?.invoke()
             }
             if (subtitle != null) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                // Unframed rows («شروط القيادة») keep their hint to two lines at most.
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                    maxLines = if (framed) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
             }
             val activateCd = stringResource(R.string.ps_activate, title)
             val switchState = if (enabled) stringResource(R.string.ps_on) else stringResource(R.string.ps_off)
