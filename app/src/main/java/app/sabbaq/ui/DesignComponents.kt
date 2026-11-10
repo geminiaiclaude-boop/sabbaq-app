@@ -23,7 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Radar
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -55,23 +56,18 @@ import app.sabbaq.ui.theme.tilt3D
 /** Message tone; drives colour, icon and the screen-reader announcement together. */
 enum class SabbaqTone { Info, Success, Error }
 
-/** The brand mark of the design lab: a white tile with the navy radar, beside the name. */
+/** The app's logo on the lab's tile (soft shadow, 10dp corners), beside the name. */
 @Composable
 internal fun SabbaqBrand(compact: Boolean = false, onHero: Boolean = false) {
     val brand = LocalSabbaqBrand.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         val tile = RoundedCornerShape(if (compact) 10.dp else 14.dp)
-        Box(
-            Modifier
+        Image(painterResource(R.drawable.ic_launcher), contentDescription = null,
+            modifier = Modifier
                 .size(if (compact) 40.dp else 56.dp)
                 .shadow(if (onHero) 6.dp else 3.dp, tile, spotColor = Color.Black.copy(alpha = 0.28f))
                 .clip(tile)
-                .background(Color.White)
-                .then(if (onHero) Modifier else Modifier.border(1.dp, brand.cardRim, tile)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Outlined.Radar, contentDescription = null, tint = brand.cardHeader, modifier = Modifier.size(if (compact) 22.dp else 30.dp))
-        }
+                .then(if (onHero) Modifier else Modifier.border(1.dp, brand.cardRim, tile)))
         Column {
             Text(stringResource(R.string.app_name), style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
                 color = if (onHero) brand.onHero else MaterialTheme.colorScheme.onBackground,
@@ -326,10 +322,7 @@ internal fun SabbaqAnimatedMessage(message: String?, tone: SabbaqTone, modifier:
 private class LastNonNull<T>(var value: T?)
 private fun <T> mutableLastNonNull() = LastNonNull<T>(null)
 
-/**
- * The running/stopped state as the design lab's single state button: navy with a live green dot
- * when [ready], soft grey with a grey dot otherwise.
- */
+/** A state pill in the lab's colours: navy with a green check when [ready], soft grey otherwise. */
 @Composable
 internal fun SabbaqStatusPill(text: String, ready: Boolean, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
@@ -339,21 +332,13 @@ internal fun SabbaqStatusPill(text: String, ready: Boolean, modifier: Modifier =
         color = if (ready) brand.cardHeader else colors.surfaceVariant,
         contentColor = if (ready) brand.onCardHeader else colors.onSurfaceVariant,
         border = BorderStroke(if (ready) 1.dp else 1.5.dp, if (ready) Color.White.copy(alpha = 0.18f) else colors.outlineVariant)) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SabbaqStatusDot(ready)
-            Text(text, style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(if (ready) Icons.Outlined.CheckCircle else Icons.Outlined.Info, null, Modifier.size(16.dp),
+                tint = if (ready) brand.liveDot else LocalContentColor.current)
+            Text(text, style = MaterialTheme.typography.labelMedium)
         }
     }
-}
-
-/** The state dot: glowing green while running, flat grey when stopped. */
-@Composable
-internal fun SabbaqStatusDot(on: Boolean, modifier: Modifier = Modifier) {
-    val brand = LocalSabbaqBrand.current
-    Box(modifier.size(11.dp)
-        .then(if (on) Modifier.shadow(6.dp, CircleShape, ambientColor = brand.liveDot, spotColor = brand.liveDot) else Modifier)
-        .clip(CircleShape).background(if (on) brand.liveDot else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)))
 }
 
 /**
