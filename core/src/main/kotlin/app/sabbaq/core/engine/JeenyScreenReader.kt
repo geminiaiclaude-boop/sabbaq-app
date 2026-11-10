@@ -453,7 +453,10 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
     private fun isAddressCandidate(raw: String, norm: String, lower: String): Boolean {
         if (raw.isBlank() || raw.length <= 2) return false
         // Only at the start: «الصافية» is a real district.
-        if (lower.startsWith("صافي") || NOT_ADDRESS.any { it in lower } || RIDE_CHIP.any { lower.startsWith(it) }) return false
+        // Jeeny writes «You’ll earn» with a typographic apostrophe.
+        val plain = lower.replace('’', '\'').replace('‘', '\'').replace('ʼ', '\'')
+        if (plain.startsWith("صافي") || NOT_ADDRESS.any { it in plain } || RIDE_CHIP.any { plain.startsWith(it) } || plain.trim() in RIDE_TYPE ||
+            SplitFare.isEarning(plain, config.policy.list("jeeny.earn_words"))) return false
         if (lex.noise.found(norm) || lex.online.found(norm)) return false
         if (JeenyLexicon.LEADING_DISTANCE.found(lower) || lex.time.found(norm)) return false
         if (norm.startsWith("يبعُد") || norm.startsWith("يبعد")) return false
@@ -502,6 +505,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
             "net earning", "after fees", "بعد الرسوم")
         /** The ride-type chip above an English card («Ride to Makkah»): a label, not the pickup. */
         private val RIDE_CHIP = listOf("ride to ", "trip to ")
+        /** The ride-type chip as the whole line («City Ride», owner's sample 2026-11-09). */
+        private val RIDE_TYPE = setOf("city ride", "مشوار داخل المدينة")
         /** [ParsedRide.acceptWord] when the button was found by a fleet-learned id, not by a word. */
         const val LEARNED_ACCEPT_ID = -2
         /** Text, or the description when the node has no text at all (`Pk.dispatch`). */

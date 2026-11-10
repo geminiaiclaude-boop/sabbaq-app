@@ -48,7 +48,9 @@ class JeenyFieldCardTest {
     fun riyal_sign_as_a_character() {
         val (root, frame) = card(line("5.84 ⃁"))
         assertTapped(root, frame)
-        assertEquals(4, JeenyScreenReader(EngineConfig()) { 0L }.read(root, 2400)!!.minutes)
+        val ride = JeenyScreenReader(EngineConfig(destExcludeZonesEnabled = true)) { 0L }.read(root, 2400)!!
+        assertEquals(4, ride.minutes)
+        assertEquals("the ride-type chip is not the pickup", listOf("Al-Rehab - Abdullah Bin Al-Ashhab,", "Near 3253, Awwad Al Qabidi"), ride.addresses)
     }
 
     @Test
@@ -123,6 +125,51 @@ class JeenyFieldCardTest {
         assertEquals(3, ride.minutes)
         assertEquals(listOf("Ar Rawdah - Ibn Abi Al Izz", "أسواق ومخابز العثيمي، Makkah Saudi"), ride.addresses)
         assertEquals("Ar Rawdah - Ibn Abi Al Izz", ride.pickup)
+    }
+
+    /**
+     * Owner's samples (2026-11-09): Jeddah «City Ride» with a national address code and a trailing comma, and
+     * Khobar whose distance line also ends in «away» («683 m away») under a «25 mins» trip label on the map.
+     */
+    @Test
+    fun english_saudi_cards_from_the_owner_samples() {
+        fun read(vararg rows: FakeNode): ParsedRide {
+            val accept = FakeNode(className = "android.widget.FrameLayout", isClickable = true, rect = Bounds(60, 2200, 1020, 2320),
+                children = listOf(FakeNode(text = "Accept Offer", rect = Bounds(300, 2230, 780, 2290))))
+            return JeenyScreenReader(EngineConfig(destExcludeZonesEnabled = true)) { 0L }.read(
+                FakeNode(className = "android.widget.FrameLayout", rect = Bounds(0, 0, 1080, 2400), children = rows.toList() + accept), 2400)!!
+                .also { assertSame(accept, it.acceptNode) }
+        }
+        top = 900
+        val jeddah = read(FakeNode(text = "1 mins", rect = Bounds(300, 260, 560, 320)),
+            line("City Ride"), line(desc = "Close", clickable = true), line("1 mins away"), line("903 m"),
+            line("You’ll earn"), line("⃁ 8.60"), line("Net earning after fees and VAT"),
+            line("Al Manar District - الاجواد, JDJB3860"), line("عيادات المسواك الطبية، بجوار بنك الرياض،"))
+        assertEquals(8.60, jeddah.price!!, 1e-9)
+        assertEquals(1, jeddah.minutes)
+        assertEquals(listOf("Al Manar District - الاجواد, JDJB3860", "عيادات المسواك الطبية، بجوار بنك الرياض،"), jeddah.addresses)
+        assertTrue(DecisionEngine.decide(jeddah, EngineConfig(timeEnabled = true, maxTime = 5, priceEnabled = true, minPrice = 8.0)).accept)
+
+        top = 900
+        val khobar = read(FakeNode(text = "25 mins", rect = Bounds(460, 720, 680, 780)), FakeNode(text = "1 min", rect = Bounds(690, 1260, 860, 1320)),
+            line(desc = "Close", clickable = true), line("1 min away"), line("683 m away"),
+            line("You'll earn"), line("⃁ 16.53"), line("Net earning after fees and VAT"),
+            line("King Khalid Branch Road, Al-Thuqbah"), line("King Saud Street 4289"))
+        assertEquals(16.53, khobar.price!!, 1e-9)
+        assertEquals("the card's «1 min away», not the map's «25 mins»", 1, khobar.minutes)
+        assertEquals(listOf("King Khalid Branch Road, Al-Thuqbah", "King Saud Street 4289"), khobar.addresses)
+    }
+
+    /** Owner's sample (Buraydah, 2026-11-09): offline with the wallet balance and «GO ONLINE»; nothing to tap. */
+    @Test
+    fun the_offline_home_screen_is_never_tapped() {
+        top = 900
+        val root = FakeNode(className = "android.widget.FrameLayout", rect = Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode(text = "⃁ 587.81", rect = Bounds(300, 120, 700, 200)), FakeNode(text = "Off", rect = Bounds(900, 120, 1040, 200)),
+            line("You're Now Offline"), line("The Jeeny service is unavailable here"), line("You're Offline"),
+            FakeNode(text = "GO ONLINE", isClickable = true, rect = Bounds(820, 2060, 1040, 2260))))
+        val ride = JeenyScreenReader(EngineConfig()) { 0L }.read(root, 2400)
+        assertTrue("no offer, no tap", ride?.acceptNode == null)
     }
 
     private fun groupCard(tripLabel: String, pickupLabel: String, pickup: Int, fare: String, value: Double, from: String, to: String) {
