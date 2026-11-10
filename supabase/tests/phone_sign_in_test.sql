@@ -60,6 +60,17 @@ select pg_temp.expect_ph(pg_temp.ask('0551234567', 'other123', 'register') ->> '
 select pg_temp.expect_ph(pg_temp.ask('0558888888', 'other123', 'register') ->> 'decision' = 'taken', 'an SMS-confirmed number on another account');
 select pg_temp.expect_ph(pg_temp.ask('0557777777', 'other123', 'register') ->> 'decision' = 'taken', 'another driver''s number');
 
+-- 0065: a phone sign-in account gets the free trial like a Google one (it got unsupported_or_unverified_identity).
+select pg_temp.expect_ph(public.is_supported_customer_identity('60000000-0000-0000-0000-000000000001'), 'a phone sign-in account is a supported identity');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '60000000-0000-0000-0000-000000000001', false);
+create temp table tr as select public.start_trial('phonepasswordtestdevice01', 200) r;
+reset role;
+select pg_temp.expect_ph((select (r ->> 'ok')::boolean and (r ->> 'created')::boolean from tr), 'the trial starts: ' || (select r::text from tr));
+delete from public.trial_claims where account_id = '60000000-0000-0000-0000-000000000001';
+delete from public.trial_device_claims where account_id = '60000000-0000-0000-0000-000000000001';
+update public.drivers set trial_until = null, device_id = null, device_bound_at = null where id = '60000000-0000-0000-0000-000000000001';
+
 -- Signing in: the password opens from any phone; a wrong one never does.
 delete from private.phone_access_attempts;
 select pg_temp.expect_ph(pg_temp.ask('0551234567', 'sabbaq2026', 'login') ->> 'decision' = 'login', 'the right password signs in');
