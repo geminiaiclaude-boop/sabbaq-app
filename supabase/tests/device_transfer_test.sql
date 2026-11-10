@@ -192,3 +192,6 @@ reset role;
 
 -- The account ID in the drivers list (0070).
 \ir driver_list_id_test.sql
+
+-- The new driver's journey (0071).
+\ir onboarding_funnel_test.sql

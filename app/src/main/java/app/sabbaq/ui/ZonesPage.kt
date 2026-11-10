@@ -273,7 +273,17 @@ internal fun ZoneKindPage(
             MapArea(z.points, if (!on) "#787878" else if (isExclude) "#dc2828" else "#1e9650", if (isExclude) "#c81e1e" else "#148246", if (on) 0.28 else 0.12)
         }
     }
-    ZonesOverviewMap(areas, Modifier.fillMaxWidth().height(300.dp).clip(MaterialTheme.shapes.medium).testTag("zones-overview-map"))
+    var mapOpen by remember { mutableStateOf(false) }
+    ZonesOverviewMap(areas, Modifier.fillMaxWidth().height(260.dp).clip(MaterialTheme.shapes.medium).testTag("zones-overview-map")) { mapOpen = true }
+    if (mapOpen) {
+        val shown = when (kind) {
+            ZoneKind.GO -> include.map { MapZone(it, false) }
+            ZoneKind.AVOID -> exclude.map { MapZone(it, true) }
+            ZoneKind.GOV -> government.map { MapZone(it, true) }
+        }
+        ZoneMapDialog(stringResource(when (kind) { ZoneKind.GO -> R.string.zone_include_title; ZoneKind.AVOID -> R.string.zone_exclude_title; ZoneKind.GOV -> R.string.zk_gov_title }),
+            shown, null) { mapOpen = false }
+    }
 
     if (kind == ZoneKind.GOV) {
         GovernmentZonesPanel(draft, onDraftChange, government, off, cityName = pack?.let { if (app.sabbaq.LocaleManager.isArabic()) it.name_ar else it.name_en },
@@ -290,6 +300,7 @@ internal fun ZoneKindPage(
             modifier = Modifier.testTag(if (isExclude) "zones-exclude-add" else "zones-include-add"),
         )
     }
+    if (kind == ZoneKind.GO) SmartDestinationCondition(draft, errors, onDraftChange)
     Text(stringResource(R.string.zone_privacy_note), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
     if (listOpen) {
@@ -392,9 +403,12 @@ internal fun ZoneKindPage(
     }
 }
 
-/** A map that only shows: the page's zones, fitted, over the driver's city. */
+/**
+ * A map that only shows: the page's zones, fitted, over the driver's city. It does not move under the finger inside the
+ * scrolling page (UX review 2026-11-09); a tap opens it full screen.
+ */
 @Composable
-private fun ZonesOverviewMap(areas: List<MapArea>, modifier: Modifier) {
+private fun ZonesOverviewMap(areas: List<MapArea>, modifier: Modifier, onOpen: () -> Unit) {
     val context = LocalContext.current
     val map = rememberSabbaqMap()
     val packStatus by MapPackStore.status.collectAsState()
@@ -410,7 +424,19 @@ private fun ZonesOverviewMap(areas: List<MapArea>, modifier: Modifier) {
         val all = areas.flatMap { it.points }
         if (all.size >= 3) map.fit(all, animate = false)
     }
-    Box(modifier) { SabbaqMap(map, Modifier.fillMaxSize()) }
+    Box(modifier) {
+        SabbaqMap(map, Modifier.fillMaxSize())
+        // Takes every touch, so a scroll over the map scrolls the page and a tap opens the full map.
+        Box(Modifier.fillMaxSize().clickable(onClickLabel = stringResource(R.string.zk_map_open), onClick = onOpen))
+        Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
+            Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Outlined.Map, contentDescription = null, modifier = Modifier.size(16.dp))
+                Text(stringResource(R.string.zk_map_open), style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
 }
 
 /** The card under the map that opens the zones added to this page. */

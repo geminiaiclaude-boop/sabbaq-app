@@ -548,13 +548,9 @@ private fun AccountRow(
     }
 }
 
-/** This phone's standing: whether access is confirmed here, the app version and the support id. */
+/** This phone's standing: whether access is confirmed here and the app version; the support code is in «معرّفك». */
 @Composable
 private fun DeviceCard(leaseInMemory: Boolean, state: LicenseState?) {
-    @Suppress("DEPRECATION")
-    val clipboard = LocalClipboardManager.current
-    val correlationId = TelemetryRepository.currentCorrelationId()
-    var copied by rememberSaveable { mutableStateOf(false) }
     SabbaqCard {
         AccountRow(
             icon = Icons.Outlined.Smartphone,
@@ -568,25 +564,6 @@ private fun DeviceCard(leaseInMemory: Boolean, state: LicenseState?) {
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         AccountRow(icon = Icons.Outlined.Info, label = stringResource(R.string.sub_app_version), value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", valueLtr = true)
-        correlationId?.let { id ->
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            AccountRow(
-                icon = Icons.Outlined.Fingerprint,
-                label = stringResource(R.string.sub_support_id),
-                value = id,
-                valueLtr = true,
-                trailing = {
-                    val copyCd = if (copied) stringResource(R.string.sub_support_id_copied_cd) else stringResource(R.string.sub_support_id_copy_cd)
-                    TextButton(
-                        onClick = { clipboard.setText(AnnotatedString(id)); copied = true },
-                        modifier = Modifier.semantics { contentDescription = copyCd },
-                    ) {
-                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text(if (copied) stringResource(R.string.sub_copied) else stringResource(R.string.sub_copy))
-                    }
-                },
-            )
-        }
     }
 }
 

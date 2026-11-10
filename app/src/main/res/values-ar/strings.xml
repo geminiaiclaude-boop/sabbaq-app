@@ -227,10 +227,6 @@
     <string name="live_test_title">اختبار القبول الحي</string>
     <string name="live_test_sub">يتأكد خلال ثوانٍ أن سبّاق يقرأ الطلب ويضغط القبول على جوالك، ويحدد الخطوة المتعطلة إن وُجدت.</string>
     <string name="live_test_start">ابدأ الاختبار</string>
-    <string name="support_id_title">معرّف الدعم</string>
-    <string name="support_id_sub">أرسله للإدارة عند الإبلاغ عن مشكلة؛ لا يكشف بياناتك.</string>
-    <string name="support_id_copied">تم النسخ</string>
-    <string name="support_id_copy">نسخ معرّف الدعم</string>
     <string name="settings_power_fix">ينقصه %1$s ليعمل بكامل طاقته</string>
     <string name="settings_perms_fix">ينقصه %1$s</string>
     <string name="app_version_line">سبّاق %1$s</string>
@@ -444,11 +440,6 @@
     <string name="sub_phone_unverified">لم يُتحقق من وصولك على هذا الجوال بعد</string>
     <string name="sub_unconfirmed">غير مؤكد</string>
     <string name="sub_app_version">إصدار التطبيق</string>
-    <string name="sub_support_id">معرّف الدعم</string>
-    <string name="sub_support_id_copied_cd">تم نسخ معرّف الدعم</string>
-    <string name="sub_support_id_copy_cd">نسخ معرّف الدعم</string>
-    <string name="sub_copied"> تم النسخ</string>
-    <string name="sub_copy"> نسخ</string>
     <string name="sub_contact_support">مراسلة الدعم</string>
     <string name="sub_contact_support_sub">اكتب مشكلتك وتصلك الإجابة هنا وفي الإشعارات</string>
     <string name="sub_privacy_policy">سياسة الخصوصية</string>
@@ -1280,4 +1271,6 @@
     <string name="zk_gov_no_city">مدينتك</string>
     <string name="risk_ready_on">سيرفض سبّاق كل طلب وجهته داخل أحد هذه الأماكن (مطارات ومستشفيات وسفارات في مدينتك)، حتى لو لم ترسم أي منطقة بنفسك.</string>
     <string name="risk_ready_off">سيقبل سبّاق الطلبات المتجهة إلى هذه الأماكن ما دامت تطابق بقية شروطك.</string>
+    <string name="acc_id_support_code">رمز التشخيص: %1$s</string>
+    <string name="zk_map_open">عرض الخريطة كاملة</string>
 </resources>

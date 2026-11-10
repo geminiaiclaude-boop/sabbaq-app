@@ -224,10 +224,6 @@
     <string name="live_test_title">Live accept test</string>
     <string name="live_test_sub">It confirms within seconds that Sabbaq reads the offer and taps accept on your phone, and pinpoints the stuck step if any.</string>
     <string name="live_test_start">Start the test</string>
-    <string name="support_id_title">Support id</string>
-    <string name="support_id_sub">Send it to the administration when reporting a problem; it does not reveal your data.</string>
-    <string name="support_id_copied">Copied</string>
-    <string name="support_id_copy">Copy the support id</string>
     <string name="settings_power_fix">Needs %1$s to run at full power</string>
     <string name="settings_perms_fix">Needs %1$s</string>
     <string name="app_version_line">Sabbaq %1$s</string>
@@ -437,11 +433,6 @@
     <string name="sub_phone_unverified">Your access on this phone has not been verified yet</string>
     <string name="sub_unconfirmed">Unconfirmed</string>
     <string name="sub_app_version">App version</string>
-    <string name="sub_support_id">Support ID</string>
-    <string name="sub_support_id_copied_cd">Support ID copied</string>
-    <string name="sub_support_id_copy_cd">Copy support ID</string>
-    <string name="sub_copied"> Copied</string>
-    <string name="sub_copy"> Copy</string>
     <string name="sub_contact_support">Message support</string>
     <string name="sub_contact_support_sub">Write your problem and the answer reaches you here and in notifications</string>
     <string name="sub_privacy_policy">Privacy policy</string>
@@ -1273,4 +1264,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="zk_gov_no_city">your city</string>
     <string name="risk_ready_on">Sabbaq will reject every offer whose destination is inside one of these places (airports, hospitals and embassies in your city), even if you drew no zone yourself.</string>
     <string name="risk_ready_off">Sabbaq will accept offers heading to these places as long as they match your other conditions.</string>
+    <string name="acc_id_support_code">Diagnosis code: %1$s</string>
+    <string name="zk_map_open">Open the full map</string>
 </resources>

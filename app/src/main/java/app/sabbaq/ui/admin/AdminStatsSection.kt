@@ -58,6 +58,8 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
     var rideApps by remember { mutableStateOf<app.sabbaq.admin.AdminRideAppStats?>(null) }
     var server by remember { mutableStateOf<app.sabbaq.admin.AdminServerHealth?>(null) }
     LaunchedEffect(reload) { server = AdminRepository.serverHealth().getOrNull() }
+    var funnel by remember { mutableStateOf<app.sabbaq.admin.AdminOnboardingFunnel?>(null) }
+    LaunchedEffect(reload) { funnel = AdminRepository.onboardingFunnel(30).getOrNull() }
     LaunchedEffect(days, reload) { rideApps = AdminRepository.rideAppStats(days).getOrNull() }
     LaunchedEffect(days, reload) {
         busy = true
@@ -99,6 +101,24 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
                         if (i > 0) HorizontalDivider()
                         MeasureRow(m, ar) { target -> go(target) }
                     }
+                }
+            }
+        }
+        funnel?.let { fu ->
+            item(key = "onboarding") {
+                SabbaqCard(title = if (ar) "رحلة السائق الجديد (${fu.days} يومًا)" else "The new driver's journey (${fu.days} days)", icon = Icons.Outlined.Insights) {
+                    app.sabbaq.admin.OnboardingFunnel.biggestLoss(fu)?.let { loss ->
+                        SabbaqMessage((if (ar) "أكبر توقف قبل «${loss.name}»: ${loss.stoppedBefore} سائق. " else "Most drivers stop before «${loss.name}»: ${loss.stoppedBefore}. ") + loss.hint,
+                            tone = SabbaqTone.Error)
+                    }
+                    app.sabbaq.admin.OnboardingFunnel.steps(fu).forEachIndexed { i, st ->
+                        if (i > 0) HorizontalDivider()
+                        AdminFact(st.name, (if (ar) "${st.reached} (${st.share}%)" else "${st.reached} (${st.share}%)") +
+                            if (i > 0 && st.stoppedBefore > 0) (if (ar) " · توقف ${st.stoppedBefore}" else " · ${st.stoppedBefore} stopped") else "")
+                    }
+                    Text(fu.medianHoursToAccept?.let { h -> if (ar) "الوسيط من التسجيل إلى أول قبول: $h ساعة." else "Median from sign-up to the first accept: $h h." }
+                        ?: (if (ar) "لم يقبل سبّاق بعد أول طلب لأي سائق جديد في هذه الفترة." else "No new driver had a first accept in this period yet."),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

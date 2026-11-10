@@ -1280,7 +1280,13 @@ private fun DashboardPage(
     }
 
     // Voice alerts live in «الإعدادات ← الصوت والتنبيهات»; statistics live in «النشاط والتشخيص».
-    SupportedPlatformsCard(Modifier.sabbaqEntrance(5))
+    // A new driver's question; after the first week it stays in «الإعدادات ← المنصات المدعومة» (UX review 2026-11-09).
+    val context = LocalContext.current
+    val firstWeek = remember {
+        runCatching { System.currentTimeMillis() - context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime < 7L * 24 * 3_600_000 }
+            .getOrDefault(true)
+    }
+    if (firstWeek) SupportedPlatformsCard(Modifier.sabbaqEntrance(5))
 }
 
 @Composable

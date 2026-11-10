@@ -62,7 +62,10 @@ internal fun AccountIdCard(modifier: Modifier = Modifier) {
     val clipboard = LocalClipboardManager.current
     var copied by rememberSaveable { mutableStateOf(false) }
     val unknown = stringResource(R.string.acc_id_region_unknown)
-    val copyText = stringResource(R.string.acc_id_copy_text, id, region ?: unknown)
+    // The support code the diagnosis is keyed by travels with the ID: one copy, one thing to send (UX review).
+    val support = remember { TelemetryRepository.currentCorrelationId() }
+    val copyText = stringResource(R.string.acc_id_copy_text, id, region ?: unknown) +
+        (support?.let { " · " + stringResource(R.string.acc_id_support_code, it) } ?: "")
     SabbaqCard(title = stringResource(R.string.acc_id_title), subtitle = stringResource(R.string.acc_id_sub), icon = Icons.Outlined.Badge,
         modifier = modifier.testTag("account-id")) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
@@ -74,6 +77,10 @@ internal fun AccountIdCard(modifier: Modifier = Modifier) {
                 Text(stringResource(R.string.acc_id_region), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(region ?: unknown, style = MaterialTheme.typography.titleSmall)
             }
+        }
+        support?.let {
+            Text(stringResource(R.string.acc_id_support_code, it), style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr),
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         SabbaqButton(
             text = stringResource(if (copied) R.string.acc_id_copied else R.string.acc_id_copy),

@@ -244,15 +244,28 @@ internal fun ZoneConditions(
     onOpenZone: (ZoneKind, Boolean) -> Unit,
     framed: Boolean = true,
 ) {
-    val requestLocation = rememberLocationAccess().request
-    var mapMode by rememberSaveable { mutableStateOf<ZoneMapMode?>(null) }
     ZoneLocationNotice(draft)
-    if (errors["zones"] != null || errors["excludeZones"] != null) {
-        Text(errors["zones"] ?: errors["excludeZones"].orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    // A zone or smart-destination error stays visible here, where the save was refused.
+    (errors["zones"] ?: errors["excludeZones"] ?: errors["smartDest"] ?: errors["smartDestAngle"])?.let {
+        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     }
     // Three cards, each opening its own page (owner, 2026-11-09).
     ZoneKind.entries.forEach { ZoneKindCard(it, draft, onOpenZone) }
+}
 
+/**
+ * «الوجهة الذكية» (orders heading towards home): on «مناطق أذهب إليها» since the UX review (owner, 2026-11-09), the
+ * same idea as the places the driver wants to end in.
+ */
+@Composable
+internal fun SmartDestinationCondition(
+    draft: FilterDraft,
+    errors: Map<String, String>,
+    onDraftChange: (FilterDraft) -> Unit,
+    framed: Boolean = true,
+) {
+    val requestLocation = rememberLocationAccess().request
+    var mapMode by rememberSaveable { mutableStateOf<ZoneMapMode?>(null) }
     ProConditionCard(
         title = stringResource(R.string.zone_home_title),
         subtitle = stringResource(R.string.zone_home_sub),

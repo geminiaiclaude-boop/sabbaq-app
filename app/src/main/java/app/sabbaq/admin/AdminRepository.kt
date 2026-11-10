@@ -353,6 +353,11 @@ object AdminRepository {
         SupabaseClient.adminRpc("admin_server_health", buildJsonObject { })
             .mapCatching { body -> ServerHealth.parse(json.parseToJsonElement(body) as JsonObject) }
 
+    /** The new drivers' journey from sign-up to the first accept (0071). */
+    suspend fun onboardingFunnel(days: Int): Result<AdminOnboardingFunnel> =
+        SupabaseClient.adminRpc("admin_onboarding_funnel", buildJsonObject { put("p_days", days) })
+            .mapCatching { body -> OnboardingFunnel.parse(json.parseToJsonElement(body) as JsonObject) }
+
     /** Which ride apps the drivers have and use (0059). */
     suspend fun rideAppStats(days: Int): Result<AdminRideAppStats> =
         SupabaseClient.adminRpc("admin_ride_app_stats", buildJsonObject { put("p_days", days) })
