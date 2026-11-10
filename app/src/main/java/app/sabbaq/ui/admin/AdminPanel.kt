@@ -1,6 +1,8 @@
 package app.sabbaq.ui.admin
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -233,7 +235,7 @@ private fun AdminWorkspace(session: AdminSession) {
     )
 
     // Typing (a reply, a field): the panel's title and tabs give their room to what is typed.
-    val typing = androidx.compose.foundation.layout.WindowInsets.isImeVisible
+    val typing = WindowInsets.isImeVisible
     Column(Modifier.fillMaxSize()) {
         if (!typing) Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
             Column {

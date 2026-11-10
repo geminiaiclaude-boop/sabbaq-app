@@ -1,6 +1,8 @@
 package app.sabbaq.ui.admin
 
 import app.sabbaq.network.SupabaseClient
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -340,7 +342,7 @@ private fun ConversationView(
     val count = conversation?.messages?.size ?: 0
     LaunchedEffect(count) { if (count > 0) listState.animateScrollToItem(count - 1) }
     // The keyboard opening keeps the newest message in sight, and the extra rows give way to the reply.
-    val typing = androidx.compose.foundation.layout.WindowInsets.isImeVisible
+    val typing = WindowInsets.isImeVisible
     LaunchedEffect(typing) { if (typing && count > 0) listState.scrollToItem(count - 1) }
     Column(Modifier.fillMaxSize().imePadding().testTag("admin-conversation")) {
         Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
