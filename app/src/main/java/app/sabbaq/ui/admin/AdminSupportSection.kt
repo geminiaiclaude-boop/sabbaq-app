@@ -312,6 +312,7 @@ private fun ThreadRow(thread: AdminThread, onClick: () -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ConversationView(
     conversation: AdminConversation?,
@@ -338,6 +339,9 @@ private fun ConversationView(
     LaunchedEffect(focusReply) { if (focusReply) { runCatching { replyFocus.requestFocus() }; onReplyFocused() } }
     val count = conversation?.messages?.size ?: 0
     LaunchedEffect(count) { if (count > 0) listState.animateScrollToItem(count - 1) }
+    // The keyboard opening keeps the newest message in sight, and the extra rows give way to the reply.
+    val typing = androidx.compose.foundation.layout.WindowInsets.isImeVisible
+    LaunchedEffect(typing) { if (typing && count > 0) listState.scrollToItem(count - 1) }
     Column(Modifier.fillMaxSize().imePadding().testTag("admin-conversation")) {
         Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
@@ -349,7 +353,7 @@ private fun ConversationView(
                         Text(meta.ifEmpty { (if (LocaleManager.isArabic()) "لا توجد بيانات إضافية" else "No additional data") }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 8.dp).horizontalScroll(rememberScrollState())) {
+                if (!typing) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 8.dp).horizontalScroll(rememberScrollState())) {
                     OutlinedButton(onClick = onOpenDriver) { Text(if (LocaleManager.isArabic()) "صفحة السائق" else "Driver page") }
                     OutlinedButton(onClick = onDiagnose, enabled = conversation?.correlationId != null) { Text((if (LocaleManager.isArabic()) "تشخيص الشكوى" else "Diagnose complaint")) }
                     OutlinedButton(onClick = onToggle, enabled = conversation != null && !toggling) {
@@ -371,7 +375,7 @@ private fun ConversationView(
             }
         }
         HorizontalDivider()
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
+        if (!typing) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             quickReplies().forEach { (label, text) ->
                 AssistChip(onClick = { onQuickReply(text) }, label = { Text(label, maxLines = 1) })

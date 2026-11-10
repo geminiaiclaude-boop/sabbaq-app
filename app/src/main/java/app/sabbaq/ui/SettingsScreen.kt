@@ -674,6 +674,7 @@ fun SettingsScreen(
                 onOpenZones = { navigateTo(DriverDestination.Zones) },
                 onOpenAccount = { navigateTo(DriverDestination.Account) },
                 onOpenSetupGuide = { navigateTo(DriverDestination.Setup) },
+                onOpenHistory = { navigateTo(DriverDestination.History) },
                 batteryUnrestricted = batteryUnrestricted,
                 hibernationOff = hibernationOff,
                 onOpenHibernation = {
@@ -925,12 +926,16 @@ private fun DriverNavigationShell(
                         )
                     }
                 }
-                Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) { content() }
+                Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                    content()
+                    WhatsAppQuickButton(Modifier.align(Alignment.BottomEnd).padding(16.dp))
+                }
             }
         } else {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                floatingActionButton = { WhatsAppQuickButton() },
                 bottomBar = {
                     val colors = MaterialTheme.colorScheme
                     Column {
@@ -1154,6 +1159,7 @@ private fun DashboardPage(
     autostartDone: Boolean = true,
     onOpenBattery: () -> Unit = {},
     onOpenAutostart: () -> Unit = {},
+    onOpenHistory: () -> Unit = {},
 ) = DriverPage {
     val readiness = listOf(
         ReadinessItem(Icons.Outlined.AccessibilityNew, stringResource(R.string.ss_perm_a11y_title), accessibilityEnabled,
@@ -1202,6 +1208,7 @@ private fun DashboardPage(
         modifier = Modifier.sabbaqEntrance(1),
     )
     SabbaqAnimatedMessage(message?.message, message?.tone ?: SabbaqTone.Info)
+    TodayStatsStrip(onOpen = onOpenHistory, modifier = Modifier.sabbaqEntrance(2))
     // Always on the dashboard, whether monitoring runs or not: the control works in both states.
     FloatingControlButton(Modifier.sabbaqEntrance(2))
     ActiveConditionsCockpit(
@@ -1267,14 +1274,6 @@ private fun DashboardPage(
 
     // Voice alerts live in «الإعدادات ← الصوت والتنبيهات»; statistics live in «النشاط والتشخيص».
     SupportedPlatformsCard(Modifier.sabbaqEntrance(5))
-
-    SabbaqCard(title = stringResource(R.string.ss_card_during_work), icon = Icons.Outlined.Info, modifier = Modifier.sabbaqEntrance(6)) {
-        Text(
-            stringResource(R.string.ss_during_work_text),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
 }
 
 @Composable
@@ -1428,7 +1427,8 @@ private fun OperationHero(
     val sweepAngle = ((clock?.value ?: 0.15f) * (if (isActive) 3f else 1f) * 360f) % 360f
 
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val dial = minOf(maxWidth, 340.dp)
+        // A quarter smaller than the first dial (owner, 2026-11-09), so the cards under it show sooner.
+        val dial = minOf(maxWidth * 0.75f, 255.dp)
         Box(
             modifier = Modifier
                 .size(dial)
@@ -1476,7 +1476,7 @@ private fun OperationHero(
             }
             Column(
                 modifier = Modifier
-                    .widthIn(max = dial * 0.72f)
+                    .widthIn(max = dial * 0.74f)
                     .semantics(mergeDescendants = false) { liveRegion = LiveRegionMode.Polite },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),

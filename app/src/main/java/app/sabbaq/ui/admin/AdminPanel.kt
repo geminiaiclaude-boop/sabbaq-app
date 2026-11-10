@@ -73,7 +73,7 @@ enum class AdminSection(val labelRes: Int) {
 enum class PaymentsPart { REQUESTS, REVENUE, CODES, BANK }
 
 /** The sub-pages of «التواصل». */
-enum class CommsPart { SUPPORT, NOTIFICATIONS, SOCIAL }
+enum class CommsPart { SUPPORT, NOTIFICATIONS, ANNOUNCEMENTS, SOCIAL }
 
 /** The sub-pages of «الإعدادات». */
 enum class SettingsPart { OFFER, ENGINE, REFERRALS, RELEASES, PLACES, LEARNING, PROFILES, ADMINS, AUDIT }
@@ -171,7 +171,7 @@ private fun AdminGate(message: String, retry: () -> Unit, retryText: String = ""
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun AdminWorkspace(session: AdminSession) {
     val ar = LocaleManager.isArabic()
@@ -232,8 +232,10 @@ private fun AdminWorkspace(session: AdminSession) {
         AdminSection.SETTINGS to (h?.learningWaiting ?: 0),
     )
 
+    // Typing (a reply, a field): the panel's title and tabs give their room to what is typed.
+    val typing = androidx.compose.foundation.layout.WindowInsets.isImeVisible
     Column(Modifier.fillMaxSize()) {
-        Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
+        if (!typing) Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
             Column {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -287,14 +289,15 @@ private fun AdminWorkspace(session: AdminSession) {
                     }
                 }
                 AdminSection.COMMS -> Column(Modifier.fillMaxSize()) {
-                    AdminSubTabs(listOf(CommsPart.SUPPORT to stringResource(R.string.adm_sec_support), CommsPart.NOTIFICATIONS to stringResource(R.string.adm_sec_notifications),
-                        CommsPart.SOCIAL to (if (ar) "حسابات سبّاق" else "Sabbaq accounts")),
+                    if (!typing) AdminSubTabs(listOf(CommsPart.SUPPORT to stringResource(R.string.adm_sec_support), CommsPart.NOTIFICATIONS to stringResource(R.string.adm_sec_notifications),
+                        CommsPart.ANNOUNCEMENTS to (if (ar) "الإعلانات" else "Announcements"), CommsPart.SOCIAL to (if (ar) "حسابات سبّاق" else "Sabbaq accounts")),
                         commsPart, { commsPart = it }, tag = { "admin-comms-${it.name.lowercase()}" },
                         badge = { if (it == CommsPart.SUPPORT) badges[AdminSection.COMMS] ?: 0 else 0 })
                     Box(Modifier.weight(1f)) {
                         when (commsPart) {
                             CommsPart.SUPPORT -> AdminSupportSection(session, consume, open, onUnread = { supportUnread = it })
                             CommsPart.NOTIFICATIONS -> AdminNotificationsSection(session, consume)
+                            CommsPart.ANNOUNCEMENTS -> AdminAnnouncementsSection(session)
                             CommsPart.SOCIAL -> AdminSocialLinksSection(session)
                         }
                     }

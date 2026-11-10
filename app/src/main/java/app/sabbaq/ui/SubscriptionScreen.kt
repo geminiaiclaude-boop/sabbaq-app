@@ -317,6 +317,7 @@ internal fun SubscriptionScreen(
         )
 
         SabbaqAnimatedMessage(externalMessage, if (externalMessageIsError) SabbaqTone.Error else SabbaqTone.Info)
+        AccountIdCard()
 
         AccountSectionHeader(stringResource(R.string.sub_sec_subscription))
         if (!subscribed) TrialCard(

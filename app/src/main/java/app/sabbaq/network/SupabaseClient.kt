@@ -1391,6 +1391,18 @@ object SupabaseClient {
                 ?.let { Result.success(it) } ?: Result.failure(FeatureException(FeatureFailure.UNAVAILABLE))
         }
 
+    /** `announcements` (0068): the live announcements for this account, newest first, as JSON. */
+    suspend fun announcements(): Result<String> =
+        supportCall("rpc/announcements", buildJsonObject { }) { response ->
+            if (response.isSuccessful) Result.success(response.body) else Result.failure(FeatureException.fromStatus(response.code))
+        }
+
+    /** `announcement_seen` (0068): the popup was shown, or one of its buttons tapped; counted once per account. */
+    suspend fun announcementSeen(id: Long, clicked: Boolean): Result<Unit> =
+        supportCall("rpc/announcement_seen", buildJsonObject { put("p_id", id); put("p_clicked", clicked) }) { response ->
+            if (response.isSuccessful) Result.success(Unit) else Result.failure(FeatureException.fromStatus(response.code))
+        }
+
     /** `social_links` (0032): Sabbaq's social accounts switched on, as JSON. */
     suspend fun socialLinks(): Result<String> =
         supportCall("rpc/social_links", buildJsonObject { }) { response ->

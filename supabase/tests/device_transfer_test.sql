@@ -186,3 +186,9 @@ reset role;
 
 -- The server's health for the administration (0067).
 \ir admin_server_health_test.sql
+
+-- The announcements board (0068).
+\ir announcements_test.sql
+
+-- The account ID in the drivers list (0070).
+\ir driver_list_id_test.sql

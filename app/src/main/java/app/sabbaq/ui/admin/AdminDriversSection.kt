@@ -446,6 +446,8 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
         item(key = "complaints") { ComplaintAssistantCard(d, ar) }
         item(key = "account") {
             SabbaqCard(title = if (ar) "الحساب" else "Account") {
+                // The same ID the driver copies from «حسابي» (0070 finds the account by it).
+                app.sabbaq.ui.AccountId.of(r.id)?.let { AdminFact(if (ar) "المعرّف (ID)" else "ID", it, ltr = true) }
                 AdminFact(if (ar) "الجوال" else "Phone", r.phone.ifEmpty { if (ar) "بلا رقم" else "None" }, ltr = r.phone.isNotEmpty())
                 d.phoneAccount?.let { pa ->
                     // Registered without an SMS code (0060): the administration confirms it after speaking to the driver as Sabbaq.

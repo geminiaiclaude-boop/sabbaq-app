@@ -356,8 +356,6 @@
     <string name="ss_card_full_power_off_sub">حتى لا يوقفه أندرويد أثناء قفل الشاشة أو بعد إعادة التشغيل.</string>
     <string name="ss_resume_after_restart">الاستئناف بعد إعادة التشغيل</string>
     <string name="ss_resume_after_restart_ready">تلقائي إذا تركت المتابعة تعمل</string>
-    <string name="ss_card_during_work">أثناء وقت العمل</string>
-    <string name="ss_during_work_text">يتابع سبّاق الطلبات الظاهرة وفق سعر الطلب والعائد لكل كم ومسافة الوصول وأوقات العمل التي حددتها. عند ظهور طلب مطابق، يمكنه النقر عليه تلقائيًا. يمكنك إيقاف المتابعة في أي وقت.</string>
     <string name="ss_runtime_stale">لا نشاط حديث؛ افتح تطبيق النقل وتأكد أنه متصل</string>
     <string name="ss_runtime_active">تعمل وتراقب الطلبات</string>
     <string name="ss_runtime_stopped">متوقفة</string>
@@ -1249,4 +1247,25 @@
     <string name="login_phone_reset_label">رمز من الإدارة</string>
     <string name="login_phone_reset_hint">تواصل مع الإدارة: ترسل 6 أرقام إلى رقم هذا الحساب نفسه (واتساب أو مكالمة).</string>
     <string name="login_err_password">كلمة المرور من 6 أحرف على الأقل، بلا مسافة في أولها أو آخرها.</string>
+    <string name="risk_title_on">تشغيل «%1$s»؟</string>
+    <string name="risk_title_off">إيقاف «%1$s»؟</string>
+    <string name="risk_what_happens">ماذا سيحدث:</string>
+    <string name="risk_confirm_on">نعم، شغّله</string>
+    <string name="risk_confirm_off">نعم، أوقفه</string>
+    <string name="risk_no_dest_on">سيقبل سبّاق الطلبات التي لا تظهر وجهتها. شروط الوجهة والمناطق لا تُطبَّق على طلب بلا وجهة، فقد تقبل مشوارًا طويلًا أو إلى مكان لا تريده.</string>
+    <string name="risk_no_dest_off">سيتجاهل سبّاق كل طلب لا تظهر وجهته. جيني يُخفي الوجهة في كثير من الطلبات، فقد يفوتك عدد كبير منها.</string>
+    <string name="risk_trip_on">بعد تأكيد رحلة في جيني أو بترا، يفتح سبّاق التطبيق الآخر ويجعلك غير متاح فيه ثم يعود. لن تصلك طلبات منه حتى تعيد تشغيله بنفسك بعد الرحلة.</string>
+    <string name="risk_trip_off">ستبقى متاحًا في التطبيقين أثناء الرحلة، فقد يصلك طلب جديد وأنت في رحلة.</string>
+    <string name="risk_turbo_on">يضغط سبّاق «قبول» لحظة ظهور الطلب قبل قراءته، ما دام لا شرط مفعّل. ستقبل أي طلب مهما كان سعره أو بعده.</string>
+    <string name="risk_turbo_off">يعود سبّاق إلى قراءة الطلب قبل الضغط، وهذا أبطأ بأجزاء من الثانية.</string>
+    <string name="risk_unknown_on">سيرفض سبّاق الطلب كلما تعذرت قراءة هذه المعلومة. جيني يُخفي الوجهة وطريقة الدفع كثيرًا، فقد يفوتك عدد كبير من الطلبات.</string>
+    <string name="risk_unknown_off">سيقبل سبّاق الطلب إن لم تُقرأ هذه المعلومة، حتى لو كانت ستخالف شرطك لو ظهرت.</string>
+    <string name="acc_id_title">معرّفك لدى الإدارة</string>
+    <string name="acc_id_sub">انسخه وأرسله في أول رسالة للإدارة (واتساب أو الدعم)، فتعرف حسابك فورًا دون أسئلة.</string>
+    <string name="acc_id_label">المعرّف (ID)</string>
+    <string name="acc_id_region">المنطقة</string>
+    <string name="acc_id_region_unknown">غير معروفة بعد</string>
+    <string name="acc_id_copy">نسخ المعرّف والمنطقة</string>
+    <string name="acc_id_copied">نُسخ، الصقه في رسالتك</string>
+    <string name="acc_id_copy_text">معرّفي في سبّاق: %1$s · المنطقة: %2$s</string>
 </resources>

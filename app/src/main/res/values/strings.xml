@@ -349,8 +349,6 @@
     <string name="ss_card_full_power_off_sub">So Android does not stop it while the screen is locked or after a restart.</string>
     <string name="ss_resume_after_restart">Resume after restart</string>
     <string name="ss_resume_after_restart_ready">Automatic if you leave monitoring running</string>
-    <string name="ss_card_during_work">During working time</string>
-    <string name="ss_during_work_text">Sabbaq monitors the orders shown according to the order price, the return per km, the pickup distance and the working hours you set. When a matching order appears, it can tap it automatically. You can stop monitoring anytime.</string>
     <string name="ss_runtime_stale">No recent activity; open the ride app and make sure it is connected</string>
     <string name="ss_runtime_active">Running and monitoring orders</string>
     <string name="ss_runtime_stopped">Stopped</string>
@@ -1242,4 +1240,25 @@ Write your problem or question and our team will reply here during working hours
     <string name="login_phone_reset_label">Code from the administration</string>
     <string name="login_phone_reset_hint">Contact the administration: it sends six digits to the number of this account (WhatsApp or a call).</string>
     <string name="login_err_password">The password needs at least 6 characters, with no space at its start or end.</string>
+    <string name="risk_title_on">Turn on «%1$s»?</string>
+    <string name="risk_title_off">Turn off «%1$s»?</string>
+    <string name="risk_what_happens">What will happen:</string>
+    <string name="risk_confirm_on">Yes, turn it on</string>
+    <string name="risk_confirm_off">Yes, turn it off</string>
+    <string name="risk_no_dest_on">Sabbaq will accept offers that show no destination. Destination and zone conditions cannot apply to them, so you may accept a long ride or one to a place you avoid.</string>
+    <string name="risk_no_dest_off">Sabbaq will skip every offer that shows no destination. Jeeny hides it on many offers, so you may miss a lot of them.</string>
+    <string name="risk_trip_on">After a ride is confirmed in Jeeny or Petra, Sabbaq opens the other app, makes you unavailable there and comes back. You get no offers from it until you turn it back on yourself after the ride.</string>
+    <string name="risk_trip_off">You stay available in both apps during a ride, so a new offer may come while you are driving one.</string>
+    <string name="risk_turbo_on">Sabbaq taps «Accept» the moment an offer appears, before reading it, while no condition is on. You will accept any offer whatever its fare or distance.</string>
+    <string name="risk_turbo_off">Sabbaq reads the offer again before tapping, a fraction of a second slower.</string>
+    <string name="risk_unknown_on">Sabbaq will reject an offer whenever this detail cannot be read. Jeeny often hides the destination and the payment, so you may miss many offers.</string>
+    <string name="risk_unknown_off">Sabbaq will accept an offer when this detail cannot be read, even if it would break your condition.</string>
+    <string name="acc_id_title">Your ID for the administration</string>
+    <string name="acc_id_sub">Copy it into your first message to the administration (WhatsApp or support) so they know your account at once.</string>
+    <string name="acc_id_label">ID</string>
+    <string name="acc_id_region">Region</string>
+    <string name="acc_id_region_unknown">Not known yet</string>
+    <string name="acc_id_copy">Copy the ID and region</string>
+    <string name="acc_id_copied">Copied, paste it in your message</string>
+    <string name="acc_id_copy_text">My Sabbaq ID: %1$s · Region: %2$s</string>
 </resources>

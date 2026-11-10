@@ -1,13 +1,23 @@
 package app.sabbaq.ui
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,10 +42,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -101,9 +109,21 @@ internal fun NotificationBell(unread: Int, onClick: () -> Unit) {
     }
 }
 
+/** The tabs of the notifications page (owner, 2026-11-09). */
+internal enum class NotificationFilter { ALL, UNREAD, ADMIN, ACCOUNT, ALERTS }
+
+internal fun NotificationFilter.keeps(n: AppNotification, unreadAtOpen: Set<String>): Boolean = when (this) {
+    NotificationFilter.ALL -> true
+    NotificationFilter.UNREAD -> n.id in unreadAtOpen || !n.read
+    NotificationFilter.ADMIN -> n.fromServer
+    NotificationFilter.ACCOUNT -> n.kind == NotificationKind.ACCOUNT || n.kind == NotificationKind.SUCCESS
+    NotificationFilter.ALERTS -> n.kind == NotificationKind.WARNING || n.kind == NotificationKind.UPDATE
+}
+
 /**
- * The notification centre sheet. Opening it syncs with the server and, after a short moment so
- * the driver can see what was new, marks everything shown as read.
+ * The notifications page: a whole page of its own (owner, 2026-11-09), with tabs, links in the text that open, and
+ * each notification's button. Opening it syncs with the server and, after a short moment so the driver can see what
+ * was new, marks everything shown as read; «غير مقروءة» keeps what was unread when the page opened.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -114,62 +134,77 @@ internal fun NotificationsSheet(onDismiss: () -> Unit, onAction: (NotificationAc
     var refreshing by remember { mutableStateOf(true) }
     var syncFailed by remember { mutableStateOf(false) }
     val failure by NotificationCenter.lastFailure.collectAsState()
+    val unreadAtOpen = remember { mutableStateOf<Set<String>?>(null) }
+    var filter by rememberSaveable { mutableStateOf(NotificationFilter.ALL) }
     LaunchedEffect(Unit) {
         syncFailed = !NotificationCenter.refresh()
         refreshing = false
+        unreadAtOpen.value = NotificationCenter.state.value.items.filterNot { it.read }.map { it.id }.toSet()
         delay(1_500)
         NotificationCenter.markAllRead()
     }
     val unread = inbox.items.count { !it.read }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
-    ) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    SabbaqSectionTitle(stringResource(R.string.np_title))
-                    Text(
-                        if (unread > 0) ArabicCount.unreadNotifications(unread) else stringResource(R.string.np_all_read),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    val ar = LocaleManager.isArabic()
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize().testTag("notifications-page"), color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = if (ar) "رجوع" else "Back") }
+                    Column(Modifier.weight(1f)) {
+                        SabbaqSectionTitle(stringResource(R.string.np_title))
+                        Text(
+                            if (unread > 0) ArabicCount.unreadNotifications(unread) else stringResource(R.string.np_all_read),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (unread > 0) TextButton(onClick = NotificationCenter::markAllRead) { Text(stringResource(R.string.np_mark_all_read)) }
+                    else if (inbox.items.isNotEmpty()) TextButton(onClick = NotificationCenter::clearRead) { Text(stringResource(R.string.np_clear_read)) }
+                }
+                val seen = unreadAtOpen.value.orEmpty()
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    NotificationFilter.entries.forEach { f ->
+                        val count = inbox.items.count { f.keeps(it, seen) }
+                        FilterChip(selected = filter == f, onClick = { filter = f }, modifier = Modifier.testTag("notifications-tab-${f.name.lowercase()}"),
+                            label = { Text(filterLabel(f) + if (f != NotificationFilter.ALL && count > 0) " ($count)" else "") })
+                    }
+                }
+                if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp))
+                if (syncFailed) {
+                    SabbaqMessage(
+                        featureFailureText(failure, stringResource(R.string.np_admin_messages)) + stringResource(R.string.np_shown_saved),
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                     )
                 }
-                if (unread > 0) TextButton(onClick = NotificationCenter::markAllRead) { Text(stringResource(R.string.np_mark_all_read)) }
-                else if (inbox.items.isNotEmpty()) TextButton(onClick = NotificationCenter::clearRead) { Text(stringResource(R.string.np_clear_read)) }
-            }
-            if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
-            if (syncFailed) {
-                SabbaqMessage(
-                    featureFailureText(failure, stringResource(R.string.np_admin_messages)) + stringResource(R.string.np_shown_saved),
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-                )
-            }
-            if (inbox.items.isEmpty() && !refreshing) {
-                EmptyNotifications()
-            } else {
-                val today = LocalDate.now()
-                val groups = inbox.items.groupBy { dayLabel(it.createdAtEpochMs, today) }
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 560.dp).animateContentSize()) {
-                    groups.forEach { (label, group) ->
-                        item(key = "h:$label") {
-                            Text(
-                                label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp).semantics { heading() },
-                            )
-                        }
-                        items(group, key = { it.id }) { notification ->
-                            NotificationRow(notification, onAction = { action ->
-                                NotificationCenter.markRead(listOf(notification.id))
-                                onAction(action)
-                            })
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 72.dp))
+                val shown = inbox.items.filter { filter.keeps(it, seen) }
+                if (shown.isEmpty() && !refreshing) {
+                    if (inbox.items.isEmpty()) EmptyNotifications()
+                    else Text(if (ar) "لا إشعارات في هذا التبويب." else "Nothing in this tab.", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(24.dp))
+                } else {
+                    val today = LocalDate.now()
+                    val groups = shown.groupBy { dayLabel(it.createdAtEpochMs, today) }
+                    LazyColumn(Modifier.fillMaxWidth().weight(1f).animateContentSize()) {
+                        groups.forEach { (label, group) ->
+                            item(key = "h:$label") {
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp).semantics { heading() },
+                                )
+                            }
+                            items(group, key = { it.id }) { notification ->
+                                NotificationRow(notification, onAction = { action ->
+                                    NotificationCenter.markRead(listOf(notification.id))
+                                    onAction(action)
+                                })
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 72.dp))
+                            }
                         }
                     }
                 }
@@ -177,6 +212,14 @@ internal fun NotificationsSheet(onDismiss: () -> Unit, onAction: (NotificationAc
         }
     }
 }
+
+private fun filterLabel(f: NotificationFilter): String = (when (f) {
+    NotificationFilter.ALL -> "الكل" to "All"
+    NotificationFilter.UNREAD -> "غير مقروءة" to "Unread"
+    NotificationFilter.ADMIN -> "من الإدارة" to "From the team"
+    NotificationFilter.ACCOUNT -> "الحساب" to "Account"
+    NotificationFilter.ALERTS -> "تنبيهات وتحديثات" to "Alerts and updates"
+}).let { if (LocaleManager.isArabic()) it.first else it.second }
 
 @Composable
 private fun NotificationRow(notification: AppNotification, onAction: (NotificationAction) -> Unit) {
@@ -204,12 +247,16 @@ private fun NotificationRow(notification: AppNotification, onAction: (Notificati
                 )
                 Text("· ${relativeTime(notification.createdAtEpochMs)}", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
-            Text(notification.body, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            // Links in the text open in the browser (owner, 2026-11-09).
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides colors.onSurfaceVariant) {
+                LinkifiedText(notification.body, MaterialTheme.typography.bodyMedium)
+            }
             if (notification.fromServer) {
                 Text(stringResource(R.string.np_from_admin), style = MaterialTheme.typography.labelSmall, color = colors.primary)
             }
             notification.action?.takeIf(::actionAvailable)?.let { action ->
-                TextButton(onClick = { onAction(action) }, modifier = Modifier.padding(top = 2.dp)) { Text(actionLabel(action)) }
+                SabbaqButton(actionLabel(action), onClick = { onAction(action) }, style = SabbaqButtonStyle.Secondary, fillWidth = false,
+                    modifier = Modifier.padding(top = 4.dp))
             }
         }
         IconButton(onClick = { NotificationCenter.dismiss(notification.id) }, modifier = Modifier.size(40.dp)) {

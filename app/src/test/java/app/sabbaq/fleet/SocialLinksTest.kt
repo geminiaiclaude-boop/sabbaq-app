@@ -42,7 +42,7 @@ class SocialLinksTest {
     }
 
     @Test fun the_server_checks_the_same_rules() {
-        val sql = File("../supabase/migrations/0032_social_links.sql").readText()
+        val sql = File("../supabase/migrations/0069_whatsapp_quick_button.sql").readText()
         val server = Regex("""when '([a-z_]+)' then '([^']+)'""").findAll(sql.substringAfter("social_link_ok"))
             .associate { it.groupValues[1] to it.groupValues[2].replace("\\\\", "\\") }
         val phone = SocialLinks.PATTERNS.mapValues { it.value }
@@ -60,5 +60,22 @@ class SocialLinksTest {
         assertEquals("https://whatsapp.com/channel/0029Va", SocialLinks.normalize("whatsapp_channel", " https://whatsapp.com/channel/0029Va?mode=r#x "))
         // Other platforms keep their parameters (a YouTube link needs ?v=).
         assertEquals("https://www.youtube.com/watch?v=abc", SocialLinks.normalize("youtube", "https://www.youtube.com/watch?v=abc"))
+    }
+
+    /** 0069: the quick button takes a group, a channel or a number typed as the administration knows it. */
+    @Test fun the_quick_button_takes_an_invite_or_a_number() {
+        assertEquals("https://wa.me/966501234567", SocialLinks.normalize("whatsapp_quick", "0501234567"))
+        assertEquals("https://wa.me/966501234567", SocialLinks.normalize("whatsapp_quick", "+966 50 123 4567"))
+        assertEquals("https://wa.me/962791234567", SocialLinks.normalize("whatsapp_quick", "00962791234567"))
+        assertEquals("https://wa.me/966501234567", SocialLinks.normalize("whatsapp_quick", "٠٥٠١٢٣٤٥٦٧"))
+        assertEquals("https://chat.whatsapp.com/Abc123", SocialLinks.normalize("whatsapp_quick", "https://chat.whatsapp.com/Abc123?s=cl"))
+        listOf("https://wa.me/966501234567", "https://chat.whatsapp.com/Abc123", "https://whatsapp.com/channel/0029Va")
+            .forEach { assertTrue(it, SocialLinks.valid("whatsapp_quick", it)) }
+        assertFalse(SocialLinks.valid("whatsapp_quick", "https://wa.me.evil.com/966501234567"))
+        assertFalse(SocialLinks.valid("whatsapp_quick", "https://wa.me/12"))
+        assertFalse(SocialLinks.valid("whatsapp_quick", SocialLinks.normalize("whatsapp_quick", "call me")))
+        // The button is not one of the community rows.
+        val list = SocialLinks.parse("""[{"kind":"whatsapp_quick","url":"https://wa.me/966501234567"},{"kind":"tiktok","url":"https://www.tiktok.com/@s"}]""")
+        assertEquals(listOf("whatsapp_quick", "tiktok"), list.map { it.kind })
     }
 }

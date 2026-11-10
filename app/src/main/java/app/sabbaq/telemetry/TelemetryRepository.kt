@@ -151,7 +151,7 @@ object TelemetryRepository {
     }
 
     /** The mobile network's (else the SIM's) two-letter country; no permission is needed. */
-    private fun networkCountry(context: Context): String? = runCatching {
+    internal fun networkCountry(context: Context): String? = runCatching {
         val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? android.telephony.TelephonyManager
         tm?.networkCountryIso?.takeIf { it.isNotBlank() } ?: tm?.simCountryIso?.takeIf { it.isNotBlank() }
     }.getOrNull()

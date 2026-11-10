@@ -427,6 +427,24 @@ class MainActivity : AppCompatActivity() {
                         driverDestinationRequest = DriverDestination.Account
                     })
                 }
+                // The announcements board (0068): asked once each time Sabbaq is opened, shown after the intro and any celebration.
+                var announcementAsked by rememberSaveable { mutableStateOf(savedInstanceState != null) }
+                LaunchedEffect(navigation.route) {
+                    if (!announcementAsked && navigation.route == AppState.DRIVER_PANEL) {
+                        announcementAsked = true
+                        app.sabbaq.notifications.Announcements.checkOnOpen(this@MainActivity)
+                    }
+                }
+                val announcement by app.sabbaq.notifications.Announcements.current.collectAsState()
+                val announcementScope = rememberCoroutineScope()
+                announcement?.takeIf { !showIntro && !showVideoOpening && celebration == null && navigation.route == AppState.DRIVER_PANEL }?.let { item ->
+                    AnnouncementDialog(item,
+                        onButton = { url ->
+                            announcementPage(url)?.let { driverDestinationRequest = it } ?: openAnnouncementLink(this@MainActivity, url)
+                            announcementScope.launch { app.sabbaq.notifications.Announcements.dismiss(clicked = true) }
+                        },
+                        onClose = { announcementScope.launch { app.sabbaq.notifications.Announcements.dismiss(clicked = false) } })
+                }
                 if (showVideoOpening) {
                     SabbaqVideoOpening(onFinished = {
                         LaunchVideoPreferences.markSeen(this@MainActivity)

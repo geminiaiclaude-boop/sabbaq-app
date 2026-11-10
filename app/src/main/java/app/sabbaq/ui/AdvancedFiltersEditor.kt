@@ -260,11 +260,12 @@ internal fun DestinationCondition(draft: FilterDraft, onDraftChange: (FilterDraf
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.afe_dest_reject_unknown), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                    Switch(
+                    RiskySwitch(
                         checked = if (include) draft.destIncludeRejectOnUnknown else draft.destExcludeRejectOnUnknown,
                         onCheckedChange = {
                             onDraftChange(if (include) draft.copy(destIncludeRejectOnUnknown = it) else draft.copy(destExcludeRejectOnUnknown = it))
                         },
+                        risk = Risk.REJECT_UNKNOWN, label = stringResource(R.string.afe_dest_reject_unknown),
                         modifier = Modifier.testTag("destination-reject-unknown"),
                     )
                 }
@@ -297,6 +298,7 @@ internal fun NoDestinationCondition(
         testKey = keyPrefix + "no-destination",
         framed = framed,
         onEnabledChange = { onDraftChange(draft.copy(snipingNoDest = it)) },
+        risk = Risk.NO_DESTINATION,
     ) {
         Text(
             stringResource(R.string.afe_no_dest_on),
@@ -363,7 +365,8 @@ internal fun BoltOnlyConditions(draft: FilterDraft, errors: Map<String, String>,
         footer = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.afe_rating_reject_unknown), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                Switch(checked = draft.ratingRejectOnUnknown, onCheckedChange = { onDraftChange(draft.copy(ratingRejectOnUnknown = it)) },
+                RiskySwitch(checked = draft.ratingRejectOnUnknown, onCheckedChange = { onDraftChange(draft.copy(ratingRejectOnUnknown = it)) },
+                    risk = Risk.REJECT_UNKNOWN, label = stringResource(R.string.afe_rating_reject_unknown),
                     modifier = Modifier.testTag("rating-reject-unknown"))
             }
         },
@@ -412,6 +415,7 @@ internal fun TripModeCondition(draft: FilterDraft, onDraftChange: (FilterDraft) 
         enabled = draft.tripMode,
         testKey = "trip_mode",
         onEnabledChange = { onDraftChange(draft.copy(tripMode = it)) },
+        risk = Risk.TRIP_MODE,
     ) { }
 }
 
@@ -435,6 +439,7 @@ internal fun TurboCondition(draft: FilterDraft, errors: Map<String, String>, onD
         enabled = draft.turboEnabled,
         testKey = "turbo",
         onEnabledChange = { onDraftChange(draft.copy(turboEnabled = it)) },
+        risk = Risk.TURBO,
         footer = {
             val x = app.sabbaq.Settings.lastConfirmedTapX
             val y = app.sabbaq.Settings.lastConfirmedTapY
@@ -471,9 +476,10 @@ internal fun PaymentCondition(draft: FilterDraft, onDraftChange: (FilterDraft) -
         footer = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.afe_payment_reject_unknown), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                Switch(
+                RiskySwitch(
                     checked = draft.paymentRejectOnUnknown,
                     onCheckedChange = { onDraftChange(draft.copy(paymentRejectOnUnknown = it)) },
+                    risk = Risk.REJECT_UNKNOWN, label = stringResource(R.string.afe_payment_reject_unknown),
                     modifier = Modifier.testTag("payment-reject-unknown"),
                 )
             }

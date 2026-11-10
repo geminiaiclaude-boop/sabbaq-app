@@ -47,7 +47,7 @@ import app.sabbaq.fleet.SocialLinks
 /** Each platform's colour and a neutral icon (no brand marks are drawn). */
 internal object SocialStyle {
     fun color(kind: String): Color = when (kind) {
-        "whatsapp_group", "whatsapp_channel" -> Color(0xFF25D366)
+        "whatsapp_quick", "whatsapp_group", "whatsapp_channel" -> Color(0xFF25D366)
         "facebook" -> Color(0xFF1877F2)
         "tiktok" -> Color(0xFF111111)
         "instagram" -> Color(0xFFE1306C)
@@ -59,6 +59,7 @@ internal object SocialStyle {
     }
 
     fun icon(kind: String): ImageVector = when (kind) {
+        "whatsapp_quick" -> Icons.Outlined.Forum
         "whatsapp_group" -> Icons.Outlined.Groups
         "whatsapp_channel" -> Icons.Outlined.Campaign
         "facebook" -> Icons.Outlined.ThumbUp
@@ -133,6 +134,26 @@ internal fun SupportGroupShortcut(modifier: Modifier = Modifier) {
             Text(if (ar) "اسأل سائقي سبّاق في مجموعة واتساب" else "Ask Sabbaq drivers in the WhatsApp group",
                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+/** Above the bottom bar on every driver page (0069): Sabbaq's WhatsApp community in one tap; hidden until the administration sets it. */
+@Composable
+internal fun WhatsAppQuickButton(modifier: Modifier = Modifier) {
+    val link by SocialLinks.quick.collectAsState()
+    val target = link ?: return
+    val context = LocalContext.current
+    val ar = LocaleManager.isArabic()
+    Surface(
+        shape = CircleShape, color = SocialStyle.color(target.kind), shadowElevation = 6.dp,
+        modifier = modifier.size(56.dp).clip(CircleShape)
+            .clickable(role = Role.Button, onClickLabel = if (ar) "مجتمع سبّاق على واتساب" else "Sabbaq on WhatsApp") { SocialLinks.open(context, target) }
+            .testTag("whatsapp-quick"),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(SocialStyle.icon(target.kind), contentDescription = if (ar) "مجتمع سبّاق على واتساب" else "Sabbaq on WhatsApp",
+                tint = Color.White, modifier = Modifier.size(28.dp))
         }
     }
 }
