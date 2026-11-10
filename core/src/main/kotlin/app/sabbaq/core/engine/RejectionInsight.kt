@@ -137,7 +137,7 @@ object ConditionFlags {
         "zi" to c.destZonesEnabled, "ze" to c.destExcludeZonesEnabled, "sd" to c.smartDestActive,
         "nd" to c.snipingNoDest, "pay" to (c.paymentFilterMode != PaymentMode.ALL), "or" to (c.logicMode == LogicMode.OR),
         "iu" to c.destIncludeRejectOnUnknown, "eu" to c.destExcludeRejectOnUnknown,
-        "zu" to c.destZonesRejectOnUnknown, "zxu" to c.destExcludeZonesRejectOnUnknown, "gzo" to c.globalDestExcludeOptOut,
+        "zu" to c.destZonesRejectOnUnknown, "zxu" to c.destExcludeZonesRejectOnUnknown, "gzo" to !c.sharedZonesOn,
     ).joinToString(",") { (k, on) -> "$k=${if (on) 1 else 0}" }
 
     /** The switches that turn a missing value into a rejection (the only exception to rule 5). */

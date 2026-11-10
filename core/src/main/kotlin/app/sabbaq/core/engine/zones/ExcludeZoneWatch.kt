@@ -21,14 +21,13 @@ class ExcludeZoneWatch(private val nowMs: () -> Long) {
 
     /** `Mb.connect`: exclude zones are on and at least one usable zone applies (own, or the global list unless opted out). */
     fun applies(config: EngineConfig): Boolean =
-        config.destExcludeZonesEnabled &&
-            (ZoneGeo.hasZones(config.destExcludeZonesJson) || (!config.globalDestExcludeOptOut && ZoneGeo.hasZones(config.globalDestExcludeZonesJson)))
+        (config.destExcludeZonesEnabled && ZoneGeo.hasZones(config.destExcludeZonesJson)) ||
+            (config.sharedZonesOn && ZoneGeo.hasZones(config.globalDestExcludeZonesJson))
 
     /** `Mb.handler`: the point is inside one of those zones. */
     fun inside(config: EngineConfig, lat: Double, lng: Double): Boolean {
-        if (!config.destExcludeZonesEnabled) return false
-        if (ZoneGeo.insideAny(lat, lng, config.destExcludeZonesJson)) return true
-        return !config.globalDestExcludeOptOut && ZoneGeo.insideAny(lat, lng, config.globalDestExcludeZonesJson)
+        if (config.destExcludeZonesEnabled && ZoneGeo.insideAny(lat, lng, config.destExcludeZonesJson)) return true
+        return config.sharedZonesOn && ZoneGeo.insideAny(lat, lng, config.globalDestExcludeZonesJson)
     }
 
     /** Remembers an accepted destination for the geocoder path (two hours, 64 entries). */

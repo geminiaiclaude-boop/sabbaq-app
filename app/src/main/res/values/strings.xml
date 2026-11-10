@@ -841,7 +841,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="afe_stealth_sub">When the tap is a gesture, it lands slightly off-centre and lasts like a finger (5–15 ms with turbo, 70–250 ms without)</string>
     <string name="afe_turbo_sub">Taps the saved accept position the instant an order appears; it works while no condition is switched on</string>
     <string name="afe_turbo_use_last">Use the position of the last confirmed accept</string>
-    <string name="zone_group_title">Places and zones</string>
     <string name="zone_include_title">Places I go to</string>
     <string name="zone_include_sub">Only orders ending inside these zones are accepted</string>
     <string name="zone_on_the_way">Also accept destinations on the way to a zone</string>
@@ -1015,16 +1014,9 @@ Write your problem or question and our team will reply here during working hours
     <string name="zp_more_sub">The defaults suit most drivers</string>
     <string name="zp_unknown_include_title">When the destination cannot be placed (places I go to)</string>
     <string name="zp_unknown_exclude_title">When the destination cannot be placed (places I avoid)</string>
-    <string name="zp_summary_none">No zones yet.</string>
-    <string name="zp_summary_counts">On: %1$d to go to · %2$d to avoid</string>
-    <string name="zp_manage">Manage places and zones</string>
     <string name="zp_map_failed">The map could not load. Check the internet, then try again.</string>
     <string name="zp_map_retry">Try again</string>
     <string name="zp_back">Back</string>
-    <string name="zp_intro">Draw on the map the districts where you want your orders to end, and the ones you do not want to go to. Sabbaq compares each order’s destination with your zones.</string>
-    <string name="zp_feature_body">Choose districts to go to or avoid; Sabbaq accepts or rejects an order by its destination.</string>
-    <string name="zp_feature_go">Go to: %1$d</string>
-    <string name="zp_feature_avoid">Avoid: %1$d</string>
     <string name="zp_active_of">%1$d on of %2$d</string>
     <string name="zp_active_count">%1$d on</string>
     <string name="zp_state_corners">%1$s · %2$d corners</string>
@@ -1084,7 +1076,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="zp_suggest_warn_exclude">Adding any of them makes the engine reject a ride from its text alone, even when it cannot place the address on the map.</string>
     <string name="zp_suggest_note_include">A ride whose destination names one of these words is accepted while the destination words filter is on.</string>
     <string name="zp_suggest_added">The selected words were added.</string>
-    <string name="zp_shared_title">Default exclude zones</string>
     <string name="zp_shared_body">Sabbaq administration sets these for every driver in your country as default exclusions. They apply while «%1$s» is on. You can switch them off for yourself.</string>
     <string name="zp_shared_city">Your city: %1$s · %2$d of %3$d on</string>
     <string name="zp_shared_all_off">You switched these places off; switch «Apply them to me» on to use them again.</string>
@@ -1097,7 +1088,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="zp_cat_embassy">Embassies</string>
     <string name="zp_cat_government">Government offices</string>
     <string name="zp_cat_other">Other places</string>
-    <string name="zp_shared_apply">Apply them to me</string>
     <string name="zp_diag_open">Zone diagnosis</string>
     <string name="zp_diag_title">Geographic zone diagnosis</string>
     <string name="zp_diag_intro">Type a destination as it appears in an order to see where it lies on the map and what the engine does with it now.</string>
@@ -1261,4 +1251,24 @@ Write your problem or question and our team will reply here during working hours
     <string name="acc_id_copy">Copy the ID and region</string>
     <string name="acc_id_copied">Copied, paste it in your message</string>
     <string name="acc_id_copy_text">My Sabbaq ID: %1$s · Region: %2$s</string>
+    <string name="zk_gov_title">Ready-made zones</string>
+    <string name="zk_go_intro">Draw the places you want your rides to end in. Sabbaq accepts an offer whose destination is inside one of them.</string>
+    <string name="zk_avoid_intro">Draw the places you do not want to go to. Sabbaq rejects an offer whose destination is inside one of them.</string>
+    <string name="zk_gov_intro">Airports, hospitals, embassies and government sites in your city, drawn ready by the administration so you need not draw them. Switched on, Sabbaq rejects offers heading there.</string>
+    <string name="zk_card_go">Accepts offers that end in places you choose.</string>
+    <string name="zk_card_avoid">Rejects offers heading to places you avoid.</string>
+    <string name="zk_card_gov">Airports, hospitals and embassies, ready from the administration; off until you switch them on.</string>
+    <string name="zk_card_count">%1$d on of %2$d</string>
+    <string name="zk_add">Add a zone</string>
+    <string name="zk_open">Open</string>
+    <string name="zk_added_title">Added zones</string>
+    <string name="zk_added_none">No zone added yet</string>
+    <string name="zk_added_counts">%1$d zones · %2$d on · tap to view and edit</string>
+    <string name="zk_added_open">Open the added zones</string>
+    <string name="zk_gov_switch">Use the ready-made zones</string>
+    <string name="zk_gov_switch_sub">Off by default. Switched on, Sabbaq rejects an offer whose destination is inside one of these places; any place can be switched off alone in the list.</string>
+    <string name="zk_gov_on">On</string>
+    <string name="zk_gov_off">Off</string>
+    <string name="zk_gov_places">Ready-made places in %1$s</string>
+    <string name="zk_gov_no_city">your city</string>
 </resources>

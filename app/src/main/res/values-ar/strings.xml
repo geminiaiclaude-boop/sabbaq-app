@@ -848,7 +848,6 @@
     <string name="afe_stealth_sub">حين يكون الضغط لمسة على الشاشة، تقع قريبًا من المنتصف بفارق بسيط وتدوم كإصبع (5–15 مللي ثانية مع التيربو، 70–250 دونه)</string>
     <string name="afe_turbo_sub">يضغط موضع زر القبول المحفوظ لحظة ظهور الطلب؛ يعمل حين لا يكون أي شرط مفعّلًا</string>
     <string name="afe_turbo_use_last">استخدم موضع آخر قبول مؤكد</string>
-    <string name="zone_group_title">الأماكن والمناطق</string>
     <string name="zone_include_title">مناطق أذهب إليها</string>
     <string name="zone_include_sub">تُقبل فقط الطلبات التي تنتهي داخل هذه المناطق</string>
     <string name="zone_on_the_way">اقبل أيضًا الوجهات التي في طريقك إلى المنطقة</string>
@@ -1022,16 +1021,9 @@
     <string name="zp_more_sub">القيم الافتراضية مناسبة لأغلب السائقين</string>
     <string name="zp_unknown_include_title">إذا لم يُعرف مكان الوجهة (مناطق أذهب إليها)</string>
     <string name="zp_unknown_exclude_title">إذا لم يُعرف مكان الوجهة (مناطق أتجنبها)</string>
-    <string name="zp_summary_none">لم تحدد مناطق بعد.</string>
-    <string name="zp_summary_counts">مفعّل: %1$d أذهب إليها · %2$d أتجنبها</string>
-    <string name="zp_manage">إدارة الأماكن والمناطق</string>
     <string name="zp_map_failed">تعذّر تحميل الخريطة. تحقق من الإنترنت ثم أعد المحاولة.</string>
     <string name="zp_map_retry">إعادة المحاولة</string>
     <string name="zp_back">رجوع</string>
-    <string name="zp_intro">ارسم على الخريطة الأحياء التي تريد أن تنتهي فيها طلباتك، والأحياء التي لا تريد الذهاب إليها. يقارن سبّاق وجهة كل طلب بمناطقك.</string>
-    <string name="zp_feature_body">حدّد أحياء تذهب إليها أو تتجنبها، فيقبل سبّاق الطلب أو يرفضه حسب وجهته.</string>
-    <string name="zp_feature_go">أذهب إليها: %1$d</string>
-    <string name="zp_feature_avoid">أتجنبها: %1$d</string>
     <string name="zp_active_of">%1$d مفعّلة من %2$d</string>
     <string name="zp_active_count">%1$d مفعّلة</string>
     <string name="zp_state_corners">%1$s · %2$d نقطة في المضلّع</string>
@@ -1091,7 +1083,6 @@
     <string name="zp_suggest_warn_exclude">إضافة أي منها تجعل المحرك يرفض الرحلة من نصّها وحده، حتى حين يعجز عن تحديد موقع العنوان على الخريطة.</string>
     <string name="zp_suggest_note_include">تُقبل الرحلة التي تذكر وجهتها إحدى هذه الكلمات حين يكون فلتر كلمات الوجهة مفعّلًا.</string>
     <string name="zp_suggest_added">أُضيفت الكلمات المختارة.</string>
-    <string name="zp_shared_title">مناطق الاستثناء الافتراضية</string>
     <string name="zp_shared_body">تضعها إدارة سبّاق لكل السائقين في بلدك كاستثناء افتراضي، وتُطبَّق حين يكون «%1$s» مفعّلًا. يمكنك إيقافها لنفسك.</string>
     <string name="zp_shared_city">مدينتك: %1$s · مفعّل %2$d من %3$d</string>
     <string name="zp_shared_all_off">أوقفت هذه الأماكن؛ شغّل «تطبيقها عليّ» لتعمل من جديد.</string>
@@ -1104,7 +1095,6 @@
     <string name="zp_cat_embassy">السفارات</string>
     <string name="zp_cat_government">جهات حكومية</string>
     <string name="zp_cat_other">أماكن أخرى</string>
-    <string name="zp_shared_apply">تطبيقها عليّ</string>
     <string name="zp_diag_open">تشخيص المناطق</string>
     <string name="zp_diag_title">تشخيص المناطق الجغرافية</string>
     <string name="zp_diag_intro">اكتب وجهة كما تظهر في الطلب لترى أين تقع على الخريطة، وماذا يفعل المحرّك بها الآن.</string>
@@ -1268,4 +1258,24 @@
     <string name="acc_id_copy">نسخ المعرّف والمنطقة</string>
     <string name="acc_id_copied">نُسخ، الصقه في رسالتك</string>
     <string name="acc_id_copy_text">معرّفي في سبّاق: %1$s · المنطقة: %2$s</string>
+    <string name="zk_gov_title">المناطق الجاهزة</string>
+    <string name="zk_go_intro">ارسم الأماكن التي تريد أن تنتهي فيها طلباتك. يقبل سبّاق الطلب متى كانت وجهته داخل إحداها.</string>
+    <string name="zk_avoid_intro">ارسم الأماكن التي لا تريد الذهاب إليها. يرفض سبّاق الطلب متى كانت وجهته داخل إحداها.</string>
+    <string name="zk_gov_intro">مطارات ومستشفيات وسفارات وجهات حكومية في مدينتك، رسمتها الإدارة جاهزة فلا ترسمها بنفسك. إن شغّلتها يرفض سبّاق الطلب المتجه إليها.</string>
+    <string name="zk_card_go">يقبل الطلبات التي تنتهي في أماكن تختارها.</string>
+    <string name="zk_card_avoid">يرفض الطلبات المتجهة إلى أماكن لا تريدها.</string>
+    <string name="zk_card_gov">مطارات ومستشفيات وسفارات جاهزة من الإدارة؛ مطفأة حتى تشغّلها.</string>
+    <string name="zk_card_count">%1$d مفعّلة من %2$d</string>
+    <string name="zk_add">إضافة منطقة</string>
+    <string name="zk_open">عرض</string>
+    <string name="zk_added_title">المناطق المضافة</string>
+    <string name="zk_added_none">لم تُضف منطقة بعد</string>
+    <string name="zk_added_counts">%1$d منطقة · %2$d مفعّلة · اضغط للعرض والتعديل</string>
+    <string name="zk_added_open">فتح المناطق المضافة</string>
+    <string name="zk_gov_switch">تشغيل المناطق الجاهزة</string>
+    <string name="zk_gov_switch_sub">مطفأة افتراضيًا. عند التشغيل يرفض سبّاق الطلب الذي وجهته داخل أحد هذه الأماكن، ويمكنك إيقاف أي مكان وحده من القائمة.</string>
+    <string name="zk_gov_on">مفعّلة</string>
+    <string name="zk_gov_off">مطفأة</string>
+    <string name="zk_gov_places">الأماكن الجاهزة في %1$s</string>
+    <string name="zk_gov_no_city">مدينتك</string>
 </resources>

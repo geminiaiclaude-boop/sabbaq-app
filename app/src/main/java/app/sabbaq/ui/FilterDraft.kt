@@ -59,6 +59,8 @@ data class FilterDraft(
     val excludeZonesRejectOnUnknown: Boolean = false,
     /** The driver switched the administration’s shared exclude zones off for themselves. */
     val globalZonesOptOut: Boolean = false,
+    /** «المناطق الحكومية»: the administration's shared zones, off until the driver switches them on (owner, 2026-11-09). */
+    val governmentZones: Boolean = false,
     /** The administration's default zones the driver switched off one by one. */
     val globalZonesOffJson: String = "[]",
     val smartDestActive: Boolean = false,
@@ -131,7 +133,7 @@ data class FilterDraft(
             destZonesEnabled = zonesEnabled, destZonesJson = zonesJson, destZonesRejectOnUnknown = zonesRejectOnUnknown,
             destZonesOnTheWayEnabled = zonesOnTheWay,
             destExcludeZonesEnabled = excludeZonesEnabled, destExcludeZonesJson = excludeZonesJson,
-            destExcludeZonesRejectOnUnknown = excludeZonesRejectOnUnknown, globalDestExcludeOptOut = globalZonesOptOut,
+            destExcludeZonesRejectOnUnknown = excludeZonesRejectOnUnknown, globalDestExcludeOptOut = globalZonesOptOut, governmentZonesEnabled = governmentZones,
             globalDestExcludeOffJson = globalZonesOffJson,
             smartDestActive = smartDestActive, smartDestLat = smartDestLat, smartDestLng = smartDestLng,
             smartDestAngle = (angle ?: 45).toDouble(),
@@ -186,7 +188,7 @@ data class FilterDraft(
             zonesEnabled = c.destZonesEnabled, zonesJson = c.destZonesJson, zonesRejectOnUnknown = c.destZonesRejectOnUnknown,
             zonesOnTheWay = c.destZonesOnTheWayEnabled, excludeZonesEnabled = c.destExcludeZonesEnabled,
             excludeZonesJson = c.destExcludeZonesJson, excludeZonesRejectOnUnknown = c.destExcludeZonesRejectOnUnknown,
-            globalZonesOptOut = c.globalDestExcludeOptOut, globalZonesOffJson = c.globalDestExcludeOffJson,
+            globalZonesOptOut = c.globalDestExcludeOptOut, governmentZones = c.governmentZonesEnabled, globalZonesOffJson = c.globalDestExcludeOffJson,
             smartDestActive = c.smartDestActive, smartDestLat = c.smartDestLat, smartDestLng = c.smartDestLng,
             smartDestAngle = c.smartDestAngle.toInt().toString(),
             zonesBearingEnabled = c.destZonesBearingEnabled, zonesBearingMargin = plain(c.destZonesBearingMarginDeg),

@@ -47,7 +47,9 @@ class ExcludeZoneWatchTest {
     }
 
     @Test fun global_zones_apply_unless_the_driver_opted_out() {
-        val global = EngineConfig(destExcludeZonesEnabled = true, globalDestExcludeZonesJson = olaya)
+        // «المناطق الجاهزة» (owner, 2026-11-09): off by default, and on by their own switch, without the driver's avoid list.
+        assertEquals(ExcludeZoneWatch.Step.Done, watch.attempt(EngineConfig(destExcludeZonesEnabled = true, globalDestExcludeZonesJson = olaya), "طريق الملك فهد", 0, inside))
+        val global = EngineConfig(governmentZonesEnabled = true, globalDestExcludeZonesJson = olaya)
         assertEquals(ExcludeZoneWatch.Step.Warn, watch.attempt(global, "طريق الملك فهد", 0, inside))
         val optedOut = global.copy(globalDestExcludeOptOut = true)
         assertEquals(ExcludeZoneWatch.Step.Done, watch.attempt(optedOut, "طريق العليا", 0, inside))

@@ -57,6 +57,16 @@ class ZoneEngineTest {
         assertTrue("500 zones took $eachMs ms for one decision on the main thread", eachMs < 40)
     }
 
+    /** «المناطق الجاهزة» (owner, 2026-11-09): the administration's zones reject only with their own switch, off by default. */
+    @Test fun ready_zones_apply_only_with_their_own_switch() {
+        val decide = { c: EngineConfig -> DecisionEngine.decide(ride("مطار الملك خالد الدولي").copy(acceptNode = FakeAccept), c, false, ZoneEngine(Env())) }
+        assertTrue("off by default", decide(EngineConfig(globalDestExcludeZonesJson = airport)).accept)
+        assertTrue("the avoid list alone does not switch them on", decide(EngineConfig(destExcludeZonesEnabled = true, globalDestExcludeZonesJson = airport)).accept)
+        val on = decide(EngineConfig(governmentZonesEnabled = true, globalDestExcludeZonesJson = airport))
+        assertFalse("their own switch, without the avoid list", on.accept)
+        assertTrue(decide(EngineConfig(governmentZonesEnabled = true, globalDestExcludeOptOut = true, globalDestExcludeZonesJson = airport)).accept)
+    }
+
     private object FakeAccept : app.sabbaq.core.engine.UiNode {
         override val text: String? = null
         override val description: String? = null

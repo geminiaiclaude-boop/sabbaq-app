@@ -12,10 +12,11 @@ class RegionReportTest {
 
     @Test fun counts_zones_and_says_what_is_on() {
         val cfg = EngineConfig(destExcludeZonesEnabled = true, destExcludeZonesJson = "[$square,$square]",
-            destZonesJson = "[$square]", globalDestExcludeZonesJson = "[$square,$square,$square]")
+            destZonesJson = "[$square]", globalDestExcludeZonesJson = "[$square,$square,$square]", governmentZonesEnabled = true)
         val d = RegionReport.detail("riyadh", 12 * 60_000L + 5, cfg, 1500)
         assertEquals("city=riyadh,fix=12,in=1:0,ex=2:1,sh=3:1,pl=1500", d)
         assertTrue(serverDetail.matches(d))
+        assertTrue("the ready zones are off by default", RegionReport.detail("riyadh", 0, cfg.copy(governmentZonesEnabled = false), 1).contains("sh=3:0"))
     }
 
     @Test fun nothing_known_yet_still_fits() {

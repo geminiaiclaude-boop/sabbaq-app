@@ -235,7 +235,7 @@ internal fun ZoneDiagnosisDialog(draft: FilterDraft, onDismiss: () -> Unit) {
             OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("zone-diag-warm-all"), onClick = {
                 val polygons = (ZoneJson.parse(draft.zonesJson).filter { draft.zonesEnabled && it.active } +
                     ZoneJson.parse(draft.excludeZonesJson).filter { draft.excludeZonesEnabled && it.active } +
-                    if (draft.excludeZonesEnabled && !draft.globalZonesOptOut) ZoneJson.parse(config.globalDestExcludeZonesJson) else emptyList())
+                    if (draft.governmentZones && !draft.globalZonesOptOut) ZoneJson.parse(config.globalDestExcludeZonesJson) else emptyList())
                     .map { it.corners() }
                 if (polygons.isEmpty()) { warmNote = noneText; return@OutlinedButton }
                 busy = true
@@ -301,18 +301,19 @@ internal fun SharedZonesCard(zonesJson: String, draft: FilterDraft, onDraftChang
         SharedZones.listedFor(zonesJson, pack?.id).map { o -> ZoneJson.parse(JsonArray(listOf(o)).toString()).first() }
     }
     val off = remember(draft.globalZonesOffJson) { SharedZones.parseOff(draft.globalZonesOffJson) }
-    SabbaqCard(title = stringResource(R.string.zp_shared_title), modifier = Modifier.testTag("zones-shared")) {
+    SabbaqCard(title = stringResource(R.string.zk_gov_title), modifier = Modifier.testTag("zones-shared")) {
         Text(stringResource(R.string.zp_shared_body, stringResource(R.string.zone_exclude_title)), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        SwitchLine(stringResource(R.string.zp_shared_apply), !draft.globalZonesOptOut, "zones-shared-apply") { on ->
-            onDraftChange(draft.copy(globalZonesOptOut = !on))
+        // The switch that applies them is the ready-zones page's own (owner, 2026-11-09).
+        SwitchLine(stringResource(R.string.zk_gov_switch), draft.governmentZones, "zones-shared-apply") { on ->
+            onDraftChange(draft.copy(governmentZones = on, globalZonesOptOut = false))
         }
         if (pack == null) {
             Text(stringResource(R.string.zp_shared_no_city), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("zones-shared-no-city"))
             return@SabbaqCard
         }
-        val onCount = if (draft.globalZonesOptOut) 0 else listed.count { SharedZones.key(it.city, it.name) !in off }
+        val onCount = if (!draft.governmentZones) 0 else listed.count { SharedZones.key(it.city, it.name) !in off }
         Text(stringResource(R.string.zp_shared_city, if (LocaleManager.isArabic()) pack.name_ar else pack.name_en, onCount, listed.size),
             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("zones-shared-city"))
         if (listed.isEmpty()) {
@@ -320,7 +321,7 @@ internal fun SharedZonesCard(zonesJson: String, draft: FilterDraft, onDraftChang
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             return@SabbaqCard
         }
-        if (draft.globalZonesOptOut) {
+        if (!draft.governmentZones) {
             Text(stringResource(R.string.zp_shared_all_off), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("zones-shared-all-off"))
         }
@@ -353,7 +354,7 @@ internal fun SharedZonesCard(zonesJson: String, draft: FilterDraft, onDraftChang
                         IconButton(onClick = { onShowMap(z) }) {
                             Icon(Icons.Outlined.Map, contentDescription = stringResource(R.string.zp_show_map))
                         }
-                        Switch(checked = key !in off, enabled = !draft.globalZonesOptOut, modifier = Modifier.testTag("zones-shared-switch-$key"),
+                        Switch(checked = key !in off, enabled = draft.governmentZones, modifier = Modifier.testTag("zones-shared-switch-$key"),
                             onCheckedChange = { on -> onDraftChange(draft.copy(globalZonesOffJson = SharedZones.writeOff(if (on) off - key else off + key))) })
                     }
                 }

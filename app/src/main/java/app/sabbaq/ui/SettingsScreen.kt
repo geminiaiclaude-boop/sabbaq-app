@@ -173,7 +173,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.saveable.listSaver
 
 /** وجهات لوحة السائق؛ يمكن استدعاء الشاشة مباشرة إلى أي منها في معاينات/اختبارات الواجهة. */
-enum class DriverDestination { Dashboard, Filters, Simulator, Account, History, Setup, Settings, Support, Referrals, Zones }
+enum class DriverDestination { Dashboard, Filters, Simulator, Account, History, Setup, Settings, Support, Referrals, Zones, ZonesAvoid, ZonesReady }
 
 private data class DriverStatus(val message: String, val isError: Boolean = false, val success: Boolean = false) {
     val tone: SabbaqTone get() = when {
@@ -671,7 +671,10 @@ fun SettingsScreen(
                 },
                 onRequestNotifications = onRequestNotificationPermission,
                 onOpenFilters = { navigateTo(DriverDestination.Filters) },
-                onOpenZones = { navigateTo(DriverDestination.Zones) },
+                onOpenZone = { kind, add ->
+                    ZonePageRequest.addOnOpen = add
+                    navigateTo(when (kind) { ZoneKind.GO -> DriverDestination.Zones; ZoneKind.AVOID -> DriverDestination.ZonesAvoid; ZoneKind.GOV -> DriverDestination.ZonesReady })
+                },
                 onOpenAccount = { navigateTo(DriverDestination.Account) },
                 onOpenSetupGuide = { navigateTo(DriverDestination.Setup) },
                 onOpenHistory = { navigateTo(DriverDestination.History) },
@@ -780,9 +783,10 @@ fun SettingsScreen(
 
             DriverDestination.Simulator -> SimulatorPage(savedFilters = savedFilters)
 
-            DriverDestination.Zones -> DriverPage {
+            DriverDestination.Zones, DriverDestination.ZonesAvoid, DriverDestination.ZonesReady -> DriverPage {
                 SabbaqAnimatedMessage(filtersMessage?.message, filtersMessage?.tone ?: SabbaqTone.Info)
-                ZonesPage(draft, draftValidation.errors, ::updateDraft, onBack = ::goBack)
+                val kind = when (destination) { DriverDestination.ZonesAvoid -> ZoneKind.AVOID; DriverDestination.ZonesReady -> ZoneKind.GOV; else -> ZoneKind.GO }
+                androidx.compose.runtime.key(kind) { ZoneKindPage(kind, draft, draftValidation.errors, ::updateDraft, onBack = ::goBack) }
             }
 
             DriverDestination.Settings -> DriverPage {
@@ -1149,7 +1153,7 @@ private fun DashboardPage(
     onOpenA11y: () -> Unit,
     onRequestNotifications: () -> Unit,
     onOpenFilters: () -> Unit,
-    onOpenZones: () -> Unit,
+    onOpenZone: (ZoneKind, Boolean) -> Unit,
     onOpenAccount: () -> Unit,
     onOpenSetupGuide: () -> Unit,
     batteryUnrestricted: Boolean = true,
@@ -1219,7 +1223,7 @@ private fun DashboardPage(
         saveMessage = filtersMessage,
         onDraftChange = onQuickDraftChange,
         onOpenFilters = onOpenFilters,
-        onOpenZones = onOpenZones,
+        onOpenZone = onOpenZone,
         modifier = Modifier.sabbaqEntrance(2),
     )
     // «تشخيص الرصد» lives only in «النشاط والتشخيص», next to the statistics (owner, 2026-10-30).
@@ -1355,7 +1359,7 @@ private fun ActiveConditionsCockpit(
     saveMessage: DriverStatus?,
     onDraftChange: (FilterDraft) -> Unit,
     onOpenFilters: () -> Unit,
-    onOpenZones: () -> Unit,
+    onOpenZone: (ZoneKind, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     SabbaqCard(
@@ -1370,7 +1374,7 @@ private fun ActiveConditionsCockpit(
     ) {
         QuickConditionsPanel(draft, errors, onDraftChange)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        ZoneConditions(draft, errors, onDraftChange, onOpenZones, framed = false)
+        ZoneConditions(draft, errors, onDraftChange, onOpenZone, framed = false)
         SabbaqAnimatedMessage(saveMessage?.message, saveMessage?.tone ?: SabbaqTone.Info)
         SabbaqButton(
             stringResource(R.string.ss_conditions_more),
@@ -1743,6 +1747,8 @@ private fun FiltersPage(
         errors = validationErrors,
         onDraftChange = onDraftChange,
     )
+    // The zones' fine settings, moved here from the old zones page (owner, 2026-11-09).
+    ZoneAdvancedCard(draft, validationErrors, onDraftChange)
     SabbaqCard(title = stringResource(R.string.ss_instant_save_title), subtitle = stringResource(R.string.ss_instant_save_sub), icon = Icons.Outlined.Autorenew) {
         if (isSaving) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())

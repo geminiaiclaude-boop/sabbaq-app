@@ -20,7 +20,7 @@ object RegionReport {
         parts += "fix=" + (fixAgeMs?.let { (it / 60_000L).coerceIn(0L, 99_999L).toString() } ?: "none")
         parts += "in=${ZoneGeo.count(config.destZonesJson)}:${if (config.destZonesEnabled) 1 else 0}"
         parts += "ex=${ZoneGeo.count(config.destExcludeZonesJson)}:${if (config.destExcludeZonesEnabled) 1 else 0}"
-        val sharedOn = config.destExcludeZonesEnabled && !config.globalDestExcludeOptOut
+        val sharedOn = config.sharedZonesOn
         parts += "sh=${ZoneGeo.count(config.globalDestExcludeZonesJson)}:${if (sharedOn) 1 else 0}"
         parts += "pl=" + (places?.coerceIn(0, 9_999_999)?.toString() ?: "none")
         return parts.joinToString(",")

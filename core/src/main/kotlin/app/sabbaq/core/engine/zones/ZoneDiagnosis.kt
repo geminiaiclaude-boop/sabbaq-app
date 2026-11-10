@@ -44,8 +44,8 @@ object ZoneDiagnosis {
      */
     fun diagnose(config: EngineConfig, destination: String, cache: PoiIndex?, livePoint: DoubleArray?, driver: DoubleArray?): Report {
         val includeOn = config.destZonesEnabled && ZoneGeo.hasZones(config.destZonesJson)
-        val globalJson = if (config.destExcludeZonesEnabled && !config.globalDestExcludeOptOut) config.globalDestExcludeZonesJson else "[]"
-        val excludeOn = config.destExcludeZonesEnabled && (ZoneGeo.hasZones(config.destExcludeZonesJson) || ZoneGeo.hasZones(globalJson))
+        val globalJson = if (config.sharedZonesOn) config.globalDestExcludeZonesJson else "[]"
+        val excludeOn = (config.destExcludeZonesEnabled && ZoneGeo.hasZones(config.destExcludeZonesJson)) || ZoneGeo.hasZones(globalJson)
         val dLat = driver?.getOrNull(0) ?: 0.0
         val dLng = driver?.getOrNull(1) ?: 0.0
         val cached = cache?.resolve(destination, dLat, dLng, config.destExcludeProximityMaxKm)?.point

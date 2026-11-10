@@ -1,6 +1,11 @@
 package app.sabbaq.ui
 
 import app.sabbaq.service.maps.MapPackStore
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Map
 import app.sabbaq.ui.map.GeoPoint
 import app.sabbaq.ui.map.MapArea
 import app.sabbaq.ui.map.SabbaqMap
@@ -170,39 +175,47 @@ internal fun ZoneLocationNotice(draft: FilterDraft) {
     }
 }
 
-/** «الأماكن والمناطق» as a tinted panel: what it does, how many zones are on of each kind, and the way in. */
+/**
+ * The three zone cards inside «شروط القيادة» (owner, 2026-11-09): where I go, what I avoid, and Sabbaq's ready
+ * zones. Each says in a line what it does and how many zones are on; the card opens its own page, «إضافة» opens it
+ * straight on the drawing map.
+ */
 @Composable
-private fun ZonesFeaturePanel(draft: FilterDraft, onOpenZones: () -> Unit) {
+private fun ZoneKindCard(kind: ZoneKind, draft: FilterDraft, onOpen: (ZoneKind, Boolean) -> Unit) {
     val brand = app.sabbaq.ui.theme.LocalSabbaqBrand.current
     val colors = MaterialTheme.colorScheme
-    val goOn = if (draft.zonesEnabled) draft.zones(exclude = false).count { it.active } else 0
-    val avoidOn = if (draft.excludeZonesEnabled) draft.zones(exclude = true).count { it.active } else 0
+    val tone = when (kind) { ZoneKind.GO -> brand.success; ZoneKind.AVOID -> colors.error; ZoneKind.GOV -> androidx.compose.ui.graphics.Color(0xFF2563EB) }
+    val title = stringResource(when (kind) { ZoneKind.GO -> R.string.zone_include_title; ZoneKind.AVOID -> R.string.zone_exclude_title; ZoneKind.GOV -> R.string.zk_gov_title })
+    val body = stringResource(when (kind) { ZoneKind.GO -> R.string.zk_card_go; ZoneKind.AVOID -> R.string.zk_card_avoid; ZoneKind.GOV -> R.string.zk_card_gov })
+    val state = when (kind) {
+        ZoneKind.GO -> stringResource(R.string.zk_card_count, if (draft.zonesEnabled) draft.zones(exclude = false).count { it.active } else 0, draft.zones(exclude = false).size)
+        ZoneKind.AVOID -> stringResource(R.string.zk_card_count, if (draft.excludeZonesEnabled) draft.zones(exclude = true).count { it.active } else 0, draft.zones(exclude = true).size)
+        ZoneKind.GOV -> stringResource(if (draft.governmentZones) R.string.zk_gov_on else R.string.zk_gov_off)
+    }
     androidx.compose.material3.Surface(
         shape = MaterialTheme.shapes.medium,
-        color = colors.primary.copy(alpha = 0.06f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.22f)),
-        modifier = Modifier.fillMaxWidth().testTag("zones-feature"),
+        color = tone.copy(alpha = 0.06f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, tone.copy(alpha = 0.3f)),
+        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+            .clickable(onClickLabel = title) { onOpen(kind, false) }.testTag("zone-card-${kind.name.lowercase()}"),
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SabbaqIconBadge(Icons.Outlined.Place)
+                Icon(when (kind) { ZoneKind.GO -> Icons.Outlined.Place; ZoneKind.AVOID -> Icons.Outlined.Block; ZoneKind.GOV -> Icons.Outlined.Map },
+                    contentDescription = null, tint = tone)
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.zone_group_title), style = MaterialTheme.typography.titleSmall,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
-                    Text(stringResource(R.string.zp_feature_body), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        modifier = Modifier.semantics { heading() })
+                    Text(body, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ZoneCountPill(stringResource(R.string.zp_feature_go, goOn), brand.success, Modifier.weight(1f))
-                ZoneCountPill(stringResource(R.string.zp_feature_avoid, avoidOn), colors.error, Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ZoneCountPill(state, tone, Modifier.weight(1f))
+                if (kind != ZoneKind.GOV) SabbaqButton(stringResource(R.string.zk_add), onClick = { onOpen(kind, true) }, fillWidth = false,
+                    style = SabbaqButtonStyle.Secondary, icon = Icons.Outlined.Add, modifier = Modifier.testTag("zone-card-${kind.name.lowercase()}-add"))
+                else SabbaqButton(stringResource(R.string.zk_open), onClick = { onOpen(kind, false) }, fillWidth = false,
+                    style = SabbaqButtonStyle.Secondary, modifier = Modifier.testTag("zone-card-gov-open"))
             }
-            SabbaqButton(
-                stringResource(R.string.zp_manage),
-                onClick = onOpenZones,
-                style = SabbaqButtonStyle.Secondary,
-                icon = Icons.Outlined.Place,
-                modifier = Modifier.testTag("zones-open"),
-            )
         }
     }
 }
@@ -228,7 +241,7 @@ internal fun ZoneConditions(
     draft: FilterDraft,
     errors: Map<String, String>,
     onDraftChange: (FilterDraft) -> Unit,
-    onOpenZones: () -> Unit,
+    onOpenZone: (ZoneKind, Boolean) -> Unit,
     framed: Boolean = true,
 ) {
     val requestLocation = rememberLocationAccess().request
@@ -239,7 +252,7 @@ internal fun ZoneConditions(
     }
     // Inside «شروط القيادة» the feature has a panel of its own so the driver sees it and what it
     // does (owner, 2026-10-31); on a framed page the plain summary is enough.
-    if (framed) ZonesSummary(draft, onOpenZones) else ZonesFeaturePanel(draft, onOpenZones)
+    ZoneKind.entries.forEach { ZoneKindCard(it, draft, onOpenZone) }
 
     ProConditionCard(
         title = stringResource(R.string.zone_home_title),

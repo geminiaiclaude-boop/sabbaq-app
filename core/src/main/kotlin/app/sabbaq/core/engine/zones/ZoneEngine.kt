@@ -51,7 +51,7 @@ class ZoneEngine(private val env: ZoneEnvironment) {
         val dLng = loc?.getOrNull(1) ?: 0.0
         val driverKnown = !(dLat == 0.0 && dLng == 0.0)
 
-        val globalJson = if (config.destExcludeZonesEnabled && !config.globalDestExcludeOptOut && driverKnown) {
+        val globalJson = if (config.sharedZonesOn && driverKnown) {
             ZoneGeo.nearDriver(config.globalDestExcludeZonesJson, dLat, dLng, config.globalZoneProximityKm)
         } else "[]"
         val userExclude = config.destExcludeZonesEnabled && driverKnown && ZoneGeo.hasZones(config.destExcludeZonesJson)
