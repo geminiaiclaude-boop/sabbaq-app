@@ -1076,9 +1076,9 @@ Write your problem or question and our team will reply here during working hours
     <string name="zp_suggest_warn_exclude">Adding any of them makes the engine reject a ride from its text alone, even when it cannot place the address on the map.</string>
     <string name="zp_suggest_note_include">A ride whose destination names one of these words is accepted while the destination words filter is on.</string>
     <string name="zp_suggest_added">The selected words were added.</string>
-    <string name="zp_shared_body">Sabbaq administration sets these for every driver in your country as default exclusions. They apply while «%1$s» is on. You can switch them off for yourself.</string>
+    <string name="zp_shared_body">Ready-made places the Sabbaq administration drew for your city. They apply once «%1$s» is on, apart from your own zones, and any place can be switched off alone.</string>
     <string name="zp_shared_city">Your city: %1$s · %2$d of %3$d on</string>
-    <string name="zp_shared_all_off">You switched these places off; switch «Apply them to me» on to use them again.</string>
+    <string name="zp_shared_all_off">The ready-made zones are off; switch them on at the top of their page.</string>
     <string name="zp_shared_show">Show the places (%1$d)</string>
     <string name="zp_shared_hide">Hide the places</string>
     <string name="zp_shared_no_city">Allow location access so the default places of your city show here.</string>
@@ -1271,4 +1271,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="zk_gov_off">Off</string>
     <string name="zk_gov_places">Ready-made places in %1$s</string>
     <string name="zk_gov_no_city">your city</string>
+    <string name="risk_ready_on">Sabbaq will reject every offer whose destination is inside one of these places (airports, hospitals and embassies in your city), even if you drew no zone yourself.</string>
+    <string name="risk_ready_off">Sabbaq will accept offers heading to these places as long as they match your other conditions.</string>
 </resources>

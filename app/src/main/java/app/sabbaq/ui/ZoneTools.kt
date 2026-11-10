@@ -292,7 +292,7 @@ private fun DiagnosisLines(r: ZoneDiagnosis.Report, liveAsked: Boolean, busy: Bo
  * viewable on the map, with the driver's own switch to apply them or not.
  */
 @Composable
-internal fun SharedZonesCard(zonesJson: String, draft: FilterDraft, onDraftChange: (FilterDraft) -> Unit, onShowMap: (EditableZone) -> Unit) {
+internal fun SharedZonesCard(zonesJson: String, draft: FilterDraft, onDraftChange: (FilterDraft) -> Unit, startOpen: Boolean = false, onShowMap: (EditableZone) -> Unit) {
     if (ZoneJson.parse(zonesJson).isEmpty()) return
     val context = LocalContext.current
     // The driver's city decides the list: its own places and the country-wide ones (owner, 2026-11-02).
@@ -302,12 +302,8 @@ internal fun SharedZonesCard(zonesJson: String, draft: FilterDraft, onDraftChang
     }
     val off = remember(draft.globalZonesOffJson) { SharedZones.parseOff(draft.globalZonesOffJson) }
     SabbaqCard(title = stringResource(R.string.zk_gov_title), modifier = Modifier.testTag("zones-shared")) {
-        Text(stringResource(R.string.zp_shared_body, stringResource(R.string.zone_exclude_title)), style = MaterialTheme.typography.bodySmall,
+        Text(stringResource(R.string.zp_shared_body, stringResource(R.string.zk_gov_switch)), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        // The switch that applies them is the ready-zones page's own (owner, 2026-11-09).
-        SwitchLine(stringResource(R.string.zk_gov_switch), draft.governmentZones, "zones-shared-apply") { on ->
-            onDraftChange(draft.copy(governmentZones = on, globalZonesOptOut = false))
-        }
         if (pack == null) {
             Text(stringResource(R.string.zp_shared_no_city), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("zones-shared-no-city"))
@@ -326,7 +322,7 @@ internal fun SharedZonesCard(zonesJson: String, draft: FilterDraft, onDraftChang
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("zones-shared-all-off"))
         }
         // Folded by default: the summary says what applies; the list opens only when the driver wants it.
-        var open by rememberSaveable { mutableStateOf(false) }
+        var open by rememberSaveable { mutableStateOf(startOpen) }
         TextButton(onClick = { open = !open }, modifier = Modifier.testTag("zones-shared-toggle")) {
             Text(if (open) stringResource(R.string.zp_shared_hide) else stringResource(R.string.zp_shared_show, listed.size))
         }

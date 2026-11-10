@@ -250,8 +250,7 @@ internal fun ZoneConditions(
     if (errors["zones"] != null || errors["excludeZones"] != null) {
         Text(errors["zones"] ?: errors["excludeZones"].orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     }
-    // Inside «شروط القيادة» the feature has a panel of its own so the driver sees it and what it
-    // does (owner, 2026-10-31); on a framed page the plain summary is enough.
+    // Three cards, each opening its own page (owner, 2026-11-09).
     ZoneKind.entries.forEach { ZoneKindCard(it, draft, onOpenZone) }
 
     ProConditionCard(

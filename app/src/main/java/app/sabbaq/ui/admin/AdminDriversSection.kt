@@ -684,7 +684,7 @@ private fun DriverConditions(c: Map<String, String>, ar: Boolean) {
             Text("⚠ $it — " + (if (ar) "جيني تُخفي الوجهة كثيرًا، فقد يُرفض أغلب الطلبات." else "Jeeny often hides the destination, so most offers may be refused."),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
-        if (on("gzo")) Text(if (ar) "أوقف مناطق الإدارة الافتراضية لنفسه." else "Switched the default zones off for themselves.", style = MaterialTheme.typography.bodySmall)
+        if (on("gzo")) Text(if (ar) "المناطق الجاهزة مطفأة عنده (الافتراضي)؛ لا تُرفض طلباته بسببها." else "The ready-made zones are off for them (the default); they reject nothing.", style = MaterialTheme.typography.bodySmall)
     }
 }
 

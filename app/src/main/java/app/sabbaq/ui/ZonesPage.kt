@@ -299,7 +299,7 @@ internal fun ZoneKindPage(
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     BackRow { listOpen = false }
                     if (kind == ZoneKind.GOV) {
-                        SharedZonesCard(policy.zonesJson, draft, onDraftChange) { viewing = it }
+                        SharedZonesCard(policy.zonesJson, draft, onDraftChange, startOpen = true) { viewing = it }
                     } else {
                         val list = mine
                         ZoneListCard(
@@ -449,7 +449,8 @@ private fun GovernmentZonesPanel(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(if (draft.governmentZones) R.string.zk_gov_on else R.string.zk_gov_off), style = MaterialTheme.typography.titleSmall,
                 color = if (draft.governmentZones) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            Switch(checked = draft.governmentZones, modifier = Modifier.testTag("zones-gov-switch"),
+            RiskySwitch(checked = draft.governmentZones, risk = Risk.READY_ZONES, label = stringResource(R.string.zk_gov_title),
+                modifier = Modifier.testTag("zones-gov-switch"),
                 onCheckedChange = { onDraftChange(draft.copy(governmentZones = it, globalZonesOptOut = false)) })
         }
     }
