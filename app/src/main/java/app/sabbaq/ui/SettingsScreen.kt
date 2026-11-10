@@ -1212,6 +1212,9 @@ private fun DashboardPage(
         modifier = Modifier.sabbaqEntrance(1),
     )
     SabbaqAnimatedMessage(message?.message, message?.tone ?: SabbaqTone.Info)
+    // What stops the work comes right under «ابدأ», not after the conditions (UX review 2026-11-09).
+    val missing = (readiness + power).filterNot { it.ready }
+    if (missing.isNotEmpty()) MissingPermissionsCard(missing, onOpenSetupGuide, Modifier.sabbaqEntrance(1))
     TodayStatsStrip(onOpen = onOpenHistory, modifier = Modifier.sabbaqEntrance(2))
     // Always on the dashboard, whether monitoring runs or not: the control works in both states.
     FloatingControlButton(Modifier.sabbaqEntrance(2))
@@ -1227,53 +1230,53 @@ private fun DashboardPage(
         modifier = Modifier.sabbaqEntrance(2),
     )
     // «تشخيص الرصد» lives only in «النشاط والتشخيص», next to the statistics (owner, 2026-10-30).
-    val missing = (readiness + power).filterNot { it.ready }
-    if (missing.isNotEmpty()) MissingPermissionsCard(missing, Modifier.sabbaqEntrance(1))
-
-    SabbaqCard(
-        title = if (readyCount == readiness.size) stringResource(R.string.ss_card_ready_title) else stringResource(R.string.ss_card_before_start),
-        subtitle = if (readyCount == readiness.size) stringResource(R.string.ss_card_ready_sub)
-            else stringResource(R.string.ss_card_steps_left, ArabicCount.steps(readiness.size - readyCount)),
-        icon = Icons.Outlined.VerifiedUser,
-        modifier = Modifier.sabbaqEntrance(1),
-    ) {
-        val readyCountState = stringResource(R.string.ss_ready_count_state, readyCount, readiness.size)
-        val progress by animateFloatAsState(
-            targetValue = readyCount.toFloat() / readiness.size,
-            animationSpec = tween(SabbaqMotion.LONG, easing = SabbaqMotion.Emphasized),
-            label = "readiness-progress",
-        )
-        LinearProgressIndicator(
-            progress = { progress },
-            modifier = Modifier.fillMaxWidth().semantics { stateDescription = readyCountState },
-        )
-        readiness.forEachIndexed { index, item ->
-            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            ReadinessRow(item)
+    // A missing step is shown once, in the red card above; the two checklists below only confirm a ready phone.
+    if (missing.isEmpty()) {
+        SabbaqCard(
+            title = if (readyCount == readiness.size) stringResource(R.string.ss_card_ready_title) else stringResource(R.string.ss_card_before_start),
+            subtitle = if (readyCount == readiness.size) stringResource(R.string.ss_card_ready_sub)
+                else stringResource(R.string.ss_card_steps_left, ArabicCount.steps(readiness.size - readyCount)),
+            icon = Icons.Outlined.VerifiedUser,
+            modifier = Modifier.sabbaqEntrance(1),
+        ) {
+            val readyCountState = stringResource(R.string.ss_ready_count_state, readyCount, readiness.size)
+            val progress by animateFloatAsState(
+                targetValue = readyCount.toFloat() / readiness.size,
+                animationSpec = tween(SabbaqMotion.LONG, easing = SabbaqMotion.Emphasized),
+                label = "readiness-progress",
+            )
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth().semantics { stateDescription = readyCountState },
+            )
+            readiness.forEachIndexed { index, item ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ReadinessRow(item)
+            }
+            SabbaqButton(
+                if (readyCount < readiness.size) stringResource(R.string.ss_complete_setup_steps) else stringResource(R.string.ss_setup_guide),
+                onClick = onOpenSetupGuide,
+                style = if (readyCount < readiness.size) SabbaqButtonStyle.Secondary else SabbaqButtonStyle.Text,
+                icon = Icons.Outlined.Tune,
+            )
         }
-        SabbaqButton(
-            if (readyCount < readiness.size) stringResource(R.string.ss_complete_setup_steps) else stringResource(R.string.ss_setup_guide),
-            onClick = onOpenSetupGuide,
-            style = if (readyCount < readiness.size) SabbaqButtonStyle.Secondary else SabbaqButtonStyle.Text,
-            icon = Icons.Outlined.Tune,
-        )
-    }
 
-    val powerReady = power.all { it.ready }
-    SabbaqCard(
-        title = if (powerReady) stringResource(R.string.ss_card_full_power_on) else stringResource(R.string.ss_card_full_power_off),
-        subtitle = if (powerReady) stringResource(R.string.ss_card_full_power_on_sub)
-            else stringResource(R.string.ss_card_full_power_off_sub),
-        icon = Icons.Outlined.Bolt,
-        modifier = Modifier.sabbaqEntrance(2),
-    ) {
-        power.forEachIndexed { index, item ->
-            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            ReadinessRow(item)
+        val powerReady = power.all { it.ready }
+        SabbaqCard(
+            title = if (powerReady) stringResource(R.string.ss_card_full_power_on) else stringResource(R.string.ss_card_full_power_off),
+            subtitle = if (powerReady) stringResource(R.string.ss_card_full_power_on_sub)
+                else stringResource(R.string.ss_card_full_power_off_sub),
+            icon = Icons.Outlined.Bolt,
+            modifier = Modifier.sabbaqEntrance(2),
+        ) {
+            power.forEachIndexed { index, item ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ReadinessRow(item)
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            ReadinessRow(ReadinessItem(Icons.Outlined.Autorenew, stringResource(R.string.ss_resume_after_restart), true,
+                stringResource(R.string.ss_resume_after_restart_ready), "", "", {}))
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        ReadinessRow(ReadinessItem(Icons.Outlined.Autorenew, stringResource(R.string.ss_resume_after_restart), true,
-            stringResource(R.string.ss_resume_after_restart_ready), "", "", {}))
     }
 
     // Voice alerts live in «الإعدادات ← الصوت والتنبيهات»; statistics live in «النشاط والتشخيص».
@@ -1676,7 +1679,7 @@ internal fun ReadinessRow(item: ReadinessItem) {
  * button that opens the exact system screen. Disappears once everything is granted.
  */
 @Composable
-private fun MissingPermissionsCard(missing: List<ReadinessItem>, modifier: Modifier = Modifier) {
+private fun MissingPermissionsCard(missing: List<ReadinessItem>, onOpenGuide: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -1699,6 +1702,7 @@ private fun MissingPermissionsCard(missing: List<ReadinessItem>, modifier: Modif
             missing.forEach { item ->
                 PermissionAction(item.icon, item.title, item.missingText, item.actionLabel, item.onAction)
             }
+            SabbaqButton(stringResource(R.string.ss_complete_setup_steps), onClick = onOpenGuide, style = SabbaqButtonStyle.Text, icon = Icons.Outlined.Tune)
         }
     }
 }

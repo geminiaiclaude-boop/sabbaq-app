@@ -317,7 +317,6 @@ internal fun SubscriptionScreen(
         )
 
         SabbaqAnimatedMessage(externalMessage, if (externalMessageIsError) SabbaqTone.Error else SabbaqTone.Info)
-        AccountIdCard()
 
         AccountSectionHeader(stringResource(R.string.sub_sec_subscription))
         if (!subscribed) TrialCard(
@@ -371,6 +370,8 @@ internal fun SubscriptionScreen(
 
         AccountSectionHeader(stringResource(R.string.sub_sec_help))
         HelpCard(onOpenSupport = onOpenSupport)
+        // Next to contacting the administration, where it is used (UX review 2026-11-09).
+        AccountIdCard()
         CrashReportCard()
 
         AccountSectionHeader(stringResource(R.string.sub_sec_privacy))
