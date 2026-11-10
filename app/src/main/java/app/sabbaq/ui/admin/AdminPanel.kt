@@ -283,9 +283,9 @@ private fun AdminWorkspace(session: AdminSession) {
                 AdminSection.STATS -> AdminStatsSection(session, go)
                 AdminSection.DRIVERS -> AdminDriversSection(session, consume, open)
                 AdminSection.PAYMENTS -> Column(Modifier.fillMaxSize()) {
-                    AdminSubTabs(listOf(PaymentsPart.REQUESTS to (if (ar) "طلبات التحويل" else "Transfer requests"),
-                        PaymentsPart.REVENUE to (if (ar) "الإيرادات" else "Revenue"), PaymentsPart.CODES to stringResource(R.string.adm_sec_codes),
-                        PaymentsPart.BANK to (if (ar) "التحويل البنكي" else "Bank transfer")),
+                    AdminSubTabs(listOf(PaymentsPart.REQUESTS to (stringResource(R.string.ad_transfer_requests)),
+                        PaymentsPart.REVENUE to (stringResource(R.string.ad_revenue)), PaymentsPart.CODES to stringResource(R.string.adm_sec_codes),
+                        PaymentsPart.BANK to (stringResource(R.string.ad_bank_transfer))),
                         paymentsPart, { paymentsPart = it }, tag = { "admin-payments-${it.name.lowercase()}" },
                         badge = { if (it == PaymentsPart.REQUESTS) h?.pendingPayments ?: 0 else 0 })
                     Box(Modifier.weight(1f)) {
@@ -299,7 +299,7 @@ private fun AdminWorkspace(session: AdminSession) {
                 }
                 AdminSection.COMMS -> Column(Modifier.fillMaxSize()) {
                     if (!typing) AdminSubTabs(listOf(CommsPart.SUPPORT to stringResource(R.string.adm_sec_support), CommsPart.NOTIFICATIONS to stringResource(R.string.adm_sec_notifications),
-                        CommsPart.ANNOUNCEMENTS to (if (ar) "الإعلانات" else "Announcements"), CommsPart.SOCIAL to (if (ar) "حسابات سبّاق" else "Sabbaq accounts")),
+                        CommsPart.ANNOUNCEMENTS to (stringResource(R.string.ad_announcements)), CommsPart.SOCIAL to (stringResource(R.string.ad_sabbaq_accounts))),
                         commsPart, { commsPart = it }, tag = { "admin-comms-${it.name.lowercase()}" },
                         badge = { if (it == CommsPart.SUPPORT) badges[AdminSection.COMMS] ?: 0 else 0 })
                     Box(Modifier.weight(1f)) {
@@ -313,10 +313,10 @@ private fun AdminWorkspace(session: AdminSession) {
                 }
                 AdminSection.DIAGNOSIS -> AdminTelemetrySection(session, consume)
                 AdminSection.SETTINGS -> Column(Modifier.fillMaxSize()) {
-                    AdminSubTabs(listOf(SettingsPart.OFFER to stringResource(R.string.adm_sec_policy), SettingsPart.ENGINE to (if (ar) "المحرك عن بعد" else "Remote engine"), SettingsPart.REFERRALS to (if (ar) "الإحالات" else "Referrals"),
-                        SettingsPart.RELEASES to (if (ar) "الإصدارات" else "Releases"), SettingsPart.PLACES to (if (ar) "المناطق والمواقع" else "Places"),
-                        SettingsPart.LEARNING to (if (ar) "التعلم" else "Learning"), SettingsPart.PROFILES to stringResource(R.string.adm_sec_profiles),
-                        SettingsPart.ADMINS to (if (ar) "المدراء" else "Administrators"), SettingsPart.AUDIT to (if (ar) "سجل التدقيق" else "Audit log")),
+                    AdminSubTabs(listOf(SettingsPart.OFFER to stringResource(R.string.adm_sec_policy), SettingsPart.ENGINE to (stringResource(R.string.ad_remote_engine)), SettingsPart.REFERRALS to (stringResource(R.string.ad_referrals_2)),
+                        SettingsPart.RELEASES to (stringResource(R.string.ad_releases)), SettingsPart.PLACES to (stringResource(R.string.ad_places)),
+                        SettingsPart.LEARNING to (stringResource(R.string.ad_learning)), SettingsPart.PROFILES to stringResource(R.string.adm_sec_profiles),
+                        SettingsPart.ADMINS to (stringResource(R.string.ad_administrators)), SettingsPart.AUDIT to (stringResource(R.string.ad_audit_log))),
                         settingsPart, { settingsPart = it }, tag = { "admin-settings-${it.name.lowercase()}" },
                         badge = { if (it == SettingsPart.LEARNING) h?.learningWaiting ?: 0 else 0 })
                     Box(Modifier.weight(1f)) {

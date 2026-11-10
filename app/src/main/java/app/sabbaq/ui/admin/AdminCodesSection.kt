@@ -14,6 +14,8 @@ import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import app.sabbaq.R
 import app.sabbaq.admin.AdminCodeStats
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -229,27 +231,26 @@ internal fun AdminCodesSection(session: AdminSession) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CodeStatsCard(st: AdminCodeStats) {
-    val ar = LocaleManager.isArabic()
-    SabbaqCard(title = if (ar) "إحصاءات الأكواد" else "Code statistics", icon = Icons.Outlined.Insights) {
+    SabbaqCard(title = stringResource(R.string.ad_code_statistics), icon = Icons.Outlined.Insights) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            CodeStat(if (ar) "متاح للبيع" else "Available", st.available)
-            CodeStat(if (ar) "مستخدم" else "Redeemed", st.redeemed)
-            CodeStat(if (ar) "ملغى" else "Revoked", st.revoked)
-            CodeStat(if (ar) "الإجمالي" else "Total", st.total)
-            CodeStat(if (ar) "استُخدم خلال 7 أيام" else "Redeemed, 7 days", st.redeemed7d)
-            CodeStat(if (ar) "استُخدم خلال 30 يومًا" else "Redeemed, 30 days", st.redeemed30d)
+            CodeStat(stringResource(R.string.ad_available), st.available)
+            CodeStat(stringResource(R.string.ad_redeemed), st.redeemed)
+            CodeStat(stringResource(R.string.ad_revoked), st.revoked)
+            CodeStat(stringResource(R.string.ad_total), st.total)
+            CodeStat(stringResource(R.string.ad_redeemed_7_days), st.redeemed7d)
+            CodeStat(stringResource(R.string.ad_redeemed_30_days), st.redeemed30d)
         }
         if (st.byDays.isNotEmpty()) {
-            Text(if (ar) "المتاح حسب المدة" else "Available by duration", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.ad_available_by_duration), style = MaterialTheme.typography.labelLarge)
             st.byDays.forEach { (days, total, available) ->
-                AdminFact(if (ar) "$days يوم" else "$days days", if (ar) "$available متاح من $total" else "$available of $total available")
+                AdminFact(stringResource(R.string.ad_days, days), stringResource(R.string.ad_of_available, available, total))
             }
         }
         if (st.byBatch.isNotEmpty()) {
-            Text(if (ar) "الدفعات" else "Batches", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.ad_batches), style = MaterialTheme.typography.labelLarge)
             st.byBatch.forEach { b ->
-                AdminFact(b.batch.ifBlank { if (ar) "بلا اسم" else "Unnamed" },
-                    if (ar) "${b.available} متاح · ${b.redeemed} مستخدم · ${b.total} إجمالي" else "${b.available} available · ${b.redeemed} redeemed · ${b.total} total")
+                AdminFact(b.batch.ifBlank { stringResource(R.string.ad_unnamed) },
+                    stringResource(R.string.ad_available_redeemed_total, b.available, b.redeemed, b.total))
             }
         }
     }
@@ -277,12 +278,11 @@ private fun CodeLine(code: String, copy: (String) -> Unit) {
 
 @Composable
 private fun CodeTableHeader() {
-    val ar = LocaleManager.isArabic()
     Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (ar) "الكود" else "Code", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
-            Text(if (ar) "المدة" else "Days", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(48.dp))
-            Text(if (ar) "الحالة" else "State", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(64.dp))
+            Text(stringResource(R.string.ad_code), style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.ad_days_2), style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(48.dp))
+            Text(stringResource(R.string.ad_state), style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(64.dp))
             Box(Modifier.width(40.dp))
         }
     }
@@ -291,11 +291,10 @@ private fun CodeTableHeader() {
 /** One code per row: the code, its days, its state in one word, and a copy button. */
 @Composable
 private fun CodeRow(code: AdminCode, copy: (String) -> Unit, onRevoke: (String) -> Unit, revoking: Boolean) {
-    val ar = LocaleManager.isArabic()
     val (state, color) = when {
-        code.revoked -> (if (ar) "ملغى" else "Revoked") to MaterialTheme.colorScheme.error
-        code.redeemed -> (if (ar) "مستخدم" else "Redeemed") to MaterialTheme.colorScheme.onSurfaceVariant
-        else -> (if (ar) "متاح" else "Available") to Color(0xFF1E9E5A)
+        code.revoked -> (stringResource(R.string.ad_revoked)) to MaterialTheme.colorScheme.error
+        code.redeemed -> (stringResource(R.string.ad_redeemed)) to MaterialTheme.colorScheme.onSurfaceVariant
+        else -> (stringResource(R.string.ad_available_2)) to Color(0xFF1E9E5A)
     }
     Column {
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -306,14 +305,14 @@ private fun CodeRow(code: AdminCode, copy: (String) -> Unit, onRevoke: (String) 
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 if (code.available) androidx.compose.material3.TextButton(onClick = { onRevoke(code.code) }, enabled = !revoking,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                    Text(if (revoking) (if (ar) "جارٍ الإلغاء…" else "Revoking…") else (if (ar) "إلغاء الكود" else "Revoke"),
+                    Text(if (revoking) (stringResource(R.string.ad_revoking)) else (stringResource(R.string.ad_revoke)),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                 }
             }
             Text(code.days?.toString() ?: "-", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(48.dp))
             Text(state, style = MaterialTheme.typography.labelMedium, color = color, modifier = Modifier.width(64.dp))
             IconButton(onClick = { copy(code.code) }, modifier = Modifier.width(40.dp)) {
-                Icon(Icons.Outlined.ContentCopy, contentDescription = if (ar) "نسخ ${code.code}" else "Copy ${code.code}")
+                Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.ad_copy, code.code))
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

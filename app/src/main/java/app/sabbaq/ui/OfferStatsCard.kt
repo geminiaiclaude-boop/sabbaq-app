@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import app.sabbaq.LocaleManager
 import app.sabbaq.R
 import androidx.compose.ui.res.stringResource
 import app.sabbaq.core.OfferStatsTotals
@@ -138,21 +137,20 @@ internal fun TodayStatsStrip(onOpen: () -> Unit, modifier: Modifier = Modifier) 
     }
     val today by OfferStatsStore.snapshots.collectAsState()
     val t = today.today
-    val ar = LocaleManager.isArabic()
     val numbers = NumberFormat.getIntegerInstance(SabbaqLocale)
     val tiles = listOf(
-        Triple(if (ar) "رآها" else "Seen", t.visibleOffers, MaterialTheme.colorScheme.primary),
-        Triple(if (ar) "طابقت شروطك" else "Matched", (t.visibleOffers - t.rejectedOffers).coerceAtLeast(0), MaterialTheme.colorScheme.tertiary),
-        Triple(if (ar) "قبلها" else "Accepted", t.acceptedOffers, LocalSabbaqBrand.current.success),
-        Triple(if (ar) "غير مقبولة" else "Not accepted", t.rejectedOffers, MaterialTheme.colorScheme.onSurfaceVariant),
+        Triple(stringResource(R.string.ui_seen), t.visibleOffers, MaterialTheme.colorScheme.primary),
+        Triple(stringResource(R.string.ui_matched), (t.visibleOffers - t.rejectedOffers).coerceAtLeast(0), MaterialTheme.colorScheme.tertiary),
+        Triple(stringResource(R.string.ui_accepted), t.acceptedOffers, LocalSabbaqBrand.current.success),
+        Triple(stringResource(R.string.ui_not_accepted), t.rejectedOffers, MaterialTheme.colorScheme.onSurfaceVariant),
     )
     Column(modifier.fillMaxWidth().testTag("today-stats"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(if (ar) "اليوم" else "Today", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.osc_today), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             tiles.forEach { (label, value, color) ->
                 Surface(
                     shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                    modifier = Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = if (ar) "النشاط والتشخيص" else "Activity", onClick = onOpen),
+                    modifier = Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = stringResource(R.string.ui_activity), onClick = onOpen),
                 ) {
                     Column(Modifier.padding(vertical = 10.dp, horizontal = 4.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                         Text(numbers.format(value), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = color, maxLines = 1)

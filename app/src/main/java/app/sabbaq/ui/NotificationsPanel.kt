@@ -144,7 +144,6 @@ internal fun NotificationsSheet(onDismiss: () -> Unit, onAction: (NotificationAc
         NotificationCenter.markAllRead()
     }
     val unread = inbox.items.count { !it.read }
-    val ar = LocaleManager.isArabic()
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize().testTag("notifications-page"), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
@@ -152,7 +151,7 @@ internal fun NotificationsSheet(onDismiss: () -> Unit, onAction: (NotificationAc
                     Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = if (ar) "رجوع" else "Back") }
+                    IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.onboarding_back)) }
                     Column(Modifier.weight(1f)) {
                         SabbaqSectionTitle(stringResource(R.string.np_title))
                         Text(
@@ -183,7 +182,7 @@ internal fun NotificationsSheet(onDismiss: () -> Unit, onAction: (NotificationAc
                 val shown = inbox.items.filter { filter.keeps(it, seen) }
                 if (shown.isEmpty() && !refreshing) {
                     if (inbox.items.isEmpty()) EmptyNotifications()
-                    else Text(if (ar) "لا إشعارات في هذا التبويب." else "Nothing in this tab.", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    else Text(stringResource(R.string.ui_nothing_in_this_tab), color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(24.dp))
                 } else {
                     val today = LocalDate.now()

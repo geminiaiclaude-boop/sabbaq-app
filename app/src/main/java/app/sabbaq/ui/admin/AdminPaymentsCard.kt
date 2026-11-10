@@ -1,5 +1,7 @@
 package app.sabbaq.ui.admin
 
+import androidx.compose.ui.res.stringResource
+import app.sabbaq.R
 import app.sabbaq.ui.SabbaqChip
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -79,15 +81,15 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
 
     receipt?.let { image ->
         AlertDialog(onDismissRequest = { receipt = null }, confirmButton = {
-            TextButton(onClick = { receipt = null }) { Text(if (ar) "إغلاق" else "Close") }
-        }, title = { Text(if (ar) "صورة الإيصال" else "Receipt photo") }, text = {
+            TextButton(onClick = { receipt = null }) { Text(stringResource(R.string.sv_close)) }
+        }, title = { Text(stringResource(R.string.ad_receipt_photo)) }, text = {
             Image(image, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp))
         })
     }
 
     deleting?.let { r ->
-        AlertDialog(onDismissRequest = { deleting = null }, title = { Text(if (ar) "حذف صورة الإيصال؟" else "Delete the receipt photo?") },
-            text = { Text(if (ar) "تُحذف الصورة نهائيًا من التخزين، ويبقى الطلب ورقم مرجعه كما هما." else "The photo is deleted from storage for good; the request and its reference stay.") },
+        AlertDialog(onDismissRequest = { deleting = null }, title = { Text(stringResource(R.string.ad_delete_the_receipt_photo)) },
+            text = { Text(stringResource(R.string.ad_the_photo_is_deleted_from)) },
             confirmButton = {
                 TextButton(onClick = {
                     val path = r.receipt
@@ -100,28 +102,28 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
                         }, { message = session.failureOf(it, if (ar) "تعذر حذف الصورة. أعد المحاولة." else "Could not delete the photo. Try again.").text })
                         busy = false
                     }
-                }) { Text(if (ar) "حذف" else "Delete", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.sup_discard), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text(if (ar) "إلغاء" else "Cancel") } })
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.ss_cancel)) } })
     }
 
-    SabbaqCard(title = if (ar) "طلبات الدفع بالتحويل" else "Bank transfer requests", icon = Icons.AutoMirrored.Outlined.ReceiptLong,
+    SabbaqCard(title = stringResource(R.string.ad_bank_transfer_requests), icon = Icons.AutoMirrored.Outlined.ReceiptLong,
         modifier = Modifier.testTag("admin-payments")) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("pending" to (if (ar) "قيد المراجعة" else "Pending"), "approved" to (if (ar) "مقبولة" else "Approved"),
-                "rejected" to (if (ar) "مرفوضة" else "Rejected"), null to (if (ar) "الكل" else "All")).forEach { (key, label) ->
+            listOf("pending" to (stringResource(R.string.ad_pending)), "approved" to (stringResource(R.string.ad_approved_2)),
+                "rejected" to (stringResource(R.string.ad_rejected_3)), null to (stringResource(R.string.afe_target_all))).forEach { (key, label) ->
                 SabbaqChip(selected = status == key, onClick = { status = key }, label = { Text(label) })
             }
         }
-        if (rows.isEmpty() && !busy) Text(if (ar) "لا توجد طلبات." else "No requests.", style = MaterialTheme.typography.bodySmall)
+        if (rows.isEmpty() && !busy) Text(stringResource(R.string.ad_no_requests), style = MaterialTheme.typography.bodySmall)
         rows.forEach { r ->
             HorizontalDivider()
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("${r.name ?: "—"} · ${r.phone ?: "—"} · ${r.country}", fontWeight = FontWeight.SemiBold)
-                Text((if (ar) "${r.months} شهر · " else "${r.months} month(s) · ") + "${Payments.money(r.amountMinor)} ${currencyLabel(r.currency, ar)}" +
-                    (if (r.discountPct > 0) (if (ar) " (خصم ${r.discountPct}٪)" else " (${r.discountPct}% off)") else ""),
+                Text((stringResource(R.string.ad_month_s, r.months)) + "${Payments.money(r.amountMinor)} ${currencyLabel(r.currency, ar)}" +
+                    (if (r.discountPct > 0) (stringResource(R.string.ad_off, r.discountPct)) else ""),
                     style = MaterialTheme.typography.bodyMedium)
-                Text((if (ar) "المرجع: " else "Reference: ") + r.reference + " · " + r.createdAt.take(16).replace('T', ' '),
+                Text((stringResource(R.string.ad_reference)) + r.reference + " · " + r.createdAt.take(16).replace('T', ' '),
                     style = MaterialTheme.typography.bodySmall)
                 r.receipt?.let { path ->
                     TextButton(onClick = {
@@ -131,14 +133,14 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
                                 if (receipt == null) message = if (ar) "الصورة غير صالحة." else "The photo is not valid."
                             }, { message = session.failureOf(it, if (ar) "تعذر تحميل صورة الإيصال." else "Could not load the receipt photo.").text })
                         }
-                    }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (ar) "عرض صورة الإيصال" else "Show the receipt photo") }
+                    }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.ad_show_the_receipt_photo)) }
                     TextButton(onClick = { deleting = r }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(if (ar) "حذف صورة الإيصال" else "Delete the receipt photo", color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.ad_delete_the_receipt_photo_2), color = MaterialTheme.colorScheme.error)
                     }
                 }
-                r.note?.let { Text((if (ar) "ملاحظة: " else "Note: ") + it, style = MaterialTheme.typography.bodySmall) }
+                r.note?.let { Text((stringResource(R.string.ad_note_2)) + it, style = MaterialTheme.typography.bodySmall) }
                 if (r.status == "pending") {
-                    AdminField(if (ar) "سبب الرفض للسائق (اختياري)" else "Reason for the driver if rejected (optional)",
+                    AdminField(stringResource(R.string.ad_reason_for_the_driver_if),
                         notes[r.id].orEmpty(), { notes[r.id] = it.take(200) }, enabled = !busy)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         fun review(approve: Boolean) = scope.launch {
@@ -149,19 +151,19 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
                             }, { message = session.failureOf(it, if (ar) "لم نتأكد من المراجعة؛ أعد التحميل." else "Could not confirm the review; reload.").text })
                             busy = false
                         }
-                        SabbaqButton(if (ar) "موافقة وتفعيل" else "Approve", enabled = !busy, onClick = { review(true) },
+                        SabbaqButton(stringResource(R.string.ad_approve_2), enabled = !busy, onClick = { review(true) },
                             modifier = Modifier.weight(1f).testTag("admin-pay-approve"))
-                        SabbaqButton(if (ar) "رفض" else "Reject", enabled = !busy, style = SabbaqButtonStyle.Secondary,
+                        SabbaqButton(stringResource(R.string.ad_reject), enabled = !busy, style = SabbaqButtonStyle.Secondary,
                             onClick = { review(false) }, modifier = Modifier.weight(1f))
                     }
                 } else {
-                    Text(if (r.status == "approved") (if (ar) "✓ مقبول" else "✓ Approved") else (if (ar) "✗ مرفوض" else "✗ Rejected"),
+                    Text(if (r.status == "approved") (stringResource(R.string.ad_approved_3)) else (stringResource(R.string.ad_rejected_4)),
                         color = if (r.status == "approved") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                 }
             }
         }
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-        SabbaqButton(if (ar) "إعادة التحميل" else "Reload", onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
+        SabbaqButton(stringResource(R.string.ad_reload), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
     }
 }
 
@@ -205,39 +207,39 @@ internal fun AdminPaymentSettingsCard(session: AdminSession) {
     val v = loaded?.countries?.get(country)
     val cur = currencyLabel(v?.currency ?: "SAR", ar)
     val on = loaded != null && !busy
-    SabbaqCard(title = if (ar) "التحويل البنكي" else "Bank transfer", icon = Icons.Outlined.AccountBalance,
+    SabbaqCard(title = stringResource(R.string.ad_bank_transfer), icon = Icons.Outlined.AccountBalance,
         modifier = Modifier.testTag("admin-pay-settings")) {
-        loaded?.let { Text(if (ar) "طلبات قيد المراجعة: ${it.pending}" else "Requests pending: ${it.pending}", style = MaterialTheme.typography.labelMedium) }
+        loaded?.let { Text(stringResource(R.string.ad_requests_pending, it.pending), style = MaterialTheme.typography.labelMedium) }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Payments.COUNTRIES.forEach { c ->
                 SabbaqChip(selected = country == c, onClick = { country = c; loaded?.let { show(it, c) } },
-                    label = { Text(if (c == "SA") (if (ar) "السعودية" else "Saudi Arabia") else (if (ar) "الأردن" else "Jordan")) })
+                    label = { Text(if (c == "SA") (stringResource(R.string.ad_saudi_arabia)) else (stringResource(R.string.ad_jordan))) })
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (ar) "إظهار الدفع بالتحويل لسائقي هذه الدولة" else "Show bank transfer to this country's drivers", modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.ad_show_bank_transfer_to_this), modifier = Modifier.weight(1f))
             Switch(checked = enabled, onCheckedChange = { enabled = it }, enabled = on)
         }
         @Composable fun field(key: String, label: String, max: Int, digits: Boolean = false) =
             AdminField(label, f[key].orEmpty(), { f[key] = (if (digits) it.filter(Char::isDigit) else it).take(max) }, enabled = on)
-        field("price_month", if (ar) "سعر الشهر ($cur)" else "Month price ($cur)", 10)
-        field("price_quarter", if (ar) "سعر 3 أشهر ($cur، فارغ = 3 × الشهر)" else "3-month price ($cur, empty = 3 × month)", 10)
-        field("price_year", if (ar) "سعر السنة ($cur، فارغ = 12 × الشهر)" else "Year price ($cur, empty = 12 × month)", 10)
-        field("discount_month", if (ar) "خصم الشهر ٪" else "Month discount %", 2, true)
-        field("discount_quarter", if (ar) "خصم 3 أشهر ٪" else "3-month discount %", 2, true)
-        field("discount_year", if (ar) "خصم السنة ٪" else "Year discount %", 2, true)
-        field("promo_pct", if (ar) "خصم العرض المؤقت ٪ (0 = لا عرض)" else "Promo discount % (0 = none)", 2, true)
-        field("promo_days", if (ar) "مدة العرض بالأيام من الآن (فارغ = بلا تغيير، 0 = إنهاء)" else "Promo length in days from now (empty = unchanged, 0 = end it)", 3, true)
-        field("promo_message", if (ar) "نص العرض للسائقين" else "Promo text for drivers", 120)
-        v?.promoEndsAt?.let { Text((if (ar) "ينتهي العرض: " else "Promo ends: ") + it.take(16).replace('T', ' '), style = MaterialTheme.typography.bodySmall) }
-        field("iban", if (country == "SA") (if (ar) "الآيبان (SA + 22)" else "IBAN (SA + 22)") else (if (ar) "الآيبان (JO + 28)" else "IBAN (JO + 28)"), 40)
-        if (country == "JO") field("cliq", if (ar) "اسم CliQ المستعار" else "CliQ alias", 40)
-        field("account_name", if (ar) "اسم المستفيد" else "Beneficiary name", 80)
-        field("bank_name", if (ar) "اسم البنك" else "Bank name", 60)
-        field("note", if (ar) "ملاحظة تحت بيانات البنك" else "Note under the bank details", 300)
-        field("whatsapp", if (ar) "واتساب خاص بهذه الدولة (اختياري؛ فارغ = رقم واتساب الإدارة في «سياسة العرض»)" else "WhatsApp for this country only (optional; empty = the administration number in the offer policy)", 16, true)
+        field("price_month", stringResource(R.string.ad_month_price, cur), 10)
+        field("price_quarter", stringResource(R.string.ad_3_month_price_empty_3, cur), 10)
+        field("price_year", stringResource(R.string.ad_year_price_empty_12_month, cur), 10)
+        field("discount_month", stringResource(R.string.ad_month_discount), 2, true)
+        field("discount_quarter", stringResource(R.string.ad_3_month_discount), 2, true)
+        field("discount_year", stringResource(R.string.ad_year_discount), 2, true)
+        field("promo_pct", stringResource(R.string.ad_promo_discount_0_none), 2, true)
+        field("promo_days", stringResource(R.string.ad_promo_length_in_days_from), 3, true)
+        field("promo_message", stringResource(R.string.ad_promo_text_for_drivers), 120)
+        v?.promoEndsAt?.let { Text((stringResource(R.string.ad_promo_ends)) + it.take(16).replace('T', ' '), style = MaterialTheme.typography.bodySmall) }
+        field("iban", if (country == "SA") (stringResource(R.string.ad_iban_sa_22)) else (stringResource(R.string.ad_iban_jo_28)), 40)
+        if (country == "JO") field("cliq", stringResource(R.string.pay_cliq_label), 40)
+        field("account_name", stringResource(R.string.ad_beneficiary_name), 80)
+        field("bank_name", stringResource(R.string.ad_bank_name), 60)
+        field("note", stringResource(R.string.ad_note_under_the_bank_details), 300)
+        field("whatsapp", stringResource(R.string.ad_whatsapp_for_this_country_only), 16, true)
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-        SabbaqButton(if (ar) "حفظ إعدادات هذه الدولة" else "Save this country's settings", enabled = on, busy = busy,
+        SabbaqButton(stringResource(R.string.ad_save_this_country_s_settings), enabled = on, busy = busy,
             modifier = Modifier.testTag("admin-pay-save"), onClick = {
                 val problem = validate(country, f, enabled, ar)
                 if (problem != null) { message = problem; return@SabbaqButton }
@@ -264,7 +266,7 @@ internal fun AdminPaymentSettingsCard(session: AdminSession) {
                     busy = false
                 }
             })
-        SabbaqButton(if (ar) "إعادة التحميل" else "Reload", onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
+        SabbaqButton(stringResource(R.string.ad_reload), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
     }
 }
 

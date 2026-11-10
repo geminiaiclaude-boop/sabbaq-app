@@ -1,5 +1,7 @@
 package app.sabbaq.ui.admin
 
+import androidx.compose.ui.res.stringResource
+import app.sabbaq.R
 import app.sabbaq.ui.SabbaqChip
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -197,7 +199,7 @@ private fun DriversTable(session: AdminSession, preset: AdminRequest.OpenDrivers
                 OutlinedTextField(
                     value = query, onValueChange = { query = it.take(40); offset = 0 }, singleLine = true,
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                    label = { Text(if (ar) "بحث بالاسم أو رقم الجوال" else "Search by name or phone") },
+                    label = { Text(stringResource(R.string.ad_search_by_name_or_phone)) },
                     modifier = Modifier.fillMaxWidth().testTag("admin-drivers-search"),
                 )
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -222,10 +224,11 @@ private fun DriversTable(session: AdminSession, preset: AdminRequest.OpenDrivers
                         )
                         exporting = false
                     }
-                }) { Text(if (exporting) (if (ar) "جارٍ التصدير…" else "Exporting…") else (if (ar) "تصدير كل السائقين (CSV)" else "Export every driver (CSV)")) }
+                }) { Text(if (exporting) (stringResource(R.string.ad_exporting)) else (stringResource(R.string.ad_export_every_driver_csv))) }
                 page?.let { p ->
                     Text(
-                        if (ar) "${p.total} سائق" + (if (loading) " · جارٍ التحديث…" else "") else "${p.total} drivers" + (if (loading) " · updating…" else ""),
+                        stringResource(R.string.ad_drivers_total, p.total) +
+                            (if (loading) stringResource(R.string.ad_drivers_updating) else ""),
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -234,7 +237,7 @@ private fun DriversTable(session: AdminSession, preset: AdminRequest.OpenDrivers
         item(key = "columns") { TableHeader() }
         val items = page?.items.orEmpty()
         if (!loading && page != null && items.isEmpty()) item(key = "empty") {
-            Text(if (ar) "لا يوجد سائق يطابق البحث أو التصفية." else "No driver matches the search or filter.",
+            Text(stringResource(R.string.ad_no_driver_matches_the_search),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 16.dp))
         }
         items(items, key = { it.id }) { row ->
@@ -253,22 +256,20 @@ private const val PAGE = 50
 
 @Composable
 private fun TableHeader() {
-    val ar = LocaleManager.isArabic()
     Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (ar) "السائق" else "Driver", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
-            Text(if (ar) "الاشتراك" else "Plan", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(86.dp))
-            Text(if (ar) "آخر ظهور" else "Last seen", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(72.dp))
+            Text(stringResource(R.string.ad_driver), style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.ad_plan), style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(86.dp))
+            Text(stringResource(R.string.ad_last_seen), style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(72.dp))
         }
     }
 }
 
 @Composable
 private fun DriverTableRow(row: AdminDriverRow, onClick: () -> Unit) {
-    val ar = LocaleManager.isArabic()
     Row(
-        Modifier.fillMaxWidth().clickable(onClickLabel = if (ar) "فتح صفحة السائق" else "Open driver page", onClick = onClick)
+        Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.ad_open_driver_page), onClick = onClick)
             .heightIn(min = 60.dp).padding(horizontal = 12.dp, vertical = 8.dp).testTag("admin-driver-row-${row.id}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -277,7 +278,7 @@ private fun DriverTableRow(row: AdminDriverRow, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(row.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val second = buildList {
-                add(row.phone.ifEmpty { if (ar) "بلا رقم" else "no phone" })
+                add(row.phone.ifEmpty { stringResource(R.string.ad_no_phone) })
                 if (row.status != "active") add(driverStatusLabel(row.status))
                 AdminConsole.issueLabel(row.issue)?.takeIf { row.live == LiveState.ONLINE }?.let { add(it) }
             }.joinToString(" · ")
@@ -286,7 +287,7 @@ private fun DriverTableRow(row: AdminDriverRow, onClick: () -> Unit) {
         }
         Box(Modifier.width(86.dp)) { PlanPill(row.plan) }
         Text(
-            if (row.live == LiveState.MONITORING) (if (ar) "يراقب الآن" else "live") else AdminConsole.ago(row.lastSeen),
+            if (row.live == LiveState.MONITORING) (stringResource(R.string.ad_live_2)) else AdminConsole.ago(row.lastSeen),
             style = MaterialTheme.typography.labelMedium,
             color = if (row.live == LiveState.MONITORING) Monitoring else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
@@ -335,13 +336,13 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, contentDescription = null)
-                Text(if (ar) "كل السائقين" else "All drivers", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text(stringResource(R.string.ad_all_drivers), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
         }
         val d = detail
         if (d == null) {
             item(key = "loading") {
-                Text(if (loading) (if (ar) "جارٍ التحميل…" else "Loading…") else "", style = MaterialTheme.typography.bodyMedium)
+                Text(if (loading) (stringResource(R.string.ref_loading)) else "", style = MaterialTheme.typography.bodyMedium)
             }
             return@LazyColumn
         }
@@ -359,17 +360,17 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
             }
         }
         item(key = "live") {
-            SabbaqCard(title = if (ar) "التطبيق الآن" else "The app now") {
-                AdminFact(if (ar) "الحالة" else "State", AdminConsole.liveLabel(r.live))
-                AdminConsole.issueLabel(r.issue)?.let { AdminFact(if (ar) "ما يمنعه" else "What stops it", it) }
-                AdminFact(if (ar) "آخر ظهور" else "Last seen", formatDateTime(r.lastSeen) + " (" + AdminConsole.ago(r.lastSeen) + ")")
-                AdminFact(if (ar) "آخر نبضة من التطبيق" else "Last app heartbeat", formatDateTime(d.heartbeatAt))
-                AdminFact(if (ar) "آخر تحقق من الاشتراك" else "Last licence check", formatDateTime(d.licenceCheckAt))
-                AdminFact(if (ar) "إصدار سبّاق" else "Sabbaq version",
-                    listOfNotNull(r.versionName, r.versionCode?.let { "($it)" }).joinToString(" ").ifBlank { if (ar) "غير معروف" else "Unknown" }, ltr = true)
-                d.androidApi?.let { api -> AdminFact(if (ar) "أندرويد" else "Android", app.sabbaq.admin.AdminInputs.androidRelease(api) ?: "API $api", ltr = true) }
-                d.rideAppVersion?.let { AdminFact(if (ar) "إصدار تطبيق الرحلات" else "Ride app version", it, ltr = true) }
-                AdminConsole.deviceLine(d.device)?.let { AdminFact(if (ar) "الجهاز" else "Device", it) }
+            SabbaqCard(title = stringResource(R.string.ad_the_app_now)) {
+                AdminFact(stringResource(R.string.ad_state), AdminConsole.liveLabel(r.live))
+                AdminConsole.issueLabel(r.issue)?.let { AdminFact(stringResource(R.string.ad_what_stops_it), it) }
+                AdminFact(stringResource(R.string.ad_last_seen), formatDateTime(r.lastSeen) + " (" + AdminConsole.ago(r.lastSeen) + ")")
+                AdminFact(stringResource(R.string.ad_last_app_heartbeat), formatDateTime(d.heartbeatAt))
+                AdminFact(stringResource(R.string.ad_last_licence_check), formatDateTime(d.licenceCheckAt))
+                AdminFact(stringResource(R.string.ad_sabbaq_version),
+                    listOfNotNull(r.versionName, r.versionCode?.let { "($it)" }).joinToString(" ").ifBlank { stringResource(R.string.ad_unknown) }, ltr = true)
+                d.androidApi?.let { api -> AdminFact(stringResource(R.string.ad_android), app.sabbaq.admin.AdminInputs.androidRelease(api) ?: "API $api", ltr = true) }
+                d.rideAppVersion?.let { AdminFact(stringResource(R.string.ad_ride_app_version), it, ltr = true) }
+                AdminConsole.deviceLine(d.device)?.let { AdminFact(stringResource(R.string.ad_device), it) }
                 if (d.flags.isNotEmpty()) FlagsRow(d.flags)
             }
         }
@@ -377,37 +378,37 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
             val rg = d.region
             val context = androidx.compose.ui.platform.LocalContext.current
             val cityName = remember(rg.city) { rg.city?.let { app.sabbaq.service.maps.MapPackStore.cityName(context, it) } }
-            SabbaqCard(title = if (ar) "الدولة والمدينة والمناطق" else "Country, city and zones") {
-                AdminFact(if (ar) "الدولة" else "Country", app.sabbaq.admin.DriverRegion.countryLine(rg))
+            SabbaqCard(title = stringResource(R.string.ad_country_city_and_zones)) {
+                AdminFact(stringResource(R.string.ad_country), app.sabbaq.admin.DriverRegion.countryLine(rg))
                 app.sabbaq.admin.DriverRegion.lines(rg, cityName).forEach { (label, value) -> AdminFact(label, value) }
-                rg.regionAt?.let { AdminFact(if (ar) "آخر تقرير" else "Last report", formatDateTime(it) + " (" + AdminConsole.ago(it) + ")") }
-                app.sabbaq.admin.DriverRegion.rideAppsLine(rg.rideApps)?.let { AdminFact(if (ar) "تطبيقات الرحلات" else "Ride apps", it) }
+                rg.regionAt?.let { AdminFact(stringResource(R.string.ad_last_report), formatDateTime(it) + " (" + AdminConsole.ago(it) + ")") }
+                app.sabbaq.admin.DriverRegion.rideAppsLine(rg.rideApps)?.let { AdminFact(stringResource(R.string.ad_ride_apps), it) }
                 app.sabbaq.admin.DriverRegion.hints(rg).forEach { app.sabbaq.ui.SabbaqMessage(it, tone = SabbaqTone.Info) }
             }
         }
         item(key = "plan") {
-            SabbaqCard(title = if (ar) "الاشتراك" else "Subscription") {
-                AdminFact(if (ar) "الحالة" else "State", AdminConsole.planLabel(r.plan))
+            SabbaqCard(title = stringResource(R.string.sub_sec_subscription)) {
+                AdminFact(stringResource(R.string.ad_state), AdminConsole.planLabel(r.plan))
                 when (r.plan) {
-                    PlanState.SUBSCRIBED -> AdminFact(if (ar) "ينتهي في" else "Ends on", formatDate(r.proUntil) + daysLeftText(r.proUntil))
-                    PlanState.TRIAL -> AdminFact(if (ar) "التجربة تنتهي في" else "Trial ends on", formatDate(r.trialUntil) + daysLeftText(r.trialUntil))
-                    PlanState.EXPIRED -> AdminFact(if (ar) "انتهى في" else "Ended on", formatDate(r.planUntil))
-                    PlanState.NONE -> AdminFact(if (ar) "التفاصيل" else "Details", if (ar) "لم يبدأ تجربة ولم يشترك بعد" else "No trial or subscription yet")
+                    PlanState.SUBSCRIBED -> AdminFact(stringResource(R.string.ad_ends_on), formatDate(r.proUntil) + daysLeftText(r.proUntil))
+                    PlanState.TRIAL -> AdminFact(stringResource(R.string.ad_trial_ends_on), formatDate(r.trialUntil) + daysLeftText(r.trialUntil))
+                    PlanState.EXPIRED -> AdminFact(stringResource(R.string.ad_ended_on), formatDate(r.planUntil))
+                    PlanState.NONE -> AdminFact(stringResource(R.string.ad_details), stringResource(R.string.ad_no_trial_or_subscription_yet))
                 }
                 if (d.codes.isEmpty()) {
-                    Text(if (ar) "لم يستخدم أي كود تفعيل." else "No activation code used.", style = MaterialTheme.typography.bodySmall,
+                    Text(stringResource(R.string.ad_no_activation_code_used), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    Text(if (ar) "أكواد التفعيل المستخدمة" else "Activation codes used", style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.ad_activation_codes_used), style = MaterialTheme.typography.labelLarge)
                     d.codes.forEach { c ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(c.code, style = MaterialTheme.typography.bodyMedium)
-                                Text(listOfNotNull(c.days?.let { if (ar) "$it يوم" else "$it days" }, c.batch, formatDate(c.redeemedAt)).joinToString(" · "),
+                                Text(listOfNotNull(c.days?.let { stringResource(R.string.ad_days, it) }, c.batch, formatDate(c.redeemedAt)).joinToString(" · "),
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             IconButton(onClick = { clipboard.setText(AnnotatedString(c.code)); notice = success(if (ar) "نُسخ الكود." else "Code copied.") }) {
-                                Icon(Icons.Outlined.ContentCopy, contentDescription = if (ar) "نسخ الكود" else "Copy code")
+                                Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.ad_copy_code))
                             }
                         }
                     }
@@ -416,29 +417,29 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
         }
         if (d.conditions.isNotEmpty()) item(key = "conditions") { DriverConditions(d.conditions, ar) }
         item(key = "activity") {
-            SabbaqCard(title = if (ar) "النشاط" else "Activity") {
-                Text(if (ar) "آخر 24 ساعة" else "Last 24 hours", style = MaterialTheme.typography.labelLarge)
+            SabbaqCard(title = stringResource(R.string.ad_activity)) {
+                Text(stringResource(R.string.ad_last_24_hours), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Stat(if (ar) "طلبات رآها" else "Offers seen", d.dayOffers)
-                    Stat(if (ar) "طابقت شروطه" else "Matched", d.dayMatched)
-                    Stat(if (ar) "رُفضت" else "Rejected", d.dayRejected)
-                    Stat(if (ar) "نقرات قبول" else "Accept taps", d.dayTaps)
-                    Stat(if (ar) "قبول مؤكد" else "Confirmed", d.dayConfirmed)
+                    Stat(stringResource(R.string.ad_offers_seen), d.dayOffers)
+                    Stat(stringResource(R.string.ad_matched), d.dayMatched)
+                    Stat(stringResource(R.string.ad_rejected), d.dayRejected)
+                    Stat(stringResource(R.string.ad_accept_taps), d.dayTaps)
+                    Stat(stringResource(R.string.ad_confirmed), d.dayConfirmed)
                 }
-                Text(if (ar) "آخر 7 أيام" else "Last 7 days", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.ad_last_7_days), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Stat(if (ar) "طلبات رآها" else "Offers seen", d.weekOffers)
-                    Stat(if (ar) "طابقت شروطه" else "Matched", d.weekMatched)
-                    Stat(if (ar) "رُفضت" else "Rejected", d.weekRejected)
-                    Stat(if (ar) "نقرات قبول" else "Accept taps", d.weekTaps)
-                    Stat(if (ar) "قبول مؤكد" else "Confirmed", d.weekConfirmed)
+                    Stat(stringResource(R.string.ad_offers_seen), d.weekOffers)
+                    Stat(stringResource(R.string.ad_matched), d.weekMatched)
+                    Stat(stringResource(R.string.ad_rejected), d.weekRejected)
+                    Stat(stringResource(R.string.ad_accept_taps), d.weekTaps)
+                    Stat(stringResource(R.string.ad_confirmed), d.weekConfirmed)
                 }
-                Text(if (ar) "أكثر أسباب الرفض: اليوم (آخر 24 ساعة)" else "Top rejection reasons: today (last 24 hours)", style = MaterialTheme.typography.labelLarge)
-                if (d.rejectReasonsDay.isEmpty()) Text(if (ar) "لم يُرفض أي طلب خلال 24 ساعة." else "No offer was rejected in 24 hours.",
+                Text(stringResource(R.string.ad_top_rejection_reasons_today_last), style = MaterialTheme.typography.labelLarge)
+                if (d.rejectReasonsDay.isEmpty()) Text(stringResource(R.string.ad_no_offer_was_rejected_in),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 d.rejectReasonsDay.forEach { AdminFact(AdminConsole.reasonLabel(it.code), it.count.toString()) }
-                Text(if (ar) "أكثر أسباب الرفض: آخر 7 أيام" else "Top rejection reasons: last 7 days", style = MaterialTheme.typography.labelLarge)
-                if (d.rejectReasons.isEmpty()) Text(if (ar) "لم يُرفض أي طلب خلال 7 أيام." else "No offer was rejected in 7 days.",
+                Text(stringResource(R.string.ad_top_rejection_reasons_last_7), style = MaterialTheme.typography.labelLarge)
+                if (d.rejectReasons.isEmpty()) Text(stringResource(R.string.ad_no_offer_was_rejected_in_2),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 d.rejectReasons.forEach { AdminFact(AdminConsole.reasonLabel(it.code), it.count.toString()) }
                 RejectionVerdict(d.rejectInsight, ar)
@@ -446,17 +447,17 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
         }
         item(key = "complaints") { ComplaintAssistantCard(d, ar) }
         item(key = "account") {
-            SabbaqCard(title = if (ar) "الحساب" else "Account") {
+            SabbaqCard(title = stringResource(R.string.ma_sec_account)) {
                 // The same ID the driver copies from «حسابي» (0070 finds the account by it).
-                app.sabbaq.ui.AccountId.of(r.id)?.let { AdminFact(if (ar) "المعرّف (ID)" else "ID", it, ltr = true) }
-                AdminFact(if (ar) "الجوال" else "Phone", r.phone.ifEmpty { if (ar) "بلا رقم" else "None" }, ltr = r.phone.isNotEmpty())
+                app.sabbaq.ui.AccountId.of(r.id)?.let { AdminFact(stringResource(R.string.acc_id_label), it, ltr = true) }
+                AdminFact(stringResource(R.string.ad_phone), r.phone.ifEmpty { stringResource(R.string.ad_none_2) }, ltr = r.phone.isNotEmpty())
                 d.phoneAccount?.let { pa ->
                     // Registered without an SMS code (0060): the administration confirms it after speaking to the driver as Sabbaq.
-                    AdminFact(if (ar) "تأكيد الرقم" else "Number check", if (pa.verifiedAt != null)
-                        (if (ar) "مؤكد في ${formatDate(pa.verifiedAt)}" else "Confirmed on ${formatDate(pa.verifiedAt)}")
-                        else (if (ar) "غير مؤكد: سجّل بلا رمز تحقق" else "Unverified: registered without a code"))
-                    pa.resetUntil?.let { AdminFact(if (ar) "رمز كلمة مرور صالح حتى" else "Password code valid until", formatDateTime(it)) }
-                    pa.lastLoginAt?.let { AdminFact(if (ar) "آخر دخول بالرقم" else "Last phone sign-in", formatDateTime(it)) }
+                    AdminFact(stringResource(R.string.ad_number_check), if (pa.verifiedAt != null)
+                        (stringResource(R.string.ad_confirmed_on, formatDate(pa.verifiedAt)))
+                        else (stringResource(R.string.ad_unverified_registered_without_a_code)))
+                    pa.resetUntil?.let { AdminFact(stringResource(R.string.ad_password_code_valid_until), formatDateTime(it)) }
+                    pa.lastLoginAt?.let { AdminFact(stringResource(R.string.ad_last_phone_sign_in), formatDateTime(it)) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = {
                             scope.launch {
@@ -465,7 +466,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                                     onFailure = { notice = session.failureOf(it, if (ar) "تعذر تغيير تأكيد الرقم." else "Could not change the number check.") },
                                 )
                             }
-                        }) { Text(if (pa.verifiedAt == null) (if (ar) "تأكيد الرقم" else "Confirm the number") else (if (ar) "إلغاء التأكيد" else "Withdraw")) }
+                        }) { Text(if (pa.verifiedAt == null) (stringResource(R.string.ad_confirm_the_number)) else (stringResource(R.string.ad_withdraw))) }
                         TextButton(onClick = {
                             scope.launch {
                                 AdminRepository.passwordResetCode(d.row.id).fold(
@@ -473,61 +474,59 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                                     onFailure = { notice = session.failureOf(it, if (ar) "تعذر إنشاء رمز كلمة المرور." else "Could not make a password code.") },
                                 )
                             }
-                        }) { Text(if (ar) "رمز لكلمة مرور جديدة" else "Code for a new password") }
+                        }) { Text(stringResource(R.string.ad_code_for_a_new_password)) }
                     }
                     resetCode?.let { code ->
                         // The code goes to the account's own number only (WhatsApp or a plain call): never to whoever wrote from another number.
-                        val message = if (ar) "رمز سبّاق لتعيين كلمة مرور جديدة: $code — اكتبه في صفحة الدخول بعد «نسيت كلمة المرور؟» خلال 30 دقيقة، ولا تعطه لأحد."
-                            else "Sabbaq code to set a new password: $code. Enter it on the sign-in page after «Forgot the password?» within 30 minutes, and never share it."
+                        val message = stringResource(R.string.ad_sabbaq_code_to_set_a, code)
                         val digits = pa.phone.filter(Char::isDigit)
                         val context = androidx.compose.ui.platform.LocalContext.current
-                        app.sabbaq.ui.SabbaqMessage(if (ar) "الرمز: $code (30 دقيقة، 5 محاولات). أعطه لرقم الحساب ${pa.phone} نفسه فقط: برسالة واتساب إليه، أو بمكالمة إليه إن لم يكن عليه واتساب. لا تعطه لمن تواصل من رقم آخر."
-                            else "Code: $code (30 minutes, five tries). Give it to the account's own number ${pa.phone} only: a WhatsApp message to it, or a call to it when it has no WhatsApp. Never to whoever contacted you from another number.", tone = SabbaqTone.Info)
+                        app.sabbaq.ui.SabbaqMessage(stringResource(R.string.ad_code_30_minutes_five_tries, code, pa.phone), tone = SabbaqTone.Info)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = {
                                 runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
                                     android.net.Uri.parse("https://wa.me/$digits?text=" + android.net.Uri.encode(message)))) }
-                            }) { Text(if (ar) "واتساب إلى الرقم" else "WhatsApp the number") }
+                            }) { Text(stringResource(R.string.ad_whatsapp_the_number)) }
                             TextButton(onClick = {
                                 runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:+$digits"))) }
-                            }) { Text(if (ar) "اتصل بالرقم" else "Call the number") }
+                            }) { Text(stringResource(R.string.ad_call_the_number)) }
                         }
                     }
                 }
-                d.email?.let { AdminFact(if (ar) "البريد" else "Email", it, ltr = true) }
-                AdminFact(if (ar) "حالة الحساب" else "Account status", driverStatusLabel(r.status))
-                AdminFact(if (ar) "تاريخ التسجيل" else "Registered", formatDate(r.createdAt))
-                AdminFact(if (ar) "الجهاز المرتبط" else "Linked device", d.deviceId ?: (if (ar) "غير مرتبط" else "Not linked"), ltr = d.deviceId != null)
-                d.deviceBoundAt?.let { AdminFact(if (ar) "رُبط في" else "Linked on", formatDate(it)) }
+                d.email?.let { AdminFact(stringResource(R.string.ad_email), it, ltr = true) }
+                AdminFact(stringResource(R.string.ad_account_status), driverStatusLabel(r.status))
+                AdminFact(stringResource(R.string.ad_registered), formatDate(r.createdAt))
+                AdminFact(stringResource(R.string.ad_linked_device), d.deviceId ?: (stringResource(R.string.ad_not_linked)), ltr = d.deviceId != null)
+                d.deviceBoundAt?.let { AdminFact(stringResource(R.string.ad_linked_on), formatDate(it)) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { AdminFact(if (ar) "رمز الدعوة" else "Invite code", d.referralCode ?: (if (ar) "لا يوجد" else "None"), ltr = d.referralCode != null) }
-                    TextButton(onClick = { editCode = true }) { Text(if (ar) "تعديل" else "Edit") }
+                    Box(Modifier.weight(1f)) { AdminFact(stringResource(R.string.ref_code), d.referralCode ?: (stringResource(R.string.ad_none_3)), ltr = d.referralCode != null) }
+                    TextButton(onClick = { editCode = true }) { Text(stringResource(R.string.zp_edit)) }
                 }
-                d.referredByName?.let { AdminFact(if (ar) "دعاه" else "Invited by", it) }
-                AdminFact(if (ar) "دعوات" else "Invites", if (ar) "${d.invited} (كوفئ عن ${d.rewarded})" else "${d.invited} (${d.rewarded} rewarded)")
-                AdminFact(if (ar) "حدّ المناطق" else "Zone limit", d.maxActiveZones?.let { if (it == 0) (if (ar) "بلا حد" else "No limit") else it.toString() }
-                    ?: (if (ar) "الافتراضي" else "Default"))
-                AdminFact(if (ar) "الدعم" else "Support", when (d.supportStatus) {
-                    null -> if (ar) "لا محادثة" else "No conversation"
-                    "open" -> (if (ar) "مفتوحة" else "Open") + " · ${d.supportMessages}" + (if (d.supportUnread > 0) (if (ar) " · ${d.supportUnread} غير مقروءة" else " · ${d.supportUnread} unread") else "")
-                    else -> (if (ar) "مغلقة" else "Closed") + " · ${d.supportMessages}"
+                d.referredByName?.let { AdminFact(stringResource(R.string.ad_invited_by), it) }
+                AdminFact(stringResource(R.string.ad_invites), stringResource(R.string.ad_rewarded, d.invited, d.rewarded))
+                AdminFact(stringResource(R.string.ad_zone_limit), d.maxActiveZones?.let { if (it == 0) (stringResource(R.string.ad_no_limit)) else it.toString() }
+                    ?: (stringResource(R.string.ad_default)))
+                AdminFact(stringResource(R.string.adm_sec_support), when (d.supportStatus) {
+                    null -> stringResource(R.string.ad_no_conversation)
+                    "open" -> (stringResource(R.string.ad_open)) + " · ${d.supportMessages}" + (if (d.supportUnread > 0) (stringResource(R.string.ad_unread, d.supportUnread)) else "")
+                    else -> (stringResource(R.string.ad_closed)) + " · ${d.supportMessages}"
                 })
-                AdminFact(if (ar) "إشعارات (30 يومًا)" else "Notifications (30 days)", d.notifications30d.toString())
-                d.note?.let { AdminFact(if (ar) "ملاحظة" else "Note", it) }
+                AdminFact(stringResource(R.string.ad_notifications_30_days), d.notifications30d.toString())
+                d.note?.let { AdminFact(stringResource(R.string.ad_note), it) }
             }
         }
         item(key = "actions") {
-            SabbaqCard(title = if (ar) "إجراءات" else "Actions") {
+            SabbaqCard(title = stringResource(R.string.ad_actions)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    OutlinedButton(onClick = { open(AdminRequest.DiagnoseDriver(r.id, r.name)) }) { Text(if (ar) "تشخيص الشكوى" else "Diagnose complaint") }
-                    OutlinedButton(onClick = { open(AdminRequest.MessageDriver(r.id)) }) { Text(if (ar) "مراسلة" else "Message") }
-                    OutlinedButton(onClick = { open(AdminRequest.NotifyDriver(r.id, r.name)) }) { Text(if (ar) "إرسال إشعار" else "Send notification") }
-                    OutlinedButton(onClick = { zoneLimit = true }) { Text(if (ar) "حدّ المناطق" else "Zone limit") }
-                    OutlinedButton(onClick = { reload++ }) { Text(if (ar) "تحديث" else "Refresh") }
+                    OutlinedButton(onClick = { open(AdminRequest.DiagnoseDriver(r.id, r.name)) }) { Text(stringResource(R.string.ad_diagnose_complaint)) }
+                    OutlinedButton(onClick = { open(AdminRequest.MessageDriver(r.id)) }) { Text(stringResource(R.string.ad_message)) }
+                    OutlinedButton(onClick = { open(AdminRequest.NotifyDriver(r.id, r.name)) }) { Text(stringResource(R.string.ad_send_notification)) }
+                    OutlinedButton(onClick = { zoneLimit = true }) { Text(stringResource(R.string.ad_zone_limit)) }
+                    OutlinedButton(onClick = { reload++ }) { Text(stringResource(R.string.sub_refresh)) }
                 }
                 if (d.deviceId != null) {
-                    SabbaqButton(if (ar) "فك ربط الجهاز" else "Unlink the device", onClick = { confirmReset = true }, style = SabbaqButtonStyle.Destructive,
-                        busy = resetting, busyText = if (ar) "جارٍ فك الربط…" else "Unlinking…")
+                    SabbaqButton(stringResource(R.string.ad_unlink_the_device), onClick = { confirmReset = true }, style = SabbaqButtonStyle.Destructive,
+                        busy = resetting, busyText = stringResource(R.string.ad_unlinking))
                 }
             }
         }
@@ -543,10 +542,9 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
     }
     if (confirmReset) detail?.let { d ->
         AdminConfirm(
-            title = if (ar) "فك ربط الجهاز" else "Unlink the device",
-            text = if (ar) "هل أنت متأكد من فك ربط جهاز ${d.row.name}؟ سيُطلب منه الدخول من جديد، ويُربط حسابه بأول جهاز يدخل منه."
-                else "Are you sure you want to unlink ${d.row.name}'s device? They will be asked to sign in again, and their account links to the first device they sign in from.",
-            confirm = if (ar) "فك الربط" else "Unlink",
+            title = stringResource(R.string.ad_unlink_the_device),
+            text = stringResource(R.string.ad_are_you_sure_you_want, d.row.name),
+            confirm = stringResource(R.string.ad_unlink),
             onConfirm = {
                 confirmReset = false
                 scope.launch {
@@ -585,12 +583,11 @@ private fun Stat(label: String, value: Long) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FlagsRow(flags: Map<String, Boolean>) {
-    val ar = LocaleManager.isArabic()
     val names = mapOf(
-        "a11y" to (if (ar) "إذن المتابعة" else "Accessibility"), "svc" to (if (ar) "الخدمة متصلة" else "Service"),
-        "act" to (if (ar) "المتابعة" else "Monitoring"), "lic" to (if (ar) "الاشتراك" else "Licence"),
-        "tgt" to (if (ar) "تطبيق الرحلات" else "Ride app"), "net" to (if (ar) "الإنترنت" else "Network"),
-        "bat" to (if (ar) "البطارية بلا قيود" else "Battery free"), "ntf" to (if (ar) "الإشعارات" else "Notifications"),
+        "a11y" to (stringResource(R.string.ad_accessibility)), "svc" to (stringResource(R.string.ad_service)),
+        "act" to (stringResource(R.string.ad_monitoring)), "lic" to (stringResource(R.string.ad_licence)),
+        "tgt" to (stringResource(R.string.afe_target_title)), "net" to (stringResource(R.string.ad_network)),
+        "bat" to (stringResource(R.string.ad_battery_free)), "ntf" to (stringResource(R.string.np_bell_cd)),
     )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         names.forEach { (key, label) ->
@@ -612,9 +609,9 @@ private fun ComplaintAssistantCard(d: app.sabbaq.admin.AdminDriverDetail, ar: Bo
     var picked by rememberSaveable(d.row.id) { mutableStateOf<String?>(null) }
     val now = remember(d) { java.time.Instant.now() }
     val problems = remember(d) { app.sabbaq.admin.ComplaintAssistant.scan(d, now) }
-    SabbaqCard(title = if (ar) "مساعد الشكاوى" else "Complaint assistant", modifier = Modifier.testTag("admin-complaint-assistant"),
-        subtitle = if (ar) "ما يواجهه السائق الآن، ثم اختر ما يشتكي منه لترى السبب وما تقوله له." else "What the driver faces now; pick the complaint to see the cause and what to tell them.") {
-        if (problems.isEmpty()) Text(if (ar) "لا مشكلة ظاهرة في بيانات جواله الآن." else "No visible problem in their phone's data now.", style = MaterialTheme.typography.bodyMedium)
+    SabbaqCard(title = stringResource(R.string.ad_complaint_assistant), modifier = Modifier.testTag("admin-complaint-assistant"),
+        subtitle = stringResource(R.string.ad_what_the_driver_faces_now)) {
+        if (problems.isEmpty()) Text(stringResource(R.string.ad_no_visible_problem_in_their), style = MaterialTheme.typography.bodyMedium)
         else problems.forEach { FindingLine(it, ar) }
         HorizontalDivider()
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -641,7 +638,7 @@ private fun FindingLine(f: app.sabbaq.admin.ComplaintAssistant.Finding, ar: Bool
     }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text("• " + f.text, style = MaterialTheme.typography.bodySmall, color = color)
-        f.tell?.let { Text((if (ar) "قل له: " else "Tell them: ") + it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        f.tell?.let { Text((stringResource(R.string.ad_tell_them)) + it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
@@ -662,30 +659,30 @@ private fun RejectionVerdict(insight: List<app.sabbaq.admin.AdminReason>, ar: Bo
 private fun DriverConditions(c: Map<String, String>, ar: Boolean) {
     fun on(k: String) = c[k] == "1"
     val names = linkedMapOf(
-        "pr" to (if (ar) "شرط السعر" else "Fare condition"), "tm" to (if (ar) "شرط وقت الوصول" else "Pickup-time condition"),
-        "inc" to (if (ar) "وجهات أريدها (كلمات)" else "Wanted destinations (words)"), "exc" to (if (ar) "وجهات أتجنبها (كلمات)" else "Avoided destinations (words)"),
-        "zi" to (if (ar) "مناطق أذهب إليها" else "Zones I go to"), "ze" to (if (ar) "مناطق أتجنبها" else "Zones I avoid"),
-        "sd" to (if (ar) "الوجهة الذكية" else "Smart destination"), "pay" to (if (ar) "شرط طريقة الدفع" else "Payment condition"),
+        "pr" to (stringResource(R.string.ad_fare_condition)), "tm" to (stringResource(R.string.ad_pickup_time_condition)),
+        "inc" to (stringResource(R.string.ad_wanted_destinations_words)), "exc" to (stringResource(R.string.ad_avoided_destinations_words)),
+        "zi" to (stringResource(R.string.ad_zones_i_go_to)), "ze" to (stringResource(R.string.ad_zones_i_avoid)),
+        "sd" to (stringResource(R.string.ad_smart_destination)), "pay" to (stringResource(R.string.ad_payment_condition)),
     )
     val unknown = linkedMapOf(
-        "iu" to (if (ar) "يرفض إذا لم تُعرف الوجهة (وجهات أريدها)" else "Rejects when the destination is unknown (wanted)"),
-        "eu" to (if (ar) "يرفض إذا لم تُعرف الوجهة (وجهات أتجنبها)" else "Rejects when the destination is unknown (avoided)"),
-        "zu" to (if (ar) "يرفض إذا لم تُعرف الوجهة (مناطق أذهب إليها)" else "Rejects when the destination is unknown (zones I go to)"),
-        "zxu" to (if (ar) "يرفض إذا لم تُعرف الوجهة قرب منطقة يتجنبها" else "Rejects when the destination is unknown near a zone they avoid"),
+        "iu" to (stringResource(R.string.ad_rejects_when_the_destination_is)),
+        "eu" to (stringResource(R.string.ad_rejects_when_the_destination_is_2)),
+        "zu" to (stringResource(R.string.ad_rejects_when_the_destination_is_3)),
+        "zxu" to (stringResource(R.string.ad_rejects_when_the_destination_is_4)),
     )
-    SabbaqCard(title = if (ar) "شروط السائق" else "Driver's conditions") {
+    SabbaqCard(title = stringResource(R.string.ad_driver_s_conditions)) {
         val active = names.filterKeys(::on).values
-        Text(if (active.isEmpty()) (if (ar) "لا شرط مفعّل: يقبل كل طلب." else "No condition on: accepts every offer.")
-             else active.joinToString(if (ar) "، " else ", "), style = MaterialTheme.typography.bodyMedium)
-        Text((if (ar) "الربط بين الشروط: " else "Conditions combine with: ") + if (on("or")) (if (ar) "أيّها (أو)" else "any (OR)") else (if (ar) "كلها (و)" else "all (AND)"),
+        Text(if (active.isEmpty()) (stringResource(R.string.ad_no_condition_on_accepts_every))
+             else active.joinToString(stringResource(R.string.ad)), style = MaterialTheme.typography.bodyMedium)
+        Text((stringResource(R.string.ad_conditions_combine_with)) + if (on("or")) (stringResource(R.string.ad_any_or)) else (stringResource(R.string.ad_all_and)),
             style = MaterialTheme.typography.bodySmall)
-        if (!on("nd")) Text(if (ar) "لا يقبل الطلبات بلا وجهة." else "Does not take offers without a destination.", style = MaterialTheme.typography.bodySmall)
+        if (!on("nd")) Text(stringResource(R.string.ad_does_not_take_offers_without), style = MaterialTheme.typography.bodySmall)
         unknown.filterKeys(::on).values.forEach {
             // Jeeny often hides the destination: these switches can refuse most offers.
-            Text("⚠ $it — " + (if (ar) "جيني تُخفي الوجهة كثيرًا، فقد يُرفض أغلب الطلبات." else "Jeeny often hides the destination, so most offers may be refused."),
+            Text("⚠ $it — " + (stringResource(R.string.ad_jeeny_often_hides_the_destination)),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
-        if (on("gzo")) Text(if (ar) "المناطق الجاهزة مطفأة عنده (الافتراضي)؛ لا تُرفض طلباته بسببها." else "The ready-made zones are off for them (the default); they reject nothing.", style = MaterialTheme.typography.bodySmall)
+        if (on("gzo")) Text(stringResource(R.string.ad_the_ready_made_zones_are), style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -711,43 +708,43 @@ private fun AdminDriverAccessCard(
     // its buttons so the administrator sees it was done and does not press again.
     var running by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     var result by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<AdminNotice?>(null) }
-    val working = if (ar) "جارٍ التنفيذ…" else "Working…"
+    val working = stringResource(R.string.ad_working)
     fun onFailed(n: AdminNotice) { result = n }
     fun run(what: String, done: String, failed: String, call: suspend () -> Result<Unit>) = scope.launch {
         busy = true; running = what; result = null
         call().fold({ result = success("✓ $done"); onChanged() }, { result = session.failureOf(it, failed) })
         busy = false; running = null
     }
-    SabbaqCard(title = if (ar) "التحكم في الاشتراك" else "Access control", modifier = Modifier.testTag("admin-access")) {
+    SabbaqCard(title = stringResource(R.string.ad_access_control), modifier = Modifier.testTag("admin-access")) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("7", "30", "90", "365").forEach { v ->
                 SabbaqChip(selected = days == v, onClick = { days = v }, label = { Text(v) })
             }
         }
-        AdminField(if (ar) "أيام التمديد (1–3650)" else "Days to add (1–3650)", days, { days = it.filter(Char::isDigit).take(4) }, enabled = !busy)
-        SabbaqButton(if (running == "extend") working else if (ar) "تمديد الاشتراك" else "Extend the subscription", enabled = !busy, modifier = Modifier.testTag("admin-extend"), onClick = {
+        AdminField(stringResource(R.string.ad_days_to_add_1_3650), days, { days = it.filter(Char::isDigit).take(4) }, enabled = !busy)
+        SabbaqButton(if (running == "extend") working else stringResource(R.string.ad_extend_the_subscription), enabled = !busy, modifier = Modifier.testTag("admin-extend"), onClick = {
             val n = days.toIntOrNull()
             if (n == null || n !in 1..3650) { onFailed(AdminNotice(if (ar) "أيام التمديد بين 1 و3650." else "Days must be 1–3650.", app.sabbaq.ui.SabbaqTone.Error)); return@SabbaqButton }
             run("extend", if (ar) "مُدّد اشتراك $name $n يومًا." else "$name's subscription was extended by $n days.",
                 if (ar) "تعذر التمديد." else "Could not extend.") { AdminRepository.grantDays(driverId, n) }
         })
-        AdminField(if (ar) "سبب للسائق عند الإنهاء أو الإيقاف (اختياري)" else "Reason for the driver when ending or suspending (optional)",
+        AdminField(stringResource(R.string.ad_reason_for_the_driver_when),
             note, { note = it.take(200) }, enabled = !busy)
-        SabbaqButton(if (running == "end") working else if (ar) "إنهاء الاشتراك الآن" else "End the subscription now", style = SabbaqButtonStyle.Destructive, enabled = !busy,
+        SabbaqButton(if (running == "end") working else stringResource(R.string.ad_end_the_subscription_now), style = SabbaqButtonStyle.Destructive, enabled = !busy,
             onClick = { confirm = "end" })
-        if (status == "banned") SabbaqButton(if (running == "active") working else if (ar) "إعادة تفعيل الحساب" else "Reactivate the account", enabled = !busy, style = SabbaqButtonStyle.Secondary,
+        if (status == "banned") SabbaqButton(if (running == "active") working else stringResource(R.string.ad_reactivate_the_account), enabled = !busy, style = SabbaqButtonStyle.Secondary,
             onClick = { run("active", if (ar) "أُعيد تفعيل حساب $name." else "$name's account was reactivated.", if (ar) "تعذرت إعادة التفعيل." else "Could not reactivate.") {
                 AdminRepository.setStatus(driverId, "active", note) } })
-        else SabbaqButton(if (running == "ban") working else if (ar) "إيقاف الحساب" else "Suspend the account", style = SabbaqButtonStyle.Destructive, enabled = !busy,
+        else SabbaqButton(if (running == "ban") working else stringResource(R.string.ad_suspend_the_account), style = SabbaqButtonStyle.Destructive, enabled = !busy,
             onClick = { confirm = "ban" })
         // Blocks the person behind the account, not only this one account: a competitor who opens a
         // new Google account on the same phone is refused too. Reversible with «رفع الحظر».
-        SabbaqButton(if (running == "block") working else if (ar) "حظر الشخص والجهاز" else "Block the person and device", style = SabbaqButtonStyle.Destructive, enabled = !busy,
+        SabbaqButton(if (running == "block") working else stringResource(R.string.ad_block_the_person_and_device), style = SabbaqButtonStyle.Destructive, enabled = !busy,
             modifier = Modifier.testTag("admin-block"), onClick = { confirm = "block" })
-        SabbaqButton(if (running == "unblock") working else if (ar) "رفع الحظر" else "Lift the block", style = SabbaqButtonStyle.Secondary, enabled = !busy,
+        SabbaqButton(if (running == "unblock") working else stringResource(R.string.ad_lift_the_block), style = SabbaqButtonStyle.Secondary, enabled = !busy,
             onClick = { run("unblock", if (ar) "رُفع الحظر عن $name." else "The block on $name was lifted.", if (ar) "تعذر رفع الحظر." else "Could not lift the block.") {
                 AdminRepository.unblockAccount(driverId) } })
-        SabbaqButton(if (running == "delete") working else if (ar) "حذف الحساب نهائيًا" else "Delete the account permanently", style = SabbaqButtonStyle.Destructive, enabled = !busy,
+        SabbaqButton(if (running == "delete") working else stringResource(R.string.ad_delete_the_account_permanently), style = SabbaqButtonStyle.Destructive, enabled = !busy,
             modifier = Modifier.testTag("admin-delete-account"), onClick = {
                 scope.launch {
                     busy = true; running = "delete"; result = null
@@ -762,11 +759,11 @@ private fun AdminDriverAccessCard(
     }
     confirm?.let { what ->
         AdminConfirm(
-            title = if (what == "end") (if (ar) "إنهاء الاشتراك" else "End the subscription") else if (what == "block") (if (ar) "حظر الشخص والجهاز" else "Block the person and device") else (if (ar) "إيقاف الحساب" else "Suspend the account"),
-            text = if (what == "end") (if (ar) "سينتهي اشتراك $name وتجربته الآن، ويتوقف القبول على جواله فورًا." else "$name's trial and subscription end now; accepting stops on their phone at once.")
-                else if (what == "block") (if (ar) "يُحظر $name وجهازه وهويته نهائيًا. أي حساب يفتحه بنفس الجوال أو بريده أو رقمه يُرفض. استخدمه للمنافسين فقط. يمكن رفعه لاحقًا." else "$name, their device and identity are blocked. Any account they open on the same phone, email or number is refused. For competitors only; it can be lifted later.")
-                else (if (ar) "لن يعمل سبّاق على حساب $name حتى تعيد تفعيله." else "Sabbaq will not run on $name's account until you reactivate it."),
-            confirm = if (what == "end") (if (ar) "إنهاء" else "End") else if (what == "block") (if (ar) "حظر" else "Block") else (if (ar) "إيقاف" else "Suspend"),
+            title = if (what == "end") (stringResource(R.string.ad_end_the_subscription)) else if (what == "block") (stringResource(R.string.ad_block_the_person_and_device)) else (stringResource(R.string.ad_suspend_the_account)),
+            text = if (what == "end") (stringResource(R.string.ad_s_trial_and_subscription_end, name))
+                else if (what == "block") (stringResource(R.string.ad_their_device_and_identity_are, name))
+                else (stringResource(R.string.ad_sabbaq_will_not_run_on, name)),
+            confirm = if (what == "end") (stringResource(R.string.ad_end)) else if (what == "block") (stringResource(R.string.ad_block)) else (stringResource(R.string.ad_suspend)),
             onConfirm = {
                 confirm = null
                 if (what == "end") run("end", if (ar) "أُنهي اشتراك $name." else "$name's subscription was ended.", if (ar) "تعذر الإنهاء." else "Could not end it.") {
@@ -798,23 +795,21 @@ private fun AdminDeleteAccountDialog(
     var word by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val gone = success(if (ar) "✓ حُذف حساب $name نهائيًا." else "✓ $name's account was deleted permanently.")
+    val gone = success(stringResource(R.string.ad_s_account_was_deleted_permanently, name))
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(if (ar) "حذف حساب $name نهائيًا" else "Delete $name's account permanently") },
+        title = { Text(stringResource(R.string.ad_delete_s_account_permanently, name)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (ar) "لا يمكن التراجع. يُحذف ملف السائق وسجلاته ومحادثة الدعم وصور الإيصالات، ويخرج من جواله."
-                    else "This cannot be undone. The driver's profile, records, support conversation and receipt photos are deleted, and their phone is signed out.")
-                if (check.activeSubscription) Text(if (ar) "⚠ لديه اشتراك مدفوع ساري ينتهي بالحذف." else "⚠ They have an active paid subscription, which ends with the deletion.", color = MaterialTheme.colorScheme.error)
-                if (check.approvedTransfers > 0) Text(if (ar) "⚠ ${check.approvedTransfers} تحويل مقبول: يُحذف وينقص من تقرير الإيرادات." else "⚠ ${check.approvedTransfers} approved transfer(s) are deleted and leave the revenue report.", color = MaterialTheme.colorScheme.error)
-                if (check.pendingTransfers > 0) Text(if (ar) "⚠ ${check.pendingTransfers} تحويل بانتظار المراجعة يُحذف." else "⚠ ${check.pendingTransfers} transfer(s) waiting for review are deleted.", color = MaterialTheme.colorScheme.error)
-                if (check.supportMessages > 0) Text(if (ar) "${check.supportMessages} رسالة دعم تُحذف." else "${check.supportMessages} support message(s) are deleted.")
-                if (check.referrals > 0) Text(if (ar) "${check.referrals} سائق دعاهم يبقون بلا صاحب دعوة." else "${check.referrals} driver(s) they invited stay, without their inviter.")
-                Text(if (ar) "يستطيع التسجيل من جديد بحساب جديد، بلا تجربة مجانية إن كان استهلكها. لمنعه من العمل استخدم «إيقاف الحساب» بدل الحذف."
-                    else "They can register again with a new account, without a free trial if they used one. To keep them from working, suspend the account instead.",
+                Text(stringResource(R.string.ad_this_cannot_be_undone_the))
+                if (check.activeSubscription) Text(stringResource(R.string.ad_they_have_an_active_paid), color = MaterialTheme.colorScheme.error)
+                if (check.approvedTransfers > 0) Text(stringResource(R.string.ad_approved_transfer_s_are_deleted, check.approvedTransfers), color = MaterialTheme.colorScheme.error)
+                if (check.pendingTransfers > 0) Text(stringResource(R.string.ad_transfer_s_waiting_for_review, check.pendingTransfers), color = MaterialTheme.colorScheme.error)
+                if (check.supportMessages > 0) Text(stringResource(R.string.ad_support_message_s_are_deleted, check.supportMessages))
+                if (check.referrals > 0) Text(stringResource(R.string.ad_driver_s_they_invited_stay, check.referrals))
+                Text(stringResource(R.string.ad_they_can_register_again_with),
                     style = MaterialTheme.typography.bodySmall)
-                AdminField(if (ar) "اكتب «حذف» للتأكيد" else "Type DELETE to confirm", word, { word = it; error = null }, error = error, enabled = !busy, maxLength = 10,
+                AdminField(stringResource(R.string.ad_type_delete_to_confirm), word, { word = it; error = null }, error = error, enabled = !busy, maxLength = 10,
                     modifier = Modifier.testTag("admin-delete-word"))
             }
         },
@@ -832,9 +827,9 @@ private fun AdminDeleteAccountDialog(
                     )
                     busy = false
                 }
-            }) { Text(if (busy) (if (ar) "جارٍ الحذف…" else "Deleting…") else (if (ar) "حذف نهائي" else "Delete permanently"), color = MaterialTheme.colorScheme.error) }
+            }) { Text(if (busy) (stringResource(R.string.ad_deleting)) else (stringResource(R.string.sub_del_dlg_confirm)), color = MaterialTheme.colorScheme.error) }
         },
-        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(if (ar) "إلغاء" else "Cancel") } },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(stringResource(R.string.ss_cancel)) } },
     )
 }
 
@@ -848,9 +843,9 @@ private fun AdminReferralCodeDialog(session: AdminSession, driverId: String, cur
     var busy by remember { mutableStateOf(false) }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(if (ar) "رمز الدعوة" else "Invite code") },
+        title = { Text(stringResource(R.string.ref_code)) },
         text = {
-            AdminField(if (ar) "الرمز (4–20 حرفًا إنجليزيًا أو رقمًا)" else "Code (4-20 letters or digits)", code,
+            AdminField(stringResource(R.string.ad_code_4_20_letters_or), code,
                 { code = it.uppercase().filter { c -> c.isLetterOrDigit() || c == '-' }.take(20); error = null }, error = error, ltr = true, enabled = !busy)
         },
         confirmButton = {
@@ -865,8 +860,8 @@ private fun AdminReferralCodeDialog(session: AdminSession, driverId: String, cur
                     )
                     busy = false
                 }
-            }) { Text(if (ar) "حفظ" else "Save") }
+            }) { Text(stringResource(R.string.ad_save)) }
         },
-        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(if (ar) "إلغاء" else "Cancel") } },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(stringResource(R.string.ss_cancel)) } },
     )
 }

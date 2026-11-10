@@ -34,11 +34,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import app.sabbaq.LocaleManager
+import app.sabbaq.R
 import app.sabbaq.notifications.Announcement
 import app.sabbaq.notifications.Announcements
 
@@ -75,7 +76,6 @@ internal fun openAnnouncementLink(context: Context, url: String): Boolean {
 /** The announcement card itself; the popup and the administration's preview draw the same one. */
 @Composable
 internal fun AnnouncementCard(item: Announcement, onButton: (String) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
-    val ar = LocaleManager.isArabic()
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 6.dp, shadowElevation = 12.dp) {
         Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
@@ -89,7 +89,7 @@ internal fun AnnouncementCard(item: Announcement, onButton: (String) -> Unit, on
                 SabbaqButton(b.label, onClick = { onButton(b.url) }, style = if (i == 0) SabbaqButtonStyle.Primary else SabbaqButtonStyle.Secondary,
                     modifier = Modifier.testTag("announcement-button-$i"))
             }
-            SabbaqButton(if (ar) "إغلاق" else "Close", onClick = onClose, style = SabbaqButtonStyle.Text, modifier = Modifier.testTag("announcement-close"))
+            SabbaqButton(stringResource(R.string.sv_close), onClick = onClose, style = SabbaqButtonStyle.Text, modifier = Modifier.testTag("announcement-close"))
         }
     }
 }

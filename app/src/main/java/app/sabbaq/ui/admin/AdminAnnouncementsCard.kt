@@ -1,5 +1,7 @@
 package app.sabbaq.ui.admin
 
+import androidx.compose.ui.res.stringResource
+import app.sabbaq.R
 import app.sabbaq.ui.SabbaqChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -161,26 +163,25 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
 
     LazyColumn(Modifier.fillMaxSize().testTag("admin-announcements"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "editor") {
-            SabbaqCard(title = if (ar) "إعلان جديد" else "New announcement", icon = Icons.Outlined.Campaign,
-                subtitle = if (ar) "يظهر نافذةً في وسط التطبيق، مرة واحدة لكل سائق، عند فتحه سبّاق بعد البث. الروابط في النص قابلة للضغط."
-                    else "Shown as a popup in the middle of the app, once per driver, when Sabbaq is next opened. Links in the text are tappable.") {
+            SabbaqCard(title = stringResource(R.string.ad_new_announcement), icon = Icons.Outlined.Campaign,
+                subtitle = stringResource(R.string.ad_shown_as_a_popup_in)) {
                 SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
-                Text(if (ar) "الأيقونة" else "Icon", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.ad_icon), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Announcements.ICONS.forEach { name ->
                         SabbaqChip(selected = icon == name, onClick = { icon = name }, enabled = !busy,
                             label = { Icon(announcementIcon(name), contentDescription = name, modifier = Modifier.size(20.dp)) })
                     }
                 }
-                AdminField(if (ar) "العنوان" else "Title", title, { title = it }, maxLength = Announcements.MAX_TITLE, enabled = !busy,
+                AdminField(stringResource(R.string.ad_title), title, { title = it }, maxLength = Announcements.MAX_TITLE, enabled = !busy,
                     modifier = Modifier.testTag("announcement-title"))
-                AdminField(if (ar) "النص" else "Text", body, { body = it }, maxLength = Announcements.MAX_BODY, singleLine = false, minLines = 3,
-                    enabled = !busy, hint = if (ar) "يمكن كتابة روابط https داخل النص" else "https links in the text can be tapped",
+                AdminField(stringResource(R.string.ad_text), body, { body = it }, maxLength = Announcements.MAX_BODY, singleLine = false, minLines = 3,
+                    enabled = !busy, hint = stringResource(R.string.ad_https_links_in_the_text),
                     modifier = Modifier.testTag("announcement-body"))
                 labels.indices.forEach { i ->
-                    Text(if (ar) "الزر ${i + 1}" else "Button ${i + 1}", style = MaterialTheme.typography.labelLarge)
-                    AdminField(if (ar) "كلمات الزر" else "Button words", labels[i], { labels[i] = it }, maxLength = Announcements.MAX_LABEL, enabled = !busy)
-                    AdminField(if (ar) "الرابط" else "Link", urls[i], { urls[i] = it.trim() }, maxLength = 300, ltr = true, keyboard = KeyboardType.Uri,
+                    Text(stringResource(R.string.ad_button, i + 1), style = MaterialTheme.typography.labelLarge)
+                    AdminField(stringResource(R.string.ad_button_words), labels[i], { labels[i] = it }, maxLength = Announcements.MAX_LABEL, enabled = !busy)
+                    AdminField(stringResource(R.string.ad_link), urls[i], { urls[i] = it.trim() }, maxLength = 300, ltr = true, keyboard = KeyboardType.Uri,
                         hint = "https://…", enabled = !busy,
                         error = urls[i].takeIf { it.isNotBlank() && !Announcements.validUrl(it.trim()) }?.let { AdminAnnouncements.errorText("bad_button_url") })
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -188,56 +189,55 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
                             SabbaqChip(selected = urls[i] == page, onClick = { urls[i] = page }, label = { Text(AdminAnnouncements.pageLabel(page)) }, enabled = !busy)
                         }
                     }
-                    TextButton(onClick = { labels.removeAt(i); urls.removeAt(i) }, enabled = !busy) { Text(if (ar) "حذف الزر" else "Remove button") }
+                    TextButton(onClick = { labels.removeAt(i); urls.removeAt(i) }, enabled = !busy) { Text(stringResource(R.string.ad_remove_button)) }
                 }
                 if (labels.size < Announcements.MAX_BUTTONS) TextButton(onClick = { labels.add(""); urls.add("") }, enabled = !busy) {
-                    Text(if (ar) "إضافة زر" else "Add a button")
+                    Text(stringResource(R.string.ad_add_a_button))
                 }
-                AdminChoice(if (ar) "لمن" else "Who", listOf("all", "subscribed", "trial", "expired", "none").map { it to AdminAnnouncements.audienceLabel(it) },
+                AdminChoice(stringResource(R.string.ad_who), listOf("all", "subscribed", "trial", "expired", "none").map { it to AdminAnnouncements.audienceLabel(it) },
                     audience, { audience = it }, enabled = !busy)
-                AdminChoice(if (ar) "يبقى متاحًا" else "Stays available", listOf<Int?>(1, 3, 7, 30, null).map {
-                    it to (it?.let { d -> if (ar) "$d يوم" else "$d days" } ?: (if (ar) "حتى أوقفه" else "Until stopped"))
+                AdminChoice(stringResource(R.string.ad_stays_available), listOf<Int?>(1, 3, 7, 30, null).map {
+                    it to (it?.let { d -> stringResource(R.string.ad_days, d) } ?: (stringResource(R.string.ad_until_stopped)))
                 }, days, { days = it }, enabled = !busy)
-                Text(if (ar) "كما يراه السائق" else "As drivers see it", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.ad_as_drivers_see_it), style = MaterialTheme.typography.labelLarge)
                 Box(Modifier.fillMaxWidth()) {
-                    AnnouncementCard(draft.copy(title = draft.title.ifEmpty { if (ar) "العنوان" else "Title" }),
+                    AnnouncementCard(draft.copy(title = draft.title.ifEmpty { stringResource(R.string.ad_title) }),
                         onButton = { url -> openAnnouncementLink(context, url) }, onClose = {})
                 }
                 draftError?.takeIf { title.isNotBlank() }?.let { Text(AdminAnnouncements.errorText(it), color = MaterialTheme.colorScheme.error) }
-                SabbaqButton(if (ar) "بث الإعلان" else "Broadcast", onClick = { confirm = true }, enabled = !busy && draftError == null,
-                    busy = busy, busyText = if (ar) "جارٍ البث…" else "Broadcasting…", modifier = Modifier.testTag("announcement-publish"))
+                SabbaqButton(stringResource(R.string.ad_broadcast), onClick = { confirm = true }, enabled = !busy && draftError == null,
+                    busy = busy, busyText = stringResource(R.string.ad_broadcasting), modifier = Modifier.testTag("announcement-publish"))
             }
         }
         item(key = "sent-head") {
-            Text(if (ar) "الإعلانات المرسلة" else "Sent announcements", style = MaterialTheme.typography.titleMedium)
-            if (sent == null) Text(if (ar) "جارٍ التحميل…" else "Loading…")
-            else if (sent!!.isEmpty()) Text(if (ar) "لم يُبث إعلان بعد." else "No announcement yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.ad_sent_announcements), style = MaterialTheme.typography.titleMedium)
+            if (sent == null) Text(stringResource(R.string.ref_loading))
+            else if (sent!!.isEmpty()) Text(stringResource(R.string.ad_no_announcement_yet), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         items(sent.orEmpty(), key = { it.item.id }) { s ->
             SabbaqCard {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(announcementIcon(s.item.icon), contentDescription = null)
                     Text(s.item.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                    Text(if (s.live) (if (ar) "يُبث" else "Live") else (if (ar) "منتهٍ" else "Ended"),
+                    Text(if (s.live) (stringResource(R.string.ad_live)) else (stringResource(R.string.ad_ended)),
                         color = if (s.live) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(if (ar) "${AdminAnnouncements.audienceLabel(s.audience)} · رآه ${s.shown} · ضغط زرًا ${s.clicked}" +
-                        (s.endsAt?.let { " · حتى ${formatDateTime(it)}" } ?: "")
-                    else "${AdminAnnouncements.audienceLabel(s.audience)} · seen by ${s.shown} · tapped by ${s.clicked}" +
-                        (s.endsAt?.let { " · until ${formatDateTime(it)}" } ?: ""),
+                Text(stringResource(R.string.ad_announcement_reach,
+                        AdminAnnouncements.audienceLabel(s.audience), s.shown, s.clicked) +
+                        (s.endsAt?.let { stringResource(R.string.ad_announcement_until, formatDateTime(it)) } ?: ""),
                     style = MaterialTheme.typography.bodySmall)
-                if (s.live) SabbaqButton(if (ar) "إيقاف" else "Stop", onClick = { stopping = s }, style = SabbaqButtonStyle.Destructive, fillWidth = false)
+                if (s.live) SabbaqButton(stringResource(R.string.ss_stop), onClick = { stopping = s }, style = SabbaqButtonStyle.Destructive, fillWidth = false)
             }
         }
     }
 
-    if (confirm) AdminConfirm(if (ar) "بث الإعلان؟" else "Broadcast?",
-        if (ar) "يصل إلى «${AdminAnnouncements.audienceLabel(audience)}» ويظهر لكل منهم مرة واحدة عند فتح سبّاق." else "It reaches «${AdminAnnouncements.audienceLabel(audience)}» and shows once to each when they open Sabbaq.",
-        if (ar) "بث" else "Broadcast", onConfirm = { publish() }, onDismiss = { confirm = false })
+    if (confirm) AdminConfirm(stringResource(R.string.ad_broadcast_2),
+        stringResource(R.string.ad_it_reaches_and_shows_once, AdminAnnouncements.audienceLabel(audience)),
+        stringResource(R.string.ad_broadcast_3), onConfirm = { publish() }, onDismiss = { confirm = false })
     stopping?.let { s ->
-        AdminConfirm(if (ar) "إيقاف الإعلان؟" else "Stop it?",
-            if (ar) "من لم يره بعد لن يراه." else "Drivers who have not seen it yet never will.",
-            if (ar) "إيقاف" else "Stop", onConfirm = {
+        AdminConfirm(stringResource(R.string.ad_stop_it),
+            stringResource(R.string.ad_drivers_who_have_not_seen),
+            stringResource(R.string.ss_stop), onConfirm = {
                 scope.launch {
                     SupabaseClient.adminRpc("admin_stop_announcement", buildJsonObject { put("p_id", s.item.id) }).fold(
                         { notice = success(if (ar) "أُوقف الإعلان." else "Stopped."); reload++ },

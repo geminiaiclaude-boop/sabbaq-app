@@ -20,8 +20,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.sabbaq.LocaleManager
+import app.sabbaq.R
 import app.sabbaq.admin.AdminAction
 import app.sabbaq.admin.AdminDiagnosis
 import app.sabbaq.admin.AdminDiagnostics
@@ -177,49 +179,49 @@ private fun androidx.compose.foundation.lazy.LazyListScope.diagnosisItems(result
 
 /** «مشاكل الدخول»: the state of sign-in in one line, who must act for each cause, and the latest failures. */
 private fun androidx.compose.foundation.lazy.LazyListScope.loginItems(result: AdminLoginHealth) {
-    val ar = LocaleManager.isArabic()
     item(key = "login-head") {
         val headline = LoginHealth.headline(result)
         when {
             headline != null -> SabbaqMessage(headline, tone = SabbaqTone.Error)
-            result.groups.isEmpty() -> SabbaqMessage(if (ar) "لم يبلّغ أي جوال عن فشل دخول خلال 7 أيام." else "No phone reported a failed sign-in in 7 days.", tone = SabbaqTone.Success)
-            else -> SabbaqMessage(if (ar) "الأخطاء أدناه فردية: من السائق أو جواله، لا من الخادم." else "The failures below are individual: the driver's or their phone's, not the server's.", tone = SabbaqTone.Info)
+            result.groups.isEmpty() -> SabbaqMessage(stringResource(R.string.ad_no_phone_reported_a_failed), tone = SabbaqTone.Success)
+            else -> SabbaqMessage(stringResource(R.string.ad_the_failures_below_are_individual), tone = SabbaqTone.Info)
         }
     }
     item(key = "login-signins") {
         val s = result.signins
-        SabbaqCard(title = if (ar) "الدخول الناجح" else "Successful sign-ins") {
-            Text(if (ar) "حسابات Google: ${s.googleUsers} · حسابات الجوال: ${s.phoneUsers}" else "Google accounts: ${s.googleUsers} · Phone accounts: ${s.phoneUsers}", style = MaterialTheme.typography.bodyMedium)
-            Text(if (ar) "آخر دخول بـGoogle: ${formatDateTime(s.lastGoogle)}" else "Last Google sign-in: ${formatDateTime(s.lastGoogle)}", style = MaterialTheme.typography.bodySmall)
-            Text(if (ar) "آخر دخول بالجوال: ${s.lastPhone?.let(::formatDateTime) ?: "لم يحدث أبدًا"}" else "Last phone sign-in: ${s.lastPhone?.let(::formatDateTime) ?: "never"}", style = MaterialTheme.typography.bodySmall)
-            Text(if (ar) "خلال 24 ساعة: ${s.signins24h} دخول · ${s.new24h} حساب جديد" else "Last 24 hours: ${s.signins24h} sign-ins · ${s.new24h} new accounts", style = MaterialTheme.typography.bodySmall)
+        SabbaqCard(title = stringResource(R.string.ad_successful_sign_ins)) {
+            Text(stringResource(R.string.ad_google_accounts_phone_accounts, s.googleUsers, s.phoneUsers), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.ad_last_google_sign_in, formatDateTime(s.lastGoogle)), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.ad_phone_sign_in_last_at,
+                s.lastPhone?.let(::formatDateTime) ?: stringResource(R.string.ad_sign_in_never)), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.ad_last_24_hours_sign_ins, s.signins24h, s.new24h), style = MaterialTheme.typography.bodySmall)
         }
     }
     itemsIndexed(result.groups, key = { index, _ -> "lg$index" }) { _, g ->
         val e = LoginHealth.explain(g.stage, g.code, g.http, g.providerCode, g.detail)
-        SabbaqCard(title = if (ar) "${LoginHealth.stageLabel(g.stage)} · ${g.count} مرة · ${g.devices} جهاز" else "${LoginHealth.stageLabel(g.stage)} · ${g.count} times · ${g.devices} devices",
+        SabbaqCard(title = stringResource(R.string.ad_times_devices, LoginHealth.stageLabel(g.stage), g.count, g.devices),
             destructive = e.who == LoginHealth.Who.SERVER || e.who == LoginHealth.Who.PROVIDER || e.who == LoginHealth.Who.SETTINGS) {
             Text(e.cause, style = MaterialTheme.typography.bodyMedium)
-            Text((if (ar) "المسؤول: " else "Who: ") + LoginHealth.whoLabel(e.who), style = MaterialTheme.typography.bodySmall)
-            Text((if (ar) "ماذا تفعل: " else "What to do: ") + e.action, style = MaterialTheme.typography.bodySmall)
-            Text((if (ar) "آخر مرة: " else "Last: ") + formatDateTime(g.lastAt) + (g.appVersion?.let { if (ar) " · سبّاق $it" else " · Sabbaq $it" } ?: ""),
+            Text((stringResource(R.string.ad_who_2)) + LoginHealth.whoLabel(e.who), style = MaterialTheme.typography.bodySmall)
+            Text((stringResource(R.string.ad_what_to_do)) + e.action, style = MaterialTheme.typography.bodySmall)
+            Text((stringResource(R.string.ad_last)) + formatDateTime(g.lastAt) + (g.appVersion?.let { stringResource(R.string.ad_sabbaq, it) } ?: ""),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // The text comes from an anonymous phone: shown as its report, never as Sabbaq's advice.
             Text("${g.code} · HTTP ${g.http}" + (g.providerCode?.let { " · $it" } ?: "") +
-                (g.detail?.let { (if (ar) "\nنص أرسله الجوال (غير موثّق): «" else "\nText the phone sent (unverified): «") + it + "»" } ?: ""),
+                (g.detail?.let { (stringResource(R.string.ad_text_the_phone_sent_unverified)) + it + "»" } ?: ""),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     if (result.recent.isNotEmpty()) item(key = "login-recent-head") {
-        Text(if (ar) "آخر المحاولات الفاشلة (ابحث بمعرّف الدعم الذي يرسله السائق)" else "Latest failed attempts (search by the support ID the driver sends)", style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.ad_latest_failed_attempts_search_by), style = MaterialTheme.typography.titleMedium)
     }
     itemsIndexed(result.recent, key = { index, _ -> "lr$index" }) { index, f ->
         Text(buildString {
             append("${index + 1}. "); append(formatDateTime(f.at)); append(" · "); append(LoginHealth.stageLabel(f.stage)); append(" · "); append(f.code)
-            f.supportId?.let { append(if (ar) " · معرّف الدعم " else " · support ID "); append(it) }
+            f.supportId?.let { append(stringResource(R.string.ad_support_id)); append(it) }
             f.maker?.let { append(" · "); append(it) }
             f.sdk?.let { append(" · Android SDK "); append(it) }
-            f.appVersion?.let { append(if (ar) " · سبّاق " else " · Sabbaq "); append(it) }
+            f.appVersion?.let { append(stringResource(R.string.ad_sabbaq_2)); append(it) }
         }, style = MaterialTheme.typography.bodySmall)
     }
 }

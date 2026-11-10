@@ -23,9 +23,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.sabbaq.LocaleManager
+import app.sabbaq.R
 import app.sabbaq.admin.AdminFleet
 import app.sabbaq.core.ProcessExit
 import app.sabbaq.ui.SabbaqButton
@@ -48,38 +50,34 @@ internal fun AdminVersionReportCard(session: AdminSession) {
         })
         busy = false
     }
-    SabbaqCard(title = if (ar) "الإصدارات والأجهزة (7 أيام)" else "Versions and devices (7 days)", icon = Icons.Outlined.Insights,
+    SabbaqCard(title = stringResource(R.string.ad_versions_and_devices_7_days), icon = Icons.Outlined.Insights,
         modifier = Modifier.testTag("admin-version-report")) {
         report?.let { r ->
             r.versions.take(8).forEach { v ->
                 val rate = if (v.accepted > 0) "${v.confirmed * 100 / v.accepted}%" else "—"
                 Text(v.version, style = MaterialTheme.typography.labelLarge)
                 Text(
-                    if (ar) "أجهزة ${v.devices} · سائقون ${v.drivers} · قبول مؤكد ${v.confirmed}/${v.accepted} ($rate) · غير مؤكد ${v.unconfirmed} · " +
-                        "فشل قراءة ${v.readMisses} (شاشات ليست عروضًا ${v.otherScreens}) · رفض بالشروط ${v.rejected} · انهيار ${v.crashes} · إنهاء من أندرويد ${v.systemKills}" +
-                        (v.tapP50Ms?.let { " · وسيط الضغط ${it}ms" } ?: "")
-                    else "devices ${v.devices} · drivers ${v.drivers} · confirmed ${v.confirmed}/${v.accepted} ($rate) · unconfirmed ${v.unconfirmed} · " +
-                        "read misses ${v.readMisses} · rejected by conditions ${v.rejected} · crashes ${v.crashes} · killed by Android ${v.systemKills}" +
-                        (v.tapP50Ms?.let { " · tap p50 ${it}ms" } ?: ""),
+                    stringResource(R.string.ad_version_health,
+                        v.devices, v.drivers, v.confirmed, v.accepted, rate, v.unconfirmed, v.readMisses, v.otherScreens, v.rejected, v.crashes, v.systemKills) +
+                        (v.tapP50Ms?.let { stringResource(R.string.ad_version_tap_p50, it) } ?: ""),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
             if (r.makers.isNotEmpty()) {
-                Text(if (ar) "الشركات المصنعة" else "Manufacturers", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.ad_manufacturers), style = MaterialTheme.typography.labelLarge)
                 r.makers.take(10).forEach { m ->
-                    Text(if (ar) "${m.maker}: أجهزة ${m.devices} · معرضة للإيقاف ${m.atRisk} · إنهاء من أندرويد ${m.systemKills}"
-                         else "${m.maker}: devices ${m.devices} · at risk ${m.atRisk} · killed by Android ${m.systemKills}",
+                    Text(stringResource(R.string.ad_devices_at_risk_killed_by, m.maker, m.devices, m.atRisk, m.systemKills),
                         style = MaterialTheme.typography.bodySmall)
                 }
             }
             val kills = r.exits.filter { ProcessExit.isSystemKill(it.reason) }
             if (kills.isNotEmpty()) {
-                Text(if (ar) "أسباب الإنهاء من أندرويد" else "Why Android ended Sabbaq", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.ad_why_android_ended_sabbaq), style = MaterialTheme.typography.labelLarge)
                 kills.take(10).forEach { Text("${it.version} · ${it.reason}: ${it.count}", style = MaterialTheme.typography.bodySmall) }
             }
         }
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-        SabbaqButton(if (ar) "إعادة التحميل" else "Reload", onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy, busy = busy)
+        SabbaqButton(stringResource(R.string.ad_reload), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy, busy = busy)
     }
 }
 
@@ -119,25 +117,23 @@ internal fun AdminLearningCard(session: AdminSession) {
         app.sabbaq.admin.AdminRepository.acceptLearning().onSuccess { accepts = it }
         busy = false
     }
-    SabbaqCard(title = if (ar) "تعلّم المحرك من شاشات الأسطول" else "Engine learning from fleet screens", icon = Icons.Outlined.Psychology,
+    SabbaqCard(title = stringResource(R.string.ad_engine_learning_from_fleet_screens), icon = Icons.Outlined.Psychology,
         modifier = Modifier.testTag("admin-learning")) {
-        Text(if (ar) "التعلم التلقائي: كل ساعة تُقترح الكلمات التي رآها 3 سائقين، وتُختبر على الهواتف دون ضغط. كلمات الوقت والأجرة تُعتمد تلقائيًا بعد 5 قراءات ناجحة من 3 سائقين، وكلمات القبول تنتظر موافقتك."
-             else "Automatic learning: every hour words seen by 3 drivers are proposed and tested on the phones without tapping. Time and fare words go live after 5 successful reads from 3 drivers; accept words wait for your approval.",
+        Text(stringResource(R.string.ad_automatic_learning_every_hour_words),
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         accepts?.let { a ->
-            Text(if (ar) "التعلم من الطلبات المقبولة" else "Learning from accepted orders", style = MaterialTheme.typography.titleSmall)
-            Text(if (ar) "كل قبول يؤكده أندرويد يُسجَّل معه زر القبول الذي نجح. الزر الذي يؤكده 3 سائقين مفعّلين في 5 قبولات يصبح «مثبتًا»، ويصل لكل الهواتف بعد اعتمادك فقط، فيجده المحرك حتى لو غيّر تطبيق الرحلات نصه. خلال 30 يومًا: ${a.confirmed30d} قبول مؤكد."
-                 else "Every accept Android confirms records the button that worked. A button confirmed by 3 active drivers in 5 accepts becomes proven and reaches every phone only after you approve it, so the engine finds it even if the ride app renames it. Last 30 days: ${a.confirmed30d} confirmed accepts.",
+            Text(stringResource(R.string.ad_learning_from_accepted_orders), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.ad_every_accept_android_confirms_records, a.confirmed30d),
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            AdminFact(if (ar) "أزرار معتمدة لكل الهواتف" else "Buttons live on every phone", a.live.joinToString(", ").ifEmpty { if (ar) "لا شيء بعد" else "None yet" }, ltr = a.live.isNotEmpty())
+            AdminFact(stringResource(R.string.ad_buttons_live_on_every_phone), a.live.joinToString(", ").ifEmpty { stringResource(R.string.ad_none_yet) }, ltr = a.live.isNotEmpty())
             (a.live.map { id -> a.candidates.firstOrNull { it.viewId == id } ?: app.sabbaq.admin.AdminAcceptCandidate(id, 0, 0, true) } +
                 a.candidates.filter { it.viewId !in a.live }).take(8).forEach { c ->
                 val live = c.viewId in a.live
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text(c.viewId, style = MaterialTheme.typography.bodyMedium)
-                        Text((if (ar) "${c.accepts} قبول من ${c.drivers} سائق" else "${c.accepts} accepts from ${c.drivers} drivers") +
-                            when { live -> if (ar) " · معتمد" else " · live"; c.proven -> if (ar) " · مثبت" else " · proven"; else -> if (ar) " · يجمع الإثبات" else " · gathering proof" },
+                        Text((stringResource(R.string.ad_accepts_from_drivers, c.accepts, c.drivers)) +
+                            when { live -> stringResource(R.string.ad_live_3); c.proven -> stringResource(R.string.ad_proven); else -> stringResource(R.string.ad_gathering_proof) },
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (live || c.proven) TextButton(enabled = !busy, onClick = {
@@ -149,77 +145,75 @@ internal fun AdminLearningCard(session: AdminSession) {
                             )
                             busy = false
                         }
-                    }) { Text(if (live) (if (ar) "سحب" else "Withdraw") else (if (ar) "اعتماد" else "Approve"), color = if (live) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
+                    }) { Text(if (live) (stringResource(R.string.ad_withdraw_2)) else (stringResource(R.string.ad_approve)), color = if (live) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
                 }
             }
         }
         proposals.forEach { p ->
-            val category = when (p.category) { "accept" -> if (ar) "قبول" else "accept"; "time" -> if (ar) "وقت" else "time"; else -> if (ar) "أجرة" else "fare" }
+            val category = when (p.category) { "accept" -> stringResource(R.string.ad_accept); "time" -> stringResource(R.string.ad_time); else -> stringResource(R.string.ad_fare) }
             val status = when (p.status) {
-                "shadow" -> if (ar) "قيد الاختبار" else "testing"
-                "awaiting_approval" -> if (ar) "بانتظار موافقتك" else "awaiting your approval"
-                "adopted" -> if (ar) "اعتُمدت تلقائيًا" else "adopted automatically"
-                "approved" -> if (ar) "اعتمدتها" else "approved"
-                "rejected" -> if (ar) "مرفوضة" else "rejected"
-                "reverted" -> if (ar) "سُحبت" else "reverted"
-                else -> if (ar) "انتهت" else "expired"
+                "shadow" -> stringResource(R.string.ad_testing)
+                "awaiting_approval" -> stringResource(R.string.ad_awaiting_your_approval)
+                "adopted" -> stringResource(R.string.ad_adopted_automatically)
+                "approved" -> stringResource(R.string.ad_approved)
+                "rejected" -> stringResource(R.string.ad_rejected_2)
+                "reverted" -> stringResource(R.string.ad_reverted)
+                else -> stringResource(R.string.ad_expired_3)
             }
-            Text("«${p.word}» · $category · $status · ${if (ar) "سائقون" else "drivers"} ${p.drivers} · ${if (ar) "قراءات ناجحة" else "successful reads"} ${p.shadowHits}/${p.shadowDrivers}" +
-                if (p.fromManualAccept) (if (ar) " · أبلغ هاتف سائق أنه قبل هذا الطلب بيده (غير متحقق منه، راجع العيّنة)" else " · a driver's phone reported accepting this offer by hand (unverified, check the sample)") else "",
+            Text("«${p.word}» · $category · $status · ${stringResource(R.string.ad_drivers)} ${p.drivers} · ${stringResource(R.string.ad_successful_reads)} ${p.shadowHits}/${p.shadowDrivers}" +
+                if (p.fromManualAccept) (stringResource(R.string.ad_a_driver_s_phone_reported)) else "",
                 style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 fun decide(d: String) { scope.launch { busy = true; AdminFleet.decide(p.id, d).onFailure {
                     message = session.failureOf(it, if (ar) "لم يُنفّذ القرار." else "The decision was not applied.").text }; reload++; busy = false } }
                 if (p.status in setOf("shadow", "awaiting_approval", "rejected", "expired", "reverted"))
-                    AssistChip(onClick = { decide("approve") }, enabled = !busy, label = { Text(if (ar) "اعتماد" else "Approve") })
+                    AssistChip(onClick = { decide("approve") }, enabled = !busy, label = { Text(stringResource(R.string.ad_approve)) })
                 if (p.status in setOf("shadow", "awaiting_approval"))
-                    AssistChip(onClick = { decide("reject") }, enabled = !busy, label = { Text(if (ar) "رفض" else "Reject") })
+                    AssistChip(onClick = { decide("reject") }, enabled = !busy, label = { Text(stringResource(R.string.ad_reject)) })
                 if (p.status in setOf("adopted", "approved"))
-                    AssistChip(onClick = { decide("revert") }, enabled = !busy, label = { Text(if (ar) "سحب" else "Revert") })
+                    AssistChip(onClick = { decide("revert") }, enabled = !busy, label = { Text(stringResource(R.string.ad_revert)) })
             }
         }
-        SabbaqButton(if (ar) "تشغيل التعلم الآن" else "Run learning now", enabled = !busy, style = SabbaqButtonStyle.Secondary,
+        SabbaqButton(stringResource(R.string.ad_run_learning_now), enabled = !busy, style = SabbaqButtonStyle.Secondary,
             modifier = Modifier.testTag("admin-learning-run"), onClick = {
                 scope.launch { busy = true; AdminFleet.runLearning().onFailure {
                     message = session.failureOf(it, if (ar) "تعذر تشغيل التعلم." else "Could not run learning.").text }; reload++; busy = false }
             })
         report?.let { r ->
-            Text(if (ar) "المعجم المشترك: النسخة ${r.lexicon.version} · عينات جديدة ${r.newSamples}"
-                 else "Shared lexicon: version ${r.lexicon.version} · new samples ${r.newSamples}", style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(R.string.ad_shared_lexicon_version_new_samples, r.lexicon.version, r.newSamples), style = MaterialTheme.typography.labelMedium)
             if (r.signatures.isNotEmpty()) {
-                Text(if (ar) "كيف وُجد زر القبول في القبولات المؤكدة" else "How the accept control was found in confirmed accepts",
+                Text(stringResource(R.string.ad_how_the_accept_control_was),
                     style = MaterialTheme.typography.labelLarge)
                 r.signatures.take(6).forEach { Text("${it.provider} ${it.targetVersion} · ${it.detail}: ${it.count}", style = MaterialTheme.typography.bodySmall) }
             }
             if (r.misses.isNotEmpty()) {
-                Text(if (ar) "أين تفشل القراءة (لكل نسخة من تطبيق الرحلات)" else "Where reading fails (per ride-app version)",
+                Text(stringResource(R.string.ad_where_reading_fails_per_ride),
                     style = MaterialTheme.typography.labelLarge)
                 r.misses.take(8).forEach { Text("${it.provider} ${it.targetVersion} · ${it.stage}/${it.reason}: ${it.count}", style = MaterialTheme.typography.bodySmall) }
             }
             if (r.candidates.isNotEmpty()) {
-                Text(if (ar) "كلمات جديدة على شاشات لم تُقرأ (أضفها للمعجم إن كانت صحيحة)" else "New words on unread screens (add the right ones)",
+                Text(stringResource(R.string.ad_new_words_on_unread_screens),
                     style = MaterialTheme.typography.labelLarge)
                 r.candidates.take(15).forEach { c ->
-                    Text("«${c.word}»${if (c.onButton) (if (ar) " (زر)" else " (button)") else ""} · ${c.count} / ${c.drivers}",
+                    Text("«${c.word}»${if (c.onButton) (stringResource(R.string.ad_button_2)) else ""} · ${c.count} / ${c.drivers}",
                         style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AssistChip(onClick = { accept = append(accept, c.word) }, label = { Text(if (ar) "قبول" else "Accept") })
-                        AssistChip(onClick = { time = append(time, c.word) }, label = { Text(if (ar) "وقت" else "Time") })
-                        AssistChip(onClick = { currency = append(currency, c.word) }, label = { Text(if (ar) "عملة" else "Currency") })
-                        AssistChip(onClick = { noise = append(noise, c.word) }, label = { Text(if (ar) "تجاهل" else "Noise") })
+                        AssistChip(onClick = { accept = append(accept, c.word) }, label = { Text(stringResource(R.string.zp_unknown_accept)) })
+                        AssistChip(onClick = { time = append(time, c.word) }, label = { Text(stringResource(R.string.ad_time_2)) })
+                        AssistChip(onClick = { currency = append(currency, c.word) }, label = { Text(stringResource(R.string.ad_currency)) })
+                        AssistChip(onClick = { noise = append(noise, c.word) }, label = { Text(stringResource(R.string.ad_noise)) })
                     }
                 }
             }
         }
-        AdminField(if (ar) "كلمات القبول (مفصولة بفواصل)" else "Accept words (comma-separated)", accept, { accept = it }, enabled = !busy, maxLength = 800)
-        AdminField(if (ar) "كلمات الوقت" else "Time words", time, { time = it }, enabled = !busy, maxLength = 800)
-        AdminField(if (ar) "كلمات العملة/الأجرة" else "Currency/fare words", currency, { currency = it }, enabled = !busy, maxLength = 800)
-        AdminField(if (ar) "كلمات تُتجاهل" else "Noise words", noise, { noise = it }, enabled = !busy, maxLength = 800)
-        Text(if (ar) "كلمة القبول الخاطئة قد تجعل سبّاق يضغط زرًا غير زر القبول؛ أضف فقط ما رأيته على زر القبول فعلًا."
-             else "A wrong accept word can make Sabbaq tap a button that is not accept; add only words you saw on the accept button.",
+        AdminField(stringResource(R.string.ad_accept_words_comma_separated), accept, { accept = it }, enabled = !busy, maxLength = 800)
+        AdminField(stringResource(R.string.ad_time_words), time, { time = it }, enabled = !busy, maxLength = 800)
+        AdminField(stringResource(R.string.ad_currency_fare_words), currency, { currency = it }, enabled = !busy, maxLength = 800)
+        AdminField(stringResource(R.string.ad_noise_words), noise, { noise = it }, enabled = !busy, maxLength = 800)
+        Text(stringResource(R.string.ad_a_wrong_accept_word_can),
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-        SabbaqButton(if (ar) "نشر المعجم لكل السائقين" else "Publish the lexicon to every driver", enabled = report != null && !busy, busy = busy,
+        SabbaqButton(stringResource(R.string.ad_publish_the_lexicon_to_every), enabled = report != null && !busy, busy = busy,
             modifier = Modifier.testTag("admin-lexicon-publish"), onClick = {
                 scope.launch {
                     busy = true
@@ -230,7 +224,7 @@ internal fun AdminLearningCard(session: AdminSession) {
                     busy = false
                 }
             })
-        SabbaqButton(if (ar) "إعادة التحميل" else "Reload", onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
+        SabbaqButton(stringResource(R.string.ad_reload), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
     }
 }
 
@@ -259,28 +253,28 @@ internal fun AdminReleaseCard(session: AdminSession) {
         })
         busy = false
     }
-    SabbaqCard(title = if (ar) "نشر تحديث التطبيق" else "Publish an app update", icon = Icons.Outlined.SystemUpdate,
+    SabbaqCard(title = stringResource(R.string.ad_publish_an_app_update), icon = Icons.Outlined.SystemUpdate,
         modifier = Modifier.testTag("admin-release")) {
         current?.let { c ->
             val r = c.release
-            Text(if (ar) "المنشور: ${r.latestName.ifEmpty { "—" }} (${r.latestCode}) · الحد الأدنى ${r.minCode}"
-                 else "Published: ${r.latestName.ifEmpty { "—" }} (${r.latestCode}) · minimum ${r.minCode}", style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(R.string.ad_release_published,
+                r.latestName.ifEmpty { "—" }, r.latestCode, r.minCode), style = MaterialTheme.typography.labelMedium)
             if (c.adoption.isNotEmpty()) {
-                Text(if (ar) "السائقون حسب النسخة (آخر 3 أيام)" else "Drivers per version (last 3 days)", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.ad_drivers_per_version_last_3), style = MaterialTheme.typography.labelLarge)
                 c.adoption.take(8).forEach { Text("${it.version}: ${it.drivers}", style = MaterialTheme.typography.bodySmall) }
             }
         }
-        AdminField(if (ar) "رقم الإصدار (versionCode)" else "Version code", code, { code = it.filter(Char::isDigit) }, enabled = !busy, keyboard = KeyboardType.Number, ltr = true)
-        AdminField(if (ar) "اسم الإصدار" else "Version name", name, { name = it.trim() }, enabled = !busy, ltr = true, maxLength = 32)
-        AdminField(if (ar) "رابط ملف APK (https)" else "APK link (https)", url, { url = it.trim() }, enabled = !busy, ltr = true, maxLength = 300)
+        AdminField(stringResource(R.string.ad_version_code), code, { code = it.filter(Char::isDigit) }, enabled = !busy, keyboard = KeyboardType.Number, ltr = true)
+        AdminField(stringResource(R.string.ad_version_name), name, { name = it.trim() }, enabled = !busy, ltr = true, maxLength = 32)
+        AdminField(stringResource(R.string.ad_apk_link_https), url, { url = it.trim() }, enabled = !busy, ltr = true, maxLength = 300)
         AdminField("SHA-256", sha, { sha = it.trim().lowercase() }, enabled = !busy, ltr = true, maxLength = 64)
-        AdminField(if (ar) "الحجم بالبايت" else "Size in bytes", size, { size = it.filter(Char::isDigit) }, enabled = !busy, keyboard = KeyboardType.Number, ltr = true)
-        AdminField(if (ar) "ما الجديد (عربي)" else "What's new (Arabic)", notesAr, { notesAr = it }, enabled = !busy, maxLength = 1000, singleLine = false, minLines = 2)
-        AdminField(if (ar) "ما الجديد (إنجليزي)" else "What's new (English)", notesEn, { notesEn = it }, enabled = !busy, maxLength = 1000, singleLine = false, minLines = 2)
-        AdminField(if (ar) "الحد الأدنى المسموح (اختياري: أقل منه يتوقف القبول)" else "Minimum allowed (optional: below it accepting stops)",
+        AdminField(stringResource(R.string.ad_size_in_bytes), size, { size = it.filter(Char::isDigit) }, enabled = !busy, keyboard = KeyboardType.Number, ltr = true)
+        AdminField(stringResource(R.string.ad_what_s_new_arabic), notesAr, { notesAr = it }, enabled = !busy, maxLength = 1000, singleLine = false, minLines = 2)
+        AdminField(stringResource(R.string.ad_what_s_new_english), notesEn, { notesEn = it }, enabled = !busy, maxLength = 1000, singleLine = false, minLines = 2)
+        AdminField(stringResource(R.string.ad_minimum_allowed_optional_below_it),
             minCode, { minCode = it.filter(Char::isDigit) }, enabled = !busy, keyboard = KeyboardType.Number, ltr = true)
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-        SabbaqButton(if (ar) "نشر التحديث" else "Publish the update", enabled = !busy, busy = busy,
+        SabbaqButton(stringResource(R.string.ad_publish_the_update), enabled = !busy, busy = busy,
             modifier = Modifier.fillMaxWidth().testTag("admin-release-publish"), onClick = {
                 scope.launch {
                     busy = true
@@ -292,7 +286,7 @@ internal fun AdminReleaseCard(session: AdminSession) {
                     busy = false
                 }
             })
-        SabbaqButton(if (ar) "إعادة التحميل" else "Reload", onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
+        SabbaqButton(stringResource(R.string.ad_reload), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
     }
 }
 
@@ -322,34 +316,33 @@ internal fun AdminSamplesCard(session: AdminSession) {
         r == "confirmation_timeout" || r == "offer_disappeared" -> if (ar) "قبول لم يتأكد" else "An accept not confirmed"
         else -> r
     }
-    SabbaqCard(title = if (ar) "عيّنات الشاشات من الهواتف" else "Screen samples from the phones", icon = Icons.Outlined.Insights,
+    SabbaqCard(title = stringResource(R.string.ad_screen_samples_from_the_phones), icon = Icons.Outlined.Insights,
         modifier = Modifier.testTag("admin-samples")) {
-        Text(if (ar) "تُرسلها الهواتف وحدها دون أن يبلّغ السائق: عروض لم تُقرأ، وقبول لم يتأكد، وطلبات فاتت وقُبلت يدويًا، وطلب مرفوض واحد يوميًا لكل سائق ومعه ما قرأه سبّاق. النص منقّح: الأرقام والكلمات المعروفة فقط."
-             else "Sent by the phones themselves, without the driver reporting anything: offers not read, accepts not confirmed, offers missed and taken by hand, and one rejected offer a day per driver with what Sabbaq read. Text is redacted: numbers and known words only.",
+        Text(stringResource(R.string.ad_sent_by_the_phones_themselves),
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            AssistChip(onClick = { onlyNew = true }, label = { Text((if (ar) "الجديدة" else "New") + if (onlyNew) " ✓" else "") })
-            AssistChip(onClick = { onlyNew = false }, label = { Text((if (ar) "الكل" else "All") + if (!onlyNew) " ✓" else "") })
-            TextButton(onClick = { reload++ }) { Text(if (ar) "تحديث" else "Refresh") }
+            AssistChip(onClick = { onlyNew = true }, label = { Text((stringResource(R.string.ad_new)) + if (onlyNew) " ✓" else "") })
+            AssistChip(onClick = { onlyNew = false }, label = { Text((stringResource(R.string.afe_target_all)) + if (!onlyNew) " ✓" else "") })
+            TextButton(onClick = { reload++ }) { Text(stringResource(R.string.sub_refresh)) }
         }
         message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         val list = samples
-        if (list != null && list.isEmpty()) Text(if (ar) "لا عيّنات." else "No samples.", style = MaterialTheme.typography.bodySmall)
+        if (list != null && list.isEmpty()) Text(stringResource(R.string.ad_no_samples), style = MaterialTheme.typography.bodySmall)
         list.orEmpty().forEach { smp ->
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(reasonText(smp.reason), style = MaterialTheme.typography.titleSmall)
-                Text("${smp.provider} ${smp.targetVersion} · ${if (ar) "سبّاق" else "Sabbaq"} ${smp.appVersion} · ${smp.receivedAt.take(16).replace('T', ' ')}",
+                Text("${smp.provider} ${smp.targetVersion} · ${stringResource(R.string.app_name)} ${smp.appVersion} · ${smp.receivedAt.take(16).replace('T', ' ')}",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 smp.sabbaqRead?.let { read ->
                     // p = fare, m = minutes, s = where the fare came from (cur/near/bare/id).
-                    Text((if (ar) "ما قرأه سبّاق: " else "What Sabbaq read: ") + read, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                    Text((stringResource(R.string.ad_what_sabbaq_read)) + read, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                 }
                 Text(smp.texts.take(30).joinToString(" | "), style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     fun mark(status: String) { scope.launch { AdminFleet.markSample(smp.id, status).onSuccess { reload++ }.onFailure {
                         message = session.failureOf(it, if (ar) "تعذر الحفظ." else "Could not save.").text } } }
-                    if (smp.status != "reviewed") TextButton(onClick = { mark("reviewed") }) { Text(if (ar) "تمت المراجعة" else "Reviewed") }
-                    if (smp.status != "ignored") TextButton(onClick = { mark("ignored") }) { Text(if (ar) "تجاهل" else "Ignore") }
+                    if (smp.status != "reviewed") TextButton(onClick = { mark("reviewed") }) { Text(stringResource(R.string.ad_reviewed)) }
+                    if (smp.status != "ignored") TextButton(onClick = { mark("ignored") }) { Text(stringResource(R.string.ad_ignore)) }
                 }
             }
         }
