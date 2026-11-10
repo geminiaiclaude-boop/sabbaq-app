@@ -22,6 +22,23 @@ class JeenyLexicon(
     val accept: Pattern = anyOf(acceptWords + split(acceptExtra))
     val currency: Pattern = anyOf(policy.list("jeeny.currency") + split(currencyExtra))
     val noise: Pattern = anyOf(policy.list("jeeny.noise") + split(noiseExtra))
+    /**
+     * [noise] as whole words, for addresses: «m » cut «M cafe», «min» «Al Yasmin» and «Mina», «عرض» «معرض».
+     * Distances and times are caught by [LEADING_DISTANCE] and [time]; the units here need a number before them or stand alone.
+     */
+    /** [accept] as whole words, for addresses: «عرض» is in «معرض السيارات», «offer» is not in «Offers Mall». */
+    val acceptWholeWord: Pattern = (acceptWords + split(acceptExtra)).map { it.trim() }.filter { it.isNotEmpty() }
+        .let { l -> if (l.isEmpty()) Pattern.compile("(?!)") else Pattern.compile("(?<![\\p{L}\\p{N}])(?:${l.joinToString("|") { Pattern.quote(it) }})(?![\\p{L}\\p{N}])", FLAGS) }
+    val noiseWord: Pattern =(policy.list("jeeny.noise") + split(noiseExtra)).map { it.trim() }.filter { it.isNotEmpty() }
+        .partition { it.lowercase() in UNIT_NOISE }.let { (units, words) ->
+            val alt = { l: List<String> -> l.joinToString("|") { Pattern.quote(it) } }
+            val parts = buildList {
+                if (words.isNotEmpty()) add("(?<![\\p{L}\\p{N}])(?:${alt(words)})(?![\\p{L}\\p{N}])")
+                // Or alone: the map's «mins» bubble with its number hidden under the car (owner's sample).
+                if (units.isNotEmpty()) add("\\d\\s*(?:${alt(units)})(?![\\p{L}])|^\\s*(?:${alt(units)})\\s*$")
+            }
+            Pattern.compile(parts.joinToString("|").ifEmpty { "(?!)" }, FLAGS)
+        }
     val time: Pattern = Pattern.compile(
         "(?<!\\d)(\\d+)\\s*(?:" + (policy.list("jeeny.time_words") + split(timeExtra)).joinToString("|") { Pattern.quote(it) } + ")",
         FLAGS,
@@ -60,6 +77,8 @@ class JeenyLexicon(
             "promo", "خصم", "discount", "coupon",
         )
         val ONLINE = listOf("online", "قتصل", "you're online", "أنت متصل")
+        /** Noise words that are units: in an address they only count after a number («903 m», not «M cafe»). */
+        private val UNIT_NOISE = setOf("m", "mi", "km", "كم", "meter", "متر", "min", "mins", "دقيقة", "دقائق")
         val UNIT_WORDS = listOf("km", "m", "م", "متر", "meter", "min", "دقيقة", "دقائق")
         val ACTIVE_RIDE = listOf(
             "arrived at pickup", "cancel ride", "end ride", "navigate", "picking", "pickup location", "in progress",

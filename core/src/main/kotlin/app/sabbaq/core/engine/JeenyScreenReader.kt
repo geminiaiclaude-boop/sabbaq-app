@@ -328,7 +328,9 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 }
 
                 // A trip phrase ("عرض الاتجاهات") is never an accept control, even though "عرض" is an accept word.
-                val isAccept = lex.accept.found(norm) && !lex.rule.found(norm) && !lex.activeRide.found(norm)
+                // A weak word counts only as a whole word: «معرض السيارات» as a destination read as the button and ended the read.
+                val isAccept = lex.accept.found(norm) && (lex.strongAccept.found(norm) || lex.acceptWholeWord.found(norm)) &&
+                    !lex.rule.found(norm) && !lex.activeRide.found(norm)
                 val isReject = lex.reject.found(norm)
 
                 if ((collect || (addressWhenNoPrice && price == null && fallbackPrice == null)) &&
@@ -457,7 +459,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         val plain = lower.replace('’', '\'').replace('‘', '\'').replace('ʼ', '\'')
         if (plain.startsWith("صافي") || NOT_ADDRESS.any { it in plain } || RIDE_CHIP.any { plain.startsWith(it) } || plain.trim() in RIDE_TYPE ||
             SplitFare.isEarning(plain, config.policy.list("jeeny.earn_words"))) return false
-        if (lex.noise.found(norm) || lex.online.found(norm)) return false
+        if (lex.noiseWord.found(norm) || lex.online.found(norm)) return false
         if (JeenyLexicon.LEADING_DISTANCE.found(lower) || lex.time.found(norm)) return false
         if (norm.startsWith("يبعُد") || norm.startsWith("يبعد")) return false
         if (JeenyLexicon.NUMERIC_ONLY.matcher(raw).matches()) return false

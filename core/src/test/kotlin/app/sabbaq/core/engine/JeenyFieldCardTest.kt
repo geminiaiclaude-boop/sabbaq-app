@@ -160,6 +160,45 @@ class JeenyFieldCardTest {
         assertEquals(listOf("King Khalid Branch Road, Al-Thuqbah", "King Saud Street 4289"), khobar.addresses)
     }
 
+    /**
+     * Owner's second set (Jeddah, 2026-11-09): «M cafe, Ash Shati» lost to the noise word «m », a national code first,
+     * and destinations whose words merely contain a noise word («Al Yasmin», «Mina», «معرض») are still destinations.
+     */
+    @Test
+    fun a_destination_that_contains_a_noise_word_is_still_read() {
+        fun card(minutes: Int, fare: String, from: String, to: String): ParsedRide {
+            top = 900
+            val accept = FakeNode(className = "android.widget.FrameLayout", isClickable = true, rect = Bounds(60, 2200, 1020, 2320),
+                children = listOf(FakeNode(text = "Accept Offer", rect = Bounds(300, 2230, 780, 2290))))
+            val root = FakeNode(className = "android.widget.FrameLayout", rect = Bounds(0, 0, 1080, 2400), children = listOf(
+                FakeNode(text = "50 mins", rect = Bounds(160, 460, 400, 520)), FakeNode(text = "mins", rect = Bounds(700, 260, 900, 320)),
+                line("City Ride"), line(desc = "Close", clickable = true), line("$minutes mins away"), line("1.6 Km"),
+                line("You’ll earn"), line(fare), line("Net earning after fees and VAT"), line(from), line(to), accept))
+            return JeenyScreenReader(EngineConfig(destExcludeZonesEnabled = true)) { 0L }.read(root, 2400)!!
+                .also { assertSame(accept, it.acceptNode); assertEquals(minutes, it.minutes) }
+        }
+        val cafe = card(4, "⃁ 19.02", "حي المروة - السهباء, JDMA8005", "M cafe, Ash Shati")
+        assertEquals(19.02, cafe.price!!, 1e-9)
+        assertEquals(listOf("حي المروة - السهباء, JDMA8005", "M cafe, Ash Shati"), cafe.addresses)
+        assertEquals(listOf("As Safa District - Ishaq Al Rabih, 7765", "JERA2750, Al Andalus"),
+            card(5, "⃁ 10.44", "As Safa District - Ishaq Al Rabih, 7765", "JERA2750, Al Andalus").addresses)
+        for (to in listOf("Al Yasmin, Riyadh", "Mina, Makkah", "معرض السيارات، حي السلام", "Al Salam Mall, Jeddah"))
+            assertEquals(to, card(3, "⃁ 12.00", "Al Rawdah", to).addresses.last())
+    }
+
+    /** Owner's sample (Riyadh, 2026-11-09): picking up a rider, «You’ll earn ⃁ 304.32»; a trip, not an offer. */
+    @Test
+    fun the_picking_up_screen_is_a_trip_not_an_offer() {
+        top = 900
+        val root = FakeNode(className = "android.widget.FrameLayout", rect = Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode(text = "Navigate", isClickable = true, rect = Bounds(650, 1140, 1030, 1250)),
+            line("Picking"), line("foras"), line("4.5"), line("You’ll earn"), line("⃁ 304.32"), line("طارق بن زياد As Salhiyah Riyadh"),
+            FakeNode(text = "Arrived at Pickup Location", isClickable = true, rect = Bounds(60, 1960, 1020, 2090)),
+            FakeNode(text = "Cancel Ride", isClickable = true, rect = Bounds(60, 2130, 1020, 2260))))
+        val ride = JeenyScreenReader(EngineConfig()) { 0L }.read(root, 2400)
+        assertTrue("no tap on a trip", ride?.acceptNode == null || ride.isActiveRide)
+    }
+
     /** Owner's sample (Buraydah, 2026-11-09): offline with the wallet balance and «GO ONLINE»; nothing to tap. */
     @Test
     fun the_offline_home_screen_is_never_tapped() {
