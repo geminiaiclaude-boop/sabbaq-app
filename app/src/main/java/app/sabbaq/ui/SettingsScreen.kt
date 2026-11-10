@@ -1651,8 +1651,9 @@ internal fun ReadinessRow(item: ReadinessItem) {
 }
 
 /**
- * The missing permissions, alone and loud: warning colours, why each one matters, and a
- * button that opens the exact system screen. Disappears once everything is granted.
+ * The missing permissions in the warning colours, kept compact so the work page stays visible (owner,
+ * 2026-11-10): one line per permission with why it matters and the button to the exact system screen.
+ * Disappears once everything is granted.
  */
 @Composable
 private fun MissingPermissionsCard(missing: List<ReadinessItem>, onOpenGuide: () -> Unit, modifier: Modifier = Modifier) {
@@ -1662,12 +1663,29 @@ private fun MissingPermissionsCard(missing: List<ReadinessItem>, onOpenGuide: ()
         destructive = true,
         modifier = modifier,
     ) {
-        Text(stringResource(R.string.ss_missing_text),
-            style = MaterialTheme.typography.bodyMedium)
-        missing.forEach { item ->
-            PermissionAction(item.icon, item.title, item.missingText, item.actionLabel, item.onAction)
+        missing.forEach { item -> CompactPermissionRow(item) }
+        TextButton(onClick = onOpenGuide, contentPadding = PaddingValues(horizontal = 4.dp), modifier = Modifier.heightIn(min = 40.dp)) {
+            Text(stringResource(R.string.ss_complete_setup_steps), style = MaterialTheme.typography.labelLarge)
         }
-        SabbaqButton(stringResource(R.string.ss_complete_setup_steps), onClick = onOpenGuide, style = SabbaqButtonStyle.Text, icon = Icons.Outlined.Tune)
+    }
+}
+
+/** One missing permission on a single row: its icon, name and one line of why, and the grant button. */
+@Composable
+private fun CompactPermissionRow(item: ReadinessItem) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(item.icon, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+        Column(Modifier.weight(1f)) {
+            Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.missingText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (item.actionLabel.isNotEmpty()) {
+            Button(onClick = item.onAction, contentPadding = PaddingValues(horizontal = 12.dp), modifier = Modifier.heightIn(min = 36.dp)) {
+                Text(item.actionLabel, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            }
+        }
     }
 }
 

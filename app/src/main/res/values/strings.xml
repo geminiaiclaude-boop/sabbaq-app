@@ -378,7 +378,6 @@
     <string name="ss_readiness_state">Readiness %1$d of %2$d</string>
     <string name="ss_ready_pill">Ready</string>
     <string name="ss_missing_title">Sabbaq is missing %1$s to run at full power</string>
-    <string name="ss_missing_text">Without them it may not accept orders, or may stop when the screen locks or after a restart. Tap each button and grant the permission.</string>
     <string name="ss_filters_title">Offers for you</string>
     <string name="ss_filters_saving">Applying and saving your last change on this device…</string>
     <string name="ss_filters_subtitle">Switch on at least one condition before you start. An empty limit means no limit; changes save automatically.</string>
