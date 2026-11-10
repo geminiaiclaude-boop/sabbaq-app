@@ -348,6 +348,11 @@ object AdminRepository {
     }
 
     /** «الإحصائيات»: the fleet's performance, efficiency and quality over [days], against the period before (0056). */
+    /** The server that runs the app: database, files, connections, jobs, pushes (0067). */
+    suspend fun serverHealth(): Result<AdminServerHealth> =
+        SupabaseClient.adminRpc("admin_server_health", buildJsonObject { })
+            .mapCatching { body -> ServerHealth.parse(json.parseToJsonElement(body) as JsonObject) }
+
     /** Which ride apps the drivers have and use (0059). */
     suspend fun rideAppStats(days: Int): Result<AdminRideAppStats> =
         SupabaseClient.adminRpc("admin_ride_app_stats", buildJsonObject { put("p_days", days) })

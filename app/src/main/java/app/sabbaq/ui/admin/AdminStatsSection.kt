@@ -56,6 +56,8 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     LaunchedEffect(reload) { autoheal = AdminRepository.autohealLog().getOrNull() }
     var rideApps by remember { mutableStateOf<app.sabbaq.admin.AdminRideAppStats?>(null) }
+    var server by remember { mutableStateOf<app.sabbaq.admin.AdminServerHealth?>(null) }
+    LaunchedEffect(reload) { server = AdminRepository.serverHealth().getOrNull() }
     LaunchedEffect(days, reload) { rideApps = AdminRepository.rideAppStats(days).getOrNull() }
     LaunchedEffect(days, reload) {
         busy = true
@@ -97,6 +99,28 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
                         if (i > 0) HorizontalDivider()
                         MeasureRow(m, ar) { target -> go(target) }
                     }
+                }
+            }
+        }
+        server?.let { sv ->
+            item(key = "server") {
+                SabbaqCard(title = if (ar) "الخادم وقاعدة البيانات" else "Server and database", icon = Icons.Outlined.Insights) {
+                    app.sabbaq.admin.ServerHealth.measures(sv).forEachIndexed { i, m ->
+                        if (i > 0) HorizontalDivider()
+                        MeasureRow(m, ar) { target -> go(target) }
+                    }
+                    HorizontalDivider()
+                    Text(if (ar) "أكبر الجداول" else "Largest tables", style = MaterialTheme.typography.titleSmall)
+                    sv.tables.take(5).forEach { (name, bytes, rows) ->
+                        AdminFact(name, "${app.sabbaq.admin.ServerHealth.mb(bytes)} · " + (if (ar) "$rows صف" else "$rows rows"), ltr = true)
+                    }
+                    if (sv.storage.isNotEmpty()) Text(if (ar) "الملفات" else "Files", style = MaterialTheme.typography.titleSmall)
+                    sv.storage.forEach { (bucket, files, bytes) ->
+                        AdminFact(bucket, "${app.sabbaq.admin.ServerHealth.mb(bytes)} · " + (if (ar) "$files ملف" else "$files files"), ltr = true)
+                    }
+                    Text(if (ar) "${sv.accounts} حساب · ${sv.sessions} جلسة دخول · حدود الخطة المجانية لـSupabase"
+                         else "${sv.accounts} accounts · ${sv.sessions} sessions · Supabase free plan limits",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

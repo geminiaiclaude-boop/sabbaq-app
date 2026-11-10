@@ -183,3 +183,6 @@ reset role;
 
 -- The server review's fixes (0066).
 \ir server_review_test.sql
+
+-- The server's health for the administration (0067).
+\ir admin_server_health_test.sql
