@@ -324,7 +324,6 @@ class MainActivity : AppCompatActivity() {
                         AppState.LOGIN -> LoginScreen(onLoginSuccess = navigation::authenticated)
                         AppState.ADMIN_PANEL -> app.sabbaq.ui.admin.AdminPanel()
                         AppState.DRIVER_PANEL -> {
-                        InviteCodePrompt()
                         SettingsScreen(
                             notificationPermissionGranted = notificationsGranted,
                             autoSetupGuide = navigation.sessionRestoreStatus == SessionRestoreStatus.NONE,

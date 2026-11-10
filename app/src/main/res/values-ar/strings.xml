@@ -943,14 +943,6 @@
     <string name="ref_code">رمز الدعوة</string>
     <string name="ref_enter_action">ربط الرمز</string>
     <string name="ref_enter_privacy">سيرى صاحب الرمز اسمك ورقم جوالك ليتابع معك.</string>
-    <string name="ref_prompt_title">هل دعاك زميل إلى سبّاق؟</string>
-    <string name="ref_prompt_intro">إن عرّفك زميل على سبّاق، أدخل رمز دعوته ليُحسب له.</string>
-    <string name="ref_prompt_point_price">لا يتغير شيء في اشتراكك أو سعره.</string>
-    <string name="ref_prompt_point_reward">حين تدفع أول اشتراك لك، يحصل زميلك على %1$d أيام مجانية.</string>
-    <string name="ref_prompt_point_window">يمكن إدخال الرمز خلال %1$d أيام من تسجيلك، وقبل أول اشتراك مدفوع.</string>
-    <string name="ref_prompt_later">يمكنك إدخاله لاحقًا خلال المدة نفسها من القائمة ← «الإحالات والمكافآت».</string>
-    <string name="ref_prompt_skip">ليس لدي رمز</string>
-    <string name="ref_prompt_continue">متابعة</string>
     <string name="ref_already_linked">حسابك مرتبط برمز دعوة.</string>
     <string name="ref_list_title">المسجّلون برمزك</string>
     <string name="ref_list_sub">تابع من دفع، وذكّر من لم يدفع</string>
