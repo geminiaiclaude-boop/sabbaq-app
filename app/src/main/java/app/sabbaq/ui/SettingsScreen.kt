@@ -1348,7 +1348,6 @@ private fun ActiveConditionsCockpit(
             isActive -> stringResource(R.string.ss_conditions_active_live, ArabicCount.conditions(activeCount))
             else -> stringResource(R.string.ss_conditions_active_saved, ArabicCount.conditions(activeCount))
         },
-        icon = Icons.Outlined.Tune,
         modifier = modifier,
     ) {
         QuickConditionsPanel(draft, errors, onDraftChange)
