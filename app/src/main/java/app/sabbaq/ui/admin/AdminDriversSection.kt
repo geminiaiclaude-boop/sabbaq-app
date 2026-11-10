@@ -1,5 +1,6 @@
 package app.sabbaq.ui.admin
 
+import app.sabbaq.ui.SabbaqChip
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -202,7 +203,7 @@ private fun DriversTable(session: AdminSession, preset: AdminRequest.OpenDrivers
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     DriverFilter.entries.forEach { f ->
                         val count = page?.counts?.get(f)
-                        FilterChip(
+                        SabbaqChip(
                             selected = filter == f,
                             onClick = { filter = f; offset = 0 },
                             label = { Text(AdminConsole.filterLabel(f) + (count?.let { " $it" } ?: ""), maxLines = 1) },
@@ -618,7 +619,7 @@ private fun ComplaintAssistantCard(d: app.sabbaq.admin.AdminDriverDetail, ar: Bo
         HorizontalDivider()
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             app.sabbaq.admin.ComplaintAssistant.Complaint.entries.forEach { c ->
-                FilterChip(selected = picked == c.name, onClick = { picked = if (picked == c.name) null else c.name },
+                SabbaqChip(selected = picked == c.name, onClick = { picked = if (picked == c.name) null else c.name },
                     label = { Text(app.sabbaq.admin.ComplaintAssistant.label(c)) })
             }
         }
@@ -720,7 +721,7 @@ private fun AdminDriverAccessCard(
     SabbaqCard(title = if (ar) "التحكم في الاشتراك" else "Access control", modifier = Modifier.testTag("admin-access")) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("7", "30", "90", "365").forEach { v ->
-                androidx.compose.material3.FilterChip(selected = days == v, onClick = { days = v }, label = { Text(v) })
+                SabbaqChip(selected = days == v, onClick = { days = v }, label = { Text(v) })
             }
         }
         AdminField(if (ar) "أيام التمديد (1–3650)" else "Days to add (1–3650)", days, { days = it.filter(Char::isDigit).take(4) }, enabled = !busy)

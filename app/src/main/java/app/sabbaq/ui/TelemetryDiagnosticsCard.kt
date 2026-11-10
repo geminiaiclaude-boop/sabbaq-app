@@ -44,7 +44,7 @@ internal fun TelemetryDiagnosticsCard(modifier: Modifier = Modifier) {
         }
     }
     val verdict = TelemetryDiagnosis.diagnose(status.funnel)
-    SabbaqCard(
+    SabbaqCard(style = SabbaqCardStyle.Muted, 
         title = stringResource(R.string.tdc_title),
         subtitle = verdictText(verdict),
         icon = Icons.Outlined.BugReport,

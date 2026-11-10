@@ -1,5 +1,6 @@
 package app.sabbaq.ui.admin
 
+import app.sabbaq.ui.SabbaqChip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -122,7 +123,7 @@ internal fun AdminEngineSection(session: AdminSession) {
                     Text(if (ar) "توسيع الطرح:" else "Widen the rollout:", style = MaterialTheme.typography.labelMedium)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(10, 25, 50, 100).forEach { pct ->
-                            FilterChip(selected = candidate.rolloutPct == pct, enabled = !busy, label = { Text("$pct%") }, onClick = {
+                            SabbaqChip(selected = candidate.rolloutPct == pct, enabled = !busy, label = { Text("$pct%") }, onClick = {
                                 act(if (ar) "صارت تصل إلى $pct% من السائقين." else "Now reaching $pct% of drivers.") {
                                     AdminEngine.rollout(candidate.version, candidate.pilot, pct, candidate.minAppCode)
                                 }
@@ -150,7 +151,7 @@ internal fun AdminEngineSection(session: AdminSession) {
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     DraftPart.entries.forEach { p ->
-                        FilterChip(selected = part == p, onClick = { part = p }, modifier = Modifier.testTag("admin-engine-part-${p.name.lowercase()}"), label = {
+                        SabbaqChip(selected = part == p, onClick = { part = p }, modifier = Modifier.testTag("admin-engine-part-${p.name.lowercase()}"), label = {
                             Text(when (p) {
                                 DraftPart.JEENY -> if (ar) "جيني" else "Jeeny"; DraftPart.BOLT -> if (ar) "بولت" else "Bolt"
                                 DraftPart.PETRA -> if (ar) "بترا" else "Petra"; DraftPart.TIMING -> if (ar) "التوقيتات" else "Timings"
@@ -333,7 +334,7 @@ private fun RolloutDialog(session: AdminSession, p: EnginePolicyRow, onDone: (Li
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(if (ar) "سائقو التجربة" else "Pilot drivers", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    pilot.forEach { (id, name) -> FilterChip(selected = true, onClick = { pilot = pilot - id }, label = { Text("$name ✕") }) }
+                    pilot.forEach { (id, name) -> SabbaqChip(selected = true, onClick = { pilot = pilot - id }, label = { Text("$name ✕") }) }
                 }
                 AdminField(if (ar) "أضف سائقًا (اسم أو جوال)" else "Add a driver (name or phone)", query, { q ->
                     query = q
@@ -345,7 +346,7 @@ private fun RolloutDialog(session: AdminSession, p: EnginePolicyRow, onDone: (Li
                 found.forEach { (id, name) -> TextButton(onClick = { pilot = pilot + (id to name); query = ""; found = emptyList() }) { Text("+ $name") } }
                 Text(if (ar) "ونسبة من كل السائقين" else "And a share of all drivers", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(0, 10, 25, 50, 100).forEach { v -> FilterChip(selected = pct == v, onClick = { pct = v }, label = { Text("$v%") }) }
+                    listOf(0, 10, 25, 50, 100).forEach { v -> SabbaqChip(selected = pct == v, onClick = { pct = v }, label = { Text("$v%") }) }
                 }
                 AdminField(if (ar) "أقل رقم إصدار للتطبيق (اختياري)" else "Minimum app version code (optional)", minApp,
                     { minApp = it.filter(Char::isDigit).take(10) }, keyboard = KeyboardType.Number, ltr = true)
@@ -377,7 +378,7 @@ private fun ReadingDraft(draft: EngineDraft, ar: Boolean, onChange: (EngineDraft
             "unknown" to (if (ar) "مدة مجهولة" else "Unknown"),
             "skip" to (if (ar) "لا يُعدّ عرضًا (كالمرجع)" else "Not an offer (reference)"),
         ).forEach { (value, label) ->
-            FilterChip(selected = draft.missingMinutes.trim() == value, onClick = { onChange(draft.copy(missingMinutes = value)) }, label = { Text(label) })
+            SabbaqChip(selected = draft.missingMinutes.trim() == value, onClick = { onChange(draft.copy(missingMinutes = value)) }, label = { Text(label) })
         }
     }
     AdminField(if (ar) "أو اعتبره على بعد (دقائق، 0–60)" else "Or treat it as this many minutes away (0–60)",
@@ -390,7 +391,7 @@ private fun ReadingDraft(draft: EngineDraft, ar: Boolean, onChange: (EngineDraft
             "pass" to (if (ar) "لا تمنع القبول" else "Does not block"),
             "fail" to (if (ar) "ترفض العرض (كالمرجع)" else "Rejects (reference)"),
         ).forEach { (value, label) ->
-            FilterChip(selected = draft.unknownTime.trim() == value, onClick = { onChange(draft.copy(unknownTime = value)) }, label = { Text(label) })
+            SabbaqChip(selected = draft.unknownTime.trim() == value, onClick = { onChange(draft.copy(unknownTime = value)) }, label = { Text(label) })
         }
     }
     AdminField(if (ar) "عبارات تعني عددًا من الدقائق (سطر لكل عبارة: نص = دقائق)" else "Phrases that mean minutes (one per line: text = minutes)",

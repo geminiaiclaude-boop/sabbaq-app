@@ -1,5 +1,6 @@
 package app.sabbaq.ui.admin
 
+import app.sabbaq.ui.SabbaqChip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -77,7 +78,7 @@ internal fun <T> AdminSubTabs(options: List<Pair<T, String>>, selected: T, onSel
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         options.forEach { (value, label) ->
             val count = badge(value)
-            FilterChip(
+            SabbaqChip(
                 selected = value == selected, onClick = { onSelect(value) },
                 label = {
                     if (count > 0) BadgedBox(badge = { Badge { Text(if (count > 99) "99+" else count.toString()) } }) { Text(label, maxLines = 1) }
@@ -277,8 +278,8 @@ internal fun AdminAuditSection(session: AdminSession) {
             SabbaqCard(title = if (ar) "سجل التدقيق" else "Audit log", icon = Icons.Outlined.History,
                 subtitle = if (ar) "من غيّر ماذا ومتى. لا يُعدَّل ولا يُحذف." else "Who changed what and when. It cannot be edited or deleted.") {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = action == null, onClick = { action = null }, label = { Text(if (ar) "الكل" else "All") })
-                    actions.forEach { a -> FilterChip(selected = action == a, onClick = { action = a }, label = { Text(AdminControl.actionLabel(a), maxLines = 1) }) }
+                    SabbaqChip(selected = action == null, onClick = { action = null }, label = { Text(if (ar) "الكل" else "All") })
+                    actions.forEach { a -> SabbaqChip(selected = action == a, onClick = { action = a }, label = { Text(AdminControl.actionLabel(a), maxLines = 1) }) }
                 }
                 SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
             }

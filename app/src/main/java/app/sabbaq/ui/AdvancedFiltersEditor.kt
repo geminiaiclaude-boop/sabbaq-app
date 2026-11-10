@@ -90,13 +90,13 @@ internal fun AdvancedFiltersEditor(
             filledCount = 1,
         ) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilterChip(
+                SabbaqChip(
                     selected = !draft.logicOr,
                     onClick = { onDraftChange(draft.copy(logicOr = false)) },
                     label = { Text(stringResource(R.string.afe_combo_all), style = MaterialTheme.typography.labelSmall) },
                     modifier = Modifier.height(32.dp).testTag("logic-and"),
                 )
-                FilterChip(
+                SabbaqChip(
                     selected = draft.logicOr,
                     onClick = { onDraftChange(draft.copy(logicOr = true)) },
                     label = { Text(stringResource(R.string.afe_combo_any), style = MaterialTheme.typography.labelSmall) },
@@ -245,13 +245,13 @@ internal fun DestinationCondition(draft: FilterDraft, onDraftChange: (FilterDraf
         footer = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(
+                    SabbaqChip(
                         selected = include,
                         onClick = { onDraftChange(draft.copy(excludeMode = false)) },
                         label = { Text(stringResource(R.string.afe_dest_mode_include), style = MaterialTheme.typography.labelSmall) },
                         modifier = Modifier.height(32.dp).testTag("destination-include"),
                     )
-                    FilterChip(
+                    SabbaqChip(
                         selected = !include,
                         onClick = { onDraftChange(draft.copy(excludeMode = true)) },
                         label = { Text(stringResource(R.string.afe_dest_mode_exclude), style = MaterialTheme.typography.labelSmall) },
@@ -328,7 +328,7 @@ internal fun TargetAppCondition(
                 TargetApp.JEENY to R.string.afe_target_jeeny, TargetApp.BOLT to R.string.afe_target_bolt,
                 TargetApp.PETRA to R.string.afe_target_petra, TargetApp.BOTH to R.string.afe_target_all,
             ).forEach { (app, label) ->
-                FilterChip(
+                SabbaqChip(
                     selected = draft.targetApp == app,
                     onClick = { onDraftChange(draft.copy(targetApp = app)) },
                     label = { Text(stringResource(label), style = MaterialTheme.typography.labelSmall) },
@@ -486,14 +486,14 @@ internal fun PaymentCondition(draft: FilterDraft, onDraftChange: (FilterDraft) -
         },
     ) { dimmed ->
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-            FilterChip(
+            SabbaqChip(
                 selected = draft.paymentMode == PaymentMode.CASH,
                 enabled = !dimmed,
                 onClick = { onDraftChange(draft.copy(paymentMode = PaymentMode.CASH)) },
                 label = { Text(stringResource(R.string.afe_payment_cash), style = MaterialTheme.typography.labelSmall) },
                 modifier = Modifier.height(32.dp).testTag("payment-cash"),
             )
-            FilterChip(
+            SabbaqChip(
                 selected = draft.paymentMode == PaymentMode.CARD,
                 enabled = !dimmed,
                 onClick = { onDraftChange(draft.copy(paymentMode = PaymentMode.CARD)) },

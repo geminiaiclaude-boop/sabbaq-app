@@ -1,5 +1,6 @@
 package app.sabbaq.ui.admin
 
+import app.sabbaq.ui.SabbaqChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -73,7 +74,7 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
         item(key = "period") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(1, 7, 30).forEach { d ->
-                    FilterChip(selected = days == d, onClick = { days = d }, label = {
+                    SabbaqChip(selected = days == d, onClick = { days = d }, label = {
                         Text(when (d) { 1 -> if (ar) "اليوم" else "Today"; 7 -> if (ar) "7 أيام" else "7 days"; else -> if (ar) "30 يومًا" else "30 days" })
                     })
                 }

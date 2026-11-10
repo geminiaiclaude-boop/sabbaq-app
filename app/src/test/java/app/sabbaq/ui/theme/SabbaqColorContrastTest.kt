@@ -30,6 +30,12 @@ class SabbaqColorContrastTest {
             "signature ink" to (brand.signature to brand.onSignature),
             "accent on hero start" to (brand.heroStart to brand.heroAccent),
             "accent on hero end" to (brand.heroEnd to brand.heroAccent),
+            "card strip" to (brand.cardHeader to brand.onCardHeader),
+            "supporting card strip" to (brand.cardHeaderMuted to brand.onCardHeader),
+            "card coin glyph" to (brand.badgeFill to c.primary),
+            "idle tab" to (c.surfaceVariant to c.onSurface),
+            "chosen tab" to (c.primary to c.onPrimary),
+            "error strip" to (c.error to c.onError),
         )
         (pairs + brandPairs).forEach { (name, pair) ->
             val contrast = ratio(pair.first, pair.second)

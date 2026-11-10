@@ -1,5 +1,6 @@
 package app.sabbaq.ui.admin
 
+import app.sabbaq.ui.SabbaqChip
 import app.sabbaq.network.SupabaseClient
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
@@ -270,7 +271,7 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(value = search, onValueChange = { search = it.take(40) }, singleLine = true, modifier = Modifier.weight(1f),
                         placeholder = { Text(if (LocaleManager.isArabic()) "بحث باسم السائق" else "Search by driver name") })
-                    FilterChip(selected = unreadOnly, onClick = { unreadOnly = !unreadOnly },
+                    SabbaqChip(selected = unreadOnly, onClick = { unreadOnly = !unreadOnly },
                         label = { Text((if (LocaleManager.isArabic()) "غير المقروءة" else "Unread") + " ${threads.orEmpty().count { it.unread > 0 }}") })
                 }
                 OutlinedButton(onClick = { refreshTick++ }, enabled = !loadingList) { Text(if (loadingList) (if (LocaleManager.isArabic()) "جارٍ التحديث…" else "Refreshing…") else (if (LocaleManager.isArabic()) "تحديث" else "Refresh")) }

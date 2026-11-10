@@ -1,5 +1,6 @@
 package app.sabbaq.ui.admin
 
+import app.sabbaq.ui.SabbaqChip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -112,7 +113,7 @@ internal fun AdminZonesCard(session: AdminSession) {
         )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             AdminZones.COUNTRIES.forEach { c ->
-                FilterChip(selected = country == c, onClick = { country = c }, enabled = !busy,
+                SabbaqChip(selected = country == c, onClick = { country = c }, enabled = !busy,
                     label = { Text(if (c == "SA") (if (ar) "السعودية" else "Saudi Arabia") else (if (ar) "الأردن" else "Jordan")) },
                     modifier = Modifier.testTag("admin-zones-country-$c"))
             }
@@ -131,10 +132,10 @@ internal fun AdminZonesCard(session: AdminSession) {
         val usedCities = zones.map { it.city }.distinct().sortedBy { cityName(it) }
         if (zones.isNotEmpty()) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = cityFilter == null, onClick = { cityFilter = null },
+                SabbaqChip(selected = cityFilter == null, onClick = { cityFilter = null },
                     label = { Text((if (ar) "الكل" else "All") + " (" + zones.size + ")") }, modifier = Modifier.testTag("admin-zones-city-all"))
                 usedCities.forEach { c ->
-                    FilterChip(selected = cityFilter == c, onClick = { cityFilter = c },
+                    SabbaqChip(selected = cityFilter == c, onClick = { cityFilter = c },
                         label = { Text(cityName(c) + " (" + zones.count { it.city == c } + ")") }, modifier = Modifier.testTag("admin-zones-city-$c"))
                 }
             }
@@ -276,11 +277,11 @@ internal fun AdminZonesCard(session: AdminSession) {
                 Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(if (ar) "المدينة: السائق يرى أماكن مدينته فقط" else "City: a driver sees only their own city's places", style = MaterialTheme.typography.titleSmall)
                     (listOf("") + cities.map { it.id }).forEach { c ->
-                        FilterChip(selected = city == c, onClick = { city = c }, label = { Text(cityName(c)) }, modifier = Modifier.testTag("admin-zone-city-$c"))
+                        SabbaqChip(selected = city == c, onClick = { city = c }, label = { Text(cityName(c)) }, modifier = Modifier.testTag("admin-zone-city-$c"))
                     }
                     Text(if (ar) "النوع" else "Type", style = MaterialTheme.typography.titleSmall)
                     SharedZones.CATEGORIES.forEach { c ->
-                        FilterChip(selected = category == c, onClick = { category = c }, label = { Text(categoryName(c)) }, modifier = Modifier.testTag("admin-zone-cat-$c"))
+                        SabbaqChip(selected = category == c, onClick = { category = c }, label = { Text(categoryName(c)) }, modifier = Modifier.testTag("admin-zone-cat-$c"))
                     }
                 }
             },

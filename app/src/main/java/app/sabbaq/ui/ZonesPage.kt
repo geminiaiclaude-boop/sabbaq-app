@@ -508,7 +508,7 @@ internal fun ZoneAdvancedCard(draft: FilterDraft, errors: Map<String, String>, o
     val policy by ZonePolicyRepository.policy.collectAsState()
     var diagnosing by remember { mutableStateOf(false) }
     var moreOpen by rememberSaveable { mutableStateOf(errors.keys.any { it in ZONE_ADVANCED_KEYS }) }
-    SabbaqCard(
+    SabbaqCard(style = SabbaqCardStyle.Muted, 
         title = stringResource(R.string.zp_more_title),
         subtitle = stringResource(R.string.zp_more_sub),
         icon = Icons.Outlined.Tune,
@@ -584,9 +584,9 @@ private fun UnknownDestinationChoice(
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = reject, onClick = { onReject(true) }, label = { Text(stringResource(R.string.zp_unknown_reject)) },
+            SabbaqChip(selected = reject, onClick = { onReject(true) }, label = { Text(stringResource(R.string.zp_unknown_reject)) },
                 modifier = Modifier.weight(1f).testTag("$tag-reject"))
-            FilterChip(selected = !reject, onClick = { onReject(false) }, label = { Text(acceptLabel) },
+            SabbaqChip(selected = !reject, onClick = { onReject(false) }, label = { Text(acceptLabel) },
                 modifier = Modifier.weight(1f).testTag("$tag-accept"))
         }
         Text(explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -880,9 +880,9 @@ internal fun ZoneEditorDialog(
                 }
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (kindChoice) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(selected = !exclude, onClick = { exclude = false; redraw() }, label = { Text(stringResource(R.string.zp_kind_include)) },
+                        SabbaqChip(selected = !exclude, onClick = { exclude = false; redraw() }, label = { Text(stringResource(R.string.zp_kind_include)) },
                             modifier = Modifier.weight(1f).testTag("zone-kind-include"))
-                        FilterChip(selected = exclude, onClick = { exclude = true; redraw() }, label = { Text(stringResource(R.string.zp_kind_exclude)) },
+                        SabbaqChip(selected = exclude, onClick = { exclude = true; redraw() }, label = { Text(stringResource(R.string.zp_kind_exclude)) },
                             modifier = Modifier.weight(1f).testTag("zone-kind-exclude"))
                     }
                     OutlinedTextField(
@@ -929,9 +929,9 @@ internal fun ZoneEditorDialog(
                     MapPackLine(packStatus)
                     city?.let { c ->
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(selected = !wholeMap, onClick = { wholeMap = false }, label = { Text(stringResource(R.string.zp_city_map, c.name)) },
+                            SabbaqChip(selected = !wholeMap, onClick = { wholeMap = false }, label = { Text(stringResource(R.string.zp_city_map, c.name)) },
                                 modifier = Modifier.testTag("zone-city-map"))
-                            FilterChip(selected = wholeMap, onClick = { wholeMap = true }, label = { Text(stringResource(R.string.zp_whole_map)) },
+                            SabbaqChip(selected = wholeMap, onClick = { wholeMap = true }, label = { Text(stringResource(R.string.zp_whole_map)) },
                                 modifier = Modifier.testTag("zone-whole-map"))
                         }
                     }

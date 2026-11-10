@@ -1,5 +1,6 @@
 package app.sabbaq.ui
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.Brush
@@ -202,7 +203,7 @@ private fun OnboardingTopBar(page: OnboardingPage, onSkip: () -> Unit, modifier:
         // Always one row at the bar's original height (owner, 2026-10-31). «سبّاق» keeps its own width
         // (a narrower slot clipped the word and its shadda); with a very large font the skip button
         // gives way, never the name and never a second row.
-        Column(Modifier.background(Brush.horizontalGradient(listOf(brand.heroEnd, brand.heroStart)))) {
+        Column {
             OnboardingBarRow(
                 modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                 brandName = { SabbaqBrand(compact = true, onHero = true) },
@@ -210,8 +211,8 @@ private fun OnboardingTopBar(page: OnboardingPage, onSkip: () -> Unit, modifier:
                 skip = {
                     OutlinedButton(
                         onClick = onSkip,
-                        border = BorderStroke(1.5.dp, brand.signature),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = brand.signature),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = brand.onHero),
                         contentPadding = PaddingValues(horizontal = 12.dp),
                         modifier = Modifier.heightIn(min = 40.dp),
                     ) {
@@ -219,7 +220,6 @@ private fun OnboardingTopBar(page: OnboardingPage, onSkip: () -> Unit, modifier:
                     }
                 },
             )
-            Box(Modifier.fillMaxWidth().height(3.dp).background(brand.signature))
         }
     }
 }
@@ -380,7 +380,7 @@ private fun DecisionPreviewPage(
             subtitle = stringResource(R.string.onboarding_pick_subtitle)
         )
         DecisionSignal.entries.forEach { signal ->
-            FilterChip(
+            SabbaqChip(
                 selected = signal in selectedSignals,
                 onClick = { onSignalChange(signal) },
                 label = { Text(stringResource(signal.labelRes)) },

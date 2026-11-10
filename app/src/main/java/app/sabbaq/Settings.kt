@@ -254,9 +254,10 @@ object Settings {
             }
         }
 
+    /** Light until the driver picks another look; the phone's own dark mode no longer decides (owner, 2026-11-10). */
     var themeMode: ThemeMode
-        get() = runCatching { ThemeMode.valueOf(prefs().getString("theme_mode", "SYSTEM") ?: "SYSTEM") }
-            .getOrDefault(ThemeMode.SYSTEM)
+        get() = runCatching { ThemeMode.valueOf(prefs().getString("theme_mode", null) ?: ThemeMode.LIGHT.name) }
+            .getOrDefault(ThemeMode.LIGHT)
         set(value) { prefs().edit().putString("theme_mode", value.name).apply() }
 
     private fun prefs(): SharedPreferences = preferences

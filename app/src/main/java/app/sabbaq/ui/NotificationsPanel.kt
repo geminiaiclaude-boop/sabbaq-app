@@ -169,7 +169,7 @@ internal fun NotificationsSheet(onDismiss: () -> Unit, onAction: (NotificationAc
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     NotificationFilter.entries.forEach { f ->
                         val count = inbox.items.count { f.keeps(it, seen) }
-                        FilterChip(selected = filter == f, onClick = { filter = f }, modifier = Modifier.testTag("notifications-tab-${f.name.lowercase()}"),
+                        SabbaqChip(selected = filter == f, onClick = { filter = f }, modifier = Modifier.testTag("notifications-tab-${f.name.lowercase()}"),
                             label = { Text(filterLabel(f) + if (f != NotificationFilter.ALL && count > 0) " ($count)" else "") })
                     }
                 }

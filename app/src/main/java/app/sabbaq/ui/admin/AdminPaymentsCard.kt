@@ -1,5 +1,6 @@
 package app.sabbaq.ui.admin
 
+import app.sabbaq.ui.SabbaqChip
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -109,7 +110,7 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("pending" to (if (ar) "قيد المراجعة" else "Pending"), "approved" to (if (ar) "مقبولة" else "Approved"),
                 "rejected" to (if (ar) "مرفوضة" else "Rejected"), null to (if (ar) "الكل" else "All")).forEach { (key, label) ->
-                FilterChip(selected = status == key, onClick = { status = key }, label = { Text(label) })
+                SabbaqChip(selected = status == key, onClick = { status = key }, label = { Text(label) })
             }
         }
         if (rows.isEmpty() && !busy) Text(if (ar) "لا توجد طلبات." else "No requests.", style = MaterialTheme.typography.bodySmall)
@@ -209,7 +210,7 @@ internal fun AdminPaymentSettingsCard(session: AdminSession) {
         loaded?.let { Text(if (ar) "طلبات قيد المراجعة: ${it.pending}" else "Requests pending: ${it.pending}", style = MaterialTheme.typography.labelMedium) }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Payments.COUNTRIES.forEach { c ->
-                FilterChip(selected = country == c, onClick = { country = c; loaded?.let { show(it, c) } },
+                SabbaqChip(selected = country == c, onClick = { country = c; loaded?.let { show(it, c) } },
                     label = { Text(if (c == "SA") (if (ar) "السعودية" else "Saudi Arabia") else (if (ar) "الأردن" else "Jordan")) })
             }
         }

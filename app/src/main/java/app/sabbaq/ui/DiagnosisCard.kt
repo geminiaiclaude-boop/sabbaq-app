@@ -44,7 +44,7 @@ internal fun DiagnosisCard(onAction: (DiagnosisAction) -> Unit, modifier: Modifi
         FunnelStep.EVENTS -> if (verdict.code == "waiting_for_offers") Icons.Outlined.HourglassEmpty else Icons.Outlined.ErrorOutline
         else -> Icons.Outlined.ErrorOutline
     }
-    SabbaqCard(title = stringResource(R.string.diag_card_title), subtitle = title, icon = icon, modifier = modifier.testTag("diagnosis-card")) {
+    SabbaqCard(style = SabbaqCardStyle.Muted, title = stringResource(R.string.diag_card_title), subtitle = title, icon = icon, modifier = modifier.testTag("diagnosis-card")) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("diagnosis-${verdict.code}"))
             if (detailed) {

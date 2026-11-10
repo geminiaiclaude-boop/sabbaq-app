@@ -66,7 +66,7 @@ internal fun AccountIdCard(modifier: Modifier = Modifier) {
     val support = remember { TelemetryRepository.currentCorrelationId() }
     val copyText = stringResource(R.string.acc_id_copy_text, id, region ?: unknown) +
         (support?.let { " · " + stringResource(R.string.acc_id_support_code, it) } ?: "")
-    SabbaqCard(title = stringResource(R.string.acc_id_title), subtitle = stringResource(R.string.acc_id_sub), icon = Icons.Outlined.Badge,
+    SabbaqCard(style = SabbaqCardStyle.Muted, title = stringResource(R.string.acc_id_title), subtitle = stringResource(R.string.acc_id_sub), icon = Icons.Outlined.Badge,
         modifier = modifier.testTag("account-id")) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {

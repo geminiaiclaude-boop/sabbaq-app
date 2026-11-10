@@ -1,5 +1,8 @@
 package app.sabbaq.ui.admin
 
+import app.sabbaq.ui.SabbaqChip
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.horizontalScroll
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
@@ -248,18 +251,22 @@ private fun AdminWorkspace(session: AdminSession) {
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                PrimaryScrollableTabRow(selectedTabIndex = section.ordinal, edgePadding = 8.dp) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     AdminSection.entries.forEach { entry ->
                         val count = badges[entry] ?: 0
                         val label = stringResource(entry.labelRes)
                         val described = stringResource(R.string.adm_section_waiting_cd, label, count)
-                        Tab(
+                        SabbaqChip(
                             selected = entry == section,
                             onClick = { section = entry },
                             modifier = Modifier.testTag("admin-tab-${entry.name.lowercase()}").semantics {
                                 if (count > 0) contentDescription = described
                             },
-                            text = {
+                            label = {
                                 if (count > 0) {
                                     BadgedBox(badge = { Badge { Text(if (count > 99) "99+" else count.toString()) } }) { Text(label) }
                                 } else Text(label)

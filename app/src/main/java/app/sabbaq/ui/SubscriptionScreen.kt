@@ -460,7 +460,7 @@ private fun AccountHeader(
                 progress = { fraction },
                 modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)
                     .semantics { contentDescription = daysLeftCd },
-                color = if (daysLeft <= RENEWAL_WINDOW_DAYS) brand.signature else brand.heroAccent,
+                color = if (daysLeft <= RENEWAL_WINDOW_DAYS) MaterialTheme.colorScheme.errorContainer else brand.heroAccent,
                 trackColor = brand.onHero.copy(alpha = 0.18f),
             )
         }
@@ -610,7 +610,7 @@ private fun CrashReportCard() {
     val context = LocalContext.current
     var report by remember { mutableStateOf(CrashLog.read(context)) }
     val text = report ?: return
-    SabbaqCard(
+    SabbaqCard(style = SabbaqCardStyle.Muted, 
         title = stringResource(R.string.sub_crash_title),
         subtitle = stringResource(R.string.sub_crash_sub),
         icon = Icons.Outlined.BugReport,

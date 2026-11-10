@@ -1,5 +1,6 @@
 package app.sabbaq.ui.admin
 
+import app.sabbaq.ui.SabbaqChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -167,7 +168,7 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
                 Text(if (ar) "الأيقونة" else "Icon", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Announcements.ICONS.forEach { name ->
-                        FilterChip(selected = icon == name, onClick = { icon = name }, enabled = !busy,
+                        SabbaqChip(selected = icon == name, onClick = { icon = name }, enabled = !busy,
                             label = { Icon(announcementIcon(name), contentDescription = name, modifier = Modifier.size(20.dp)) })
                     }
                 }
@@ -184,7 +185,7 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
                         error = urls[i].takeIf { it.isNotBlank() && !Announcements.validUrl(it.trim()) }?.let { AdminAnnouncements.errorText("bad_button_url") })
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Announcements.APP_PAGES.forEach { page ->
-                            FilterChip(selected = urls[i] == page, onClick = { urls[i] = page }, label = { Text(AdminAnnouncements.pageLabel(page)) }, enabled = !busy)
+                            SabbaqChip(selected = urls[i] == page, onClick = { urls[i] = page }, label = { Text(AdminAnnouncements.pageLabel(page)) }, enabled = !busy)
                         }
                     }
                     TextButton(onClick = { labels.removeAt(i); urls.removeAt(i) }, enabled = !busy) { Text(if (ar) "حذف الزر" else "Remove button") }

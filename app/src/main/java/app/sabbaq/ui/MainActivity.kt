@@ -292,8 +292,8 @@ class MainActivity : AppCompatActivity() {
             val showHeader = navigation.route != AppState.WELCOME && !showVideoOpening && !showIntro
             SideEffect {
                 val style = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-                    else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.argb(210, 31, 22, 51))
-                // The brand header is deep purple in both themes, so its status bar icons are light.
+                    else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.argb(210, 31, 42, 55))
+                // The brand header is navy in both themes, so its status bar icons are light.
                 val statusStyle = if (showHeader) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT) else style
                 enableEdgeToEdge(statusBarStyle = statusStyle, navigationBarStyle = style)
             }
@@ -642,31 +642,26 @@ private fun SabbaqTopBar(
     onOpenNotifications: () -> Unit,
 ) {
     val brand = LocalSabbaqBrand.current
-    // Deep purple brand header in both themes, finished by the signature yellow rule.
-    Surface(color = brand.heroStart, shadowElevation = 6.dp) {
-        Column(Modifier.background(Brush.horizontalGradient(listOf(brand.heroEnd, brand.heroStart)))) {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onOpenDrawer, modifier = Modifier.size(52.dp)) {
-                        Icon(Icons.Outlined.Menu, contentDescription = stringResource(R.string.ma_open_drawer_cd))
-                    }
-                },
-                title = { SabbaqBrand(compact = true, onHero = true) },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    navigationIconContentColor = brand.onHero,
-                    titleContentColor = brand.onHero,
-                    actionIconContentColor = brand.onHero,
-                ),
-                actions = {
-                    if (showDriverActions) {
-                        SupportButton(unread = unreadSupport, onClick = onOpenSupport)
-                        NotificationBell(unread = unreadNotifications, onClick = onOpenNotifications)
-                    }
-                },
-            )
-            Box(Modifier.fillMaxWidth().height(3.dp).background(brand.signature))
-        }
+    // The design lab's navy bar in both themes: rounded lower corners and a soft shadow (owner, 2026-11-10).
+    Surface(color = brand.heroStart, contentColor = brand.onHero, shape = SabbaqTopBarShape, shadowElevation = 10.dp) {
+        TopAppBar(
+            navigationIcon = {
+                SabbaqMenuButton(Icons.Outlined.Menu, stringResource(R.string.ma_open_drawer_cd), onOpenDrawer)
+            },
+            title = { SabbaqBrand(compact = true, onHero = true) },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = Color.Transparent,
+                navigationIconContentColor = brand.onHero,
+                titleContentColor = brand.onHero,
+                actionIconContentColor = brand.onHero,
+            ),
+            actions = {
+                if (showDriverActions) {
+                    SupportButton(unread = unreadSupport, onClick = onOpenSupport)
+                    NotificationBell(unread = unreadNotifications, onClick = onOpenNotifications)
+                }
+            },
+        )
     }
 }
 
@@ -845,7 +840,7 @@ private fun DrawerThemeChooser(themeMode: ThemeMode, onThemeChange: (ThemeMode) 
             Triple(ThemeMode.DARK, stringResource(R.string.ma_theme_dark), Icons.Outlined.DarkMode),
         ).forEach { (mode, label, icon) ->
             val themeCd = stringResource(R.string.ma_theme_cd, label)
-            FilterChip(
+            SabbaqChip(
                 selected = themeMode == mode,
                 onClick = { onThemeChange(mode) },
                 label = { Text(label) },

@@ -151,7 +151,7 @@ internal fun SubscriptionRequiredPage(snapshot: SubscriptionSnapshot?, onOpenAcc
         }
 
         // 2. What it means for the driver.
-        SabbaqCard(title = stringResource(R.string.pay_gap_means_title), icon = Icons.Outlined.Info) {
+        SabbaqCard(style = SabbaqCardStyle.Muted, title = stringResource(R.string.pay_gap_means_title), icon = Icons.Outlined.Info) {
             GapLine(Icons.Outlined.PauseCircle, stringResource(R.string.pay_gap_engine_t), stringResource(R.string.pay_gap_engine_b))
             if (gap != AccessGap.CLOSED) {
                 GapLine(Icons.Outlined.TaskAlt, stringResource(R.string.pay_gap_kept_t), stringResource(R.string.pay_gap_kept_b))

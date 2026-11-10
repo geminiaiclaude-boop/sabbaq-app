@@ -1,5 +1,7 @@
 package app.sabbaq.ui
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
 import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
@@ -911,23 +913,26 @@ private fun DriverNavigationShell(
         val useRail = maxWidth >= 700.dp
         if (useRail) {
             Row(modifier = Modifier.fillMaxSize()) {
-                NavigationRail(modifier = Modifier.fillMaxHeight(), windowInsets = WindowInsets(0, 0, 0, 0)) {
-                    driverDestinations.forEach { item ->
-                        NavigationRailItem(
-                            selected = destination == item.destination,
-                            onClick = { onDestinationSelected(item.destination) },
-                            icon = { navIcon(item) },
-                            // The rail item is a fixed 80dp; two centred lines keep labels like
-                            // «طلبات تناسبك» whole instead of clipping at the screen edge.
-                            label = {
-                                Text(
-                                    stringResource(item.labelRes),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 2,
-                                )
-                            },
-                        )
+                // Wide screens: the same navy bar standing at the side, items stacked.
+                val brand = LocalSabbaqBrand.current
+                Surface(
+                    modifier = Modifier.fillMaxHeight().width(104.dp),
+                    color = brand.heroStart,
+                    shape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
+                    shadowElevation = 10.dp,
+                ) {
+                    Column(
+                        Modifier.fillMaxHeight().padding(vertical = 16.dp).selectableGroup(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        driverDestinations.forEach { item ->
+                            SabbaqBarItem(
+                                selected = destination == item.destination,
+                                label = stringResource(item.labelRes),
+                                onClick = { onDestinationSelected(item.destination) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { navIcon(item) }
+                        }
                     }
                 }
                 Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
@@ -941,34 +946,13 @@ private fun DriverNavigationShell(
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 floatingActionButton = { WhatsAppQuickButton() },
                 bottomBar = {
-                    val colors = MaterialTheme.colorScheme
-                    Column {
-                        HorizontalDivider(color = colors.outlineVariant)
-                        NavigationBar(
-                            windowInsets = WindowInsets(0, 0, 0, 0),
-                            containerColor = colors.surface,
-                            tonalElevation = 0.dp,
-                        ) {
-                            bottomDriverDestinations.forEach { item ->
-                                val selected = destination == item.destination
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { onDestinationSelected(item.destination) },
-                                    icon = { navIcon(item) },
-                                    label = {
-                                        Text(stringResource(item.labelRes), fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
-                                    },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = colors.onSecondaryContainer,
-                                        selectedTextColor = colors.primary,
-                                        indicatorColor = colors.secondaryContainer,
-                                        unselectedIconColor = colors.onSurfaceVariant,
-                                        unselectedTextColor = colors.onSurfaceVariant,
-                                    ),
-                                )
-                            }
-                        }
-                    }
+                    SabbaqBottomBar(
+                        items = bottomDriverDestinations,
+                        isSelected = { destination == it.destination },
+                        label = { stringResource(it.labelRes) },
+                        icon = { item, _ -> navIcon(item) },
+                        onSelect = { onDestinationSelected(it.destination) },
+                    )
                 },
             ) { padding ->
                 Box(
@@ -1038,30 +1022,17 @@ private fun ActiveSubscriptionStatusCard(
         (remaining.toMinutes().toFloat() / (days * 24 * 60f)).coerceIn(0f, 1f)
     } else null
 
-    val background = when {
-        isPro -> Brush.linearGradient(listOf(brand.heroStart, brand.heroEnd))
-        isTrial -> Brush.linearGradient(listOf(colors.primaryContainer, colors.secondaryContainer))
-        else -> Brush.linearGradient(listOf(colors.errorContainer, colors.errorContainer))
-    }
-    val content = when {
-        isPro -> brand.onHero
-        isTrial -> colors.onPrimaryContainer
-        else -> colors.onErrorContainer
-    }
+    val content = colors.onSurface
     val cardStateDescription = stringResource(R.string.ss_sub_state_desc, title, detail)
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .clickable(onClickLabel = stringResource(R.string.ss_open_account_label), role = Role.Button, onClick = onOpenAccount)
-            .semantics(mergeDescendants = true) { stateDescription = cardStateDescription },
-        shape = MaterialTheme.shapes.large,
-        color = Color.Transparent,
-        contentColor = content,
-        shadowElevation = if (isPro) 8.dp else 2.dp,
+    SabbaqCard(
+        modifier = modifier.semantics(mergeDescendants = true) { stateDescription = cardStateDescription },
+        style = SabbaqCardStyle.Plain,
+        destructive = !isPro && !isTrial,
+        onClick = onOpenAccount,
+        onClickLabel = stringResource(R.string.ss_open_account_label),
     ) {
-        Box(Modifier.background(background)) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MembershipBadge(isPro = isPro, isTrial = isTrial)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1070,7 +1041,6 @@ private fun ActiveSubscriptionStatusCard(
                             detail,
                             style = MaterialTheme.typography.bodySmall,
                             color = when {
-                                endingSoon && isPro -> brand.heroAccent
                                 endingSoon -> colors.error
                                 else -> content.copy(alpha = 0.85f)
                             },
@@ -1686,30 +1656,18 @@ internal fun ReadinessRow(item: ReadinessItem) {
  */
 @Composable
 private fun MissingPermissionsCard(missing: List<ReadinessItem>, onOpenGuide: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = colors.errorContainer,
-        contentColor = colors.onErrorContainer,
-        shadowElevation = 6.dp,
+    SabbaqCard(
+        title = stringResource(R.string.ss_missing_title, ArabicCount.permissions(missing.size)),
+        icon = Icons.Outlined.WarningAmber,
+        destructive = true,
+        modifier = modifier,
     ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Outlined.WarningAmber, contentDescription = null)
-                Text(
-                    stringResource(R.string.ss_missing_title, ArabicCount.permissions(missing.size)),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f).semantics { heading() },
-                )
-            }
-            Text(stringResource(R.string.ss_missing_text),
-                style = MaterialTheme.typography.bodyMedium)
-            missing.forEach { item ->
-                PermissionAction(item.icon, item.title, item.missingText, item.actionLabel, item.onAction)
-            }
-            SabbaqButton(stringResource(R.string.ss_complete_setup_steps), onClick = onOpenGuide, style = SabbaqButtonStyle.Text, icon = Icons.Outlined.Tune)
+        Text(stringResource(R.string.ss_missing_text),
+            style = MaterialTheme.typography.bodyMedium)
+        missing.forEach { item ->
+            PermissionAction(item.icon, item.title, item.missingText, item.actionLabel, item.onAction)
         }
+        SabbaqButton(stringResource(R.string.ss_complete_setup_steps), onClick = onOpenGuide, style = SabbaqButtonStyle.Text, icon = Icons.Outlined.Tune)
     }
 }
 

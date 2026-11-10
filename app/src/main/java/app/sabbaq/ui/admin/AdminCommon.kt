@@ -1,5 +1,6 @@
 package app.sabbaq.ui.admin
 
+import app.sabbaq.ui.SabbaqChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -112,7 +113,7 @@ internal fun <T> AdminChoice(label: String, options: List<Pair<T, String>>, sele
         Text(label, style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             options.forEach { (value, text) ->
-                FilterChip(selected = value == selected, onClick = { onSelect(value) }, label = { Text(text) }, enabled = enabled)
+                SabbaqChip(selected = value == selected, onClick = { onSelect(value) }, label = { Text(text) }, enabled = enabled)
             }
         }
     }
