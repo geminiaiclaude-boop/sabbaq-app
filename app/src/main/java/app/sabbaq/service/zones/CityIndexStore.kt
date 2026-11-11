@@ -96,35 +96,37 @@ object CityIndexStore {
         return runCatching { ZoneCacheWarm.parseCityNames(stored.third, polygon) }.getOrNull()
     }
 
-    /** Downloads the city's names once a month (or for a new city) from Sabbaq's storage; a failure is retried at the next check. */
-    private fun ensureNames(context: Context) {
-        val pack = MapPackStore.currentCity(context) ?: return
+    /** Downloads the city's names once a month (or for a new city) from Sabbaq's storage; false when not reached (retried in the background). */
+    private fun ensureNames(context: Context): Boolean {
+        val pack = MapPackStore.currentCity(context) ?: return true
         val stored = storedNames(context)
-        if (stored != null && stored.first == pack.id && System.currentTimeMillis() - stored.second < MONTH_MS) return
-        val body = MapPackStore.names(pack.id) ?: return
+        if (stored != null && stored.first == pack.id && System.currentTimeMillis() - stored.second < MONTH_MS) return true
+        val body = MapPackStore.names(pack.id) ?: return false
         val now = System.currentTimeMillis()
         runCatching { namesFile(context).writeText(ZoneCacheWarm.encodeCityNames(pack.id, now, body)) }
         names = Triple(pack.id, now, body)
+        return true
     }
 
-    /** Downloads the city's district boundaries once a month (or for a new city); a failure is retried at the next check. */
-    private suspend fun ensureDistricts(context: Context, city: String, box: GeoBox) {
+    /** Downloads the city's district boundaries once a month (or for a new city); false when not reached (retried in the background). */
+    private suspend fun ensureDistricts(context: Context, city: String, box: GeoBox): Boolean {
         val stored = storedDistricts(context)
-        if (stored != null && stored.first == city && System.currentTimeMillis() - stored.second < MONTH_MS && stored.third.isNotEmpty()) return
+        if (stored != null && stored.first == city && System.currentTimeMillis() - stored.second < MONTH_MS && stored.third.isNotEmpty()) return true
         // Sabbaq's storage first: the city's prebuilt file arrives in seconds; the public map servers
         // (22-40 s, often nothing) stay the fallback for a city without one.
         val list = MapPackStore.currentCity(context)?.id?.let(MapPackStore::districts)
             ?.let(CityIndex::decodeDistricts)?.third.orEmpty()
             .ifEmpty {
-                val body = ZoneWarmer.overpassBody(CityIndex.districtsQuery(box), readTimeoutMs = 90_000) ?: return
-                if (CityIndex.overpassGaveUp(body)) return
+                val body = ZoneWarmer.overpassBody(CityIndex.districtsQuery(box), readTimeoutMs = 90_000) ?: return false
+                if (CityIndex.overpassGaveUp(body)) return false
                 CityIndex.parseDistricts(body)
             }
-        if (list.isEmpty()) return
+        if (list.isEmpty()) return false
         // Saved under the city's name and the download time, so a stored file is kept a month whatever its build date.
         val now = System.currentTimeMillis()
         runCatching { districtsFile(context).writeText(CityIndex.encodeDistricts(city, now, list)) }
         districts = Triple(city, now, list)
+        return true
     }
 
     /** The stored city, read from disk once. */
@@ -147,7 +149,10 @@ object CityIndexStore {
         val now = System.currentTimeMillis()
         if (loaded && now - lastCheck < 10 * 60_000L) return
         lastCheck = now
-        scope.launch { refresh(app, force = false) }
+        // The city's names, districts or index not reached: asked again in the background (owner, 2026-11-11).
+        scope.launch {
+            if (!refresh(app, force = false)) app.sabbaq.fleet.BackgroundRetry.retry("city_index") { refresh(app, force = false) }
+        }
     }
 
     /** Returns true when a fresh index is in place. */
@@ -155,8 +160,8 @@ object CityIndexStore {
         val stored = load(context)
         val here = ZoneStore.driverLocation() ?: return@withContext stored != null
         if (!force && !CityIndex.stale(stored, here[0], here[1], System.currentTimeMillis())) {
-            stored?.let { s -> if (lock.tryLock()) try { ensureDistricts(context, s.city, s.box); ensureNames(context) } finally { lock.unlock() } }
-            return@withContext true
+            if (stored == null || !lock.tryLock()) return@withContext stored != null
+            return@withContext try { ensureDistricts(context, stored.city, stored.box) and ensureNames(context) } finally { lock.unlock() }
         }
         if (!lock.tryLock()) return@withContext false
         try {
@@ -169,9 +174,7 @@ object CityIndexStore {
             saved = CityIndex.Saved(name, box, now, places)
             _city.value = City(name, box, places)
             ZoneStore.addWarmed(CityIndex.cacheEntries(places, ZoneStore.cache().keys), "warm_city")
-            ensureDistricts(context, name, box)
-            ensureNames(context)
-            true
+            ensureDistricts(context, name, box) and ensureNames(context)
         } finally {
             lock.unlock()
         }

@@ -48,15 +48,17 @@ object EnginePolicyRepository {
      * Asks the server which policy applies to this phone (the active one, or a candidate it was
      * chosen for) and switches to it. Version 0 means none: the built-in values.
      */
-    suspend fun refresh() {
-        val o = SupabaseClient.enginePolicy().getOrNull() ?: return
-        val version = (o["version"] as? JsonPrimitive)?.intOrNull ?: return
+    /** True when the server answered; a policy refused here is an answer too, not a reason to retry. */
+    suspend fun refresh(): Boolean {
+        val o = SupabaseClient.enginePolicy().getOrNull() ?: return false
+        val version = (o["version"] as? JsonPrimitive)?.intOrNull ?: return true
         val next = if (version == 0) EnginePolicy.DEFAULT else EnginePolicy.parse(o).getOrElse { error ->
             TelemetryRepository.trace(TelemetryStage.UPDATE_STATE, "policy_refused", detail = "v=$version")
-            return
+            return true
         }
-        if (next.version in blocked) return
+        if (next.version in blocked) return true
         apply(next, o)
+        return true
     }
 
     /** The reader threw while reading with a published policy: three times in ten minutes drops it here. */

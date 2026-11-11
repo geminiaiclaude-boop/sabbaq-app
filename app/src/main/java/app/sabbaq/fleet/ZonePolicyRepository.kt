@@ -65,17 +65,19 @@ object ZonePolicyRepository {
         return config.copy(globalDestExcludeZonesJson = zones, globalZoneProximityKm = p.proximityKm)
     }
 
-    suspend fun refresh() {
-        val o = SupabaseClient.zonePolicy().getOrNull() ?: return
+    /** True when the server answered (the fleet refresh retries in the background otherwise). */
+    suspend fun refresh(): Boolean {
+        val o = SupabaseClient.zonePolicy().getOrNull() ?: return false
         val p = parse(o)
         state.value = p
-        val prefs = appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE) ?: return
+        val prefs = appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE) ?: return true
         prefs.edit().putString(KEY_POLICY, o.toString()).apply()
         // «تمت إضافة مناطق استثناء جديدة»: once per published version that holds zones.
         if (p.version > prefs.getInt(KEY_ANNOUNCED, 0) && p.zonesJson != "[]") {
             NotificationCenter.post(NotificationTemplates.newSharedZones(p.version, System.currentTimeMillis()))
         }
         if (p.version > prefs.getInt(KEY_ANNOUNCED, 0)) prefs.edit().putInt(KEY_ANNOUNCED, p.version).apply()
+        return true
     }
 
     private fun parse(o: JsonObject): Policy = Policy(

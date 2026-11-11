@@ -81,14 +81,23 @@ object Announcements {
      * recorded as shown before it appears, so a crash or a killed app never shows it twice.
      */
     suspend fun checkOnOpen(context: Context) {
-        if (state.value != null) return
-        val body = SupabaseClient.announcements().getOrNull() ?: return
+        if (!fetchAndShow(context)) {
+            val app = context.applicationContext
+            app.sabbaq.fleet.BackgroundRetry.retry("announcements") { fetchAndShow(app) }
+        }
+    }
+
+    /** False only when the server did not answer: the caller then asks again in the background. */
+    private suspend fun fetchAndShow(context: Context): Boolean {
+        if (state.value != null) return true
+        val body = SupabaseClient.announcements().getOrNull() ?: return false
         val shown = shownIds(context)
-        val pick = next(parse(body), shown.toSet()) ?: return
+        val pick = next(parse(body), shown.toSet()) ?: return true
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_SHOWN, (shown + pick.id).takeLast(KEEP).joinToString(",")).apply()
         state.value = pick
         runCatching { SupabaseClient.announcementSeen(pick.id, clicked = false) }
+        return true
     }
 
     /** Closes the popup; a tapped button is counted once for the administration. */

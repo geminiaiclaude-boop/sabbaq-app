@@ -76,7 +76,10 @@ object MapPackStore {
         if (now - lastCheck < 10 * 60_000L) return
         lastCheck = now
         val app = context.applicationContext
-        scope.launch { refresh(app) }
+        // The cities list or the city's map not reached: asked again in the background (owner, 2026-11-11).
+        scope.launch {
+            if (refresh(app) is Status.Failed) app.sabbaq.fleet.BackgroundRetry.retry("map_pack") { refresh(app) !is Status.Failed }
+        }
     }
 
     suspend fun refresh(context: Context): Status = withContext(Dispatchers.IO) {
