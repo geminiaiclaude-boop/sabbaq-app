@@ -1808,4 +1808,9 @@ Write your problem or question and our team will reply here during working hours
     <string name="ad_zones_category_join">", "</string>
     <string name="qc_hint_fare">Sabbaq accepts an offer only when its fare is between your two limits.</string>
     <string name="qc_hint_highfare">From this fare, Sabbaq accepts even when the rider is farther than your time limit.</string>
+    <string name="pay_never_trial_used">This phone (or this account) already used Sabbaq’s free trial, so a new account on it gets no second trial. Subscribe to switch the engine on.</string>
+    <string name="pay_never_trial_off">There is no free trial at the moment. Subscribe to switch the engine on.</string>
+    <string name="pay_never_lead">Your account has no subscription yet. Subscribe to switch the engine on.</string>
+    <string name="pay_never_engine_b">Sabbaq accepts no offer by itself until you subscribe. Your ride app works as usual.</string>
+    <string name="pay_never_how_title">How to subscribe?</string>
 </resources>

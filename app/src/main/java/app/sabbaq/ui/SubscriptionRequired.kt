@@ -76,11 +76,24 @@ internal enum class AccessGap {
         fun trialWaiting(eligible: Boolean?, enabled: Boolean?, days: Int?): Boolean =
             eligible == true && enabled == true && (days ?: 0) > 0
 
+        /**
+         * Why an account that never had access has none (owner, 2026-11-10): a new account on a phone whose free trial
+         * was already used was told to «renew» as if it had been subscribed. [TRIAL_USED] says the trial was spent on
+         * this phone or account, [TRIAL_OFF] that the administration offers no trial now, [NONE] simply no subscription yet.
+         */
+        fun neverReason(eligible: Boolean?, enabled: Boolean?): NeverReason = when {
+            enabled == false -> NeverReason.TRIAL_OFF
+            eligible == false -> NeverReason.TRIAL_USED
+            else -> NeverReason.NONE
+        }
+
         /** When access ended, if the server said: the paid end, else the trial end, else the lease end. */
         fun endedAt(snapshot: SubscriptionSnapshot?): Instant? =
             snapshot?.proUntil ?: snapshot?.trialUntil ?: snapshot?.validUntil
     }
 }
+
+internal enum class NeverReason { TRIAL_USED, TRIAL_OFF, NONE }
 
 /**
  * The work page without access (the reference app's SubscriptionExpiredScreen, made explicit for
@@ -145,12 +158,21 @@ internal fun SubscriptionRequiredPage(snapshot: SubscriptionSnapshot?, onOpenAcc
                     }
                 }
             }
-            Text(stringResource(if (gap == AccessGap.CLOSED) R.string.pay_closed_body else R.string.pay_gap_lead), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(when (gap) {
+                AccessGap.CLOSED -> R.string.pay_closed_body
+                AccessGap.ENDED -> R.string.pay_gap_lead
+                AccessGap.NEVER -> when (AccessGap.neverReason(snapshot?.trialEligible, snapshot?.trialEnabled)) {
+                    NeverReason.TRIAL_USED -> R.string.pay_never_trial_used
+                    NeverReason.TRIAL_OFF -> R.string.pay_never_trial_off
+                    NeverReason.NONE -> R.string.pay_never_lead
+                }
+            }), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("subscription-required-lead"))
         }
 
         // 2. What it means for the driver.
         SabbaqCard(style = SabbaqCardStyle.Muted, title = stringResource(R.string.pay_gap_means_title)) {
-            GapLine(Icons.Outlined.PauseCircle, stringResource(R.string.pay_gap_engine_t), stringResource(R.string.pay_gap_engine_b))
+            GapLine(Icons.Outlined.PauseCircle, stringResource(R.string.pay_gap_engine_t),
+                stringResource(if (gap == AccessGap.NEVER) R.string.pay_never_engine_b else R.string.pay_gap_engine_b))
             if (gap != AccessGap.CLOSED) {
                 GapLine(Icons.Outlined.TaskAlt, stringResource(R.string.pay_gap_kept_t), stringResource(R.string.pay_gap_kept_b))
                 GapLine(Icons.Outlined.Bolt, stringResource(R.string.pay_gap_back_t), stringResource(R.string.pay_gap_back_b))
@@ -179,7 +201,7 @@ internal fun SubscriptionRequiredPage(snapshot: SubscriptionSnapshot?, onOpenAcc
         }
 
         // 4. How to come back, in order.
-        SabbaqCard(title = stringResource(R.string.pay_gap_how_title)) {
+        SabbaqCard(title = stringResource(if (gap == AccessGap.NEVER) R.string.pay_never_how_title else R.string.pay_gap_how_title)) {
             GapStep(1, stringResource(R.string.pay_gap_step1))
             GapStep(2, stringResource(R.string.pay_gap_step2))
             GapStep(3, stringResource(R.string.pay_gap_step3))

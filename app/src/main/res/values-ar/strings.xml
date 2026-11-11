@@ -1815,4 +1815,9 @@
     <string name="ad_zones_category_join">" أو "</string>
     <string name="qc_hint_fare">يقبل سبّاق الطلب فقط إذا كانت أجرته بين الحدين اللذين تكتبهما.</string>
     <string name="qc_hint_highfare">من هذه الأجرة فأعلى يقبل سبّاق الطلب حتى لو كان الراكب أبعد من وقتك.</string>
+    <string name="pay_never_trial_used">استُخدمت التجربة المجانية من قبل على هذا الجوال أو هذا الحساب، فلا يحصل حساب جديد عليه على تجربة ثانية. اشترك ليعمل المحرك.</string>
+    <string name="pay_never_trial_off">لا توجد تجربة مجانية حاليًا. اشترك ليعمل المحرك.</string>
+    <string name="pay_never_lead">لا يوجد اشتراك على حسابك بعد. اشترك ليعمل المحرك.</string>
+    <string name="pay_never_engine_b">لن يقبل سبّاق أي طلب تلقائيًا حتى تشترك. تطبيق الرحلات يعمل عندك كالعادة.</string>
+    <string name="pay_never_how_title">كيف تشترك؟</string>
 </resources>

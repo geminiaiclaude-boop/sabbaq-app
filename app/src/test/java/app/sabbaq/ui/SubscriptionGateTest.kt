@@ -53,6 +53,11 @@ class SubscriptionGateTest {
         assertEquals(AccessGap.NEVER, AccessGap.of(LicenseState.PENDING))
         assertEquals(AccessGap.NEVER, AccessGap.of(LicenseState.UNREGISTERED))
         assertEquals(AccessGap.NEVER, AccessGap.of(null))
+        // A new account on a phone that spent its trial is told so, not asked to «renew» (owner, 2026-11-10).
+        assertEquals(NeverReason.TRIAL_USED, AccessGap.neverReason(eligible = false, enabled = true))
+        assertEquals(NeverReason.TRIAL_OFF, AccessGap.neverReason(eligible = false, enabled = false))
+        assertEquals(NeverReason.NONE, AccessGap.neverReason(eligible = true, enabled = true))
+        assertEquals(NeverReason.NONE, AccessGap.neverReason(eligible = null, enabled = null))
         // A suspended or rejected account is never offered a payment.
         assertEquals(AccessGap.CLOSED, AccessGap.of(LicenseState.BANNED))
         assertEquals(AccessGap.CLOSED, AccessGap.of(LicenseState.REJECTED))
