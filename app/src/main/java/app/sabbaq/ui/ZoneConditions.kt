@@ -48,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -149,17 +150,31 @@ private fun rememberLocationAccess(): LocationAccess {
 }
 
 /** Location permission and freshness for the zone rules; shown wherever zones are edited. */
+/** A little lighter than the error red (#B42318); white text on it stays above 4.5:1. */
+private val LocationStripRed = Color(0xFFD92D20)
+
 @Composable
 internal fun ZoneLocationNotice(draft: FilterDraft) {
     val location = rememberLocationAccess()
     val requestLocation = location.request
     val needsLocation = draft.zonesEnabled || draft.excludeZonesEnabled || draft.smartDestActive
-    // On the zone pages only (owner, 2026-11-11), as the app's own warning card: what is missing, why, and one clear button.
+    // On the zone pages only (owner, 2026-11-11): just the red strip, a little lighter than the error red, and the
+    // whole strip asks for the location when tapped.
     if (needsLocation && !location.granted) {
-        SabbaqCard(title = stringResource(R.string.zone_location_title), destructive = true, modifier = Modifier.testTag("zone-location-card")) {
-            Text(stringResource(R.string.zone_location_why), style = MaterialTheme.typography.bodyMedium)
-            SabbaqButton(stringResource(R.string.zone_location_allow_button), onClick = requestLocation,
-                modifier = Modifier.fillMaxWidth().testTag("zone-location-allow"))
+        val allow = stringResource(R.string.zone_location_allow_button)
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = LocationStripRed,
+            contentColor = Color.White,
+            modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+                .clickable(onClickLabel = allow, role = androidx.compose.ui.semantics.Role.Button, onClick = requestLocation)
+                .testTag("zone-location-allow"),
+        ) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.zone_location_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Text(allow, style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 

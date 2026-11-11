@@ -1816,6 +1816,5 @@
     <string name="pay_never_step1">اضغط «اشترك الآن» واختر الخطة المناسبة لك.</string>
     <string name="pay_whatsapp_subscribe">الاشتراك عبر واتساب</string>
     <string name="zone_location_title">يحتاج سبّاق إلى موقعك</string>
-    <string name="zone_location_why">تقارن المناطق وجهة كل طلب بمكانك، فلا تعمل حتى تسمح لسبّاق باستعمال موقعك.</string>
     <string name="zone_location_allow_button">السماح بالموقع</string>
 </resources>
