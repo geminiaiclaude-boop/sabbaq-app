@@ -3,8 +3,10 @@ package app.sabbaq.ui
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PictureInPicture
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
@@ -90,24 +92,33 @@ internal fun FloatingControlButton(modifier: Modifier = Modifier) {
             kotlinx.coroutines.delay(1_000L)
         }
     }
-    // The same card as «شروط القيادة» (owner, 2026-11-10): the navy title strip, then one row with the state and the switch.
-    val name = stringResource(R.string.float_button)
-    SabbaqCard(title = name, modifier = modifier.testTag("floating-control-card")) {
+    // One row, half the height of a full card (owner, 2026-10-31): badge, name and state, switch.
+    SabbaqCard(modifier = modifier.testTag("floating-control-card")) {
         androidx.compose.foundation.layout.Row(
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                stringResource(when (state) {
-                    FloatingState.SHOWN -> R.string.float_state_on
-                    FloatingState.HIDDEN -> R.string.float_state_off
-                    FloatingState.NEEDS_PERMISSION -> R.string.float_state_permission
-                }),
-                style = MaterialTheme.typography.bodyMedium, maxLines = 2,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                color = if (state == FloatingState.NEEDS_PERMISSION) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
+            SabbaqIconBadge(Icons.Outlined.PictureInPicture)
+            Column(Modifier.weight(1f)) {
+                // The name highlighted like the «شروط القيادة» title (owner, 2026-11-10): white bold on the navy strip.
+                val brand = app.sabbaq.ui.theme.LocalSabbaqBrand.current
+                androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), color = brand.cardHeader) {
+                    Text(stringResource(R.string.float_button), style = MaterialTheme.typography.titleMedium, color = brand.onCardHeader,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                }
+                Text(
+                    stringResource(when (state) {
+                        FloatingState.SHOWN -> R.string.float_state_on
+                        FloatingState.HIDDEN -> R.string.float_state_off
+                        FloatingState.NEEDS_PERMISSION -> R.string.float_state_permission
+                    }),
+                    style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    color = if (state == FloatingState.NEEDS_PERMISSION) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            val name = stringResource(R.string.float_button)
             androidx.compose.material3.Switch(
                 checked = state == FloatingState.SHOWN,
                 onCheckedChange = { on ->
