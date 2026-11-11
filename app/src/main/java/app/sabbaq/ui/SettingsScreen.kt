@@ -1179,7 +1179,7 @@ private fun DashboardPage(
     SabbaqAnimatedMessage(message?.message, message?.tone ?: SabbaqTone.Info)
     // What stops the work comes right under «ابدأ», not after the conditions (UX review 2026-11-09).
     val missing = (readiness + power).filterNot { it.ready }
-    if (missing.isNotEmpty()) MissingPermissionsCard(missing, onOpenSetupGuide, Modifier.sabbaqEntrance(1))
+    if (missing.isNotEmpty()) MissingPermissionsCard(missing, Modifier.sabbaqEntrance(1))
     TodayStatsStrip(onOpen = onOpenHistory, modifier = Modifier.sabbaqEntrance(2))
     // Always on the dashboard, whether monitoring runs or not: the control works in both states.
     FloatingControlButton(Modifier.sabbaqEntrance(2))
@@ -1614,16 +1614,15 @@ internal fun ReadinessRow(item: ReadinessItem) {
  * Disappears once everything is granted.
  */
 @Composable
-private fun MissingPermissionsCard(missing: List<ReadinessItem>, onOpenGuide: () -> Unit, modifier: Modifier = Modifier) {
+private fun MissingPermissionsCard(missing: List<ReadinessItem>, modifier: Modifier = Modifier) {
     SabbaqCard(
         title = stringResource(R.string.ss_missing_title, ArabicCount.permissions(missing.size)),
         destructive = true,
+        // One line on a phone (owner, 2026-11-10): the long title in the smaller title size.
+        titleStyle = MaterialTheme.typography.titleSmall,
         modifier = modifier,
     ) {
         missing.forEach { item -> CompactPermissionRow(item) }
-        TextButton(onClick = onOpenGuide, contentPadding = PaddingValues(horizontal = 4.dp), modifier = Modifier.heightIn(min = 40.dp)) {
-            Text(stringResource(R.string.ss_complete_setup_steps), style = MaterialTheme.typography.labelLarge)
-        }
     }
 }
 
