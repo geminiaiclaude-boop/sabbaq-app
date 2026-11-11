@@ -31,3 +31,6 @@ select pg_temp.expect_v6('schema_needs_6' = any(private.engine_policy_errors('{"
 select pg_temp.expect_v6('timing:subtree_parse_budget_ms' = any(private.engine_policy_errors('{"schema":6,"timing":{"subtree_parse_budget_ms":500}}'::jsonb)), 'budget bound');
 select pg_temp.expect_v6('decision:max_holds' = any(private.engine_policy_errors('{"schema":6,"decision":{"max_holds":9}}'::jsonb)), 'holds bound');
 select pg_temp.expect_v6('decision:clock_tamper_hours' = any(private.engine_policy_errors('{"schema":6,"decision":{"clock_tamper_hours":0}}'::jsonb)), 'clock bound');
+select pg_temp.expect_v6('entry:apps.jeeny_packages' = any(private.engine_policy_errors('{"schema":6,"lists":{"apps.jeeny_packages":{"add":["com.whatsapp"]}}}'::jsonb)), 'only a package of the ride app itself');
+select pg_temp.expect_v6('entry:apps.bolt_packages' = any(private.engine_policy_errors('{"schema":6,"lists":{"apps.bolt_packages":{"add":["com.android.bolt"]}}}'::jsonb)), 'no system package');
+select pg_temp.expect_v6('entry:apps.petra_packages' = any(private.engine_policy_errors('{"schema":6,"lists":{"apps.petra_packages":{"add":["app.sabbaq.petra"]}}}'::jsonb)), 'never Sabbaq itself');

@@ -66,6 +66,13 @@ class EnginePolicyServerContractTest {
         assertEquals(EnginePolicy.ZoneRules.GEOCODERS, (zones["geocode_order"] as JsonArray).map { (it as JsonPrimitive).content })
     }
 
+    @Test fun same_package_guard() {
+        val vendors = (spec["package_vendors"] as JsonObject).mapValues { (_, v) -> (v as JsonArray).map { (it as JsonPrimitive).content } }
+        assertEquals(EnginePolicy.PACKAGE_VENDORS, vendors)
+        assertEquals(EnginePolicy.PACKAGE_DENIED, (spec["package_denied"] as JsonArray).map { (it as JsonPrimitive).content })
+        assertEquals(EnginePolicy.LISTS.filterValues { it.kind == EnginePolicy.Kind.PACKAGE }.keys, EnginePolicy.PACKAGE_VENDORS.keys)
+    }
+
     @Test fun same_decision_rules() {
         assertEquals(EnginePolicy.SCHEMA6_KEYS, (spec["schema6_keys"] as JsonArray).map { (it as JsonPrimitive).content }.toSet())
         val d = spec["decision"] as JsonObject

@@ -208,6 +208,25 @@ data class EnginePolicy(
         const val MAX_ENTRIES = 60
         const val MAX_WORD = 40
         private val ID = Regex("^[A-Za-z0-9_]{1,64}$")
+        /**
+         * The words a policy-added package must hold for its ride app (0074): a policy can follow Jeeny, Bolt or Petra
+         * to a new package name, never point the reader and the taps at another app (a messenger, a bank, the system).
+         */
+        val PACKAGE_VENDORS: Map<String, List<String>> = mapOf(
+            "apps.jeeny_packages" to listOf("jeeny", "easytaxi"),
+            "apps.bolt_packages" to listOf("mtakso", "bolt"),
+            "apps.petra_packages" to listOf("petra"),
+        )
+        /** Packages no policy may add, whatever they contain. */
+        val PACKAGE_DENIED = listOf("app.sabbaq", "android", "com.android.", "com.google.", "com.samsung.", "com.miui.", "com.huawei.")
+
+        fun packageOk(key: String, s: String): Boolean {
+            if (!PACKAGE_NAME.matches(s)) return false
+            val p = s.lowercase()
+            if (PACKAGE_DENIED.any { p == it.trimEnd('.') || p.startsWith(it.trimEnd('.') + ".") }) return false
+            return PACKAGE_VENDORS[key].orEmpty().any { it in p }
+        }
+
         /** An Android package name, as the server checks it (0074). */
         val PACKAGE_NAME = Regex("^(?=.{3,100}$)[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$")
 
@@ -381,7 +400,7 @@ data class EnginePolicy(
                     if (d == null || d.keys.any { it !in setOf("add", "remove") }) { errors += "list:$key"; continue }
                     val add = strings(d["add"]) ; val remove = strings(d["remove"])
                     if (add == null || remove == null || add.size > MAX_ENTRIES || remove.size > MAX_ENTRIES) { errors += "list:$key"; continue }
-                    val ok: (String) -> Boolean = when (spec.kind) { Kind.ID -> { s -> ID.matches(s) }; Kind.PACKAGE -> { s -> PACKAGE_NAME.matches(s) }; Kind.WORD -> ::wordOk }
+                    val ok: (String) -> Boolean = when (spec.kind) { Kind.ID -> { s -> ID.matches(s) }; Kind.PACKAGE -> { s -> packageOk(key, s) }; Kind.WORD -> ::wordOk }
                     if ((add + remove).any { !ok(it) }) { errors += "entry:$key"; continue }
                     // Removing everything would blind a reader: at least one built-in or added entry must stay.
                     if (Delta(add, remove).over(spec.base).isEmpty()) { errors += "empty:$key"; continue }

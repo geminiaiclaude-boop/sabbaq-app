@@ -91,6 +91,8 @@ language sql immutable as $$
       "max_entries": 60, "max_word": 40,
       "schema": 6,
       "schema5_keys": ["tap", "profiles", "zones"],
+      "package_vendors": {"apps.jeeny_packages": ["jeeny", "easytaxi"], "apps.bolt_packages": ["mtakso", "bolt"], "apps.petra_packages": ["petra"]},
+      "package_denied": ["app.sabbaq", "android", "com.android.", "com.google.", "com.samsung.", "com.miui.", "com.huawei."],
       "schema6_keys": ["decision", "apps.jeeny_packages", "apps.bolt_packages", "apps.petra_packages", "subtree_parse_budget_ms", "probe_budget_ms", "booked_read_idle_budget_ms", "late_capture_budget_ms", "min_tap_hold_ms"],
       "decision": {"destination_hold_ms": [0, 600],
                    "flags": ["keep_condition_reason", "other_language", "other_language_whole_word", "alias_without_location", "bypass_needs_price"],
@@ -168,7 +170,11 @@ begin
                     if jsonb_typeof(item) <> 'string'
                        or (kind = 'id' and (item #>> '{}') !~ '^[A-Za-z0-9_]{1,64}$')
                        or (kind = 'package' and (char_length(item #>> '{}') not between 3 and 100
-                            or (item #>> '{}') !~ '^[A-Za-z][A-Za-z0-9_]*([.][A-Za-z][A-Za-z0-9_]*)+$'))
+                            or (item #>> '{}') !~ '^[A-Za-z][A-Za-z0-9_]*([.][A-Za-z][A-Za-z0-9_]*)+$'
+                            -- Only the ride app's own name: never another app (EnginePolicy.packageOk).
+                            or lower(item #>> '{}') ~ '^(app[.]sabbaq|android|com[.]android|com[.]google|com[.]samsung|com[.]miui|com[.]huawei)([.]|$)'
+                            or not exists (select 1 from jsonb_array_elements_text(s -> 'package_vendors' -> k) w
+                                           where position(w in lower(item #>> '{}')) > 0)))
                        or (kind = 'word' and (char_length(btrim(item #>> '{}')) = 0
                             or char_length(btrim(item #>> '{}')) > (s ->> 'max_word')::int
                             or (item #>> '{}') ~ '[[:cntrl:]]')) then

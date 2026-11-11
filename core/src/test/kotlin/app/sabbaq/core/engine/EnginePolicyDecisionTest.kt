@@ -77,6 +77,11 @@ class EnginePolicyDecisionTest {
         assertEquals(3, p.decision.maxHolds)
         assertEquals(6, p.decision.clockTamperHours)
         assertTrue("entry:apps.bolt_packages" in errors("""{"schema":6,"lists":{"apps.bolt_packages":{"add":["no dots"]}}}"""))
+        // Only the ride app's own package: a policy never points the reader and the taps at another app.
+        assertTrue("entry:apps.jeeny_packages" in errors("""{"schema":6,"lists":{"apps.jeeny_packages":{"add":["com.whatsapp"]}}}"""))
+        assertTrue("entry:apps.jeeny_packages" in errors("""{"schema":6,"lists":{"apps.jeeny_packages":{"add":["com.bolt.driver"]}}}"""))
+        assertTrue("entry:apps.bolt_packages" in errors("""{"schema":6,"lists":{"apps.bolt_packages":{"add":["com.android.bolt"]}}}"""))
+        assertTrue("entry:apps.petra_packages" in errors("""{"schema":6,"lists":{"apps.petra_packages":{"add":["app.sabbaq.petra"]}}}"""))
         assertTrue("schema_needs_6" in errors("""{"schema":5,"timing":{"min_tap_hold_ms":60}}"""))
         assertTrue("schema_needs_6" in errors("""{"schema":5,"lists":{"apps.petra_packages":{"add":["com.petra.x"]}}}"""))
         assertTrue("timing:probe_budget_ms" in errors("""{"schema":6,"timing":{"probe_budget_ms":1}}"""))
