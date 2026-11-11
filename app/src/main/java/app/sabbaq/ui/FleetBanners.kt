@@ -95,14 +95,21 @@ internal fun FloatingControlButton(modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val shown = state == FloatingState.SHOWN
     val name = stringResource(R.string.float_button)
+    // The whole highlight is the button: a tap anywhere shows or hides the control (or opens its permission).
+    val toggle: (Boolean) -> Unit = { on ->
+        if (!on) FloatingBubble.hide()
+        else if (!FloatingBubble.show(context)) FloatingBubble.openPermission(context)
+    }
     androidx.compose.material3.Surface(
+        checked = shown,
+        onCheckedChange = toggle,
         shape = MaterialTheme.shapes.medium,
         color = if (shown) brand.cardHeader else scheme.surfaceVariant,
         contentColor = if (shown) brand.onCardHeader else scheme.onSurface,
         border = if (shown) androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
             else androidx.compose.foundation.BorderStroke(1.5.dp, scheme.outlineVariant),
         shadowElevation = if (shown) 6.dp else 2.dp,
-        modifier = modifier.fillMaxWidth().testTag("floating-control-card"),
+        modifier = modifier.fillMaxWidth().testTag("floating-control-card").semantics { contentDescription = name },
     ) {
         androidx.compose.foundation.layout.Row(
             Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
@@ -126,18 +133,13 @@ internal fun FloatingControlButton(modifier: Modifier = Modifier) {
                     },
                 )
             }
+            // Shows the state; the tap belongs to the whole highlight.
             androidx.compose.material3.Switch(
                 checked = shown,
-                onCheckedChange = { on ->
-                    if (!on) FloatingBubble.hide()
-                    else if (!FloatingBubble.show(context)) {
-                        FloatingBubble.openPermission(context)
-                    }
-                },
+                onCheckedChange = null,
                 // On the navy the switch takes the identity green, so it stays visible.
                 colors = androidx.compose.material3.SwitchDefaults.colors(
                     checkedTrackColor = brand.heroAccent, checkedThumbColor = Color.White, checkedBorderColor = brand.heroAccent),
-                modifier = Modifier.testTag("floating-control-show").semantics { contentDescription = name },
             )
         }
     }
