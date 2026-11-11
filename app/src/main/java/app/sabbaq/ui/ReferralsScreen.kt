@@ -90,7 +90,8 @@ internal fun ReferralsPage() {
         }
     }
 
-    SabbaqCard(title = stringResource(R.string.ref_stats)) {
+    // Information cards take the lighter supporting strip; the code and the claim stay navy (owner, 2026-11-10).
+    SabbaqCard(style = SabbaqCardStyle.Muted, title = stringResource(R.string.ref_stats)) {
         Text(stringResource(R.string.ref_stats_line, s.invited, s.rewarded, s.daysEarned), style = MaterialTheme.typography.bodyMedium)
     }
 
@@ -115,7 +116,7 @@ internal fun ReferralsPage() {
         SabbaqCard { Text(stringResource(R.string.ref_already_linked), style = MaterialTheme.typography.bodyMedium) }
     }
 
-    SabbaqCard(title = stringResource(R.string.ref_list_title), subtitle = stringResource(R.string.ref_list_sub)) {
+    SabbaqCard(style = SabbaqCardStyle.Muted, title = stringResource(R.string.ref_list_title), subtitle = stringResource(R.string.ref_list_sub)) {
         if (s.referrals.isEmpty()) Text(stringResource(R.string.ref_list_empty), style = MaterialTheme.typography.bodySmall)
         s.referrals.forEachIndexed { i, r -> ReferredRow(r, i) }
     }
