@@ -310,9 +310,9 @@ for name, screen, dark, font_scale, env in cases:
     if screen == 'history':
         assert_decision_history(visible, f'direct open: {name}')
     if screen == 'zones':
-        # The «go» and «avoid» pages (owner, 2026-11-09): each says what it means, its added zones open as a list
-        # from «المناطق المضافة», and each has its own add button; advanced options moved to «طلبات تناسبك».
-        for label in ('مناطق أذهب إليها', 'أضف منطقة أذهب إليها', 'المناطق المضافة', 'مناطق أتجنبها', 'أضف منطقة أتجنبها'):
+        # The «go» and «avoid» pages (owner, 2026-11-10): what each means, then its zones on the page and its add
+        # button; the drawing map opens only from «أضف». Advanced options live on «طلبات تناسبك».
+        for label in ('مناطق أذهب إليها', 'العليا', 'أضف منطقة أذهب إليها', 'مناطق أتجنبها', 'المطار', 'أضف منطقة أتجنبها'):
             assert reachable_by_scrolling(label, visible), f'Zones page section missing: {label}: {name}'
         for word in ('OpenStreetMap', 'Google', 'Photon', 'Nominatim', 'تكييش', 'الترميز'):
             assert word not in visible, f'Provider or jargon shown on the zones page: {word}: {name}'

@@ -1250,8 +1250,6 @@
     <string name="zk_card_count">%1$d مفعّلة من %2$d</string>
     <string name="zk_add">إضافة منطقة</string>
     <string name="zk_open">عرض</string>
-    <string name="zk_added_title">المناطق المضافة</string>
-    <string name="zk_added_none">لم تُضف منطقة بعد</string>
     <string name="zk_added_counts">%1$d منطقة · %2$d مفعّلة · اضغط للعرض والتعديل</string>
     <string name="zk_added_open">فتح المناطق المضافة</string>
     <string name="zk_gov_switch">تشغيل المناطق الجاهزة</string>
