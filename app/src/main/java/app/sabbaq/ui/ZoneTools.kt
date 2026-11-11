@@ -292,11 +292,33 @@ private fun DiagnosisLines(r: ZoneDiagnosis.Report, liveAsked: Boolean, busy: Bo
  * viewable on the map, with the driver's own switch to apply them or not.
  */
 @Composable
+/**
+ * The driver's city for the ready zones, kept current (owner, 2026-11-11: each driver sees his city's places). Read once,
+ * a page stayed on «city unknown» when the position or the cities list arrived a moment later; now it fetches the list
+ * and a fresh position itself and looks again every 2 s for a minute.
+ */
+@Composable
+internal fun rememberDriverCity(): app.sabbaq.core.maps.MapPack? {
+    val context = LocalContext.current
+    val city by androidx.compose.runtime.produceState(MapPackStore.currentCity(context), context) {
+        if (value != null) return@produceState
+        MapPackStore.ensure(context)
+        runCatching { app.sabbaq.service.zones.CityIndexStore.freshLocation(context) }
+        repeat(30) {
+            value = MapPackStore.currentCity(context)
+            if (value != null) return@produceState
+            kotlinx.coroutines.delay(2_000L)
+        }
+    }
+    return city
+}
+
+@Composable
 internal fun SharedZonesCard(zonesJson: String, draft: FilterDraft, onDraftChange: (FilterDraft) -> Unit, startOpen: Boolean = false, onShowMap: (EditableZone) -> Unit) {
     if (ZoneJson.parse(zonesJson).isEmpty()) return
     val context = LocalContext.current
     // The driver's city decides the list: its own places and the country-wide ones (owner, 2026-11-02).
-    val pack = MapPackStore.currentCity(context)
+    val pack = rememberDriverCity()
     val listed = remember(zonesJson, pack?.id) {
         SharedZones.listedFor(zonesJson, pack?.id).map { o -> ZoneJson.parse(JsonArray(listOf(o)).toString()).first() }
     }

@@ -160,7 +160,7 @@ internal fun ZoneKindPage(
     // The warming takes up to a minute; it must apply to the draft as it is then, not as it was.
     val latestDraft by rememberUpdatedState(draft)
     val latestChange by rememberUpdatedState(onDraftChange)
-    val pack = remember { MapPackStore.currentCity(context) }
+    val pack = rememberDriverCity()
     val government = remember(policy.zonesJson, pack?.id) {
         SharedZones.listedFor(policy.zonesJson, pack?.id).map { o -> ZoneJson.parse(JsonArray(listOf(o)).toString()).first() }
     }
