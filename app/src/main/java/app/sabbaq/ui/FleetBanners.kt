@@ -89,10 +89,10 @@ internal fun FloatingControlButton(modifier: Modifier = Modifier) {
             kotlinx.coroutines.delay(1_000L)
         }
     }
-    // One big highlight like the design lab's state button (owner, 2026-11-11): navy with white text while the control
-    // is shown, the soft grey with a grey rim while it is hidden or waits for its permission. One row: name and state, switch.
+    // One button in one look, the design lab's «تسجيل المواطن والمقيم» tab (owner, 2026-11-11): navy, white text, a faint
+    // white rim and the navy shadow, in every state. The switch says on or off; the line under the name says shown,
+    // hidden, or that the permission is needed.
     val brand = app.sabbaq.ui.theme.LocalSabbaqBrand.current
-    val scheme = MaterialTheme.colorScheme
     val shown = state == FloatingState.SHOWN
     val name = stringResource(R.string.float_button)
     // The whole highlight is the button: a tap anywhere shows or hides the control (or opens its permission).
@@ -104,11 +104,10 @@ internal fun FloatingControlButton(modifier: Modifier = Modifier) {
         checked = shown,
         onCheckedChange = toggle,
         shape = MaterialTheme.shapes.medium,
-        color = if (shown) brand.cardHeader else scheme.surfaceVariant,
-        contentColor = if (shown) brand.onCardHeader else scheme.onSurface,
-        border = if (shown) androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
-            else androidx.compose.foundation.BorderStroke(1.5.dp, scheme.outlineVariant),
-        shadowElevation = if (shown) 6.dp else 2.dp,
+        color = brand.cardHeader,
+        contentColor = brand.onCardHeader,
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+        shadowElevation = 6.dp,
         modifier = modifier.fillMaxWidth().testTag("floating-control-card").semantics { contentDescription = name },
     ) {
         androidx.compose.foundation.layout.Row(
@@ -126,20 +125,18 @@ internal fun FloatingControlButton(modifier: Modifier = Modifier) {
                     }),
                     style = MaterialTheme.typography.bodySmall, maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    color = when (state) {
-                        FloatingState.SHOWN -> brand.onHeroMuted
-                        FloatingState.HIDDEN -> scheme.onSurfaceVariant
-                        FloatingState.NEEDS_PERMISSION -> scheme.error
-                    },
+                    color = brand.onHeroMuted,
                 )
             }
             // Shows the state; the tap belongs to the whole highlight.
             androidx.compose.material3.Switch(
                 checked = shown,
                 onCheckedChange = null,
-                // On the navy the switch takes the identity green, so it stays visible.
+                // On the navy: green and white when on, a light outline when off, so both read clearly.
                 colors = androidx.compose.material3.SwitchDefaults.colors(
-                    checkedTrackColor = brand.heroAccent, checkedThumbColor = Color.White, checkedBorderColor = brand.heroAccent),
+                    checkedTrackColor = brand.heroAccent, checkedThumbColor = Color.White, checkedBorderColor = brand.heroAccent,
+                    uncheckedTrackColor = Color.White.copy(alpha = 0.12f), uncheckedThumbColor = brand.onHeroMuted,
+                    uncheckedBorderColor = brand.onHeroMuted),
             )
         }
     }
