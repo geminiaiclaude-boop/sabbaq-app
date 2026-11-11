@@ -1,5 +1,6 @@
 package app.sabbaq.core.engine.zones
 
+import app.sabbaq.core.engine.BilingualTerms
 import app.sabbaq.core.engine.DecisionEngine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -25,11 +26,9 @@ object ZoneAliases {
     /** True when [destination] names an active zone of [zonesJson] by one of its aliases. */
     fun matches(destination: String?, zonesJson: String): Boolean {
         if (destination.isNullOrBlank() || zonesJson.isBlank() || "aliases" !in zonesJson) return false
-        val text = " " + words(DecisionEngine.fold(destination)) + " "
-        return aliases(zonesJson).any { " $it " in text }
+        val text = " " + BilingualTerms.words(DecisionEngine.fold(destination)) + " "
+        return aliases(zonesJson).any { BilingualTerms.wholeWordIn(text, it) }
     }
-
-    private fun words(folded: String) = folded.map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").trim().replace(Regex("\\s+"), " ")
 
     private fun aliases(zonesJson: String): List<String> = cache.getOrPut(zonesJson) {
         if (cache.size > 16) cache.clear()
@@ -37,8 +36,8 @@ object ZoneAliases {
             (json.parseToJsonElement(zonesJson) as JsonArray).filterIsInstance<JsonObject>()
                 .filter { (it["active"] as? JsonPrimitive)?.booleanOrNull != false }
                 .flatMap { z -> (z["aliases"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull } }
-                .flatMap { app.sabbaq.core.engine.BilingualTerms.expand(DecisionEngine.fold(it)) }
-                .map { words(it) }.filter { it.length >= 2 }.distinct()
+                .flatMap { BilingualTerms.expand(DecisionEngine.fold(it)) }
+                .map { BilingualTerms.words(it) }.filter { it.length >= 2 }.distinct()
         }.getOrDefault(emptyList())
     }
 }

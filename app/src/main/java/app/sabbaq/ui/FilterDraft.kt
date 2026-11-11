@@ -111,6 +111,7 @@ data class FilterDraft(
         val cy = whole("clickY", clickY, errors)
         if (turboEnabled && (cx == null || cy == null)) { errors["clickX"] = needPoint(); errors["clickY"] = needPoint() }
         if (rating != null && rating > 5.0) errors["minRating"] = invalid()
+        if (bypassTimeEnabled && (bypass == null || bypass <= 0.0)) errors["bypassTimePrice"] = invalid()
         if (minP != null && maxP != null && maxP > 0 && minP > maxP) { errors["minPrice"] = rangeError(); errors["maxPrice"] = rangeError() }
         if (minT != null && maxT != null && maxT > 0 && minT > maxT) { errors["minTime"] = rangeError(); errors["maxTime"] = rangeError() }
         if (dMin != null && dMax != null && dMin > dMax) { errors["smartDelayMin"] = rangeError(); errors["smartDelayMax"] = rangeError() }

@@ -43,6 +43,14 @@ class ConditionsDraftTest {
     }
 
     @Test
+    fun the_time_bypass_asks_for_its_price() {
+        val v = FilterDraft(timeEnabled = true, maxTime = "10", bypassTimeEnabled = true, bypassTimePrice = "").validate()
+        assertFalse(v.isValid)
+        assertTrue("bypassTimePrice" in v.errors)
+        assertTrue(FilterDraft(timeEnabled = true, maxTime = "10", bypassTimeEnabled = true, bypassTimePrice = "40").validate().isValid)
+    }
+
+    @Test
     fun limits_and_modes_round_trip() {
         val config = EngineConfig(
             minPrice = 12.5, maxPrice = 80.0, minTime = 2, maxTime = 9, logicMode = LogicMode.OR,

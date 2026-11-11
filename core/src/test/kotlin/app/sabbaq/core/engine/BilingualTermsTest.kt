@@ -28,6 +28,19 @@ class BilingualTermsTest {
         assertEquals("dest_excluded", d.reason)
     }
 
+    /** The other-language form is a whole word: «ميناء» must not catch every airport, «الحرم» not «Muharram». */
+    @Test fun the_other_language_form_matches_whole_words_only() {
+        val port = EngineConfig(destHomeMode = DestinationMode.EXCLUDE, destExcludeEnabled = true, destExcludeKeywords = "ميناء")
+        assertTrue("an airport is not a port", DecisionEngine.decide(englishAirport, port).accept)
+        val seaport = englishAirport.copy(destination = "Jeddah Islamic Port", addresses = listOf("Al Olaya, Riyadh", "Jeddah Islamic Port"))
+        assertEquals("dest_excluded", DecisionEngine.decide(seaport, port).reason)
+        val haram = EngineConfig(destHomeMode = DestinationMode.EXCLUDE, destExcludeEnabled = true, destExcludeKeywords = "الحرم")
+        val street = englishAirport.copy(destination = "Muharram Street", addresses = listOf("Al Olaya, Riyadh", "Muharram Street"))
+        assertTrue(DecisionEngine.decide(street, haram).accept)
+        assertTrue("the Arabic article on the address side", DecisionEngine.keywordHit(DecisionEngine.fold("طريق المطار"), listOf("airport")))
+        assertTrue("typed words still match inside words, as in the reference", DecisionEngine.keywordHit("airport road", listOf("port")))
+    }
+
     @Test fun an_arabic_alias_names_a_zone_in_an_english_offer() {
         val zones = """[{"name":"منطقتي","active":true,"aliases":["المطار"],"points":[[1,1],[1,2],[2,2]]}]"""
         assertTrue(ZoneAliases.matches("King Khalid International Airport", zones))

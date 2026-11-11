@@ -57,6 +57,34 @@ class ZoneEngineTest {
         assertTrue("500 zones took $eachMs ms for one decision on the main thread", eachMs < 40)
     }
 
+    /** A price rejection keeps its reason (field telemetry, 2026-11-11: the zone stage took the blame for it). */
+    @Test fun a_price_rejection_is_not_blamed_on_a_zone() {
+        val strict = excludeCfg.copy(destExcludeZonesRejectOnUnknown = true, priceEnabled = true, minPrice = 50.0)
+        val near = { ZoneEngine(Env(doubleArrayOf(24.88, 46.71))) }
+        val priced = DecisionEngine.decide(ride(null).copy(acceptNode = FakeAccept), strict, false, near())
+        assertFalse(priced.accept)
+        assertEquals("failed_price", priced.reason)
+        val unknown = DecisionEngine.decide(ride(null).copy(acceptNode = FakeAccept), strict.copy(minPrice = 10.0), false, near())
+        assertEquals("the zone reason still shows when the price passes", "dest_exclude_zone_unknown_reject", unknown.reason)
+    }
+
+    /** The price that lifts the time condition needs a value: zero lifted it for every offer. */
+    @Test fun the_time_bypass_needs_a_price() {
+        val late = ParsedRide(price = 20.0, minutes = 30)
+        val timed = EngineConfig(timeEnabled = true, maxTime = 10, bypassTimeEnabled = true)
+        assertFalse("no bypass price: the time condition still applies", DecisionEngine.decide(late, timed).accept)
+        assertTrue(DecisionEngine.decide(late, timed.copy(bypassTimePrice = 15.0)).accept)
+        assertFalse(DecisionEngine.decide(late, timed.copy(bypassTimePrice = 25.0)).accept)
+    }
+
+    /** A zone's own name rejects without the driver's position (handbook: aliases need no location). */
+    @Test fun an_avoided_zone_name_rejects_without_a_position() {
+        val named = excludeCfg.copy(destExcludeZonesJson = airport.replace("\"active\":true", "\"active\":true,\"aliases\":[\"الصالة الخامسة\"]"))
+        assertEquals("dest_excluded_zone", ZoneEngine(Env(null)).evaluate(ride("الصالة الخامسة"), named, true, null).rejectReason)
+        assertNull("the list switched off", ZoneEngine(Env(null)).evaluate(ride("الصالة الخامسة"),
+            named.copy(destExcludeZonesEnabled = false), true, null).rejectReason)
+    }
+
     /** «المناطق الجاهزة» (owner, 2026-11-09): the administration's zones reject only with their own switch, off by default. */
     @Test fun ready_zones_apply_only_with_their_own_switch() {
         val decide = { c: EngineConfig -> DecisionEngine.decide(ride("مطار الملك خالد الدولي").copy(acceptNode = FakeAccept), c, false, ZoneEngine(Env())) }

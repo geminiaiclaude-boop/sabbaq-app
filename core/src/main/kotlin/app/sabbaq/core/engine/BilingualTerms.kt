@@ -54,4 +54,19 @@ object BilingualTerms {
         val group = index[key] ?: (if (key.startsWith("ال")) index[key.removePrefix("ال")] else index["ال$key"])
         return if (group == null) setOf(key) else group + key
     }
+
+    /** [folded] with every character that is not a letter or a digit as one space. */
+    fun words(folded: String): String =
+        folded.map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").trim().replace(Regex("\\s+"), " ")
+
+    /**
+     * True when [term] stands as whole words in [spaced] (" " + [words] + " "), with or without the Arabic article
+     * «ال». The other-language forms are matched this way only: «port» must not catch «airport», nor «haram» «Muharram».
+     */
+    fun wholeWordIn(spaced: String, term: String): Boolean {
+        val w = words(term)
+        if (w.length < 2) return false
+        if (" $w " in spaced) return true
+        return if (w.startsWith("ال")) " ${w.removePrefix("ال")} " in spaced else " ال$w " in spaced
+    }
 }
