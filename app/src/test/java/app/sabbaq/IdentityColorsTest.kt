@@ -7,14 +7,15 @@ import java.io.File
 
 /**
  * The navy identity (owner, 2026-11-10) reaches what Android draws outside Compose too: notification
- * accents, the window behind the first frame and the launch splash. The logo keeps its own colours.
+ * accents, the window behind the first frame and the launch splash, and the logo itself: navy with the green
+ * accent (owner, 2026-11-10: the purple and yellow logo stood out against the new identity).
  */
 class IdentityColorsTest {
-    private val retired = listOf("4E2A84", "F5F2FA", "120B1F", "D3BFFF")
+    private val retired = listOf("4E2A84", "F5F2FA", "120B1F", "D3BFFF", "341862", "FFD21F")
 
-    @Test fun no_retired_purple_outside_the_logo() {
+    @Test fun no_retired_purple_or_yellow_anywhere() {
         val hits = (File("src/main/java").walkTopDown().filter { it.extension == "kt" } +
-            File("src/main/res").walkTopDown().filter { it.name == "themes.xml" })
+            File("src/main/res").walkTopDown().filter { it.name == "themes.xml" || it.parentFile.name == "drawable" })
             .flatMap { f -> retired.filter { f.readText().contains(it, ignoreCase = true) }.map { "${f.path}: $it" } }
             .toList()
         assertEquals(emptyList<String>(), hits)
