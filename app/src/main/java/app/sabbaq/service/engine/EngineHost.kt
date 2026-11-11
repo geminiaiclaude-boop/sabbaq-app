@@ -290,9 +290,13 @@ class EngineHost(
             if (result.startUptime < newestDecidedReadStart) return
             newestDecidedReadStart = result.startUptime
             if (!allowed()) return
-            val hold = if (!config().policy.switches.partialReread || frame.priceHolds >= MAX_PRICE_HOLDS) 0L else PartialFrame.priceHoldMs(
-                result.parsed?.acceptNode != null, result.parsed?.price, config().priceFilterOn, System.currentTimeMillis() - frame.detectedAtMs,
-                config().policy.timing.let { t -> if (result.parsed?.provider == "bolt") t.boltPriceHoldMs else t.priceHoldMs })
+            val elapsed = System.currentTimeMillis() - frame.detectedAtMs
+            val hold = if (!config().policy.switches.partialReread || frame.priceHolds >= MAX_PRICE_HOLDS) 0L else maxOf(
+                PartialFrame.priceHoldMs(result.parsed?.acceptNode != null, result.parsed?.price, config().priceFilterOn, elapsed,
+                    config().policy.timing.let { t -> if (result.parsed?.provider == "bolt") t.boltPriceHoldMs else t.priceHoldMs }),
+                // The destination drawn a moment after the fare (owner, 2026-11-11): wait for it when a rule needs it.
+                PartialFrame.destinationHoldMs(result.parsed?.acceptNode != null, result.parsed?.addressAmbiguous == true,
+                    config().destinationMatters, elapsed))
             if (hold > 0L) {
                 val next = frame.copy(abandons = 0, priceHolds = frame.priceHolds + 1)
                 main.postDelayed({ if (allowed() && flow.pending == null) bookRootRead(next) }, hold)

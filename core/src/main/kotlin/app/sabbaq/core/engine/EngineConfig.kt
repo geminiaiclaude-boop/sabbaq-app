@@ -129,6 +129,9 @@ data class EngineConfig(
     /** `Pk.execute(config)`: destination rules need the whole tree, never the subtree or view-id shortcut. */
     val needsFullTree: Boolean get() = destCheckEnabled || excludeOn || zoneStageOn || paymentFilterMode != PaymentMode.ALL
 
+    /** A rule that needs the offer's destination: keywords, zones or the smart destination. */
+    val destinationMatters: Boolean get() = destCheckEnabled || excludeOn || zoneStageOn
+
     /** Any geographic rule is switched on, so the decision takes the full path (b9 fast-path guard). */
     val zoneStageOn: Boolean get() = smartDestActive || destZonesEnabled || destExcludeZonesEnabled || sharedZonesOn
 

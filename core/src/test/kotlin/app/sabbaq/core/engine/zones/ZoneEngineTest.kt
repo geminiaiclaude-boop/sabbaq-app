@@ -277,4 +277,36 @@ class ZoneEngineTest {
         assertTrue(DecisionEngine.decide(ride("مطار الملك خالد الدولي"), EngineConfig(priceEnabled = false, timeEnabled = false), zones = zones).accept)
         assertTrue(DecisionEngine.decide(ride("شارع التحلية العليا"), includeCfg, zones = zones).accept)
     }
+
+    /**
+     * The whole path with the city names file (owner, 2026-11-11): names from the file's shape go to the place cache as
+     * a warmed zone puts them, and English Jeeny destinations are then accepted or rejected by the zones they lie in.
+     */
+    @Test fun english_destinations_through_the_city_names_file() {
+        val file = """{"v":1,"n":[[["شارع العليا","Olaya Street"],[2469000,4668000]],[["مركز المملكة","Kingdom Centre"],[2471100,4667400]],""" +
+            """[["مطار الملك خالد الدولي","King Khalid International Airport"],[2495900,4671100]]]}"""
+        val riyadh = listOf(doubleArrayOf(24.40, 46.35), doubleArrayOf(24.40, 47.10), doubleArrayOf(25.10, 47.10), doubleArrayOf(25.10, 46.35))
+        val names = ZoneCacheWarm.newEntries(ZoneCacheWarm.parseCityNames(file, riyadh)!!, emptySet())
+        val cacheJson = names.entries.joinToString(",", "{", "}") { (key, n) ->
+            "\"$key\":{\"points\":[" + n.points.joinToString(",") { "{\"lat\":${it[0]},\"lng\":${it[1]}}" } + "]}"
+        }
+        val env = Env().apply { index = PoiIndex.parse(cacheJson) }
+        val go = { dest: String -> DecisionEngine.decide(ride(dest).copy(acceptNode = FakeAccept), includeCfg, false, ZoneEngine(env)) }
+        assertTrue("inside «أذهب إليها»", go("Olaya Street").accept)
+        assertEquals("outside «أذهب إليها»", "outside_dest_zone", go("Kingdom Centre").reason)
+        val avoid = { dest: String -> DecisionEngine.decide(ride(dest).copy(acceptNode = FakeAccept), excludeCfg, false, ZoneEngine(env)) }
+        assertFalse("inside «أتجنبها»", avoid("King Khalid International Airport").accept)
+        assertTrue("outside «أتجنبها»", avoid("Kingdom Centre").accept)
+    }
+
+    /** Jeeny draws the addresses after the fare (owner, 2026-11-11): wait a moment for them when a rule needs them. */
+    @Test fun the_destination_is_awaited_only_when_a_rule_needs_it() {
+        val hold = app.sabbaq.core.engine.PartialFrame::destinationHoldMs
+        assertEquals(250L, hold(true, true, true, 0L, app.sabbaq.core.engine.PartialFrame.DESTINATION_HOLD_MS))
+        assertEquals(50L, hold(true, true, true, 200L, app.sabbaq.core.engine.PartialFrame.DESTINATION_HOLD_MS))
+        assertEquals("then decided as before", 0L, hold(true, true, true, 300L, app.sabbaq.core.engine.PartialFrame.DESTINATION_HOLD_MS))
+        assertEquals("no destination rule: no wait", 0L, hold(true, true, false, 0L, app.sabbaq.core.engine.PartialFrame.DESTINATION_HOLD_MS))
+        assertEquals("destination read: no wait", 0L, hold(true, false, true, 0L, app.sabbaq.core.engine.PartialFrame.DESTINATION_HOLD_MS))
+        assertTrue(includeCfg.destinationMatters && excludeCfg.destinationMatters && !EngineConfig().destinationMatters)
+    }
 }
