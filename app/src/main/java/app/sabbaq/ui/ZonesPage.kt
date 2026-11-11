@@ -227,17 +227,7 @@ internal fun ZoneKindPage(
     SabbaqPageHeader(
         stringResource(when (kind) { ZoneKind.GO -> R.string.zone_include_title; ZoneKind.AVOID -> R.string.zone_exclude_title; ZoneKind.GOV -> R.string.zk_gov_title }),
         stringResource(when (kind) { ZoneKind.GO -> R.string.zk_go_intro; ZoneKind.AVOID -> R.string.zk_avoid_intro; ZoneKind.GOV -> R.string.zk_gov_intro }),
-    ) {
-        if (kind != ZoneKind.GOV) {
-            val activeNow = ZoneLimit.activeCount(draft.zonesJson, draft.excludeZonesJson)
-            val of = ZoneLimit.countOf(policy.maxActiveZones, include.size + exclude.size)
-            Text(
-                if (of != null) stringResource(R.string.zp_active_of, activeNow, of) else stringResource(R.string.zp_active_count, activeNow),
-                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.testTag("zones-active-count"),
-            )
-        }
-    }
+    )
     if (kind != ZoneKind.GOV) ZoneLocationNotice(draft)
     notice?.let { (text, warn) ->
         Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("zones-notice"),

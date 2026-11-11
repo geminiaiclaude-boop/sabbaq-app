@@ -186,11 +186,8 @@ private fun ZoneKindCard(kind: ZoneKind, draft: FilterDraft, onOpen: (ZoneKind) 
     val tone = when (kind) { ZoneKind.GO -> brand.success; ZoneKind.AVOID -> colors.error; ZoneKind.GOV -> androidx.compose.ui.graphics.Color(0xFF2563EB) }
     val title = stringResource(when (kind) { ZoneKind.GO -> R.string.zone_include_title; ZoneKind.AVOID -> R.string.zone_exclude_title; ZoneKind.GOV -> R.string.zk_gov_title })
     val body = stringResource(when (kind) { ZoneKind.GO -> R.string.zk_card_go; ZoneKind.AVOID -> R.string.zk_card_avoid; ZoneKind.GOV -> R.string.zk_card_gov })
-    val state = when (kind) {
-        ZoneKind.GO -> stringResource(R.string.zk_card_count, if (draft.zonesEnabled) draft.zones(exclude = false).count { it.active } else 0, draft.zones(exclude = false).size)
-        ZoneKind.AVOID -> stringResource(R.string.zk_card_count, if (draft.excludeZonesEnabled) draft.zones(exclude = true).count { it.active } else 0, draft.zones(exclude = true).size)
-        ZoneKind.GOV -> stringResource(if (draft.governmentZones) R.string.zk_gov_on else R.string.zk_gov_off)
-    }
+    // No «N مفعّلة من M» on the cards (owner, 2026-11-11); the ready zones keep their on/off word.
+    val state = if (kind == ZoneKind.GOV) stringResource(if (draft.governmentZones) R.string.zk_gov_on else R.string.zk_gov_off) else null
     androidx.compose.material3.Surface(
         shape = MaterialTheme.shapes.medium,
         color = tone.copy(alpha = 0.06f),
@@ -210,7 +207,8 @@ private fun ZoneKindCard(kind: ZoneKind, draft: FilterDraft, onOpen: (ZoneKind) 
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ZoneCountPill(state, tone, Modifier.weight(1f))
+                if (state != null) ZoneCountPill(state, tone, Modifier.weight(1f))
+                else androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                 // Every zone card opens its own page; the drawing map opens only from that page's add button (owner, 2026-11-11).
                 SabbaqButton(stringResource(R.string.zk_open), onClick = { onOpen(kind) }, fillWidth = false,
                     style = SabbaqButtonStyle.Secondary, modifier = Modifier.testTag("zone-card-${kind.name.lowercase()}-open"))

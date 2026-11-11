@@ -975,8 +975,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="zp_unknown_exclude_title">When the destination cannot be placed (places I avoid)</string>
     <string name="zp_map_failed">The map could not load. Check the internet, then try again.</string>
     <string name="zp_map_retry">Try again</string>
-    <string name="zp_active_of">%1$d on of %2$d</string>
-    <string name="zp_active_count">%1$d on</string>
     <string name="zp_state_corners">%1$s · %2$d corners</string>
     <string name="zp_state_corners_km">%1$s · %2$d corners · ~%3$d km away</string>
     <string name="zp_shared_meta">%1$d corners</string>
@@ -1212,7 +1210,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="zk_card_go">Sabbaq accepts only offers that end inside the places you draw.</string>
     <string name="zk_card_avoid">Sabbaq rejects offers heading into the places you draw.</string>
     <string name="zk_card_gov">Sabbaq rejects offers heading to airports, hospitals and embassies in your city. Off until you switch it on.</string>
-    <string name="zk_card_count">%1$d on of %2$d</string>
     <string name="zk_open">Open</string>
     <string name="zk_added_counts">%1$d zones · %2$d on · tap to view and edit</string>
     <string name="zk_added_open">Open the added zones</string>
