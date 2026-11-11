@@ -4,6 +4,9 @@
 -- words, more place groups), an avoided zone's name without the driver's position, and the time bypass needing a
 -- price. Data only, the same rules as the phone's EnginePolicy.parse (EnginePolicyServerContractTest). Phones of
 -- schema 5 and below never receive a schema-6 policy (public.engine_policy filters by p_schema since 0057).
+-- The same schema makes the rest of the accept cycle remote (owner, 2026-11-11: «اذا حصلت اي مشكلة او عدم قبول طلبات
+-- نقدر نعالجها عن بعد»): package names a ride app may move to, the reading budgets and the tap's hold, how many times
+-- an offer waits for its fare or destination, and the clock limit before taps stop as tampering.
 
 create or replace function private.engine_policy_spec() returns jsonb
 language sql immutable as $$
@@ -62,7 +65,10 @@ language sql immutable as $$
         "petra.point_label_ids": "id",
         "petra.point_subtitle_ids": "id",
         "petra.pickup_labels": "word",
-        "petra.dropoff_labels": "word"
+        "petra.dropoff_labels": "word",
+        "apps.jeeny_packages": "package",
+        "apps.bolt_packages": "package",
+        "apps.petra_packages": "package"
       },
       "timing": {
         "post_accept_timeout_ms": [3000, 15000], "same_ride_cooldown_ms": [500, 10000],
@@ -72,7 +78,12 @@ language sql immutable as $$
         "bolt_price_hold_ms": [0, 400],
         "click_retry_gap_ms": [40, 200],
         "click_retry_window_ms": [0, 1000],
-        "bolt_click_retry_window_ms": [0, 1500]
+        "bolt_click_retry_window_ms": [0, 1500],
+        "subtree_parse_budget_ms": [5, 100],
+        "probe_budget_ms": [5, 60],
+        "booked_read_idle_budget_ms": [10, 200],
+        "late_capture_budget_ms": [20, 300],
+        "min_tap_hold_ms": [20, 200]
       },
       "reread": [50, 2000, 3],
       "switches": ["root_tap", "turbo", "partial_reread", "learned_id_fallback", "beside_reject_fallback",
@@ -80,10 +91,11 @@ language sql immutable as $$
       "max_entries": 60, "max_word": 40,
       "schema": 6,
       "schema5_keys": ["tap", "profiles", "zones"],
-      "schema6_keys": ["decision"],
+      "schema6_keys": ["decision", "apps.jeeny_packages", "apps.bolt_packages", "apps.petra_packages", "subtree_parse_budget_ms", "probe_budget_ms", "booked_read_idle_budget_ms", "late_capture_budget_ms", "min_tap_hold_ms"],
       "decision": {"destination_hold_ms": [0, 600],
                    "flags": ["keep_condition_reason", "other_language", "other_language_whole_word", "alias_without_location", "bypass_needs_price"],
-                   "place_terms": {"max_groups": 40, "group": [2, 6], "word": [2, 40]}},
+                   "place_terms": {"max_groups": 40, "group": [2, 6], "word": [2, 40]},
+                   "max_holds": [0, 4], "clock_tamper_hours": [1, 72]},
       "zones": {"unknown_exclude_radius_km": [1, 50], "verdict_ttl_ms": [0, 3600000], "region_deg": [0.2, 3.0],
                 "corridor_every_ms": [30000, 600000], "geocode_order": ["server", "phone", "photon", "nominatim"]},
       "tap": {"climb_hops": [0, 6], "max_target_share": [0.05, 1.0], "methods": ["semantic", "parent", "gesture"]},
@@ -128,7 +140,11 @@ begin
     -- Phones of schema 4 and below refuse "tap" and "profiles": a policy using them is schema 5.
     if v_schema in (1, 2, 3, 4) and (p_body ? 'tap' or p_body ? 'profiles' or p_body ? 'zones') then e := e || 'schema_needs_5'::text; end if;
     -- Phones of schema 5 and below refuse "decision": a policy using it is schema 6.
-    if v_schema in (1, 2, 3, 4, 5) and p_body ? 'decision' then e := e || 'schema_needs_6'::text; end if;
+    if v_schema in (1, 2, 3, 4, 5) and (p_body ? 'decision' or exists (
+        select 1 from unnest(array['lists', 'timing']) sect
+        where jsonb_typeof(p_body -> sect) = 'object'
+          and exists (select 1 from jsonb_object_keys(p_body -> sect) x where x in (select jsonb_array_elements_text(s -> 'schema6_keys')))))
+    then e := e || 'schema_needs_6'::text; end if;
     -- A policy using a schema-2 part must say so, so that it is never served to older phones.
     if v_schema = 1 and (p_body ? 'reading' or (jsonb_typeof(p_body -> 'lists') = 'object' and exists (
             select 1 from jsonb_object_keys(p_body -> 'lists') x
@@ -151,6 +167,8 @@ begin
                 for item in select * from jsonb_array_elements(v -> part) loop
                     if jsonb_typeof(item) <> 'string'
                        or (kind = 'id' and (item #>> '{}') !~ '^[A-Za-z0-9_]{1,64}$')
+                       or (kind = 'package' and (char_length(item #>> '{}') not between 3 and 100
+                            or (item #>> '{}') !~ '^[A-Za-z][A-Za-z0-9_]*([.][A-Za-z][A-Za-z0-9_]*)+$'))
                        or (kind = 'word' and (char_length(btrim(item #>> '{}')) = 0
                             or char_length(btrim(item #>> '{}')) > (s ->> 'max_word')::int
                             or (item #>> '{}') ~ '[[:cntrl:]]')) then
@@ -296,6 +314,10 @@ begin
                        or (v #>> '{}')::numeric not between (s -> 'decision' -> 'destination_hold_ms' ->> 0)::numeric
                                                        and (s -> 'decision' -> 'destination_hold_ms' ->> 1)::numeric
                     then e := e || 'decision:destination_hold_ms'::text; end if;
+                elsif k in ('max_holds', 'clock_tamper_hours') then
+                    if jsonb_typeof(v) <> 'number' or (v #>> '{}') !~ '^[0-9]+$'
+                       or (v #>> '{}')::numeric not between (s -> 'decision' -> k ->> 0)::numeric and (s -> 'decision' -> k ->> 1)::numeric
+                    then e := e || ('decision:' || k); end if;
                 elsif (s -> 'decision' -> 'flags') ? k then
                     if jsonb_typeof(v) <> 'boolean' then e := e || ('decision:' || k); end if;
                 elsif k = 'place_terms' then

@@ -69,6 +69,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         host.onConnected()
         instance = this
         applyTargetPackages()
+        // A policy that adds a ride app's new package must reach the listened packages at once, not at the next save.
+        app.sabbaq.fleet.EnginePolicyRepository.onChange = { android.os.Handler(android.os.Looper.getMainLooper()).post { if (instance === this) applyTargetPackages() } }
         TelemetryRepository.trace(TelemetryStage.SERVICE_CONNECTED, reasonCode = "ready", detail = "engine=v3")
         A11yLostAlert.cancel(this)
         // Android rebinds the accessibility service after killing the process: bring the
@@ -91,6 +93,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
             updateRequired = FleetRepository.updateRequired(),
             // A resigned, repackaged or debugged copy of Sabbaq does not tap (owner, 2026-11-06).
             tampered = app.sabbaq.security.TamperInspector.tampered(this),
+            clockTamperMs = app.sabbaq.fleet.EnginePolicyRepository.policy().decision.clockTamperHours * 3_600_000L,
         )
         // The gate never lowers it; only a licence answer's server time does (SupabaseClient).
         if (result.newestSeenMs - Settings.newestSeenMs >= NEWEST_SEEN_WRITE_STEP_MS) Settings.newestSeenMs = result.newestSeenMs

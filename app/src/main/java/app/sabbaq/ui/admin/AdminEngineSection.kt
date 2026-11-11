@@ -57,7 +57,7 @@ import kotlinx.coroutines.launch
 private enum class DraftPart(val prefixes: List<String>) {
     JEENY(listOf("jeeny.")), BOLT(listOf("bolt.")), PETRA(listOf("petra.")), CONFIRM(listOf("verify.", "host.")),
     // Schema 4's lists had no place here: trip mode, the phone makers' settings screens and the maps buttons.
-    MORE(listOf("trip.", "setup.", "maps.")),
+    MORE(listOf("trip.", "setup.", "maps.", "apps.")),
     READING(emptyList()), TIMING(emptyList()), SWITCHES(emptyList()),
     SCREENS(emptyList()),
     DECISION(emptyList()),
@@ -189,9 +189,9 @@ internal fun AdminEngineSection(session: AdminSession) {
                             Text((stringResource(R.string.ad_built_in_2)) + spec.base.take(10).joinToString("، ") + if (spec.base.size > 10) " … (${spec.base.size})" else "",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             AdminField(stringResource(R.string.ad_add), draft.adds[key].orEmpty(), { v -> draft = draft.copy(adds = draft.adds + (key to v)) },
-                                maxLength = 2500, ltr = spec.kind == EnginePolicy.Kind.ID)
+                                maxLength = 2500, ltr = spec.kind != EnginePolicy.Kind.WORD)
                             AdminField(stringResource(R.string.ad_remove_2), draft.removes[key].orEmpty(), { v -> draft = draft.copy(removes = draft.removes + (key to v)) },
-                                maxLength = 2500, ltr = spec.kind == EnginePolicy.Kind.ID)
+                                maxLength = 2500, ltr = spec.kind != EnginePolicy.Kind.WORD)
                             HorizontalDivider()
                         }
                     }
@@ -406,6 +406,12 @@ private fun DecisionDraft(draft: EngineDraft, onChange: (EngineDraft) -> Unit) {
     AdminField(stringResource(R.string.ad_destination_hold), draft.destinationHold,
         { v -> onChange(draft.copy(destinationHold = v.filter(Char::isDigit).take(3))) }, keyboard = KeyboardType.Number, ltr = true,
         hint = stringResource(R.string.ad_built_in_2) + d.destinationHoldMs)
+    AdminField(stringResource(R.string.ad_max_holds), draft.maxHolds,
+        { v -> onChange(draft.copy(maxHolds = v.filter(Char::isDigit).take(1))) }, keyboard = KeyboardType.Number, ltr = true,
+        hint = stringResource(R.string.ad_built_in_2) + d.maxHolds)
+    AdminField(stringResource(R.string.ad_clock_tamper_hours), draft.clockTamperHours,
+        { v -> onChange(draft.copy(clockTamperHours = v.filter(Char::isDigit).take(2))) }, keyboard = KeyboardType.Number, ltr = true,
+        hint = stringResource(R.string.ad_built_in_2) + d.clockTamperHours)
     EnginePolicy.DecisionRules.FLAGS.keys.forEach { key ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(AdminEngine.decisionLabel(key), modifier = Modifier.weight(1f))

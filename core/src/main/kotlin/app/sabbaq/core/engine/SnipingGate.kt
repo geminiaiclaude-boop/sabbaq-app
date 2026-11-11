@@ -29,13 +29,15 @@ object SnipingGate {
          * never refuses a legitimate driver, and it leaves the engine off for a tampered one.
          */
         tampered: Boolean = false,
+        /** How far behind the newest server time the clock may be (policy «decision.clock_tamper_hours»). */
+        clockTamperMs: Long = CLOCK_TAMPER_THRESHOLD_MS,
     ): Result {
         if (tampered) return Result(false, "app_tampered", newestSeenMs)
         if (!disclosureAccepted) return Result(false, "disclosure_required", newestSeenMs)
         if (!monitoringWanted) return Result(false, "service_paused", newestSeenMs)
         if (updateRequired) return Result(false, "update_required", newestSeenMs)
         val behind = newestSeenMs - nowMs
-        if (behind > CLOCK_TAMPER_THRESHOLD_MS) return Result(false, "clock_tampered", newestSeenMs)
+        if (behind > clockTamperMs) return Result(false, "clock_tampered", newestSeenMs)
         val newest = maxOf(newestSeenMs, nowMs)
         if (subscriptionEndsAtMs <= 0L) return Result(false, "subscription_unknown", newest)
         if (nowMs > subscriptionEndsAtMs) return Result(false, "subscription_expired", newest)

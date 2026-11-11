@@ -1820,4 +1820,6 @@
     <string name="ad_destination_hold">انتظار ظهور الوجهة (مللي ثانية، 0–600؛ 0 = بلا انتظار)</string>
     <string name="ad_place_terms">أسماء الأماكن باللغتين (مكان في كل سطر، وأسماؤه بينها فاصلة)</string>
     <string name="ad_place_terms_hint">مثال: العليا, Olaya, Al Olaya</string>
+    <string name="ad_max_holds">عدد مرات انتظار سعر العرض أو وجهته (0–4)</string>
+    <string name="ad_clock_tamper_hours">ساعات تأخر ساعة الجوال المسموحة قبل إيقاف النقر (1–72)</string>
 </resources>

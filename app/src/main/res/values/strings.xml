@@ -1813,4 +1813,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="ad_destination_hold">Wait for the destination to appear (ms, 0–600; 0 = no wait)</string>
     <string name="ad_place_terms">Place names in both languages (one place per line, its names separated by commas)</string>
     <string name="ad_place_terms_hint">Example: العليا, Olaya, Al Olaya</string>
+    <string name="ad_max_holds">Times one offer waits for its fare or destination (0–4)</string>
+    <string name="ad_clock_tamper_hours">Hours the phone’s clock may lag before taps stop (1–72)</string>
 </resources>

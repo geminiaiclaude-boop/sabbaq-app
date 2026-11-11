@@ -66,6 +66,49 @@ class EnginePolicyDecisionTest {
         assertTrue(DecisionEngine.decide(late, timed.copy(policy = EnginePolicy(decision = EnginePolicy.DecisionRules(bypassNeedsPrice = false)))).accept)
     }
 
+    /** The rest of the accept cycle (owner, 2026-11-11): a ride app's new package, budgets, holds and the clock limit. */
+    @Test fun the_accept_cycle_parts_are_read_and_bounded() {
+        val p = parse("""{"schema":6,"lists":{"apps.jeeny_packages":{"add":["com.jeeny.captain"]}},
+            "timing":{"subtree_parse_budget_ms":40,"min_tap_hold_ms":60},"decision":{"max_holds":3,"clock_tamper_hours":6}}""").getOrThrow()
+        assertEquals(listOf("com.jeeny.captain"), p.list("apps.jeeny_packages"))
+        assertEquals(40L, p.timing.subtreeParseBudgetMs)
+        assertEquals(60L, p.timing.minTapHoldMs)
+        assertEquals("unnamed budgets keep the engine's own", OfferFlow.PROBE_BUDGET_MS, p.timing.probeBudgetMs)
+        assertEquals(3, p.decision.maxHolds)
+        assertEquals(6, p.decision.clockTamperHours)
+        assertTrue("entry:apps.bolt_packages" in errors("""{"schema":6,"lists":{"apps.bolt_packages":{"add":["no dots"]}}}"""))
+        assertTrue("schema_needs_6" in errors("""{"schema":5,"timing":{"min_tap_hold_ms":60}}"""))
+        assertTrue("schema_needs_6" in errors("""{"schema":5,"lists":{"apps.petra_packages":{"add":["com.petra.x"]}}}"""))
+        assertTrue("timing:probe_budget_ms" in errors("""{"schema":6,"timing":{"probe_budget_ms":1}}"""))
+        assertTrue("decision:max_holds" in errors("""{"schema":6,"decision":{"max_holds":9}}"""))
+    }
+
+    @Test fun a_ride_app_that_moved_is_followed_by_policy() {
+        val moved = "com.jeeny.captain"
+        val p = parse("""{"schema":6,"lists":{"apps.jeeny_packages":{"add":["$moved"]}}}""").getOrThrow()
+        try {
+            RideApps.usePolicy(EnginePolicy.DEFAULT)
+            assertFalse(RideApps.isListed(moved))
+            RideApps.usePolicy(p)
+            assertEquals(RideApp.JEENY, RideApps.of(moved, TargetApp.BOTH))
+            assertEquals(null, RideApps.of(moved, TargetApp.BOLT))
+            assertTrue(RideApps.isListed(moved))
+            assertTrue(moved in RideApps.packages(TargetApp.JEENY, "app.sabbaq.driver"))
+            assertFalse(moved in RideApps.packages(TargetApp.PETRA, "app.sabbaq.driver"))
+            assertTrue("the built-in package stays", RideApps.JEENY_PACKAGE in RideApps.packages(TargetApp.JEENY, "app.sabbaq.driver"))
+        } finally {
+            RideApps.usePolicy(EnginePolicy.DEFAULT)
+        }
+    }
+
+    @Test fun the_clock_limit_and_the_plain_hold_come_from_the_policy() {
+        val now = 10L * 3_600_000L
+        val behind = now + 3L * 3_600_000L
+        assertEquals("clock_tampered", SnipingGate.check(true, true, now + 86_400_000L, behind, now).reason)
+        assertTrue(SnipingGate.check(true, true, now + 86_400_000L, behind, now, clockTamperMs = 6L * 3_600_000L).allowed)
+        assertEquals(60L, TapStyle.tap(1f, 1f, 10, 10, stealth = false, turbo = false, gauss = { 0.0 }, uniform = { 0.5 }, plainHoldMs = 60L).holdMs)
+    }
+
     @Test fun the_destination_hold_comes_from_the_policy() {
         assertEquals(380L, PartialFrame.destinationHoldMs(true, true, true, 20L, 400L))
         assertEquals("zero turns the hold off", 0L, PartialFrame.destinationHoldMs(true, true, true, 0L, 0L))

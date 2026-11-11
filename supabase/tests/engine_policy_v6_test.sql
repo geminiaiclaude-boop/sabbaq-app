@@ -20,3 +20,14 @@ select pg_temp.expect_v6('decision:place_terms' = any(private.engine_policy_erro
 select pg_temp.expect_v6('unknown_decision:code' = any(private.engine_policy_errors('{"schema":6,"decision":{"code":"x"}}'::jsonb)), 'unknown decision key');
 select pg_temp.expect_v6('schema' = any(private.engine_policy_errors('{"schema":7}'::jsonb)), 'schema 7 is unknown');
 select pg_temp.expect_v6(private.engine_policy_errors('{"schema":5,"zones":{"region_deg":0.5}}'::jsonb) = '{}', 'schema 5 unchanged');
+-- The rest of the accept cycle (0074): packages, reading budgets and the tap's hold, holds and the clock limit.
+select pg_temp.expect_v6(private.engine_policy_errors('{"schema":6,"lists":{"apps.jeeny_packages":{"add":["com.jeeny.driver"]}},
+    "timing":{"subtree_parse_budget_ms":40,"probe_budget_ms":20,"booked_read_idle_budget_ms":60,"late_capture_budget_ms":120,"min_tap_hold_ms":60},
+    "decision":{"max_holds":3,"clock_tamper_hours":6}}'::jsonb) = '{}', 'packages, budgets, holds and clock pass');
+select pg_temp.expect_v6('entry:apps.bolt_packages' = any(private.engine_policy_errors('{"schema":6,"lists":{"apps.bolt_packages":{"add":["not a package"]}}}'::jsonb)), 'a package name only');
+select pg_temp.expect_v6('entry:apps.bolt_packages' = any(private.engine_policy_errors('{"schema":6,"lists":{"apps.bolt_packages":{"add":["nodot"]}}}'::jsonb)), 'a package has a dot');
+select pg_temp.expect_v6('schema_needs_6' = any(private.engine_policy_errors('{"schema":5,"lists":{"apps.petra_packages":{"add":["com.petra.x"]}}}'::jsonb)), 'packages need schema 6');
+select pg_temp.expect_v6('schema_needs_6' = any(private.engine_policy_errors('{"schema":5,"timing":{"min_tap_hold_ms":60}}'::jsonb)), 'the new timings need schema 6');
+select pg_temp.expect_v6('timing:subtree_parse_budget_ms' = any(private.engine_policy_errors('{"schema":6,"timing":{"subtree_parse_budget_ms":500}}'::jsonb)), 'budget bound');
+select pg_temp.expect_v6('decision:max_holds' = any(private.engine_policy_errors('{"schema":6,"decision":{"max_holds":9}}'::jsonb)), 'holds bound');
+select pg_temp.expect_v6('decision:clock_tamper_hours' = any(private.engine_policy_errors('{"schema":6,"decision":{"clock_tamper_hours":0}}'::jsonb)), 'clock bound');

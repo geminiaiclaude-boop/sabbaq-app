@@ -52,6 +52,10 @@ data class EnginePolicy(
         val bypassNeedsPrice: Boolean = true,
         /** More groups of one place in both languages, added to the built-in ones. */
         val placeTerms: List<List<String>> = emptyList(),
+        /** How many times one offer waits for its fare or destination before it is decided. */
+        val maxHolds: Int = 2,
+        /** How far behind the server's time the phone's clock may be before taps stop as tampering. */
+        val clockTamperHours: Int = 2,
     ) {
         /** The built-in groups and [placeTerms]. */
         val terms: BilingualTerms.Dictionary by lazy { BilingualTerms.withExtra(placeTerms) }
@@ -132,6 +136,12 @@ data class EnginePolicy(
         val clickRetryGapMs: Long = 70L,
         val clickRetryWindowMs: Long = 220L,
         val boltClickRetryWindowMs: Long = 560L,
+        /** Reading budgets and the tap's hold (schema 6): a slow phone whose reads run out of time is fixed here. */
+        val subtreeParseBudgetMs: Long = OfferFlow.SUBTREE_PARSE_BUDGET_MS,
+        val probeBudgetMs: Long = OfferFlow.PROBE_BUDGET_MS,
+        val bookedReadIdleBudgetMs: Long = OfferFlow.BOOKED_READ_IDLE_BUDGET_MS,
+        val lateCaptureBudgetMs: Long = OfferFlow.LATE_CAPTURE_BUDGET_MS,
+        val minTapHoldMs: Long = OfferFlow.MIN_TAP_HOLD_MS,
     ) {
         /** The value of the timing [key] (TIMING_BOUNDS). */
         fun value(key: String): Long = when (key) {
@@ -143,6 +153,11 @@ data class EnginePolicy(
             "click_retry_gap_ms" -> clickRetryGapMs
             "click_retry_window_ms" -> clickRetryWindowMs
             "bolt_click_retry_window_ms" -> boltClickRetryWindowMs
+            "subtree_parse_budget_ms" -> subtreeParseBudgetMs
+            "probe_budget_ms" -> probeBudgetMs
+            "booked_read_idle_budget_ms" -> bookedReadIdleBudgetMs
+            "late_capture_budget_ms" -> lateCaptureBudgetMs
+            "min_tap_hold_ms" -> minTapHoldMs
             else -> 0L
         }
 
@@ -180,7 +195,7 @@ data class EnginePolicy(
     /** "ep<version>" in each telemetry event, so the fleet's numbers split by policy. */
     val tag: String get() = "ep$version"
 
-    enum class Kind { WORD, ID }
+    enum class Kind { WORD, ID, PACKAGE }
 
     class ListSpec(val kind: Kind, val base: List<String>)
 
@@ -193,6 +208,8 @@ data class EnginePolicy(
         const val MAX_ENTRIES = 60
         const val MAX_WORD = 40
         private val ID = Regex("^[A-Za-z0-9_]{1,64}$")
+        /** An Android package name, as the server checks it (0074). */
+        val PACKAGE_NAME = Regex("^(?=.{3,100}$)[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$")
 
         /** Every list a policy may change, with its built-in value (the reference engine's). */
         val LISTS: Map<String, ListSpec> = linkedMapOf(
@@ -276,6 +293,10 @@ data class EnginePolicy(
             "petra.point_subtitle_ids" to ListSpec(Kind.ID, PetraScreenReader.POINT_SUBTITLE_IDS),
             "petra.pickup_labels" to ListSpec(Kind.WORD, PetraScreenReader.PICKUP_LABELS),
             "petra.dropoff_labels" to ListSpec(Kind.WORD, PetraScreenReader.DROPOFF_LABELS),
+            // Package names a ride app may move to (schema 6): added to RideApps' own, never replacing them.
+            "apps.jeeny_packages" to ListSpec(Kind.PACKAGE, emptyList()),
+            "apps.bolt_packages" to ListSpec(Kind.PACKAGE, emptyList()),
+            "apps.petra_packages" to ListSpec(Kind.PACKAGE, emptyList()),
         )
 
         /** Lists older phones (schema 1) do not know: a policy using them, or "reading", is schema 2. */
@@ -299,6 +320,11 @@ data class EnginePolicy(
             "click_retry_gap_ms" to 40L..200L,
             "click_retry_window_ms" to 0L..1000L,
             "bolt_click_retry_window_ms" to 0L..1500L,
+            "subtree_parse_budget_ms" to 5L..100L,
+            "probe_budget_ms" to 5L..60L,
+            "booked_read_idle_budget_ms" to 10L..200L,
+            "late_capture_budget_ms" to 20L..300L,
+            "min_tap_hold_ms" to 20L..200L,
         )
         val REREAD_BOUNDS = 50L..2000L
         const val MAX_REREADS = 3
@@ -341,7 +367,9 @@ data class EnginePolicy(
             // Older phones refuse "tap" and "profiles" as unknown: a policy using them is schema 5.
             if (SCHEMA5_KEYS.any { body.containsKey(it) } && schema != null && schema < 5) errors += "schema_needs_5"
             // Older phones refuse "decision" as unknown: a policy using it is schema 6.
-            if (SCHEMA6_KEYS.any { body.containsKey(it) } && schema != null && schema < 6) errors += "schema_needs_6"
+            val usesSchema6 = body.containsKey("decision") ||
+                listOf("lists", "timing").any { part -> (body[part] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA6_KEYS } }
+            if (usesSchema6 && schema != null && schema < 6) errors += "schema_needs_6"
 
             val lists = LinkedHashMap<String, Delta>()
             (body["lists"] ?: JsonObject(emptyMap())).let { el ->
@@ -353,7 +381,7 @@ data class EnginePolicy(
                     if (d == null || d.keys.any { it !in setOf("add", "remove") }) { errors += "list:$key"; continue }
                     val add = strings(d["add"]) ; val remove = strings(d["remove"])
                     if (add == null || remove == null || add.size > MAX_ENTRIES || remove.size > MAX_ENTRIES) { errors += "list:$key"; continue }
-                    val ok: (String) -> Boolean = if (spec.kind == Kind.ID) { s -> ID.matches(s) } else ::wordOk
+                    val ok: (String) -> Boolean = when (spec.kind) { Kind.ID -> { s -> ID.matches(s) }; Kind.PACKAGE -> { s -> PACKAGE_NAME.matches(s) }; Kind.WORD -> ::wordOk }
                     if ((add + remove).any { !ok(it) }) { errors += "entry:$key"; continue }
                     // Removing everything would blind a reader: at least one built-in or added entry must stay.
                     if (Delta(add, remove).over(spec.base).isEmpty()) { errors += "empty:$key"; continue }
@@ -393,6 +421,11 @@ data class EnginePolicy(
                     clickRetryGapMs = num("click_retry_gap_ms", 70L),
                     clickRetryWindowMs = num("click_retry_window_ms", 220L),
                     boltClickRetryWindowMs = num("bolt_click_retry_window_ms", 560L),
+                    subtreeParseBudgetMs = num("subtree_parse_budget_ms", 15L),
+                    probeBudgetMs = num("probe_budget_ms", 10L),
+                    bookedReadIdleBudgetMs = num("booked_read_idle_budget_ms", 30L),
+                    lateCaptureBudgetMs = num("late_capture_budget_ms", 80L),
+                    minTapHoldMs = num("min_tap_hold_ms", 40L),
                 )
             }
 
@@ -504,8 +537,12 @@ data class EnginePolicy(
                     (v as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: run { errors += "decision:$key"; null }
                 } ?: DecisionRules.FLAGS.getValue(key)
                 val terms = obj["place_terms"]?.let { v -> placeTerms(v) ?: run { errors += "decision:place_terms"; null } }
+                fun int(key: String, range: IntRange, default: Int): Int = obj[key]?.let { v ->
+                    (v as? JsonPrimitive)?.let(::wholeNumber)?.takeIf { it in range } ?: run { errors += "decision:$key"; null }
+                } ?: default
                 decision = DecisionRules(hold ?: d.destinationHoldMs, flag("keep_condition_reason"), flag("other_language"),
-                    flag("other_language_whole_word"), flag("alias_without_location"), flag("bypass_needs_price"), terms ?: d.placeTerms)
+                    flag("other_language_whole_word"), flag("alias_without_location"), flag("bypass_needs_price"), terms ?: d.placeTerms,
+                    int("max_holds", MAX_HOLDS, d.maxHolds), int("clock_tamper_hours", CLOCK_TAMPER_HOURS, d.clockTamperHours))
             }
 
             return if (errors.isEmpty()) Result.success(EnginePolicy(version!!, lists, timing, switches, reading, tap, profiles, zones, decision))
@@ -522,8 +559,10 @@ data class EnginePolicy(
         /** Parts phones of schema 4 and below refuse as unknown: a policy using one is schema 5. */
         val SCHEMA5_KEYS = setOf("tap", "profiles", "zones")
         /** Parts phones of schema 5 and below refuse as unknown: a policy using one is schema 6. */
-        val SCHEMA6_KEYS = setOf("decision")
-        val DECISION_KEYS = setOf("destination_hold_ms", "place_terms") + DecisionRules.FLAGS.keys
+        val SCHEMA6_KEYS = setOf("decision", "apps.jeeny_packages", "apps.bolt_packages", "apps.petra_packages", "subtree_parse_budget_ms", "probe_budget_ms", "booked_read_idle_budget_ms", "late_capture_budget_ms", "min_tap_hold_ms")
+        val DECISION_KEYS = setOf("destination_hold_ms", "place_terms", "max_holds", "clock_tamper_hours") + DecisionRules.FLAGS.keys
+        val MAX_HOLDS = 0..4
+        val CLOCK_TAMPER_HOURS = 1..72
         val DESTINATION_HOLD = 0L..600L
         const val MAX_PLACE_GROUPS = 40
         val PLACE_GROUP_SIZE = 2..6

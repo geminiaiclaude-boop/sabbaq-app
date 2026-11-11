@@ -31,6 +31,9 @@ object EnginePolicyRepository {
     @Volatile private var blocked: Set<Int> = emptySet()
     private val failures = ArrayDeque<Long>()
 
+    /** Called after the policy in use changes (the accessibility service re-applies the ride apps' packages). */
+    @Volatile var onChange: (() -> Unit)? = null
+
     fun init(context: Context) {
         val app = context.applicationContext
         appContext = app
@@ -39,6 +42,7 @@ object EnginePolicyRepository {
         prefs.getString(KEY_POLICY, null)?.let(::decode)?.let { o ->
             EnginePolicy.parse(o).getOrNull()?.takeIf { it.version !in blocked }?.let { current = it }
         }
+        app.sabbaq.core.engine.RideApps.usePolicy(current)
     }
 
     /** The policy the engine reads with now. */
@@ -91,6 +95,8 @@ object EnginePolicyRepository {
         // Counters gathered so far are sent now, so few of them carry the new policy's tag.
         TelemetryRepository.flushNow()
         current = next
+        app.sabbaq.core.engine.RideApps.usePolicy(next)
+        runCatching { onChange?.invoke() }
     }
 
     private fun decode(text: String): JsonObject? = runCatching { Json.parseToJsonElement(text) as JsonObject }.getOrNull()

@@ -205,7 +205,7 @@ class EngineHost(
 
     /** `probeOfferSignal` (§6): offer words within depth 4, 8 children per node, 10 ms. */
     private fun probeOfferSignal(node: AccessibilityNodeInfo): Probe {
-        val deadline = SystemClock.uptimeMillis() + OfferFlow.PROBE_BUDGET_MS
+        val deadline = SystemClock.uptimeMillis() + config().policy.timing.probeBudgetMs
         var timedOut = false
         fun scan(n: AccessibilityNodeInfo, depth: Int): Boolean {
             if (depth > 4) return false
@@ -254,7 +254,7 @@ class EngineHost(
             root = runCatching { service.rootInActiveWindow }.getOrNull()
             val app = root?.let { appOf(it.packageName?.toString(), cfg) }
             if (root != null && app != null) {
-                val idle = if (frame.abandons < OfferFlow.MAX_BOOKED_READ_ABANDONS) start + OfferFlow.BOOKED_READ_IDLE_BUDGET_MS else 0L
+                val idle = if (frame.abandons < OfferFlow.MAX_BOOKED_READ_ABANDONS) start + cfg.policy.timing.bookedReadIdleBudgetMs else 0L
                 parsed = runCatching {
                     RideApps.read(app, LiveNode(root), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() },
                         idleDeadline = idle, abort = abort,
@@ -291,7 +291,7 @@ class EngineHost(
             newestDecidedReadStart = result.startUptime
             if (!allowed()) return
             val elapsed = System.currentTimeMillis() - frame.detectedAtMs
-            val hold = if (!config().policy.switches.partialReread || frame.priceHolds >= MAX_PRICE_HOLDS) 0L else maxOf(
+            val hold = if (!config().policy.switches.partialReread || frame.priceHolds >= config().policy.decision.maxHolds) 0L else maxOf(
                 PartialFrame.priceHoldMs(result.parsed?.acceptNode != null, result.parsed?.price, config().priceFilterOn, elapsed,
                     config().policy.timing.let { t -> if (result.parsed?.provider == "bolt") t.boltPriceHoldMs else t.priceHoldMs }),
                 // The destination drawn a moment after the fare (owner, 2026-11-11): wait for it when a rule needs it.
@@ -329,7 +329,7 @@ class EngineHost(
             source = "subtree"
             app = appOf(subtree.packageName?.toString(), cfg) ?: return
             parsed = RideApps.read(app, LiveNode(subtree), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() },
-                hardDeadline = SystemClock.uptimeMillis() + OfferFlow.SUBTREE_PARSE_BUDGET_MS,
+                hardDeadline = SystemClock.uptimeMillis() + cfg.policy.timing.subtreeParseBudgetMs,
                 appVersion = profileVersion(app, cfg), onProfile = ::reportProfile)
             if (parsed?.aborted == true || (parsed?.acceptNode == null && parsed?.isActiveRide != true)) parsed = null
             // Decided by the full read, which holds an offer whose fare has not drawn yet.
@@ -526,7 +526,7 @@ class EngineHost(
     private fun styledGesture(x: Float, y: Float, width: Int, height: Int): Boolean {
         val cfg = config()
         val t = TapStyle.tap(x, y, width, height, cfg.stealthGesturesEnabled, cfg.turboModeEnabled,
-            gauss = { random.nextGaussian() }, uniform = { Math.random() })
+            gauss = { random.nextGaussian() }, uniform = { Math.random() }, plainHoldMs = cfg.policy.timing.minTapHoldMs)
         return gestureAt(t.x, t.y, t.holdMs)
     }
     private val random = java.util.Random()
@@ -550,7 +550,7 @@ class EngineHost(
         }
     }
 
-    private fun gestureAt(x: Float, y: Float, holdMs: Long = OfferFlow.MIN_TAP_HOLD_MS): Boolean {
+    private fun gestureAt(x: Float, y: Float, holdMs: Long = config().policy.timing.minTapHoldMs): Boolean {
         app.sabbaq.fleet.FloatingBubble.letTouchesThrough()
         val path = Path().apply { moveTo(x, y) }
         val gesture = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0L, holdMs)).build()
@@ -579,7 +579,7 @@ class EngineHost(
         main.postDelayed({
             val root = runCatching { service.rootInActiveWindow }.getOrNull()
                 ?.takeIf { appOf(it.packageName?.toString(), cfg) == RideApp.JEENY } ?: return@postDelayed
-            val deadline = SystemClock.uptimeMillis() + OfferFlow.LATE_CAPTURE_BUDGET_MS
+            val deadline = SystemClock.uptimeMillis() + cfg.policy.timing.lateCaptureBudgetMs
             val late = runCatching {
                 JeenyScreenReader(cfg) { SystemClock.uptimeMillis() }.read(LiveNode(root), height, collectAddresses = true, hardDeadline = deadline)
             }.getOrNull() ?: return@postDelayed
@@ -674,7 +674,6 @@ class EngineHost(
     private companion object {
         /** The reference engine's accept tone id (A11y 1103: startTone(86, 800)). */
         const val ACCEPT_TONE = 86
-        const val MAX_PRICE_HOLDS = 2
         const val PROFILE_REPORT_GAP_MS = 5_000L
         const val FOLLOW_UP_POLL_MS = 120L
         val NOISE_WIDGETS = listOf("scrollbar", "edittext", "progressbar", "seekbar", "switch", "toast")

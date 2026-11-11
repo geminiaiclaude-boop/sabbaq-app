@@ -16,10 +16,21 @@ object RideApps {
     const val PETRA_PACKAGE = "com.petraride_captain"
     private val JEENY_WORDS = listOf("jeeny", "easytaxi", "taxi", "ride", "driver")
 
+    /** Package names the engine policy adds (schema 6, «apps.*_packages»): a ride app that moved is followed remotely. */
+    @Volatile private var extra: Map<RideApp, List<String>> = emptyMap()
+
+    fun usePolicy(policy: EnginePolicy) {
+        extra = mapOf(RideApp.JEENY to policy.list("apps.jeeny_packages"), RideApp.BOLT to policy.list("apps.bolt_packages"),
+            RideApp.PETRA to policy.list("apps.petra_packages")).filterValues { it.isNotEmpty() }
+    }
+
+    private fun watched(app: RideApp, target: TargetApp) = target == TargetApp.BOTH || target.name == app.name
+
     /** The app a package belongs to when [target] watches it, else null. */
     fun of(packageName: String?, target: TargetApp): RideApp? {
         val p = packageName?.lowercase() ?: return null
         if (p.startsWith("app.sabbaq")) return null
+        extra.entries.firstOrNull { (_, list) -> list.any { it.lowercase() == p } }?.let { (app, _) -> return app.takeIf { watched(it, target) } }
         return when {
             p == BOLT_PACKAGE || "mtakso" in p -> RideApp.BOLT.takeIf { target == TargetApp.BOLT || target == TargetApp.BOTH }
             p == PETRA_PACKAGE || "petraride" in p -> RideApp.PETRA.takeIf { target == TargetApp.PETRA || target == TargetApp.BOTH }
@@ -37,7 +48,10 @@ object RideApps {
      */
     fun isListed(packageName: String?): Boolean = packageName != null && packageName in ridePackages(TargetApp.BOTH)
 
-    private fun ridePackages(target: TargetApp): Array<String> = when (target) {
+    private fun ridePackages(target: TargetApp): Array<String> =
+        builtInPackages(target) + extra.filterKeys { watched(it, target) }.values.flatten()
+
+    private fun builtInPackages(target: TargetApp): Array<String> = when (target) {
         TargetApp.JEENY -> arrayOf(JEENY_PACKAGE)
         TargetApp.BOLT -> arrayOf(BOLT_PACKAGE)
         TargetApp.PETRA -> arrayOf(PETRA_PACKAGE, "com.PetraRide_Captain")

@@ -26,7 +26,7 @@ class EnginePolicyServerContractTest {
 
     @Test fun same_lists_and_kinds() {
         val server = (spec["lists"] as JsonObject).mapValues { (it.value as JsonPrimitive).content }
-        val phone = EnginePolicy.LISTS.mapValues { if (it.value.kind == EnginePolicy.Kind.ID) "id" else "word" }
+        val phone = EnginePolicy.LISTS.mapValues { it.value.kind.name.lowercase() }
         assertEquals(phone, server)
     }
 
@@ -79,6 +79,9 @@ class EnginePolicyServerContractTest {
         assertEquals(listOf(EnginePolicy.PLACE_GROUP_SIZE.first.toLong(), EnginePolicy.PLACE_GROUP_SIZE.last.toLong()),
             (terms["group"] as JsonArray).map { (it as JsonPrimitive).long })
         assertEquals(listOf(2L, EnginePolicy.MAX_WORD.toLong()), (terms["word"] as JsonArray).map { (it as JsonPrimitive).long })
+        assertEquals(listOf(EnginePolicy.MAX_HOLDS.first.toLong(), EnginePolicy.MAX_HOLDS.last.toLong()), (d["max_holds"] as JsonArray).map { (it as JsonPrimitive).long })
+        assertEquals(listOf(EnginePolicy.CLOCK_TAMPER_HOURS.first.toLong(), EnginePolicy.CLOCK_TAMPER_HOURS.last.toLong()),
+            (d["clock_tamper_hours"] as JsonArray).map { (it as JsonPrimitive).long })
     }
 
     @Test fun same_schema_and_reading_bounds() {
