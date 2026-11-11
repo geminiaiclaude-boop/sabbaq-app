@@ -163,6 +163,33 @@ object ZoneCacheWarm {
     fun cityCovers(bbox: List<Double>, polygon: List<DoubleArray>): Boolean =
         bbox.size == 4 && polygon.size >= 3 && polygon.all { it[1] >= bbox[0] && it[0] >= bbox[1] && it[1] <= bbox[2] && it[0] <= bbox[3] }
 
+    /**
+     * How many places (features with their names) a city names file holds, in one pass without a JSON tree: every
+     * array opened right inside `n` is one place. Brackets inside names are skipped with their strings.
+     */
+    fun cityNameGroups(body: String): Int {
+        var depth = 0
+        var groups = 0
+        var inString = false
+        var escaped = false
+        for (c in body) {
+            if (inString) {
+                when {
+                    escaped -> escaped = false
+                    c == '\\' -> escaped = true
+                    c == '"' -> inString = false
+                }
+                continue
+            }
+            when (c) {
+                '"' -> inString = true
+                '[' -> { depth++; if (depth == 2) groups++ }
+                ']' -> depth--
+            }
+        }
+        return groups
+    }
+
     /** The city names file as stored on the phone: «<city>|<savedAt>» on its first line, then the body. */
     fun encodeCityNames(city: String, savedAt: Long, body: String): String = "$city|$savedAt\n$body"
 

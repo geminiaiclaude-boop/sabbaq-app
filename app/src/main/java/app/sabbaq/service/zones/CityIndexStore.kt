@@ -11,6 +11,7 @@ import app.sabbaq.core.engine.zones.CityPlace
 import app.sabbaq.core.engine.zones.GeoBox
 import app.sabbaq.core.engine.zones.ZoneCacheWarm
 import app.sabbaq.service.maps.MapPackStore
+import app.sabbaq.telemetry.TelemetryRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -63,6 +64,21 @@ object CityIndexStore {
     @Volatile private var namesRead = false
     @Volatile private var districts: Triple<String, Long, List<CityIndex.District>>? = null
     @Volatile private var districtsRead = false
+    /** (city, saved at, places) of the stored names file: counted once per download. */
+    @Volatile private var namesCount: Triple<String, Long, Int>? = null
+
+    /** Places in the names file of the driver's current city; 0 when it has none for this city (RegionReport). */
+    fun namesInCity(context: Context): Int {
+        val pack = MapPackStore.currentCity(context) ?: return 0
+        val stored = storedNames(context)?.takeIf { it.first == pack.id } ?: return 0
+        namesCount?.takeIf { it.first == stored.first && it.second == stored.second }?.let { return it.third }
+        val n = ZoneCacheWarm.cityNameGroups(stored.third)
+        namesCount = Triple(stored.first, stored.second, n)
+        return n
+    }
+
+    /** District outlines on the phone (RegionReport). */
+    fun districtCount(context: Context): Int = storedDistricts(context)?.third?.size ?: 0
 
     private fun storedDistricts(context: Context): Triple<String, Long, List<CityIndex.District>>? {
         if (!districtsRead) {
@@ -106,6 +122,7 @@ object CityIndexStore {
         val now = System.currentTimeMillis()
         runCatching { namesFile(context).writeText(ZoneCacheWarm.encodeCityNames(pack.id, now, body)) }
         names = Triple(pack.id, now, body)
+        TelemetryRepository.regionSoon()
         return true
     }
 
@@ -127,6 +144,7 @@ object CityIndexStore {
         val now = System.currentTimeMillis()
         runCatching { districtsFile(context).writeText(CityIndex.encodeDistricts(city, now, list)) }
         districts = Triple(city, now, list)
+        TelemetryRepository.regionSoon()
         return true
     }
 
