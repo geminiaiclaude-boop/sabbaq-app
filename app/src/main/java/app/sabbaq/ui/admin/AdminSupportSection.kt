@@ -28,8 +28,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material3.Badge
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -188,7 +186,6 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
             toggling = toggling,
             staged = staged,
             onStage = { staged = it; uploadedPath = null; pendingClientId = null },
-            onBack = { leave() },
             onReplyChange = { reply = it.take(1000); pendingClientId = null },
             onSend = {
                 val body = reply.trim()
@@ -327,7 +324,6 @@ private fun ConversationView(
     toggling: Boolean,
     staged: SupportAttachment?,
     onStage: (SupportAttachment?) -> Unit,
-    onBack: () -> Unit,
     onReplyChange: (String) -> Unit,
     onSend: () -> Unit,
     onReact: (SupportMessage, String) -> Unit,
@@ -351,7 +347,6 @@ private fun ConversationView(
         Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = (if (LocaleManager.isArabic()) "العودة إلى المحادثات" else "Back to conversations")) }
                     Column(Modifier.weight(1f)) {
                         Text(conversation?.name ?: "…", style = MaterialTheme.typography.titleMedium)
                         val meta = listOfNotNull(conversation?.phone?.takeIf { it.isNotEmpty() }, conversation?.appVersion?.let { (if (LocaleManager.isArabic()) "الإصدار $it" else "version $it") }).joinToString(" · ")

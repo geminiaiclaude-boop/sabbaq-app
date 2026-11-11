@@ -37,7 +37,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.sabbaq.LocaleManager
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import app.sabbaq.R
 import androidx.compose.ui.res.stringResource
 import app.sabbaq.stats.DecisionLogOutcome
@@ -54,7 +53,7 @@ import java.time.format.DateTimeFormatter
  * and cards, so every secondary page reads alike.
  */
 @Composable
-internal fun OfferDecisionLogScreen(onBack: () -> Unit, onDiagnosisAction: (DiagnosisAction) -> Unit = {}) {
+internal fun OfferDecisionLogScreen(onDiagnosisAction: (DiagnosisAction) -> Unit = {}) {
     val context = LocalContext.current
     val liveRows by OfferDecisionLogStore.rows.collectAsState()
     var rows by remember { mutableStateOf(OfferDecisionLogStore.snapshot()) }
@@ -63,19 +62,6 @@ internal fun OfferDecisionLogScreen(onBack: () -> Unit, onDiagnosisAction: (Diag
     var message by remember { mutableStateOf<SabbaqStatus?>(null) }
 
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(MaterialTheme.shapes.small)
-                .clickable(onClickLabel = stringResource(R.string.odl_back), role = Role.Button, onClick = onBack)
-                .heightIn(min = 48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            // Auto-mirrored: points left in English, right in Arabic (the way back in each).
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, contentDescription = null)
-            Text(stringResource(R.string.odl_back), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        }
         SabbaqPageHeader(stringResource(R.string.nav_history), stringResource(R.string.odl_subtitle))
 
         // Three cards a driver reads (owner, 2026-11-10): is Sabbaq working, the numbers, and why each offer was taken

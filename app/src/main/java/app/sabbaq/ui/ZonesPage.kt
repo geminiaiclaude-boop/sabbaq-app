@@ -147,7 +147,6 @@ internal fun ZoneKindPage(
     draft: FilterDraft,
     errors: Map<String, String>,
     onDraftChange: (FilterDraft) -> Unit,
-    onBack: () -> Unit,
 ) {
     var editing by rememberSaveable(stateSaver = ZoneRefSaver) { mutableStateOf<ZoneRef?>(null) }
     var deleting by remember { mutableStateOf<ZoneRef?>(null) }
@@ -235,7 +234,6 @@ internal fun ZoneKindPage(
         }
     }
 
-    BackRow(onBack)
     val mine = if (isExclude) exclude else include
     val listOn = if (isExclude) draft.excludeZonesEnabled else draft.zonesEnabled
     SabbaqPageHeader(
@@ -314,7 +312,6 @@ internal fun ZoneKindPage(
             Surface(Modifier.fillMaxSize().testTag("zones-list-page"), color = MaterialTheme.colorScheme.background) {
                 Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    BackRow { listOpen = false }
                     SharedZonesCard(policy.zonesJson, draft, onDraftChange, startOpen = true) { viewing = it }
                 }
             }
@@ -519,24 +516,6 @@ internal fun ZoneAdvancedCard(draft: FilterDraft, errors: Map<String, String>, o
         }
     }
     if (diagnosing) ZoneDiagnosisDialog(draft) { diagnosing = false }
-}
-
-@Composable
-private fun BackRow(onBack: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.small)
-            .clickable(onClickLabel = stringResource(R.string.zp_back), onClick = onBack)
-            .heightIn(min = 48.dp)
-            .testTag("zones-back"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // Auto-mirrored: points left in English, right in Arabic (the way back in each).
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, contentDescription = null)
-        Text(stringResource(R.string.zp_back), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-    }
 }
 
 /** What the engine does with an order whose destination cannot be placed, for one list. */

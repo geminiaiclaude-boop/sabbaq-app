@@ -207,7 +207,6 @@
     <string name="theme_system">حسب النظام</string>
     <string name="theme_light">فاتح</string>
     <string name="theme_dark">داكن</string>
-    <string name="settings_back">رجوع إلى الإعدادات</string>
     <string name="power_ready_title">يعمل بكامل طاقته</string>
     <string name="power_fix_title">ليعمل بكامل طاقته</string>
     <string name="power_ready_sub">يستمر مع قفل الشاشة، ويعود تلقائيًا بعد إعادة تشغيل الجوال.</string>
@@ -533,7 +532,6 @@
     <string name="osc_visible">مرئي</string>
     <string name="osc_rejected">مرفوض</string>
     <string name="osc_accepted">مقبول</string>
-    <string name="odl_back">رجوع</string>
     <string name="odl_subtitle">هل يعمل سبّاق الآن، وكم طلبًا رأى وقبل، ولماذا قبل كل طلب أو رفضه.</string>
     <string name="odl_latest">آخر الطلبات</string>
     <string name="odl_latest_sub">آخر 7 أيام. لا يتضمن نص الطلب أو العناوين أو الأجرة، ولا يُرفع إلى الخادم.</string>
@@ -984,7 +982,6 @@
     <string name="zp_unknown_exclude_title">إذا لم يُعرف مكان الوجهة (مناطق أتجنبها)</string>
     <string name="zp_map_failed">تعذّر تحميل الخريطة. تحقق من الإنترنت ثم أعد المحاولة.</string>
     <string name="zp_map_retry">إعادة المحاولة</string>
-    <string name="zp_back">رجوع</string>
     <string name="zp_active_of">%1$d مفعّلة من %2$d</string>
     <string name="zp_active_count">%1$d مفعّلة</string>
     <string name="zp_state_corners">%1$s · %2$d نقطة في المضلّع</string>

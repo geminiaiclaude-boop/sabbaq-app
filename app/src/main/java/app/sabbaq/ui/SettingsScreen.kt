@@ -784,7 +784,7 @@ fun SettingsScreen(
             DriverDestination.Zones, DriverDestination.ZonesAvoid, DriverDestination.ZonesReady -> DriverPage {
                 SabbaqAnimatedMessage(filtersMessage?.message, filtersMessage?.tone ?: SabbaqTone.Info)
                 val kind = when (destination) { DriverDestination.ZonesAvoid -> ZoneKind.AVOID; DriverDestination.ZonesReady -> ZoneKind.GOV; else -> ZoneKind.GO }
-                androidx.compose.runtime.key(kind) { ZoneKindPage(kind, draft, draftValidation.errors, ::updateDraft, onBack = ::goBack) }
+                androidx.compose.runtime.key(kind) { ZoneKindPage(kind, draft, draftValidation.errors, ::updateDraft) }
             }
 
             DriverDestination.Settings -> DriverPage {
@@ -846,7 +846,6 @@ fun SettingsScreen(
 
             DriverDestination.History -> DriverPage {
                 OfferDecisionLogScreen(
-                    onBack = ::goBack,
                     onDiagnosisAction = { action ->
                         when (action) {
                             DiagnosisAction.ACCESSIBILITY -> if (onOpenA11y().isFailure) {

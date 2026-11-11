@@ -27,7 +27,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.FilterChip
@@ -142,7 +141,7 @@ internal fun AdminDriversSection(session: AdminSession, consume: () -> AdminRequ
     BackHandler(enabled = openDriver != null) { openDriver = null }
     val id = openDriver
     if (id != null) {
-        AdminDriverPage(session, id, open, onBack = { openDriver = null }, onDeleted = { flash = it; openDriver = null })
+        AdminDriverPage(session, id, open, onDeleted = { flash = it; openDriver = null })
     } else {
         DriversTable(session, preset, flash, onOpen = { flash = null; openDriver = it })
     }
@@ -299,7 +298,7 @@ private fun DriverTableRow(row: AdminDriverRow, onClick: () -> Unit) {
 /** Everything about one driver, and every action on the account, on its own page. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AdminDriverPage(session: AdminSession, driverId: String, open: (AdminRequest) -> Unit, onBack: () -> Unit, onDeleted: (AdminNotice) -> Unit) {
+private fun AdminDriverPage(session: AdminSession, driverId: String, open: (AdminRequest) -> Unit, onDeleted: (AdminNotice) -> Unit) {
     val ar = LocaleManager.isArabic()
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -330,15 +329,6 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
     }
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize().testTag("admin-driver-page"), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item(key = "back") {
-            Row(
-                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onBack).heightIn(min = 48.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, contentDescription = null)
-                Text(stringResource(R.string.ad_all_drivers), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            }
-        }
         val d = detail
         if (d == null) {
             item(key = "loading") {

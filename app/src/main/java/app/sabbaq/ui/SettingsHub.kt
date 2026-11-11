@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AccessibilityNew
 import androidx.compose.material.icons.outlined.Apps
@@ -128,19 +127,6 @@ internal fun SettingsHubPage(
         return
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.small)
-            .clickable(onClickLabel = stringResource(R.string.settings_back), role = Role.Button) { section = null }
-            .heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // Auto-mirrored: points left in English, right in Arabic (the way back in each).
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, contentDescription = null)
-        Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-    }
     SabbaqPageHeader(stringResource(current.titleRes))
     when (current) {
         SettingsSection.Voice -> VoiceAlertsCard(Modifier.sabbaqEntrance(0))

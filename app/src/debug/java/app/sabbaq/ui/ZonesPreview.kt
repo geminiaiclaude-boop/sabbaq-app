@@ -32,8 +32,8 @@ internal fun ZonesPreview(editor: Boolean) {
             .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        ZoneKindPage(ZoneKind.GO, draft, emptyMap(), { draft = it }, onBack = {})
-        ZoneKindPage(ZoneKind.AVOID, draft, emptyMap(), { draft = it }, onBack = {})
+        ZoneKindPage(ZoneKind.GO, draft, emptyMap(), { draft = it })
+        ZoneKindPage(ZoneKind.AVOID, draft, emptyMap(), { draft = it })
     }
     if (editor) ZoneEditorDialog(initial = null, initialExclude = false, onDismiss = {}, onSave = { _, _ -> }, initialQuery = "العليا الرياض")
 }
