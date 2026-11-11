@@ -289,11 +289,6 @@ private fun DiagnosisLines(r: ZoneDiagnosis.Report, liveAsked: Boolean, busy: Bo
 }
 
 /**
- * The administration's default exclude zones for the driver's country: listed by name, each
- * viewable on the map, with the driver's own switch to apply them or not.
- */
-@Composable
-/**
  * The driver's city for the ready zones, kept current (owner, 2026-11-11: each driver sees his city's places). Read once,
  * a page stayed on «city unknown» when the position or the cities list arrived a moment later; now it fetches the list
  * and a fresh position itself and looks again every 2 s for a minute.
@@ -314,6 +309,10 @@ internal fun rememberDriverCity(): app.sabbaq.core.maps.MapPack? {
     return city
 }
 
+/**
+ * The administration's default exclude zones for the driver's country: listed by name, each
+ * viewable on the map, with the driver's own switch to apply them or not.
+ */
 @Composable
 internal fun SharedZonesCard(zonesJson: String, draft: FilterDraft, onDraftChange: (FilterDraft) -> Unit, startOpen: Boolean = false, onShowMap: (EditableZone) -> Unit) {
     if (ZoneJson.parse(zonesJson).isEmpty()) return

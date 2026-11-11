@@ -80,7 +80,7 @@ class EnginePolicyServerContractTest {
             (d["destination_hold_ms"] as JsonArray).map { (it as JsonPrimitive).long })
         val flags = (d["flags"] as JsonArray).map { (it as JsonPrimitive).content }
         assertEquals(EnginePolicy.DecisionRules.FLAGS.keys.toList(), flags)
-        assertEquals(EnginePolicy.DECISION_KEYS, setOf("destination_hold_ms", "place_terms") + flags)
+        assertEquals(EnginePolicy.DECISION_KEYS, setOf("destination_hold_ms", "place_terms", "max_holds", "clock_tamper_hours") + flags)
         val terms = d["place_terms"] as JsonObject
         assertEquals(EnginePolicy.MAX_PLACE_GROUPS.toLong(), (terms["max_groups"] as JsonPrimitive).long)
         assertEquals(listOf(EnginePolicy.PLACE_GROUP_SIZE.first.toLong(), EnginePolicy.PLACE_GROUP_SIZE.last.toLong()),

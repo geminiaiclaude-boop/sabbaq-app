@@ -1,5 +1,6 @@
 package app.sabbaq.fleet
 
+import app.sabbaq.core.engine.RideApps
 import android.content.Context
 import android.os.SystemClock
 import app.sabbaq.core.TelemetryStage
@@ -42,7 +43,7 @@ object EnginePolicyRepository {
         prefs.getString(KEY_POLICY, null)?.let(::decode)?.let { o ->
             EnginePolicy.parse(o).getOrNull()?.takeIf { it.version !in blocked }?.let { current = it }
         }
-        app.sabbaq.core.engine.RideApps.usePolicy(current)
+        RideApps.usePolicy(current)
     }
 
     /** The policy the engine reads with now. */
@@ -95,7 +96,7 @@ object EnginePolicyRepository {
         // Counters gathered so far are sent now, so few of them carry the new policy's tag.
         TelemetryRepository.flushNow()
         current = next
-        app.sabbaq.core.engine.RideApps.usePolicy(next)
+        RideApps.usePolicy(next)
         runCatching { onChange?.invoke() }
     }
 

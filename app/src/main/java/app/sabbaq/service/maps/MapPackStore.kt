@@ -1,5 +1,6 @@
 package app.sabbaq.service.maps
 
+import app.sabbaq.fleet.BackgroundRetry
 import android.content.Context
 import android.content.SharedPreferences
 import app.sabbaq.BuildConfig
@@ -78,7 +79,7 @@ object MapPackStore {
         val app = context.applicationContext
         // The cities list or the city's map not reached: asked again in the background (owner, 2026-11-11).
         scope.launch {
-            if (refresh(app) is Status.Failed) app.sabbaq.fleet.BackgroundRetry.retry("map_pack") { refresh(app) !is Status.Failed }
+            if (refresh(app) is Status.Failed) BackgroundRetry.retry("map_pack") { refresh(app) !is Status.Failed }
         }
     }
 

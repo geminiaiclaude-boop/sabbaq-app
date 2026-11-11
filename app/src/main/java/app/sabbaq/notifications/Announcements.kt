@@ -1,5 +1,6 @@
 package app.sabbaq.notifications
 
+import app.sabbaq.fleet.BackgroundRetry
 import android.content.Context
 import app.sabbaq.network.SupabaseClient
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -83,7 +84,7 @@ object Announcements {
     suspend fun checkOnOpen(context: Context) {
         if (!fetchAndShow(context)) {
             val app = context.applicationContext
-            app.sabbaq.fleet.BackgroundRetry.retry("announcements") { fetchAndShow(app) }
+            BackgroundRetry.retry("announcements") { fetchAndShow(app) }
         }
     }
 

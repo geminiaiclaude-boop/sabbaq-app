@@ -1,5 +1,6 @@
 package app.sabbaq.service.zones
 
+import app.sabbaq.fleet.BackgroundRetry
 import android.annotation.SuppressLint
 import android.content.Context
 import android.location.Location
@@ -151,7 +152,7 @@ object CityIndexStore {
         lastCheck = now
         // The city's names, districts or index not reached: asked again in the background (owner, 2026-11-11).
         scope.launch {
-            if (!refresh(app, force = false)) app.sabbaq.fleet.BackgroundRetry.retry("city_index") { refresh(app, force = false) }
+            if (!refresh(app, force = false)) BackgroundRetry.retry("city_index") { refresh(app, force = false) }
         }
     }
 
