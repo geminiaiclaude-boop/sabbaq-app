@@ -97,6 +97,8 @@ data class EngineConfig(
     val governmentZonesEnabled: Boolean = false,
     /** The default zones the driver switched off one by one ([zones.SharedZones.key] of each, as a JSON list). */
     val globalDestExcludeOffJson: String = "[]",
+    /** The ready places the driver switched on, by [app.sabbaq.core.engine.zones.SharedZones.key]; none by default. */
+    val globalDestExcludeOnJson: String = "[]",
     val globalZoneProximityKm: Double = 0.0,
     /** Smart destination ("heading home"): accept only destinations within [smartDestAngle]° of this point's bearing. */
     val smartDestActive: Boolean = false,

@@ -323,26 +323,22 @@ internal fun SharedZonesCard(zonesJson: String, draft: FilterDraft, onDraftChang
     val listed = remember(zonesJson, pack?.id) {
         SharedZones.listedFor(zonesJson, pack?.id).map { o -> ZoneJson.parse(JsonArray(listOf(o)).toString()).first() }
     }
-    val off = remember(draft.globalZonesOffJson) { SharedZones.parseOff(draft.globalZonesOffJson) }
+    val on = remember(draft.globalZonesOnJson) { SharedZones.parseOff(draft.globalZonesOnJson) }
     SabbaqCard(title = stringResource(R.string.zk_gov_title), modifier = Modifier.testTag("zones-shared")) {
-        Text(stringResource(R.string.zp_shared_body, stringResource(R.string.zk_gov_switch)), style = MaterialTheme.typography.bodySmall,
+        Text(stringResource(R.string.zp_shared_body_each), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (pack == null) {
             Text(stringResource(R.string.zp_shared_no_city), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("zones-shared-no-city"))
             return@SabbaqCard
         }
-        val onCount = if (!draft.governmentZones) 0 else listed.count { SharedZones.key(it.city, it.name) !in off }
+        val onCount = listed.count { SharedZones.key(it.city, it.name) in on }
         Text(stringResource(R.string.zp_shared_city, if (LocaleManager.isArabic()) pack.name_ar else pack.name_en, onCount, listed.size),
             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("zones-shared-city"))
         if (listed.isEmpty()) {
             Text(stringResource(R.string.zp_shared_none_city), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             return@SabbaqCard
-        }
-        if (!draft.governmentZones) {
-            Text(stringResource(R.string.zp_shared_all_off), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("zones-shared-all-off"))
         }
         // Folded by default: the summary says what applies; the list opens only when the driver wants it.
         var open by rememberSaveable { mutableStateOf(startOpen) }
@@ -378,8 +374,12 @@ internal fun SharedZonesCard(zonesJson: String, draft: FilterDraft, onDraftChang
                     IconButton(onClick = { onShowMap(z) }) {
                         Icon(Icons.Outlined.Map, contentDescription = stringResource(R.string.zp_show_map))
                     }
-                    Switch(checked = key !in off, enabled = draft.governmentZones, modifier = Modifier.testTag("zones-shared-switch-$key"),
-                        onCheckedChange = { on -> onDraftChange(draft.copy(globalZonesOffJson = SharedZones.writeOff(if (on) off - key else off + key))) })
+                    // Off until the driver turns it on (owner, 2026-11-11).
+                    Switch(checked = key in on, modifier = Modifier.testTag("zones-shared-switch-$key"),
+                        onCheckedChange = { turnOn ->
+                            val next = if (turnOn) on + key else on - key
+                            onDraftChange(draft.copy(globalZonesOnJson = SharedZones.writeOff(next), governmentZones = next.isNotEmpty(), globalZonesOptOut = false))
+                        })
                 }
             }
             if (pages > 1) {

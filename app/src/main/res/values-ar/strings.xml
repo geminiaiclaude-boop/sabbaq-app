@@ -1036,9 +1036,7 @@
     <string name="zp_suggest_warn_exclude">إضافة أي منها تجعل المحرك يرفض الرحلة من نصّها وحده، حتى حين يعجز عن تحديد موقع العنوان على الخريطة.</string>
     <string name="zp_suggest_note_include">تُقبل الرحلة التي تذكر وجهتها إحدى هذه الكلمات حين يكون فلتر كلمات الوجهة مفعّلًا.</string>
     <string name="zp_suggest_added">أُضيفت الكلمات المختارة.</string>
-    <string name="zp_shared_body">أماكن جاهزة رسمتها إدارة سبّاق لمدينتك. تعمل متى شغّلت «%1$s»، مستقلة عن مناطقك، ويمكنك إيقاف أي مكان وحده.</string>
     <string name="zp_shared_city">مدينتك: %1$s · مفعّل %2$d من %3$d</string>
-    <string name="zp_shared_all_off">المناطق الجاهزة مطفأة؛ شغّلها من أعلى صفحتها لتعمل.</string>
     <string name="zp_shared_show">عرض الأماكن (%1$d)</string>
     <string name="zp_shared_hide">إخفاء الأماكن</string>
     <string name="zp_shared_no_city">اسمح بالوصول إلى الموقع لتظهر هنا الأماكن الافتراضية في مدينتك.</string>
@@ -1210,21 +1208,17 @@
     <string name="zk_gov_title">المناطق الجاهزة</string>
     <string name="zk_go_intro">ارسم الأماكن التي تريد أن تنتهي فيها طلباتك. يقبل سبّاق الطلب متى كانت وجهته داخل إحداها.</string>
     <string name="zk_avoid_intro">ارسم الأماكن التي لا تريد الذهاب إليها. يرفض سبّاق الطلب متى كانت وجهته داخل إحداها.</string>
-    <string name="zk_gov_intro">مطارات ومستشفيات وسفارات وجهات حكومية في مدينتك، رسمتها الإدارة جاهزة فلا ترسمها بنفسك. إن شغّلتها يرفض سبّاق الطلب المتجه إليها.</string>
+    <string name="zk_gov_intro">مطارات ومستشفيات وسفارات ونقاط تفتيش في مدينتك رسمتها الإدارة. شغّل ما تريد أن يرفض سبّاق الطلبات المتجهة إليه.</string>
     <string name="zk_card_go">يقبل سبّاق فقط الطلبات التي تنتهي داخل الأماكن التي ترسمها.</string>
     <string name="zk_card_avoid">يرفض سبّاق الطلبات المتجهة إلى الأماكن التي ترسمها.</string>
-    <string name="zk_card_gov">يرفض سبّاق الطلبات المتجهة إلى المطارات والمستشفيات والسفارات في مدينتك. مطفأة حتى تشغّلها.</string>
+    <string name="zk_card_gov">مطارات ومستشفيات وسفارات ونقاط تفتيش في مدينتك. كل مكان متوقف حتى تشغّله.</string>
     <string name="zk_open">عرض</string>
     <string name="zk_added_counts">%1$d منطقة · %2$d مفعّلة · اضغط للعرض والتعديل</string>
     <string name="zk_added_open">فتح المناطق المضافة</string>
-    <string name="zk_gov_switch">تشغيل المناطق الجاهزة</string>
-    <string name="zk_gov_switch_sub">مطفأة افتراضيًا. عند التشغيل يرفض سبّاق الطلب الذي وجهته داخل أحد هذه الأماكن، ويمكنك إيقاف أي مكان وحده من القائمة.</string>
     <string name="zk_gov_on">مفعّلة</string>
     <string name="zk_gov_off">مطفأة</string>
     <string name="zk_gov_places">الأماكن الجاهزة في %1$s</string>
     <string name="zk_gov_no_city">مدينتك</string>
-    <string name="risk_ready_on">سيرفض سبّاق كل طلب وجهته داخل أحد هذه الأماكن (مطارات ومستشفيات وسفارات في مدينتك)، حتى لو لم ترسم أي منطقة بنفسك.</string>
-    <string name="risk_ready_off">سيقبل سبّاق الطلبات المتجهة إلى هذه الأماكن ما دامت تطابق بقية شروطك.</string>
     <string name="acc_id_support_code">رمز التشخيص: %1$s</string>
     <string name="zk_map_open">عرض الخريطة كاملة</string>
     <!-- Screen texts moved from inline Arabic/English pairs (2026-11-10). -->
@@ -1820,4 +1814,5 @@
     <string name="list_previous">السابق</string>
     <string name="list_next">التالي</string>
     <string name="list_page_of">صفحة %1$d من %2$d</string>
+    <string name="zp_shared_body_each">أماكن جاهزة رسمتها إدارة سبّاق لمدينتك. كل مكان متوقف حتى تشغّله بنفسك، مستقلًا عن مناطقك.</string>
 </resources>

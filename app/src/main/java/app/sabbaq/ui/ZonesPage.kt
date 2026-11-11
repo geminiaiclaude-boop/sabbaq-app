@@ -240,10 +240,10 @@ internal fun ZoneKindPage(
     if (kind != ZoneKind.GOV && error != null) Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 
     // The map of this page's zones; a zone is opened from the card under it.
-    val off = remember(draft.globalZonesOffJson) { SharedZones.parseOff(draft.globalZonesOffJson) }
+    val on = remember(draft.globalZonesOnJson) { SharedZones.parseOff(draft.globalZonesOnJson) }
     val areas = when (kind) {
         ZoneKind.GOV -> government.map { z ->
-            val on = draft.governmentZones && SharedZones.key(z.city, z.name) !in off
+            val on = SharedZones.key(z.city, z.name) in on
             MapArea(z.points, if (on) "#2563eb" else "#787878", "#1d4ed8", if (on) 0.26 else 0.12)
         }
         else -> mine.map { z ->
@@ -268,7 +268,7 @@ internal fun ZoneKindPage(
     }
 
     if (kind == ZoneKind.GOV) {
-        GovernmentZonesPanel(draft, onDraftChange, government, off, cityName = pack?.let { if (app.sabbaq.LocaleManager.isArabic()) it.name_ar else it.name_en },
+        GovernmentZonesPanel(government, on, cityName = pack?.let { if (app.sabbaq.LocaleManager.isArabic()) it.name_ar else it.name_en },
             onOpenList = { listOpen = true })
     } else {
         // The zones themselves on the page, with the list's switch and the add button.
@@ -408,26 +408,18 @@ private fun ZonesOverviewMap(areas: List<MapArea>, modifier: Modifier, onOpen: (
     }
 }
 
-/** The government page's switch (off by default) and the card that opens its places. */
+/**
+ * The card that opens the city's ready places. No switch for the whole list (owner, 2026-11-11): every place is off
+ * until the driver turns it on in the list.
+ */
 @Composable
 private fun GovernmentZonesPanel(
-    draft: FilterDraft,
-    onDraftChange: (FilterDraft) -> Unit,
     places: List<EditableZone>,
-    off: Set<String>,
+    on: Set<String>,
     cityName: String?,
     onOpenList: () -> Unit,
 ) {
-    SabbaqCard(title = stringResource(R.string.zk_gov_switch), subtitle = stringResource(R.string.zk_gov_switch_sub), modifier = Modifier.testTag("zones-gov-card")) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(if (draft.governmentZones) R.string.zk_gov_on else R.string.zk_gov_off), style = MaterialTheme.typography.titleSmall,
-                color = if (draft.governmentZones) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            RiskySwitch(checked = draft.governmentZones, risk = Risk.READY_ZONES, label = stringResource(R.string.zk_gov_title),
-                modifier = Modifier.testTag("zones-gov-switch"),
-                onCheckedChange = { onDraftChange(draft.copy(governmentZones = it, globalZonesOptOut = false)) })
-        }
-    }
-    val onCount = if (draft.governmentZones) places.count { SharedZones.key(it.city, it.name) !in off } else 0
+    val onCount = places.count { SharedZones.key(it.city, it.name) in on }
     Surface(
         shape = MaterialTheme.shapes.medium, color = Color(0xFF2563EB).copy(alpha = 0.08f),
         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2563EB).copy(alpha = 0.35f)),

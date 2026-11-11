@@ -6,7 +6,9 @@
 -- checkpoints. Each is added to Saudi Arabia's shared zones only when no zone of the same name is there, so a zone
 -- the administration edited, switched off or removed by renaming stays as it is; a country without a list gets the
 -- whole file. Every zone belongs to a city (the nearest one outside every city's box), so each driver
--- sees and applies only his own city's places. The drivers' own switch («المناطق الجاهزة») stays off by default, and each can turn any place off.
+-- sees and applies only his own city's places. Every place is off on the phone until the driver turns it on (app since
+-- batch 8). Apply with the release that carries that, not before: older apps apply every ready place of the city to
+-- a driver whose «مناطق أتجنبها» is on.
 
 do $$
 declare
