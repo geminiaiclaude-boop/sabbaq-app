@@ -22,10 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
-import androidx.compose.material.icons.outlined.AdminPanelSettings
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Insights
-import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Badge
@@ -133,7 +129,7 @@ internal fun AdminHomeSection(home: AdminHome?, failure: String?, refreshing: Bo
             return@LazyColumn
         }
         item(key = "waiting") {
-            SabbaqCard(title = stringResource(R.string.ad_waiting_for_you), icon = Icons.Outlined.NotificationsActive, modifier = Modifier.testTag("admin-home-waiting")) {
+            SabbaqCard(title = stringResource(R.string.ad_waiting_for_you), modifier = Modifier.testTag("admin-home-waiting")) {
                 val rows = buildList {
                     if (home.pendingPayments > 0) add(Triple(stringResource(R.string.ad_transfers_to_review), home.pendingPayments, HomeTarget.PaymentRequests))
                     if (home.supportOpen > 0) add(Triple(stringResource(R.string.ad_unread_support_chats_messages, home.supportUnread), home.supportOpen, HomeTarget.Support))
@@ -146,7 +142,7 @@ internal fun AdminHomeSection(home: AdminHome?, failure: String?, refreshing: Bo
             }
         }
         item(key = "fleet") {
-            SabbaqCard(title = stringResource(R.string.ad_the_fleet_now), icon = Icons.Outlined.Insights) {
+            SabbaqCard(title = stringResource(R.string.ad_the_fleet_now)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HomeTile(stringResource(R.string.ad_all_drivers), home.drivers, stringResource(R.string.ad_this_week, home.new7d)) { go(HomeTarget.Drivers(DriverFilter.ALL)) }
                     HomeTile(stringResource(R.string.ad_new_members_today), home.newToday, stringResource(R.string.ad_in_the_last_24_hours, home.new24h)) { go(HomeTarget.Drivers(DriverFilter.NEW)) }
@@ -160,7 +156,7 @@ internal fun AdminHomeSection(home: AdminHome?, failure: String?, refreshing: Bo
             }
         }
         item(key = "month") {
-            SabbaqCard(title = stringResource(R.string.osc_month), icon = Icons.Outlined.Payments) {
+            SabbaqCard(title = stringResource(R.string.osc_month)) {
                 if (home.monthRevenue.isEmpty()) AdminFact(stringResource(R.string.ad_income), stringResource(R.string.ad_no_approved_transfers_yet))
                 home.monthRevenue.forEach { (currency, minor) ->
                     AdminFact(stringResource(R.string.ad_income), Payments.money(minor.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " " + AdminControl.currencyLabel(currency))
@@ -215,7 +211,7 @@ internal fun AdminRevenueCard(session: AdminSession) {
         AdminRepository.revenue(months).fold({ report = it; notice = null },
             { notice = session.failureOf(it, if (ar) "تعذر تحميل تقرير الإيرادات." else "Could not load the revenue report.") })
     }
-    SabbaqCard(title = stringResource(R.string.ad_revenue_report), icon = Icons.Outlined.Insights, modifier = Modifier.testTag("admin-revenue"),
+    SabbaqCard(title = stringResource(R.string.ad_revenue_report), modifier = Modifier.testTag("admin-revenue"),
         subtitle = stringResource(R.string.ad_transfers_the_administration_approved_saudi)) {
         AdminChoice(stringResource(R.string.ad_period), listOf(3 to (stringResource(R.string.ad_3_months)), 6 to (stringResource(R.string.ad_6_months)),
             12 to (stringResource(R.string.ad_a_year)), 24 to (stringResource(R.string.ad_two_years))), months, onSelect = { months = it })
@@ -277,7 +273,7 @@ internal fun AdminAuditSection(session: AdminSession) {
 
     LazyColumn(Modifier.fillMaxSize().testTag("admin-audit"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item(key = "head") {
-            SabbaqCard(title = stringResource(R.string.ad_audit_log), icon = Icons.Outlined.History,
+            SabbaqCard(title = stringResource(R.string.ad_audit_log),
                 subtitle = stringResource(R.string.ad_who_changed_what_and_when)) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     SabbaqChip(selected = action == null, onClick = { action = null }, label = { Text(stringResource(R.string.afe_target_all)) })
@@ -339,7 +335,7 @@ internal fun AdminAdminsCard(session: AdminSession) {
     }
     LazyColumn(Modifier.fillMaxSize().testTag("admin-admins"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "card") {
-            SabbaqCard(title = stringResource(R.string.ad_administrators), icon = Icons.Outlined.AdminPanelSettings,
+            SabbaqCard(title = stringResource(R.string.ad_administrators),
                 subtitle = stringResource(R.string.ad_every_administrator_has_the_full)) {
                 val l = list
                 if (l == null) Text(stringResource(R.string.ref_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)

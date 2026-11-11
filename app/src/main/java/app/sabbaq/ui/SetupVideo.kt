@@ -49,8 +49,7 @@ object SetupVideo {
 @Composable
 internal fun SetupVideoCard(modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
-    SabbaqCard(style = SabbaqCardStyle.Muted, title = stringResource(R.string.sv_title), subtitle = stringResource(R.string.sv_sub),
-        icon = Icons.Outlined.PlayCircle, modifier = modifier.testTag("setup-video")) {
+    SabbaqCard(style = SabbaqCardStyle.Muted, title = stringResource(R.string.sv_title), subtitle = stringResource(R.string.sv_sub), modifier = modifier.testTag("setup-video")) {
         SabbaqButton(stringResource(R.string.sv_watch), onClick = { open = true }, style = SabbaqButtonStyle.Secondary,
             icon = Icons.Outlined.PlayCircle, modifier = Modifier.testTag("setup-video-watch"))
     }

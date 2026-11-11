@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -83,7 +81,7 @@ internal fun AdminProfilesSection(session: AdminSession) {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("admin-profiles"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SabbaqCard(title = (if (LocaleManager.isArabic()) "ملفات التطبيقات" else "App profiles"), icon = Icons.Outlined.Description,
+        SabbaqCard(title = (if (LocaleManager.isArabic()) "ملفات التطبيقات" else "App profiles"),
             subtitle = (if (LocaleManager.isArabic()) "تعديل طريقة قراءة جيني/بولت/بترا يصل لكل السائقين خلال 6 ساعات دون إصدار جديد. ارفع رقم الإصدار عند كل تعديل." else "Changing how Jeeny/Bolt/Petra are read reaches all drivers within 6 hours with no new release. Raise the version number with each change.")) {
             val options = profiles.orEmpty().map { it.id to (if (LocaleManager.isArabic()) "${it.id} · الإصدار ${it.version}${if (it.enabled) "" else " · معطّل"}" else "${it.id} · version ${it.version}${if (it.enabled) "" else " · disabled"}") } + (NEW_PROFILE to (if (LocaleManager.isArabic()) "ملف جديد…" else "New profile…"))
             AdminChoice((if (LocaleManager.isArabic()) "الملف" else "Profile"), options, selected, onSelect = { select(it, profiles) }, enabled = !publishing)

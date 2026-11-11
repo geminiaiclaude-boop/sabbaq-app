@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -100,7 +98,7 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
             val inArea = measures.filter { it.area == area }
             if (inArea.isEmpty()) return@forEach
             item(key = "area-${area.name}") {
-                SabbaqCard(title = AppStats.areaLabel(area), icon = Icons.Outlined.Insights) {
+                SabbaqCard(title = AppStats.areaLabel(area)) {
                     inArea.forEachIndexed { i, m ->
                         if (i > 0) HorizontalDivider()
                         MeasureRow(m, ar) { target -> go(target) }
@@ -110,7 +108,7 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
         }
         funnel?.let { fu ->
             item(key = "onboarding") {
-                SabbaqCard(title = stringResource(R.string.ad_the_new_driver_s_journey, fu.days), icon = Icons.Outlined.Insights) {
+                SabbaqCard(title = stringResource(R.string.ad_the_new_driver_s_journey, fu.days)) {
                     app.sabbaq.admin.OnboardingFunnel.biggestLoss(fu)?.let { loss ->
                         SabbaqMessage((stringResource(R.string.ad_most_drivers_stop_before, loss.name, loss.stoppedBefore)) + loss.hint,
                             tone = SabbaqTone.Error)
@@ -128,7 +126,7 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
         }
         server?.let { sv ->
             item(key = "server") {
-                SabbaqCard(title = stringResource(R.string.ad_server_and_database), icon = Icons.Outlined.Insights) {
+                SabbaqCard(title = stringResource(R.string.ad_server_and_database)) {
                     app.sabbaq.admin.ServerHealth.measures(sv).forEachIndexed { i, m ->
                         if (i > 0) HorizontalDivider()
                         MeasureRow(m, ar) { target -> go(target) }
@@ -149,7 +147,7 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
         }
         rideApps?.let { ra ->
             item(key = "ride-apps") {
-                SabbaqCard(title = stringResource(R.string.ad_ride_apps_the_drivers_use), icon = Icons.Outlined.Insights) {
+                SabbaqCard(title = stringResource(R.string.ad_ride_apps_the_drivers_use)) {
                     SabbaqMessage(app.sabbaq.admin.RideAppStats.focus(ra), tone = SabbaqTone.Info)
                     ra.apps.forEachIndexed { i, a ->
                         if (i > 0) HorizontalDivider()

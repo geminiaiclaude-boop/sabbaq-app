@@ -1,7 +1,6 @@
 package app.sabbaq.ui
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,7 +46,6 @@ internal fun TelemetryDiagnosticsCard(modifier: Modifier = Modifier) {
     SabbaqCard(style = SabbaqCardStyle.Muted, 
         title = stringResource(R.string.tdc_title),
         subtitle = verdictText(verdict),
-        icon = Icons.Outlined.BugReport,
         modifier = modifier,
     ) {
         Text(

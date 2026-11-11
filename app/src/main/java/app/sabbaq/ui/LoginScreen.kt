@@ -23,10 +23,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.Login
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.PhonelinkSetup
 import androidx.compose.material.icons.automirrored.outlined.Chat
@@ -745,9 +743,7 @@ private fun AuthenticationCard(
 ) {
     SabbaqCard(
         title = title,
-        subtitle = stringResource(R.string.login_card_subtitle),
-        icon = Icons.Outlined.Login
-    ) {
+        subtitle = stringResource(R.string.login_card_subtitle)) {
         SabbaqButton(
             text = stringResource(R.string.login_continue_google),
             onClick = onGoogle,
@@ -892,7 +888,6 @@ private fun DeviceTransferCard(
     SabbaqCard(
         title = stringResource(R.string.login_transfer_title),
         subtitle = stringResource(R.string.login_transfer_subtitle),
-        icon = Icons.Outlined.PhonelinkSetup,
     ) {
         Text(
             stringResource(R.string.login_transfer_body),
@@ -942,9 +937,7 @@ private fun PendingAccessCard(
     var tab by rememberSaveable { mutableStateOf(intent.toTab().takeIf { it in tabs } ?: tabs.first()) }
     SabbaqCard(
         title = stringResource(R.string.login_start_title),
-        subtitle = stringResource(R.string.login_start_subtitle),
-        icon = Icons.Outlined.Key
-    ) {
+        subtitle = stringResource(R.string.login_start_subtitle)) {
         if (tabs.size > 1) SabbaqTabs(tabs = tabs, selected = tab, onSelect = { tab = it })
         offerError?.let {
             SabbaqMessage(message = it, isError = true)

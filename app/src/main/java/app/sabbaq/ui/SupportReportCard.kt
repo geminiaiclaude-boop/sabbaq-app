@@ -8,8 +8,6 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityManager
 import android.widget.Toast
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,7 +34,7 @@ import java.util.Locale
 internal fun SupportReportCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val copied = stringResource(R.string.support_report_copied)
-    SabbaqCard(style = SabbaqCardStyle.Muted, title = stringResource(R.string.support_report_title), subtitle = stringResource(R.string.support_report_sub), icon = Icons.Outlined.ContentCopy, modifier = modifier) {
+    SabbaqCard(style = SabbaqCardStyle.Muted, title = stringResource(R.string.support_report_title), subtitle = stringResource(R.string.support_report_sub), modifier = modifier) {
         OutlinedButton(onClick = {
             val report = SupportReport.build(facts(context))
             runCatching {

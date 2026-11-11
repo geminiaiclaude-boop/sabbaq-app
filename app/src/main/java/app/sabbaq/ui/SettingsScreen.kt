@@ -77,7 +77,6 @@ import androidx.compose.material.icons.outlined.AccessibilityNew
 import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.BatteryAlert
 import androidx.compose.material.icons.outlined.BatteryChargingFull
-import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -85,9 +84,7 @@ import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Settings as SettingsIcon
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Tune
@@ -1206,7 +1203,6 @@ private fun DashboardPage(
             title = if (readyCount == readiness.size) stringResource(R.string.ss_card_ready_title) else stringResource(R.string.ss_card_before_start),
             subtitle = if (readyCount == readiness.size) stringResource(R.string.ss_card_ready_sub)
                 else stringResource(R.string.ss_card_steps_left, ArabicCount.steps(readiness.size - readyCount)),
-            icon = Icons.Outlined.VerifiedUser,
             modifier = Modifier.sabbaqEntrance(1),
         ) {
             val readyCountState = stringResource(R.string.ss_ready_count_state, readyCount, readiness.size)
@@ -1236,7 +1232,6 @@ private fun DashboardPage(
             title = if (powerReady) stringResource(R.string.ss_card_full_power_on) else stringResource(R.string.ss_card_full_power_off),
             subtitle = if (powerReady) stringResource(R.string.ss_card_full_power_on_sub)
                 else stringResource(R.string.ss_card_full_power_off_sub),
-            icon = Icons.Outlined.Bolt,
             modifier = Modifier.sabbaqEntrance(2),
         ) {
             power.forEachIndexed { index, item ->
@@ -1275,7 +1270,7 @@ internal fun RuntimeStatusCard(status: RuntimeStatusSnapshot, modifier: Modifier
         status.active -> stringResource(R.string.ss_runtime_active)
         else -> stringResource(R.string.ss_runtime_stopped)
     }
-    SabbaqCard(title = stringResource(R.string.ss_runtime_title), subtitle = state, icon = Icons.Outlined.Autorenew, modifier = modifier) {
+    SabbaqCard(title = stringResource(R.string.ss_runtime_title), subtitle = state, modifier = modifier) {
         Text(stringResource(R.string.ss_runtime_last_event, RuntimeLabels.relativeTime(status.lastEventMs, now)), style = MaterialTheme.typography.bodySmall)
         Text(stringResource(R.string.ss_runtime_last_offer_decision, RuntimeLabels.relativeTime(status.lastOfferMs, now), RuntimeLabels.relativeTime(status.lastDecisionMs, now)), style = MaterialTheme.typography.bodySmall)
         Text(stringResource(R.string.ss_runtime_last_click, RuntimeLabels.relativeTime(status.lastClickMs, now)), style = MaterialTheme.typography.bodySmall)
@@ -1658,7 +1653,6 @@ internal fun ReadinessRow(item: ReadinessItem) {
 private fun MissingPermissionsCard(missing: List<ReadinessItem>, onOpenGuide: () -> Unit, modifier: Modifier = Modifier) {
     SabbaqCard(
         title = stringResource(R.string.ss_missing_title, ArabicCount.permissions(missing.size)),
-        icon = Icons.Outlined.WarningAmber,
         destructive = true,
         modifier = modifier,
     ) {
@@ -1734,7 +1728,7 @@ private fun FiltersPage(
     )
     // The zones' fine settings, moved here from the old zones page (owner, 2026-11-09).
     ZoneAdvancedCard(draft, validationErrors, onDraftChange)
-    SabbaqCard(title = stringResource(R.string.ss_instant_save_title), subtitle = stringResource(R.string.ss_instant_save_sub), icon = Icons.Outlined.Autorenew) {
+    SabbaqCard(title = stringResource(R.string.ss_instant_save_title), subtitle = stringResource(R.string.ss_instant_save_sub)) {
         if (isSaving) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             Text(stringResource(R.string.ss_saving_last), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1795,7 +1789,7 @@ private fun SimulatorPage(savedFilters: EngineConfig) {
     DriverPage {
         SabbaqSectionTitle(stringResource(R.string.ss_sim_title), stringResource(R.string.ss_sim_subtitle))
         SabbaqMessage(stringResource(R.string.ss_sim_note))
-        SabbaqCard(title = stringResource(R.string.ss_sim_card_title), subtitle = stringResource(R.string.ss_sim_card_sub), icon = Icons.Outlined.Visibility) {
+        SabbaqCard(title = stringResource(R.string.ss_sim_card_title), subtitle = stringResource(R.string.ss_sim_card_sub)) {
             PreviewField(fare, stringResource(R.string.ss_sim_fare), KeyboardType.Decimal) { fare = it; result = null }
             PreviewField(pickupMinutes, stringResource(R.string.ss_sim_pickup_min), KeyboardType.Number, unit = stringResource(R.string.ss_unit_min)) { pickupMinutes = it; result = null }
             Row(
@@ -1859,7 +1853,6 @@ private fun PreviewVerdictCard(result: PreviewResult) {
     SabbaqCard(
         title = if (decision.accept) stringResource(R.string.ss_verdict_match) else stringResource(R.string.ss_verdict_nomatch),
         subtitle = if (decision.accept) stringResource(R.string.ss_verdict_match_sub) else stringResource(R.string.ss_verdict_nomatch_sub),
-        icon = if (decision.accept) Icons.Outlined.CheckCircle else Icons.Outlined.WarningAmber,
     ) {
         SabbaqMessage(
             if (decision.accept) stringResource(R.string.ss_verdict_match_msg) else reasonLabel(decision.reason.orEmpty()),

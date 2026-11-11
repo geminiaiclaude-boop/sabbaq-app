@@ -11,8 +11,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -106,7 +104,7 @@ internal fun AdminZonesCard(session: AdminSession) {
         busy = false
     }
 
-    SabbaqCard(title = stringResource(R.string.ad_default_destination_exclusions), icon = Icons.Outlined.Place,
+    SabbaqCard(title = stringResource(R.string.ad_default_destination_exclusions),
         modifier = Modifier.testTag("admin-zones")) {
         Text(
             stringResource(R.string.ad_these_destinations_apply_automatically_to),

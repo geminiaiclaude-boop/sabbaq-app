@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -106,7 +104,7 @@ internal fun AdminTelemetrySection(session: AdminSession, consume: () -> AdminRe
 
     LazyColumn(Modifier.fillMaxSize().testTag("admin-telemetry"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "form") {
-            SabbaqCard(title = (if (LocaleManager.isArabic()) "تشخيص الشكوى" else "Diagnose complaint"), icon = Icons.Outlined.Insights,
+            SabbaqCard(title = (if (LocaleManager.isArabic()) "تشخيص الشكوى" else "Diagnose complaint"),
                 subtitle = (if (LocaleManager.isArabic()) "اضغط «تشخيص الشكوى» بجانب السائق في قسم السائقين، أو ابحث بمعرّف الدعم. لا تعرض هذه الصفحة نصوص العروض أو الموقع." else "Press \u00ab Diagnose complaint \u00bb next to the driver in the drivers section, or search by support ID. This page does not show offer text or location.")) {
                 AdminField((if (LocaleManager.isArabic()) "معرّف الدعم" else "Support ID"), supportId, { supportId = it.trim() }, maxLength = 64, ltr = true, modifier = Modifier.testTag("admin-support-id"))
                 SabbaqButton((if (LocaleManager.isArabic()) "بحث" else "Search"), onClick = ::search, busy = busy, busyText = (if (LocaleManager.isArabic()) "جارٍ التحميل…" else "Loading…"))

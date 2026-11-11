@@ -13,8 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BugReport
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Share
 import app.sabbaq.CrashLog
@@ -74,7 +72,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.SupportAgent
@@ -376,7 +373,7 @@ internal fun SubscriptionScreen(
 
         AccountSectionHeader(stringResource(R.string.sub_sec_privacy))
         PrivacyCard(identity = profile?.identity, onSignOut = onSignOut)
-        SabbaqCard(title = stringResource(R.string.sub_delete_title), icon = Icons.Outlined.DeleteForever, destructive = true) {
+        SabbaqCard(title = stringResource(R.string.sub_delete_title), destructive = true) {
             Text(
                 stringResource(R.string.sub_delete_body),
                 style = MaterialTheme.typography.bodyMedium,
@@ -613,7 +610,6 @@ private fun CrashReportCard() {
     SabbaqCard(style = SabbaqCardStyle.Muted, 
         title = stringResource(R.string.sub_crash_title),
         subtitle = stringResource(R.string.sub_crash_sub),
-        icon = Icons.Outlined.BugReport,
     ) {
         SabbaqButton(
             text = stringResource(R.string.sub_crash_share),
@@ -702,7 +698,6 @@ private fun TrialCard(
     SabbaqCard(
         title = stringResource(R.string.sub_trial_title),
         subtitle = stringResource(R.string.sub_trial_sub),
-        icon = Icons.Outlined.Info,
     ) {
         Text(presentation.detail)
         if (presentation.canStart) {
@@ -753,7 +748,6 @@ private fun PurchaseOfferCard(
     SabbaqCard(
         title = if (subscribed) stringResource(R.string.sub_renew_title) else stringResource(R.string.sub_subscribe_title),
         subtitle = stringResource(R.string.sub_subscribe_sub),
-        icon = Icons.Outlined.Info,
     ) {
         when {
             isLoadingOffer -> {
@@ -791,7 +785,6 @@ private fun ActivationCodeCard(
     SabbaqCard(
         title = stringResource(R.string.sub_have_code_title),
         subtitle = stringResource(R.string.sub_have_code_sub),
-        icon = Icons.Outlined.VerifiedUser,
     ) {
         ActivationCodeField(
             value = activationCode,

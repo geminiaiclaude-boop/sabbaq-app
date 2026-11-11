@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -57,7 +55,6 @@ internal fun OfferStatsCard(modifier: Modifier = Modifier) {
     SabbaqCard(
         title = stringResource(R.string.osc_title),
         subtitle = stringResource(R.string.osc_sub),
-        icon = Icons.Outlined.BarChart,
         modifier = modifier,
     ) {
         Text(stringResource(R.string.osc_today_date, displayDate), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)

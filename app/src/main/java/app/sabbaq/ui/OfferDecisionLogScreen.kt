@@ -11,7 +11,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DoNotDisturbOn
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.HourglassTop
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.AlertDialog
@@ -92,7 +91,6 @@ internal fun OfferDecisionLogScreen(onBack: () -> Unit, onDiagnosisAction: (Diag
         SabbaqCard(
             title = stringResource(R.string.odl_latest),
             subtitle = stringResource(R.string.odl_latest_sub),
-            icon = Icons.Outlined.History,
             modifier = Modifier.sabbaqEntrance(2),
         ) {
             if (rows.isEmpty()) {

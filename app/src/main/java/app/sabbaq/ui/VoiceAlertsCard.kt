@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -59,7 +58,6 @@ internal fun VoiceAlertsCard(modifier: Modifier = Modifier) {
     SabbaqCard(
         title = stringResource(R.string.vac_title),
         subtitle = stringResource(R.string.vac_sub),
-        icon = Icons.Outlined.RecordVoiceOver,
         modifier = modifier,
     ) {
         VoiceToggle(stringResource(R.string.vac_enable), null, prefs.enabled) { update(prefs.copy(enabled = it)) }

@@ -11,12 +11,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.outlined.HourglassEmpty
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material.icons.outlined.Schedule
@@ -151,7 +149,7 @@ internal fun SubscriptionRequiredPage(snapshot: SubscriptionSnapshot?, onOpenAcc
         }
 
         // 2. What it means for the driver.
-        SabbaqCard(style = SabbaqCardStyle.Muted, title = stringResource(R.string.pay_gap_means_title), icon = Icons.Outlined.Info) {
+        SabbaqCard(style = SabbaqCardStyle.Muted, title = stringResource(R.string.pay_gap_means_title)) {
             GapLine(Icons.Outlined.PauseCircle, stringResource(R.string.pay_gap_engine_t), stringResource(R.string.pay_gap_engine_b))
             if (gap != AccessGap.CLOSED) {
                 GapLine(Icons.Outlined.TaskAlt, stringResource(R.string.pay_gap_kept_t), stringResource(R.string.pay_gap_kept_b))
@@ -181,7 +179,7 @@ internal fun SubscriptionRequiredPage(snapshot: SubscriptionSnapshot?, onOpenAcc
         }
 
         // 4. How to come back, in order.
-        SabbaqCard(title = stringResource(R.string.pay_gap_how_title), icon = Icons.Outlined.AccountBalance) {
+        SabbaqCard(title = stringResource(R.string.pay_gap_how_title)) {
             GapStep(1, stringResource(R.string.pay_gap_step1))
             GapStep(2, stringResource(R.string.pay_gap_step2))
             GapStep(3, stringResource(R.string.pay_gap_step3))

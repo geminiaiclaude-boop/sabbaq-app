@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Celebration
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -109,8 +108,7 @@ internal fun SetupGuidePage(
     SabbaqAnimatedMessage(successMessage, SabbaqTone.Success, Modifier.sabbaqEntrance(1))
 
     if (allDone) {
-        SabbaqCard(title = stringResource(R.string.sg_all_ready), subtitle = stringResource(R.string.sg_all_ready_sub),
-            icon = Icons.Outlined.Celebration, modifier = Modifier.sabbaqEntrance(1)) {
+        SabbaqCard(title = stringResource(R.string.sg_all_ready), subtitle = stringResource(R.string.sg_all_ready_sub), modifier = Modifier.sabbaqEntrance(1)) {
             SabbaqButton(stringResource(R.string.sg_go_dashboard), onClick = onFinish)
             SabbaqButton(stringResource(R.string.sg_try_example), onClick = onTryExample, style = SabbaqButtonStyle.Secondary, icon = Icons.Outlined.Visibility)
         }
@@ -147,7 +145,7 @@ internal fun SetupGuidePage(
                 Text(stringResource(R.string.sg_completed_count, doneCount), style = MaterialTheme.typography.bodySmall, color = colors.primary)
             }
         }
-        SabbaqCard(title = step.title, icon = step.icon) {
+        SabbaqCard(title = step.title) {
             Text(stringResource(R.string.sg_priority), style = MaterialTheme.typography.labelLarge, color = colors.secondary)
             Spacer(Modifier.size(4.dp))
             Text(step.why, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)

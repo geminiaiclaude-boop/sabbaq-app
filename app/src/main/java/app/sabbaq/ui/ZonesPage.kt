@@ -38,7 +38,6 @@ import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.TextFields
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -511,7 +510,6 @@ internal fun ZoneAdvancedCard(draft: FilterDraft, errors: Map<String, String>, o
     SabbaqCard(style = SabbaqCardStyle.Muted, 
         title = stringResource(R.string.zp_more_title),
         subtitle = stringResource(R.string.zp_more_sub),
-        icon = Icons.Outlined.Tune,
         modifier = Modifier.testTag("zones-settings"),
     ) {
         TextButton(onClick = { moreOpen = !moreOpen }, modifier = Modifier.testTag("zones-more-toggle")) {
@@ -619,7 +617,6 @@ private fun ZoneListCard(
     SabbaqCard(
         title = stringResource(if (exclude) R.string.zone_exclude_title else R.string.zone_include_title),
         subtitle = stringResource(if (exclude) R.string.zone_exclude_sub else R.string.zone_include_sub),
-        icon = if (exclude) Icons.Outlined.Block else Icons.Outlined.Place,
         modifier = Modifier.testTag("$listTag-card"),
     ) {
         if (zones.isNotEmpty()) {
