@@ -57,9 +57,10 @@ import kotlinx.coroutines.launch
 private enum class DraftPart(val prefixes: List<String>) {
     JEENY(listOf("jeeny.")), BOLT(listOf("bolt.")), PETRA(listOf("petra.")), CONFIRM(listOf("verify.", "host.")),
     // Schema 4's lists had no place here: trip mode, the phone makers' settings screens and the maps buttons.
-    MORE(listOf("trip.", "setup.", "maps.")),
+    MORE(listOf("trip.", "setup.", "maps.", "apps.")),
     READING(emptyList()), TIMING(emptyList()), SWITCHES(emptyList()),
     SCREENS(emptyList()),
+    DECISION(emptyList()),
 }
 
 /**
@@ -157,6 +158,7 @@ internal fun AdminEngineSection(session: AdminSession) {
                                 DraftPart.SWITCHES -> stringResource(R.string.ad_switches)
                                 DraftPart.MORE -> stringResource(R.string.ad_trip_mode_settings_maps)
                                 DraftPart.SCREENS -> stringResource(R.string.ad_taps_screen_profiles)
+                                DraftPart.DECISION -> stringResource(R.string.ad_decision_rules)
                             })
                         })
                     }
@@ -174,6 +176,7 @@ internal fun AdminEngineSection(session: AdminSession) {
                     }
                     DraftPart.READING -> ReadingDraft(draft, ar) { draft = it }
                     DraftPart.SCREENS -> ScreensDraft(draft, ar) { draft = it }
+                    DraftPart.DECISION -> DecisionDraft(draft) { draft = it }
                     DraftPart.SWITCHES -> EnginePolicy.SWITCHES.forEach { key ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(AdminEngine.switchLabel(key), modifier = Modifier.weight(1f))
@@ -186,9 +189,9 @@ internal fun AdminEngineSection(session: AdminSession) {
                             Text((stringResource(R.string.ad_built_in_2)) + spec.base.take(10).joinToString("، ") + if (spec.base.size > 10) " … (${spec.base.size})" else "",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             AdminField(stringResource(R.string.ad_add), draft.adds[key].orEmpty(), { v -> draft = draft.copy(adds = draft.adds + (key to v)) },
-                                maxLength = 2500, ltr = spec.kind == EnginePolicy.Kind.ID)
+                                maxLength = 2500, ltr = spec.kind != EnginePolicy.Kind.WORD)
                             AdminField(stringResource(R.string.ad_remove_2), draft.removes[key].orEmpty(), { v -> draft = draft.copy(removes = draft.removes + (key to v)) },
-                                maxLength = 2500, ltr = spec.kind == EnginePolicy.Kind.ID)
+                                maxLength = 2500, ltr = spec.kind != EnginePolicy.Kind.WORD)
                             HorizontalDivider()
                         }
                     }
@@ -390,6 +393,34 @@ private fun ReadingDraft(draft: EngineDraft, ar: Boolean, onChange: (EngineDraft
     AdminField(stringResource(R.string.ad_phrases_that_mean_minutes_one),
         draft.phrases, { onChange(draft.copy(phrases = it)) }, maxLength = 1200,
         hint = stringResource(R.string.ad_example_less_than_a_minute))
+}
+
+/**
+ * Schema 6: how offers are decided beyond the driver's conditions, so a decision fault in a published version is fixed
+ * without an app update. Every rule starts at the engine's own value.
+ */
+@Composable
+private fun DecisionDraft(draft: EngineDraft, onChange: (EngineDraft) -> Unit) {
+    val d = EnginePolicy.DEFAULT.decision
+    Text(stringResource(R.string.ad_decision_intro), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    AdminField(stringResource(R.string.ad_destination_hold), draft.destinationHold,
+        { v -> onChange(draft.copy(destinationHold = v.filter(Char::isDigit).take(3))) }, keyboard = KeyboardType.Number, ltr = true,
+        hint = stringResource(R.string.ad_built_in_2) + d.destinationHoldMs)
+    AdminField(stringResource(R.string.ad_max_holds), draft.maxHolds,
+        { v -> onChange(draft.copy(maxHolds = v.filter(Char::isDigit).take(1))) }, keyboard = KeyboardType.Number, ltr = true,
+        hint = stringResource(R.string.ad_built_in_2) + d.maxHolds)
+    AdminField(stringResource(R.string.ad_clock_tamper_hours), draft.clockTamperHours,
+        { v -> onChange(draft.copy(clockTamperHours = v.filter(Char::isDigit).take(2))) }, keyboard = KeyboardType.Number, ltr = true,
+        hint = stringResource(R.string.ad_built_in_2) + d.clockTamperHours)
+    EnginePolicy.DecisionRules.FLAGS.keys.forEach { key ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(AdminEngine.decisionLabel(key), modifier = Modifier.weight(1f))
+            Switch(checked = draft.decisionFlags[key] != false, modifier = Modifier.testTag("admin-engine-decision-$key"),
+                onCheckedChange = { on -> onChange(draft.copy(decisionFlags = draft.decisionFlags + (key to on))) })
+        }
+    }
+    AdminField(stringResource(R.string.ad_place_terms), draft.placeTerms, { onChange(draft.copy(placeTerms = it)) }, maxLength = 4000,
+        hint = stringResource(R.string.ad_place_terms_hint))
 }
 
 /**

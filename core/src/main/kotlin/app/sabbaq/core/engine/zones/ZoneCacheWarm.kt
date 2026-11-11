@@ -118,6 +118,65 @@ object ZoneCacheWarm {
      * `ZH.dispatch` / `ZH.execute`: the names worth adding — not junk, not already in the cache
      * ([cached] keys) and once each — keyed by the cache's folded key.
      */
+    /**
+     * The names inside [polygon] from a city names file (scripts/maps/build_street_names.py:
+     * `{"v":1,"n":[[["name","name:ar",…],[lat*1e5,lon*1e5,…]],…]}`), each with its points inside the zone.
+     * Read in one pass over the text without building a JSON tree, so a 3 MB city stays light on the phone;
+     * null when the text is not such a file.
+     */
+    fun parseCityNames(body: String, polygon: List<DoubleArray>): List<ZoneName>? {
+        if (polygon.size < 3) return emptyList()
+        val lats = DoubleArray(polygon.size) { polygon[it][0] }
+        val lngs = DoubleArray(polygon.size) { polygon[it][1] }
+        val minLat = lats.min(); val maxLat = lats.max(); val minLng = lngs.min(); val maxLng = lngs.max()
+        val r = CityNamesReader(body)
+        if (!r.seek("\"n\":[")) return null
+        val byName = LinkedHashMap<String, MutableList<DoubleArray>>()
+        val labels = ArrayList<String>(4)
+        val points = ArrayList<DoubleArray>()
+        while (r.skipSpace() == '[') {
+            r.expect('['); r.expect('[')
+            labels.clear(); points.clear()
+            while (r.skipSpace() != ']') { labels += r.string(); r.comma() }
+            r.expect(']'); r.comma(); r.expect('[')
+            while (r.skipSpace() != ']') {
+                val lat = r.int() / 1e5; r.comma()
+                val lng = r.int() / 1e5; r.comma()
+                if (lat in minLat..maxLat && lng in minLng..maxLng && ZoneGeo.contains(lat, lng, lats, lngs)) points += doubleArrayOf(lat, lng)
+            }
+            r.expect(']'); r.expect(']'); r.comma()
+            if (points.isEmpty()) continue
+            for (label in labels) {
+                val name = label.trim()
+                if (name.isEmpty()) continue
+                val list = byName.getOrPut(name) { ArrayList() }
+                for (p in points) if (list.none { it[0] == p[0] && it[1] == p[1] }) list += p
+            }
+        }
+        return byName.map { (name, pts) -> ZoneName(name, pts) }
+    }
+
+    /**
+     * True when every corner of [polygon] lies in the city pack's [bbox] (west, south, east, north): only then
+     * does the city's names file (scripts/maps/build_street_names.py) hold all the zone's names.
+     */
+    fun cityCovers(bbox: List<Double>, polygon: List<DoubleArray>): Boolean =
+        bbox.size == 4 && polygon.size >= 3 && polygon.all { it[1] >= bbox[0] && it[0] >= bbox[1] && it[1] <= bbox[2] && it[0] <= bbox[3] }
+
+    /** The city names file as stored on the phone: «<city>|<savedAt>» on its first line, then the body. */
+    fun encodeCityNames(city: String, savedAt: Long, body: String): String = "$city|$savedAt\n$body"
+
+    /** (city, savedAt, body) of a stored names file, or null when it is not one. */
+    fun decodeCityNames(text: String): Triple<String, Long, String>? {
+        val nl = text.indexOf('\n')
+        if (nl <= 0) return null
+        val head = text.substring(0, nl).split('|')
+        if (head.size != 2) return null
+        val at = head[1].toLongOrNull() ?: return null
+        val body = text.substring(nl + 1)
+        return if (head[0].isNotBlank() && body.trimStart().startsWith("{")) Triple(head[0], at, body) else null
+    }
+
     fun newEntries(found: List<ZoneName>, cached: Set<String>): Map<String, ZoneName> {
         val out = LinkedHashMap<String, ZoneName>()
         for (n in found) {
@@ -287,5 +346,55 @@ object ZoneLimit {
                 o != null && (o["active"]?.jsonPrimitive?.contentOrNull != "false") && (o["points"] as? JsonArray)?.size?.let { it >= 3 } == true
             }
         }.getOrDefault(0)
+    }
+}
+
+/** A forward-only reader for the city names file's few JSON shapes: strings with escapes, integers, brackets, commas. */
+private class CityNamesReader(private val s: String) {
+    private var i = 0
+
+    fun seek(token: String): Boolean {
+        val at = s.indexOf(token)
+        if (at < 0) return false
+        i = at + token.length
+        return true
+    }
+
+    fun skipSpace(): Char {
+        while (i < s.length && s[i].isWhitespace()) i++
+        return if (i < s.length) s[i] else ']'
+    }
+
+    fun expect(c: Char) {
+        if (skipSpace() != c) throw IllegalArgumentException("expected $c at $i")
+        i++
+    }
+
+    fun comma() { if (skipSpace() == ',') i++ }
+
+    fun int(): Int {
+        skipSpace()
+        val start = i
+        if (i < s.length && s[i] == '-') i++
+        while (i < s.length && s[i].isDigit()) i++
+        return s.substring(start, i).toInt()
+    }
+
+    fun string(): String {
+        expect('"')
+        val out = StringBuilder()
+        while (true) {
+            val c = s[i++]
+            when {
+                c == '"' -> return out.toString()
+                c != '\\' -> out.append(c)
+                else -> when (val e = s[i++]) {
+                    'u' -> { out.append(s.substring(i, i + 4).toInt(16).toChar()); i += 4 }
+                    'n' -> out.append('\n'); 't' -> out.append('\t'); 'r' -> out.append('\r')
+                    'b' -> out.append('\b'); 'f' -> out.append('\u000C')
+                    else -> out.append(e)
+                }
+            }
+        }
     }
 }

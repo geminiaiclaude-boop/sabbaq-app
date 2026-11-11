@@ -57,6 +57,47 @@ class ZoneEngineTest {
         assertTrue("500 zones took $eachMs ms for one decision on the main thread", eachMs < 40)
     }
 
+    /** A price rejection keeps its reason (field telemetry, 2026-11-11: the zone stage took the blame for it). */
+    @Test fun a_price_rejection_is_not_blamed_on_a_zone() {
+        val strict = excludeCfg.copy(destExcludeZonesRejectOnUnknown = true, priceEnabled = true, minPrice = 50.0)
+        val near = { ZoneEngine(Env(doubleArrayOf(24.88, 46.71))) }
+        val priced = DecisionEngine.decide(ride(null).copy(acceptNode = FakeAccept), strict, false, near())
+        assertFalse(priced.accept)
+        assertEquals("failed_price", priced.reason)
+        val unknown = DecisionEngine.decide(ride(null).copy(acceptNode = FakeAccept), strict.copy(minPrice = 10.0), false, near())
+        assertEquals("the zone reason still shows when the price passes", "dest_exclude_zone_unknown_reject", unknown.reason)
+    }
+
+    /** Schema 6 turns the zone parts of the 2026-11-11 review back without an app update. */
+    @Test fun remote_rules_turn_the_zone_review_back() {
+        val back = app.sabbaq.core.engine.EnginePolicy(decision = app.sabbaq.core.engine.EnginePolicy.DecisionRules(
+            keepConditionReason = false, aliasWithoutLocation = false))
+        val strict = excludeCfg.copy(destExcludeZonesRejectOnUnknown = true, priceEnabled = true, minPrice = 50.0, policy = back)
+        val priced = DecisionEngine.decide(ride(null).copy(acceptNode = FakeAccept), strict, false, ZoneEngine(Env(doubleArrayOf(24.88, 46.71))))
+        assertEquals("the zone reason again", "dest_exclude_zone_unknown_reject", priced.reason)
+        val named = excludeCfg.copy(policy = back,
+            destExcludeZonesJson = airport.replace("\"active\":true", "\"active\":true,\"aliases\":[\"الصالة الخامسة\"]"))
+        assertNull("the name waits for the position again", ZoneEngine(Env(null)).evaluate(ride("الصالة الخامسة"), named, true, null).rejectReason)
+        assertEquals("dest_excluded_zone", ZoneEngine(Env()).evaluate(ride("الصالة الخامسة"), named, true, null).rejectReason)
+    }
+
+    /** The price that lifts the time condition needs a value: zero lifted it for every offer. */
+    @Test fun the_time_bypass_needs_a_price() {
+        val late = ParsedRide(price = 20.0, minutes = 30)
+        val timed = EngineConfig(timeEnabled = true, maxTime = 10, bypassTimeEnabled = true)
+        assertFalse("no bypass price: the time condition still applies", DecisionEngine.decide(late, timed).accept)
+        assertTrue(DecisionEngine.decide(late, timed.copy(bypassTimePrice = 15.0)).accept)
+        assertFalse(DecisionEngine.decide(late, timed.copy(bypassTimePrice = 25.0)).accept)
+    }
+
+    /** A zone's own name rejects without the driver's position (handbook: aliases need no location). */
+    @Test fun an_avoided_zone_name_rejects_without_a_position() {
+        val named = excludeCfg.copy(destExcludeZonesJson = airport.replace("\"active\":true", "\"active\":true,\"aliases\":[\"الصالة الخامسة\"]"))
+        assertEquals("dest_excluded_zone", ZoneEngine(Env(null)).evaluate(ride("الصالة الخامسة"), named, true, null).rejectReason)
+        assertNull("the list switched off", ZoneEngine(Env(null)).evaluate(ride("الصالة الخامسة"),
+            named.copy(destExcludeZonesEnabled = false), true, null).rejectReason)
+    }
+
     /** «المناطق الجاهزة» (owner, 2026-11-09): the administration's zones reject only with their own switch, off by default. */
     @Test fun ready_zones_apply_only_with_their_own_switch() {
         val decide = { c: EngineConfig -> DecisionEngine.decide(ride("مطار الملك خالد الدولي").copy(acceptNode = FakeAccept), c, false, ZoneEngine(Env())) }
@@ -276,5 +317,37 @@ class ZoneEngineTest {
         assertEquals("outside_dest_zone", d.reason)
         assertTrue(DecisionEngine.decide(ride("مطار الملك خالد الدولي"), EngineConfig(priceEnabled = false, timeEnabled = false), zones = zones).accept)
         assertTrue(DecisionEngine.decide(ride("شارع التحلية العليا"), includeCfg, zones = zones).accept)
+    }
+
+    /**
+     * The whole path with the city names file (owner, 2026-11-11): names from the file's shape go to the place cache as
+     * a warmed zone puts them, and English Jeeny destinations are then accepted or rejected by the zones they lie in.
+     */
+    @Test fun english_destinations_through_the_city_names_file() {
+        val file = """{"v":1,"n":[[["شارع العليا","Olaya Street"],[2469000,4668000]],[["مركز المملكة","Kingdom Centre"],[2471100,4667400]],""" +
+            """[["مطار الملك خالد الدولي","King Khalid International Airport"],[2495900,4671100]]]}"""
+        val riyadh = listOf(doubleArrayOf(24.40, 46.35), doubleArrayOf(24.40, 47.10), doubleArrayOf(25.10, 47.10), doubleArrayOf(25.10, 46.35))
+        val names = ZoneCacheWarm.newEntries(ZoneCacheWarm.parseCityNames(file, riyadh)!!, emptySet())
+        val cacheJson = names.entries.joinToString(",", "{", "}") { (key, n) ->
+            "\"$key\":{\"points\":[" + n.points.joinToString(",") { "{\"lat\":${it[0]},\"lng\":${it[1]}}" } + "]}"
+        }
+        val env = Env().apply { index = PoiIndex.parse(cacheJson) }
+        val go = { dest: String -> DecisionEngine.decide(ride(dest).copy(acceptNode = FakeAccept), includeCfg, false, ZoneEngine(env)) }
+        assertTrue("inside «أذهب إليها»", go("Olaya Street").accept)
+        assertEquals("outside «أذهب إليها»", "outside_dest_zone", go("Kingdom Centre").reason)
+        val avoid = { dest: String -> DecisionEngine.decide(ride(dest).copy(acceptNode = FakeAccept), excludeCfg, false, ZoneEngine(env)) }
+        assertFalse("inside «أتجنبها»", avoid("King Khalid International Airport").accept)
+        assertTrue("outside «أتجنبها»", avoid("Kingdom Centre").accept)
+    }
+
+    /** Jeeny draws the addresses after the fare (owner, 2026-11-11): wait a moment for them when a rule needs them. */
+    @Test fun the_destination_is_awaited_only_when_a_rule_needs_it() {
+        val hold = app.sabbaq.core.engine.PartialFrame::destinationHoldMs
+        assertEquals(250L, hold(true, true, true, 0L, app.sabbaq.core.engine.PartialFrame.DESTINATION_HOLD_MS))
+        assertEquals(50L, hold(true, true, true, 200L, app.sabbaq.core.engine.PartialFrame.DESTINATION_HOLD_MS))
+        assertEquals("then decided as before", 0L, hold(true, true, true, 300L, app.sabbaq.core.engine.PartialFrame.DESTINATION_HOLD_MS))
+        assertEquals("no destination rule: no wait", 0L, hold(true, true, false, 0L, app.sabbaq.core.engine.PartialFrame.DESTINATION_HOLD_MS))
+        assertEquals("destination read: no wait", 0L, hold(true, false, true, 0L, app.sabbaq.core.engine.PartialFrame.DESTINATION_HOLD_MS))
+        assertTrue(includeCfg.destinationMatters && excludeCfg.destinationMatters && !EngineConfig().destinationMatters)
     }
 }

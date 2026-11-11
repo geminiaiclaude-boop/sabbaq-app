@@ -146,6 +146,8 @@ internal fun SabbaqCard(
     style: SabbaqCardStyle? = null,
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
+    /** A smaller title for a long one that should stay on one line (the missing-permissions card). */
+    titleStyle: androidx.compose.ui.text.TextStyle? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -191,7 +193,7 @@ internal fun SabbaqCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text(title, style = MaterialTheme.typography.titleMedium, color = ink, fontWeight = FontWeight.Bold,
+                        Text(title, style = titleStyle ?: MaterialTheme.typography.titleMedium, color = ink, fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f).semantics { heading() })
                     }
                 }

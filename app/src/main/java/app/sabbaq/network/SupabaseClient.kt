@@ -1426,7 +1426,8 @@ object SupabaseClient {
 
     /** `zone_policy`: this driver's shared exclude zones, zone limit and shared-zone radius. */
     suspend fun zonePolicy(): Result<JsonObject> =
-        supportCall("rpc/zone_policy", buildJsonObject { }) { response ->
+        // p_choice (0073): the ready zones come only to an app where each place is off until the driver turns it on.
+        supportCall("rpc/zone_policy", buildJsonObject { put("p_choice", true) }) { response ->
             if (!response.isSuccessful) return@supportCall Result.failure(FeatureException.fromStatus(response.code))
             (runCatching { json.parseToJsonElement(response.body) as JsonObject }.getOrNull())
                 ?.let { Result.success(it) } ?: Result.failure(FeatureException(FeatureFailure.UNAVAILABLE))

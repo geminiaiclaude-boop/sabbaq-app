@@ -43,10 +43,13 @@ class AdminZoneTextTest {
     }
 
     /** The owner (2026-11-03): the ready list is live with the new app, seeded by migration 0028 from the same file. */
+    // 0072 (owner, 2026-11-11) adds the airports, embassies and checkpoints the file gained after 0028's sixteen. The two
+    // seeds together are the file, in order, so the server and the admin panel's «إضافة القائمة الجاهزة» never drift apart.
     @Test fun the_server_seeds_the_same_ready_list() {
-        val seeded = File("../supabase/migrations/0028_default_zones_sa.sql").readText()
-            .substringAfter("\$z\$").substringBefore("\$z\$")
+        fun seed(name: String) = File("../supabase/migrations/$name").readText().substringAfter("\$z\$").substringBefore("\$z\$")
         val compact = { s: String -> s.replace(Regex("\\s"), "") }
-        assertEquals(compact(File("../docs/default-zones-sa.json").readText()), compact(seeded))
+        val first = compact(seed("0028_default_zones_sa.sql"))
+        val more = compact(seed("0072_more_default_zones_sa.sql"))
+        assertEquals(compact(File("../docs/default-zones-sa.json").readText()), first.dropLast(1) + "," + more.drop(1))
     }
 }

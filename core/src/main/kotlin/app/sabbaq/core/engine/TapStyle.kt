@@ -22,8 +22,9 @@ object TapStyle {
     fun tap(
         x: Float, y: Float, width: Int, height: Int, stealth: Boolean, turbo: Boolean,
         gauss: () -> Double, uniform: () -> Double,
+        plainHoldMs: Long = OfferFlow.MIN_TAP_HOLD_MS,
     ): Tap {
-        if (!stealth) return Tap(x, y, OfferFlow.MIN_TAP_HOLD_MS)
+        if (!stealth) return Tap(x, y, plainHoldMs)
         val w = width.toFloat(); val h = height.toFloat()
         val jx = jitter(x, max(4f, 0.12f * w), w / 2f - 2f, uniform)
         val jy = jitter(y, max(4f, 0.15f * h), h / 2f - 2f, uniform)

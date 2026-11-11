@@ -1,5 +1,6 @@
 package app.sabbaq.fleet
 
+import app.sabbaq.core.engine.RideApps
 import android.content.Context
 import android.os.SystemClock
 import app.sabbaq.core.TelemetryStage
@@ -31,6 +32,9 @@ object EnginePolicyRepository {
     @Volatile private var blocked: Set<Int> = emptySet()
     private val failures = ArrayDeque<Long>()
 
+    /** Called after the policy in use changes (the accessibility service re-applies the ride apps' packages). */
+    @Volatile var onChange: (() -> Unit)? = null
+
     fun init(context: Context) {
         val app = context.applicationContext
         appContext = app
@@ -39,6 +43,7 @@ object EnginePolicyRepository {
         prefs.getString(KEY_POLICY, null)?.let(::decode)?.let { o ->
             EnginePolicy.parse(o).getOrNull()?.takeIf { it.version !in blocked }?.let { current = it }
         }
+        RideApps.usePolicy(current)
     }
 
     /** The policy the engine reads with now. */
@@ -48,15 +53,17 @@ object EnginePolicyRepository {
      * Asks the server which policy applies to this phone (the active one, or a candidate it was
      * chosen for) and switches to it. Version 0 means none: the built-in values.
      */
-    suspend fun refresh() {
-        val o = SupabaseClient.enginePolicy().getOrNull() ?: return
-        val version = (o["version"] as? JsonPrimitive)?.intOrNull ?: return
+    /** True when the server answered; a policy refused here is an answer too, not a reason to retry. */
+    suspend fun refresh(): Boolean {
+        val o = SupabaseClient.enginePolicy().getOrNull() ?: return false
+        val version = (o["version"] as? JsonPrimitive)?.intOrNull ?: return true
         val next = if (version == 0) EnginePolicy.DEFAULT else EnginePolicy.parse(o).getOrElse { error ->
             TelemetryRepository.trace(TelemetryStage.UPDATE_STATE, "policy_refused", detail = "v=$version")
-            return
+            return true
         }
-        if (next.version in blocked) return
+        if (next.version in blocked) return true
         apply(next, o)
+        return true
     }
 
     /** The reader threw while reading with a published policy: three times in ten minutes drops it here. */
@@ -89,6 +96,8 @@ object EnginePolicyRepository {
         // Counters gathered so far are sent now, so few of them carry the new policy's tag.
         TelemetryRepository.flushNow()
         current = next
+        RideApps.usePolicy(next)
+        runCatching { onChange?.invoke() }
     }
 
     private fun decode(text: String): JsonObject? = runCatching { Json.parseToJsonElement(text) as JsonObject }.getOrNull()

@@ -23,6 +23,22 @@ object PartialFrame {
         return (holdMs - elapsedMs.coerceAtLeast(0L)).coerceAtLeast(0L)
     }
 
+    /** How long a card may take to draw its addresses after its fare, time and accept control. */
+    const val DESTINATION_HOLD_MS = 250L
+
+    /**
+     * The wait left before deciding on an offer read without its destination, 0 to decide now (owner, 2026-11-11). Jeeny
+     * draws the two addresses a moment after the fare and the accept button: deciding on that first frame rejected the
+     * offer as «destination unknown» for a driver who rejects unknown destinations (263 times in 14 days in the field),
+     * and could tap one heading into an avoided zone for one who does not. Only when a rule needs the destination; a card
+     * that never shows one is decided after the hold as before.
+     */
+    fun destinationHoldMs(hasAccept: Boolean, destinationMissing: Boolean, destinationMatters: Boolean, elapsedMs: Long,
+                          holdMs: Long = DESTINATION_HOLD_MS): Long {
+        if (!hasAccept || !destinationMissing || !destinationMatters) return 0L
+        return (holdMs - elapsedMs.coerceAtLeast(0L)).coerceAtLeast(0L)
+    }
+
     /**
      * True when the miss is an offer that was seen in part: the accept control with a missing
      * fare or time, or fare and time without the accept control. Never on a trip screen.

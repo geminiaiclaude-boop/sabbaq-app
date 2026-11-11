@@ -1,5 +1,6 @@
 package app.sabbaq.service.maps
 
+import app.sabbaq.fleet.BackgroundRetry
 import android.content.Context
 import android.content.SharedPreferences
 import app.sabbaq.BuildConfig
@@ -76,7 +77,10 @@ object MapPackStore {
         if (now - lastCheck < 10 * 60_000L) return
         lastCheck = now
         val app = context.applicationContext
-        scope.launch { refresh(app) }
+        // The cities list or the city's map not reached: asked again in the background (owner, 2026-11-11).
+        scope.launch {
+            if (refresh(app) is Status.Failed) BackgroundRetry.retry("map_pack") { refresh(app) !is Status.Failed }
+        }
     }
 
     suspend fun refresh(context: Context): Status = withContext(Dispatchers.IO) {
@@ -160,6 +164,16 @@ object MapPackStore {
                 if (!r.isSuccessful) null else r.body?.string()
             }
         }.getOrNull()?.takeIf { it.length < 4 * 1024 * 1024 }
+    }
+
+    /** The city's street and place names (scripts/maps/build_street_names.py), or null when it has none yet. */
+    fun names(packId: String): String? {
+        if (!Regex("^[a-z0-9_-]{1,40}$").matches(packId)) return null
+        return runCatching {
+            http.newCall(Request.Builder().url(base() + "names/$packId.json").build()).execute().use { r ->
+                if (!r.isSuccessful) null else r.body?.string()
+            }
+        }.getOrNull()?.takeIf { it.length < 24 * 1024 * 1024 && it.trimStart().startsWith("{") }
     }
 
     /** Every city, for the administration's city choice; read from the server when not stored yet. */

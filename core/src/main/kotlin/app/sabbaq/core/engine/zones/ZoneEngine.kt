@@ -113,8 +113,13 @@ class ZoneEngine(private val env: ZoneEnvironment) {
             if (userExclude || globalOn) diag = "exclude_zone_unknown_fail_open"
             return ZoneOutcome(null, diag)
         }
+        // A name the driver gave an avoided zone needs no position: it rejects before the driver's location is known.
+        val rules = config.policy.decision
+        if (config.destExcludeZonesEnabled && (rules.aliasWithoutLocation || userExclude) && ZoneAliases.matches(dest, config.destExcludeZonesJson, rules)) {
+            return ZoneOutcome("dest_excluded_zone", diag)
+        }
 
-        if (includeOn && !ZoneAliases.matches(dest, config.destZonesJson)) {
+        if (includeOn && !ZoneAliases.matches(dest, config.destZonesJson, rules)) {
             val c = firm
             if (c != null) {
                 val inside = ZoneGeo.insideAny(c[0], c[1], config.destZonesJson)
@@ -143,8 +148,7 @@ class ZoneEngine(private val env: ZoneEnvironment) {
         }
 
         if (!userExclude && !globalOn) return ZoneOutcome(null, diag)
-        if (userExclude && ZoneAliases.matches(dest, config.destExcludeZonesJson)) return ZoneOutcome("dest_excluded_zone", diag)
-        if (globalOn && ZoneAliases.matches(dest, globalJson)) return ZoneOutcome("dest_global_excluded_zone", diag)
+        if (globalOn && ZoneAliases.matches(dest, globalJson, rules)) return ZoneOutcome("dest_global_excluded_zone", diag)
         val key = "${DecisionEngine.fold(dest)}@${(dLat * 10).toLong()},${(dLng * 10).toLong()}"
         val zonesHash = config.destExcludeZonesJson.hashCode() * 31 + globalJson.hashCode()
         val now = env.nowMs()

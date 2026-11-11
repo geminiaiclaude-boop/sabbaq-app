@@ -821,8 +821,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="zone_home_angle">Allowed angle</string>
     <string name="zone_open_map">Open map</string>
     <string name="zone_none">No zones yet</string>
-    <string name="zone_location_needed">Sabbaq needs your location to use zones.</string>
-    <string name="zone_location_allow">Allow</string>
     <string name="zone_map_hint">Tap the map to add corners, then press Finish zone. Pinch to zoom.</string>
     <string name="zone_map_hint_home">Tap the map to choose the point you are heading to.</string>
     <string name="zone_undo">Undo</string>
@@ -975,8 +973,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="zp_unknown_exclude_title">When the destination cannot be placed (places I avoid)</string>
     <string name="zp_map_failed">The map could not load. Check the internet, then try again.</string>
     <string name="zp_map_retry">Try again</string>
-    <string name="zp_active_of">%1$d on of %2$d</string>
-    <string name="zp_active_count">%1$d on</string>
     <string name="zp_state_corners">%1$s · %2$d corners</string>
     <string name="zp_state_corners_km">%1$s · %2$d corners · ~%3$d km away</string>
     <string name="zp_shared_meta">%1$d corners</string>
@@ -1018,7 +1014,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="zp_saved_on">Zone «%1$s» is on now. Its street names are being added in the background.</string>
     <string name="zp_warm_done">Zone «%1$s» is on (Sabbaq knows %2$d names inside it).</string>
     <string name="zp_warm_empty">Zone «%1$s» is on. No street names were found inside it yet, so Sabbaq places each address when the order arrives. Draw it wider to cover known streets if you can.</string>
-    <string name="zp_warm_failed">Zone «%1$s» is on. Its street names could not be prepared right now; they are added automatically when the connection improves.</string>
     <string name="zp_pending">Not prepared yet; it works once prepared</string>
     <string name="zp_warm_now">Prepare and switch on</string>
     <string name="zp_limit">You reached the maximum of zones switched on (%1$d). Switch another zone off first.</string>
@@ -1034,9 +1029,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="zp_suggest_warn_exclude">Adding any of them makes the engine reject a ride from its text alone, even when it cannot place the address on the map.</string>
     <string name="zp_suggest_note_include">A ride whose destination names one of these words is accepted while the destination words filter is on.</string>
     <string name="zp_suggest_added">The selected words were added.</string>
-    <string name="zp_shared_body">Ready-made places the Sabbaq administration drew for your city. They apply once «%1$s» is on, apart from your own zones, and any place can be switched off alone.</string>
     <string name="zp_shared_city">Your city: %1$s · %2$d of %3$d on</string>
-    <string name="zp_shared_all_off">The ready-made zones are off; switch them on at the top of their page.</string>
     <string name="zp_shared_show">Show the places (%1$d)</string>
     <string name="zp_shared_hide">Hide the places</string>
     <string name="zp_shared_no_city">Allow location access so the default places of your city show here.</string>
@@ -1208,23 +1201,17 @@ Write your problem or question and our team will reply here during working hours
     <string name="zk_gov_title">Ready-made zones</string>
     <string name="zk_go_intro">Draw the places you want your rides to end in. Sabbaq accepts an offer whose destination is inside one of them.</string>
     <string name="zk_avoid_intro">Draw the places you do not want to go to. Sabbaq rejects an offer whose destination is inside one of them.</string>
-    <string name="zk_gov_intro">Airports, hospitals, embassies and government sites in your city, drawn ready by the administration so you need not draw them. Switched on, Sabbaq rejects offers heading there.</string>
+    <string name="zk_gov_intro">Airports, hospitals, embassies and checkpoints in your city, drawn by the administration. Switch on the ones you want Sabbaq to turn down offers to.</string>
     <string name="zk_card_go">Sabbaq accepts only offers that end inside the places you draw.</string>
     <string name="zk_card_avoid">Sabbaq rejects offers heading into the places you draw.</string>
-    <string name="zk_card_gov">Sabbaq rejects offers heading to airports, hospitals and embassies in your city. Off until you switch it on.</string>
-    <string name="zk_card_count">%1$d on of %2$d</string>
-    <string name="zk_add">Add a zone</string>
+    <string name="zk_card_gov">Airports, hospitals, embassies and checkpoints in your city. Each is off until you switch it on.</string>
     <string name="zk_open">Open</string>
     <string name="zk_added_counts">%1$d zones · %2$d on · tap to view and edit</string>
     <string name="zk_added_open">Open the added zones</string>
-    <string name="zk_gov_switch">Use the ready-made zones</string>
-    <string name="zk_gov_switch_sub">Off by default. Switched on, Sabbaq rejects an offer whose destination is inside one of these places; any place can be switched off alone in the list.</string>
     <string name="zk_gov_on">On</string>
     <string name="zk_gov_off">Off</string>
     <string name="zk_gov_places">Ready-made places in %1$s</string>
     <string name="zk_gov_no_city">your city</string>
-    <string name="risk_ready_on">Sabbaq will reject every offer whose destination is inside one of these places (airports, hospitals and embassies in your city), even if you drew no zone yourself.</string>
-    <string name="risk_ready_off">Sabbaq will accept offers heading to these places as long as they match your other conditions.</string>
     <string name="acc_id_support_code">Diagnosis code: %1$s</string>
     <string name="zk_map_open">Open the full map</string>
     <!-- Screen texts moved from inline Arabic/English pairs (2026-11-10). -->
@@ -1808,4 +1795,24 @@ Write your problem or question and our team will reply here during working hours
     <string name="ad_zones_category_join">", "</string>
     <string name="qc_hint_fare">Sabbaq accepts an offer only when its fare is between your two limits.</string>
     <string name="qc_hint_highfare">From this fare, Sabbaq accepts even when the rider is farther than your time limit.</string>
+    <string name="pay_never_trial_used">This phone (or this account) already used Sabbaq’s free trial, so a new account on it gets no second trial. Subscribe to switch the engine on.</string>
+    <string name="pay_never_trial_off">There is no free trial at the moment. Subscribe to switch the engine on.</string>
+    <string name="pay_never_lead">Your account has no subscription yet. Subscribe to switch the engine on.</string>
+    <string name="pay_never_engine_b">Sabbaq accepts no offer by itself until you subscribe. Your ride app works as usual.</string>
+    <string name="pay_never_how_title">How to subscribe?</string>
+    <string name="pay_never_step1">Press «Subscribe now» and choose the plan that suits you.</string>
+    <string name="pay_whatsapp_subscribe">Subscribe via WhatsApp</string>
+    <string name="zone_location_title">Sabbaq needs your location</string>
+    <string name="zone_location_allow_button">Allow location</string>
+    <string name="list_previous">Previous</string>
+    <string name="list_next">Next</string>
+    <string name="list_page_of">Page %1$d of %2$d</string>
+    <string name="zp_shared_body_each">Places Sabbaq’s administration drew for your city. Each is off until you switch it on, apart from your own zones.</string>
+    <string name="ad_decision_rules">Decision</string>
+    <string name="ad_decision_intro">How offers are decided beyond the driver’s conditions. Each rule starts at the engine’s own value; change one only to fix a fault seen in the field, and try it on a few phones first.</string>
+    <string name="ad_destination_hold">Wait for the destination to appear (ms, 0–600; 0 = no wait)</string>
+    <string name="ad_place_terms">Place names in both languages (one place per line, its names separated by commas)</string>
+    <string name="ad_place_terms_hint">Example: العليا, Olaya, Al Olaya</string>
+    <string name="ad_max_holds">Times one offer waits for its fare or destination (0–4)</string>
+    <string name="ad_clock_tamper_hours">Hours the phone’s clock may lag before taps stop (1–72)</string>
 </resources>

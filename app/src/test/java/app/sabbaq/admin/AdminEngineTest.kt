@@ -47,6 +47,29 @@ class AdminEngineTest {
         assertEquals(policy, EngineDraft.of(draft.body()).check().getOrThrow())
     }
 
+    /** Schema 6: the decision rules the administration edits come back the same and pass the phones' own check. */
+    @Test fun the_decision_part_makes_a_schema_six_body_that_comes_back_the_same() {
+        val draft = EngineDraft(destinationHold = "350", decisionFlags = mapOf("keep_condition_reason" to false, "other_language" to true),
+            placeTerms = "العليا, Olaya\nالكورنيش الشمالي، North Corniche")
+        assertEquals("6", draft.body()["schema"].toString())
+        val p = draft.check().getOrThrow()
+        assertEquals(350L, p.decision.destinationHoldMs)
+        assertFalse(p.decision.keepConditionReason)
+        assertTrue(p.decision.otherLanguage)
+        assertEquals(listOf(listOf("العليا", "Olaya"), listOf("الكورنيش الشمالي", "North Corniche")), p.decision.placeTerms)
+        val back = EngineDraft.of(draft.body())
+        assertEquals(draft.body(), back.body())
+        assertEquals("no decision rule: the draft stays below schema 6", "1", EngineDraft(decisionFlags = mapOf("other_language" to true)).body()["schema"].toString())
+        assertTrue(EngineDraft(destinationHold = "900").check().isFailure)
+        val cycle = EngineDraft(adds = mapOf("apps.jeeny_packages" to "com.jeeny.captain"), timing = mapOf("min_tap_hold_ms" to "60"),
+            maxHolds = "3", clockTamperHours = "6")
+        assertEquals("packages and the new timings are schema 6", "6", cycle.body()["schema"].toString())
+        val parsed = cycle.check().getOrThrow()
+        assertEquals(listOf("com.jeeny.captain"), parsed.list("apps.jeeny_packages"))
+        assertEquals(3, parsed.decision.maxHolds)
+        assertEquals(cycle.body(), EngineDraft.of(cycle.body()).body())
+    }
+
     @Test fun a_draft_stays_schema_one_until_it_uses_a_schema_two_part() {
         assertEquals("1", EngineDraft(adds = mapOf("jeeny.accept" to "خذها")).body()["schema"].toString())
         assertEquals("2", EngineDraft(adds = mapOf("verify.active_ride" to "انطلقنا الآن")).body()["schema"].toString())

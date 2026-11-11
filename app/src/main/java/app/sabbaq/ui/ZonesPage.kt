@@ -130,11 +130,6 @@ internal fun distanceKm(zone: EditableZone): Double? {
 /** The three zone pages opened from «شروط القيادة» (owner, 2026-11-09): where to go, what to avoid, government places. */
 enum class ZoneKind { GO, AVOID, GOV }
 
-/** An «add» button sets this just before its page opens, so the page opens straight on the drawing map. */
-internal object ZonePageRequest {
-    var addOnOpen by mutableStateOf(false)
-}
-
 /**
  * One zone page (owner, 2026-11-09, replacing the single «الأماكن والمناطق» page). «أذهب إليها» and «أتجنبها» are
  * what the list is for and its content on the page (owner, 2026-11-10): the switch, the zones and the add button;
@@ -165,16 +160,9 @@ internal fun ZoneKindPage(
     // The warming takes up to a minute; it must apply to the draft as it is then, not as it was.
     val latestDraft by rememberUpdatedState(draft)
     val latestChange by rememberUpdatedState(onDraftChange)
-    val pack = remember { MapPackStore.currentCity(context) }
+    val pack = rememberDriverCity()
     val government = remember(policy.zonesJson, pack?.id) {
         SharedZones.listedFor(policy.zonesJson, pack?.id).map { o -> ZoneJson.parse(JsonArray(listOf(o)).toString()).first() }
-    }
-
-    LaunchedEffect(kind) {
-        if (ZonePageRequest.addOnOpen) {
-            ZonePageRequest.addOnOpen = false
-            if (kind != ZoneKind.GOV) editing = ZoneRef(exclude = isExclude, index = null)
-        }
     }
 
     fun limitText(): String = context.getString(R.string.zp_limit, policy.maxActiveZones)
@@ -212,7 +200,9 @@ internal fun ZoneKindPage(
             latestChange(d.withZones(isEx, list))
             notice = when {
                 !allowed -> limitText() to true
-                !result.ok -> context.getString(R.string.zp_warm_failed, zone.name) to false
+                // The zone already works; a slow fetch is retried in the background (and after a restart) and is not
+                // shown to the driver (owner, 2026-11-11). This path tried once, so it hands the zone to the retrying warm-up.
+                !result.ok -> { ZoneWarmer.warmUntilDone(zone.corners()); null }
                 result.names > 0 -> context.getString(R.string.zp_warm_done, zone.name, result.names) to false
                 else -> context.getString(R.string.zp_warm_empty, zone.name) to true
             }
@@ -226,7 +216,8 @@ internal fun ZoneKindPage(
             scope.launch {
                 if (warming == zone.points) warming = null
                 notice = when {
-                    !ZoneCacheWarm.warmDone(result.ok, result.complete) -> context.getString(R.string.zp_warm_failed, zone.name) to false
+                    // The fetch retries by itself (ZoneWarmer.warmUntilDone); no failure message for the driver (owner, 2026-11-11).
+                    !ZoneCacheWarm.warmDone(result.ok, result.complete) -> null
                     result.names > 0 -> context.getString(R.string.zp_warm_done, zone.name, result.names) to false
                     else -> context.getString(R.string.zp_warm_empty, zone.name) to true
                 }
@@ -239,17 +230,7 @@ internal fun ZoneKindPage(
     SabbaqPageHeader(
         stringResource(when (kind) { ZoneKind.GO -> R.string.zone_include_title; ZoneKind.AVOID -> R.string.zone_exclude_title; ZoneKind.GOV -> R.string.zk_gov_title }),
         stringResource(when (kind) { ZoneKind.GO -> R.string.zk_go_intro; ZoneKind.AVOID -> R.string.zk_avoid_intro; ZoneKind.GOV -> R.string.zk_gov_intro }),
-    ) {
-        if (kind != ZoneKind.GOV) {
-            val activeNow = ZoneLimit.activeCount(draft.zonesJson, draft.excludeZonesJson)
-            val of = ZoneLimit.countOf(policy.maxActiveZones, include.size + exclude.size)
-            Text(
-                if (of != null) stringResource(R.string.zp_active_of, activeNow, of) else stringResource(R.string.zp_active_count, activeNow),
-                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.testTag("zones-active-count"),
-            )
-        }
-    }
+    )
     if (kind != ZoneKind.GOV) ZoneLocationNotice(draft)
     notice?.let { (text, warn) ->
         Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("zones-notice"),
@@ -259,10 +240,10 @@ internal fun ZoneKindPage(
     if (kind != ZoneKind.GOV && error != null) Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 
     // The map of this page's zones; a zone is opened from the card under it.
-    val off = remember(draft.globalZonesOffJson) { SharedZones.parseOff(draft.globalZonesOffJson) }
+    val on = remember(draft.globalZonesOnJson) { SharedZones.parseOff(draft.globalZonesOnJson) }
     val areas = when (kind) {
         ZoneKind.GOV -> government.map { z ->
-            val on = draft.governmentZones && SharedZones.key(z.city, z.name) !in off
+            val on = SharedZones.key(z.city, z.name) in on
             MapArea(z.points, if (on) "#2563eb" else "#787878", "#1d4ed8", if (on) 0.26 else 0.12)
         }
         else -> mine.map { z ->
@@ -287,7 +268,7 @@ internal fun ZoneKindPage(
     }
 
     if (kind == ZoneKind.GOV) {
-        GovernmentZonesPanel(draft, onDraftChange, government, off, cityName = pack?.let { if (app.sabbaq.LocaleManager.isArabic()) it.name_ar else it.name_en },
+        GovernmentZonesPanel(government, on, cityName = pack?.let { if (app.sabbaq.LocaleManager.isArabic()) it.name_ar else it.name_en },
             onOpenList = { listOpen = true })
     } else {
         // The zones themselves on the page, with the list's switch and the add button.
@@ -427,26 +408,18 @@ private fun ZonesOverviewMap(areas: List<MapArea>, modifier: Modifier, onOpen: (
     }
 }
 
-/** The government page's switch (off by default) and the card that opens its places. */
+/**
+ * The card that opens the city's ready places. No switch for the whole list (owner, 2026-11-11): every place is off
+ * until the driver turns it on in the list.
+ */
 @Composable
 private fun GovernmentZonesPanel(
-    draft: FilterDraft,
-    onDraftChange: (FilterDraft) -> Unit,
     places: List<EditableZone>,
-    off: Set<String>,
+    on: Set<String>,
     cityName: String?,
     onOpenList: () -> Unit,
 ) {
-    SabbaqCard(title = stringResource(R.string.zk_gov_switch), subtitle = stringResource(R.string.zk_gov_switch_sub), modifier = Modifier.testTag("zones-gov-card")) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(if (draft.governmentZones) R.string.zk_gov_on else R.string.zk_gov_off), style = MaterialTheme.typography.titleSmall,
-                color = if (draft.governmentZones) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            RiskySwitch(checked = draft.governmentZones, risk = Risk.READY_ZONES, label = stringResource(R.string.zk_gov_title),
-                modifier = Modifier.testTag("zones-gov-switch"),
-                onCheckedChange = { onDraftChange(draft.copy(governmentZones = it, globalZonesOptOut = false)) })
-        }
-    }
-    val onCount = if (draft.governmentZones) places.count { SharedZones.key(it.city, it.name) !in off } else 0
+    val onCount = places.count { SharedZones.key(it.city, it.name) in on }
     Surface(
         shape = MaterialTheme.shapes.medium, color = Color(0xFF2563EB).copy(alpha = 0.08f),
         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2563EB).copy(alpha = 0.35f)),

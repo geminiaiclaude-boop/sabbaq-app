@@ -63,6 +63,8 @@ data class FilterDraft(
     val governmentZones: Boolean = false,
     /** The administration's default zones the driver switched off one by one. */
     val globalZonesOffJson: String = "[]",
+    /** The ready places switched on one by one (owner, 2026-11-11: each is off until the driver turns it on). */
+    val globalZonesOnJson: String = "[]",
     val smartDestActive: Boolean = false,
     val smartDestLat: Double = 0.0,
     val smartDestLng: Double = 0.0,
@@ -109,6 +111,7 @@ data class FilterDraft(
         val cy = whole("clickY", clickY, errors)
         if (turboEnabled && (cx == null || cy == null)) { errors["clickX"] = needPoint(); errors["clickY"] = needPoint() }
         if (rating != null && rating > 5.0) errors["minRating"] = invalid()
+        if (bypassTimeEnabled && (bypass == null || bypass <= 0.0)) errors["bypassTimePrice"] = invalid()
         if (minP != null && maxP != null && maxP > 0 && minP > maxP) { errors["minPrice"] = rangeError(); errors["maxPrice"] = rangeError() }
         if (minT != null && maxT != null && maxT > 0 && minT > maxT) { errors["minTime"] = rangeError(); errors["maxTime"] = rangeError() }
         if (dMin != null && dMax != null && dMin > dMax) { errors["smartDelayMin"] = rangeError(); errors["smartDelayMax"] = rangeError() }
@@ -133,8 +136,10 @@ data class FilterDraft(
             destZonesEnabled = zonesEnabled, destZonesJson = zonesJson, destZonesRejectOnUnknown = zonesRejectOnUnknown,
             destZonesOnTheWayEnabled = zonesOnTheWay,
             destExcludeZonesEnabled = excludeZonesEnabled, destExcludeZonesJson = excludeZonesJson,
-            destExcludeZonesRejectOnUnknown = excludeZonesRejectOnUnknown, globalDestExcludeOptOut = globalZonesOptOut, governmentZonesEnabled = governmentZones,
-            globalDestExcludeOffJson = globalZonesOffJson,
+            destExcludeZonesRejectOnUnknown = excludeZonesRejectOnUnknown, globalDestExcludeOptOut = globalZonesOptOut,
+            // On while at least one ready place is switched on (owner, 2026-11-11: each place is off until turned on).
+            governmentZonesEnabled = app.sabbaq.core.engine.zones.SharedZones.parseOff(globalZonesOnJson).isNotEmpty(),
+            globalDestExcludeOffJson = globalZonesOffJson, globalDestExcludeOnJson = globalZonesOnJson,
             smartDestActive = smartDestActive, smartDestLat = smartDestLat, smartDestLng = smartDestLng,
             smartDestAngle = (angle ?: 45).toDouble(),
             destZonesBearingEnabled = zonesBearingEnabled, destZonesBearingMarginDeg = bearingMargin,
@@ -188,7 +193,7 @@ data class FilterDraft(
             zonesEnabled = c.destZonesEnabled, zonesJson = c.destZonesJson, zonesRejectOnUnknown = c.destZonesRejectOnUnknown,
             zonesOnTheWay = c.destZonesOnTheWayEnabled, excludeZonesEnabled = c.destExcludeZonesEnabled,
             excludeZonesJson = c.destExcludeZonesJson, excludeZonesRejectOnUnknown = c.destExcludeZonesRejectOnUnknown,
-            globalZonesOptOut = c.globalDestExcludeOptOut, governmentZones = c.governmentZonesEnabled, globalZonesOffJson = c.globalDestExcludeOffJson,
+            globalZonesOptOut = c.globalDestExcludeOptOut, governmentZones = c.governmentZonesEnabled, globalZonesOffJson = c.globalDestExcludeOffJson, globalZonesOnJson = c.globalDestExcludeOnJson,
             smartDestActive = c.smartDestActive, smartDestLat = c.smartDestLat, smartDestLng = c.smartDestLng,
             smartDestAngle = c.smartDestAngle.toInt().toString(),
             zonesBearingEnabled = c.destZonesBearingEnabled, zonesBearingMargin = plain(c.destZonesBearingMarginDeg),

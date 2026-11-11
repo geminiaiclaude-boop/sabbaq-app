@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""Builds every Saudi city's street and place names from its own map pack and, with --upload, publishes them.
+
+A saved zone gets its names from the phone's copy of its city (CityIndexStore.localNames) at once instead of asking
+the public map servers (22-40 s per zone, often nothing; 190 s for one dense square when building). The names come
+from the same Protomaps packs the app already shows (build_city_packs.py): every named road, point of interest and
+place at zoom 15, so no map server is asked at all. Each name keeps one point per ~110 m of its course.
+
+Output, names/<city>.json:  {"v":1,"n":[[["name","name:ar","name:en"...],[lat*1e5,lon*1e5,...]], ...]}
+(read by ZoneCacheWarm.parseCityNames).
+
+    python scripts/maps/build_street_names.py --packs C:/Tools/sabbaq-maps --out C:/Tools/sabbaq-maps
+    python scripts/maps/build_street_names.py ... --upload   # SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+
+Run it after the monthly map build, on the packs it produced.
+"""
+import argparse
+import glob
+import gzip
+import json
+import math
+import os
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+LAYERS = {"roads", "pois", "places"}
+NAME_KEYS = ("name", "name:ar", "name:en", "name2", "name3")
+ZOOM = 15
+GRID = 1000  # one point per 0.001° (about 110 m) of a name's course
+
+
+# ---------------------------------------------------------------- protobuf
+
+def varint(buf, i):
+    shift = result = 0
+    while True:
+        b = buf[i]
+        i += 1
+        result |= (b & 0x7F) << shift
+        if b < 0x80:
+            return result, i
+        shift += 7
+
+
+def fields(buf):
+    """(field number, wire type, value) of every field; length-delimited values as bytes."""
+    i, n = 0, len(buf)
+    while i < n:
+        key, i = varint(buf, i)
+        num, wt = key >> 3, key & 7
+        if wt == 0:
+            v, i = varint(buf, i)
+        elif wt == 1:
+            v = buf[i:i + 8]; i += 8
+        elif wt == 2:
+            ln, i = varint(buf, i)
+            v = buf[i:i + ln]; i += ln
+        elif wt == 5:
+            v = buf[i:i + 4]; i += 4
+        else:
+            raise ValueError(f"wire type {wt}")
+        yield num, wt, v
+
+
+def packed(buf):
+    out, i = [], 0
+    while i < len(buf):
+        v, i = varint(buf, i)
+        out.append(v)
+    return out
+
+
+def zigzag(v):
+    return (v >> 1) ^ -(v & 1)
+
+
+# ---------------------------------------------------------------- PMTiles v3
+
+def tile_id_to_zxy(tid):
+    acc, z = 0, 0
+    while True:
+        num = 1 << (2 * z)
+        if acc + num > tid:
+            break
+        acc += num
+        z += 1
+    d, n = tid - acc, 1 << z
+    x = y = 0
+    s, t = 1, d
+    while s < n:
+        rx = 1 & (t // 2)
+        ry = 1 & (t ^ rx)
+        if ry == 0:
+            if rx == 1:
+                x, y = s - 1 - x, s - 1 - y
+            x, y = y, x
+        x += s * rx
+        y += s * ry
+        t //= 4
+        s *= 2
+    return z, x, y
+
+
+def directory(raw):
+    buf = gzip.decompress(raw)
+    n, i = varint(buf, 0)
+    ids, last = [], 0
+    for _ in range(n):
+        v, i = varint(buf, i); last += v; ids.append(last)
+    runs = []
+    for _ in range(n):
+        v, i = varint(buf, i); runs.append(v)
+    lens = []
+    for _ in range(n):
+        v, i = varint(buf, i); lens.append(v)
+    offs = []
+    for k in range(n):
+        v, i = varint(buf, i)
+        offs.append(offs[k - 1] + lens[k - 1] if v == 0 and k > 0 else v - 1)
+    return list(zip(ids, runs, lens, offs))
+
+
+def pmtiles_tiles(path, zoom):
+    """(x, y, gunzipped tile) of every tile at [zoom]."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if data[:7] != b"PMTiles" or data[7] != 3:
+        raise ValueError(f"{path}: not PMTiles v3")
+    root_off, root_len, _, _, leaf_off, _, tile_off = struct.unpack_from("<7Q", data, 8)
+    if data[97] != 2 or data[98] != 2:  # internal and tile compression: gzip
+        raise ValueError(f"{path}: compression is not gzip")
+    stack = [(root_off, root_len)]
+    while stack:
+        off, ln = stack.pop()
+        for tid, run, length, toff in directory(data[off:off + ln]):
+            if run == 0:
+                stack.append((leaf_off + toff, length))
+                continue
+            for r in range(run):
+                z, x, y = tile_id_to_zxy(tid + r)
+                if z == zoom:
+                    yield x, y, gzip.decompress(data[tile_off + toff:tile_off + toff + length])
+
+
+# ---------------------------------------------------------------- MVT
+
+def value_of(buf):
+    for num, _, v in fields(buf):
+        if num == 1:
+            return v.decode("utf-8", "replace")
+    return None
+
+
+def mvt_names(tile, z, x, y, out):
+    """Adds every named feature of the wanted layers to out: name tuple -> set of grid points."""
+    for num, _, layer in fields(tile):
+        if num != 3:
+            continue
+        name, feats, keys, values, extent = None, [], [], [], 4096
+        for ln, _, lv in fields(layer):
+            if ln == 1: name = lv.decode()
+            elif ln == 2: feats.append(lv)
+            elif ln == 3: keys.append(lv.decode())
+            elif ln == 4: values.append(value_of(lv))
+            elif ln == 5: extent = lv
+        if name not in LAYERS:
+            continue
+        n = 1 << z
+        for feat in feats:
+            tags, geom = [], []
+            for fn, _, fv in fields(feat):
+                if fn == 2: tags = packed(fv)
+                elif fn == 4: geom = packed(fv)
+            props = {keys[tags[k]]: values[tags[k + 1]] for k in range(0, len(tags) - 1, 2)}
+            labels = tuple(dict.fromkeys(s.strip() for k in NAME_KEYS if (s := props.get(k)) and str(s).strip()))
+            if not labels:
+                continue
+            pts, cx, cy, i = out.setdefault(labels, set()), 0, 0, 0
+            while i < len(geom):
+                cmd, count = geom[i] & 7, geom[i] >> 3
+                i += 1
+                if cmd == 7:
+                    continue
+                for _ in range(count):
+                    cx += zigzag(geom[i]); cy += zigzag(geom[i + 1]); i += 2
+                    lon = (x + cx / extent) / n * 360.0 - 180.0
+                    lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * (y + cy / extent) / n))))
+                    pts.add((round(lat * GRID), round(lon * GRID)))
+
+
+def city_names(pack):
+    out = {}
+    for x, y, tile in pmtiles_tiles(pack, ZOOM):
+        mvt_names(tile, ZOOM, x, y, out)
+    scale = 100000 // GRID
+    rows = []
+    for labels, pts in out.items():
+        flat = []
+        for la, lo in sorted(pts):
+            flat += [la * scale, lo * scale]
+        rows.append([list(labels), flat])
+    return rows
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--packs", required=True, help="folder with <city>-<build>.pmtiles from build_city_packs.py")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--upload", action="store_true")
+    ap.add_argument("--only", help="comma-separated city ids")
+    a = ap.parse_args()
+    cities = json.load(open(os.path.join(HERE, "cities_sa.json"), encoding="utf-8"))["cities"]
+    if a.only:
+        cities = [c for c in cities if c["id"] in a.only.split(",")]
+    folder = os.path.join(a.out, "names")
+    os.makedirs(folder, exist_ok=True)
+    done, failed = [], []
+    for c in cities:
+        packs = sorted(glob.glob(os.path.join(a.packs, f"{c['id']}-*.pmtiles")))
+        if not packs:
+            failed.append(c["id"]); print(f"{c['id']}: no map pack"); continue
+        rows = city_names(packs[-1])
+        if not rows:
+            failed.append(c["id"]); print(f"{c['id']}: no names"); continue
+        path = os.path.join(folder, f"{c['id']}.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"v": 1, "n": rows}, f, ensure_ascii=False, separators=(",", ":"))
+        print(f"{c['id']}: {len(rows)} names, {os.path.getsize(path) / 1024:.0f} KB")
+        done.append((c["id"], path))
+    if a.upload:
+        from build_city_packs import upload
+        for city, path in done:
+            upload(path, f"sa/names/{city}.json", "application/json", "max-age=86400")
+        print(f"uploaded {len(done)} cities")
+    if failed:
+        print("failed: " + ", ".join(failed))
+
+
+if __name__ == "__main__":
+    main()

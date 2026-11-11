@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -288,6 +289,27 @@ private fun DiagnosisLines(r: ZoneDiagnosis.Report, liveAsked: Boolean, busy: Bo
 }
 
 /**
+ * The driver's city for the ready zones, kept current (owner, 2026-11-11: each driver sees his city's places). Read once,
+ * a page stayed on «city unknown» when the position or the cities list arrived a moment later; now it fetches the list
+ * and a fresh position itself and looks again every 2 s for a minute.
+ */
+@Composable
+internal fun rememberDriverCity(): app.sabbaq.core.maps.MapPack? {
+    val context = LocalContext.current
+    val city by androidx.compose.runtime.produceState(MapPackStore.currentCity(context), context) {
+        if (value != null) return@produceState
+        MapPackStore.ensure(context)
+        runCatching { app.sabbaq.service.zones.CityIndexStore.freshLocation(context) }
+        repeat(30) {
+            value = MapPackStore.currentCity(context)
+            if (value != null) return@produceState
+            kotlinx.coroutines.delay(2_000L)
+        }
+    }
+    return city
+}
+
+/**
  * The administration's default exclude zones for the driver's country: listed by name, each
  * viewable on the map, with the driver's own switch to apply them or not.
  */
@@ -296,20 +318,20 @@ internal fun SharedZonesCard(zonesJson: String, draft: FilterDraft, onDraftChang
     if (ZoneJson.parse(zonesJson).isEmpty()) return
     val context = LocalContext.current
     // The driver's city decides the list: its own places and the country-wide ones (owner, 2026-11-02).
-    val pack = MapPackStore.currentCity(context)
+    val pack = rememberDriverCity()
     val listed = remember(zonesJson, pack?.id) {
         SharedZones.listedFor(zonesJson, pack?.id).map { o -> ZoneJson.parse(JsonArray(listOf(o)).toString()).first() }
     }
-    val off = remember(draft.globalZonesOffJson) { SharedZones.parseOff(draft.globalZonesOffJson) }
+    val on = remember(draft.globalZonesOnJson) { SharedZones.parseOff(draft.globalZonesOnJson) }
     SabbaqCard(title = stringResource(R.string.zk_gov_title), modifier = Modifier.testTag("zones-shared")) {
-        Text(stringResource(R.string.zp_shared_body, stringResource(R.string.zk_gov_switch)), style = MaterialTheme.typography.bodySmall,
+        Text(stringResource(R.string.zp_shared_body_each), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (pack == null) {
             Text(stringResource(R.string.zp_shared_no_city), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("zones-shared-no-city"))
             return@SabbaqCard
         }
-        val onCount = if (!draft.governmentZones) 0 else listed.count { SharedZones.key(it.city, it.name) !in off }
+        val onCount = listed.count { SharedZones.key(it.city, it.name) in on }
         Text(stringResource(R.string.zp_shared_city, if (LocaleManager.isArabic()) pack.name_ar else pack.name_en, onCount, listed.size),
             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("zones-shared-city"))
         if (listed.isEmpty()) {
@@ -317,42 +339,57 @@ internal fun SharedZonesCard(zonesJson: String, draft: FilterDraft, onDraftChang
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             return@SabbaqCard
         }
-        if (!draft.governmentZones) {
-            Text(stringResource(R.string.zp_shared_all_off), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("zones-shared-all-off"))
-        }
         // Folded by default: the summary says what applies; the list opens only when the driver wants it.
         var open by rememberSaveable { mutableStateOf(startOpen) }
         TextButton(onClick = { open = !open }, modifier = Modifier.testTag("zones-shared-toggle")) {
             Text(if (open) stringResource(R.string.zp_shared_hide) else stringResource(R.string.zp_shared_show, listed.size))
         }
         if (!open) return@SabbaqCard
-        // A long list scrolls inside the card, so the rest of the page stays within reach on small screens.
-        Column(
-            Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()).testTag("zones-shared-list"),
-        ) {
-            SharedZones.CATEGORIES.forEach { cat ->
-                val group = listed.filter { (it.category.takeIf { c -> c in SharedZones.CATEGORIES } ?: "other") == cat }
-                if (group.isEmpty()) return@forEach
-                Text(stringResource(categoryLabel(cat)) + " (" + group.size + ")", style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
-                group.forEach { z ->
-                    val key = SharedZones.key(z.city, z.name)
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Column(Modifier.weight(1f)) {
-                            Text(z.name.ifBlank { stringResource(R.string.zp_unnamed) }, style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            val km = distanceKm(z)
-                            Text(if (km != null) stringResource(R.string.zp_shared_meta_km, z.points.size, Math.round(km).toInt())
-                                else stringResource(R.string.zp_shared_meta, z.points.size),
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        IconButton(onClick = { onShowMap(z) }) {
-                            Icon(Icons.Outlined.Map, contentDescription = stringResource(R.string.zp_show_map))
-                        }
-                        Switch(checked = key !in off, enabled = draft.governmentZones, modifier = Modifier.testTag("zones-shared-switch-$key"),
-                            onCheckedChange = { on -> onDraftChange(draft.copy(globalZonesOffJson = SharedZones.writeOff(if (on) off - key else off + key))) })
+        // A long list is shown in pages with «السابق» and «التالي» (owner, 2026-11-11); a short one stays whole.
+        val ordered = SharedZones.CATEGORIES.flatMap { cat -> listed.filter { (it.category.takeIf { c -> c in SharedZones.CATEGORIES } ?: "other") == cat } }
+        var page by rememberSaveable(pack?.id) { mutableIntStateOf(0) }
+        val pages = ListPages.count(ordered.size)
+        val shown = ListPages.slice(ordered, page.coerceAtMost(pages - 1))
+        Column(Modifier.fillMaxWidth().testTag("zones-shared-list")) {
+            var lastCat: String? = null
+            shown.forEach { z ->
+                val cat = z.category.takeIf { c -> c in SharedZones.CATEGORIES } ?: "other"
+                if (cat != lastCat) {
+                    lastCat = cat
+                    val total = ordered.count { (it.category.takeIf { c -> c in SharedZones.CATEGORIES } ?: "other") == cat }
+                    Text(stringResource(categoryLabel(cat)) + " (" + total + ")", style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+                }
+                val key = SharedZones.key(z.city, z.name)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(z.name.ifBlank { stringResource(R.string.zp_unnamed) }, style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        val km = distanceKm(z)
+                        Text(if (km != null) stringResource(R.string.zp_shared_meta_km, z.points.size, Math.round(km).toInt())
+                            else stringResource(R.string.zp_shared_meta, z.points.size),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    IconButton(onClick = { onShowMap(z) }) {
+                        Icon(Icons.Outlined.Map, contentDescription = stringResource(R.string.zp_show_map))
+                    }
+                    // Off until the driver turns it on (owner, 2026-11-11).
+                    Switch(checked = key in on, modifier = Modifier.testTag("zones-shared-switch-$key"),
+                        onCheckedChange = { turnOn ->
+                            val next = if (turnOn) on + key else on - key
+                            onDraftChange(draft.copy(globalZonesOnJson = SharedZones.writeOff(next), governmentZones = next.isNotEmpty(), globalZonesOptOut = false))
+                        })
+                }
+            }
+            if (pages > 1) {
+                val current = page.coerceAtMost(pages - 1)
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SabbaqButton(stringResource(R.string.list_previous), onClick = { page = current - 1 }, enabled = current > 0, fillWidth = false,
+                        style = SabbaqButtonStyle.Secondary, modifier = Modifier.testTag("zones-shared-previous"))
+                    Text(stringResource(R.string.list_page_of, current + 1, pages), style = MaterialTheme.typography.labelLarge,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f))
+                    SabbaqButton(stringResource(R.string.list_next), onClick = { page = current + 1 }, enabled = current < pages - 1, fillWidth = false,
+                        style = SabbaqButtonStyle.Secondary, modifier = Modifier.testTag("zones-shared-next"))
                 }
             }
         }
@@ -365,4 +402,11 @@ private fun categoryLabel(category: String): Int = when (category) {
     "embassy" -> R.string.zp_cat_embassy
     "government" -> R.string.zp_cat_government
     else -> R.string.zp_cat_other
+}
+
+/** A long list in pages of [SIZE] (owner, 2026-11-11): one page only when the list fits. */
+internal object ListPages {
+    const val SIZE = 10
+    fun count(total: Int): Int = maxOf(1, (total + SIZE - 1) / SIZE)
+    fun <T> slice(items: List<T>, page: Int): List<T> = items.drop(page.coerceAtLeast(0) * SIZE).take(SIZE)
 }

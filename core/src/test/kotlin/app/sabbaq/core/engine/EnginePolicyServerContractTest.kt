@@ -26,7 +26,7 @@ class EnginePolicyServerContractTest {
 
     @Test fun same_lists_and_kinds() {
         val server = (spec["lists"] as JsonObject).mapValues { (it.value as JsonPrimitive).content }
-        val phone = EnginePolicy.LISTS.mapValues { if (it.value.kind == EnginePolicy.Kind.ID) "id" else "word" }
+        val phone = EnginePolicy.LISTS.mapValues { it.value.kind.name.lowercase() }
         assertEquals(phone, server)
     }
 
@@ -64,6 +64,31 @@ class EnginePolicyServerContractTest {
         assertEquals(listOf(EnginePolicy.ZONE_TTL.first.toDouble(), EnginePolicy.ZONE_TTL.last.toDouble()), range("verdict_ttl_ms"))
         assertEquals(listOf(EnginePolicy.ZONE_CORRIDOR.first.toDouble(), EnginePolicy.ZONE_CORRIDOR.last.toDouble()), range("corridor_every_ms"))
         assertEquals(EnginePolicy.ZoneRules.GEOCODERS, (zones["geocode_order"] as JsonArray).map { (it as JsonPrimitive).content })
+    }
+
+    @Test fun same_package_guard() {
+        val vendors = (spec["package_vendors"] as JsonObject).mapValues { (_, v) -> (v as JsonArray).map { (it as JsonPrimitive).content } }
+        assertEquals(EnginePolicy.PACKAGE_VENDORS, vendors)
+        assertEquals(EnginePolicy.PACKAGE_DENIED, (spec["package_denied"] as JsonArray).map { (it as JsonPrimitive).content })
+        assertEquals(EnginePolicy.LISTS.filterValues { it.kind == EnginePolicy.Kind.PACKAGE }.keys, EnginePolicy.PACKAGE_VENDORS.keys)
+    }
+
+    @Test fun same_decision_rules() {
+        assertEquals(EnginePolicy.SCHEMA6_KEYS, (spec["schema6_keys"] as JsonArray).map { (it as JsonPrimitive).content }.toSet())
+        val d = spec["decision"] as JsonObject
+        assertEquals(listOf(EnginePolicy.DESTINATION_HOLD.first, EnginePolicy.DESTINATION_HOLD.last),
+            (d["destination_hold_ms"] as JsonArray).map { (it as JsonPrimitive).long })
+        val flags = (d["flags"] as JsonArray).map { (it as JsonPrimitive).content }
+        assertEquals(EnginePolicy.DecisionRules.FLAGS.keys.toList(), flags)
+        assertEquals(EnginePolicy.DECISION_KEYS, setOf("destination_hold_ms", "place_terms", "max_holds", "clock_tamper_hours") + flags)
+        val terms = d["place_terms"] as JsonObject
+        assertEquals(EnginePolicy.MAX_PLACE_GROUPS.toLong(), (terms["max_groups"] as JsonPrimitive).long)
+        assertEquals(listOf(EnginePolicy.PLACE_GROUP_SIZE.first.toLong(), EnginePolicy.PLACE_GROUP_SIZE.last.toLong()),
+            (terms["group"] as JsonArray).map { (it as JsonPrimitive).long })
+        assertEquals(listOf(2L, EnginePolicy.MAX_WORD.toLong()), (terms["word"] as JsonArray).map { (it as JsonPrimitive).long })
+        assertEquals(listOf(EnginePolicy.MAX_HOLDS.first.toLong(), EnginePolicy.MAX_HOLDS.last.toLong()), (d["max_holds"] as JsonArray).map { (it as JsonPrimitive).long })
+        assertEquals(listOf(EnginePolicy.CLOCK_TAMPER_HOURS.first.toLong(), EnginePolicy.CLOCK_TAMPER_HOURS.last.toLong()),
+            (d["clock_tamper_hours"] as JsonArray).map { (it as JsonPrimitive).long })
     }
 
     @Test fun same_schema_and_reading_bounds() {

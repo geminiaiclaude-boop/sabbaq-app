@@ -101,10 +101,12 @@ object SocialLinks {
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)?.let { publish(parse(it)) }
     }
 
-    suspend fun refresh() {
-        val body = SupabaseClient.socialLinks().getOrNull() ?: return
+    /** True when the server answered. */
+    suspend fun refresh(): Boolean {
+        val body = SupabaseClient.socialLinks().getOrNull() ?: return false
         publish(parse(body))
         appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(KEY, body)?.apply()
+        return true
     }
 
     /** Opens the link in its app (or the browser); false when nothing can open it. */

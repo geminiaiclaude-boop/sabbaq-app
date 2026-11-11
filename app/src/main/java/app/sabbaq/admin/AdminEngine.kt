@@ -64,7 +64,31 @@ data class EngineDraft(
     val profiles: String = "",
     /** Zone and place rules (schema 5), by key of EnginePolicy.ZONE_KEYS as typed; "" built-in. */
     val zones: Map<String, String> = emptyMap(),
+    /** Decision rules (schema 6): the destination hold as typed ("" built-in), each flag, one place group per line. */
+    val destinationHold: String = "",
+    val decisionFlags: Map<String, Boolean> = emptyMap(),
+    val placeTerms: String = "",
+    /** How many times an offer waits for its fare or destination, and the clock limit in hours, as typed; "" built-in. */
+    val maxHolds: String = "",
+    val clockTamperHours: String = "",
 ) {
+    /** The «decision» section, or null when every rule keeps the built-in value. */
+    private fun decision(): JsonObject? {
+        val off = EnginePolicy.DecisionRules.FLAGS.keys.filter { decisionFlags[it] == false }
+        val groups = placeTerms.lines().map { split(it) }.filter { it.isNotEmpty() }
+        if (destinationHold.isBlank() && off.isEmpty() && groups.isEmpty() && maxHolds.isBlank() && clockTamperHours.isBlank()) return null
+        return buildJsonObject {
+            // A number stays a number; anything else is sent as typed so the check names the field.
+            destinationHold.trim().takeIf { it.isNotEmpty() }?.let { v -> val n = v.toLongOrNull(); if (n != null) put("destination_hold_ms", n) else put("destination_hold_ms", v) }
+            off.forEach { put(it, false) }
+            for ((key, text) in listOf("max_holds" to maxHolds, "clock_tamper_hours" to clockTamperHours)) {
+                val v = text.trim(); if (v.isEmpty()) continue
+                val n = v.toIntOrNull(); if (n != null) put(key, n) else put(key, v)
+            }
+            if (groups.isNotEmpty()) put("place_terms", buildJsonArray { groups.forEach { g -> add(buildJsonArray { g.forEach { add(JsonPrimitive(it)) } }) } })
+        }
+    }
+
     /** The «zones» section, or null when every field keeps the built-in value. */
     private fun zonesJson(): JsonObject? {
         val typed = zones.filterValues { it.isNotBlank() }
@@ -121,9 +145,11 @@ data class EngineDraft(
         val tap = tap()
         val profilesJson = profilesJson()
         val zonesJson = zonesJson()
+        val decision = decision()
         val schema2 = reading != null || EnginePolicy.SCHEMA2_LISTS.any { split(adds[it]).isNotEmpty() || split(removes[it]).isNotEmpty() }
         val schema4 = EnginePolicy.SCHEMA4_KEYS.any { split(adds[it]).isNotEmpty() || split(removes[it]).isNotEmpty() || timing[it].orEmpty().isNotBlank() || switches[it] == false }
-        put("schema", if (tap != null || profilesJson != null || zonesJson != null) 5 else if (schema4) 4 else if (EnginePolicy.SCHEMA3_SWITCHES.any { switches[it] == false }) 3 else if (schema2) 2 else 1)
+        val schema6 = decision != null || EnginePolicy.SCHEMA6_KEYS.any { split(adds[it]).isNotEmpty() || split(removes[it]).isNotEmpty() || timing[it].orEmpty().isNotBlank() }
+        put("schema", if (schema6) 6 else if (tap != null || profilesJson != null || zonesJson != null) 5 else if (schema4) 4 else if (EnginePolicy.SCHEMA3_SWITCHES.any { switches[it] == false }) 3 else if (schema2) 2 else 1)
         put("lists", buildJsonObject {
             for (key in EnginePolicy.LISTS.keys) {
                 val add = split(adds[key]); val remove = split(removes[key])
@@ -151,6 +177,7 @@ data class EngineDraft(
         tap?.let { put("tap", it) }
         profilesJson?.let { put("profiles", it) }
         zonesJson?.let { put("zones", it) }
+        decision?.let { put("decision", it) }
     }
 
     /** The draft as the phones would read it, or every reason it would be refused. */
@@ -177,7 +204,15 @@ data class EngineDraft(
             val reading = body["reading"] as? JsonObject
             val tap = body["tap"] as? JsonObject
             val zones = body["zones"] as? JsonObject
+            val decision = body["decision"] as? JsonObject
             return EngineDraft(
+                destinationHold = (decision?.get("destination_hold_ms") as? JsonPrimitive)?.content.orEmpty(),
+                maxHolds = (decision?.get("max_holds") as? JsonPrimitive)?.content.orEmpty(),
+                clockTamperHours = (decision?.get("clock_tamper_hours") as? JsonPrimitive)?.content.orEmpty(),
+                decisionFlags = EnginePolicy.DecisionRules.FLAGS.keys.associateWith { (decision?.get(it) as? JsonPrimitive)?.booleanOrNull ?: true },
+                placeTerms = (decision?.get("place_terms") as? JsonArray).orEmpty().mapNotNull { g ->
+                    (g as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }?.joinToString(", ")
+                }.joinToString("\n"),
                 zones = EnginePolicy.ZONE_KEYS.mapNotNull { k ->
                     when (val v = zones?.get(k)) {
                         is JsonArray -> k to v.mapNotNull { (it as? JsonPrimitive)?.content }.joinToString(", ")
@@ -335,6 +370,10 @@ object AdminEngine {
         if (code.startsWith("zones:") || code.startsWith("unknown_zones:")) return if (ar)
             "المناطق والأماكن: «${code.substringAfter(':')}» خارج حدوده (البُعد 1–50 كم، الحفظ 0–3600000، النطاق 0.2–3 درجة، الطريق 30000–600000، والمصادر من server وphone وphoton وnominatim بلا تكرار)."
             else "Zones and places: «${code.substringAfter(':')}» is out of bounds (distance 1–50 km, keep 0–3600000, region 0.2–3°, corridor 30000–600000, sources from server, phone, photon, nominatim without repeats)."
+        if (code.startsWith("decision") || code.startsWith("unknown_decision:")) return if (ar)
+            "منطق القرار: «${code.substringAfter(':', code)}» غير صالح (الانتظار 0–600 مللي ثانية، والمفاتيح تشغيل أو إيقاف، وكل سطر في أسماء الأماكن من 2 إلى 6 كلمات بين 2 و40 حرفًا، و40 سطرًا على الأكثر)."
+            else "Decision rules: «${code.substringAfter(':', code)}» is invalid (hold 0–600 ms, switches on or off, each place line 2–6 words of 2–40 characters, at most 40 lines)."
+        if (code == "schema_needs_6") return if (ar) "منطق القرار يحتاج الصيغة 6؛ أعد إنشاء المسودة." else "Decision rules need schema 6; recreate the draft."
         if (code == "schema_needs_5") return if (ar) "النقر وملفات الشاشات تحتاج الصيغة 5؛ أعد إنشاء المسودة." else "Taps and screen profiles need schema 5; recreate the draft."
         val (kind, key) = code.substringBefore(':') to code.substringAfter(':', "")
         val what = if (key.isEmpty()) "" else if (key in EnginePolicy.LISTS) listLabel(key) else key
@@ -402,8 +441,30 @@ object AdminEngine {
         "click_retry_gap_ms" -> "الفاصل بين إعادات النقر"
         "click_retry_window_ms" -> "مدة إعادة النقر"
         "bolt_click_retry_window_ms" -> "مدة إعادة النقر في بولت"
+        "subtree_parse_budget_ms" -> "مهلة قراءة جزء الشاشة"
+        "probe_budget_ms" -> "مهلة الفحص السريع للعرض"
+        "booked_read_idle_budget_ms" -> "مهلة القراءة الكاملة"
+        "late_capture_budget_ms" -> "مهلة القراءة بعد التيربو"
+        "min_tap_hold_ms" -> "مدة الضغطة العادية"
         else -> key
     } else key.removeSuffix("_ms").replace('_', ' ')
+
+    /** The decision rules' switches (schema 6). */
+    fun decisionLabel(key: String): String = if (ar) when (key) {
+        "keep_condition_reason" -> "رفض السعر أو الوقت يبقى سببه (لا يُنسب إلى المنطقة)"
+        "other_language" -> "الكلمات وأسماء المناطق تطابق مقابلها في اللغة الأخرى"
+        "other_language_whole_word" -> "المقابل في اللغة الأخرى كلمة كاملة فقط"
+        "alias_without_location" -> "اسم المنطقة المتجنَّبة يرفض بلا موقع السائق"
+        "bypass_needs_price" -> "تجاوز الوقت بالسعر يحتاج سعرًا أكبر من صفر"
+        else -> key
+    } else when (key) {
+        "keep_condition_reason" -> "A price or time rejection keeps its reason (not blamed on a zone)"
+        "other_language" -> "Keywords and zone names match their other-language form"
+        "other_language_whole_word" -> "The other-language form matches whole words only"
+        "alias_without_location" -> "An avoided zone's name rejects without the driver's position"
+        "bypass_needs_price" -> "The time bypass needs a price above zero"
+        else -> key
+    }
 
     fun switchLabel(key: String): String = if (ar) when (key) {
         "root_tap" -> "النقر بصلاحية root"; "turbo" -> "التيربو"; "partial_reread" -> "إعادة قراءة العرض الناقص"
@@ -474,6 +535,9 @@ object AdminEngine {
         "petra.point_subtitle_ids" to "بترا: معرّفات نص النقطة",
         "petra.pickup_labels" to "بترا: «نقطة الانطلاق»",
         "petra.dropoff_labels" to "بترا: «نقطة الوصول»",
+        "apps.jeeny_packages" to "جيني: أسماء حزم إضافية (إن غيّرت جيني اسم تطبيقها)",
+        "apps.bolt_packages" to "بولت: أسماء حزم إضافية",
+        "apps.petra_packages" to "بترا: أسماء حزم إضافية",
     )
     private val LIST_EN = EnginePolicy.LISTS.keys.associateWith { k -> k.replace('.', ' ').replace('_', ' ') }
 

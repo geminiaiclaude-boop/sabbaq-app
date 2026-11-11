@@ -97,6 +97,8 @@ data class EngineConfig(
     val governmentZonesEnabled: Boolean = false,
     /** The default zones the driver switched off one by one ([zones.SharedZones.key] of each, as a JSON list). */
     val globalDestExcludeOffJson: String = "[]",
+    /** The ready places the driver switched on, by [app.sabbaq.core.engine.zones.SharedZones.key]; none by default. */
+    val globalDestExcludeOnJson: String = "[]",
     val globalZoneProximityKm: Double = 0.0,
     /** Smart destination ("heading home"): accept only destinations within [smartDestAngle]° of this point's bearing. */
     val smartDestActive: Boolean = false,
@@ -126,6 +128,9 @@ data class EngineConfig(
 
     /** `Pk.execute(config)`: destination rules need the whole tree, never the subtree or view-id shortcut. */
     val needsFullTree: Boolean get() = destCheckEnabled || excludeOn || zoneStageOn || paymentFilterMode != PaymentMode.ALL
+
+    /** A rule that needs the offer's destination: keywords, zones or the smart destination. */
+    val destinationMatters: Boolean get() = destCheckEnabled || excludeOn || zoneStageOn
 
     /** Any geographic rule is switched on, so the decision takes the full path (b9 fast-path guard). */
     val zoneStageOn: Boolean get() = smartDestActive || destZonesEnabled || destExcludeZonesEnabled || sharedZonesOn

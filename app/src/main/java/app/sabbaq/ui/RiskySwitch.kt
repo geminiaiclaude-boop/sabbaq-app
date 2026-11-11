@@ -33,7 +33,6 @@ enum class Risk(@StringRes val onText: Int, @StringRes val offText: Int) {
     TRIP_MODE(R.string.risk_trip_on, R.string.risk_trip_off),
     TURBO(R.string.risk_turbo_on, R.string.risk_turbo_off),
     REJECT_UNKNOWN(R.string.risk_unknown_on, R.string.risk_unknown_off),
-    READY_ZONES(R.string.risk_ready_on, R.string.risk_ready_off),
 }
 
 /** The red switch: a change opens the card first, and applies only on «تشغيل» / «إيقاف». */

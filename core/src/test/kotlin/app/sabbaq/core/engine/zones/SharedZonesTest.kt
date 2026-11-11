@@ -41,4 +41,12 @@ class SharedZonesTest {
         val list = SharedZones.listedFor(zones, "riyadh")
         assertEquals(listOf("airport", "other", "other"), list.map { SharedZones.categoryOf(it) })
     }
+
+    /** Every ready place is off until the driver turns it on (owner, 2026-11-11). */
+    @Test fun only_the_places_switched_on_apply() {
+        val zones = """[{"name":"مطار الملك خالد","city":"riyadh","points":[[1,1],[1,2],[2,2]]},{"name":"سفارة","city":"riyadh","points":[[1,1],[1,2],[2,2]]}]"""
+        assertEquals("nothing on by default", "[]", SharedZones.onlyOn(zones, "[]"))
+        val on = SharedZones.writeOff(setOf(SharedZones.key("riyadh", "سفارة")))
+        assertEquals(listOf("سفارة"), names(SharedZones.onlyOn(zones, on)))
+    }
 }

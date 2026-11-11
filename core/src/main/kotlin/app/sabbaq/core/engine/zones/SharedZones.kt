@@ -48,6 +48,16 @@ object SharedZones {
     fun listedFor(zonesJson: String, city: String?): List<JsonObject> =
         if (city.isNullOrBlank()) emptyList() else zones(zonesJson).filter { cityOf(it).isEmpty() || cityOf(it) == city }
 
+    /**
+     * Only the places the driver switched on ([onJson] lists their [key]s): every ready place is off until the driver
+     * turns it on (owner, 2026-11-11: «لا شيء شغال افتراضيًا … هو يشغلها أو يتركها واقفة»).
+     */
+    fun onlyOn(zonesJson: String, onJson: String): String {
+        val on = parseOff(onJson)
+        if (on.isEmpty()) return "[]"
+        return JsonArray(zones(zonesJson).filter { keyOf(it) in on }).toString()
+    }
+
     /** Without the zones the driver switched off ([offJson] lists their [key]s). */
     fun withoutOff(zonesJson: String, offJson: String): String {
         val off = parseOff(offJson)

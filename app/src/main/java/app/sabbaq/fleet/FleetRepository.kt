@@ -81,33 +81,43 @@ object FleetRepository {
         return result
     }
 
-    /** Fetches the release, the lexicon and the zone policy when the cached copy is older than six hours (or [force]). */
-    suspend fun refreshIfStale(force: Boolean = false) {
+    /**
+     * Fetches the release, the lexicon, the zone and engine policies and the community links when the cached copy is
+     * older than six hours (or [force]). Any part the server did not answer is fetched again in the background on
+     * [app.sabbaq.core.RetrySchedule] (owner, 2026-11-11), so a phone offline at that moment catches up by itself.
+     * True when every part was fetched (or there is nothing to fetch yet).
+     */
+    suspend fun refreshIfStale(force: Boolean = false): Boolean {
         val now = SystemClock.elapsedRealtime()
-        if (!force && lastRefreshAt != 0L && now - lastRefreshAt < REFRESH_INTERVAL_MS) return
-        if (!SupabaseClient.hasSavedSession()) return
+        if (!force && lastRefreshAt != 0L && now - lastRefreshAt < REFRESH_INTERVAL_MS) return true
+        if (!SupabaseClient.hasSavedSession()) return true
         val prefs = appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         var any = false
-        SupabaseClient.appUpdateInfo().getOrNull()?.let { r ->
+        var all = true
+        SupabaseClient.appUpdateInfo().getOrNull().also { if (it == null) all = false }?.let { r ->
             val before = updateState()
             releaseState.value = r
             prefs?.edit()?.putString(KEY_RELEASE, encode(r))?.apply()
             if (updateState() != UpdateState.NONE && updateState() != before) UpdateTelemetry.offered(r)
             any = true
         }
-        SupabaseClient.sharedLexicon().getOrNull()?.let { o ->
+        SupabaseClient.sharedLexicon().getOrNull().also { if (it == null) all = false }?.let { o ->
             val l = FleetParser.lexicon(o) ?: return@let
             if (l.version != lexicon.version) { lexicon = l; merged = null }
             shadow = FleetParser.shadow(o)
             prefs?.edit()?.putString(KEY_LEXICON, o.toString())?.apply()
             any = true
         }
-        runCatching { ZonePolicyRepository.refresh() }
-        runCatching { EnginePolicyRepository.refresh() }
-        runCatching { SocialLinks.refresh() }
+        if (!runCatching { ZonePolicyRepository.refresh() }.getOrDefault(false)) all = false
+        if (!runCatching { EnginePolicyRepository.refresh() }.getOrDefault(false)) all = false
+        if (!runCatching { SocialLinks.refresh() }.getOrDefault(false)) all = false
         if (any) lastRefreshAt = now
         appContext?.let { runCatching { UpdateNotifier.maybeNotify(it, releaseState.value) } }
+        if (!all && !BackgroundRetry.running(RETRY_KEY)) BackgroundRetry.retry(RETRY_KEY) { refreshIfStale(force = true) }
+        return all
     }
+
+    private const val RETRY_KEY = "fleet"
 
     private fun decode(text: String): JsonObject? = runCatching { Json.parseToJsonElement(text) as JsonObject }.getOrNull()
 

@@ -54,28 +54,29 @@ object ZonePolicyRepository {
     fun city(): String? = appContext?.let { MapPackStore.currentCity(it)?.id }
 
     /**
-     * The driver's settings with the shared zones applied: their city's and the country-wide ones
-     * (all of the country while the city is unknown), without those switched off one by one. The
-     * engine drops them all by itself when the driver opted out of the whole list.
+     * The driver's settings with the shared zones applied: of their city's and the country-wide ones (all of the
+     * country while the city is unknown), only those the driver switched on one by one; none by default.
      */
     fun applyTo(config: EngineConfig, city: String? = city()): EngineConfig {
         val p = state.value
-        val zones = SharedZones.withoutOff(SharedZones.forCity(p.zonesJson, city), config.globalDestExcludeOffJson)
+        val zones = SharedZones.onlyOn(SharedZones.forCity(p.zonesJson, city), config.globalDestExcludeOnJson)
         if (zones == config.globalDestExcludeZonesJson && p.proximityKm == config.globalZoneProximityKm) return config
         return config.copy(globalDestExcludeZonesJson = zones, globalZoneProximityKm = p.proximityKm)
     }
 
-    suspend fun refresh() {
-        val o = SupabaseClient.zonePolicy().getOrNull() ?: return
+    /** True when the server answered (the fleet refresh retries in the background otherwise). */
+    suspend fun refresh(): Boolean {
+        val o = SupabaseClient.zonePolicy().getOrNull() ?: return false
         val p = parse(o)
         state.value = p
-        val prefs = appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE) ?: return
+        val prefs = appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE) ?: return true
         prefs.edit().putString(KEY_POLICY, o.toString()).apply()
         // «تمت إضافة مناطق استثناء جديدة»: once per published version that holds zones.
         if (p.version > prefs.getInt(KEY_ANNOUNCED, 0) && p.zonesJson != "[]") {
             NotificationCenter.post(NotificationTemplates.newSharedZones(p.version, System.currentTimeMillis()))
         }
         if (p.version > prefs.getInt(KEY_ANNOUNCED, 0)) prefs.edit().putInt(KEY_ANNOUNCED, p.version).apply()
+        return true
     }
 
     private fun parse(o: JsonObject): Policy = Policy(

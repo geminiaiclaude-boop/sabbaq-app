@@ -3,7 +3,6 @@ package app.sabbaq.ui
 import app.sabbaq.service.maps.MapPackStore
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Map
 import app.sabbaq.ui.map.GeoPoint
@@ -49,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -150,16 +150,30 @@ private fun rememberLocationAccess(): LocationAccess {
 }
 
 /** Location permission and freshness for the zone rules; shown wherever zones are edited. */
+/** A little lighter than the error red (#B42318); white text on it stays above 4.5:1. */
+private val LocationStripRed = Color(0xFFD92D20)
+
 @Composable
 internal fun ZoneLocationNotice(draft: FilterDraft) {
     val location = rememberLocationAccess()
     val requestLocation = location.request
     val needsLocation = draft.zonesEnabled || draft.excludeZonesEnabled || draft.smartDestActive
+    // On the zone pages only (owner, 2026-11-11): just the red strip, a little lighter than the error red, and the
+    // whole strip asks for the location when tapped.
     if (needsLocation && !location.granted) {
-        Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.small) {
-            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.zone_location_needed), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                TextButton(onClick = requestLocation, modifier = Modifier.testTag("zone-location-allow")) { Text(stringResource(R.string.zone_location_allow)) }
+        val allow = stringResource(R.string.zone_location_allow_button)
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = LocationStripRed,
+            contentColor = Color.White,
+            modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+                .clickable(onClickLabel = allow, role = androidx.compose.ui.semantics.Role.Button, onClick = requestLocation)
+                .testTag("zone-location-allow"),
+        ) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.zone_location_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Text(allow, style = MaterialTheme.typography.labelLarge)
             }
         }
     }
@@ -177,27 +191,24 @@ internal fun ZoneLocationNotice(draft: FilterDraft) {
 
 /**
  * The three zone cards inside «شروط القيادة» (owner, 2026-11-09): where I go, what I avoid, and Sabbaq's ready
- * zones. Each says in a line what it does and how many zones are on; the card opens its own page, «إضافة» opens it
- * straight on the drawing map.
+ * zones. Each says in a line what it does and how many zones are on; the card and its «عرض» open its own page, and the
+ * drawing map opens only from that page (owner, 2026-11-11).
  */
 @Composable
-private fun ZoneKindCard(kind: ZoneKind, draft: FilterDraft, onOpen: (ZoneKind, Boolean) -> Unit) {
+private fun ZoneKindCard(kind: ZoneKind, draft: FilterDraft, onOpen: (ZoneKind) -> Unit) {
     val brand = app.sabbaq.ui.theme.LocalSabbaqBrand.current
     val colors = MaterialTheme.colorScheme
     val tone = when (kind) { ZoneKind.GO -> brand.success; ZoneKind.AVOID -> colors.error; ZoneKind.GOV -> androidx.compose.ui.graphics.Color(0xFF2563EB) }
     val title = stringResource(when (kind) { ZoneKind.GO -> R.string.zone_include_title; ZoneKind.AVOID -> R.string.zone_exclude_title; ZoneKind.GOV -> R.string.zk_gov_title })
     val body = stringResource(when (kind) { ZoneKind.GO -> R.string.zk_card_go; ZoneKind.AVOID -> R.string.zk_card_avoid; ZoneKind.GOV -> R.string.zk_card_gov })
-    val state = when (kind) {
-        ZoneKind.GO -> stringResource(R.string.zk_card_count, if (draft.zonesEnabled) draft.zones(exclude = false).count { it.active } else 0, draft.zones(exclude = false).size)
-        ZoneKind.AVOID -> stringResource(R.string.zk_card_count, if (draft.excludeZonesEnabled) draft.zones(exclude = true).count { it.active } else 0, draft.zones(exclude = true).size)
-        ZoneKind.GOV -> stringResource(if (draft.governmentZones) R.string.zk_gov_on else R.string.zk_gov_off)
-    }
+    // No «N مفعّلة من M» on the cards (owner, 2026-11-11); the ready zones keep their on/off word.
+    val state = if (kind == ZoneKind.GOV) stringResource(if (draft.governmentZones) R.string.zk_gov_on else R.string.zk_gov_off) else null
     androidx.compose.material3.Surface(
         shape = MaterialTheme.shapes.medium,
         color = tone.copy(alpha = 0.06f),
         border = androidx.compose.foundation.BorderStroke(1.dp, tone.copy(alpha = 0.3f)),
         modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
-            .clickable(onClickLabel = title) { onOpen(kind, false) }.testTag("zone-card-${kind.name.lowercase()}"),
+            .clickable(onClickLabel = title) { onOpen(kind) }.testTag("zone-card-${kind.name.lowercase()}"),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -211,11 +222,11 @@ private fun ZoneKindCard(kind: ZoneKind, draft: FilterDraft, onOpen: (ZoneKind, 
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ZoneCountPill(state, tone, Modifier.weight(1f))
-                if (kind != ZoneKind.GOV) SabbaqButton(stringResource(R.string.zk_add), onClick = { onOpen(kind, true) }, fillWidth = false,
-                    style = SabbaqButtonStyle.Secondary, icon = Icons.Outlined.Add, modifier = Modifier.testTag("zone-card-${kind.name.lowercase()}-add"))
-                else SabbaqButton(stringResource(R.string.zk_open), onClick = { onOpen(kind, false) }, fillWidth = false,
-                    style = SabbaqButtonStyle.Secondary, modifier = Modifier.testTag("zone-card-gov-open"))
+                if (state != null) ZoneCountPill(state, tone, Modifier.weight(1f))
+                else androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                // Every zone card opens its own page; the drawing map opens only from that page's add button (owner, 2026-11-11).
+                SabbaqButton(stringResource(R.string.zk_open), onClick = { onOpen(kind) }, fillWidth = false,
+                    style = SabbaqButtonStyle.Secondary, modifier = Modifier.testTag("zone-card-${kind.name.lowercase()}-open"))
             }
         }
     }
@@ -242,10 +253,10 @@ internal fun ZoneConditions(
     draft: FilterDraft,
     errors: Map<String, String>,
     onDraftChange: (FilterDraft) -> Unit,
-    onOpenZone: (ZoneKind, Boolean) -> Unit,
+    onOpenZone: (ZoneKind) -> Unit,
     framed: Boolean = true,
 ) {
-    ZoneLocationNotice(draft)
+    // The location card lives on the zone pages, not on «شروط القيادة» (owner, 2026-11-11).
     // A zone or smart-destination error stays visible here, where the save was refused.
     (errors["zones"] ?: errors["excludeZones"] ?: errors["smartDest"] ?: errors["smartDestAngle"])?.let {
         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
