@@ -200,7 +200,9 @@ internal fun ZoneKindPage(
             latestChange(d.withZones(isEx, list))
             notice = when {
                 !allowed -> limitText() to true
-                !result.ok -> context.getString(R.string.zp_warm_failed, zone.name) to false
+                // The zone already works; a slow fetch is retried in the background (and after a restart) and is not
+                // shown to the driver (owner, 2026-11-11). This path tried once, so it hands the zone to the retrying warm-up.
+                !result.ok -> { ZoneWarmer.warmUntilDone(zone.corners()); null }
                 result.names > 0 -> context.getString(R.string.zp_warm_done, zone.name, result.names) to false
                 else -> context.getString(R.string.zp_warm_empty, zone.name) to true
             }
@@ -214,7 +216,8 @@ internal fun ZoneKindPage(
             scope.launch {
                 if (warming == zone.points) warming = null
                 notice = when {
-                    !ZoneCacheWarm.warmDone(result.ok, result.complete) -> context.getString(R.string.zp_warm_failed, zone.name) to false
+                    // The fetch retries by itself (ZoneWarmer.warmUntilDone); no failure message for the driver (owner, 2026-11-11).
+                    !ZoneCacheWarm.warmDone(result.ok, result.complete) -> null
                     result.names > 0 -> context.getString(R.string.zp_warm_done, zone.name, result.names) to false
                     else -> context.getString(R.string.zp_warm_empty, zone.name) to true
                 }
