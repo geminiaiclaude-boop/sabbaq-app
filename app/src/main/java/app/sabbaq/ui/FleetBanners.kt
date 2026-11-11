@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -88,20 +89,28 @@ internal fun FloatingControlButton(modifier: Modifier = Modifier) {
             kotlinx.coroutines.delay(1_000L)
         }
     }
-    // One row, half the height of a full card (owner, 2026-10-31): name and state, switch.
-    SabbaqCard(modifier = modifier.testTag("floating-control-card")) {
+    // One big highlight like the design lab's state button (owner, 2026-11-11): navy with white text while the control
+    // is shown, the soft grey with a grey rim while it is hidden or waits for its permission. One row: name and state, switch.
+    val brand = app.sabbaq.ui.theme.LocalSabbaqBrand.current
+    val scheme = MaterialTheme.colorScheme
+    val shown = state == FloatingState.SHOWN
+    val name = stringResource(R.string.float_button)
+    androidx.compose.material3.Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = if (shown) brand.cardHeader else scheme.surfaceVariant,
+        contentColor = if (shown) brand.onCardHeader else scheme.onSurface,
+        border = if (shown) androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
+            else androidx.compose.foundation.BorderStroke(1.5.dp, scheme.outlineVariant),
+        shadowElevation = if (shown) 6.dp else 2.dp,
+        modifier = modifier.fillMaxWidth().testTag("floating-control-card"),
+    ) {
         androidx.compose.foundation.layout.Row(
+            Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                // The name highlighted like the «شروط القيادة» title (owner, 2026-11-10): white bold on the navy strip.
-                val brand = app.sabbaq.ui.theme.LocalSabbaqBrand.current
-                androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), color = brand.cardHeader) {
-                    Text(stringResource(R.string.float_button), style = MaterialTheme.typography.titleMedium, color = brand.onCardHeader,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-                }
+                Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
                 Text(
                     stringResource(when (state) {
                         FloatingState.SHOWN -> R.string.float_state_on
@@ -110,18 +119,24 @@ internal fun FloatingControlButton(modifier: Modifier = Modifier) {
                     }),
                     style = MaterialTheme.typography.bodySmall, maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    color = if (state == FloatingState.NEEDS_PERMISSION) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = when (state) {
+                        FloatingState.SHOWN -> brand.onHeroMuted
+                        FloatingState.HIDDEN -> scheme.onSurfaceVariant
+                        FloatingState.NEEDS_PERMISSION -> scheme.error
+                    },
                 )
             }
-            val name = stringResource(R.string.float_button)
             androidx.compose.material3.Switch(
-                checked = state == FloatingState.SHOWN,
+                checked = shown,
                 onCheckedChange = { on ->
                     if (!on) FloatingBubble.hide()
                     else if (!FloatingBubble.show(context)) {
                         FloatingBubble.openPermission(context)
                     }
                 },
+                // On the navy the switch takes the identity green, so it stays visible.
+                colors = androidx.compose.material3.SwitchDefaults.colors(
+                    checkedTrackColor = brand.heroAccent, checkedThumbColor = Color.White, checkedBorderColor = brand.heroAccent),
                 modifier = Modifier.testTag("floating-control-show").semantics { contentDescription = name },
             )
         }
