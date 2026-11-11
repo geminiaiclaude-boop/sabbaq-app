@@ -104,11 +104,13 @@ def apply_environment(env):
 
 
 def assert_decision_history(visible, where):
-    """The history page in reading order: heading, live status, statistics, then the seeded row."""
+    """The history page in reading order (owner, 2026-11-10): is Sabbaq working, the numbers, then the seeded row."""
     assert 'النشاط والتشخيص' in visible, f'Decision history page did not render: {where}'
-    for label in ('تشخيص الرصد', 'حالة التشغيل الفعلية', 'مسار الطلبات منذ التشغيل', 'إحصاءات سبّاق', 'هذا الأسبوع', 'هذا الشهر', 'أكثر أسباب الرفض اليوم',
-                  'آخر القرارات', 'تم قبول الرحلة', 'ci-preview ·'):
+    for label in ('هل سبّاق يعمل؟', 'أرقامك', 'هذا الأسبوع', 'هذا الشهر', 'أكثر أسباب الرفض اليوم',
+                  'آخر الطلبات', 'تم قبول الرحلة', 'ci-preview ·'):
         assert reachable_by_scrolling(label, visible), f'Decision history section missing: {label}: {where}'
+    for gone in ('حالة التشغيل الفعلية', 'مسار الطلبات منذ التشغيل', 'تقرير الدعم الفني'):
+        assert gone not in visible, f'Technical card back on the driver page: {gone}: {where}'
 
 
 def assert_brand_not_squeezed(nodes, where):
@@ -481,7 +483,7 @@ for name, screen, dark, font_scale, env in cases:
                 (out / f'{capture_name}.xml').write_text(checkpoint_xml)
                 (out / f'{capture_name}.png').write_bytes(screenshot)
         if screen == 'dashboard':
-            for moved in ('مسار الطلبات منذ التشغيل', 'تشخيص الرصد'):
+            for moved in ('هل سبّاق يعمل؟',):
                 assert moved not in seen_on_dashboard, f'«{moved}» is still on the work page: {name}'
     if screen == 'account':
         # No dead ends: a purchase step may only appear together with the button it tells

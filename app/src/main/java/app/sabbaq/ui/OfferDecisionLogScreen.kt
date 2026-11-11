@@ -40,7 +40,6 @@ import app.sabbaq.LocaleManager
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import app.sabbaq.R
 import androidx.compose.ui.res.stringResource
-import app.sabbaq.service.RuntimeStatusRepository
 import app.sabbaq.stats.DecisionLogOutcome
 import app.sabbaq.stats.OfferDecisionLogEntry
 import app.sabbaq.stats.OfferDecisionLogStore
@@ -79,13 +78,9 @@ internal fun OfferDecisionLogScreen(onBack: () -> Unit, onDiagnosisAction: (Diag
         }
         SabbaqPageHeader(stringResource(R.string.nav_history), stringResource(R.string.odl_subtitle))
 
-        val runtime by RuntimeStatusRepository.snapshot.collectAsState()
-        DiagnosisCard(onAction = onDiagnosisAction, detailed = true)
-        SupportReportCard()
-        RuntimeStatusCard(runtime, Modifier.sabbaqEntrance(0))
-        // Moved from «حالة العمل» (owner, 2026-10-31): where offers stopped since the service started.
-        TelemetryDiagnosticsCard(Modifier.sabbaqEntrance(0))
-
+        // Three cards a driver reads (owner, 2026-11-10): is Sabbaq working, the numbers, and why each offer was taken
+        // or turned down. The technical runtime, telemetry path and support report reach the administration anyway.
+        DiagnosisCard(onAction = onDiagnosisAction)
         OfferStatsCard(Modifier.sabbaqEntrance(1))
 
         SabbaqCard(

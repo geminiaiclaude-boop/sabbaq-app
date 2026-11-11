@@ -157,7 +157,6 @@ import app.sabbaq.network.LicenseState
 import app.sabbaq.network.SubscriptionSnapshot
 import app.sabbaq.network.SupabaseClient
 import app.sabbaq.service.SabbaqA11yService
-import app.sabbaq.core.RuntimeStatusSnapshot
 import java.math.BigDecimal
 import java.util.Calendar
 import kotlinx.coroutines.CancellationException
@@ -1252,40 +1251,6 @@ private fun DashboardPage(
             .getOrDefault(true)
     }
     if (firstWeek) SupportedPlatformsCard(Modifier.sabbaqEntrance(5))
-}
-
-@Composable
-internal fun RuntimeStatusCard(status: RuntimeStatusSnapshot, modifier: Modifier = Modifier) {
-    // Relative times ("قبل 12 ثانية") must keep moving even when no event updates the snapshot.
-    var now by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = android.os.SystemClock.elapsedRealtime()
-            delay(1_000)
-        }
-    }
-    val state = when {
-        status.pausedReason != null -> RuntimeLabels.pausedReason(status.pausedReason)
-        status.stale -> stringResource(R.string.ss_runtime_stale)
-        status.active -> stringResource(R.string.ss_runtime_active)
-        else -> stringResource(R.string.ss_runtime_stopped)
-    }
-    SabbaqCard(title = stringResource(R.string.ss_runtime_title), subtitle = state, modifier = modifier) {
-        Text(stringResource(R.string.ss_runtime_last_event, RuntimeLabels.relativeTime(status.lastEventMs, now)), style = MaterialTheme.typography.bodySmall)
-        Text(stringResource(R.string.ss_runtime_last_offer_decision, RuntimeLabels.relativeTime(status.lastOfferMs, now), RuntimeLabels.relativeTime(status.lastDecisionMs, now)), style = MaterialTheme.typography.bodySmall)
-        Text(stringResource(R.string.ss_runtime_last_click, RuntimeLabels.relativeTime(status.lastClickMs, now)), style = MaterialTheme.typography.bodySmall)
-        status.latestReport?.let { report ->
-            Text(stringResource(R.string.ss_runtime_clarity, report.score), style = MaterialTheme.typography.bodySmall)
-            if (report.reasons.isNotEmpty()) {
-                Text(stringResource(R.string.ss_runtime_reject_reason, report.reasons.take(2).joinToString(" · ") { reasonLabel(it).removeSuffix(".") }),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            }
-        }
-        if (status.diagnostics.isNotEmpty()) {
-            Text(stringResource(R.string.ss_runtime_stages, status.diagnostics.takeLast(4).joinToString(" ← ") { RuntimeLabels.stage(it.stage) }),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
 }
 
 @Composable
