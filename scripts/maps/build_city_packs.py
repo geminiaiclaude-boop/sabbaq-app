@@ -66,14 +66,21 @@ def extract(pmtiles, build_key, city, out_dir):
             "file": name, "bytes": size, "sha256": sha256(path)}
 
 
+def auth_headers(key):
+    """A new secret key (sb_secret_…, the project's only server key since 2026-10-11) goes as apikey alone; it is not
+    a JWT and a Bearer header with it is refused (401). A legacy service_role JWT goes in both headers."""
+    if key.startswith("sb_secret_"):
+        return {"apikey": key}
+    return {"Authorization": f"Bearer {key}", "apikey": key}
+
+
 def upload(path, object_name, content_type, cache):
     base = os.environ["SUPABASE_URL"].rstrip("/")
     key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
     with open(path, "rb") as f:
         data = f.read()
     req = urllib.request.Request(f"{base}/storage/v1/object/maps/{object_name}", data=data, method="POST", headers={
-        "Authorization": f"Bearer {key}", "apikey": key, "Content-Type": content_type,
-        "x-upsert": "true", "Cache-Control": cache})
+        **auth_headers(key), "Content-Type": content_type, "x-upsert": "true", "Cache-Control": cache})
     with urllib.request.urlopen(req, timeout=600) as r:
         if r.status not in (200, 201):
             sys.exit(f"upload {object_name}: HTTP {r.status}")
@@ -82,7 +89,7 @@ def upload(path, object_name, content_type, cache):
 def remove_old(keep):
     base = os.environ["SUPABASE_URL"].rstrip("/")
     key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
-    headers = {"Authorization": f"Bearer {key}", "apikey": key, "Content-Type": "application/json"}
+    headers = {**auth_headers(key), "Content-Type": "application/json"}
     req = urllib.request.Request(f"{base}/storage/v1/object/list/maps", method="POST", headers=headers,
                                  data=json.dumps({"prefix": "sa/", "limit": 1000}).encode())
     with urllib.request.urlopen(req, timeout=60) as r:

@@ -21,8 +21,9 @@ object BackgroundRetry {
         synchronized(loops) {
             if (loops[key]?.isActive == true) return
             loops[key] = scope.launch {
-                for (i in 0 until RetrySchedule.MAX_ATTEMPTS) {
-                    delay(RetrySchedule.delayBefore(i))
+                var i = 0
+                while (true) {
+                    delay(RetrySchedule.delayBefore(i++))
                     if (runCatching { attempt() }.getOrDefault(false)) break
                 }
             }
