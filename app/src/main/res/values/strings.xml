@@ -1813,4 +1813,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="pay_never_lead">Your account has no subscription yet. Subscribe to switch the engine on.</string>
     <string name="pay_never_engine_b">Sabbaq accepts no offer by itself until you subscribe. Your ride app works as usual.</string>
     <string name="pay_never_how_title">How to subscribe?</string>
+    <string name="pay_never_step1">Press «Subscribe now» and choose the plan that suits you.</string>
+    <string name="pay_whatsapp_subscribe">Subscribe via WhatsApp</string>
 </resources>

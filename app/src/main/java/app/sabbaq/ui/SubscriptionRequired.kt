@@ -202,11 +202,11 @@ internal fun SubscriptionRequiredPage(snapshot: SubscriptionSnapshot?, onOpenAcc
 
         // 4. How to come back, in order.
         SabbaqCard(title = stringResource(if (gap == AccessGap.NEVER) R.string.pay_never_how_title else R.string.pay_gap_how_title)) {
-            GapStep(1, stringResource(R.string.pay_gap_step1))
+            GapStep(1, stringResource(if (gap == AccessGap.NEVER) R.string.pay_never_step1 else R.string.pay_gap_step1))
             GapStep(2, stringResource(R.string.pay_gap_step2))
             GapStep(3, stringResource(R.string.pay_gap_step3))
-            SabbaqButton(stringResource(R.string.pay_renew), onClick = onOpenAccount, modifier = Modifier.fillMaxWidth().testTag("expired-renew"))
-            SabbaqButton(stringResource(R.string.pay_whatsapp_renew), style = SabbaqButtonStyle.Secondary, onClick = openWhatsapp, modifier = Modifier.fillMaxWidth(),
+            SabbaqButton(stringResource(if (gap == AccessGap.NEVER) R.string.ac_subscribe_now else R.string.pay_renew), onClick = onOpenAccount, modifier = Modifier.fillMaxWidth().testTag("expired-renew"))
+            SabbaqButton(stringResource(if (gap == AccessGap.NEVER) R.string.pay_whatsapp_subscribe else R.string.pay_whatsapp_renew), style = SabbaqButtonStyle.Secondary, onClick = openWhatsapp, modifier = Modifier.fillMaxWidth(),
                 enabled = offer == null || whatsapp != null)
             SabbaqButton(stringResource(R.string.pay_gap_have_code), style = SabbaqButtonStyle.Secondary, icon = Icons.Outlined.Key, onClick = onOpenAccount,
                 modifier = Modifier.fillMaxWidth())

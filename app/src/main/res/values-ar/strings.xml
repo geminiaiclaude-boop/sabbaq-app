@@ -1820,4 +1820,6 @@
     <string name="pay_never_lead">لا يوجد اشتراك على حسابك بعد. اشترك ليعمل المحرك.</string>
     <string name="pay_never_engine_b">لن يقبل سبّاق أي طلب تلقائيًا حتى تشترك. تطبيق الرحلات يعمل عندك كالعادة.</string>
     <string name="pay_never_how_title">كيف تشترك؟</string>
+    <string name="pay_never_step1">اضغط «اشترك الآن» واختر الخطة المناسبة لك.</string>
+    <string name="pay_whatsapp_subscribe">الاشتراك عبر واتساب</string>
 </resources>
