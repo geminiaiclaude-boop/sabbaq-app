@@ -37,6 +37,6 @@ select set_config('request.jwt.claim.sub', '20e00000-0000-0000-0000-000000000001
 select public.admin_set_global_zones('SA', true,
     '[{"name":"مطار الملك خالد","city":"riyadh","category":"airport","points":[[24.9,46.7],[24.9,46.75],[24.95,46.72]]}]'::jsonb);
 select set_config('request.jwt.claim.sub', '20e00000-0000-0000-0000-000000000002', false);
-select pg_temp.expect_zones(public.zone_policy() -> 'zones' -> 0 ->> 'city' = 'riyadh'
-    and public.zone_policy() -> 'zones' -> 0 ->> 'category' = 'airport', 'the driver receives city and category');
+select pg_temp.expect_zones(public.zone_policy(true) -> 'zones' -> 0 ->> 'city' = 'riyadh'
+    and public.zone_policy(true) -> 'zones' -> 0 ->> 'category' = 'airport', 'the driver receives city and category');
 reset role;

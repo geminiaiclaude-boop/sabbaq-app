@@ -93,9 +93,12 @@ select pg_temp.expect((select count(*) from public.audit_log where action in ('s
 
 -- Each driver sees their country's zones only while it is on, and their own limit first.
 select set_config('request.jwt.claim.sub', '20e00000-0000-0000-0000-000000000002', false);
-select pg_temp.expect(jsonb_array_length(public.zone_policy() -> 'zones') = 1 and public.zone_policy() -> 'zones' -> 0 ->> 'name' = 'المطار'
+select pg_temp.expect(jsonb_array_length(public.zone_policy(true) -> 'zones') = 1 and public.zone_policy(true) -> 'zones' -> 0 ->> 'name' = 'المطار'
     and (public.zone_policy() ->> 'max_active_zones')::int = 3 and (public.zone_policy() ->> 'proximity_km')::numeric = 80
     and (public.zone_policy() ->> 'version')::int = 2, 'Saudi driver: Saudi zones, the default limit');
+-- 0073: an app that does not ask (the published 2.0.3) gets no ready zones, so none applies by itself; the rest arrives.
+select pg_temp.expect(public.zone_policy() -> 'zones' = '[]'::jsonb and (public.zone_policy() ->> 'max_active_zones')::int = 3,
+    'no ready zones without p_choice');
 select set_config('request.jwt.claim.sub', '20e00000-0000-0000-0000-000000000003', false);
 select pg_temp.expect(public.zone_policy() -> 'zones' = '[]'::jsonb and (public.zone_policy() ->> 'max_active_zones')::int = 10,
     'Jordan driver: country switched off, own limit');
