@@ -669,8 +669,7 @@ fun SettingsScreen(
                 },
                 onRequestNotifications = onRequestNotificationPermission,
                 onOpenFilters = { navigateTo(DriverDestination.Filters) },
-                onOpenZone = { kind, add ->
-                    ZonePageRequest.addOnOpen = add
+                onOpenZone = { kind ->
                     navigateTo(when (kind) { ZoneKind.GO -> DriverDestination.Zones; ZoneKind.AVOID -> DriverDestination.ZonesAvoid; ZoneKind.GOV -> DriverDestination.ZonesReady })
                 },
                 onOpenAccount = { navigateTo(DriverDestination.Account) },
@@ -1118,7 +1117,7 @@ private fun DashboardPage(
     onOpenA11y: () -> Unit,
     onRequestNotifications: () -> Unit,
     onOpenFilters: () -> Unit,
-    onOpenZone: (ZoneKind, Boolean) -> Unit,
+    onOpenZone: (ZoneKind) -> Unit,
     onOpenAccount: () -> Unit,
     onOpenSetupGuide: () -> Unit,
     batteryUnrestricted: Boolean = true,
@@ -1297,7 +1296,7 @@ private fun ActiveConditionsCockpit(
     saveMessage: DriverStatus?,
     onDraftChange: (FilterDraft) -> Unit,
     onOpenFilters: () -> Unit,
-    onOpenZone: (ZoneKind, Boolean) -> Unit,
+    onOpenZone: (ZoneKind) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     SabbaqCard(

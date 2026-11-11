@@ -1213,7 +1213,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="zk_card_avoid">Sabbaq rejects offers heading into the places you draw.</string>
     <string name="zk_card_gov">Sabbaq rejects offers heading to airports, hospitals and embassies in your city. Off until you switch it on.</string>
     <string name="zk_card_count">%1$d on of %2$d</string>
-    <string name="zk_add">Add a zone</string>
     <string name="zk_open">Open</string>
     <string name="zk_added_counts">%1$d zones · %2$d on · tap to view and edit</string>
     <string name="zk_added_open">Open the added zones</string>

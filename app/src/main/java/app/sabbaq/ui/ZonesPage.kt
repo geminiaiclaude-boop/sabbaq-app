@@ -130,11 +130,6 @@ internal fun distanceKm(zone: EditableZone): Double? {
 /** The three zone pages opened from «شروط القيادة» (owner, 2026-11-09): where to go, what to avoid, government places. */
 enum class ZoneKind { GO, AVOID, GOV }
 
-/** An «add» button sets this just before its page opens, so the page opens straight on the drawing map. */
-internal object ZonePageRequest {
-    var addOnOpen by mutableStateOf(false)
-}
-
 /**
  * One zone page (owner, 2026-11-09, replacing the single «الأماكن والمناطق» page). «أذهب إليها» and «أتجنبها» are
  * what the list is for and its content on the page (owner, 2026-11-10): the switch, the zones and the add button;
@@ -168,13 +163,6 @@ internal fun ZoneKindPage(
     val pack = remember { MapPackStore.currentCity(context) }
     val government = remember(policy.zonesJson, pack?.id) {
         SharedZones.listedFor(policy.zonesJson, pack?.id).map { o -> ZoneJson.parse(JsonArray(listOf(o)).toString()).first() }
-    }
-
-    LaunchedEffect(kind) {
-        if (ZonePageRequest.addOnOpen) {
-            ZonePageRequest.addOnOpen = false
-            if (kind != ZoneKind.GOV) editing = ZoneRef(exclude = isExclude, index = null)
-        }
     }
 
     fun limitText(): String = context.getString(R.string.zp_limit, policy.maxActiveZones)

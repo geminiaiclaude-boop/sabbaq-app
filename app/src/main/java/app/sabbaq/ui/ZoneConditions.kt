@@ -3,7 +3,6 @@ package app.sabbaq.ui
 import app.sabbaq.service.maps.MapPackStore
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Map
 import app.sabbaq.ui.map.GeoPoint
@@ -177,11 +176,11 @@ internal fun ZoneLocationNotice(draft: FilterDraft) {
 
 /**
  * The three zone cards inside «شروط القيادة» (owner, 2026-11-09): where I go, what I avoid, and Sabbaq's ready
- * zones. Each says in a line what it does and how many zones are on; the card opens its own page, «إضافة» opens it
- * straight on the drawing map.
+ * zones. Each says in a line what it does and how many zones are on; the card and its «عرض» open its own page, and the
+ * drawing map opens only from that page (owner, 2026-11-11).
  */
 @Composable
-private fun ZoneKindCard(kind: ZoneKind, draft: FilterDraft, onOpen: (ZoneKind, Boolean) -> Unit) {
+private fun ZoneKindCard(kind: ZoneKind, draft: FilterDraft, onOpen: (ZoneKind) -> Unit) {
     val brand = app.sabbaq.ui.theme.LocalSabbaqBrand.current
     val colors = MaterialTheme.colorScheme
     val tone = when (kind) { ZoneKind.GO -> brand.success; ZoneKind.AVOID -> colors.error; ZoneKind.GOV -> androidx.compose.ui.graphics.Color(0xFF2563EB) }
@@ -197,7 +196,7 @@ private fun ZoneKindCard(kind: ZoneKind, draft: FilterDraft, onOpen: (ZoneKind, 
         color = tone.copy(alpha = 0.06f),
         border = androidx.compose.foundation.BorderStroke(1.dp, tone.copy(alpha = 0.3f)),
         modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
-            .clickable(onClickLabel = title) { onOpen(kind, false) }.testTag("zone-card-${kind.name.lowercase()}"),
+            .clickable(onClickLabel = title) { onOpen(kind) }.testTag("zone-card-${kind.name.lowercase()}"),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -212,10 +211,9 @@ private fun ZoneKindCard(kind: ZoneKind, draft: FilterDraft, onOpen: (ZoneKind, 
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ZoneCountPill(state, tone, Modifier.weight(1f))
-                if (kind != ZoneKind.GOV) SabbaqButton(stringResource(R.string.zk_add), onClick = { onOpen(kind, true) }, fillWidth = false,
-                    style = SabbaqButtonStyle.Secondary, icon = Icons.Outlined.Add, modifier = Modifier.testTag("zone-card-${kind.name.lowercase()}-add"))
-                else SabbaqButton(stringResource(R.string.zk_open), onClick = { onOpen(kind, false) }, fillWidth = false,
-                    style = SabbaqButtonStyle.Secondary, modifier = Modifier.testTag("zone-card-gov-open"))
+                // Every zone card opens its own page; the drawing map opens only from that page's add button (owner, 2026-11-11).
+                SabbaqButton(stringResource(R.string.zk_open), onClick = { onOpen(kind) }, fillWidth = false,
+                    style = SabbaqButtonStyle.Secondary, modifier = Modifier.testTag("zone-card-${kind.name.lowercase()}-open"))
             }
         }
     }
@@ -242,7 +240,7 @@ internal fun ZoneConditions(
     draft: FilterDraft,
     errors: Map<String, String>,
     onDraftChange: (FilterDraft) -> Unit,
-    onOpenZone: (ZoneKind, Boolean) -> Unit,
+    onOpenZone: (ZoneKind) -> Unit,
     framed: Boolean = true,
 ) {
     ZoneLocationNotice(draft)
