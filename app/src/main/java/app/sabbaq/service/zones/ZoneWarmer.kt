@@ -92,10 +92,13 @@ object ZoneWarmer {
             zonesWaiting--
         } ?: return@withContext Result(false, 0, 0)
         try {
-            val found = runCatching { overpass(polygon) }.getOrNull()
+            // The city's own names file first: instant and offline (owner, 2026-11-11: preparing a zone was slow and
+            // failed when the public map servers did not answer). The servers stay the fallback outside a city's file.
+            val local = CityIndexStore.localNames(polygon)
+            val found = local ?: runCatching { overpass(polygon) }.getOrNull()
             var added = 0
             val osm = ZoneCacheWarm.newEntries(found.orEmpty(), ZoneStore.cache().keys)
-            ZoneStore.addWarmed(osm, "warm_osm")
+            ZoneStore.addWarmed(osm, if (local != null) "warm_city_names" else "warm_osm")
             added += osm.size
             // `ZH.provider`: Google Places around each grid point, only when the administration
             // switched it on (the server answers "disabled" otherwise and the step stops at once).
@@ -111,7 +114,8 @@ object ZoneWarmer {
                 added += entries.size
                 delay(200L)
             }
-            if (osm.isEmpty()) {
+            // Street by street only when no list of names covered the zone at all (names already cached count).
+            if (found.isNullOrEmpty()) {
                 for (p in ZoneCacheWarm.grid(polygon)) {
                     if (calls >= ZoneCacheWarm.MAX_CALLS) break
                     calls++

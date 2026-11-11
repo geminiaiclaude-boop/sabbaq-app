@@ -118,6 +118,27 @@ object ZoneCacheWarm {
      * `ZH.dispatch` / `ZH.execute`: the names worth adding — not junk, not already in the cache
      * ([cached] keys) and once each — keyed by the cache's folded key.
      */
+    /**
+     * True when every corner of [polygon] lies in the city pack's [bbox] (west, south, east, north): only then
+     * does the city's names file (scripts/maps/build_street_names.py) hold all the zone's names.
+     */
+    fun cityCovers(bbox: List<Double>, polygon: List<DoubleArray>): Boolean =
+        bbox.size == 4 && polygon.size >= 3 && polygon.all { it[1] >= bbox[0] && it[0] >= bbox[1] && it[1] <= bbox[2] && it[0] <= bbox[3] }
+
+    /** The city names file as stored on the phone: «<city>|<savedAt>» on its first line, then the body. */
+    fun encodeCityNames(city: String, savedAt: Long, body: String): String = "$city|$savedAt\n$body"
+
+    /** (city, savedAt, body) of a stored names file, or null when it is not one. */
+    fun decodeCityNames(text: String): Triple<String, Long, String>? {
+        val nl = text.indexOf('\n')
+        if (nl <= 0) return null
+        val head = text.substring(0, nl).split('|')
+        if (head.size != 2) return null
+        val at = head[1].toLongOrNull() ?: return null
+        val body = text.substring(nl + 1)
+        return if (head[0].isNotBlank() && body.trimStart().startsWith("{")) Triple(head[0], at, body) else null
+    }
+
     fun newEntries(found: List<ZoneName>, cached: Set<String>): Map<String, ZoneName> {
         val out = LinkedHashMap<String, ZoneName>()
         for (n in found) {

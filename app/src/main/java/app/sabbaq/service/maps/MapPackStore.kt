@@ -162,6 +162,16 @@ object MapPackStore {
         }.getOrNull()?.takeIf { it.length < 4 * 1024 * 1024 }
     }
 
+    /** The city's street and place names (scripts/maps/build_street_names.py), or null when it has none yet. */
+    fun names(packId: String): String? {
+        if (!Regex("^[a-z0-9_-]{1,40}$").matches(packId)) return null
+        return runCatching {
+            http.newCall(Request.Builder().url(base() + "names/$packId.json").build()).execute().use { r ->
+                if (!r.isSuccessful) null else r.body?.string()
+            }
+        }.getOrNull()?.takeIf { it.length < 24 * 1024 * 1024 && it.trimStart().startsWith("{") }
+    }
+
     /** Every city, for the administration's city choice; read from the server when not stored yet. */
     suspend fun cities(context: Context): List<MapPack> = withContext(Dispatchers.IO) {
         (cachedManifest(context) ?: manifest(context))?.packs.orEmpty()

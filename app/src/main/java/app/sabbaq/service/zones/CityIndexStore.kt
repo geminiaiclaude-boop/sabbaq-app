@@ -8,6 +8,7 @@ import android.os.Build
 import app.sabbaq.core.engine.zones.CityIndex
 import app.sabbaq.core.engine.zones.CityPlace
 import app.sabbaq.core.engine.zones.GeoBox
+import app.sabbaq.core.engine.zones.ZoneCacheWarm
 import app.sabbaq.service.maps.MapPackStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +41,7 @@ object CityIndexStore {
 
     private const val FILE = "city_index.json"
     private const val DISTRICTS_FILE = "city_districts.json"
+    private const val NAMES_FILE = "city_names.json"
     private const val MONTH_MS = 30L * 24 * 3600 * 1000
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
@@ -53,6 +55,11 @@ object CityIndexStore {
 
     private fun file(context: Context) = File(context.applicationContext.filesDir, FILE)
     private fun districtsFile(context: Context) = File(context.applicationContext.filesDir, DISTRICTS_FILE)
+    private fun namesFile(context: Context) = File(context.applicationContext.filesDir, NAMES_FILE)
+    @Volatile private var appContext: Context? = null
+    /** The stored names file: (city pack id, saved at, body); read from disk once, replaced on download. */
+    @Volatile private var names: Triple<String, Long, String>? = null
+    @Volatile private var namesRead = false
     @Volatile private var districts: Triple<String, Long, List<CityIndex.District>>? = null
     @Volatile private var districtsRead = false
 
@@ -67,6 +74,38 @@ object CityIndexStore {
     /** The district around a point from the downloaded boundaries: instant and offline; null when none covers it. */
     fun localDistrict(context: Context, lat: Double, lng: Double): CityIndex.District? =
         storedDistricts(context)?.third?.let { CityIndex.districtAround(it, lat, lng) }
+
+    private fun storedNames(context: Context): Triple<String, Long, String>? {
+        if (!namesRead) {
+            namesRead = true
+            names = runCatching { namesFile(context).takeIf { it.exists() }?.readText()?.let(ZoneCacheWarm::decodeCityNames) }.getOrNull()
+        }
+        return names
+    }
+
+    /**
+     * The street and place names inside [polygon] from the city's downloaded file: instant and offline, so a
+     * zone is ready without the public map servers. Null when the file is missing, for another city, or the
+     * zone reaches outside the city's box; the caller then asks the servers as before.
+     */
+    fun localNames(polygon: List<DoubleArray>): List<app.sabbaq.core.engine.zones.ZoneName>? {
+        val context = appContext ?: return null
+        val pack = MapPackStore.currentCity(context) ?: return null
+        val stored = storedNames(context)?.takeIf { it.first == pack.id } ?: return null
+        if (!ZoneCacheWarm.cityCovers(pack.bbox, polygon)) return null
+        return runCatching { ZoneCacheWarm.parseOverpass(stored.third, polygon) }.getOrNull()
+    }
+
+    /** Downloads the city's names once a month (or for a new city) from Sabbaq's storage; a failure is retried at the next check. */
+    private fun ensureNames(context: Context) {
+        val pack = MapPackStore.currentCity(context) ?: return
+        val stored = storedNames(context)
+        if (stored != null && stored.first == pack.id && System.currentTimeMillis() - stored.second < MONTH_MS) return
+        val body = MapPackStore.names(pack.id) ?: return
+        val now = System.currentTimeMillis()
+        runCatching { namesFile(context).writeText(ZoneCacheWarm.encodeCityNames(pack.id, now, body)) }
+        names = Triple(pack.id, now, body)
+    }
 
     /** Downloads the city's district boundaries once a month (or for a new city); a failure is retried at the next check. */
     private suspend fun ensureDistricts(context: Context, city: String, box: GeoBox) {
@@ -104,6 +143,7 @@ object CityIndexStore {
      */
     fun ensure(context: Context) {
         val app = context.applicationContext
+        appContext = app
         val now = System.currentTimeMillis()
         if (loaded && now - lastCheck < 10 * 60_000L) return
         lastCheck = now
@@ -115,7 +155,7 @@ object CityIndexStore {
         val stored = load(context)
         val here = ZoneStore.driverLocation() ?: return@withContext stored != null
         if (!force && !CityIndex.stale(stored, here[0], here[1], System.currentTimeMillis())) {
-            stored?.let { s -> if (lock.tryLock()) try { ensureDistricts(context, s.city, s.box) } finally { lock.unlock() } }
+            stored?.let { s -> if (lock.tryLock()) try { ensureDistricts(context, s.city, s.box); ensureNames(context) } finally { lock.unlock() } }
             return@withContext true
         }
         if (!lock.tryLock()) return@withContext false
@@ -130,6 +170,7 @@ object CityIndexStore {
             _city.value = City(name, box, places)
             ZoneStore.addWarmed(CityIndex.cacheEntries(places, ZoneStore.cache().keys), "warm_city")
             ensureDistricts(context, name, box)
+            ensureNames(context)
             true
         } finally {
             lock.unlock()
