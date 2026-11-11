@@ -9,10 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CardGiftcard
-import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.Redeem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -80,7 +76,7 @@ internal fun ReferralsPage() {
     message?.let { SabbaqCard { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("ref-message")) } }
     if (!s.enabled) SabbaqCard { Text(stringResource(R.string.ref_paused), style = MaterialTheme.typography.bodyMedium) }
 
-    SabbaqCard(title = stringResource(R.string.ref_my_code), icon = Icons.Outlined.CardGiftcard) {
+    SabbaqCard(title = stringResource(R.string.ref_my_code)) {
         Text(s.myCode, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("ref-my-code"))
         Text(stringResource(R.string.ref_how, s.rewardDays), style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -94,12 +90,13 @@ internal fun ReferralsPage() {
         }
     }
 
-    SabbaqCard(title = stringResource(R.string.ref_stats), icon = Icons.Outlined.Groups) {
+    // Information cards take the lighter supporting strip; the code and the claim stay navy (owner, 2026-11-10).
+    SabbaqCard(style = SabbaqCardStyle.Muted, title = stringResource(R.string.ref_stats)) {
         Text(stringResource(R.string.ref_stats_line, s.invited, s.rewarded, s.daysEarned), style = MaterialTheme.typography.bodyMedium)
     }
 
     if (s.canClaim) {
-        SabbaqCard(title = stringResource(R.string.ref_enter_title), icon = Icons.Outlined.Redeem) {
+        SabbaqCard(title = stringResource(R.string.ref_enter_title)) {
             Text(stringResource(R.string.ref_enter_sub, s.claimWindowDays), style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(value = claimCode, onValueChange = { claimCode = it.uppercase().filter { c -> c.isLetterOrDigit() || c == '-' }.take(20) },
                 singleLine = true, label = { Text(stringResource(R.string.ref_code)) }, modifier = Modifier.fillMaxWidth().testTag("ref-claim-code"))
@@ -119,7 +116,7 @@ internal fun ReferralsPage() {
         SabbaqCard { Text(stringResource(R.string.ref_already_linked), style = MaterialTheme.typography.bodyMedium) }
     }
 
-    SabbaqCard(title = stringResource(R.string.ref_list_title), subtitle = stringResource(R.string.ref_list_sub)) {
+    SabbaqCard(style = SabbaqCardStyle.Muted, title = stringResource(R.string.ref_list_title), subtitle = stringResource(R.string.ref_list_sub)) {
         if (s.referrals.isEmpty()) Text(stringResource(R.string.ref_list_empty), style = MaterialTheme.typography.bodySmall)
         s.referrals.forEachIndexed { i, r -> ReferredRow(r, i) }
     }

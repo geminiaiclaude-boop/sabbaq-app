@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -115,7 +113,7 @@ internal fun AdminSocialLinksSection(session: AdminSession) {
 
     LazyColumn(Modifier.fillMaxSize().testTag("admin-social"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "intro") {
-            SabbaqCard(title = stringResource(R.string.ad_sabbaq_accounts), icon = Icons.Outlined.Groups,
+            SabbaqCard(title = stringResource(R.string.ad_sabbaq_accounts),
                 subtitle = stringResource(R.string.ad_drivers_see_them_in_settings)) {
                 SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
                 if (!loaded) Text(stringResource(R.string.ref_loading))

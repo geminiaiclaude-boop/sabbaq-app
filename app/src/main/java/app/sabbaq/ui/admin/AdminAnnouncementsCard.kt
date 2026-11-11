@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -163,7 +161,7 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
 
     LazyColumn(Modifier.fillMaxSize().testTag("admin-announcements"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "editor") {
-            SabbaqCard(title = stringResource(R.string.ad_new_announcement), icon = Icons.Outlined.Campaign,
+            SabbaqCard(title = stringResource(R.string.ad_new_announcement),
                 subtitle = stringResource(R.string.ad_shown_as_a_popup_in)) {
                 SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
                 Text(stringResource(R.string.ad_icon), style = MaterialTheme.typography.labelLarge)

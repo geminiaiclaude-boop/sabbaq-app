@@ -2,8 +2,6 @@ package app.sabbaq.ui.admin
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -51,7 +49,7 @@ internal fun AdminReferralCard(session: AdminSession) {
         busy = false
     }
 
-    SabbaqCard(title = stringResource(R.string.ref_nav), icon = Icons.Outlined.CardGiftcard,
+    SabbaqCard(title = stringResource(R.string.ref_nav),
         modifier = Modifier.testTag("admin-referrals")) {
         state?.let { s ->
             Text(stringResource(R.string.ad_referrals_rewards_paid_rejected_as, s.claims, s.rewarded, s.rejected),

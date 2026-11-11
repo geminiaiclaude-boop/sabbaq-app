@@ -10,9 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -107,7 +104,7 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.ss_cancel)) } })
     }
 
-    SabbaqCard(title = stringResource(R.string.ad_bank_transfer_requests), icon = Icons.AutoMirrored.Outlined.ReceiptLong,
+    SabbaqCard(title = stringResource(R.string.ad_bank_transfer_requests),
         modifier = Modifier.testTag("admin-payments")) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("pending" to (stringResource(R.string.ad_pending)), "approved" to (stringResource(R.string.ad_approved_2)),
@@ -207,7 +204,7 @@ internal fun AdminPaymentSettingsCard(session: AdminSession) {
     val v = loaded?.countries?.get(country)
     val cur = currencyLabel(v?.currency ?: "SAR", ar)
     val on = loaded != null && !busy
-    SabbaqCard(title = stringResource(R.string.ad_bank_transfer), icon = Icons.Outlined.AccountBalance,
+    SabbaqCard(title = stringResource(R.string.ad_bank_transfer),
         modifier = Modifier.testTag("admin-pay-settings")) {
         loaded?.let { Text(stringResource(R.string.ad_requests_pending, it.pending), style = MaterialTheme.typography.labelMedium) }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

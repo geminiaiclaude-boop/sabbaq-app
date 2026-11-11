@@ -4,10 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Insights
-import androidx.compose.material.icons.outlined.Psychology
-import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,7 +46,7 @@ internal fun AdminVersionReportCard(session: AdminSession) {
         })
         busy = false
     }
-    SabbaqCard(title = stringResource(R.string.ad_versions_and_devices_7_days), icon = Icons.Outlined.Insights,
+    SabbaqCard(title = stringResource(R.string.ad_versions_and_devices_7_days),
         modifier = Modifier.testTag("admin-version-report")) {
         report?.let { r ->
             r.versions.take(8).forEach { v ->
@@ -117,7 +113,7 @@ internal fun AdminLearningCard(session: AdminSession) {
         app.sabbaq.admin.AdminRepository.acceptLearning().onSuccess { accepts = it }
         busy = false
     }
-    SabbaqCard(title = stringResource(R.string.ad_engine_learning_from_fleet_screens), icon = Icons.Outlined.Psychology,
+    SabbaqCard(title = stringResource(R.string.ad_engine_learning_from_fleet_screens),
         modifier = Modifier.testTag("admin-learning")) {
         Text(stringResource(R.string.ad_automatic_learning_every_hour_words),
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -253,7 +249,7 @@ internal fun AdminReleaseCard(session: AdminSession) {
         })
         busy = false
     }
-    SabbaqCard(title = stringResource(R.string.ad_publish_an_app_update), icon = Icons.Outlined.SystemUpdate,
+    SabbaqCard(title = stringResource(R.string.ad_publish_an_app_update),
         modifier = Modifier.testTag("admin-release")) {
         current?.let { c ->
             val r = c.release
@@ -316,7 +312,7 @@ internal fun AdminSamplesCard(session: AdminSession) {
         r == "confirmation_timeout" || r == "offer_disappeared" -> if (ar) "قبول لم يتأكد" else "An accept not confirmed"
         else -> r
     }
-    SabbaqCard(title = stringResource(R.string.ad_screen_samples_from_the_phones), icon = Icons.Outlined.Insights,
+    SabbaqCard(title = stringResource(R.string.ad_screen_samples_from_the_phones),
         modifier = Modifier.testTag("admin-samples")) {
         Text(stringResource(R.string.ad_sent_by_the_phones_themselves),
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
-import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.HourglassTop
@@ -115,7 +114,7 @@ internal fun TransferPaymentCard(
 
     val loaded = offer
     if (loaded == null) {
-        if (failed) SabbaqCard(title = stringResource(R.string.pay_title), icon = Icons.Outlined.AccountBalance) {
+        if (failed) SabbaqCard(title = stringResource(R.string.pay_title)) {
             Text(stringResource(R.string.pay_load_failed), style = MaterialTheme.typography.bodyMedium)
             TextButton(onClick = { reload++ }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.pay_retry)) }
         } else Text(stringResource(R.string.pay_loading), style = MaterialTheme.typography.bodySmall)
@@ -131,8 +130,7 @@ internal fun TransferPaymentCard(
     }
     val chosen = if (custom) customText.toIntOrNull()?.takeIf { it in 1..24 } else months
 
-    SabbaqCard(title = stringResource(R.string.pay_title), subtitle = stringResource(R.string.pay_sub),
-        icon = Icons.Outlined.AccountBalance, modifier = Modifier.testTag("pay-transfer")) {
+    SabbaqCard(title = stringResource(R.string.pay_title), subtitle = stringResource(R.string.pay_sub), modifier = Modifier.testTag("pay-transfer")) {
         val ends = loaded.promoEndsAt
         if (ends != null && ends.toEpochMilli() > now) {
             loaded.promoMessage?.let { Text("🔥 $it", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary) }

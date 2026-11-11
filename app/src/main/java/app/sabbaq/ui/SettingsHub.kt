@@ -12,20 +12,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AccessibilityNew
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.BugReport
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.RecordVoiceOver
-import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.HorizontalDivider
@@ -130,19 +127,6 @@ internal fun SettingsHubPage(
         return
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.small)
-            .clickable(onClickLabel = stringResource(R.string.settings_back), role = Role.Button) { section = null }
-            .heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // Auto-mirrored: points left in English, right in Arabic (the way back in each).
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, contentDescription = null)
-        Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-    }
     SabbaqPageHeader(stringResource(current.titleRes))
     when (current) {
         SettingsSection.Voice -> VoiceAlertsCard(Modifier.sabbaqEntrance(0))
@@ -151,7 +135,6 @@ internal fun SettingsHubPage(
             title = if (power.all { it.ready }) stringResource(R.string.power_ready_title) else stringResource(R.string.power_fix_title),
             subtitle = if (power.all { it.ready }) stringResource(R.string.power_ready_sub)
                 else stringResource(R.string.power_fix_sub),
-            icon = Icons.Outlined.Bolt,
             modifier = Modifier.sabbaqEntrance(0),
         ) {
             power.forEachIndexed { index, item ->
@@ -169,7 +152,6 @@ internal fun SettingsHubPage(
         SettingsSection.Permissions -> SabbaqCard(
             title = if (permissions.all { it.ready }) stringResource(R.string.perms_ready_title) else stringResource(R.string.perms_needed_title),
             subtitle = stringResource(R.string.perms_sub),
-            icon = Icons.Outlined.AccessibilityNew,
             modifier = Modifier.sabbaqEntrance(0),
         ) {
             permissions.forEachIndexed { index, item ->
@@ -236,7 +218,6 @@ internal fun LiveAcceptTestEntry(modifier: Modifier = Modifier) {
     SabbaqCard(
         title = stringResource(R.string.live_test_title),
         subtitle = stringResource(R.string.live_test_sub),
-        icon = Icons.Outlined.TaskAlt,
         modifier = modifier,
     ) {
         SabbaqButton(

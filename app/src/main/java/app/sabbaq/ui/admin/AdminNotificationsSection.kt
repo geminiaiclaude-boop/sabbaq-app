@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -133,7 +131,7 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
 
     LazyColumn(Modifier.fillMaxSize().testTag("admin-notifications"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "form") {
-            SabbaqCard(title = (if (LocaleManager.isArabic()) "إرسال إشعار" else "Send a notification"), subtitle = (if (LocaleManager.isArabic()) "أرسل رسالة تظهر في مركز إشعارات التطبيق لكل السائقين أو لسائق واحد، وتصل كتنبيه على الجوال أثناء المتابعة." else "Send a message that appears in the app's notification center to all drivers or one driver, and arrives as a phone alert while monitoring runs."), icon = Icons.Outlined.Campaign) {
+            SabbaqCard(title = (if (LocaleManager.isArabic()) "إرسال إشعار" else "Send a notification"), subtitle = (if (LocaleManager.isArabic()) "أرسل رسالة تظهر في مركز إشعارات التطبيق لكل السائقين أو لسائق واحد، وتصل كتنبيه على الجوال أثناء المتابعة." else "Send a message that appears in the app's notification center to all drivers or one driver, and arrives as a phone alert while monitoring runs.")) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text((if (LocaleManager.isArabic()) "المستلم:" else "Recipient:"), style = MaterialTheme.typography.labelLarge)
                     Text(targetName ?: segment?.let { AdminControl.segmentLabel(it) + (segmentSize?.let { n -> if (LocaleManager.isArabic()) " ($n سائق)" else " ($n drivers)" } ?: "") }

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.Color
@@ -26,7 +25,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -128,7 +126,7 @@ internal fun AdminCodesSection(session: AdminSession) {
         }
         stats?.let { st -> item(key = "stats") { CodeStatsCard(st) } }
         item(key = "generate") {
-            SabbaqCard(title = (if (LocaleManager.isArabic()) "توليد أكواد جديدة" else "Generate new codes"), subtitle = (if (LocaleManager.isArabic()) "حدّد الدفعة ومدة الاشتراك قبل الإنشاء." else "Set the batch and subscription duration before creating."), icon = Icons.Outlined.Key) {
+            SabbaqCard(title = (if (LocaleManager.isArabic()) "توليد أكواد جديدة" else "Generate new codes"), subtitle = (if (LocaleManager.isArabic()) "حدّد الدفعة ومدة الاشتراك قبل الإنشاء." else "Set the batch and subscription duration before creating.")) {
                 AdminField((if (LocaleManager.isArabic()) "عدد الأكواد" else "Number of codes"), count, { count = it.filter { c -> c.isDigit() } }, maxLength = 3, keyboard = KeyboardType.Number,
                     hint = (if (LocaleManager.isArabic()) "من 1 إلى 500." else "From 1 to 500."), modifier = Modifier.testTag("admin-code-count"))
                 AdminChoice((if (LocaleManager.isArabic()) "مدة الاشتراك" else "Subscription duration"), listOf(7 to (if (LocaleManager.isArabic()) "7 أيام (أسبوع)" else "7 days (a week)"), 30 to (if (LocaleManager.isArabic()) "30 يومًا (شهر)" else "30 days (a month)"), 90 to (if (LocaleManager.isArabic()) "90 يومًا (3 أشهر)" else "90 days (3 months)"), 365 to (if (LocaleManager.isArabic()) "365 يومًا (سنة)" else "365 days (a year)")),
@@ -231,7 +229,7 @@ internal fun AdminCodesSection(session: AdminSession) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CodeStatsCard(st: AdminCodeStats) {
-    SabbaqCard(title = stringResource(R.string.ad_code_statistics), icon = Icons.Outlined.Insights) {
+    SabbaqCard(title = stringResource(R.string.ad_code_statistics)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             CodeStat(stringResource(R.string.ad_available), st.available)
             CodeStat(stringResource(R.string.ad_redeemed), st.redeemed)

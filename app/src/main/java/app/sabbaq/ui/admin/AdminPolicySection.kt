@@ -1,9 +1,6 @@
 package app.sabbaq.ui.admin
 
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material.icons.outlined.CardGiftcard
-import androidx.compose.material.icons.outlined.Chat
-import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,8 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -135,11 +130,11 @@ internal fun AdminPolicySection(session: AdminSession, part: PolicyPart) {
         if (confirmed == null) Text(if (everLoaded) (if (LocaleManager.isArabic()) "لا توجد سياسة مؤكدة حاليًا." else "No confirmed policy currently.") else (if (LocaleManager.isArabic()) "لم تُحمّل سياسة مؤكدة بعد." else "No confirmed policy loaded yet."),
             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
-        SabbaqCard(title = if (LocaleManager.isArabic()) "كما يراه السائق" else "As a driver sees it", icon = Icons.Outlined.Visibility) {
+        SabbaqCard(title = if (LocaleManager.isArabic()) "كما يراه السائق" else "As a driver sees it") {
             Text(offerPreview(trialEnabled, trialDays, price, subscriptionDays, whatsapp.isNotBlank() || contact.isNotBlank()),
                 style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("admin-policy-preview"))
         }
-        SabbaqCard(title = if (LocaleManager.isArabic()) "التجربة المجانية" else "Free trial", icon = Icons.Outlined.CardGiftcard) {
+        SabbaqCard(title = if (LocaleManager.isArabic()) "التجربة المجانية" else "Free trial") {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text((if (LocaleManager.isArabic()) "تفعيل التجربة المجانية" else "Enable the free trial"), style = MaterialTheme.typography.titleSmall)
@@ -154,7 +149,7 @@ internal fun AdminPolicySection(session: AdminSession, part: PolicyPart) {
             AdminField((if (LocaleManager.isArabic()) "مدة التجربة (أيام)" else "Trial duration (days)"), trialDays, { trialDays = it; errors = errors.copy(trialDays = null) }, enabled = editable,
                 maxLength = 3, keyboard = KeyboardType.Number, hint = (if (LocaleManager.isArabic()) "من 1 إلى 365 يومًا." else "From 1 to 365 days."), error = errors.trialDays)
         }
-        SabbaqCard(title = if (LocaleManager.isArabic()) "السعر والمدة" else "Price and length", icon = Icons.Outlined.Sell,
+        SabbaqCard(title = if (LocaleManager.isArabic()) "السعر والمدة" else "Price and length",
             subtitle = if (LocaleManager.isArabic()) "بالريال السعودي، دون ضريبة القيمة المضافة." else "In Saudi riyals, without VAT.") {
             AdminField((if (LocaleManager.isArabic()) "سعر الاشتراك (ريال سعودي)" else "Subscription price (Saudi riyals)"), price, { price = it; errors = errors.copy(price = null) }, enabled = editable,
                 maxLength = 12, keyboard = KeyboardType.Decimal, ltr = true, error = errors.price,
@@ -163,7 +158,7 @@ internal fun AdminPolicySection(session: AdminSession, part: PolicyPart) {
                 maxLength = 3, keyboard = KeyboardType.Number, error = errors.subscriptionDays,
                 hint = (if (LocaleManager.isArabic()) "من 1 إلى 365 يومًا. تُعرض للعميل كمدة واضحة، مثل «شهري (30 يومًا)»." else "From 1 to 365 days. Shown to the customer as a clear duration, such as \u00ab monthly (30 days) \u00bb."))
         }
-        SabbaqCard(title = if (LocaleManager.isArabic()) "قنوات الشراء" else "Purchase channels", icon = Icons.Outlined.Chat,
+        SabbaqCard(title = if (LocaleManager.isArabic()) "قنوات الشراء" else "Purchase channels",
             subtitle = if (LocaleManager.isArabic()) "كيف يتواصل السائق للاشتراك. اترك الحقل فارغًا لإخفاء زره." else "How a driver gets in touch to subscribe. Leave a field empty to hide its button.") {
             AdminField((if (LocaleManager.isArabic()) "رابط التواصل للشراء (اختياري)" else "Purchase contact link (optional)"), contact, { contact = it; errors = errors.copy(contact = null) }, enabled = editable,
                 maxLength = 2048, keyboard = KeyboardType.Uri, ltr = true, error = errors.contact,

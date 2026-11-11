@@ -35,7 +35,7 @@ import kotlin.math.abs
 /**
  * The reference engine's floating control (its overlay sidebar), rebuilt for Sabbaq:
  * - collapsed: a 56 dp ring with the app icon, a status dot (green running, red stopped) and an
- *   orange glow that breathes while monitoring runs; dragged anywhere, it snaps to the nearest
+ *   green glow that breathes while monitoring runs; dragged anywhere, it snaps to the nearest
  *   side edge (300 ms) and keeps 100 dp from the top and 150 dp from the bottom;
  * - tapped: a 220 dp glass card with the title, a drag handle, a collapse button, «المستخدم»
  *   (opens Sabbaq), «الأدمن» (administrators only), the engine button («🚀 بدء» / «⏹️ إيقاف»)
@@ -172,13 +172,13 @@ object FloatingBubble {
         // Collapsed: glow 72 dp, ring 56 dp with the app icon, status dot 14 dp.
         val collapsedView = FrameLayout(ctx)
         val glowView = View(ctx).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0x60FFCC44, 0x30FF8C00, 0x00FF8C00)).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0x6022C55E, 0x301B8354, 0x001B8354)).apply {
                 shape = GradientDrawable.OVAL; gradientType = GradientDrawable.RADIAL_GRADIENT; gradientRadius = dp(ctx, 36f).toFloat()
             }
         }
         collapsedView.addView(glowView, FrameLayout.LayoutParams(dp(ctx, 72f), dp(ctx, 72f)))
-        // The brand's purple disc and the bare mark: the launcher icon is a square and showed as one inside the ring.
-        val ring = FrameLayout(ctx).apply { background = shape(true, 0xFF341862.toInt(), strokeDp = 2.5f, stroke = 0xFFFFD21F.toInt(), context = ctx) }
+        // The brand's navy disc and the bare mark: the launcher icon is a square and showed as one inside the ring.
+        val ring = FrameLayout(ctx).apply { background = shape(true, 0xFF1F2A37.toInt(), strokeDp = 2.5f, stroke = 0xFF22C55E.toInt(), context = ctx) }
         val icon = ImageView(ctx).apply {
             setImageResource(R.drawable.ic_bubble_mark)
             scaleType = ImageView.ScaleType.FIT_CENTER

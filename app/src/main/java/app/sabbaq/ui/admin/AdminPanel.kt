@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AdminPanelSettings
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -168,7 +167,7 @@ private fun AdminCentered(content: @Composable () -> Unit) {
 private fun AdminGate(message: String, retry: () -> Unit, retryText: String = "") {
     AdminCentered {
         Column(Modifier.widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            SabbaqCard(title = stringResource(R.string.adm_panel_title), icon = Icons.Outlined.Lock) {
+            SabbaqCard(title = stringResource(R.string.adm_panel_title)) {
                 SabbaqMessage(message, isError = true)
                 SabbaqButton(retryText.ifEmpty { stringResource(R.string.ss_retry) }, onClick = retry, modifier = Modifier.testTag("admin-retry"))
             }

@@ -15,10 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Build
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Science
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -106,7 +103,7 @@ internal fun AdminEngineSection(session: AdminSession) {
 
     LazyColumn(Modifier.fillMaxSize().testTag("admin-engine"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "live") {
-            SabbaqCard(title = stringResource(R.string.ad_remote_engine), icon = Icons.Outlined.Build,
+            SabbaqCard(title = stringResource(R.string.ad_remote_engine),
                 subtitle = stringResource(R.string.ad_what_the_engine_reads_its)) {
                 SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
                 Text(stringResource(R.string.ad_active_for_every_phone), style = MaterialTheme.typography.labelLarge)
@@ -139,7 +136,7 @@ internal fun AdminEngineSection(session: AdminSession) {
         }
 
         item(key = "draft") {
-            SabbaqCard(title = stringResource(R.string.ad_new_draft), icon = Icons.Outlined.Tune,
+            SabbaqCard(title = stringResource(R.string.ad_new_draft),
                 subtitle = stringResource(R.string.ad_add_or_remove_words_and)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(enabled = active != null, onClick = { active?.let { draft = EngineDraft.of(it.body); replay = null; draftErrors = emptyList() } }) {
@@ -227,7 +224,7 @@ internal fun AdminEngineSection(session: AdminSession) {
         }
 
         item(key = "history") {
-            SabbaqCard(title = stringResource(R.string.ad_drafts_and_history), icon = Icons.Outlined.History) {
+            SabbaqCard(title = stringResource(R.string.ad_drafts_and_history)) {
                 val list = policies
                 if (list == null) Text(stringResource(R.string.ref_loading))
                 else if (list.isEmpty()) Text(stringResource(R.string.ad_no_policies_yet))

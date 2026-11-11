@@ -206,7 +206,8 @@ private fun ZoneKindCard(kind: ZoneKind, draft: FilterDraft, onOpen: (ZoneKind, 
                 Column(Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                         modifier = Modifier.semantics { heading() })
-                    Text(body, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    Text(body, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

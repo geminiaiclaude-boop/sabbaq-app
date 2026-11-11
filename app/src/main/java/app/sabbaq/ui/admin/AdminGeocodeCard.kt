@@ -2,8 +2,6 @@ package app.sabbaq.ui.admin
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -62,7 +60,7 @@ internal fun AdminGeocodeCard(session: AdminSession) {
         busy = false
     }
 
-    SabbaqCard(title = stringResource(R.string.ad_address_geocoding_google), icon = Icons.Outlined.Place,
+    SabbaqCard(title = stringResource(R.string.ad_address_geocoding_google),
         modifier = Modifier.testTag("admin-geocode")) {
         Text(
             stringResource(R.string.ad_sabbaq_s_server_places_order),

@@ -135,13 +135,12 @@ enum class SabbaqCardStyle { Header, Plain, Muted }
 /**
  * Every card in the app. With no [style] a card with a title is [SabbaqCardStyle.Header] and one
  * without is [SabbaqCardStyle.Plain]. [destructive] turns the strip and rim red. [onClick] makes
- * the whole card one button.
+ * the whole card one button. Cards carry no icon: the lab's icons only illustrated the content (owner, 2026-11-10).
  */
 @Composable
 internal fun SabbaqCard(
     title: String? = null,
     subtitle: String? = null,
-    icon: ImageVector? = null,
     modifier: Modifier = Modifier,
     destructive: Boolean = false,
     style: SabbaqCardStyle? = null,
@@ -192,7 +191,6 @@ internal fun SabbaqCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        if (icon != null && subtitle == null) Icon(icon, null, tint = ink, modifier = Modifier.size(20.dp))
                         Text(title, style = MaterialTheme.typography.titleMedium, color = ink, fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f).semantics { heading() })
                     }
@@ -202,13 +200,11 @@ internal fun SabbaqCard(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     if (plain && title != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (icon != null) SabbaqIconBadge(icon, destructive = destructive)
                         Column(Modifier.weight(1f)) {
                             Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                             subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }
                         }
                     } else if (subtitle != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (icon != null) SabbaqIconBadge(icon, destructive = destructive)
                         Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
                     }
                     content()

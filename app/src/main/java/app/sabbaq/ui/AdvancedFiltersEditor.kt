@@ -137,7 +137,8 @@ internal fun FareRangeCondition(
 ) {
     ProConditionCard(
         title = stringResource(R.string.afe_fare_range),
-        subtitle = if (framed) stringResource(R.string.afe_fare_range_sub) else null,
+        // On «شروط القيادة» a plain one-liner of what Sabbaq does with it (owner, 2026-11-10).
+        subtitle = stringResource(if (framed) R.string.afe_fare_range_sub else R.string.qc_hint_fare),
         enabled = draft.priceEnabled,
         testKey = keyPrefix + "fare-range",
         framed = framed,
@@ -196,7 +197,7 @@ internal fun HighFareOverrideCondition(
     var showHelp by rememberSaveable(keyPrefix) { mutableStateOf(false) }
     ProConditionCard(
         title = stringResource(R.string.afe_highfare_title),
-        subtitle = if (framed) stringResource(R.string.afe_highfare_sub) else null,
+        subtitle = stringResource(if (framed) R.string.afe_highfare_sub else R.string.qc_hint_highfare),
         enabled = draft.bypassTimeEnabled,
         testKey = keyPrefix + "high-fare-override",
         framed = framed,

@@ -9,6 +9,7 @@ import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.lifecycle.lifecycleScope
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -324,7 +325,6 @@ class MainActivity : AppCompatActivity() {
                         AppState.LOGIN -> LoginScreen(onLoginSuccess = navigation::authenticated)
                         AppState.ADMIN_PANEL -> app.sabbaq.ui.admin.AdminPanel()
                         AppState.DRIVER_PANEL -> {
-                        InviteCodePrompt()
                         SettingsScreen(
                             notificationPermissionGranted = notificationsGranted,
                             autoSetupGuide = navigation.sessionRestoreStatus == SessionRestoreStatus.NONE,
@@ -428,6 +428,14 @@ class MainActivity : AppCompatActivity() {
                     })
                 }
                 // The announcements board (0068): asked once each time Sabbaq is opened, shown after the intro and any celebration.
+                // What the server decides for every phone (community links, the WhatsApp button, the ready zones, the
+                // engine policy, the update notice) is fetched when the app opens signed in, not only while monitoring
+                // runs: a driver who had not started monitoring never saw «مجتمع سبّاق» (owner, 2026-11-10).
+                LaunchedEffect(navigation.route) {
+                    if (navigation.route == AppState.DRIVER_PANEL || navigation.route == AppState.ADMIN_PANEL) {
+                        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { app.sabbaq.fleet.FleetRepository.refreshIfStale() } }
+                    }
+                }
                 var announcementAsked by rememberSaveable { mutableStateOf(savedInstanceState != null) }
                 LaunchedEffect(navigation.route) {
                     if (!announcementAsked && navigation.route == AppState.DRIVER_PANEL) {

@@ -84,7 +84,6 @@ internal fun CommunityCard(modifier: Modifier = Modifier) {
     SabbaqCard(
         title = stringResource(R.string.settings_community),
         subtitle = stringResource(R.string.ui_join_sabbaq_drivers_and_follow),
-        icon = Icons.Outlined.Groups,
         modifier = modifier.testTag("community-card"),
     ) {
         links.forEachIndexed { i, link ->

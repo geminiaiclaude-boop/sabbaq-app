@@ -2,10 +2,6 @@ package app.sabbaq.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -18,7 +14,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.sabbaq.R
-import app.sabbaq.core.engine.FunnelStep
 import app.sabbaq.core.engine.FunnelVerdict
 import app.sabbaq.service.DiagnosisRepository
 import kotlinx.coroutines.delay
@@ -39,12 +34,7 @@ internal fun DiagnosisCard(onAction: (DiagnosisAction) -> Unit, modifier: Modifi
     val verdict = state.verdict
     val (title, body) = diagnosisText(verdict)
     val action = diagnosisAction(verdict)
-    val icon = when (verdict.step) {
-        FunnelStep.WORKING -> Icons.Outlined.CheckCircle
-        FunnelStep.EVENTS -> if (verdict.code == "waiting_for_offers") Icons.Outlined.HourglassEmpty else Icons.Outlined.ErrorOutline
-        else -> Icons.Outlined.ErrorOutline
-    }
-    SabbaqCard(style = SabbaqCardStyle.Muted, title = stringResource(R.string.diag_card_title), subtitle = title, icon = icon, modifier = modifier.testTag("diagnosis-card")) {
+    SabbaqCard(style = SabbaqCardStyle.Muted, title = stringResource(R.string.diag_card_title), subtitle = title, modifier = modifier.testTag("diagnosis-card")) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("diagnosis-${verdict.code}"))
             if (detailed) {
