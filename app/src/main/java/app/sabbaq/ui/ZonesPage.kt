@@ -598,6 +598,14 @@ private fun ZoneListCard(
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
+        // The add button sits above the zones themselves (owner, 2026-11-10).
+        SabbaqButton(
+            stringResource(if (exclude) R.string.zp_add_exclude else R.string.zp_add_include),
+            onClick = onAdd,
+            style = SabbaqButtonStyle.Secondary,
+            icon = Icons.Outlined.Add,
+            modifier = Modifier.testTag("$listTag-add"),
+        )
         if (error != null) Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         if (zones.isEmpty()) {
             Text(stringResource(if (exclude) R.string.zp_empty_exclude else R.string.zp_empty_include),
@@ -610,13 +618,6 @@ private fun ZoneListCard(
                 { onToggle(i, it) }, { onWarm(i) }, { onShowMap(i) }, { onNames(i) }, { onEdit(i) }, { onDelete(i) },
                 tag = (if (exclude) "zone-exclude-" else "zone-include-") + i)
         }
-        SabbaqButton(
-            stringResource(if (exclude) R.string.zp_add_exclude else R.string.zp_add_include),
-            onClick = onAdd,
-            style = SabbaqButtonStyle.Secondary,
-            icon = Icons.Outlined.Add,
-            modifier = Modifier.testTag("$listTag-add"),
-        )
     }
 }
 
