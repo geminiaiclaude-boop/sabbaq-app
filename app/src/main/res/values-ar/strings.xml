@@ -1815,4 +1815,9 @@
     <string name="list_next">التالي</string>
     <string name="list_page_of">صفحة %1$d من %2$d</string>
     <string name="zp_shared_body_each">أماكن جاهزة رسمتها إدارة سبّاق لمدينتك. كل مكان متوقف حتى تشغّله بنفسك، مستقلًا عن مناطقك.</string>
+    <string name="ad_decision_rules">منطق القرار</string>
+    <string name="ad_decision_intro">كيف يُقرَّر العرض بعد شروط السائق. كل قاعدة تبدأ بقيمة المحرك نفسه؛ غيّرها فقط لإصلاح عطل ظهر في الميدان، وجرّبها على جوالات قليلة أولًا.</string>
+    <string name="ad_destination_hold">انتظار ظهور الوجهة (مللي ثانية، 0–600؛ 0 = بلا انتظار)</string>
+    <string name="ad_place_terms">أسماء الأماكن باللغتين (مكان في كل سطر، وأسماؤه بينها فاصلة)</string>
+    <string name="ad_place_terms_hint">مثال: العليا, Olaya, Al Olaya</string>
 </resources>

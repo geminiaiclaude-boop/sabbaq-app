@@ -195,3 +195,6 @@ reset role;
 
 -- The new driver's journey (0071).
 \ir onboarding_funnel_test.sql
+
+-- The remote decision rules (0074).
+\ir engine_policy_v6_test.sql

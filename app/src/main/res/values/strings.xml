@@ -1808,4 +1808,9 @@ Write your problem or question and our team will reply here during working hours
     <string name="list_next">Next</string>
     <string name="list_page_of">Page %1$d of %2$d</string>
     <string name="zp_shared_body_each">Places Sabbaq’s administration drew for your city. Each is off until you switch it on, apart from your own zones.</string>
+    <string name="ad_decision_rules">Decision</string>
+    <string name="ad_decision_intro">How offers are decided beyond the driver’s conditions. Each rule starts at the engine’s own value; change one only to fix a fault seen in the field, and try it on a few phones first.</string>
+    <string name="ad_destination_hold">Wait for the destination to appear (ms, 0–600; 0 = no wait)</string>
+    <string name="ad_place_terms">Place names in both languages (one place per line, its names separated by commas)</string>
+    <string name="ad_place_terms_hint">Example: العليا, Olaya, Al Olaya</string>
 </resources>

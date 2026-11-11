@@ -29,7 +29,42 @@ data class EnginePolicy(
     val profiles: List<ScreenProfile> = emptyList(),
     /** The zone stage's thresholds (schema 5). */
     val zones: ZoneRules = ZoneRules(),
+    /** How offers are decided beyond the driver's conditions (schema 6). */
+    val decision: DecisionRules = DecisionRules(),
 ) {
+    /**
+     * How offers are decided beyond the driver's own conditions (schema 6, owner 2026-11-11: the decision logic must
+     * be fixable remotely once this version is out). Every behaviour of the 2026-11-11 review can be tuned or turned
+     * back without an app update; the defaults are the engine's own.
+     */
+    data class DecisionRules(
+        /** How long an offer with its fare and accept control waits for its destination when a rule needs it. */
+        val destinationHoldMs: Long = PartialFrame.DESTINATION_HOLD_MS,
+        /** A price or time rejection keeps its own reason over the zone stage's. */
+        val keepConditionReason: Boolean = true,
+        /** Keywords and zone names also match their other-language form ([BilingualTerms]). */
+        val otherLanguage: Boolean = true,
+        /** The other-language form matches whole words only («port» never inside «airport»). */
+        val otherLanguageWholeWord: Boolean = true,
+        /** An avoided zone's own name rejects before the driver's position is known. */
+        val aliasWithoutLocation: Boolean = true,
+        /** The price that lifts the time condition must be above zero. */
+        val bypassNeedsPrice: Boolean = true,
+        /** More groups of one place in both languages, added to the built-in ones. */
+        val placeTerms: List<List<String>> = emptyList(),
+    ) {
+        /** The built-in groups and [placeTerms]. */
+        val terms: BilingualTerms.Dictionary by lazy { BilingualTerms.withExtra(placeTerms) }
+
+        companion object {
+            /** Boolean keys with their built-in values, in the order the administration shows them. */
+            val FLAGS: Map<String, Boolean> = linkedMapOf(
+                "keep_condition_reason" to true, "other_language" to true, "other_language_whole_word" to true,
+                "alias_without_location" to true, "bypass_needs_price" to true,
+            )
+        }
+    }
+
     /**
      * How the zone stage decides (schema 5): around the driver, how far an avoided zone still makes an unknown
      * destination a risk, and how long a destination's verdict is reused. The defaults are the engine's own.
@@ -246,7 +281,7 @@ data class EnginePolicy(
         /** Lists older phones (schema 1) do not know: a policy using them, or "reading", is schema 2. */
         val SCHEMA2_LISTS = setOf("verify.still_offer", "verify.active_ride", "host.offer_signal")
         /** The newest policy schema this build reads; sent with every policy request. */
-        const val SCHEMA = 5
+        const val SCHEMA = 6
         const val MAX_FIXED_MINUTES = 60
         const val MAX_PHRASES = 20
         const val MAX_PHRASE_MINUTES = 120
@@ -291,7 +326,7 @@ data class EnginePolicy(
             if (version == null || version < 1) errors += "version"
             val body = o["body"] as? JsonObject
             if (body == null) return Result.failure(Invalid(errors + "body"))
-            for (k in body.keys) if (k !in setOf("schema", "lists", "timing", "switches", "reading", "tap", "profiles", "zones")) errors += "unknown:$k"
+            for (k in body.keys) if (k !in setOf("schema", "lists", "timing", "switches", "reading", "tap", "profiles", "zones", "decision")) errors += "unknown:$k"
             val schemaEl = body["schema"]
             val schema = if (schemaEl == null) 1 else (schemaEl as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
             if (schema == null || schema !in 1..SCHEMA) errors += "schema"
@@ -305,6 +340,8 @@ data class EnginePolicy(
             if (usesSchema4 && schema != null && schema < 4) errors += "schema_needs_4"
             // Older phones refuse "tap" and "profiles" as unknown: a policy using them is schema 5.
             if (SCHEMA5_KEYS.any { body.containsKey(it) } && schema != null && schema < 5) errors += "schema_needs_5"
+            // Older phones refuse "decision" as unknown: a policy using it is schema 6.
+            if (SCHEMA6_KEYS.any { body.containsKey(it) } && schema != null && schema < 6) errors += "schema_needs_6"
 
             val lists = LinkedHashMap<String, Delta>()
             (body["lists"] ?: JsonObject(emptyMap())).let { el ->
@@ -454,7 +491,24 @@ data class EnginePolicy(
                 zones = ZoneRules(radius ?: d.unknownExcludeRadiusKm, ttl ?: d.verdictTtlMs, region ?: d.regionDeg, order ?: d.geocodeOrder, corridor ?: d.corridorEveryMs)
             }
 
-            return if (errors.isEmpty()) Result.success(EnginePolicy(version!!, lists, timing, switches, reading, tap, profiles, zones))
+            var decision = DecisionRules()
+            body["decision"]?.let { el ->
+                val obj = el as? JsonObject
+                if (obj == null) { errors += "decision"; return@let }
+                for (k in obj.keys) if (k !in DECISION_KEYS) errors += "unknown_decision:$k"
+                val d = DecisionRules()
+                val hold = obj["destination_hold_ms"]?.let { v ->
+                    (v as? JsonPrimitive)?.let(::wholeNumber)?.toLong()?.takeIf { it in DESTINATION_HOLD } ?: run { errors += "decision:destination_hold_ms"; null }
+                }
+                fun flag(key: String): Boolean = obj[key]?.let { v ->
+                    (v as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: run { errors += "decision:$key"; null }
+                } ?: DecisionRules.FLAGS.getValue(key)
+                val terms = obj["place_terms"]?.let { v -> placeTerms(v) ?: run { errors += "decision:place_terms"; null } }
+                decision = DecisionRules(hold ?: d.destinationHoldMs, flag("keep_condition_reason"), flag("other_language"),
+                    flag("other_language_whole_word"), flag("alias_without_location"), flag("bypass_needs_price"), terms ?: d.placeTerms)
+            }
+
+            return if (errors.isEmpty()) Result.success(EnginePolicy(version!!, lists, timing, switches, reading, tap, profiles, zones, decision))
             else Result.failure(Invalid(errors))
         }
 
@@ -467,6 +521,23 @@ data class EnginePolicy(
         val ZONE_TTL = 0L..3_600_000L
         /** Parts phones of schema 4 and below refuse as unknown: a policy using one is schema 5. */
         val SCHEMA5_KEYS = setOf("tap", "profiles", "zones")
+        /** Parts phones of schema 5 and below refuse as unknown: a policy using one is schema 6. */
+        val SCHEMA6_KEYS = setOf("decision")
+        val DECISION_KEYS = setOf("destination_hold_ms", "place_terms") + DecisionRules.FLAGS.keys
+        val DESTINATION_HOLD = 0L..600L
+        const val MAX_PLACE_GROUPS = 40
+        val PLACE_GROUP_SIZE = 2..6
+
+        /** Groups of 2–6 words of 2–40 characters each, up to [MAX_PLACE_GROUPS]; null when any part is wrong. */
+        private fun placeTerms(e: JsonElement): List<List<String>>? {
+            val groups = e as? JsonArray ?: return null
+            if (groups.size > MAX_PLACE_GROUPS) return null
+            return groups.map { g ->
+                val words = strings(g as? JsonArray ?: return null) ?: return null
+                if (words.size !in PLACE_GROUP_SIZE || words.any { it.length < 2 || !wordOk(it) }) return null
+                words
+            }
+        }
 
         /** A JSON number without a fraction or exponent, as an Int; null otherwise (strings too). */
         private fun wholeNumber(p: JsonPrimitive): Int? =

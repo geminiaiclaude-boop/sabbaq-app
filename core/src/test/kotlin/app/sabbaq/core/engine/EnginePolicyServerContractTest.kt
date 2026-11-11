@@ -66,6 +66,21 @@ class EnginePolicyServerContractTest {
         assertEquals(EnginePolicy.ZoneRules.GEOCODERS, (zones["geocode_order"] as JsonArray).map { (it as JsonPrimitive).content })
     }
 
+    @Test fun same_decision_rules() {
+        assertEquals(EnginePolicy.SCHEMA6_KEYS, (spec["schema6_keys"] as JsonArray).map { (it as JsonPrimitive).content }.toSet())
+        val d = spec["decision"] as JsonObject
+        assertEquals(listOf(EnginePolicy.DESTINATION_HOLD.first, EnginePolicy.DESTINATION_HOLD.last),
+            (d["destination_hold_ms"] as JsonArray).map { (it as JsonPrimitive).long })
+        val flags = (d["flags"] as JsonArray).map { (it as JsonPrimitive).content }
+        assertEquals(EnginePolicy.DecisionRules.FLAGS.keys.toList(), flags)
+        assertEquals(EnginePolicy.DECISION_KEYS, setOf("destination_hold_ms", "place_terms") + flags)
+        val terms = d["place_terms"] as JsonObject
+        assertEquals(EnginePolicy.MAX_PLACE_GROUPS.toLong(), (terms["max_groups"] as JsonPrimitive).long)
+        assertEquals(listOf(EnginePolicy.PLACE_GROUP_SIZE.first.toLong(), EnginePolicy.PLACE_GROUP_SIZE.last.toLong()),
+            (terms["group"] as JsonArray).map { (it as JsonPrimitive).long })
+        assertEquals(listOf(2L, EnginePolicy.MAX_WORD.toLong()), (terms["word"] as JsonArray).map { (it as JsonPrimitive).long })
+    }
+
     @Test fun same_schema_and_reading_bounds() {
         assertEquals(EnginePolicy.SCHEMA.toLong(), (spec["schema"] as JsonPrimitive).long)
         assertEquals(EnginePolicy.SCHEMA2_LISTS.toSet(), (spec["schema2_lists"] as JsonArray).map { (it as JsonPrimitive).content }.toSet())

@@ -2,6 +2,7 @@ package app.sabbaq.core.engine.zones
 
 import app.sabbaq.core.engine.BilingualTerms
 import app.sabbaq.core.engine.DecisionEngine
+import app.sabbaq.core.engine.EnginePolicy
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -23,11 +24,16 @@ object ZoneAliases {
     fun clean(typed: List<String>): List<String> = typed.map { it.trim() }.filter { it.length in 2..MAX_LENGTH }
         .distinctBy { DecisionEngine.fold(it) }.take(MAX_PER_ZONE)
 
-    /** True when [destination] names an active zone of [zonesJson] by one of its aliases. */
-    fun matches(destination: String?, zonesJson: String): Boolean {
+    /**
+     * True when [destination] names an active zone of [zonesJson] by one of its aliases, or by an alias's
+     * other-language form while [rules] allow it.
+     */
+    fun matches(destination: String?, zonesJson: String, rules: EnginePolicy.DecisionRules = EnginePolicy.DEFAULT.decision): Boolean {
         if (destination.isNullOrBlank() || zonesJson.isBlank() || "aliases" !in zonesJson) return false
         val text = " " + BilingualTerms.words(DecisionEngine.fold(destination)) + " "
-        return aliases(zonesJson).any { BilingualTerms.wholeWordIn(text, it) }
+        val typed = aliases(zonesJson)
+        if (typed.any { BilingualTerms.wholeWordIn(text, it) }) return true
+        return rules.otherLanguage && typed.any { a -> (rules.terms.expand(a) - a).any { BilingualTerms.wholeWordIn(text, it) } }
     }
 
     private fun aliases(zonesJson: String): List<String> = cache.getOrPut(zonesJson) {
@@ -36,8 +42,7 @@ object ZoneAliases {
             (json.parseToJsonElement(zonesJson) as JsonArray).filterIsInstance<JsonObject>()
                 .filter { (it["active"] as? JsonPrimitive)?.booleanOrNull != false }
                 .flatMap { z -> (z["aliases"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull } }
-                .flatMap { BilingualTerms.expand(DecisionEngine.fold(it)) }
-                .map { BilingualTerms.words(it) }.filter { it.length >= 2 }.distinct()
+                .map { BilingualTerms.words(DecisionEngine.fold(it)) }.filter { it.length >= 2 }.distinct()
         }.getOrDefault(emptyList())
     }
 }

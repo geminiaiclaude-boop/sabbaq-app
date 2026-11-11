@@ -47,6 +47,22 @@ class AdminEngineTest {
         assertEquals(policy, EngineDraft.of(draft.body()).check().getOrThrow())
     }
 
+    /** Schema 6: the decision rules the administration edits come back the same and pass the phones' own check. */
+    @Test fun the_decision_part_makes_a_schema_six_body_that_comes_back_the_same() {
+        val draft = EngineDraft(destinationHold = "350", decisionFlags = mapOf("keep_condition_reason" to false, "other_language" to true),
+            placeTerms = "العليا, Olaya\nالكورنيش الشمالي، North Corniche")
+        assertEquals("6", draft.body()["schema"].toString())
+        val p = draft.check().getOrThrow()
+        assertEquals(350L, p.decision.destinationHoldMs)
+        assertFalse(p.decision.keepConditionReason)
+        assertTrue(p.decision.otherLanguage)
+        assertEquals(listOf(listOf("العليا", "Olaya"), listOf("الكورنيش الشمالي", "North Corniche")), p.decision.placeTerms)
+        val back = EngineDraft.of(draft.body())
+        assertEquals(draft.body(), back.body())
+        assertEquals("no decision rule: the draft stays below schema 6", "1", EngineDraft(decisionFlags = mapOf("other_language" to true)).body()["schema"].toString())
+        assertTrue(EngineDraft(destinationHold = "900").check().isFailure)
+    }
+
     @Test fun a_draft_stays_schema_one_until_it_uses_a_schema_two_part() {
         assertEquals("1", EngineDraft(adds = mapOf("jeeny.accept" to "خذها")).body()["schema"].toString())
         assertEquals("2", EngineDraft(adds = mapOf("verify.active_ride" to "انطلقنا الآن")).body()["schema"].toString())

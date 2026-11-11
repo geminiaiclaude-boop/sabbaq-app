@@ -58,7 +58,7 @@ object DecisionEngine {
                 var candidates = ride.addresses.ifEmpty { listOfNotNull(ride.destination?.takeIf { it.isNotBlank() }) }
                 if (ride.pickup != null && candidates.size >= 2) candidates = candidates.filter { it != ride.pickup }
                 if (candidates.isNotEmpty()) {
-                    val hit = candidates.any { address -> keywordHit(fold(address), keywords) }
+                    val hit = candidates.any { address -> keywordHit(fold(address), keywords, config.policy.decision) }
                     if (hit) {
                         return Decision(false, priceMatches(price, ambiguous, config), timeMatches(price, minutes, config),
                             false, "dest_excluded")
@@ -80,7 +80,7 @@ object DecisionEngine {
             when {
                 destination.isNullOrBlank() -> false
                 keywords(config.destKeywords).isEmpty() -> true
-                else -> keywordHit(fold(destination), keywords(config.destKeywords))
+                else -> keywordHit(fold(destination), keywords(config.destKeywords), config.policy.decision)
             }
         }
         val checks = buildList {
@@ -93,7 +93,7 @@ object DecisionEngine {
         val zone = runCatching { zones.evaluate(ride, config, combined.accept, diagnostic) }.getOrNull() ?: return combined
         // The zone stage still runs on a rejected offer for its address lookups, but a price or time rejection keeps
         // its own reason: field telemetry blamed «destination unknown» for offers the price had turned down.
-        if (!combined.accept) return combined
+        if (!combined.accept && config.policy.decision.keepConditionReason) return combined
         zone.rejectReason?.let { return Decision(false, priceOk, timeOk, destinationOk, it, zone.diagnostic, zone.evidence) }
         return combined.copy(diagnostic = zone.diagnostic)
     }
@@ -140,7 +140,8 @@ object DecisionEngine {
 
     private fun timeMatches(price: Double?, minutes: Int?, config: EngineConfig): Boolean {
         // Without a price above zero the bypass would skip the time condition for every offer.
-        val bypass = config.bypassTimeEnabled && config.bypassTimePrice > 0.0 && price != null && price >= config.bypassTimePrice
+        val bypass = config.bypassTimeEnabled && (config.bypassTimePrice > 0.0 || !config.policy.decision.bypassNeedsPrice) &&
+            price != null && price >= config.bypassTimePrice
         if (bypass || !config.timeFilterOn) return true
         if (minutes == null && config.policy.reading.unknownTimePasses) return true
         return inRange(minutes, config.minTime, config.maxTime)
@@ -174,13 +175,17 @@ object DecisionEngine {
 
     /**
      * True when the folded address [folded] holds one of [keywords] anywhere, as the reference engine matches them,
-     * or the other-language form of a known place word as whole words ([BilingualTerms]).
+     * or the other-language form of a known place word as whole words ([BilingualTerms]); [rules] can turn either
+     * part back remotely.
      */
-    fun keywordHit(folded: String, keywords: List<String>): Boolean {
+    fun keywordHit(folded: String, keywords: List<String>, rules: EnginePolicy.DecisionRules = EnginePolicy.DEFAULT.decision): Boolean {
         if (folded.isBlank() || keywords.isEmpty()) return false
         if (keywords.any { it in folded }) return true
+        if (!rules.otherLanguage) return false
         val spaced = " " + BilingualTerms.words(folded) + " "
-        return keywords.any { k -> (BilingualTerms.expand(k) - k).any { BilingualTerms.wholeWordIn(spaced, it) } }
+        return keywords.any { k ->
+            (rules.terms.expand(k) - k).any { if (rules.otherLanguageWholeWord) BilingualTerms.wholeWordIn(spaced, it) else it in folded }
+        }
     }
 
     /**

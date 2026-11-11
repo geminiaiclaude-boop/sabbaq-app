@@ -60,6 +60,7 @@ private enum class DraftPart(val prefixes: List<String>) {
     MORE(listOf("trip.", "setup.", "maps.")),
     READING(emptyList()), TIMING(emptyList()), SWITCHES(emptyList()),
     SCREENS(emptyList()),
+    DECISION(emptyList()),
 }
 
 /**
@@ -157,6 +158,7 @@ internal fun AdminEngineSection(session: AdminSession) {
                                 DraftPart.SWITCHES -> stringResource(R.string.ad_switches)
                                 DraftPart.MORE -> stringResource(R.string.ad_trip_mode_settings_maps)
                                 DraftPart.SCREENS -> stringResource(R.string.ad_taps_screen_profiles)
+                                DraftPart.DECISION -> stringResource(R.string.ad_decision_rules)
                             })
                         })
                     }
@@ -174,6 +176,7 @@ internal fun AdminEngineSection(session: AdminSession) {
                     }
                     DraftPart.READING -> ReadingDraft(draft, ar) { draft = it }
                     DraftPart.SCREENS -> ScreensDraft(draft, ar) { draft = it }
+                    DraftPart.DECISION -> DecisionDraft(draft) { draft = it }
                     DraftPart.SWITCHES -> EnginePolicy.SWITCHES.forEach { key ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(AdminEngine.switchLabel(key), modifier = Modifier.weight(1f))
@@ -390,6 +393,28 @@ private fun ReadingDraft(draft: EngineDraft, ar: Boolean, onChange: (EngineDraft
     AdminField(stringResource(R.string.ad_phrases_that_mean_minutes_one),
         draft.phrases, { onChange(draft.copy(phrases = it)) }, maxLength = 1200,
         hint = stringResource(R.string.ad_example_less_than_a_minute))
+}
+
+/**
+ * Schema 6: how offers are decided beyond the driver's conditions, so a decision fault in a published version is fixed
+ * without an app update. Every rule starts at the engine's own value.
+ */
+@Composable
+private fun DecisionDraft(draft: EngineDraft, onChange: (EngineDraft) -> Unit) {
+    val d = EnginePolicy.DEFAULT.decision
+    Text(stringResource(R.string.ad_decision_intro), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    AdminField(stringResource(R.string.ad_destination_hold), draft.destinationHold,
+        { v -> onChange(draft.copy(destinationHold = v.filter(Char::isDigit).take(3))) }, keyboard = KeyboardType.Number, ltr = true,
+        hint = stringResource(R.string.ad_built_in_2) + d.destinationHoldMs)
+    EnginePolicy.DecisionRules.FLAGS.keys.forEach { key ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(AdminEngine.decisionLabel(key), modifier = Modifier.weight(1f))
+            Switch(checked = draft.decisionFlags[key] != false, modifier = Modifier.testTag("admin-engine-decision-$key"),
+                onCheckedChange = { on -> onChange(draft.copy(decisionFlags = draft.decisionFlags + (key to on))) })
+        }
+    }
+    AdminField(stringResource(R.string.ad_place_terms), draft.placeTerms, { onChange(draft.copy(placeTerms = it)) }, maxLength = 4000,
+        hint = stringResource(R.string.ad_place_terms_hint))
 }
 
 /**

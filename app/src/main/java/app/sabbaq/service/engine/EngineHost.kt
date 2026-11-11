@@ -296,7 +296,7 @@ class EngineHost(
                     config().policy.timing.let { t -> if (result.parsed?.provider == "bolt") t.boltPriceHoldMs else t.priceHoldMs }),
                 // The destination drawn a moment after the fare (owner, 2026-11-11): wait for it when a rule needs it.
                 PartialFrame.destinationHoldMs(result.parsed?.acceptNode != null, result.parsed?.addressAmbiguous == true,
-                    config().destinationMatters, elapsed))
+                    config().destinationMatters, elapsed, config().policy.decision.destinationHoldMs))
             if (hold > 0L) {
                 val next = frame.copy(abandons = 0, priceHolds = frame.priceHolds + 1)
                 main.postDelayed({ if (allowed() && flow.pending == null) bookRootRead(next) }, hold)

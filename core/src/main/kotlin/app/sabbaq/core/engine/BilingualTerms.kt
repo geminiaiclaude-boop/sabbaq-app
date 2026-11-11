@@ -37,22 +37,33 @@ object BilingualTerms {
         listOf("نجران", "najran"),
     )
 
-    /** Each folded term to the folded forms of its group. */
-    private val index: Map<String, Set<String>> = buildMap {
-        for (group in GROUPS) {
-            val folded = group.map { DecisionEngine.fold(it) }.toSet()
-            for (term in folded) put(term, folded)
-        }
-    }
+    /** The built-in groups alone. */
+    val BUILT_IN = Dictionary(GROUPS)
 
-    /**
-     * [folded] and, when it is one of the terms (with or without the Arabic article «ال»), the same term in the other
-     * language. Anything else comes back alone.
-     */
-    fun expand(folded: String): Set<String> {
-        val key = folded.trim()
-        val group = index[key] ?: (if (key.startsWith("ال")) index[key.removePrefix("ال")] else index["ال$key"])
-        return if (group == null) setOf(key) else group + key
+    /** The built-in groups and [extra] ones a policy adds (schema 6, «decision.place_terms»). */
+    fun withExtra(extra: List<List<String>>): Dictionary = if (extra.isEmpty()) BUILT_IN else Dictionary(GROUPS + extra)
+
+    /** [BUILT_IN]'s [Dictionary.expand]. */
+    fun expand(folded: String): Set<String> = BUILT_IN.expand(folded)
+
+    /** Groups of the same place in both languages; a term in two groups takes both. */
+    class Dictionary(groups: List<List<String>>) {
+        private val index: Map<String, Set<String>> = HashMap<String, Set<String>>().also { m ->
+            for (group in groups) {
+                val folded = group.map { DecisionEngine.fold(it).trim() }.filter { it.isNotEmpty() }.toSet()
+                for (term in folded) m[term] = m[term].orEmpty() + folded
+            }
+        }
+
+        /**
+         * [folded] and, when it is one of the terms (with or without the Arabic article «ال»), the same term in the
+         * other language. Anything else comes back alone.
+         */
+        fun expand(folded: String): Set<String> {
+            val key = folded.trim()
+            val group = index[key] ?: (if (key.startsWith("ال")) index[key.removePrefix("ال")] else index["ال$key"])
+            return if (group == null) setOf(key) else group + key
+        }
     }
 
     /** [folded] with every character that is not a letter or a digit as one space. */

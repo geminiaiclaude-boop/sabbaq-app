@@ -68,6 +68,19 @@ class ZoneEngineTest {
         assertEquals("the zone reason still shows when the price passes", "dest_exclude_zone_unknown_reject", unknown.reason)
     }
 
+    /** Schema 6 turns the zone parts of the 2026-11-11 review back without an app update. */
+    @Test fun remote_rules_turn_the_zone_review_back() {
+        val back = app.sabbaq.core.engine.EnginePolicy(decision = app.sabbaq.core.engine.EnginePolicy.DecisionRules(
+            keepConditionReason = false, aliasWithoutLocation = false))
+        val strict = excludeCfg.copy(destExcludeZonesRejectOnUnknown = true, priceEnabled = true, minPrice = 50.0, policy = back)
+        val priced = DecisionEngine.decide(ride(null).copy(acceptNode = FakeAccept), strict, false, ZoneEngine(Env(doubleArrayOf(24.88, 46.71))))
+        assertEquals("the zone reason again", "dest_exclude_zone_unknown_reject", priced.reason)
+        val named = excludeCfg.copy(policy = back,
+            destExcludeZonesJson = airport.replace("\"active\":true", "\"active\":true,\"aliases\":[\"الصالة الخامسة\"]"))
+        assertNull("the name waits for the position again", ZoneEngine(Env(null)).evaluate(ride("الصالة الخامسة"), named, true, null).rejectReason)
+        assertEquals("dest_excluded_zone", ZoneEngine(Env()).evaluate(ride("الصالة الخامسة"), named, true, null).rejectReason)
+    }
+
     /** The price that lifts the time condition needs a value: zero lifted it for every offer. */
     @Test fun the_time_bypass_needs_a_price() {
         val late = ParsedRide(price = 20.0, minutes = 30)
