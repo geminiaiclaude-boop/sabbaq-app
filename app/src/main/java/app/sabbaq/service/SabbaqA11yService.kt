@@ -72,6 +72,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         // A policy that adds a ride app's new package must reach the listened packages at once, not at the next save.
         app.sabbaq.fleet.EnginePolicyRepository.onChange = { android.os.Handler(android.os.Looper.getMainLooper()).post { if (instance === this) applyTargetPackages() } }
         TelemetryRepository.trace(TelemetryStage.SERVICE_CONNECTED, reasonCode = "ready", detail = "engine=v3")
+        TelemetryRepository.regionSoon()
         A11yLostAlert.cancel(this)
         // Android rebinds the accessibility service after killing the process: bring the
         // foreground service back with it when the driver left monitoring on.
@@ -179,6 +180,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     fun onConfigSaved() {
         applyTargetPackages()
         TelemetryRepository.conditionsNow()
+        TelemetryRepository.regionSoon()
         if (::host.isInitialized) host.onConfigSaved()
     }
 

@@ -22,6 +22,13 @@ class CityNamesFileTest {
         [["Quote \"and\" م escape"],[2469200,4669000]]
     ]}"""
 
+    @Test fun counts_the_places_the_file_holds() {
+        assertEquals(4, ZoneCacheWarm.cityNameGroups(file))
+        // A bracket or quote inside a name is text, not a new place.
+        assertEquals(2, ZoneCacheWarm.cityNameGroups("""{"v":1,"n":[[["a [[b] \"c\" ]"],[1,2]],[["d"],[3,4,5,6]]]}"""))
+        assertEquals(0, ZoneCacheWarm.cityNameGroups("""{"v":1,"n":[]}"""))
+    }
+
     @Test fun names_inside_the_zone_come_from_the_file() {
         val found = ZoneCacheWarm.parseCityNames(file, olaya)!!.associate { it.name to it.points.size }
         assertEquals("the street's two points inside the zone, not the one outside", 2, found["شارع العليا"])

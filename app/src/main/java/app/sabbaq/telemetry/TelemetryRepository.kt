@@ -37,6 +37,8 @@ object TelemetryRepository {
     private const val INSTALLATION = "installation_id"
     private const val HEARTBEAT_INTERVAL_MS = 5 * 60_000L
     private const val DEVICE_INFO_INTERVAL_MS = 6 * 60 * 60_000L
+    /** A burst of changes (the city's map, names and districts land within seconds) sends one region report. */
+    private const val REGION_SETTLE_MS = 30_000L
     private const val MAX_BATCHES_PER_FLUSH = 10
     private const val TARGET_VERSION_TTL_MS = 10 * 60_000L
     private const val STARTUP_DELAY_MS = 20_000L
@@ -71,6 +73,9 @@ object TelemetryRepository {
     @Volatile private var lastUploadEpochMs: Long? = null
     @Volatile private var uploadState = UploadState.IDLE
     @Volatile var serviceConnected: Boolean = false
+    @Volatile private var lastRegion: String? = null
+    private val regionLock = Any()
+    private var regionJob: Job? = null
     private val targetVersions = HashMap<String, Pair<String?, Long>>()
 
     fun init(context: Context) {
@@ -142,12 +147,42 @@ object TelemetryRepository {
         val readable = scan.readable.map { it.provider }.toSet()
         val elsewhere = (scan.otherProfile + scan.unknownPackage).map { it.provider }.toSet()
         trace(TelemetryStage.DEVICE_INFO, "ride_apps", detail = app.sabbaq.core.RideAppsReport.detail(readable, elsewhere, ::installedVersion))
-        // The city pack's id and the zone state (RegionReport), so support sees where zones and places go wrong.
+    }
+
+    /**
+     * The region report 30 s after its state changes, not only every 6 hours (owner 2026-11-11: the city's files
+     * reaching the phone must show the same hour): the service connecting, a saved setting, the zone policy, or the
+     * city's map, names or districts downloaded. Sent only when it differs from the last one.
+     */
+    fun regionSoon() {
+        synchronized(regionLock) {
+            regionJob?.cancel()
+            regionJob = worker.launch {
+                delay(REGION_SETTLE_MS)
+                runCatching { regionNow(force = false) }
+            }
+        }
+    }
+
+    /** The city pack's id, the zone state and the city's files on the phone (RegionReport), so support sees where zones and places go wrong. */
+    private fun regionNow(force: Boolean) {
+        val ctx = appContext ?: return
         val city = runCatching { app.sabbaq.fleet.ZonePolicyRepository.city() }.getOrNull()
         val places = runCatching { app.sabbaq.service.zones.ZoneStore.poiIndex()?.size }.getOrNull()
         val effective = runCatching { app.sabbaq.fleet.FleetRepository.effectiveConfig(app.sabbaq.Settings.engineConfig) }.getOrNull() ?: return
-        trace(TelemetryStage.DEVICE_INFO, "region", detail = app.sabbaq.core.engine.zones.RegionReport.detail(
-            city, app.sabbaq.service.zones.ZoneStore.fixAgeMs(), effective, places, networkCountry(ctx)))
+        val files = runCatching {
+            app.sabbaq.core.engine.zones.RegionReport.CityFiles(
+                names = app.sabbaq.service.zones.CityIndexStore.namesInCity(ctx),
+                districts = app.sabbaq.service.zones.CityIndexStore.districtCount(ctx),
+                map = app.sabbaq.service.maps.MapPackStore.hasCityMap(ctx),
+                ready = app.sabbaq.fleet.ZonePolicyRepository.readyInCity(city),
+            )
+        }.getOrNull()
+        val detail = app.sabbaq.core.engine.zones.RegionReport.detail(
+            city, app.sabbaq.service.zones.ZoneStore.fixAgeMs(), effective, places, networkCountry(ctx), files)
+        if (!force && detail == lastRegion) return
+        lastRegion = detail
+        trace(TelemetryStage.DEVICE_INFO, "region", detail = detail)
     }
 
     /** The mobile network's (else the SIM's) two-letter country; no permission is needed. */
@@ -207,6 +242,7 @@ object TelemetryRepository {
                         appContext?.let { trace(TelemetryStage.DEVICE_INFO, "periodic", detail = KeepAlive.deviceInfo(it)) }
                         conditionsNow()
                         rideAppsNow()
+                        regionNow(force = true)
                     }
                     drainCounters()
                     flush()

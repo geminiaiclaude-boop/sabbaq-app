@@ -8,6 +8,7 @@ import app.sabbaq.core.maps.MapManifest
 import app.sabbaq.core.maps.MapPack
 import app.sabbaq.core.maps.MapPacks
 import app.sabbaq.service.zones.ZoneStore
+import app.sabbaq.telemetry.TelemetryRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -71,6 +72,12 @@ object MapPackStore {
         return pack to file
     }
 
+    /** True when the offline map of the city the driver is in now is on the phone (RegionReport). */
+    fun hasCityMap(context: Context): Boolean {
+        val here = currentCity(context) ?: return false
+        return stored(context)?.first?.id == here.id
+    }
+
     /** Checks at most every 10 minutes, in the background, whether the driver's city must be downloaded. */
     fun ensure(context: Context) {
         val now = System.currentTimeMillis()
@@ -102,6 +109,7 @@ object MapPackStore {
             p.edit().putString(KEY_ID, wanted.id).putString(KEY_FILE, file.name).putString(KEY_SHA, wanted.sha256)
                 .putLong(KEY_AT, System.currentTimeMillis()).apply()
             prune(context, file)
+            TelemetryRepository.regionSoon()
             Status.Ready(wanted, file).also { _status.value = it }
         } finally {
             lock.unlock()

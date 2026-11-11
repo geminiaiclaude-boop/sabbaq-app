@@ -3,6 +3,8 @@ package app.sabbaq.fleet
 import android.content.Context
 import app.sabbaq.core.engine.EngineConfig
 import app.sabbaq.core.engine.zones.SharedZones
+import app.sabbaq.core.engine.zones.ZoneGeo
+import app.sabbaq.telemetry.TelemetryRepository
 import app.sabbaq.service.maps.MapPackStore
 import app.sabbaq.network.SupabaseClient
 import app.sabbaq.notifications.NotificationCenter
@@ -64,11 +66,15 @@ object ZonePolicyRepository {
         return config.copy(globalDestExcludeZonesJson = zones, globalZoneProximityKm = p.proximityKm)
     }
 
+    /** The administration's ready zones listed on the phone for [city] (all of the country while it is unknown). */
+    fun readyInCity(city: String?): Int = ZoneGeo.count(SharedZones.forCity(state.value.zonesJson, city))
+
     /** True when the server answered (the fleet refresh retries in the background otherwise). */
     suspend fun refresh(): Boolean {
         val o = SupabaseClient.zonePolicy().getOrNull() ?: return false
         val p = parse(o)
         state.value = p
+        TelemetryRepository.regionSoon()
         val prefs = appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE) ?: return true
         prefs.edit().putString(KEY_POLICY, o.toString()).apply()
         // «تمت إضافة مناطق استثناء جديدة»: once per published version that holds zones.

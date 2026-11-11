@@ -48,6 +48,28 @@ class RideAppsAndRegionTest {
         assertEquals("السعودية (افتراضية: لا رقم جوال)", DriverRegion.countryLine(DriverRegion("SA", false)))
     }
 
+    @Test fun the_city_files_on_the_phone_are_shown_and_missing_ones_named() {
+        val ok = DriverRegion("SA", true, DriverRegion.pairs("city=makkah,fix=0,in=0:0,ex=5:1,sh=0:0,pl=4000,nm=4392,ds=180,mp=1,rz=1"))
+        val lines = DriverRegion.lines(ok, "مكة").toMap()
+        assertEquals("على الجوال", lines["خريطة المدينة دون اتصال"])
+        assertEquals("4392 مكان", lines["ملف أسماء الشوارع والأماكن"])
+        assertEquals("180 حي", lines["حدود الأحياء"])
+        assertEquals("1", lines["المناطق الجاهزة لمدينته على الجوال"])
+        assertTrue(DriverRegion.hints(ok).toString(), DriverRegion.hints(ok).none { "لم تصل" in it || "لم تُحمَّل" in it })
+
+        val missing = DriverRegion("SA", true, DriverRegion.pairs("city=makkah,fix=0,in=0:0,ex=5:1,sh=0:0,pl=4000,nm=0,ds=0,mp=0,rz=0"))
+        val hints = DriverRegion.hints(missing)
+        assertTrue(hints.toString(), hints.any { "ملف أسماء شوارع المدينة لم يصل" in it })
+        assertTrue(hints.any { "حدود أحياء المدينة لم تصل" in it })
+        assertTrue(hints.any { "خريطة المدينة دون اتصال لم تُحمَّل" in it })
+        assertEquals("لم تصل إلى الجوال", DriverRegion.lines(missing, "مكة").toMap()["ملف أسماء الشوارع والأماكن"])
+
+        // An older app's report has no file fields: no file lines and no false «not arrived».
+        val old = DriverRegion("SA", true, DriverRegion.pairs("city=makkah,fix=0,in=0:0,ex=5:1,sh=0:0,pl=4000"))
+        assertTrue(DriverRegion.lines(old, "مكة").none { it.first == "حدود الأحياء" })
+        assertTrue(DriverRegion.hints(old).none { "لم تصل" in it })
+    }
+
     @Test fun an_unknown_city_and_no_report_are_explained() {
         val none = DriverRegion()
         assertTrue(DriverRegion.lines(none, null).isEmpty())
