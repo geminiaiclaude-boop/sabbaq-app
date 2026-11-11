@@ -154,12 +154,12 @@ internal fun ZoneLocationNotice(draft: FilterDraft) {
     val location = rememberLocationAccess()
     val requestLocation = location.request
     val needsLocation = draft.zonesEnabled || draft.excludeZonesEnabled || draft.smartDestActive
+    // On the zone pages only (owner, 2026-11-11), as the app's own warning card: what is missing, why, and one clear button.
     if (needsLocation && !location.granted) {
-        Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.small) {
-            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.zone_location_needed), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                TextButton(onClick = requestLocation, modifier = Modifier.testTag("zone-location-allow")) { Text(stringResource(R.string.zone_location_allow)) }
-            }
+        SabbaqCard(title = stringResource(R.string.zone_location_title), destructive = true, modifier = Modifier.testTag("zone-location-card")) {
+            Text(stringResource(R.string.zone_location_why), style = MaterialTheme.typography.bodyMedium)
+            SabbaqButton(stringResource(R.string.zone_location_allow_button), onClick = requestLocation,
+                modifier = Modifier.fillMaxWidth().testTag("zone-location-allow"))
         }
     }
 
@@ -241,7 +241,7 @@ internal fun ZoneConditions(
     onOpenZone: (ZoneKind) -> Unit,
     framed: Boolean = true,
 ) {
-    ZoneLocationNotice(draft)
+    // The location card lives on the zone pages, not on «شروط القيادة» (owner, 2026-11-11).
     // A zone or smart-destination error stays visible here, where the save was refused.
     (errors["zones"] ?: errors["excludeZones"] ?: errors["smartDest"] ?: errors["smartDestAngle"])?.let {
         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

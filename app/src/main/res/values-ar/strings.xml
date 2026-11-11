@@ -828,8 +828,6 @@
     <string name="zone_home_angle">زاوية مسموحة</string>
     <string name="zone_open_map">افتح الخريطة</string>
     <string name="zone_none">لا توجد مناطق بعد</string>
-    <string name="zone_location_needed">يحتاج سبّاق إلى موقعك لاستخدام المناطق.</string>
-    <string name="zone_location_allow">السماح</string>
     <string name="zone_map_hint">اضغط على الخريطة لإضافة الزوايا، ثم اضغط «إنهاء المنطقة». قرّب بإصبعين.</string>
     <string name="zone_map_hint_home">اضغط على الخريطة لاختيار النقطة التي تتجه إليها.</string>
     <string name="zone_undo">تراجع</string>
@@ -1817,4 +1815,7 @@
     <string name="pay_never_how_title">كيف تشترك؟</string>
     <string name="pay_never_step1">اضغط «اشترك الآن» واختر الخطة المناسبة لك.</string>
     <string name="pay_whatsapp_subscribe">الاشتراك عبر واتساب</string>
+    <string name="zone_location_title">يحتاج سبّاق إلى موقعك</string>
+    <string name="zone_location_why">تقارن المناطق وجهة كل طلب بمكانك، فلا تعمل حتى تسمح لسبّاق باستعمال موقعك.</string>
+    <string name="zone_location_allow_button">السماح بالموقع</string>
 </resources>

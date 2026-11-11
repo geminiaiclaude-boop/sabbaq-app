@@ -821,8 +821,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="zone_home_angle">Allowed angle</string>
     <string name="zone_open_map">Open map</string>
     <string name="zone_none">No zones yet</string>
-    <string name="zone_location_needed">Sabbaq needs your location to use zones.</string>
-    <string name="zone_location_allow">Allow</string>
     <string name="zone_map_hint">Tap the map to add corners, then press Finish zone. Pinch to zoom.</string>
     <string name="zone_map_hint_home">Tap the map to choose the point you are heading to.</string>
     <string name="zone_undo">Undo</string>
@@ -1810,4 +1808,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="pay_never_how_title">How to subscribe?</string>
     <string name="pay_never_step1">Press «Subscribe now» and choose the plan that suits you.</string>
     <string name="pay_whatsapp_subscribe">Subscribe via WhatsApp</string>
+    <string name="zone_location_title">Sabbaq needs your location</string>
+    <string name="zone_location_why">Zones compare each offer’s destination with where you are, so they work only once Sabbaq may use your location.</string>
+    <string name="zone_location_allow_button">Allow location</string>
 </resources>
