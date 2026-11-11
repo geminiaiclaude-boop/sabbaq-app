@@ -14,19 +14,27 @@ class CityNamesFileTest {
     private val riyadhBox = listOf(46.35, 24.40, 47.10, 25.10)
     private val olaya = listOf(doubleArrayOf(24.70, 46.67), doubleArrayOf(24.70, 46.70), doubleArrayOf(24.68, 46.70), doubleArrayOf(24.68, 46.67))
 
-    /** The build script's shape: only name tags, a way cut to a few points, nodes as one point. */
-    private val file = """{"elements":[
-        {"tags":{"name":"شارع العليا","name:en":"Olaya Street"},"geometry":[{"lat":24.69,"lon":46.68},{"lat":24.695,"lon":46.685},{"lat":24.75,"lon":46.75}]},
-        {"tags":{"name":"برج المملكة"},"lat":24.6912,"lon":46.6853},
-        {"tags":{"name":"Far Away Mall"},"lat":24.90,"lon":46.90}
+    /** The build script's shape: every name of a feature, then its points as lat and lng times 100 000. */
+    private val file = """{"v":1,"n":[
+        [["شارع العليا","Olaya Street"],[2469000,4668000,2469500,4668500,2475000,4675000]],
+        [["مركز المملكة","Kingdom Centre"],[2469100,4668500]],
+        [["Far Away Mall"],[2490000,4690000]],
+        [["Quote \"and\" م escape"],[2469200,4669000]]
     ]}"""
 
     @Test fun names_inside_the_zone_come_from_the_file() {
-        val found = ZoneCacheWarm.parseOverpass(file, olaya).associate { it.name to it.points.size }
-        assertEquals(2, found["شارع العليا"]) // the street's two points inside the zone, not the one outside
+        val found = ZoneCacheWarm.parseCityNames(file, olaya)!!.associate { it.name to it.points.size }
+        assertEquals("the street's two points inside the zone, not the one outside", 2, found["شارع العليا"])
         assertEquals(2, found["Olaya Street"])
-        assertEquals(1, found["برج المملكة"])
+        assertEquals(1, found["مركز المملكة"])
+        assertEquals(1, found["Kingdom Centre"])
         assertFalse("a place outside the zone is not its name", "Far Away Mall" in found)
+        assertEquals("escapes are read", 1, found["Quote \"and\" م escape"])
+    }
+
+    @Test fun a_file_of_another_shape_is_not_read() {
+        assertNull(ZoneCacheWarm.parseCityNames("""{"elements":[]}""", olaya))
+        assertEquals(emptyList<ZoneName>(), ZoneCacheWarm.parseCityNames("""{"v":1,"n":[]}""", olaya))
     }
 
     @Test fun only_a_zone_inside_the_city_box_uses_the_file() {

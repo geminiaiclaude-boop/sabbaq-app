@@ -93,7 +93,7 @@ object CityIndexStore {
         val pack = MapPackStore.currentCity(context) ?: return null
         val stored = storedNames(context)?.takeIf { it.first == pack.id } ?: return null
         if (!ZoneCacheWarm.cityCovers(pack.bbox, polygon)) return null
-        return runCatching { ZoneCacheWarm.parseOverpass(stored.third, polygon) }.getOrNull()
+        return runCatching { ZoneCacheWarm.parseCityNames(stored.third, polygon) }.getOrNull()
     }
 
     /** Downloads the city's names once a month (or for a new city) from Sabbaq's storage; a failure is retried at the next check. */
