@@ -165,7 +165,8 @@ object DecisionEngine {
         return (min <= 0 || value >= min) && (max <= 0 || value <= max)
     }
 
-    fun keywords(csv: String): List<String> = csv.split(',').map(::fold).filter { it.isNotBlank() }
+    /** The driver's keywords, each with its other-language form when it is a known place word ([BilingualTerms]). */
+    fun keywords(csv: String): List<String> = csv.split(',').map(::fold).filter { it.isNotBlank() }.flatMap(BilingualTerms::expand).distinct()
 
     /**
      * The reference engine's destination text folding (`AbstractC2709uC.connect`): Latin digits, one alef,

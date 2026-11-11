@@ -1,0 +1,57 @@
+package app.sabbaq.core.engine
+
+/**
+ * Arabic and English names of the same kind of place or city (owner, 2026-11-11: a driver who writes «المطار» must
+ * also catch a Jeeny offer shown in English, «King Khalid International Airport», and the other way round).
+ * A keyword or zone alias that is one of these terms also matches its other-language forms. Only terms long and
+ * distinctive enough to be matched inside an address are listed: no «حي», «st» or «rd», which sit inside other words.
+ */
+object BilingualTerms {
+    private val GROUPS: List<List<String>> = listOf(
+        listOf("مطار", "airport"),
+        listOf("مستشفى", "hospital"),
+        listOf("سفارة", "embassy"),
+        listOf("قنصلية", "consulate"),
+        listOf("جامعة", "university"),
+        listOf("فندق", "hotel"),
+        listOf("مسجد", "mosque"),
+        listOf("محطة", "station"),
+        listOf("ميناء", "port"),
+        listOf("كورنيش", "corniche", "kurnaysh"),
+        listOf("الحرم", "haram"),
+        listOf("مكة", "makkah", "mecca"),
+        listOf("المدينة المنورة", "madinah", "medina"),
+        listOf("جدة", "jeddah", "jiddah"),
+        listOf("الرياض", "riyadh"),
+        listOf("الدمام", "dammam"),
+        listOf("الخبر", "khobar"),
+        listOf("الظهران", "dhahran"),
+        listOf("الطائف", "taif"),
+        listOf("تبوك", "tabuk"),
+        listOf("أبها", "abha"),
+        listOf("ينبع", "yanbu"),
+        listOf("الأحساء", "ahsa", "hofuf"),
+        listOf("بريدة", "buraidah", "buraydah"),
+        listOf("حائل", "hail"),
+        listOf("جازان", "jazan", "jizan"),
+        listOf("نجران", "najran"),
+    )
+
+    /** Each folded term to the folded forms of its group. */
+    private val index: Map<String, Set<String>> = buildMap {
+        for (group in GROUPS) {
+            val folded = group.map { DecisionEngine.fold(it) }.toSet()
+            for (term in folded) put(term, folded)
+        }
+    }
+
+    /**
+     * [folded] and, when it is one of the terms (with or without the Arabic article «ال»), the same term in the other
+     * language. Anything else comes back alone.
+     */
+    fun expand(folded: String): Set<String> {
+        val key = folded.trim()
+        val group = index[key] ?: (if (key.startsWith("ال")) index[key.removePrefix("ال")] else index["ال$key"])
+        return if (group == null) setOf(key) else group + key
+    }
+}

@@ -37,7 +37,8 @@ object ZoneAliases {
             (json.parseToJsonElement(zonesJson) as JsonArray).filterIsInstance<JsonObject>()
                 .filter { (it["active"] as? JsonPrimitive)?.booleanOrNull != false }
                 .flatMap { z -> (z["aliases"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull } }
-                .map { words(DecisionEngine.fold(it)) }.filter { it.length >= 2 }
+                .flatMap { app.sabbaq.core.engine.BilingualTerms.expand(DecisionEngine.fold(it)) }
+                .map { words(it) }.filter { it.length >= 2 }.distinct()
         }.getOrDefault(emptyList())
     }
 }
