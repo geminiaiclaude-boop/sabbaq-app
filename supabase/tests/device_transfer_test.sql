@@ -198,3 +198,6 @@ reset role;
 
 -- The remote decision rules (0074).
 \ir engine_policy_v6_test.sql
+
+-- The administration counts the builds that run; the guard compares like with like (0081).
+\ir admin_running_builds_test.sql

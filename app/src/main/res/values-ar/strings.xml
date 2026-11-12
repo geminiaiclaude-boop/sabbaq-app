@@ -1685,7 +1685,6 @@
     <string name="ad_drivers_work_profile_or_dual">%1$s سائق (ملف عمل أو نسخة مزدوجة)</string>
     <string name="ad_saw_offers">رأوا طلبات</string>
     <string name="ad_drivers_offers">%1$s سائق · %2$s طلب</string>
-    <string name="ad_confirmed_accepts">القبول المؤكد</string>
     <string name="ad_versions">النسخ</string>
     <string name="ad_the_engine_s_self_repair">إصلاح المحرك الذاتي</string>
     <string name="ad_off_2">متوقف.</string>

@@ -157,6 +157,8 @@ select pg_temp.expect_ep(exists (select 1 from public.audit_log where action = '
 -- Numbers per policy for the administration.
 set role authenticated;
 select set_config('request.jwt.claim.sub', 'fa600000-0000-0000-0000-000000000001', false);
-select pg_temp.expect_ep((select (n ->> 'offers')::int = 80 and (n ->> 'devices')::int = 2
+-- The driver who forged 5000 misses weighs 200/5002 in every tag since 0081 (one weight per driver), so v1 has
+-- 40 + 40 * 0.04 offers.
+select pg_temp.expect_ep((select (n ->> 'offers')::int = 42 and (n ->> 'devices')::int = 2
     from jsonb_array_elements(public.admin_engine_policy_stats(6)) n where n ->> 'tag' = 'ep' || current_setting('test.v1')), 'stats per policy');
 reset role;

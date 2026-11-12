@@ -151,14 +151,15 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
                     SabbaqMessage(app.sabbaq.admin.RideAppStats.focus(ra), tone = SabbaqTone.Info)
                     ra.apps.forEachIndexed { i, a ->
                         if (i > 0) HorizontalDivider()
-                        val rate = app.sabbaq.admin.RideAppStats.confirmRate(a)
                         Text(app.sabbaq.admin.RideAppStats.name(a.provider), style = MaterialTheme.typography.titleSmall)
                         AdminFact(stringResource(R.string.ad_installed_on), stringResource(R.string.ad_drivers_paying, a.installed, a.installedPaying))
                         if (a.unreadable > 0) AdminFact(stringResource(R.string.ad_where_sabbaq_cannot_read_it),
                             stringResource(R.string.ad_drivers_work_profile_or_dual, a.unreadable))
                         AdminFact(stringResource(R.string.ad_saw_offers), stringResource(R.string.ad_drivers_offers, a.seeingOffers, a.offers))
-                        AdminFact(stringResource(R.string.ad_confirmed_accepts),
-                            "${a.confirmed}/${a.taps}" + (rate?.let { " ($it%)" } ?: ""))
+                        AdminFact(app.sabbaq.admin.RideAppStats.confirmedLabel(a), app.sabbaq.admin.RideAppStats.confirmedValue(a))
+                        a.builds.forEach { b ->
+                            AdminFact(app.sabbaq.admin.RideAppStats.buildLabel(b), app.sabbaq.admin.RideAppStats.buildValue(b))
+                        }
                         if (a.versions.isNotEmpty()) AdminFact(stringResource(R.string.ad_versions),
                             a.versions.joinToString(" · ") { (v, n) -> "$v ($n)" }, ltr = true)
                     }
