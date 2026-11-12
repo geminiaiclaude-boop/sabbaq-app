@@ -159,7 +159,6 @@ object AdminDiagnostics {
         GATE[r]?.let { return if (ar) it.first else it.second }
         if (r.startsWith("monitoring_off:bubble_fail.")) {
             val why = when (r.substringAfter("bubble_fail.")) {
-                "no_notifications" -> if (ar) "إشعارات سبّاق غير مسموحة" else "Sabbaq's notifications are not allowed"
                 "no_session" -> if (ar) "ليس مسجلًا الدخول" else "not signed in"
                 "no_disclosure" -> if (ar) "لم يوافق على الإفصاح" else "the disclosure is not accepted"
                 "refused" -> if (ar) "رفض النظام التشغيل في الخلفية" else "the system refused a background start"

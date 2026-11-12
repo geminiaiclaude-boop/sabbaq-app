@@ -40,10 +40,8 @@ class ServicesSafetyPolicyTest {
 
 
     @Test
-    fun foregroundServiceRequiresExplicitEnablementAndVisibleNotificationOnApi33() {
-        assertTrue(ServicesSafetyPolicy.canRunForegroundService(true, 32, false))
-        assertTrue(ServicesSafetyPolicy.canRunForegroundService(true, 33, true))
-        assertFalse(ServicesSafetyPolicy.canRunForegroundService(true, 33, false))
-        assertFalse(ServicesSafetyPolicy.canRunForegroundService(false, 36, true))
+    fun foregroundServiceNeedsOnlyExplicitEnablementNotTheNotificationPermission() {
+        assertTrue(ServicesSafetyPolicy.canRunForegroundService(true))
+        assertFalse(ServicesSafetyPolicy.canRunForegroundService(false))
     }
 }

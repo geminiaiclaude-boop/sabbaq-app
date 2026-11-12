@@ -23,7 +23,7 @@ insert into public.drivers (id, full_name, status, trial_until) values
     ('5c000000-0000-0000-0000-000000000002', 'يعمل', 'active', now() + interval '3 days'),
     ('5c000000-0000-0000-0000-000000000003', 'منتهٍ', 'active', now() - interval '1 day') on conflict (id) do nothing;
 
-select pg_temp.ev('5c000000-0000-0000-0000-000000000001', 'PAUSED', 'monitoring_off:bubble_fail.no_notifications', 1);
+select pg_temp.ev('5c000000-0000-0000-0000-000000000001', 'PAUSED', 'monitoring_off:bubble_fail.no_session', 1);
 select pg_temp.ev('5c000000-0000-0000-0000-000000000001', 'GATE_BLOCKED', 'service_paused', 40);
 select pg_temp.ev('5c000000-0000-0000-0000-000000000002', 'GATE_BLOCKED', 'service_paused', 40);
 select pg_temp.ev('5c000000-0000-0000-0000-000000000002', 'CLICK_RESULT', 'semantic', 1);
@@ -31,7 +31,7 @@ select pg_temp.ev('5c000000-0000-0000-0000-000000000003', 'GATE_BLOCKED', 'servi
 
 select pg_temp.expect_pw(private.paused_drivers_watch() = 1, 'only the stopped driver with access who taps nothing is named');
 select pg_temp.expect_pw((select cause from private.paused_watch_log where driver_id = '5c000000-0000-0000-0000-000000000001')
-                         = 'monitoring_off:bubble_fail.no_notifications', 'the stop''s cause is kept');
+                         = 'monitoring_off:bubble_fail.no_session', 'the stop''s cause is kept');
 select pg_temp.expect_pw(private.paused_drivers_watch() = 0, 'once a day');
 
 delete from private.paused_watch_log where driver_id::text like '5c000000-%';

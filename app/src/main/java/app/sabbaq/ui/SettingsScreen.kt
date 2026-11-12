@@ -468,11 +468,13 @@ fun SettingsScreen(
             return
         }
         refreshRuntimePrerequisites()
-        // Everything that blocks the start is listed together, not one prompt at a time.
-        if (!accessibilityEnabled || !notificationsEnabled) {
+        // Everything that blocks the start is listed together, not one prompt at a time. Notifications no longer block
+        // it (owner, 2026-11-12): the keeper runs in the foreground without them; they are asked for, not required.
+        if (!accessibilityEnabled) {
             showMissingPermissions = true
             return
         }
+        if (!notificationsEnabled) onRequestNotificationPermission()
         runtimeMessage = null
         // A paid period already saved on this phone starts at once: the server is asked in the
         // background, and only its explicit refusal stops monitoring (the licence loop handles it).
@@ -514,7 +516,7 @@ fun SettingsScreen(
     fun confirmActivation() {
         showActivationConsent = false
         refreshRuntimePrerequisites()
-        if (filtersDirty || isSavingFilters || !FilterDraft.canStartWith(savedFilters) || !accessibilityEnabled || !notificationsEnabled ||
+        if (filtersDirty || isSavingFilters || !FilterDraft.canStartWith(savedFilters) || !accessibilityEnabled ||
             (!SupabaseClient.hasValidLicense() && Settings.subscriptionEndsAtMs <= System.currentTimeMillis())) {
             Settings.isActive = false
             isActive = false

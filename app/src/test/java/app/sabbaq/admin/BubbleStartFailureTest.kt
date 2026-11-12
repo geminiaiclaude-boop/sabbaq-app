@@ -9,7 +9,7 @@ import org.junit.Test
  * then a driver stopped for a day with nothing to say what blocked it), and every cause fits the telemetry's code.
  */
 class BubbleStartFailureTest {
-    private val causes = listOf("not_wanted", "no_session", "no_disclosure", "no_notifications", "refused", "security")
+    private val causes = listOf("not_wanted", "no_session", "no_disclosure", "refused", "security")
 
     @Test fun every_cause_fits_the_reason_code() {
         for (c in causes) {
@@ -19,8 +19,8 @@ class BubbleStartFailureTest {
     }
 
     @Test fun the_administration_reads_the_cause() {
-        val label = AdminDiagnostics.reasonLabel("PAUSED", "monitoring_off:bubble_fail.no_notifications")
-        assertTrue(label, "الزر العائم" in label && "إشعارات سبّاق غير مسموحة" in label)
+        val label = AdminDiagnostics.reasonLabel("PAUSED", "monitoring_off:bubble_fail.no_session")
+        assertTrue(label, "الزر العائم" in label && "ليس مسجلًا الدخول" in label)
         assertTrue("تعذر بدؤها" in AdminDiagnostics.reasonLabel("PAUSED", "monitoring_off:bubble_start_failed"))
     }
 }
