@@ -106,6 +106,14 @@ object AdminFleet {
         )
     }
 
+    /** A ride app's name for the administration, in the in-force language. */
+    fun appName(provider: String, ar: Boolean): String = when (provider) {
+        "jeeny" -> if (ar) "جيني" else "Jeeny"
+        "bolt" -> if (ar) "بولت" else "Bolt"
+        "petra" -> if (ar) "بترا" else "Petra"
+        else -> provider
+    }
+
     suspend fun learningReport(): Result<LearningReport> = SupabaseClient.adminRpc("admin_learning_report").mapCatching { body ->
         val o = obj(body)
         LearningReport(

@@ -187,6 +187,9 @@ object AdminDiagnostics {
             "trip_screen" -> if (ar) "شاشة رحلة" else "Trip screen"
             "no_minutes" -> if (ar) "لم يُقرأ وقت الوصول" else "Pickup time not read"
             "no_accept" -> if (ar) "لم يُوجد زر القبول" else "Accept button not found"
+            "manual_accept:no_accept" -> if (ar) "قبله السائق بيده ولم يجد سبّاق زر القبول" else "Accepted by hand; Sabbaq found no accept button"
+            "manual_accept:no_minutes" -> if (ar) "قبله السائق بيده ولم يُقرأ وقت الوصول" else "Accepted by hand; pickup time not read"
+            "root_unavailable" -> if (ar) "تعذرت قراءة النافذة" else "The window could not be read"
             "no_price" -> if (ar) "لم تُقرأ الأجرة" else "Fare not read"
             else -> r
         }

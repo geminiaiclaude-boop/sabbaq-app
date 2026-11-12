@@ -145,6 +145,8 @@ internal fun AdminLearningCard(session: AdminSession) {
                 }
             }
         }
+        if (proposals.isEmpty()) Text(stringResource(R.string.ad_learning_no_proposals),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         proposals.forEach { p ->
             val category = when (p.category) { "accept" -> stringResource(R.string.ad_accept); "time" -> stringResource(R.string.ad_time); else -> stringResource(R.string.ad_fare) }
             val status = when (p.status) {
@@ -185,7 +187,11 @@ internal fun AdminLearningCard(session: AdminSession) {
             if (r.misses.isNotEmpty()) {
                 Text(stringResource(R.string.ad_where_reading_fails_per_ride),
                     style = MaterialTheme.typography.labelLarge)
-                r.misses.take(8).forEach { Text("${it.provider} ${it.targetVersion} · ${it.stage}/${it.reason}: ${it.count}", style = MaterialTheme.typography.bodySmall) }
+                // In words, not codes (owner, 2026-11-12: «شاشة التعلم تعرض اشياء غير مفهومة»).
+                r.misses.take(8).forEach { m ->
+                    Text(stringResource(R.string.ad_learning_miss_line, app.sabbaq.admin.AdminFleet.appName(m.provider, ar), m.targetVersion,
+                        app.sabbaq.admin.AdminDiagnostics.reasonLabel(m.stage, m.reason), m.count), style = MaterialTheme.typography.bodySmall)
+                }
             }
             if (r.candidates.isNotEmpty()) {
                 Text(stringResource(R.string.ad_new_words_on_unread_screens),

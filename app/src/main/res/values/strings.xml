@@ -1819,4 +1819,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="ad_place_terms_hint">Example: العليا, Olaya, Al Olaya</string>
     <string name="ad_max_holds">Times one offer waits for its fare or destination (0–4)</string>
     <string name="ad_clock_tamper_hours">Hours the phone’s clock may lag before taps stop (1–72)</string>
+    <string name="ad_learning_miss_line">%1$s %2$s: %3$s — %4$d times</string>
+    <string name="ad_learning_no_proposals">No words proposed yet: a word is proposed once 3 drivers see it on an order screen Sabbaq could not read.</string>
 </resources>
