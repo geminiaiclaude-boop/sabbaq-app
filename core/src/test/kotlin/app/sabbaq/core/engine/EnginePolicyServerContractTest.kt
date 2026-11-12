@@ -95,6 +95,7 @@ class EnginePolicyServerContractTest {
         assertEquals(EnginePolicy.SCHEMA.toLong(), (spec["schema"] as JsonPrimitive).long)
         assertEquals(EnginePolicy.SCHEMA2_LISTS.toSet(), (spec["schema2_lists"] as JsonArray).map { (it as JsonPrimitive).content }.toSet())
         assertEquals(EnginePolicy.SCHEMA4_KEYS, (spec["schema4_keys"] as JsonArray).map { (it as JsonPrimitive).content }.toSet())
+        assertEquals(EnginePolicy.SCHEMA7_KEYS, (spec["schema7_keys"] as JsonArray).map { (it as JsonPrimitive).content }.toSet())
         val reading = spec["reading"] as JsonObject
         assertEquals(EnginePolicy.MAX_FIXED_MINUTES.toLong(), (reading["max_fixed_minutes"] as JsonPrimitive).long)
         assertEquals(EnginePolicy.MAX_PHRASES.toLong(), (reading["max_phrases"] as JsonPrimitive).long)

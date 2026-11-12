@@ -628,6 +628,11 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
                             phoneError = phoneError,
                             nameError = nameError,
                             serverError = errorMessage,
+                            // A forced update is never a dead end: the button downloads and installs it (or opens the page).
+                            onUpdate = if (errorMessage != null && SupabaseClient.appUpdateRequired) ({
+                                infoMessage = context.getString(R.string.login_update_downloading)
+                                scope.launch { startForcedUpdate(context) }
+                            }) else null,
                             infoMessage = infoMessage,
                             isBusy = isBusy,
                             googleBusy = isBusy && googleFlow,
@@ -721,6 +726,7 @@ private fun AuthenticationCard(
     phoneError: String?,
     nameError: String?,
     serverError: String?,
+    onUpdate: (() -> Unit)?,
     infoMessage: String?,
     isBusy: Boolean,
     googleBusy: Boolean,
@@ -842,6 +848,11 @@ private fun AuthenticationCard(
 
         SabbaqAnimatedMessage(infoMessage, SabbaqTone.Success)
         SabbaqAnimatedMessage(serverError, SabbaqTone.Error)
+        if (onUpdate != null) {
+            Button(onClick = onUpdate, enabled = !isBusy, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.login_update_now))
+            }
+        }
 
         when (stage) {
             PhoneStage.Enter -> SabbaqButton(
@@ -1131,12 +1142,33 @@ private fun googleErrorMessage(context: Context, error: Throwable?): String {
 /** A message already written for the driver, carrying its support code («… [OTP-EXPIRED]»), is shown as is. */
 private fun codedMessage(error: Throwable?): String? = error?.message?.takeIf { Regex("""\[[A-Z0-9-]{3,24}]""").containsMatchIn(it) }
 
+/**
+ * The forced update with the installed version, and the newest one when this phone knows it, so a driver who installed
+ * an earlier test build (2.0.3-20261111.0824 against .1324, 2026-11-11) sees at once that it is not the newest.
+ */
+private fun updateRequiredMessage(context: Context): String {
+    val newest = app.sabbaq.fleet.FleetRepository.release.value.latestName.trim()
+    return if (newest.isNotEmpty() && newest != app.sabbaq.BuildConfig.VERSION_NAME) {
+        context.getString(R.string.login_err_update_required_vv, app.sabbaq.BuildConfig.VERSION_NAME, newest)
+    } else {
+        context.getString(R.string.login_err_update_required_v, app.sabbaq.BuildConfig.VERSION_NAME)
+    }
+}
+
+/** The forced update from the sign-in screen: the release this phone knows, downloaded and installed; else the download page. */
+private suspend fun startForcedUpdate(context: Context) {
+    val release = app.sabbaq.fleet.FleetRepository.release.value
+    val started = release.state(app.sabbaq.BuildConfig.VERSION_CODE.toLong()) != app.sabbaq.core.UpdateState.NONE &&
+        runCatching { app.sabbaq.fleet.ApkUpdater.update(context, release) }.getOrDefault(false)
+    if (!started) PublicLinks.open(context, "https://yahooyahoo99.github.io/download/")
+}
+
 private fun licenseErrorMessage(context: Context, error: Throwable?): String = when (error?.message) {
     "الحساب مرتبط بجهاز آخر" -> context.getString(R.string.login_err_device_other)
     "تم حظر أو رفض الحساب" -> context.getString(R.string.login_err_banned)
     "حساب السائق غير مكتمل؛ أعد تسجيل الدخول أو تواصل مع الإدارة" -> context.getString(R.string.login_err_incomplete_relogin)
     "حساب السائق غير مكتمل؛ تواصل مع الإدارة" -> context.getString(R.string.login_err_incomplete_admin)
-    "يلزم تحديث التطبيق قبل استخدام الخدمة" -> context.getString(R.string.login_err_update_required)
+    "يلزم تحديث التطبيق قبل استخدام الخدمة" -> updateRequiredMessage(context)
     else -> codedMessage(error) ?: context.getString(R.string.login_err_license_generic)
 }
 

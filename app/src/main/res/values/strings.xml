@@ -723,6 +723,10 @@ Write your problem or question and our team will reply here during working hours
     <string name="login_err_incomplete_relogin">The driver account is incomplete; sign in again or contact the administration.</string>
     <string name="login_err_incomplete_admin">The driver account is incomplete; contact the administration.</string>
     <string name="login_err_update_required">The app must be updated before using the service.</string>
+    <string name="login_err_update_required_v">Sabbaq must be updated before using the service. Your version: %1$s.</string>
+    <string name="login_err_update_required_vv">Sabbaq must be updated before using the service. Your version: %1$s; newest: %2$s.</string>
+    <string name="login_update_now">Update now</string>
+    <string name="login_update_downloading">Downloading the update… you will be asked to install it when it finishes.</string>
     <string name="lat_step_event">Screen events reaching Sabbaq</string>
     <string name="lat_step_read">Reading the screen content</string>
     <string name="lat_step_parsed">Extracting the fare and distances with Jeeny rules</string>

@@ -148,7 +148,7 @@ private fun LiveAcceptTestScreen(onOpenAccessibility: () -> Unit, onClose: () ->
         TelemetryRepository.trace(
             TelemetryStage.CLICK_RESULT,
             reasonCode = if (state.succeeded) "selftest_ok" else "selftest_fail",
-            detail = LiveAcceptProbe.summary(state.reached.keys, state.method, total),
+            detail = LiveAcceptProbe.summary(state.reached.keys, state.method, total, state.ladder),
         )
     }
 

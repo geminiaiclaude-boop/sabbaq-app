@@ -30,11 +30,15 @@ import app.sabbaq.core.engine.PostAcceptOutcome
 import app.sabbaq.core.engine.PostAcceptVerifier
 import app.sabbaq.core.engine.UiNode
 import app.sabbaq.core.engine.ScreenProfiles
+import app.sabbaq.core.engine.TapLadder
 import app.sabbaq.core.TelemetryStage
 import app.sabbaq.telemetry.TelemetryRepository
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.Callable
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -53,7 +57,8 @@ class EngineHost(
     interface Listener {
         fun onOffer(ride: ParsedRide, source: String)
         fun onRejected(ride: ParsedRide, decision: Decision, firstTime: Boolean)
-        fun onTap(ride: ParsedRide, decision: Decision, pending: PendingRide, method: String, latencyMs: Long)
+        /** [ladder] how the tap went: the first click's answer, the read again, the time the ladder held (TapLadder). */
+        fun onTap(ride: ParsedRide, decision: Decision, pending: PendingRide, method: String, latencyMs: Long, ladder: String? = null)
         /** A further tap of the offer already reported by [onTap]; it is no new decision. */
         fun onClickRetried(pending: PendingRide, method: String)
         /** A live screen profile's follow-up tap after the accept tap (schema 5, "after_accept"). */
@@ -141,6 +146,7 @@ class EngineHost(
         main.removeCallbacksAndMessages(null)
         synchronized(bookingLock) { inFlight.forEach { it.set(true) }; inFlight.clear(); bookedFrame = null }
         readerPool.shutdownNow()
+        tapper.shutdownNow()
         main.removeCallbacksAndMessages(null)
         app.sabbaq.service.AlarmBoost.releaseAll(service)
         runCatching { toneGenerator?.release() }
@@ -383,13 +389,17 @@ class EngineHost(
         if (target == null && !cfg.hasBlindCoords) return
         main.postDelayed({ flow.onWatchdog(pending, ::verifyActiveWindow)?.let(::handleOutcome) }, cfg.policy.timing.watchdogMs + pending.delayMs)
         val tap = Runnable {
+            lastLadder = null
             val point = if (cfg.hasBlindCoords) pending.tapX to pending.tapY else null
             val finish = { method: String ->
-                listener.onTap(action.ride, action.decision, pending, method, System.currentTimeMillis() - detectedAtMs)
+                listener.onTap(action.ride, action.decision, pending, method, System.currentTimeMillis() - detectedAtMs, ladderDetail())
                 if (isJeeny && action.ride.destination == null) lateCapture(pending, cfg, height)
                 if (!method.startsWith("not_dispatched")) {
                     retryClick(pending, 0, SystemClock.uptimeMillis(), height)
                     followUp(action.ride.profileId, 0, SystemClock.uptimeMillis(), height)
+                } else if (method == TapLadder.STALE) {
+                    // The card was rebuilt under the tap: read the window now and tap the same offer there (PostClickRetry).
+                    retryClick(pending, 0, SystemClock.uptimeMillis() - cfg.policy.timing.clickRetryGapMs, height)
                 }
             }
             when {
@@ -482,30 +492,52 @@ class EngineHost(
     private val profileReports = HashMap<String, Long>()
 
     /**
-     * `executeFallbackClicks` (§8): click, parent click, then a 40 ms tap at the node's centre, in the order the policy
-     * gives (schema 5); the parent is clicked only when it is not taller than the policy's share of the screen, so a
-     * clickable card (Jeeny 24.1.0) is never pressed for its button.
+     * `executeFallbackClicks` (§8) through [TapLadder]: click, parent click, then a gesture at the node's centre, in the
+     * order the policy gives (schema 5); the click holds the main thread at most the policy's "semantic_cap_ms" (schema
+     * 7), a refused or late click reads the node again and clicks once more, and the gesture uses the bounds read last.
      */
     fun clickLadder(node: UiNode?, point: Pair<Int, Int>? = null): String {
-        val b = node?.bounds()
-        if (point == null && (b == null || b.isEmpty)) return "not_dispatched:empty_bounds"
-        val tap = config().policy.tap
+        val cfg = config()
         val height = service.resources.displayMetrics.heightPixels
-        for (method in tap.methods) when (method) {
-            "semantic" -> if (node != null && node.click()) return "semantic"
-            "parent" -> if (node != null) {
-                val parent = runCatching { node.parent() }.getOrNull()
-                if (ScreenProfiles.parentAllowed(parent, tap.maxTargetShare, height) && runCatching { parent?.click() }.getOrNull() == true) return "parent"
-            }
-            "gesture" -> break
+        val started = SystemClock.uptimeMillis()
+        val out = TapLadder.run(node, point, cfg.policy.tap.methods,
+            click = { cappedClick(it, cfg.policy.timing.semanticCapMs) },
+            parentOk = { ScreenProfiles.parentAllowed(it, cfg.policy.tap.maxTargetShare, height) },
+            gesture = { x, y, w, h -> styledGesture(x.toFloat(), y.toFloat(), w, h) })
+        lastLadder = out
+        lastLadderMs = SystemClock.uptimeMillis() - started
+        return out.method
+    }
+
+    @Volatile private var lastLadder: TapLadder.Outcome? = null
+    @Volatile private var lastLadderMs = 0L
+
+    /** The last ladder for the live accept test's result line. */
+    fun lastLadderDetail(): String? = ladderDetail()
+
+    /** The last ladder for telemetry: "a=<first click: yes|no|late>,r=<read again 0|1>,ck=<ms the ladder held>". */
+    private fun ladderDetail(): String? = lastLadder?.let { o ->
+        "a=${o.first?.name?.lowercase() ?: "none"},r=${if (o.refreshed) 1 else 0},ck=${lastLadderMs.coerceIn(0L, 99_999L)}"
+    }
+
+    private val tapper: ExecutorService = Executors.newFixedThreadPool(2) { runnable ->
+        Thread({ Process.setThreadPriority(-4); runnable.run() }, "sabbaq-tap").apply { isDaemon = true }
+    }
+
+    /** One accessibility click that holds the main thread at most [capMs]; a click still running is left to the ride app. */
+    private fun cappedClick(node: UiNode, capMs: Long): TapLadder.Answer {
+        val click = try {
+            tapper.submit(Callable { node.click() })
+        } catch (_: RejectedExecutionException) {
+            return if (node.click()) TapLadder.Answer.YES else TapLadder.Answer.NO
         }
-        if ("gesture" !in tap.methods) return "not_dispatched:no_method"
-        val x = point?.first ?: b!!.centerX
-        val y = point?.second ?: b!!.centerY
-        // A blind point has no node: the reference sizes its jitter box 200 × 120.
-        val w = if (point == null && b != null) b.right - b.left else TapStyle.BLIND_WIDTH
-        val h = if (point == null && b != null) b.bottom - b.top else TapStyle.BLIND_HEIGHT
-        return if (styledGesture(x.toFloat(), y.toFloat(), w, h)) "gesture" else "not_dispatched:gesture_refused"
+        return try {
+            if (click.get(capMs, TimeUnit.MILLISECONDS)) TapLadder.Answer.YES else TapLadder.Answer.NO
+        } catch (_: TimeoutException) {
+            TapLadder.Answer.LATE
+        } catch (_: Exception) {
+            TapLadder.Answer.NO
+        }
     }
 
     /** On a rooted phone the reference first writes the touch into the screen (RootTap), and climbs the ladder only if that fails. */

@@ -627,24 +627,33 @@ class KeeperService : Service() {
             private set
 
         /** Starts monitoring if the driver left it on; safe to call from any context. */
-        fun resumeIfWanted(context: Context): Boolean {
+        fun resumeIfWanted(context: Context): Boolean = resumeOrWhy(context) == null
+
+        /**
+         * Starts monitoring when it is wanted; null when it started, else why not ("not_wanted", "no_session",
+         * "no_disclosure", "no_notifications", "refused", "security"), so a failed start from the floating button says
+         * what to do and the administration sees the cause (2026-11-12: three failed starts, then a day stopped).
+         */
+        fun resumeOrWhy(context: Context): String? {
             // Only what onStartCommand would accept is started, so a refused start never loops.
-            if (!Settings.monitoringWanted || !SupabaseClient.hasSavedSession() || !Settings.a11yDisclosureAccepted) return false
+            if (!Settings.monitoringWanted) return "not_wanted"
+            if (!SupabaseClient.hasSavedSession()) return "no_session"
+            if (!Settings.a11yDisclosureAccepted) return "no_disclosure"
             if (Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(
-                    context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return false
+                    context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return "no_notifications"
             val intent = Intent(context, KeeperService::class.java)
             return try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
                 else context.startService(intent)
-                true
+                null
             } catch (e: IllegalStateException) {
                 // Android may refuse a background start (no battery exemption): the next
                 // boot, app open or sticky restart will try again.
                 Log.w(TAG, "رفض النظام استئناف الخدمة الآن")
-                false
+                "refused"
             } catch (e: SecurityException) {
                 Log.w(TAG, "تعذر استئناف الخدمة لسبب أمني")
-                false
+                "security"
             }
         }
     }

@@ -446,6 +446,7 @@ object AdminEngine {
         "booked_read_idle_budget_ms" -> "مهلة القراءة الكاملة"
         "late_capture_budget_ms" -> "مهلة القراءة بعد التيربو"
         "min_tap_hold_ms" -> "مدة الضغطة العادية"
+        "semantic_cap_ms" -> "أقصى انتظار لاستجابة الضغط المباشر"
         else -> key
     } else key.removeSuffix("_ms").replace('_', ' ')
 

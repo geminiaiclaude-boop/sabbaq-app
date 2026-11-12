@@ -24,6 +24,7 @@ class LiveNode(val info: AccessibilityNodeInfo) : UiNode {
     override fun findByViewId(viewId: String): List<UiNode> =
         runCatching { info.findAccessibilityNodeInfosByViewId(viewId) }.getOrNull().orEmpty().map(::LiveNode)
     override fun click(): Boolean = runCatching { info.performAction(AccessibilityNodeInfo.ACTION_CLICK) }.getOrDefault(false)
+    override fun refresh(): Boolean = runCatching { info.refresh() }.getOrDefault(false)
     val packageName: String? get() = runCatching { info.packageName?.toString() }.getOrNull()
     override val isCheckable: Boolean get() = runCatching { info.isCheckable }.getOrDefault(false)
     override val isChecked: Boolean get() = runCatching { info.isChecked }.getOrDefault(false)

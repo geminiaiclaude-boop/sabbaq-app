@@ -236,7 +236,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         runCatching { OfferStatsStore.recordRejected(fingerprint(ride), reason) }
     }
 
-    override fun onTap(ride: ParsedRide, decision: Decision, pending: PendingRide, method: String, latencyMs: Long) {
+    override fun onTap(ride: ParsedRide, decision: Decision, pending: PendingRide, method: String, latencyMs: Long, ladder: String?) {
         val now = SystemClock.elapsedRealtime()
         missedOffers.tapped(now)
         liveness.decision(now)
@@ -253,7 +253,12 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         lastTapSignature = acceptSignature(ride)
         DiagnosisRepository.refresh()
         TelemetryRepository.trace(TelemetryStage.DECISION_ACCEPTED, "rules_passed", provider = provider)
-        record(DiagnosticStage.CLICK_PATH, now, method, latencyMs = latencyMs.coerceAtLeast(0))
+        record(DiagnosticStage.CLICK_PATH, now, method, detail = ladder, latencyMs = latencyMs.coerceAtLeast(0))
+        // A click the card refused or held: the screen as it is at that instant, not 6 s later (ScreenSamples), once the
+        // tap and its retries are on their way.
+        if (ladder != null && (ladder.startsWith("a=no") || ladder.startsWith("a=late"))) {
+            android.os.Handler(mainLooper).post { sampleActiveWindow("tap_refused") }
+        }
         runCatching { OfferDecisionLogStore.recordDecision(fingerprint(ride), provider, "") }
         if (!method.startsWith("not_dispatched")) runCatching {
             OfferDecisionLogStore.recordOutcome(provider,
@@ -386,8 +391,10 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         val accept = ride.acceptNode ?: return
         LiveAcceptTest.reach(LiveAcceptProbe.Step.ACCEPT_FOUND)
         if (LiveAcceptTest.hasDispatched() || !DecisionEngine.decide(ride, config).accept || !::host.isInitialized) return
-        when (host.clickLadder(accept)) {
-            "semantic", "parent" -> LiveAcceptTest.reach(LiveAcceptProbe.Step.DISPATCHED, method = LiveAcceptProbe.Method.SEMANTIC)
+        val method = host.clickLadder(accept)
+        LiveAcceptTest.ladder(host.lastLadderDetail())
+        when (method) {
+            "semantic", "semantic_refreshed", "parent" -> LiveAcceptTest.reach(LiveAcceptProbe.Step.DISPATCHED, method = LiveAcceptProbe.Method.SEMANTIC)
             "gesture" -> LiveAcceptTest.reach(LiveAcceptProbe.Step.DISPATCHED, method = LiveAcceptProbe.Method.GESTURE)
             else -> LiveAcceptTest.refuseDispatch()
         }

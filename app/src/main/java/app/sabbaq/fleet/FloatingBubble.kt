@@ -363,10 +363,16 @@ object FloatingBubble {
         if (!canStart) { openApp(ctx, admin = false); return }
         Settings.monitoringWanted = true
         Settings.isActive = true
-        if (!KeeperService.resumeIfWanted(ctx)) {
+        val why = KeeperService.resumeOrWhy(ctx)
+        if (why != null) {
             Settings.isActive = false
-            Settings.stopMonitoring("bubble_start_failed")
-            Toast.makeText(ctx, if (ar) "افتح سبّاق لبدء العمل" else "Open Sabbaq to start", Toast.LENGTH_LONG).show()
+            Settings.stopMonitoring("bubble_fail.$why")
+            val say = when (why) {
+                "no_notifications" -> if (ar) "اسمح لسبّاق بالإشعارات ثم شغّل العمل" else "Allow Sabbaq's notifications, then start"
+                "no_session" -> if (ar) "سجّل الدخول في سبّاق لبدء العمل" else "Sign in to Sabbaq to start"
+                else -> if (ar) "افتح سبّاق لبدء العمل" else "Open Sabbaq to start"
+            }
+            Toast.makeText(ctx, say, Toast.LENGTH_LONG).show()
             openApp(ctx, admin = false)
         }
         applyState()

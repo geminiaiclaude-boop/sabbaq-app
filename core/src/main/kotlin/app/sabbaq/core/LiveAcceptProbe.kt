@@ -64,12 +64,16 @@ object LiveAcceptProbe {
     }
 
     /** A compact, machine-only line for telemetry and support: steps reached, method, total time. */
-    fun summary(reached: Set<Step>, method: Method?, totalMs: Long?): String = buildString {
+    fun summary(reached: Set<Step>, method: Method?, totalMs: Long?, ladder: String? = null): String = buildString {
         append("probe:")
         append(Step.entries.joinToString("") { if (it in reached) "1" else "0" })
         method?.let { append(",m=").append(it.name.lowercase()) }
         totalMs?.let { append(",ms=").append(it.coerceIn(0, 99_999)) }
+        // How the tap went ("a=no,r=1,ck=12"): why a gesture was sent and whether the button was read again.
+        ladder?.takeIf { LADDER.matches(it) }?.let { append(',').append(it) }
     }
+
+    private val LADDER = Regex("^a=(yes|no|late|none),r=[01],ck=[0-9]{1,5}$")
 
     private val FALLBACK = RideProfile(
         id = PROFILE_ID,

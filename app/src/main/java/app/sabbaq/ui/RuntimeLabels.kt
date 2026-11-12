@@ -76,6 +76,7 @@ internal object RuntimeLabels {
             "found" -> "موجود" to "Found"
             "missing" -> "غير موجود" to "Not found"
             "semantic" -> "ضغط مباشر" to "Direct tap"
+            "semantic_refreshed" -> "ضغط مباشر بعد إعادة قراءة الزر" to "Direct tap after reading the button again"
             "gesture" -> "ضغط بالإيماءة" to "Gesture tap"
             "root" -> "ضغط مباشر على الشاشة (root)" to "Touch written to the screen (root)"
             "turbo" -> "ضغط التيربو" to "Turbo tap"

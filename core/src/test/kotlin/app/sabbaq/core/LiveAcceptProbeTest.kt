@@ -56,4 +56,14 @@ class LiveAcceptProbeTest {
         assertEquals("probe:1111111,m=semantic,ms=840", line)
         assertTrue(Regex("^[a-z0-9_.:=,-]{1,96}$").matches(line))
     }
+
+    @Test
+    fun `the result line says how the tap went`() {
+        val upToDispatch = LiveAcceptProbe.Step.entries.take(5).toSet()
+        val line = LiveAcceptProbe.summary(upToDispatch, LiveAcceptProbe.Method.GESTURE, 99_999, "a=late,r=1,ck=99999")
+        assertEquals("probe:1111100,m=gesture,ms=99999,a=late,r=1,ck=99999", line)
+        assertTrue(Regex("^[a-z0-9_.:=,-]{1,96}$").matches(line))
+        assertEquals("only the ladder's own shape is kept", "probe:1111100,m=gesture",
+            LiveAcceptProbe.summary(upToDispatch, LiveAcceptProbe.Method.GESTURE, null, "free text"))
+    }
 }

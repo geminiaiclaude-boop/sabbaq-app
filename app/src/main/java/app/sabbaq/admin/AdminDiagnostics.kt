@@ -157,6 +157,17 @@ object AdminDiagnostics {
         health()[r]?.let { return it.first }
         keeper()[r]?.let { return it.first }
         GATE[r]?.let { return if (ar) it.first else it.second }
+        if (r.startsWith("monitoring_off:bubble_fail.")) {
+            val why = when (r.substringAfter("bubble_fail.")) {
+                "no_notifications" -> if (ar) "إشعارات سبّاق غير مسموحة" else "Sabbaq's notifications are not allowed"
+                "no_session" -> if (ar) "ليس مسجلًا الدخول" else "not signed in"
+                "no_disclosure" -> if (ar) "لم يوافق على الإفصاح" else "the disclosure is not accepted"
+                "refused" -> if (ar) "رفض النظام التشغيل في الخلفية" else "the system refused a background start"
+                "security" -> if (ar) "منع أمني من النظام" else "a security refusal from the system"
+                else -> r.substringAfter("bubble_fail.")
+            }
+            return (if (ar) "توقفت المتابعة: تعذر بدؤها من الزر العائم — " else "Monitoring stopped: could not start from the floating button — ") + why
+        }
         if (r.startsWith("monitoring_off:")) {
             val who = when (r.substringAfter(':')) {
                 "driver_stop" -> if (ar) "أوقفها السائق" else "the driver stopped it"

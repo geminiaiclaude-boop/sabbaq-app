@@ -98,7 +98,8 @@ class MissedOffersTest {
     @Test fun the_reminder_comes_once_per_stop_and_only_for_a_paying_driver_with_consent() {
         val wall = 1_000_000L
         assertTrue(PausedReminderPolicy.due(false, 0L, 10L, wall + 1, wall, true))
-        assertFalse("once per stop", PausedReminderPolicy.due(true, 0L, 10L, wall + 1, wall, true))
+        assertFalse("not again within the hour", PausedReminderPolicy.due(true, 10L, 10L + PausedReminderPolicy.REPEAT_GAP_MS - 1, wall + 1, wall, true))
+        assertTrue("again every hour while stopped", PausedReminderPolicy.due(true, 10L, 10L + PausedReminderPolicy.REPEAT_GAP_MS, wall + 1, wall, true))
         assertFalse("not within 30 minutes", PausedReminderPolicy.due(false, 10L, 10L + PausedReminderPolicy.GAP_MS - 1, wall + 1, wall, true))
         assertTrue(PausedReminderPolicy.due(false, 10L, 10L + PausedReminderPolicy.GAP_MS, wall + 1, wall, true))
         assertFalse("no subscription", PausedReminderPolicy.due(false, 0L, 10L, wall, wall, true))

@@ -20,6 +20,8 @@ object LiveAcceptTest {
         val method: Method? = null,
         val dispatchRefused: Boolean = false,
         val finished: Boolean = false,
+        /** How the tap went (EngineHost ladder: first click's answer, read again, time held), for the result line. */
+        val ladder: String? = null,
     ) {
         val succeeded: Boolean get() = Step.CONFIRMED in reached
         fun elapsed(step: Step): Long? = armedAtMs?.let { start -> reached[step]?.minus(start) }
@@ -60,6 +62,10 @@ object LiveAcceptTest {
             _state.value = current.copy(reached = current.reached + (step to nowMs), method = method ?: current.method)
         }
         if (step == Step.CONFIRMED) finish()
+    }
+
+    fun ladder(detail: String?) = synchronized(lock) {
+        if (detail != null) _state.value = _state.value.copy(ladder = detail)
     }
 
     fun refuseDispatch() = synchronized(lock) {

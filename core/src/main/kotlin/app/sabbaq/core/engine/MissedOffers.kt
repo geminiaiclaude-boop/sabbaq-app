@@ -75,12 +75,18 @@ object PartialFrame {
     }.toMap()
 }
 
-/** When an offer seen while monitoring is off may remind the driver (PausedOfferReminder). */
+/**
+ * When an offer seen while monitoring is off may remind the driver (PausedOfferReminder): the first time after a stop
+ * once 30 minutes passed since the last reminder, then again every hour while offers keep coming. One reminder per
+ * stop was not enough: a driver stayed stopped a whole day of offers after it (2026-11-12, 25 661 offers blocked).
+ */
 object PausedReminderPolicy {
     const val GAP_MS = 30L * 60_000
+    const val REPEAT_GAP_MS = 60L * 60_000
 
     fun due(shownSinceStop: Boolean, lastAtMs: Long, nowMs: Long, subscriptionEndsAtMs: Long, wallNowMs: Long, disclosureAccepted: Boolean): Boolean =
-        !shownSinceStop && disclosureAccepted && subscriptionEndsAtMs > wallNowMs && (lastAtMs == 0L || nowMs - lastAtMs >= GAP_MS)
+        disclosureAccepted && subscriptionEndsAtMs > wallNowMs &&
+            (lastAtMs == 0L || nowMs - lastAtMs >= if (shownSinceStop) REPEAT_GAP_MS else GAP_MS)
 }
 
 /**

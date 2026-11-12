@@ -16,9 +16,9 @@ import app.sabbaq.telemetry.TelemetryRepository
 import app.sabbaq.ui.MainActivity
 
 /**
- * An offer appeared while monitoring was off: one reminder per stop (and at most every 30 minutes)
- * that offers are arriving and Sabbaq is stopped. A driver's monitoring stayed off for a night of
- * offers with nothing telling them (2026-11-01).
+ * An offer appeared while monitoring was off: a reminder that offers are arriving and Sabbaq is stopped, the first
+ * after a stop and then every hour while offers keep coming (PausedReminderPolicy). A driver's monitoring stayed off
+ * for a night of offers with nothing telling them (2026-11-01), and for a day after a single reminder (2026-11-12).
  */
 object PausedOfferReminder {
     private const val NOTIFICATION_ID = 1004

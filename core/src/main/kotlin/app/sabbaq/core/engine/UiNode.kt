@@ -25,6 +25,9 @@ interface UiNode {
     /** Accessibility click on this node itself. */
     fun click(): Boolean
 
+    /** Reads this node again from the live window; false when it no longer exists. A node with nothing live behind it stays valid. */
+    fun refresh(): Boolean = true
+
     /** Switch and selection state, for reading the phone's own settings screens (DeviceSetup). */
     val isCheckable: Boolean get() = false
     val isChecked: Boolean get() = false
