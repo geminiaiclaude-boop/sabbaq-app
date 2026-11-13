@@ -20,6 +20,15 @@ object RideWindow {
         if (activePackage != null && isRideApp(activePackage)) return ACTIVE
         return others.indexOfFirst { it != null && isRideApp(it) }.takeIf { it >= 0 }
     }
+
+    /**
+     * Whether a read may be acted on. A ride-app window behind another app's is read only to confirm a trip: an offer
+     * read there is never decided or tapped, since a coordinate tap would land on the app in front.
+     */
+    fun usable(fromBackground: Boolean, isActiveRide: Boolean): Boolean = !fromBackground || isActiveRide
+
+    /** A tap at screen coordinates (gesture, root touch) only while the ride app's window is the active one. */
+    fun mayTapAt(activePackage: String?, isRideApp: (String?) -> Boolean): Boolean = activePackage != null && isRideApp(activePackage)
 }
 
 /** The reference engine's post-tap check for Jeeny (`AbstractC2279pu`, reference engine notes). */

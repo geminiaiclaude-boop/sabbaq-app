@@ -2,6 +2,7 @@ package app.sabbaq.core.engine
 
 import app.sabbaq.core.Bounds
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,6 +23,25 @@ class ConfirmationFieldFixesTest {
         val verify = host.substringAfter("private fun verifyActiveWindow").substringBefore("\n    }")
         assertTrue("the watchdog's last read looks behind the active window", "rideAppRoot(" in verify)
         assertTrue("so does the read while a tap waits", "if (flow.pending != null) rideAppRoot(cfg)" in host)
+    }
+
+    /**
+     * C1 security: a ride-app window behind another app's only confirms a trip; an offer read there is never acted on,
+     * and screen coordinates are touched only while the ride app (or Sabbaq) is in front.
+     */
+    @Test fun c1_a_background_window_never_acts() {
+        assertTrue(RideWindow.usable(fromBackground = false, isActiveRide = false))
+        assertTrue(RideWindow.usable(fromBackground = true, isActiveRide = true))
+        assertFalse("an offer behind another app is not actionable", RideWindow.usable(fromBackground = true, isActiveRide = false))
+        val ride = { p: String? -> p == RideApps.JEENY_PACKAGE }
+        assertTrue(RideWindow.mayTapAt(RideApps.JEENY_PACKAGE, ride))
+        assertFalse(RideWindow.mayTapAt("com.whatsapp", ride))
+        assertFalse(RideWindow.mayTapAt(null, ride))
+        val host = File("app/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText()
+        assertTrue("the read drops a background offer", "if (!RideWindow.usable(fromBackground, parsed?.isActiveRide == true)) { parsed = null; miss = null }" in host)
+        val gesture = host.substringAfter("private fun gestureAt").substringBefore("\n    }")
+        assertTrue("every gesture checks the window in front", "if (!rideAppInFront()) return false" in gesture)
+        assertTrue("the root touch too", host.split("RootShell.tap(").size - 1 == host.split("!rideAppInFront()) {").size - 1)
     }
 
     private var now = 100_000L

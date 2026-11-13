@@ -31,6 +31,7 @@ import app.sabbaq.core.engine.PostAcceptVerifier
 import app.sabbaq.core.engine.UiNode
 import app.sabbaq.core.engine.ScreenProfiles
 import app.sabbaq.core.engine.TapLadder
+import app.sabbaq.core.engine.RideWindow
 import app.sabbaq.core.TelemetryStage
 import app.sabbaq.telemetry.TelemetryRepository
 import java.util.concurrent.ExecutorService
@@ -256,7 +257,9 @@ class EngineHost(
         if (!abort.get()) {
             // While a tap waits for its confirmation the active window can be another app's (a heads-up, the keyboard,
             // a messenger: 3 of 7 unconfirmed taps, 2026-11-11..13) and the ride app's trip screen sits behind it.
-            root = if (flow.pending != null) rideAppRoot(cfg) else runCatching { service.rootInActiveWindow }.getOrNull()
+            var fromBackground = false
+            root = if (flow.pending != null) rideAppRoot(cfg)?.also { (_, behind) -> fromBackground = behind }?.first
+                else runCatching { service.rootInActiveWindow }.getOrNull()
             val app = root?.let { appOf(it.packageName?.toString(), cfg) }
             if (root != null && app != null) {
                 val idle = if (frame.abandons < OfferFlow.MAX_BOOKED_READ_ABANDONS) start + cfg.policy.timing.bookedReadIdleBudgetMs else 0L
@@ -267,6 +270,8 @@ class EngineHost(
                         onMiss = { r, d -> if (!abort.get()) miss = Miss(r, d, LiveNode(root), root.packageName?.toString()) },
                         appVersion = profileVersion(app, cfg), onProfile = ::reportProfile)
                 }.onFailure { EnginePolicyRepository.readerFailed() }.getOrNull()
+                // A window behind another app's only confirms a trip: no offer read there is decided, sampled or tapped.
+                if (!RideWindow.usable(fromBackground, parsed?.isActiveRide == true)) { parsed = null; miss = null }
             } else {
                 val why = if (root == null) "root_unavailable" else "other_app"
                 main.post { listener.onReadMiss("failed", why, null) }
@@ -560,7 +565,7 @@ class EngineHost(
     /** On a rooted phone the reference first writes the touch into the screen (RootTap), and climbs the ladder only if that fails. */
     private fun rootThenLadder(node: UiNode?, point: Pair<Int, Int>?, cfg: EngineConfig, finish: (String) -> Unit) {
         val b = node?.bounds()
-        if (!RootShell.rooted || !cfg.policy.switches.rootTap || (point == null && (b == null || b.isEmpty))) { finish(clickLadder(node, point)); return }
+        if (!RootShell.rooted || !cfg.policy.switches.rootTap || (point == null && (b == null || b.isEmpty)) || !rideAppInFront()) { finish(clickLadder(node, point)); return }
         val x = point?.first ?: b!!.centerX
         val y = point?.second ?: b!!.centerY
         val w = if (point == null && b != null) b.right - b.left else TapStyle.BLIND_WIDTH
@@ -593,13 +598,21 @@ class EngineHost(
             if (styledGesture(pending.tapX.toFloat(), pending.tapY.toFloat(), TapStyle.BLIND_WIDTH, TapStyle.BLIND_HEIGHT)) "turbo" else "not_dispatched:gesture_refused"
         }
         // Rooted: the reference's turbo writes the touch into the screen first (A11y 816), the gesture only if that fails.
-        if (!RootShell.rooted || !cfg.policy.switches.rootTap) { finish(gesture()); return }
+        if (!RootShell.rooted || !cfg.policy.switches.rootTap || !rideAppInFront()) { finish(gesture()); return }
         RootShell.tap(pending.tapX, pending.tapY, TapStyle.BLIND_WIDTH, TapStyle.BLIND_HEIGHT, turbo = true) { sent ->
             main.post { finish(if (sent) "root" else gesture()) }
         }
     }
 
+    /**
+     * Screen coordinates are touched only while the ride app's window is in front (RideWindow.mayTapAt), or Sabbaq's own
+     * (the live accept test): never another app's.
+     */
+    private fun rideAppInFront(): Boolean = RideWindow.mayTapAt(
+        runCatching { service.rootInActiveWindow?.packageName?.toString() }.getOrNull()) { appOf(it, config()) != null || it == service.packageName }
+
     private fun gestureAt(x: Float, y: Float, holdMs: Long = config().policy.timing.minTapHoldMs): Boolean {
+        if (!rideAppInFront()) return false
         app.sabbaq.fleet.FloatingBubble.letTouchesThrough()
         // A stroke at a negative point, or with no duration, throws on the main thread: clamped, and built inside the guard.
         val (px, py) = TapStyle.onScreen(x, y)
@@ -650,16 +663,17 @@ class EngineHost(
      */
     private fun verifyActiveWindow(): PostAcceptOutcome {
         val cfg = config()
-        val root = rideAppRoot(cfg) ?: return PostAcceptOutcome.Inconclusive
+        val root = rideAppRoot(cfg)?.first ?: return PostAcceptOutcome.Inconclusive
         val app = appOf(root.packageName?.toString(), cfg) ?: return PostAcceptOutcome.Inconclusive
         return verifyOn(root, app)
     }
 
     /**
      * The ride app's window: the active one when it is the ride app's, else the first of the screen's windows that is
-     * (RideWindow.pick, exact packages only), looked for at most [WINDOW_SEARCH_MS]; null when none is on screen.
+     * (RideWindow.pick, exact packages only), looked for at most [WINDOW_SEARCH_MS]; null when none is on screen. The
+     * flag says the window is behind another app's: such a read may only confirm a trip (RideWindow.usable).
      */
-    private fun rideAppRoot(cfg: EngineConfig): AccessibilityNodeInfo? {
+    private fun rideAppRoot(cfg: EngineConfig): Pair<AccessibilityNodeInfo, Boolean>? {
         val active = runCatching { service.rootInActiveWindow }.getOrNull()
         val deadline = SystemClock.uptimeMillis() + WINDOW_SEARCH_MS
         val roots = ArrayList<AccessibilityNodeInfo?>()
@@ -672,8 +686,8 @@ class EngineHost(
         return when (val i = app.sabbaq.core.engine.RideWindow.pick(active?.packageName?.toString(),
             roots.map { it?.packageName?.toString() }) { appOf(it, cfg) != null }) {
             null -> null
-            app.sabbaq.core.engine.RideWindow.ACTIVE -> active
-            else -> roots[i]
+            RideWindow.ACTIVE -> active?.let { it to false }
+            else -> roots[i]?.let { it to true }
         }
     }
 
