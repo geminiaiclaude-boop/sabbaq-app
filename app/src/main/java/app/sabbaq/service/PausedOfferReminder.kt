@@ -25,6 +25,15 @@ object PausedOfferReminder {
     private const val NOTIFICATION_ID = 1007
     /** MainActivity's route for the «شغّل سبّاق» action; the app in front may start the foreground service. */
     const val ROUTE_START = "start_monitoring"
+    /** A one-time secret in the action's intent: MainActivity is exported, so another app could send the route. */
+    const val EXTRA_START_TOKEN = "app.sabbaq.extra.START_TOKEN"
+
+    /** True once for the token of the reminder now shown; the token is spent either way. */
+    fun takeStartToken(token: String?): Boolean {
+        val saved = Settings.reminderStartToken
+        Settings.reminderStartToken = ""
+        return !token.isNullOrEmpty() && saved.isNotEmpty() && token == saved
+    }
     private val ACCEPT_WORDS = listOf("\u0642\u0628\u0648\u0644", "accept")
     @Volatile private var shownSinceStop = false
     @Volatile private var lastAtMs = 0L
@@ -51,6 +60,7 @@ object PausedOfferReminder {
         val start = PendingIntent.getActivity(context, NOTIFICATION_ID + 1,
             Intent(context, MainActivity::class.java).setAction("app.sabbaq.action.START_MONITORING")
                 .putExtra(app.sabbaq.fleet.FloatingBubble.EXTRA_ROUTE, ROUTE_START)
+                .putExtra(EXTRA_START_TOKEN, java.util.UUID.randomUUID().toString().also { Settings.reminderStartToken = it })
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(context, KeeperService.ALERT_CHANNEL_ID)

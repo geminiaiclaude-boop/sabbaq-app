@@ -95,7 +95,8 @@ object DecisionEngine {
             if (timeChecked(minutes, config)) add("time" to timeOk)
             if (config.destCheckEnabled) add("destination" to destinationOk)
         }
-        val combined = combine(checks, config.logicMode, priceOk, timeOk, destinationOk, diagnostic, priceUnknown = price == null)
+        val combined = combine(checks, config.logicMode, priceOk, timeOk, destinationOk, diagnostic, priceUnknown = price == null,
+            destinationUnknown = config.includeOn && ambiguous)
         if (zones == null || !config.zoneStageOn) return combined
         val zone = runCatching { zones.evaluate(ride, config, combined.accept, diagnostic) }.getOrNull() ?: return combined
         // The zone stage still runs on a rejected offer for its address lookups, but a price or time rejection keeps
@@ -128,10 +129,12 @@ object DecisionEngine {
         destinationOk: Boolean,
         diagnostic: String?,
         priceUnknown: Boolean = false,
+        destinationUnknown: Boolean = false,
     ): Decision {
         // Under OR an unread price is no pass: «price ≥ 20 OR time ≤ 5» may not accept an unknown price at 15 minutes.
         // With nothing else known it decides as AND does (an ambiguous offer's unread price passes there).
-        val known = if (priceUnknown) checks.filter { it.first != "price" } else checks
+        // An unknown destination is no pass either (owner 2026-11-13): it may not accept an offer price and time turned down.
+        val known = checks.filter { (name, _) -> !(priceUnknown && name == "price") && !(destinationUnknown && name == "destination") }
         val accept = when {
             checks.isEmpty() -> true
             mode == LogicMode.OR && known.isNotEmpty() -> known.any { it.second }

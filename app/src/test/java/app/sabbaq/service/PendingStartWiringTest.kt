@@ -23,6 +23,10 @@ class PendingStartWiringTest {
     @Test fun the_reminder_starts_sabbaq_in_one_tap() {
         val reminder = src("src/main/java/app/sabbaq/service/PausedOfferReminder.kt")
         assertTrue(reminder.contains(".addAction(") && reminder.contains("ROUTE_START") && reminder.contains("FLAG_IMMUTABLE"))
-        assertTrue(src("src/main/java/app/sabbaq/ui/MainActivity.kt").contains("MonitoringStarter.start(this)"))
+        val main = src("src/main/java/app/sabbaq/ui/MainActivity.kt")
+        assertTrue(main.contains("MonitoringStarter.start(this)"))
+        // MainActivity is exported: the start needs the reminder's one-time secret, checked before starting.
+        assertTrue(main.indexOf("takeStartToken(token)") in 0 until main.indexOf("MonitoringStarter.start(this)"))
+        assertTrue(reminder.contains("EXTRA_START_TOKEN") && reminder.contains("randomUUID()"))
     }
 }

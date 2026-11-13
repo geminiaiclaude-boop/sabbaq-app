@@ -46,6 +46,17 @@ class EngineReviewBatch10Test {
         assertTrue(DecisionEngine.decide(unknown, EngineConfig(priceEnabled = true, minPrice = 20.0, logicMode = LogicMode.OR)).accept)
     }
 
+    /** Owner 2026-11-13: an unknown destination is no pass under OR either; price and time decide. */
+    @Test fun an_unknown_destination_is_no_pass_under_or() {
+        val or = EngineConfig(priceEnabled = true, minPrice = 20.0, timeEnabled = true, maxTime = 5, logicMode = LogicMode.OR,
+            destCheckEnabled = true, destHomeMode = DestinationMode.INCLUDE, destKeywords = "النرجس")
+        val hidden = ParsedRide(price = 10.0, minutes = 15, acceptNode = accept, addressAmbiguous = true)
+        assertFalse(DecisionEngine.decide(hidden, or).accept)
+        assertTrue("a known time still accepts", DecisionEngine.decide(hidden.copy(minutes = 3), or).accept)
+        assertTrue("a known destination still accepts", DecisionEngine.decide(
+            hidden.copy(addressAmbiguous = false, destination = "حي النرجس", addresses = listOf("حي العليا", "حي النرجس")), or).accept)
+    }
+
     /** E4: a live profile that read the destination makes the offer unambiguous. */
     @Test fun e4_a_profile_destination_settles_the_ambiguity() {
         val p = policy("""{"schema":5,"profiles":[{"id":"jeeny_dest","app":"jeeny","mode":"live",

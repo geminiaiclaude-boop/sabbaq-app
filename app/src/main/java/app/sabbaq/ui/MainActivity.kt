@@ -191,6 +191,10 @@ class MainActivity : AppCompatActivity() {
     private fun startMonitoringIfAsked(intent: Intent?) {
         if (intent?.getStringExtra(app.sabbaq.fleet.FloatingBubble.EXTRA_ROUTE) != app.sabbaq.service.PausedOfferReminder.ROUTE_START) return
         intent.removeExtra(app.sabbaq.fleet.FloatingBubble.EXTRA_ROUTE)
+        val token = intent.getStringExtra(app.sabbaq.service.PausedOfferReminder.EXTRA_START_TOKEN)
+        intent.removeExtra(app.sabbaq.service.PausedOfferReminder.EXTRA_START_TOKEN)
+        // Only Sabbaq's own reminder carries the secret: another app's intent opens the app and starts nothing.
+        if (!app.sabbaq.service.PausedOfferReminder.takeStartToken(token)) return
         val why = app.sabbaq.service.MonitoringStarter.start(this)
         runCatching { app.sabbaq.telemetry.TelemetryRepository.trace(app.sabbaq.core.TelemetryStage.PAUSED,
             if (why == null) "monitoring_on:reminder" else "reminder_start_fail.$why") }

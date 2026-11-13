@@ -83,6 +83,11 @@ object Settings {
             if (changed && value) lastMonitoringStartedAtMs = System.currentTimeMillis()
         }
 
+    /** The secret of the reminder's «شغّل سبّاق» now shown; empty = none (PausedOfferReminder.takeStartToken). */
+    var reminderStartToken: String
+        get() = runCatching { prefs().getString("reminder_start_token", "") ?: "" }.getOrDefault("")
+        set(value) { runCatching { prefs().edit().putString("reminder_start_token", value).apply() } }
+
     /** When a start failed for want of something on the phone; 0 = none (PendingStart, MonitoringStarter). */
     var startPendingAtMs: Long
         get() = runCatching { prefs().getLong("monitoring_start_pending_at", 0L) }.getOrDefault(0L)
