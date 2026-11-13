@@ -20,8 +20,13 @@ class MissedOffersTest {
         assertTrue(PartialFrame.notAnOffer("no_accept", "p=1,m=0,a=0,aw=-1,t=0,n=69"))
         // «قبول» is an offer even before its fare and time are drawn.
         assertFalse(PartialFrame.notAnOffer("no_minutes", "p=0,m=0,a=1,aw=9,as=1,t=0,n=16"))
+        // A weak word beside an amount: Jeeny's home with its balance, the earnings or trip-history page
+        // (2026-11-13: «confirm» ×9 and «عرض» ×3, none an offer); an offer's button always says «قبول».
+        assertTrue(PartialFrame.notAnOffer("no_minutes", "p=1,m=0,a=1,aw=5,as=0,t=0,n=24"))
+        assertTrue(PartialFrame.notAnOffer("no_minutes", "p=1,m=0,a=1,aw=4,as=0,t=0,n=62"))
+        // «قبول» with a fare and no time yet is still part of an offer.
+        assertFalse(PartialFrame.notAnOffer("no_minutes", "p=1,m=0,a=1,aw=9,as=1,t=0,n=62"))
         // Part of an offer was read.
-        assertFalse(PartialFrame.notAnOffer("no_minutes", "p=1,m=0,a=1,aw=6,t=0,n=19"))
         assertFalse(PartialFrame.notAnOffer("no_price", "p=0,m=1,a=1,aw=9,t=0,n=18"))
         assertFalse(PartialFrame.notAnOffer("no_accept", "p=1,m=1,a=0,aw=-1,t=0,n=19"))
         assertFalse(PartialFrame.notAnOffer("no_accept", "p=0,m=1,a=0,aw=-1,t=0,n=61"))

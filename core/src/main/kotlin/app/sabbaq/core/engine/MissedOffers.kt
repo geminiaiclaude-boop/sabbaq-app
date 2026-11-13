@@ -61,7 +61,9 @@ object PartialFrame {
     fun notAnOffer(reason: String, detail: String?): Boolean {
         val seen = flags(detail)
         return when (reason) {
-            "no_minutes" -> seen["p"] == 0 && seen["m"] == 0 && seen["a"] == 1 && seen["as"] != 1
+            // Every ride app's offer button carries an explicit accept word; a weak one («confirm», «عرض») beside a
+            // balance or a fare is Jeeny's home, earnings or trip-history page (field data 2026-11-13: 12 of 12).
+            "no_minutes" -> seen["m"] == 0 && seen["a"] == 1 && seen["as"] != 1
             "no_accept" -> seen["p"] == 1 && seen["m"] == 0
             else -> false
         }
