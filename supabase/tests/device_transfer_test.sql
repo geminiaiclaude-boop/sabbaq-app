@@ -207,3 +207,9 @@ reset role;
 
 -- Schema 8: the place wait, the unread-fare and weak-word rules, the street lists (0083).
 \ir engine_policy_v8_test.sql
+
+-- Paying during the trial keeps its remaining days (0084).
+\ir paid_days_after_trial_test.sql
+
+-- Orphaned support files for deletion (0085).
+\ir support_orphans_test.sql

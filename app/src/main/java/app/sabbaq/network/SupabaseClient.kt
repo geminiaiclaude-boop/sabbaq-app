@@ -518,6 +518,24 @@ object SupabaseClient {
         return deleteFolderFiles("support", driverId, SupportConversation.FILE_PATH)
     }
 
+    /**
+     * Support files no message names any more (0085: purged threads left them in storage): deleted in pages of 100;
+     * the number deleted. Only paths of the support files' own shape are ever deleted.
+     */
+    suspend fun adminDeleteSupportOrphans(): Result<Int> {
+        val body = adminRpc("admin_support_orphans", buildJsonObject { put("p_limit", 500) }).getOrElse { return Result.failure(it) }
+        val paths = runCatching { (json.parseToJsonElement(body) as? JsonArray).orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull } }
+            .getOrDefault(emptyList()).filter { SupportConversation.FILE_PATH.matches(it) }
+        for (chunk in paths.chunked(100)) {
+            val deleteBody = buildJsonObject { put("prefixes", JsonArray(chunk.map { JsonPrimitive(it) })) }.toString().toRequestBody(jsonMediaType)
+            featureCall({ token ->
+                requestBuilder(endpoint("storage/v1/object/support")).header("Authorization", "Bearer $token").delete(deleteBody).build()
+            }) { response -> if (response.isSuccessful) Result.success(Unit) else Result.failure(FeatureException.fromStatus(response.code)) }
+                .onFailure { return Result.failure(it) }
+        }
+        return Result.success(paths.size)
+    }
+
     private suspend fun deleteFolderFiles(bucket: String, folder: String, pattern: Regex): Result<Unit> {
         repeat(50) {
             val listBody = buildJsonObject { put("prefix", folder); put("limit", 1000); put("offset", 0) }.toString().toRequestBody(jsonMediaType)
