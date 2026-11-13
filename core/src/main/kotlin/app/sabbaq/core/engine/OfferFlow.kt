@@ -189,7 +189,8 @@ class OfferFlow(
         lastHandledWasAccepted = true
         clickedOfferIdentity = parsed.identity
         val delay = smartDelay(config)
-        val blind = config.hasBlindCoords
+        // The saved turbo point stands in only for a button that was not read; a read button is tapped where it is.
+        val blind = config.hasBlindCoords && parsed.acceptNode == null
         val created = PendingRide(
             price = parsed.price, minutes = parsed.minutes, destination = parsed.destination,
             identity = parsed.identity, detectedAtMs = rideDetectedAtMs, clickedAtMs = now + delay, delayMs = delay,

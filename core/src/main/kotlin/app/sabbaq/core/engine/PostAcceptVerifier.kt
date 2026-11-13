@@ -32,6 +32,20 @@ object PostAcceptVerifier {
                 null -> Unit
             }
         }
+        // The trip words below are Jeeny's: «نقطة الانطلاق» is on Petra's offer card, so a Bolt or Petra tap is
+        // confirmed only by that app's own reader seeing its trip screen.
+        if (app == RideApp.BOLT || app == RideApp.PETRA) {
+            val height = runCatching { root.bounds().bottom }.getOrDefault(0).takeIf { it > 0 } ?: 2400
+            val read = runCatching {
+                if (app == RideApp.BOLT) BoltScreenReader(EngineConfig(policy = policy)).read(root, height)
+                else PetraScreenReader(policy).read(root, height)
+            }.getOrNull()
+            return when {
+                read?.isActiveRide == true -> PostAcceptOutcome.Confirmed(null)
+                read?.acceptNode != null -> PostAcceptOutcome.StillOffer
+                else -> PostAcceptOutcome.Inconclusive
+            }
+        }
         val texts = collectTexts(root)
         val still = policy.list("verify.still_offer").map { it.lowercase() }
         val active = policy.list("verify.active_ride").map { it.lowercase() }

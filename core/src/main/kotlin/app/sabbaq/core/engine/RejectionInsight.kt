@@ -42,6 +42,11 @@ object RejectionInsight {
         val parts = mutableListOf(reason)
         if ("price" in reason) side(ride.price, config.minPrice, config.maxPrice)?.let { parts += "p-$it-" + ride.priceSource.ifEmpty { "na" } }
         if ("time" in reason) side(ride.minutes?.toDouble(), config.minTime.toDouble(), config.maxTime.toDouble())?.let { parts += "t-$it" }
+        // Over the server's 48 characters the base is shortened, never the bands: cutting the end lost the time band
+        // («failed_price_time_destination.p-lo-99-near.t-hi-99»).
+        val full = parts.joinToString(".")
+        if (full.length <= 48) return full
+        parts[0] = reason.replace("destination", "dest")
         return parts.joinToString(".").take(48)
     }
 

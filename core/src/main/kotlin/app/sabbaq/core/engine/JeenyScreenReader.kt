@@ -108,8 +108,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
             if (m.find()) m.group(1)?.toIntOrNull() else null
         } ?: return null
         val price = runCatching { root.findByViewId(ids.priceId) }.getOrDefault(emptyList()).firstNotNullOfOrNull { node ->
-            val m = JeenyLexicon.PRICE.matcher(JeenyLexicon.latinDigits(labelOf(node).trim()))
-            if (m.find()) JeenyLexicon.amount(m.group(1)?.takeIf { it.isNotBlank() } ?: m.group(2)) else null
+            JeenyLexicon.priceAmount(JeenyLexicon.latinDigits(labelOf(node).trim()))
         }
         // Without a price bound the price is not needed to decide; with one, the full read finds it.
         if (price == null && config.priceFilterOn) return null
@@ -139,11 +138,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
          */
         minutesSettled: Boolean = false,
     ): ParsedRide? {
-        val maxNodes = when {
-            screenHeight <= 1600 -> 300
-            screenHeight <= 2400 -> 400
-            else -> 600
-        }
+        val maxNodes = nodeCap(screenHeight)
         val priceFloor = (screenHeight * 0.3).toInt()
         val collect = collectAddresses || config.needsFullTree
         val addressWhenNoPrice = config.snipingNoDest && config.priceFilterOn
@@ -300,11 +295,10 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                             }
                         }
                     } else {
-                        val m = JeenyLexicon.PRICE.matcher(norm)
-                        if (m.find() && node.bounds().top > priceFloor) {
-                            val number = m.group(1)?.takeIf { it.isNotBlank() } ?: m.group(2)
-                            price = JeenyLexicon.amount(number)
-                            if (price != null) priceViewId = node.viewIdSafe()
+                        val marked = JeenyLexicon.priceAmount(norm)
+                        if (marked != null && node.bounds().top > priceFloor) {
+                            price = marked
+                            priceViewId = node.viewIdSafe()
                         }
                         if (price == null) {
                             val digits = (JeenyLexicon.firstNumber(norm)?.replace(",", ".")?.replace("٫", ".") ?: "")
@@ -511,6 +505,12 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         private val RIDE_TYPE = setOf("city ride", "مشوار داخل المدينة")
         /** [ParsedRide.acceptWord] when the button was found by a fleet-learned id, not by a word. */
         const val LEARNED_ACCEPT_ID = -2
+        /** How many nodes one read walks on a screen [screenHeight] tall; screen profiles walk no more. */
+        fun nodeCap(screenHeight: Int): Int = when {
+            screenHeight <= 1600 -> 300
+            screenHeight <= 2400 -> 400
+            else -> 600
+        }
         /** Text, or the description when the node has no text at all (`Pk.dispatch`). */
         fun labelOf(node: UiNode): String = node.text ?: node.description.orEmpty()
     }

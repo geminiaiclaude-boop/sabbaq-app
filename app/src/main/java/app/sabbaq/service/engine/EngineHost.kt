@@ -385,27 +385,57 @@ class EngineHost(
         val target = action.ride.acceptNode
         if (target == null && !cfg.hasBlindCoords) return
         main.postDelayed({ flow.onWatchdog(pending, ::verifyActiveWindow)?.let(::handleOutcome) }, cfg.policy.timing.watchdogMs + pending.delayMs)
-        val tap = Runnable {
-            lastLadder = null
-            val point = if (cfg.hasBlindCoords) pending.tapX to pending.tapY else null
-            val finish = { method: String ->
-                listener.onTap(action.ride, action.decision, pending, method, System.currentTimeMillis() - detectedAtMs, ladderDetail())
-                if (isJeeny && action.ride.destination == null) lateCapture(pending, cfg, height)
-                if (!method.startsWith("not_dispatched")) {
-                    retryClick(pending, 0, SystemClock.uptimeMillis(), height)
-                    followUp(action.ride.profileId, 0, SystemClock.uptimeMillis(), height)
-                } else if (method == TapLadder.STALE) {
-                    // The card was rebuilt under the tap: read the window now and tap the same offer there (PostClickRetry).
-                    retryClick(pending, 0, SystemClock.uptimeMillis() - cfg.policy.timing.clickRetryGapMs, height)
-                }
-            }
-            when {
-                !allowed() -> finish("not_dispatched:gate")
-                target != null && !isRideAppNode(target) -> finish("not_dispatched:foreign_node")
-                else -> rootThenLadder(target, point, cfg, finish)
+        val finish = { method: String ->
+            listener.onTap(action.ride, action.decision, pending, method, System.currentTimeMillis() - detectedAtMs, ladderDetail())
+            if (isJeeny && action.ride.destination == null) lateCapture(pending, cfg, height)
+            if (!method.startsWith("not_dispatched")) {
+                retryClick(pending, 0, SystemClock.uptimeMillis(), height)
+                followUp(action.ride.profileId, 0, SystemClock.uptimeMillis(), height)
+            } else if (method == TapLadder.STALE) {
+                // The card was rebuilt under the tap: read the window now and tap the same offer there (PostClickRetry).
+                retryClick(pending, 0, SystemClock.uptimeMillis() - cfg.policy.timing.clickRetryGapMs, height)
             }
         }
-        if (pending.delayMs > 0) main.postDelayed(tap, pending.delayMs) else tap.run()
+        val tapNow = { node: UiNode? ->
+            lastLadder = null
+            // The saved turbo point is for an offer whose button was not read; a read button is tapped where it is.
+            val point = if (node == null && cfg.hasBlindCoords) pending.tapX to pending.tapY else null
+            when {
+                !allowed() -> finish("not_dispatched:gate")
+                node != null && !isRideAppNode(node) -> finish("not_dispatched:foreign_node")
+                else -> rootThenLadder(node, point, cfg, finish)
+            }
+        }
+        if (pending.delayMs <= 0) { tapNow(target); return }
+        main.postDelayed({ afterSmartDelay(pending, target, height, tapNow, finish) }, pending.delayMs)
+    }
+
+    /**
+     * The smart delay passed: the card read before it may have changed or moved, so the window is read again off the
+     * main thread and only the same offer is tapped, at its button as read now; another offer is left alone.
+     */
+    private fun afterSmartDelay(pending: PendingRide, target: UiNode?, height: Int, tapNow: (UiNode?) -> Unit, finish: (String) -> Unit) {
+        // A tap without a read button, or an offer with nothing to compare, cannot be checked again.
+        if (PostClickRetry.afterDelay(pending, flow.pending, null, target != null) == PostClickRetry.AfterDelay.TAP_AS_READ) { tapNow(target); return }
+        try {
+            readerPool.execute {
+                val cfg = config()
+                val root = runCatching { service.rootInActiveWindow }.getOrNull()
+                val app = root?.let { appOf(it.packageName?.toString(), cfg) }
+                val read = if (root == null || app == null) null else runCatching {
+                    RideApps.read(app, LiveNode(root), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() }, minutesSettled = true,
+                        appVersion = profileVersion(app, cfg))
+                }.getOrNull()
+                main.post {
+                    if (PostClickRetry.afterDelay(pending, flow.pending, read, true) == PostClickRetry.AfterDelay.TAP_READ_AGAIN) tapNow(read!!.acceptNode)
+                    else if (flow.pending === pending) {
+                        finish("not_dispatched:changed")
+                        flow.onWatchdog(pending)?.let(::handleOutcome)
+                    }
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+        }
     }
 
     /**
@@ -569,9 +599,13 @@ class EngineHost(
 
     private fun gestureAt(x: Float, y: Float, holdMs: Long = config().policy.timing.minTapHoldMs): Boolean {
         app.sabbaq.fleet.FloatingBubble.letTouchesThrough()
-        val path = Path().apply { moveTo(x, y) }
-        val gesture = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0L, holdMs)).build()
-        return runCatching { service.dispatchGesture(gesture, null, null) }.getOrDefault(false)
+        // A stroke at a negative point, or with no duration, throws on the main thread: clamped, and built inside the guard.
+        val (px, py) = TapStyle.onScreen(x, y)
+        return runCatching {
+            val path = Path().apply { moveTo(px, py) }
+            val gesture = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0L, holdMs.coerceAtLeast(1L))).build()
+            service.dispatchGesture(gesture, null, null)
+        }.getOrDefault(false)
     }
 
     private fun screenInUse(): Boolean = runCatching {

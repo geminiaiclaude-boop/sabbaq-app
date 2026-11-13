@@ -95,7 +95,9 @@ class BoltScreenReader(private val config: EngineConfig) {
         val addresses = records.filter { r -> r.top >= floor && isAddress(r) }
             .sortedBy { it.top }.map { it.text }.distinct()
         val pickup = if (addresses.size >= 2) addresses.first() else null
-        val destination = addresses.lastOrNull()
+        // One address alone is the pickup as often as the destination: only two, or Bolt's destination id, name it.
+        val destination = if (addresses.size >= 2) addresses.last()
+            else records.firstOrNull { it.id == "activeOrderDestinationTitle" && isAddress(it) }?.text
 
         val tripLength = rows.filter { hasWord(it.text, tripLengthWords) }.map { it.top }
         val isPickupTime = { top: Int -> tripLength.none { kotlin.math.abs(it - top) <= ROW_GAP } }
