@@ -279,10 +279,17 @@ class KeeperService : Service() {
         } catch (error: Exception) {
             Result.failure(error)
         }
-        return when {
-            restored.getOrNull() == true -> { resumeAfterOutage(); true }
-            restored.isSuccess -> stopForLicense()
-            else -> { pauseForOutage(); true }
+        val answer = when {
+            restored.getOrNull() == true -> true
+            restored.isSuccess -> false
+            else -> null
+        }
+        // Unreachable within the saved paid period: monitoring stays on (the tap gate reads the same period) and the
+        // next minute tries again; only the end of the paid period pauses it.
+        return when (KeeperLicense.unconfirmed(answer, Settings.subscriptionEndsAtMs, System.currentTimeMillis())) {
+            KeeperLicense.Action.RUN -> { resumeAfterOutage(); true }
+            KeeperLicense.Action.STOP -> stopForLicense()
+            KeeperLicense.Action.PAUSE -> { pauseForOutage(); true }
         }
     }
 
@@ -440,13 +447,20 @@ class KeeperService : Service() {
         stopSelf()
     }
 
+    @Volatile private var screenCheck: kotlinx.coroutines.Job? = null
+    @Volatile private var screenCheckedAt = 0L
+
     private fun registerScreenReceiver() {
         if (screenReceiver != null) return
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 // The device may have slept through the periodic check: refresh at once.
                 // Not while the saved session is still being restored: that is not a lost license.
-                serviceScope.launch { if (monitoringLive) checkStillAllowed() }
+                // Unlocking sends SCREEN_ON and then USER_PRESENT: one check, not two racing ones.
+                val now = SystemClock.elapsedRealtime()
+                if (!KeeperLicense.screenCheckDue(screenCheck?.isActive == true, screenCheckedAt, now)) return
+                screenCheckedAt = now
+                screenCheck = serviceScope.launch { if (monitoringLive) checkStillAllowed() }
             }
         }
         val filter = IntentFilter().apply {

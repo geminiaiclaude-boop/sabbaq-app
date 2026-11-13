@@ -32,6 +32,11 @@ import app.sabbaq.service.KeeperService
 import app.sabbaq.ui.MainActivity
 import kotlin.math.abs
 
+/** Whether the floating control drawn in one language must be drawn again (null: not drawn). */
+object BubbleLanguage {
+    fun rebuild(builtArabic: Boolean?, nowArabic: Boolean): Boolean = builtArabic != null && builtArabic != nowArabic
+}
+
 /**
  * The reference engine's floating control (its overlay sidebar), rebuilt for Sabbaq:
  * - collapsed: a 56 dp ring with the app icon, a status dot (green running, red stopped) and an
@@ -143,6 +148,8 @@ object FloatingBubble {
         val service = host ?: return
         val wanted = Settings.floatingBubble && permitted(service) && SupabaseClient.hasSavedSession()
         if (!wanted) { remove(); FloatingControlService.sync(service, false); return }
+        // Its labels are drawn once, in the language of the moment: a language change rebuilds it.
+        if (BubbleLanguage.rebuild(builtArabic, LocaleManager.isArabic())) remove()
         if (root == null) build(service)
         applyState()
         // Monitoring holds the process while it runs; otherwise the control's own service does.
@@ -277,6 +284,7 @@ object FloatingBubble {
 
         if (runCatching { wm.addView(frame, lp) }.isFailure) return
         root = frame; params = lp; collapsed = collapsedView; card = cardView; glow = glowView; dot = statusDot
+        builtArabic = ar
         engineEmoji = emoji; engineText = engineLabel; engineButton = engine; adminButton = admin
         main.post { snapToEdge(wm, frame, lp) }
     }
@@ -384,7 +392,11 @@ object FloatingBubble {
         runCatching { wm?.removeView(view) }
         root = null; params = null; collapsed = null; card = null; glow = null; dot = null
         engineEmoji = null; engineText = null; engineButton = null; adminButton = null
+        builtArabic = null
     }
+
+    /** The language the control's labels were drawn in; null while it is not shown. */
+    private var builtArabic: Boolean? = null
 
     const val EXTRA_ROUTE = "app.sabbaq.extra.ROUTE"
 }

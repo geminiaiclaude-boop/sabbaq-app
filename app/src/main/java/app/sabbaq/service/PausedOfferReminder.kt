@@ -21,7 +21,8 @@ import app.sabbaq.ui.MainActivity
  * for a night of offers with nothing telling them (2026-11-01), and for a day after a single reminder (2026-11-12).
  */
 object PausedOfferReminder {
-    private const val NOTIFICATION_ID = 1004
+    /** Its own id: 1004 is the floating button's foreground notification, which this replaced (NotificationIdsTest). */
+    private const val NOTIFICATION_ID = 1007
     private val ACCEPT_WORDS = listOf("\u0642\u0628\u0648\u0644", "accept")
     @Volatile private var shownSinceStop = false
     @Volatile private var lastAtMs = 0L

@@ -87,7 +87,8 @@ object SystemAlerts {
     private const val KEY_ALERTED = "alerted"
     private const val KEY_REMINDED = "reminded"
     private const val BASE_ID = 20_000
-    private const val REMINDER_ID = 1005
+    /** Not 1005, the update notice's id and request code: one replaced the other (NotificationIdsTest). */
+    private const val REMINDER_ID = 1008
     private const val MAX_AGE_MS = 24L * 60 * 60 * 1000
 
     /** Account changes worth a phone alert; the others already raise their own or need none. */

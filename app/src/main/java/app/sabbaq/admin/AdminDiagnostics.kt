@@ -52,6 +52,8 @@ object AdminDiagnostics {
         "keeper_license_lost" to ("توقفت المتابعة لأن الاشتراك لم يعد صالحًا" to "تحقق من اشتراكه في قسم السائقين وجدده إن لزم."),
         "keeper_notifications_denied" to ("توقفت المتابعة لأن إذن الإشعارات مسحوب" to "وجّهه لتفعيل إشعارات سبّاق ثم تشغيل المتابعة."),
         "keeper_disclosure_withdrawn" to ("سحب موافقة إفصاح إمكانية الوصول" to "اطلب منه الموافقة على الإفصاح ثم تشغيل المتابعة."),
+        "kill_nudge" to ("أوقف أندرويد سبّاق في الخلفية فأُرسل له تنبيه لإكمال إعدادات جواله" to "تابع معه إكمال «جاهزية الجهاز» أو قفل سبّاق في التطبيقات الأخيرة."),
+        "kill_nudge_blocked" to ("أوقف أندرويد سبّاق في الخلفية ولم يصله التنبيه لأن إشعارات سبّاق مطفأة" to "اطلب منه تفعيل إشعارات سبّاق ثم إكمال «جاهزية الجهاز»."),
     )
 
     private val REJECTION_AR = mapOf(
@@ -110,6 +112,8 @@ object AdminDiagnostics {
         "keeper_license_lost" to ("Monitoring stopped because the subscription is no longer valid" to "Check their subscription in the drivers section and renew it if needed."),
         "keeper_notifications_denied" to ("Monitoring stopped because the notifications permission was revoked" to "Guide them to enable Sabbaq's notifications, then start monitoring."),
         "keeper_disclosure_withdrawn" to ("They withdrew the accessibility disclosure consent" to "Ask them to accept the disclosure, then start monitoring."),
+        "kill_nudge" to ("Android stopped Sabbaq in the background and they were told to finish the phone settings" to "Help them finish «Device readiness» or lock Sabbaq in recent apps."),
+        "kill_nudge_blocked" to ("Android stopped Sabbaq in the background and the notice never reached them: Sabbaq's notifications are off" to "Ask them to turn Sabbaq's notifications on, then finish «Device readiness»."),
     )
 
     private val REJECTION_EN = mapOf(

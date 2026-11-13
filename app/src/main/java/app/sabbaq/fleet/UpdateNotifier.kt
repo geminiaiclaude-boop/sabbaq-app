@@ -38,6 +38,7 @@ object UpdateNotifier {
     const val ROUTE_UPDATE = "update"
     private const val CHANNEL_ID = "sabbaq_updates"
     private const val NOTIFICATION_ID = 1005
+    const val ACTION_OPEN_UPDATE = "app.sabbaq.action.OPEN_UPDATE"
     private const val PREFS = "sabbaq_update_notice"
     private const val KEY_NOTIFIED = "notified_code"
 
@@ -63,7 +64,9 @@ object UpdateNotifier {
         val text = notes.ifBlank { app.getString(R.string.upd_notif_body) }
         val open = PendingIntent.getActivity(
             app, NOTIFICATION_ID,
+            // Its own action: PendingIntents that differ only in extras are one PendingIntent, and the route would be lost.
             Intent(app, MainActivity::class.java)
+                .setAction(ACTION_OPEN_UPDATE)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(FloatingBubble.EXTRA_ROUTE, ROUTE_UPDATE),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
