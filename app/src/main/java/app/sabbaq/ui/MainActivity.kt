@@ -187,10 +187,22 @@ class MainActivity : AppCompatActivity() {
         kotlinx.coroutines.MainScope().launch { app.sabbaq.fleet.ApkUpdater.update(this@MainActivity, release) }
     }
 
+    /** The reminder's «شغّل سبّاق»: the app is in front, so the system lets monitoring start (MonitoringStarter). */
+    private fun startMonitoringIfAsked(intent: Intent?) {
+        if (intent?.getStringExtra(app.sabbaq.fleet.FloatingBubble.EXTRA_ROUTE) != app.sabbaq.service.PausedOfferReminder.ROUTE_START) return
+        intent.removeExtra(app.sabbaq.fleet.FloatingBubble.EXTRA_ROUTE)
+        val why = app.sabbaq.service.MonitoringStarter.start(this)
+        runCatching { app.sabbaq.telemetry.TelemetryRepository.trace(app.sabbaq.core.TelemetryStage.PAUSED,
+            if (why == null) "monitoring_on:reminder" else "reminder_start_fail.$why") }
+        if (why == null) android.widget.Toast.makeText(this,
+            if (app.sabbaq.LocaleManager.isArabic()) "تم تشغيل سبّاق" else "Sabbaq started", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         startUpdateIfAsked(intent)
+        startMonitoringIfAsked(intent)
         routeFromIntent(intent)
     }
 
@@ -205,6 +217,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         app.sabbaq.celebrate.CelebrationCenter.onForeground()
+        app.sabbaq.service.MonitoringStarter.tryPending(this, "app")
     }
 
     override fun onStop() {
@@ -216,6 +229,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) startUpdateIfAsked(intent)
+        if (savedInstanceState == null) startMonitoringIfAsked(intent)
         routeFromIntent(intent)
         val navigation = ViewModelProvider(this)[SessionNavigationViewModel::class.java]
         navigation.initialize(

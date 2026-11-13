@@ -368,7 +368,11 @@ object FloatingBubble {
         }
         val canStart = Settings.a11yDisclosureAccepted &&
             (SupabaseClient.hasValidLicense() || Settings.subscriptionEndsAtMs > System.currentTimeMillis())
-        if (!canStart) { openApp(ctx, admin = false); return }
+        if (!canStart) {
+            // The driver asked to run: kept so Sabbaq starts by itself once what is missing is done (PendingStart).
+            Settings.startPendingAtMs = System.currentTimeMillis()
+            openApp(ctx, admin = false); return
+        }
         Settings.monitoringWanted = true
         Settings.isActive = true
         val why = KeeperService.resumeOrWhy(ctx)

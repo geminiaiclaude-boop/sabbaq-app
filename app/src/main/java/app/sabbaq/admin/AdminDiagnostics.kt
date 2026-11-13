@@ -161,6 +161,19 @@ object AdminDiagnostics {
         health()[r]?.let { return it.first }
         keeper()[r]?.let { return it.first }
         GATE[r]?.let { return if (ar) it.first else it.second }
+        if (r.startsWith("monitoring_on:")) {
+            val how = when (r.substringAfter(':')) {
+                "auto.a11y" -> if (ar) "بدأت وحدها بعد تفعيل خدمة الوصول" else "started by itself once Accessibility was on"
+                "auto.app" -> if (ar) "بدأت وحدها عند فتح سبّاق بعد اكتمال الإعداد" else "started by itself when Sabbaq opened with the setup complete"
+                "reminder" -> if (ar) "شغّلها السائق من تذكير «وصلك عرض»" else "the driver started it from the «offer arrived» reminder"
+                else -> r.substringAfter(':')
+            }
+            return (if (ar) "بدأت المتابعة: " else "Monitoring started: ") + how
+        }
+        if (r.startsWith("monitoring_off:auto_fail.") || r.startsWith("reminder_start_fail.")) {
+            return (if (ar) "تعذر بدء المتابعة تلقائيًا، وستُعاد المحاولة: " else "Monitoring could not start by itself and will try again: ") +
+                r.substringAfterLast('.')
+        }
         if (r.startsWith("monitoring_off:bubble_fail.")) {
             val why = when (r.substringAfter("bubble_fail.")) {
                 "no_session" -> if (ar) "ليس مسجلًا الدخول" else "not signed in"
