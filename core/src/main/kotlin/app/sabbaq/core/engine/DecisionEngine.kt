@@ -133,8 +133,9 @@ object DecisionEngine {
     ): Decision {
         // Under OR an unread price is no pass: «price ≥ 20 OR time ≤ 5» may not accept an unknown price at 15 minutes.
         // With nothing else known it decides as AND does (an ambiguous offer's unread price passes there).
-        // An unknown destination is no pass either (owner 2026-11-13): it may not accept an offer price and time turned down.
-        val known = checks.filter { (name, _) -> !(priceUnknown && name == "price") && !(destinationUnknown && name == "destination") }
+        // What Sabbaq could not read (a fare, a destination) passes under OR as under AND (owner 2026-11-13: a gap in
+        // Sabbaq never turns an offer down; the gap is fixed instead).
+        val known = checks
         val accept = when {
             checks.isEmpty() -> true
             mode == LogicMode.OR && known.isNotEmpty() -> known.any { it.second }
@@ -149,7 +150,9 @@ object DecisionEngine {
     private fun priceMatches(price: Double?, ambiguous: Boolean, config: EngineConfig): Boolean = when {
         !config.priceFilterOn -> true
         price != null -> inRange(price, config.minPrice, config.maxPrice)
-        else -> ambiguous
+        // A fare Sabbaq could not read is Sabbaq's gap, not the driver's condition (owner 2026-11-13): it never
+        // rejects or blocks an offer; the reader is fixed instead (failed_price.p-none-* shows where).
+        else -> true
     }
 
     private fun timeMatches(price: Double?, minutes: Int?, config: EngineConfig): Boolean {

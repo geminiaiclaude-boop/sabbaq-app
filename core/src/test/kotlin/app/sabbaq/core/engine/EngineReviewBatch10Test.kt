@@ -31,30 +31,24 @@ class EngineReviewBatch10Test {
             assertTrue("what is routed is listed: $p", RideApps.isListed(p))
     }
 
-    /** E3: «price ≥ 20 OR time ≤ 5» never accepts an unread price at 15 minutes. */
-    @Test fun e3_an_unread_price_is_no_pass_under_or() {
+    /**
+     * Owner 2026-11-13: a value Sabbaq could not read (fare, destination) never turns an offer down, under OR as under
+     * AND; only the driver's conditions on what was read do. The reading gap is fixed instead.
+     */
+    @Test fun what_sabbaq_could_not_read_never_rejects() {
         val or = EngineConfig(priceEnabled = true, minPrice = 20.0, timeEnabled = true, maxTime = 5, logicMode = LogicMode.OR)
         val unknown = ParsedRide(price = null, minutes = 15, acceptNode = accept, addressAmbiguous = true)
-        val d = DecisionEngine.decide(unknown, or)
-        assertFalse(d.accept)
-        assertEquals("failed_time", d.reason)
-        // The same through the full path (a keyword condition on).
-        assertFalse(DecisionEngine.decide(unknown, or.copy(destHomeMode = DestinationMode.EXCLUDE, destExcludeEnabled = true, destExcludeKeywords = "x")).accept)
-        assertTrue("a known time still accepts alone", DecisionEngine.decide(unknown.copy(minutes = 3), or).accept)
-        assertTrue("a known price still accepts alone", DecisionEngine.decide(unknown.copy(price = 25.0), or).accept)
-        // With the price alone the AND rule stands (ReviewFixesTest.c03): an ambiguous offer's unread price passes.
-        assertTrue(DecisionEngine.decide(unknown, EngineConfig(priceEnabled = true, minPrice = 20.0, logicMode = LogicMode.OR)).accept)
-    }
-
-    /** Owner 2026-11-13: an unknown destination is no pass under OR either; price and time decide. */
-    @Test fun an_unknown_destination_is_no_pass_under_or() {
-        val or = EngineConfig(priceEnabled = true, minPrice = 20.0, timeEnabled = true, maxTime = 5, logicMode = LogicMode.OR,
-            destCheckEnabled = true, destHomeMode = DestinationMode.INCLUDE, destKeywords = "النرجس")
-        val hidden = ParsedRide(price = 10.0, minutes = 15, acceptNode = accept, addressAmbiguous = true)
-        assertFalse(DecisionEngine.decide(hidden, or).accept)
-        assertTrue("a known time still accepts", DecisionEngine.decide(hidden.copy(minutes = 3), or).accept)
-        assertTrue("a known destination still accepts", DecisionEngine.decide(
-            hidden.copy(addressAmbiguous = false, destination = "حي النرجس", addresses = listOf("حي العليا", "حي النرجس")), or).accept)
+        assertTrue(DecisionEngine.decide(unknown, or).accept)
+        assertTrue(DecisionEngine.decide(unknown, or.copy(logicMode = LogicMode.AND, maxTime = 30)).accept)
+        assertTrue(DecisionEngine.decide(unknown.copy(addressAmbiguous = false, destination = "حي النرجس",
+            addresses = listOf("حي العليا", "حي النرجس")), or.copy(logicMode = LogicMode.AND, maxTime = 30)).accept)
+        val dest = or.copy(destCheckEnabled = true, destHomeMode = DestinationMode.INCLUDE, destKeywords = "النرجس")
+        assertTrue("a hidden destination does not reject", DecisionEngine.decide(unknown.copy(price = 10.0), dest).accept)
+        // What was read still decides.
+        val read = ParsedRide(price = 10.0, minutes = 15, acceptNode = accept, addressAmbiguous = false,
+            destination = "حي العليا", addresses = listOf("حي الملقا", "حي العليا"))
+        assertFalse(DecisionEngine.decide(read, dest).accept)
+        assertFalse(DecisionEngine.decide(read.copy(minutes = 15), or.copy(logicMode = LogicMode.AND)).accept)
     }
 
     /** E4: a live profile that read the destination makes the offer unambiguous. */
