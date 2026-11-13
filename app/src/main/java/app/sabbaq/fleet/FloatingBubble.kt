@@ -373,6 +373,19 @@ object FloatingBubble {
             Settings.startPendingAtMs = System.currentTimeMillis()
             openApp(ctx, admin = false); return
         }
+        if (!app.sabbaq.telemetry.DeviceHealthProbe.accessibilityEnabled(ctx)) {
+            // Monitoring without the accessibility service reads no offer (2026-11-13: two drivers «on» with it off):
+            // its setting opens, and Sabbaq starts by itself once it is on (PendingStart).
+            Settings.startPendingAtMs = System.currentTimeMillis()
+            runCatching { app.sabbaq.telemetry.TelemetryRepository.trace(app.sabbaq.core.TelemetryStage.PAUSED, "bubble_start_needs_a11y") }
+            Toast.makeText(ctx, if (ar) "فعّل خدمة الوصول لسبّاق، وسيبدأ العمل وحده بعدها" else "Turn on Sabbaq's accessibility service; it starts by itself then",
+                Toast.LENGTH_LONG).show()
+            runCatching {
+                ctx.startActivity(app.sabbaq.ui.AccessibilitySetup.accessibilitySettingsIntent(ctx).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.onFailure { openApp(ctx, admin = false) }
+            applyState()
+            return
+        }
         Settings.monitoringWanted = true
         Settings.isActive = true
         val why = KeeperService.resumeOrWhy(ctx)

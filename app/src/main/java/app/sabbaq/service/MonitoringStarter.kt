@@ -20,6 +20,8 @@ object MonitoringStarter {
         if (!Settings.a11yDisclosureAccepted) return "no_disclosure"
         if (!SupabaseClient.hasValidLicense() && Settings.subscriptionEndsAtMs <= now) return "no_licence"
         if (!SupabaseClient.hasSavedSession()) return "no_session"
+        // Monitoring without the accessibility service reads no offer (2026-11-13: two drivers «on» with it off).
+        if (!app.sabbaq.telemetry.DeviceHealthProbe.accessibilityEnabled(context)) return "no_a11y"
         Settings.monitoringWanted = true
         Settings.isActive = true
         val why = KeeperService.resumeOrWhy(context)

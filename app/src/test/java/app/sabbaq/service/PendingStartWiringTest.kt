@@ -20,6 +20,15 @@ class PendingStartWiringTest {
         assertTrue(src("src/main/java/app/sabbaq/fleet/FloatingBubble.kt").contains("Settings.startPendingAtMs = System.currentTimeMillis()"))
     }
 
+    /** 2026-11-13: two drivers had monitoring «on» with the accessibility service off, reading no offer at all. */
+    @Test fun no_start_path_runs_without_the_accessibility_service() {
+        val bubble = src("src/main/java/app/sabbaq/fleet/FloatingBubble.kt")
+        assertTrue(bubble.indexOf("DeviceHealthProbe.accessibilityEnabled(ctx)") in 0 until bubble.indexOf("Settings.monitoringWanted = true"))
+        val starter = src("src/main/java/app/sabbaq/service/MonitoringStarter.kt")
+        assertTrue(starter.indexOf("DeviceHealthProbe.accessibilityEnabled(context)") in 0 until starter.indexOf("Settings.monitoringWanted = true"))
+        assertTrue(src("src/main/java/app/sabbaq/ui/SettingsScreen.kt").contains("!accessibilityEnabled"))
+    }
+
     @Test fun the_reminder_starts_sabbaq_in_one_tap() {
         val reminder = src("src/main/java/app/sabbaq/service/PausedOfferReminder.kt")
         assertTrue(reminder.contains(".addAction(") && reminder.contains("ROUTE_START") && reminder.contains("FLAG_IMMUTABLE"))

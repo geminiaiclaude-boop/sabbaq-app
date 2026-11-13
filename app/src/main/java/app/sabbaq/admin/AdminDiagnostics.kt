@@ -161,6 +161,8 @@ object AdminDiagnostics {
         health()[r]?.let { return it.first }
         keeper()[r]?.let { return it.first }
         GATE[r]?.let { return if (ar) it.first else it.second }
+        if (r == "bubble_start_needs_a11y") return if (ar) "ضغط «تشغيل» وخدمة الوصول مطفأة: فُتح إعدادها، وسيبدأ سبّاق وحده بعد تفعيلها"
+            else "Start pressed with the accessibility service off: its setting opened; Sabbaq starts by itself once it is on"
         if (r.startsWith("monitoring_on:")) {
             val how = when (r.substringAfter(':')) {
                 "auto.a11y" -> if (ar) "بدأت وحدها بعد تفعيل خدمة الوصول" else "started by itself once Accessibility was on"
