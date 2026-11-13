@@ -1,5 +1,11 @@
 package app.sabbaq.core.engine
 
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+
 /**
  * The accept tap's ladder (`executeFallbackClicks`, §8): the accessibility click on the node that was read, then its
  * parent within the tap rules, then a gesture at its centre, in the order the policy gives.
@@ -8,7 +14,9 @@ package app.sabbaq.core.engine
  * read can refuse the click, or hold it while the app is busy (Jeeny 24.0.0, 2026-11-12: a refused click, then a
  * gesture 1.6 s after the offer, and the offer gone). A refused or late click therefore refreshes the node and clicks
  * it once more at once; the gesture takes the node's bounds after that refresh, never the ones read before the card
- * moved; and a node that no longer exists is not tapped blind: the host reads the screen afresh ([STALE]).
+ * moved; and a node that no longer exists is not tapped blind: the host reads the screen afresh ([STALE]). The parent's
+ * click goes through the same capped click: it is the same ride app holding the same thread, so it may not hold the
+ * tap back either.
  */
 object TapLadder {
     /** How long the click may hold before the ladder moves on (policy timing "semantic_cap_ms"). */
@@ -28,8 +36,31 @@ object TapLadder {
     data class Outcome(val method: String, val first: Answer? = null, val refreshed: Boolean = false)
 
     /**
-     * Taps [node] (or the blind [point]). [click] performs one capped accessibility click; [parentOk] says whether a
-     * parent may be clicked for its child (never a card taller than the policy's share); [gesture] sends a tap at a
+     * One accessibility [click] run on [pool] that holds the caller at most [capMs]. A click still waiting for a pool
+     * thread when the cap passes is withdrawn: both threads can be held by the ride app (the click and the refreshed
+     * click), and the parent's click queued behind them would otherwise land seconds later, after the ladder had
+     * moved on to the gesture. A click already running is left to the ride app. A pool that refuses work (the service
+     * is closing) clicks on the caller's thread, as before the cap.
+     */
+    fun cappedClick(pool: ExecutorService, capMs: Long, click: () -> Boolean): Answer {
+        val task = try {
+            pool.submit(Callable { click() })
+        } catch (_: RejectedExecutionException) {
+            return if (click()) Answer.YES else Answer.NO
+        }
+        return try {
+            if (task.get(capMs, TimeUnit.MILLISECONDS)) Answer.YES else Answer.NO
+        } catch (_: TimeoutException) {
+            task.cancel(false)
+            Answer.LATE
+        } catch (_: Exception) {
+            Answer.NO
+        }
+    }
+
+    /**
+     * Taps [node] (or the blind [point]). [click] performs one capped accessibility click, on the node or on its parent;
+     * [parentOk] says whether a parent may be clicked for its child (never a card taller than the policy's share); [gesture] sends a tap at a
      * centre inside a box of the given size and answers whether the system took it.
      */
     fun run(
@@ -56,7 +87,7 @@ object TapLadder {
             }
             "parent" -> if (node != null && !gone) {
                 val parent = runCatching { node.parent() }.getOrNull()
-                if (parentOk(parent) && runCatching { parent?.click() }.getOrNull() == true) return Outcome("parent", first, refreshed)
+                if (parent != null && parentOk(parent) && runCatching { click(parent) }.getOrNull() == Answer.YES) return Outcome("parent", first, refreshed)
             }
             "gesture" -> break
         }

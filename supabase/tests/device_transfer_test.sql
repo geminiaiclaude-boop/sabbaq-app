@@ -201,3 +201,6 @@ reset role;
 
 -- The administration counts the builds that run; the guard compares like with like (0081).
 \ir admin_running_builds_test.sql
+
+-- An extension by the administration activates a pending account (0082).
+\ir grant_days_pending_test.sql

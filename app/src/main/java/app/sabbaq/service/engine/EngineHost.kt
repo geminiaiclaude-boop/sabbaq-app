@@ -35,10 +35,7 @@ import app.sabbaq.core.TelemetryStage
 import app.sabbaq.telemetry.TelemetryRepository
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import java.util.concurrent.Callable
 import java.util.concurrent.RejectedExecutionException
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -525,20 +522,8 @@ class EngineHost(
     }
 
     /** One accessibility click that holds the main thread at most [capMs]; a click still running is left to the ride app. */
-    private fun cappedClick(node: UiNode, capMs: Long): TapLadder.Answer {
-        val click = try {
-            tapper.submit(Callable { node.click() })
-        } catch (_: RejectedExecutionException) {
-            return if (node.click()) TapLadder.Answer.YES else TapLadder.Answer.NO
-        }
-        return try {
-            if (click.get(capMs, TimeUnit.MILLISECONDS)) TapLadder.Answer.YES else TapLadder.Answer.NO
-        } catch (_: TimeoutException) {
-            TapLadder.Answer.LATE
-        } catch (_: Exception) {
-            TapLadder.Answer.NO
-        }
-    }
+    private fun cappedClick(node: UiNode, capMs: Long): TapLadder.Answer =
+        TapLadder.cappedClick(tapper, capMs) { node.click() }
 
     /** On a rooted phone the reference first writes the touch into the screen (RootTap), and climbs the ladder only if that fails. */
     private fun rootThenLadder(node: UiNode?, point: Pair<Int, Int>?, cfg: EngineConfig, finish: (String) -> Unit) {

@@ -47,8 +47,12 @@ class TapLadderTest {
 
     private class Gestures { val sent = ArrayList<List<Int>>() }
 
-    private fun run(card: Card, methods: List<String> = all, g: Gestures = Gestures(), parentOk: Boolean = false) =
-        TapLadder.run(card, null, methods, click = { (it as Card).answer() }, parentOk = { parentOk },
+    /** The nodes the ladder handed to the capped click, in order; a parent reaches it like the button itself. */
+    private val capped = ArrayList<UiNode>()
+
+    private fun run(card: Card, methods: List<String> = all, g: Gestures = Gestures(), parentOk: Boolean = false,
+                    parentAnswer: TapLadder.Answer = TapLadder.Answer.YES) =
+        TapLadder.run(card, null, methods, click = { n -> capped += n; if (n is Card) n.answer() else parentAnswer }, parentOk = { parentOk },
             gesture = { x, y, w, h -> g.sent += listOf(x, y, w, h); true })
 
     @Test fun a_click_the_button_takes_is_the_tap() {
@@ -102,7 +106,22 @@ class TapLadderTest {
         val parent = FakeNode(isClickable = true, rect = Bounds(65, 2414, 1159, 2570))
         val card = Card(settled, ArrayDeque(listOf(TapLadder.Answer.NO, TapLadder.Answer.NO)), settled, parentNode = parent)
         assertEquals("parent", run(card, parentOk = true).method)
-        assertEquals(1, parent.clicks)
+        // Through the capped click, never the node's own click, which could hold the main thread.
+        assertEquals(listOf<UiNode>(card, card, parent), capped)
+        assertEquals(0, parent.clicks)
+    }
+
+    /** The ride app holding the parent's click held the tap back for seconds; the cap applies to it as to the button. */
+    @Test fun a_parent_click_held_past_the_cap_does_not_hold_the_tap_back() {
+        val g = Gestures()
+        val parent = FakeNode(isClickable = true, rect = Bounds(65, 2414, 1159, 2570))
+        val card = Card(settled, ArrayDeque(listOf(TapLadder.Answer.LATE, TapLadder.Answer.LATE)), settled, parentNode = parent)
+        val out = run(card, g = g, parentOk = true, parentAnswer = TapLadder.Answer.LATE)
+        assertEquals("gesture", out.method)
+        assertEquals(TapLadder.Answer.LATE, out.first)
+        assertEquals(listOf<UiNode>(card, card, parent), capped)
+        assertEquals(0, parent.clicks)
+        assertEquals(1, g.sent.size)
     }
 
     @Test fun the_blind_point_is_tapped_without_a_node() {
@@ -119,6 +138,28 @@ class TapLadderTest {
         val card = Card(settled, ArrayDeque(listOf(TapLadder.Answer.NO, TapLadder.Answer.NO)), settled)
         assertEquals("not_dispatched:no_method", run(card, methods = listOf("semantic"), g = g).method)
         assertTrue(g.sent.isEmpty())
+    }
+
+    /** Both tap threads held by the ride app: a click still queued when the cap passes is withdrawn, never sent late. */
+    @Test fun a_queued_click_past_the_cap_is_never_sent_after_the_ladder_moved_on() {
+        val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val held = java.util.concurrent.CountDownLatch(1)
+        pool.submit { held.await() }
+        val sent = java.util.concurrent.atomic.AtomicBoolean(false)
+        assertEquals(TapLadder.Answer.LATE, TapLadder.cappedClick(pool, 30) { sent.set(true); true })
+        held.countDown()
+        pool.shutdown()
+        assertTrue(pool.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals(false, sent.get())
+    }
+
+    @Test fun a_click_within_the_cap_answers_and_a_refusing_pool_clicks_in_place() {
+        val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+        assertEquals(TapLadder.Answer.YES, TapLadder.cappedClick(pool, 1000) { true })
+        assertEquals(TapLadder.Answer.NO, TapLadder.cappedClick(pool, 1000) { false })
+        assertEquals(TapLadder.Answer.NO, TapLadder.cappedClick(pool, 1000) { error("ride app threw") })
+        pool.shutdownNow()
+        assertEquals(TapLadder.Answer.YES, TapLadder.cappedClick(pool, 1000) { true })
     }
 
     @Test fun an_empty_button_is_not_tapped() {
