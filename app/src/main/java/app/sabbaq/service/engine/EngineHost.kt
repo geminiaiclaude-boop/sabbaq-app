@@ -537,7 +537,8 @@ class EngineHost(
         val out = TapLadder.run(node, point, cfg.policy.tap.methods,
             click = { cappedClick(it, cfg.policy.timing.semanticCapMs) },
             parentOk = { ScreenProfiles.parentAllowed(it, cfg.policy.tap.maxTargetShare, height) },
-            gesture = { x, y, w, h -> styledGesture(x.toFloat(), y.toFloat(), w, h) })
+            gesture = { x, y, w, h -> styledGesture(x.toFloat(), y.toFloat(), w, h) },
+            refresh = { n -> TapLadder.cappedClick(tapper, cfg.policy.timing.semanticCapMs) { n.refresh() } })
         lastLadder = out
         lastLadderMs = SystemClock.uptimeMillis() - started
         return out.method

@@ -70,6 +70,7 @@ object TapLadder {
         click: (UiNode) -> Answer,
         parentOk: (UiNode?) -> Boolean,
         gesture: (x: Int, y: Int, w: Int, h: Int) -> Boolean,
+        refresh: (UiNode) -> Answer = { if (it.refresh()) Answer.YES else Answer.NO },
     ): Outcome {
         val read = node?.bounds()
         if (point == null && (read == null || read.isEmpty)) return Outcome("not_dispatched:empty_bounds")
@@ -81,7 +82,13 @@ object TapLadder {
                 val answer = click(node)
                 if (first == null) first = answer
                 if (answer == Answer.YES) return Outcome("semantic", first, refreshed)
-                if (!node.refresh()) { gone = true; continue }
+                // Reading the node again is a call the ride app answers on its own main thread, the one holding a late
+                // click: it is capped like a click, and one that does not answer in time leaves the button's place as read.
+                when (refresh(node)) {
+                    Answer.NO -> { gone = true; continue }
+                    Answer.LATE -> continue
+                    Answer.YES -> Unit
+                }
                 refreshed = true
                 if (click(node) == Answer.YES) return Outcome("semantic_refreshed", first, true)
             }

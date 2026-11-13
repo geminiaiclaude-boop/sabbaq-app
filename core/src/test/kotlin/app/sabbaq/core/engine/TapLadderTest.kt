@@ -78,6 +78,24 @@ class TapLadderTest {
         assertEquals(TapLadder.Answer.LATE, out.first)
     }
 
+    /**
+     * The refresh after a late click is answered on the same ride-app thread that holds the click: done in place it
+     * held Sabbaq's main thread for as long. It goes through the cap, and one that does not answer leaves the gesture
+     * on the place read before.
+     */
+    @Test fun a_refresh_held_past_the_cap_does_not_hold_the_tap_back() {
+        val g = Gestures()
+        val card = Card(sliding, ArrayDeque(listOf(TapLadder.Answer.LATE)), settled)
+        var asked = 0
+        val out = TapLadder.run(card, null, all, click = { n -> (n as Card).answer() }, parentOk = { false },
+            gesture = { x, y, w, h -> g.sent += listOf(x, y, w, h); true },
+            refresh = { asked++; TapLadder.Answer.LATE })
+        assertEquals("gesture", out.method)
+        assertEquals(1, asked)
+        assertEquals(0, card.refreshes)
+        assertEquals(listOf(listOf(sliding.centerX, sliding.centerY, sliding.right - sliding.left, sliding.bottom - sliding.top)), g.sent)
+    }
+
     @Test fun the_gesture_lands_where_the_button_is_now_not_where_it_was_read() {
         val g = Gestures()
         val card = Card(sliding, ArrayDeque(listOf(TapLadder.Answer.NO, TapLadder.Answer.NO)), settled)
