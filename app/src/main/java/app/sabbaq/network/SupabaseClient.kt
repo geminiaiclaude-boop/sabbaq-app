@@ -688,7 +688,7 @@ object SupabaseClient {
                 // A server refusal means the refresh token is dead. Network/server failures
                 // are returned to the caller and leave the encrypted vault intact for retry.
                 if (failure is RefreshRefusedException) {
-                    SessionVault.clear(context)
+                    endRefusedSession()
                     return@renewMutex Result.success(false)
                 }
                 return@renewMutex Result.failure(failure)
@@ -725,9 +725,7 @@ object SupabaseClient {
             if (exchanged.exceptionOrNull() is RefreshRefusedException) {
                 sessions.clearIfMatches(current.token)
                 refreshToken = null
-                appContext?.let(SessionVault::clear)
-                app.sabbaq.Settings.subscriptionEndsAtMs = 1L
-                app.sabbaq.Settings.stopMonitoring("session_refused")
+                endRefusedSession()
             }
             return@renewMutex false
         }
@@ -742,6 +740,18 @@ object SupabaseClient {
             }
         }
         true
+    }
+
+    /**
+     * The server refused the saved refresh token: the session ended elsewhere (signed out, account blocked or deleted).
+     * That is an explicit refusal, so the saved paid period stops the tap gate here as it does after a refused licence
+     * (rule 6). The tap gate reads only the saved end date and the driver's switch: after a process restart the resume
+     * used to wipe the vault and keep both, so a blocked account went on accepting until its old end date.
+     */
+    private fun endRefusedSession() {
+        appContext?.let(SessionVault::clear)
+        app.sabbaq.Settings.subscriptionEndsAtMs = 1L
+        app.sabbaq.Settings.stopMonitoring("session_refused")
     }
 
     private suspend fun exchangeRefreshToken(token: String): Result<Pair<String, String>> = networkCall {
