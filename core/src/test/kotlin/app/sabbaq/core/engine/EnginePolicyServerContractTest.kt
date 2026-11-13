@@ -80,7 +80,9 @@ class EnginePolicyServerContractTest {
             (d["destination_hold_ms"] as JsonArray).map { (it as JsonPrimitive).long })
         val flags = (d["flags"] as JsonArray).map { (it as JsonPrimitive).content }
         assertEquals(EnginePolicy.DecisionRules.FLAGS.keys.toList(), flags)
-        assertEquals(EnginePolicy.DECISION_KEYS, setOf("destination_hold_ms", "place_terms", "max_holds", "clock_tamper_hours") + flags)
+        assertEquals(EnginePolicy.DECISION_KEYS, setOf("destination_hold_ms", "place_terms", "max_holds", "clock_tamper_hours", "zone_hold_ms", "zone_holds") + flags)
+        assertEquals(listOf(EnginePolicy.ZONE_HOLD.first, EnginePolicy.ZONE_HOLD.last), (d["zone_hold_ms"] as JsonArray).map { (it as JsonPrimitive).long })
+        assertEquals(listOf(EnginePolicy.ZONE_HOLDS_RANGE.first.toLong(), EnginePolicy.ZONE_HOLDS_RANGE.last.toLong()), (d["zone_holds"] as JsonArray).map { (it as JsonPrimitive).long })
         val terms = d["place_terms"] as JsonObject
         assertEquals(EnginePolicy.MAX_PLACE_GROUPS.toLong(), (terms["max_groups"] as JsonPrimitive).long)
         assertEquals(listOf(EnginePolicy.PLACE_GROUP_SIZE.first.toLong(), EnginePolicy.PLACE_GROUP_SIZE.last.toLong()),
@@ -96,6 +98,7 @@ class EnginePolicyServerContractTest {
         assertEquals(EnginePolicy.SCHEMA2_LISTS.toSet(), (spec["schema2_lists"] as JsonArray).map { (it as JsonPrimitive).content }.toSet())
         assertEquals(EnginePolicy.SCHEMA4_KEYS, (spec["schema4_keys"] as JsonArray).map { (it as JsonPrimitive).content }.toSet())
         assertEquals(EnginePolicy.SCHEMA7_KEYS, (spec["schema7_keys"] as JsonArray).map { (it as JsonPrimitive).content }.toSet())
+        assertEquals(EnginePolicy.SCHEMA8_KEYS, (spec["schema8_keys"] as JsonArray).map { (it as JsonPrimitive).content }.toSet())
         val reading = spec["reading"] as JsonObject
         assertEquals(EnginePolicy.MAX_FIXED_MINUTES.toLong(), (reading["max_fixed_minutes"] as JsonPrimitive).long)
         assertEquals(EnginePolicy.MAX_PHRASES.toLong(), (reading["max_phrases"] as JsonPrimitive).long)

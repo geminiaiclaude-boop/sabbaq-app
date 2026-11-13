@@ -16,8 +16,8 @@ object PartialFrame {
      * driver's «reject when unknown» turned it down (283 offers in 14 days, 2026-11-13): Sabbaq's own lookup was late,
      * not the driver's condition. The decision waits for the place instead; after the last wait it decides as before.
      */
-    fun zoneHoldMs(rejectReason: String?, holds: Int): Long =
-        if (holds < ZONE_HOLDS && rejectReason in ZONE_UNKNOWN) ZONE_HOLD_MS else 0L
+    fun zoneHoldMs(rejectReason: String?, holds: Int, holdMs: Long = ZONE_HOLD_MS, maxHolds: Int = ZONE_HOLDS): Long =
+        if (holds < maxHolds && rejectReason in ZONE_UNKNOWN) holdMs else 0L
 
     private val ZONE_UNKNOWN = setOf("dest_exclude_zone_unknown_reject", "dest_zone_unknown_reject")
 
@@ -72,8 +72,9 @@ object PartialFrame {
      * confirm dialog, field data of 2026-11-06), or only a fare (the wallet or earnings page). Such a
      * screen is no missed offer, no learning sample, and does not end a trip.
      */
-    fun notAnOffer(reason: String, detail: String?): Boolean {
+    fun notAnOffer(reason: String, detail: String?, weakAcceptNotOffer: Boolean = true): Boolean {
         val seen = flags(detail)
+        if (!weakAcceptNotOffer && reason == "no_minutes") return seen["p"] == 0 && seen["m"] == 0 && seen["a"] == 1 && seen["as"] != 1
         return when (reason) {
             // Every ride app's offer button carries an explicit accept word; a weak one («confirm», «عرض») beside a
             // balance or a fare is Jeeny's home, earnings or trip-history page (field data 2026-11-13: 12 of 12).

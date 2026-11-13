@@ -27,7 +27,7 @@ class EnginePolicyTapCapTest {
     }
 
     @Test fun this_build_reads_schema_7() {
-        assertEquals(7, EnginePolicy.SCHEMA)
+        assertTrue(EnginePolicy.SCHEMA >= 7)
         assertTrue(EnginePolicy.SCHEMA7_KEYS.all { it in EnginePolicy.TIMING_BOUNDS })
     }
 }

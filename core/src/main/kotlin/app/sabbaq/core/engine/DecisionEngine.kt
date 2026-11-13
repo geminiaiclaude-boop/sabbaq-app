@@ -151,8 +151,9 @@ object DecisionEngine {
         !config.priceFilterOn -> true
         price != null -> inRange(price, config.minPrice, config.maxPrice)
         // A fare Sabbaq could not read is Sabbaq's gap, not the driver's condition (owner 2026-11-13): it never
-        // rejects or blocks an offer; the reader is fixed instead (failed_price.p-none-* shows where).
-        else -> true
+        // rejects or blocks an offer; the reader is fixed instead (failed_price.p-none-* shows where). The policy may
+        // bring back the rule before it (schema 8, «unread_price_passes»).
+        else -> config.policy.decision.unreadPricePasses || ambiguous
     }
 
     private fun timeMatches(price: Double?, minutes: Int?, config: EngineConfig): Boolean {

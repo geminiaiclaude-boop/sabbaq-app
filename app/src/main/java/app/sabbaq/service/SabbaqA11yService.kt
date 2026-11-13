@@ -350,7 +350,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
 
     override fun onReadMiss(kind: String, readReason: String, detail: String?, screen: UiNode?, packageName: String?) {
         val now = SystemClock.elapsedRealtime()
-        val reason = if (PartialFrame.notAnOffer(readReason, detail)) "not_offer_screen" else readReason
+        val weak = runCatching { FleetRepository.effectiveConfig(Settings.engineConfig).policy.decision.weakAcceptNotOffer }.getOrDefault(true)
+        val reason = if (PartialFrame.notAnOffer(readReason, detail, weak)) "not_offer_screen" else readReason
         if (kind == "failed") {
             DiagnosisRepository.funnel.readFailed(reason)
             record(DiagnosticStage.ROOT_UNAVAILABLE, now, reason)

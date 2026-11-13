@@ -321,7 +321,8 @@ class EngineHost(
             val ride = result.parsed
             if (!waiting && ride?.acceptNode != null) {
                 val pre = runCatching { app.sabbaq.core.engine.DecisionEngine.decide(ride, config(), ride.provider == "bolt", zones) }.getOrNull()
-                val zoneHold = PartialFrame.zoneHoldMs(pre?.reason, frame.zoneHolds)
+                val rules = config().policy.decision
+                val zoneHold = PartialFrame.zoneHoldMs(pre?.reason, frame.zoneHolds, rules.zoneHoldMs, rules.zoneHolds)
                 if (zoneHold > 0L) {
                     val next = frame.copy(abandons = 0, zoneHolds = frame.zoneHolds + 1)
                     main.postDelayed({ if (allowed() && flow.pending == null) bookRootRead(next) }, zoneHold)

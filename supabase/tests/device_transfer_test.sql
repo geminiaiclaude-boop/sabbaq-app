@@ -204,3 +204,6 @@ reset role;
 
 -- An extension by the administration activates a pending account (0082).
 \ir grant_days_pending_test.sql
+
+-- Schema 8: the place wait, the unread-fare and weak-word rules, the street lists (0083).
+\ir engine_policy_v8_test.sql

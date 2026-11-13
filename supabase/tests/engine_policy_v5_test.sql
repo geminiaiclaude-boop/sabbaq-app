@@ -24,7 +24,7 @@ select pg_temp.expect_v5('profile:a' = any(private.engine_policy_errors('{"schem
 select pg_temp.expect_v5('profile:a' = any(private.engine_policy_errors('{"schema":5,"profiles":[{"id":"a","app":"jeeny","when":[],"accept":{"find":[{"text":"x"}]}}]}'::jsonb)), 'markers required');
 select pg_temp.expect_v5('profile:a' = any(private.engine_policy_errors('{"schema":5,"profiles":[{"id":"a","app":"jeeny","code":"rm -rf","when":[{"text":"x"}],"accept":{"find":[{"text":"x"}]}}]}'::jsonb)), 'no unknown key');
 select pg_temp.expect_v5('profiles:duplicate_id' = any(private.engine_policy_errors('{"schema":5,"profiles":[{"id":"a","app":"jeeny","when":[{"text":"x"}],"accept":{"find":[{"text":"x"}]}},{"id":"a","app":"jeeny","when":[{"text":"x"}],"accept":{"find":[{"text":"x"}]}}]}'::jsonb)), 'ids are unique');
-select pg_temp.expect_v5('schema' = any(private.engine_policy_errors('{"schema":8}'::jsonb)), 'schema 8 is unknown');
+select pg_temp.expect_v5('schema' = any(private.engine_policy_errors('{"schema":9}'::jsonb)), 'schema 9 is unknown');
 -- A schema-4 policy is still served to schema-4 phones as before.
 select pg_temp.expect_v5(private.engine_policy_errors('{"schema":4,"switches":{"trip_mode":false}}'::jsonb) = '{}', 'schema 4 unchanged');
 -- Zone and place rules (schema 5).

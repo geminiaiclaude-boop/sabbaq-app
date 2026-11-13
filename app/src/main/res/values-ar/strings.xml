@@ -1824,6 +1824,8 @@
     <string name="ad_place_terms">أسماء الأماكن باللغتين (مكان في كل سطر، وأسماؤه بينها فاصلة)</string>
     <string name="ad_place_terms_hint">مثال: العليا, Olaya, Al Olaya</string>
     <string name="ad_max_holds">عدد مرات انتظار سعر العرض أو وجهته (0–4)</string>
+    <string name="ad_zone_hold">انتظار موقع الوجهة (مللي ثانية، 0–600)</string>
+    <string name="ad_zone_holds">عدد مرات انتظار موقع الوجهة (0–4)</string>
     <string name="ad_clock_tamper_hours">ساعات تأخر ساعة الجوال المسموحة قبل إيقاف النقر (1–72)</string>
     <string name="ad_learning_miss_line">%1$s %2$s: %3$s — %4$d مرة</string>
     <string name="ad_learning_no_proposals">لا كلمات مقترحة بعد: تُقترح كلمة حين يراها 3 سائقين على شاشة طلب لم يقرأها سبّاق.</string>

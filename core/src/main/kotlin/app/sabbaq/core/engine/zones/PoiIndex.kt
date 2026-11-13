@@ -22,6 +22,13 @@ data class ResolvedCoords(
  * its number-only words dropped, then fuzzy word matches, keeps candidates in the driver's
  * region or within the given distance, and anchors on the one nearest the driver.
  */
+/** The street words a Latin name drops and the «son of» words it unifies; the engine policy may change both (schema 8). */
+data class SkeletonWords(val drop: Set<String>, val son: Set<String>) {
+    companion object {
+        val BUILT_IN = SkeletonWords(PoiIndex.SKELETON_DROP, PoiIndex.SON)
+    }
+}
+
 class PoiIndex(private val root: JsonObject) {
     private class Slice(val key: String, val tokens: List<String>, val distinct: String?)
 
@@ -30,10 +37,15 @@ class PoiIndex(private val root: JsonObject) {
         if (tokens.isEmpty()) null else Slice(key, tokens, distinctToken(tokens))
     }
 
-    /** Every key by its Latin spelling skeleton ([latinSkeleton]); built once with the index, on the phone. */
-    private val bySkeleton: Map<String, List<String>> = root.keys
-        .mapNotNull { k -> latinSkeleton(k)?.let { it to k } }
-        .groupBy({ it.first }, { it.second })
+    /** Every key by its Latin spelling skeleton ([latinSkeleton]), built on the phone for the words in force. */
+    @Volatile private var skeletons: Pair<SkeletonWords, Map<String, List<String>>>? = null
+
+    private fun bySkeleton(words: SkeletonWords): Map<String, List<String>> {
+        skeletons?.takeIf { it.first == words }?.let { return it.second }
+        val map = root.keys.mapNotNull { k -> latinSkeleton(k, words)?.let { it to k } }.groupBy({ it.first }, { it.second })
+        skeletons = words to map
+        return map
+    }
 
     /**
      * The word-by-word match needs a shared specific word of 4+ letters (tokensMatch) or a near-equal distinct word
@@ -49,7 +61,7 @@ class PoiIndex(private val root: JsonObject) {
     val size: Int get() = root.size
 
     /** `item.listener`. */
-    fun resolve(address: String, driverLat: Double, driverLng: Double, maxKm: Double): ResolvedCoords {
+    fun resolve(address: String, driverLat: Double, driverLng: Double, maxKm: Double, words: SkeletonWords = SkeletonWords.BUILT_IN): ResolvedCoords {
         val key = DecisionEngine.fold(address)
         class Hit(val kind: String, val key: String, val value: JsonObject)
         val hits = ArrayList<Hit>()
@@ -61,8 +73,8 @@ class PoiIndex(private val root: JsonObject) {
         }
         // The same street spelt another way: Jeeny writes Google's «Abdul Rahman Ibn Awf Rd», the city file has
         // «Abdul Rahman Bin Owf St» (2026-11-13: 283 offers rejected as «place unknown» for want of this match).
-        if (hits.isEmpty()) latinSkeleton(key)?.let { sk ->
-            bySkeleton[sk]?.forEach { k -> (root[k] as? JsonObject)?.let { hits += Hit("exact", k, it) } }
+        if (hits.isEmpty()) latinSkeleton(key, words)?.let { sk ->
+            bySkeleton(words)[sk]?.forEach { k -> (root[k] as? JsonObject)?.let { hits += Hit("exact", k, it) } }
         }
         // The word-by-word scan walks every name (12 ms over Riyadh's 41 635 on a desktop, more on a phone, while the
         // offer waits): only when nothing above matched.
@@ -144,22 +156,22 @@ class PoiIndex(private val root: JsonObject) {
         }
 
         /** Street kinds, side words and articles that Latin spellings add or drop for the same street. */
-        private val SKELETON_DROP = setOf("st", "street", "rd", "road", "ave", "av", "avenue", "blvd", "boulevard", "dist",
+        val SKELETON_DROP = setOf("st", "street", "rd", "road", "ave", "av", "avenue", "blvd", "boulevard", "dist",
             "district", "branch", "near", "service", "hwy", "highway", "expy", "expressway", "fwy", "ln", "lane", "dr", "drive",
             "al", "el", "ar", "as", "an", "at", "ad", "az", "ash", "ath", "adh", "the", "of")
-        private val SON = setOf("ibn", "bin", "bn", "ben", "ebn")
+        val SON = setOf("ibn", "bin", "bn", "ben", "ebn")
 
         /**
          * The consonants of a Latin street name, without the words above: «Abdul Rahman Ibn Awf Rd», «Abdul Rahman Bin
          * Owf St» and «Abdulrahman Bin Owf» are all «bdlrhmnbnf». Vowels, w and y differ between spellings of one Arabic
          * name; q is k, doubled letters are one. Null for a name with Arabic letters or under 5 consonants.
          */
-        fun latinSkeleton(text: String): String? {
+        fun latinSkeleton(text: String, words: SkeletonWords = SkeletonWords.BUILT_IN): String? {
             if (text.any { it in '\u0600'..'\u06FF' }) return null
             val sb = StringBuilder()
             for (raw in text.lowercase().split(Regex("[^a-z0-9]+"))) {
-                if (raw.isEmpty() || raw.all { it.isDigit() } || raw in SKELETON_DROP) continue
-                val word = if (raw in SON) "bn" else raw.filter { it.isLetter() }
+                if (raw.isEmpty() || raw.all { it.isDigit() } || raw in words.drop) continue
+                val word = if (raw in words.son) "bn" else raw.filter { it.isLetter() }
                 for (c in word) {
                     val k = if (c == 'q') 'k' else c
                     if (k in "aeiouwy") continue
