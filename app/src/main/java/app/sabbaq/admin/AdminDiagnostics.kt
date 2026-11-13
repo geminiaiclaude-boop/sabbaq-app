@@ -187,6 +187,8 @@ object AdminDiagnostics {
             "offer_disappeared_after_click", "confirmation_timeout" -> if (ar) "نُقر القبول ولم يتأكد" else "Accept tapped, not confirmed"
             "new_offer_appeared" -> if (ar) "ظهر طلب جديد قبل تأكيد القبول" else "A new offer appeared before the accept was confirmed"
             "new_offer" -> if (ar) "طلب جديد" else "New offer"
+            "late_trip_confirmed" -> if (ar) "تأكد القبول متأخرًا: ظهرت شاشة الرحلة بعد حكم «اختفى العرض»" else "Accept confirmed late: the trip screen showed after the «offer disappeared» verdict"
+            "post_click_confirmed" -> if (ar) "قبول مؤكد بعد النقر" else "Accept confirmed after the tap"
             "not_offer_screen", "online_screen" -> if (ar) "شاشة ليست طلبًا" else "Not an offer screen"
             "trip_screen" -> if (ar) "شاشة رحلة" else "Trip screen"
             "no_minutes" -> if (ar) "لم يُقرأ وقت الوصول" else "Pickup time not read"

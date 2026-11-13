@@ -174,6 +174,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         var acceptLabelFare: Double? = null
         var reject: UiNode? = null
         var activeRide = false
+        // The trip's «تفاصيل الطلب» page: a route («12 دقيقة (5 كم)») and «الاتجاهات», never an accept button.
+        var tripDetails = false
         var online = false
         var currencySeen = false
         var clickX = 0
@@ -232,6 +234,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 val disabled = !node.isEnabledSafe()
                 if (!online && lex.online.found(norm)) online = true
                 if (!activeRide && lex.activeRide.found(norm)) activeRide = true
+                if (!tripDetails && (TRIP_DETAILS.any { it in lower } || (node.isClickable && lower.trim() in DIRECTIONS))) tripDetails = true
 
                 var isTimeNode = false
                 val hinted = lex.timeHints.any { it in lower }
@@ -427,6 +430,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         val sawPrice = finalPrice != null || currencySeen
         lastMiss = when {
             !sawPrice && minutes == null && node == null -> "not_offer_screen"
+            // The trip's details page read as an offer missing its button (12 «missed» samples in 48 h, 2026-11-13).
+            node == null && tripDetails -> "not_offer_screen"
             node == null -> "no_accept"
             minutes == null -> "no_minutes"
             else -> "no_price"
@@ -505,6 +510,10 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         private val RIDE_TYPE = setOf("city ride", "مشوار داخل المدينة")
         /** [ParsedRide.acceptWord] when the button was found by a fleet-learned id, not by a word. */
         const val LEARNED_ACCEPT_ID = -2
+        /** The title of a running trip's details page, Arabic and English. */
+        private val TRIP_DETAILS = listOf("تفاصيل الطلب", "تفاصيل الرحلة", "order details", "trip details", "ride details")
+        /** Its directions control, as the whole label of a clickable node. */
+        private val DIRECTIONS = setOf("الاتجاهات", "الإتجاهات", "directions")
         /** How many nodes one read walks on a screen [screenHeight] tall; screen profiles walk no more. */
         fun nodeCap(screenHeight: Int): Int = when {
             screenHeight <= 1600 -> 300

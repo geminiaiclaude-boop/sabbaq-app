@@ -254,7 +254,9 @@ class EngineHost(
         var parsed: ParsedRide? = null
         var miss: Miss? = null
         if (!abort.get()) {
-            root = runCatching { service.rootInActiveWindow }.getOrNull()
+            // While a tap waits for its confirmation the active window can be another app's (a heads-up, the keyboard,
+            // a messenger: 3 of 7 unconfirmed taps, 2026-11-11..13) and the ride app's trip screen sits behind it.
+            root = if (flow.pending != null) rideAppRoot(cfg) else runCatching { service.rootInActiveWindow }.getOrNull()
             val app = root?.let { appOf(it.packageName?.toString(), cfg) }
             if (root != null && app != null) {
                 val idle = if (frame.abandons < OfferFlow.MAX_BOOKED_READ_ABANDONS) start + cfg.policy.timing.bookedReadIdleBudgetMs else 0L
@@ -647,9 +649,32 @@ class EngineHost(
      * read or is not the ride app, so a tap that never took is never counted as accepted.
      */
     private fun verifyActiveWindow(): PostAcceptOutcome {
-        val root = runCatching { service.rootInActiveWindow }.getOrNull() ?: return PostAcceptOutcome.Inconclusive
-        val app = appOf(root.packageName?.toString(), config()) ?: return PostAcceptOutcome.Inconclusive
+        val cfg = config()
+        val root = rideAppRoot(cfg) ?: return PostAcceptOutcome.Inconclusive
+        val app = appOf(root.packageName?.toString(), cfg) ?: return PostAcceptOutcome.Inconclusive
         return verifyOn(root, app)
+    }
+
+    /**
+     * The ride app's window: the active one when it is the ride app's, else the first of the screen's windows that is
+     * (RideWindow.pick, exact packages only), looked for at most [WINDOW_SEARCH_MS]; null when none is on screen.
+     */
+    private fun rideAppRoot(cfg: EngineConfig): AccessibilityNodeInfo? {
+        val active = runCatching { service.rootInActiveWindow }.getOrNull()
+        val deadline = SystemClock.uptimeMillis() + WINDOW_SEARCH_MS
+        val roots = ArrayList<AccessibilityNodeInfo?>()
+        if (active == null || appOf(active.packageName?.toString(), cfg) == null) {
+            for (w in runCatching { service.windows }.getOrNull().orEmpty()) {
+                if (SystemClock.uptimeMillis() > deadline) break
+                roots += runCatching { w.root }.getOrNull()
+            }
+        }
+        return when (val i = app.sabbaq.core.engine.RideWindow.pick(active?.packageName?.toString(),
+            roots.map { it?.packageName?.toString() }) { appOf(it, cfg) != null }) {
+            null -> null
+            app.sabbaq.core.engine.RideWindow.ACTIVE -> active
+            else -> roots[i]
+        }
     }
 
     /** A screen profile's after-tap signals apply only to its own ride app and versions, so both are passed (schema 5). */
@@ -727,6 +752,8 @@ class EngineHost(
         const val ACCEPT_TONE = 86
         const val PROFILE_REPORT_GAP_MS = 5_000L
         const val FOLLOW_UP_POLL_MS = 120L
+        /** The longest a confirmation read looks through the screen's windows for the ride app's. */
+        const val WINDOW_SEARCH_MS = 40L
         val NOISE_WIDGETS = listOf("scrollbar", "edittext", "progressbar", "seekbar", "switch", "toast")
     }
 

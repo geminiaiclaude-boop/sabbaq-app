@@ -85,6 +85,7 @@ internal object RuntimeLabels {
             "unsafe_bounds" -> "موضع الزر غير آمن" to "The button position is unsafe"
             "gate_suppressed" -> "منع ضغط مكرر" to "Duplicate tap prevented"
             "rules_passed" -> "مطابق لشروطك" to "Matches your conditions"
+            "late_trip_confirmed" -> "تأكد القبول متأخرًا بظهور شاشة الرحلة" to "Accept confirmed late, when the trip screen showed"
             "complete" -> "مكتمل" to "Complete"
             "fare_missing", "price_missing" -> "الأجرة غير ظاهرة" to "The fare is not shown"
             "retap_semantic", "retap_gesture" -> "ضغط ثانٍ بعد تجاهل الأول" to "Second tap after the first was ignored"

@@ -286,13 +286,14 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
                 }
                 lastTapSignature = null
                 if (p.tapX > 0 && p.tapY > 0) { Settings.lastConfirmedTapX = p.tapX; Settings.lastConfirmedTapY = p.tapY }
-                record(DiagnosticStage.CONFIRMATION_CONFIRMED, now, "post_click_confirmed")
+                record(DiagnosticStage.CONFIRMATION_CONFIRMED, now, if (outcome.late) app.sabbaq.core.engine.OfferFlow.LATE_TRIP_CONFIRMED else "post_click_confirmed")
                 runCatching { OfferDecisionLogStore.recordOutcome(provider, DecisionLogOutcome.ACCEPTED_CONFIRMED) }
                 runCatching { OfferStatsStore.recordAcceptedConfirmed() }
                 val fare = p.reportPrice?.let { BigDecimal.valueOf(it) }
                 runCatching { NotificationCenter.postAcceptedRide(fare, null) }
                 OfferEvents.accepted(fare, null)
-                ExcludeZoneAlerts.onAccepted(this, p.reportDestination)
+                // A late confirmation already had its zone check when the tap was declared disappeared.
+                if (!outcome.late) ExcludeZoneAlerts.onAccepted(this, p.reportDestination)
             }
             is PendingOutcome.NewOfferAppeared -> {
                 DiagnosisRepository.funnel.unconfirmed("new_offer_appeared")
