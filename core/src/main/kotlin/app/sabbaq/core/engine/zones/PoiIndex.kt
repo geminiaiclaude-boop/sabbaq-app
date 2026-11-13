@@ -30,6 +30,22 @@ class PoiIndex(private val root: JsonObject) {
         if (tokens.isEmpty()) null else Slice(key, tokens, distinctToken(tokens))
     }
 
+    /** Every key by its Latin spelling skeleton ([latinSkeleton]); built once with the index, on the phone. */
+    private val bySkeleton: Map<String, List<String>> = root.keys
+        .mapNotNull { k -> latinSkeleton(k)?.let { it to k } }
+        .groupBy({ it.first }, { it.second })
+
+    /**
+     * The word-by-word match needs a shared specific word of 4+ letters (tokensMatch) or a near-equal distinct word
+     * (nearSame): names are looked up by those instead of walking all of them (12 ms over Riyadh's 41 635 names).
+     */
+    private val byWord: Map<String, List<Slice>> = HashMap<String, MutableList<Slice>>().also { m ->
+        for (s in slices) for (t in s.tokens.toSet()) if (t.length >= 4 && t !in GENERIC) m.getOrPut(t) { ArrayList() } += s
+    }
+    private val byDistinct: Map<String, List<Slice>> = HashMap<String, MutableList<Slice>>().also { m ->
+        for (s in slices) s.distinct?.let { d -> m.getOrPut("${d[0]}${d.length}") { ArrayList() } += s }
+    }
+
     val size: Int get() = root.size
 
     /** `item.listener`. */
@@ -43,10 +59,20 @@ class PoiIndex(private val root: JsonObject) {
         if (hits.isEmpty() && stripped != key) {
             (root[stripped] as? JsonObject)?.let { hits += Hit("exact", stripped, it); strippedHit = true }
         }
-        val tokens = tokens(key)
+        // The same street spelt another way: Jeeny writes Google's «Abdul Rahman Ibn Awf Rd», the city file has
+        // «Abdul Rahman Bin Owf St» (2026-11-13: 283 offers rejected as «place unknown» for want of this match).
+        if (hits.isEmpty()) latinSkeleton(key)?.let { sk ->
+            bySkeleton[sk]?.forEach { k -> (root[k] as? JsonObject)?.let { hits += Hit("exact", k, it) } }
+        }
+        // The word-by-word scan walks every name (12 ms over Riyadh's 41 635 on a desktop, more on a phone, while the
+        // offer waits): only when nothing above matched.
+        val tokens = if (hits.isEmpty()) tokens(key) else emptyList()
         if (tokens.isNotEmpty()) {
             val distinct = distinctToken(tokens)
-            for (s in slices) {
+            val candidates = LinkedHashSet<Slice>()
+            for (t in tokens) if (t.length >= 4 && t !in GENERIC) byWord[t]?.let(candidates::addAll)
+            if (distinct != null) for (len in distinct.length - 1..distinct.length + 1) byDistinct["${distinct[0]}$len"]?.let(candidates::addAll)
+            for (s in candidates) {
                 if (s.key == key || (strippedHit && s.key == stripped)) continue
                 if (tokensMatch(tokens, s.tokens) || nearSame(distinct, s.distinct)) {
                     (root[s.key] as? JsonObject)?.let { hits += Hit("fuzzy", s.key, it) }
@@ -115,6 +141,33 @@ class PoiIndex(private val root: JsonObject) {
                 if (km <= REGIONS[i][2] && km < bestKm) { best = i; bestKm = km }
             }
             return best
+        }
+
+        /** Street kinds, side words and articles that Latin spellings add or drop for the same street. */
+        private val SKELETON_DROP = setOf("st", "street", "rd", "road", "ave", "av", "avenue", "blvd", "boulevard", "dist",
+            "district", "branch", "near", "service", "hwy", "highway", "expy", "expressway", "fwy", "ln", "lane", "dr", "drive",
+            "al", "el", "ar", "as", "an", "at", "ad", "az", "ash", "ath", "adh", "the", "of")
+        private val SON = setOf("ibn", "bin", "bn", "ben", "ebn")
+
+        /**
+         * The consonants of a Latin street name, without the words above: «Abdul Rahman Ibn Awf Rd», «Abdul Rahman Bin
+         * Owf St» and «Abdulrahman Bin Owf» are all «bdlrhmnbnf». Vowels, w and y differ between spellings of one Arabic
+         * name; q is k, doubled letters are one. Null for a name with Arabic letters or under 5 consonants.
+         */
+        fun latinSkeleton(text: String): String? {
+            if (text.any { it in '\u0600'..'\u06FF' }) return null
+            val sb = StringBuilder()
+            for (raw in text.lowercase().split(Regex("[^a-z0-9]+"))) {
+                if (raw.isEmpty() || raw.all { it.isDigit() } || raw in SKELETON_DROP) continue
+                val word = if (raw in SON) "bn" else raw.filter { it.isLetter() }
+                for (c in word) {
+                    val k = if (c == 'q') 'k' else c
+                    if (k in "aeiouwy") continue
+                    if (sb.isNotEmpty() && sb[sb.length - 1] == k) continue
+                    sb.append(k)
+                }
+            }
+            return sb.takeIf { it.length >= 5 }?.toString()
         }
 
         /** `item.observer`: words of 3+ characters that are not only digits. */
