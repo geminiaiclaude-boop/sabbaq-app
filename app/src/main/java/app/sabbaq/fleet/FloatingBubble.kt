@@ -343,6 +343,14 @@ object FloatingBubble {
         }
     }
 
+    private fun openRoute(ctx: Context, route: String) {
+        runCatching {
+            ctx.startActivity(Intent(ctx, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(EXTRA_ROUTE, route))
+        }.onFailure { openApp(ctx, admin = false) }
+    }
+
     private fun openApp(ctx: Context, admin: Boolean) {
         runCatching {
             ctx.startActivity(Intent(ctx, MainActivity::class.java)
@@ -380,7 +388,9 @@ object FloatingBubble {
             runCatching { app.sabbaq.telemetry.TelemetryRepository.trace(app.sabbaq.core.TelemetryStage.PAUSED, "bubble_start_needs_a11y") }
             Toast.makeText(ctx, if (ar) "فعّل خدمة الوصول لسبّاق، وسيبدأ العمل وحده بعدها" else "Turn on Sabbaq's accessibility service; it starts by itself then",
                 Toast.LENGTH_LONG).show()
-            runCatching {
+            // A sideloaded phone on Android 13+ locks the switch: the app opens on the guide that unlocks it.
+            if (app.sabbaq.ui.AccessibilitySetup.requiresRestrictedSettingsGuidance(ctx)) openRoute(ctx, app.sabbaq.ui.MainActivity.ROUTE_A11Y_GUIDE)
+            else runCatching {
                 ctx.startActivity(app.sabbaq.ui.AccessibilitySetup.accessibilitySettingsIntent(ctx).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }.onFailure { openApp(ctx, admin = false) }
             applyState()

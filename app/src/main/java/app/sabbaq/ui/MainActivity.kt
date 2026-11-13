@@ -178,6 +178,13 @@ class SessionNavigationViewModel : ViewModel() {
 }
 
 class MainActivity : AppCompatActivity() {
+    /** Each request to show the restricted-settings guide (the floating button's start with the service off). */
+    private val a11yGuideRequests = androidx.compose.runtime.mutableIntStateOf(0)
+
+    companion object {
+        const val ROUTE_A11Y_GUIDE = "a11y_guide"
+    }
+
     /** The update notification's «تحديث الآن»: download, check and install the announced version. */
     private fun startUpdateIfAsked(intent: Intent?) {
         if (intent?.getStringExtra(app.sabbaq.fleet.FloatingBubble.EXTRA_ROUTE) != app.sabbaq.fleet.UpdateNotifier.ROUTE_UPDATE) return
@@ -214,6 +221,10 @@ class MainActivity : AppCompatActivity() {
         when (intent?.getStringExtra(app.sabbaq.fleet.FloatingBubble.EXTRA_ROUTE)) {
             "admin" -> ViewModelProvider(this)[SessionNavigationViewModel::class.java].openRoute(admin = true)
             "driver" -> ViewModelProvider(this)[SessionNavigationViewModel::class.java].openRoute(admin = false)
+            ROUTE_A11Y_GUIDE -> {
+                intent.removeExtra(app.sabbaq.fleet.FloatingBubble.EXTRA_ROUTE)
+                a11yGuideRequests.intValue += 1
+            }
         }
     }
 
@@ -244,6 +255,8 @@ class MainActivity : AppCompatActivity() {
             var mode by remember { mutableStateOf(Settings.themeMode) }
             var showA11yDisclosure by remember { mutableStateOf(false) }
             var showRestrictedA11yGuidance by remember { mutableStateOf(false) }
+            // The floating button found the service off on a sideloaded phone: the guide opens by itself.
+            LaunchedEffect(a11yGuideRequests.intValue) { if (a11yGuideRequests.intValue > 0) showRestrictedA11yGuidance = true }
             var permissionMessage by remember { mutableStateOf<String?>(null) }
             val systemDark = isSystemInDarkTheme()
             val dark = when (mode) { ThemeMode.SYSTEM -> systemDark; ThemeMode.DARK -> true; ThemeMode.LIGHT -> false }
@@ -426,6 +439,10 @@ class MainActivity : AppCompatActivity() {
                         }
                     },
                     onDismiss = { showRestrictedA11yGuidance = false },
+                    onOpenAccessibility = {
+                        runCatching { startActivity(AccessibilitySetup.accessibilitySettingsIntent(this@MainActivity)) }
+                            .onFailure { permissionMessage = (if (LocaleManager.isArabic()) "تعذر فتح إعدادات إمكانية الوصول." else "Could not open the accessibility settings.") }
+                    },
                 )
                 permissionMessage?.let { message -> AlertDialog(
                     onDismissRequest = { permissionMessage = null },
