@@ -113,7 +113,7 @@ class EngineHost(
         onPackages = { listener.onTripModePackages(it) }, onFinished = { other, offline, stuck -> listener.onTripModeFinished(other, offline, stuck) })
 
     /** [rereads]: how many extra reads of a half-read offer this frame already is (PartialFrame). */
-    private data class Frame(val detectedAtMs: Long, val abandons: Int, val rereads: Int = 0, val priceHolds: Int = 0)
+    private data class Frame(val detectedAtMs: Long, val abandons: Int, val rereads: Int = 0, val priceHolds: Int = 0, val zoneHolds: Int = 0)
     private class Miss(val reason: String, val detail: String?, val screen: UiNode, val packageName: String?)
     private class BookedResult(
         val root: AccessibilityNodeInfo?, val parsed: ParsedRide?, val startUptime: Long, val elapsedMs: Long, val aborted: Boolean,
@@ -316,6 +316,17 @@ class EngineHost(
                 val next = frame.copy(abandons = 0, priceHolds = frame.priceHolds + 1)
                 main.postDelayed({ if (allowed() && flow.pending == null) bookRootRead(next) }, hold)
                 return
+            }
+            // A destination whose place is still being looked up waits for it rather than meeting «reject when unknown».
+            val ride = result.parsed
+            if (!waiting && ride?.acceptNode != null) {
+                val pre = runCatching { app.sabbaq.core.engine.DecisionEngine.decide(ride, config(), ride.provider == "bolt", zones) }.getOrNull()
+                val zoneHold = PartialFrame.zoneHoldMs(pre?.reason, frame.zoneHolds)
+                if (zoneHold > 0L) {
+                    val next = frame.copy(abandons = 0, zoneHolds = frame.zoneHolds + 1)
+                    main.postDelayed({ if (allowed() && flow.pending == null) bookRootRead(next) }, zoneHold)
+                    return
+                }
             }
             processFrame(frame.detectedAtMs, null, allowAsyncBook = false, booked = result, rereads = frame.rereads)
             if (reread) {

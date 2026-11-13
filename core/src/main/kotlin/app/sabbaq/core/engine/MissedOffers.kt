@@ -7,6 +7,20 @@ package app.sabbaq.core.engine
  * screen that only shows a balance or a map is never re-read.
  */
 object PartialFrame {
+    /** Waits for a destination's place, at most [ZONE_HOLDS] × [ZONE_HOLD_MS]. */
+    const val ZONE_HOLD_MS = 250L
+    const val ZONE_HOLDS = 3
+
+    /**
+     * The destination was read but its place on the map was still being looked up when the offer was decided, so the
+     * driver's «reject when unknown» turned it down (283 offers in 14 days, 2026-11-13): Sabbaq's own lookup was late,
+     * not the driver's condition. The decision waits for the place instead; after the last wait it decides as before.
+     */
+    fun zoneHoldMs(rejectReason: String?, holds: Int): Long =
+        if (holds < ZONE_HOLDS && rejectReason in ZONE_UNKNOWN) ZONE_HOLD_MS else 0L
+
+    private val ZONE_UNKNOWN = setOf("dest_exclude_zone_unknown_reject", "dest_zone_unknown_reject")
+
     /** Delays of the extra reads after a half-read frame, in order. */
     val REREAD_DELAYS_MS = longArrayOf(50L, 150L, 400L)
 
