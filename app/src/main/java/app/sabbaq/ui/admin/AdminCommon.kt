@@ -105,6 +105,52 @@ internal fun AdminConfirm(title: String, text: String, confirm: String, onConfir
     )
 }
 
+/**
+ * A fleet-wide administration action waiting for a yes: what it changes for every driver is said before it is sent.
+ * [subject] names what is changed (a button id, a word, a version, a country); [detail] the decision of a proposal.
+ */
+internal class AdminAsk(
+    val kind: Kind,
+    val subject: String = "",
+    val detail: String = "",
+    val impact: app.sabbaq.admin.AdminFleet.ReleaseImpact? = null,
+    val minimum: Long? = null,
+    val run: () -> Unit,
+) {
+    enum class Kind { LEXICON, ACCEPT_ID_ON, ACCEPT_ID_OFF, PROPOSAL, PROFILE_PUBLISH, ZONES_SAVE, PLACES_ON, PLACES_OFF, RELEASE }
+}
+
+/** The confirmation for [ask]; nothing while it is null. */
+@Composable
+internal fun AdminAskDialog(ask: AdminAsk?, onDone: () -> Unit) {
+    ask ?: return
+    val s = ask.subject
+    val (title, text, confirm) = when (ask.kind) {
+        AdminAsk.Kind.LEXICON -> Triple(stringResource(R.string.ad_ask_lexicon_t), stringResource(R.string.ad_ask_lexicon), stringResource(R.string.ad_ask_publish))
+        AdminAsk.Kind.ACCEPT_ID_ON -> Triple(stringResource(R.string.ad_ask_accept_on_t), stringResource(R.string.ad_ask_accept_on, s), stringResource(R.string.ad_approve))
+        AdminAsk.Kind.ACCEPT_ID_OFF -> Triple(stringResource(R.string.ad_ask_accept_off_t), stringResource(R.string.ad_ask_accept_off, s), stringResource(R.string.ad_withdraw_2))
+        AdminAsk.Kind.PROPOSAL -> {
+            val decision = stringResource(when (ask.detail) { "approve" -> R.string.ad_approve; "reject" -> R.string.ad_reject; else -> R.string.ad_revert })
+            Triple(stringResource(R.string.ad_ask_proposal_t), stringResource(R.string.ad_ask_proposal, s, decision), decision)
+        }
+        AdminAsk.Kind.PROFILE_PUBLISH -> Triple(stringResource(R.string.ad_ask_profile_t), stringResource(R.string.ad_ask_profile, s), stringResource(R.string.ad_ask_publish))
+        AdminAsk.Kind.ZONES_SAVE -> Triple(stringResource(R.string.ad_ask_zones_t), stringResource(R.string.ad_ask_zones, s), stringResource(R.string.ad_ask_save))
+        AdminAsk.Kind.PLACES_ON -> Triple(stringResource(R.string.ad_ask_places_on_t), stringResource(R.string.ad_ask_places_on), stringResource(R.string.ad_ask_turn_on))
+        AdminAsk.Kind.PLACES_OFF -> Triple(stringResource(R.string.ad_ask_places_off_t), stringResource(R.string.ad_ask_places_off), stringResource(R.string.ad_ask_turn_off))
+        AdminAsk.Kind.RELEASE -> {
+            val impact = ask.impact
+            val lines = buildList {
+                add(stringResource(R.string.ad_ask_release, s))
+                if (impact != null && impact.blocked > 0) add(stringResource(R.string.ad_ask_release_blocked, app.sabbaq.ui.ArabicCount.drivers(impact.blocked.toInt())))
+                if (impact != null && impact.unknown > 0) add(stringResource(R.string.ad_ask_release_unknown, app.sabbaq.ui.ArabicCount.drivers(impact.unknown.toInt())))
+                if (impact != null && impact.blocked == 0L && impact.unknown == 0L && (ask.minimum ?: 0L) > 0L) add(stringResource(R.string.ad_ask_release_none_blocked))
+            }
+            Triple(stringResource(R.string.ad_ask_release_t), lines.joinToString("\n\n"), stringResource(R.string.ad_ask_publish))
+        }
+    }
+    AdminConfirm(title, text, confirm, onConfirm = ask.run, onDismiss = onDone)
+}
+
 /** One choice among a few, as chips: easier on a phone than a drop-down. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

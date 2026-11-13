@@ -650,7 +650,7 @@ fun LoginScreen(onLoginSuccess: (Boolean) -> Unit, initialIntent: AccessIntent =
                             resetCode = resetCode,
                             forgot = forgot && phoneStage == PhoneStage.SignIn,
                             onPasswordChange = { password = it.take(72); passwordValidationRequested = false; errorMessage = null },
-                            onResetChange = { resetCode = it.filter(Char::isDigit).take(6); errorMessage = null },
+                            onResetChange = { resetCode = SaudiLoginInput.resetCode(it); errorMessage = null },
                             onForgot = { forgot = !forgot; resetCode = ""; errorMessage = null },
                             onNameChange = {
                                 driverName = it.take(80)
@@ -776,7 +776,7 @@ private fun AuthenticationCard(
             enabled = !isBusy,
             singleLine = true,
             label = { Text(stringResource(R.string.login_mobile)) },
-            placeholder = { Text("05XXXXXXXX") },
+            placeholder = { Text(stringResource(R.string.login_phone_placeholder)) },
             leadingIcon = { Icon(Icons.Outlined.Phone, contentDescription = null) },
             isError = phoneError != null,
             supportingText = phoneError?.let { { Text(it) } },
@@ -1093,6 +1093,12 @@ internal object SaudiLoginInput {
     fun isUsablePassword(value: String): Boolean = value.length in 6..72 && value.trim() == value
 
     fun otpDigits(value: String): String = normalizeDigits(value).filter(Char::isDigit)
+
+    /**
+     * The six-digit password reset code as typed, Arabic-Indic digits read as Latin: Kotlin's isDigit keeps «٣», which
+     * the server never matches, so a code typed on an Arabic keyboard was refused.
+     */
+    fun resetCode(value: String): String = otpDigits(value).take(6)
 
     fun normalizeOtp(value: String): String = otpDigits(value)
 

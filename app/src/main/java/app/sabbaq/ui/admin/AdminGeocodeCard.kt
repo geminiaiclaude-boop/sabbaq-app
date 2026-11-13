@@ -38,7 +38,8 @@ internal fun AdminGeocodeCard(session: AdminSession) {
     var state by remember { mutableStateOf<AdminRepository.GeocodeSettings?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<AdminNotice?>(null) }
+    var asking by remember { mutableStateOf<AdminAsk?>(null) }
     var enabled by remember { mutableStateOf(false) }
     var key by remember { mutableStateOf("") }
     var monthly by remember { mutableStateOf("") }
@@ -53,13 +54,14 @@ internal fun AdminGeocodeCard(session: AdminSession) {
 
     LaunchedEffect(reload) {
         busy = true
-        AdminRepository.geocodeSettings().fold({ show(it); message = null }, {
-            message = session.failureOf(it, if (ar) "تعذر تحميل إعدادات تحديد المواقع." else "Could not load the geocoding settings.").text
+        AdminRepository.geocodeSettings().fold({ show(it) }, {
+            message = session.failureOf(it, if (ar) "تعذر تحميل إعدادات تحديد المواقع." else "Could not load the geocoding settings.")
         })
         places = AdminRepository.placesSettings().getOrNull()
         busy = false
     }
 
+    AdminAskDialog(asking) { asking = null }
     SabbaqCard(title = stringResource(R.string.ad_address_geocoding_google),
         modifier = Modifier.testTag("admin-geocode")) {
         Text(
@@ -91,28 +93,36 @@ internal fun AdminGeocodeCard(session: AdminSession) {
             )
             Switch(checked = places?.enabled == true, enabled = places != null && !busy, modifier = Modifier.testTag("admin-places-enabled"),
                 onCheckedChange = { on ->
-                    scope.launch {
-                        busy = true
-                        AdminRepository.placesSettings(on).fold({ places = it; message = null }, {
-                            message = session.failureOf(it, if (ar) "لم نتأكد من الحفظ؛ أعد التحميل." else "We could not confirm the save; reload.").text
-                        })
-                        busy = false
+                    // Paid lookups for the whole fleet: said and confirmed first.
+                    asking = AdminAsk(if (on) AdminAsk.Kind.PLACES_ON else AdminAsk.Kind.PLACES_OFF) {
+                        scope.launch {
+                            busy = true
+                            AdminRepository.placesSettings(on).fold({
+                                places = it
+                                message = success(if (on) (if (ar) "شُغّلت أسماء Google Places." else "Google Places names are on.") else (if (ar) "أُطفئت أسماء Google Places." else "Google Places names are off."))
+                            }, {
+                                message = session.failureOf(it, if (ar) "لم نتأكد من الحفظ؛ أعد التحميل." else "We could not confirm the save; reload.")
+                            })
+                            busy = false
+                        }
                     }
                 })
         }
-        message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        app.sabbaq.ui.SabbaqAnimatedMessage(message?.text, message?.tone ?: app.sabbaq.ui.SabbaqTone.Info)
         SabbaqButton(stringResource(R.string.ad_save_geocoding_settings), enabled = state != null && !busy, busy = busy,
             busyText = stringResource(R.string.ma_logout_saving_btn), modifier = Modifier.testTag("admin-geocode-save"), onClick = {
                 val m = monthly.toIntOrNull()
                 val d = daily.toIntOrNull()
                 if (m == null || d == null || (key.isNotEmpty() && !AdminRepository.GEOCODE_KEY.matches(key))) {
-                    message = if (ar) "تحقق من المفتاح والأرقام." else "Check the key and the numbers."
+                    message = failure(if (ar) "تحقق من المفتاح والأرقام." else "Check the key and the numbers.")
                     return@SabbaqButton
                 }
                 scope.launch {
                     busy = true
-                    AdminRepository.saveGeocodeSettings(enabled, key.ifEmpty { null }, m, d).fold({ show(it); message = null }, {
-                        message = session.failureOf(it, if (ar) "لم نتأكد من الحفظ؛ أعد التحميل." else "We could not confirm the save; reload.").text
+                    AdminRepository.saveGeocodeSettings(enabled, key.ifEmpty { null }, m, d).fold({
+                        show(it); message = success(if (ar) "حُفظت إعدادات تحديد المواقع." else "The geocoding settings were saved.")
+                    }, {
+                        message = session.failureOf(it, if (ar) "لم نتأكد من الحفظ؛ أعد التحميل." else "We could not confirm the save; reload.")
                     })
                     busy = false
                 }
@@ -125,10 +135,10 @@ internal fun AdminGeocodeCard(session: AdminSession) {
                 scope.launch {
                     busy = true
                     AdminRepository.geocodeForget(forget).fold({ found ->
-                        message = if (found) (if (ar) "نُسي العنوان؛ سيُحدَّد من جديد عند ظهوره." else "Forgotten; it will be placed again next time.")
-                            else (if (ar) "هذا العنوان غير محفوظ." else "This address is not stored.")
+                        message = if (found) success(if (ar) "نُسي العنوان؛ سيُحدَّد من جديد عند ظهوره." else "Forgotten; it will be placed again next time.")
+                            else info(if (ar) "هذا العنوان غير محفوظ." else "This address is not stored.")
                         if (found) forget = ""
-                    }, { message = session.failureOf(it, if (ar) "تعذر النسيان." else "Could not forget it.").text })
+                    }, { message = session.failureOf(it, if (ar) "تعذر النسيان." else "Could not forget it.") })
                     busy = false
                 }
             })

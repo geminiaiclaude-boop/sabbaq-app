@@ -46,6 +46,14 @@ import app.sabbaq.ui.ZoneEditorDialog
 import app.sabbaq.ui.ZoneJson
 import kotlinx.coroutines.launch
 
+/** Whether a country's list or switch on screen differs from what the server holds: only then is it kept as a draft. */
+internal object AdminZoneDrafts {
+    fun changed(policy: AdminZones.Policy, country: String, enabled: Boolean, zonesJson: String): Boolean {
+        val saved = policy.countries[country] ?: AdminZones.Country()
+        return enabled != saved.enabled || zonesJson != ZoneJson.write(ZoneJson.parse(saved.zonesJson))
+    }
+}
+
 /**
  * «استثناءات الوجهة الافتراضية»: the exclude zones every driver of a country gets by default (each
  * driver may switch them off for themselves), whether they apply to that country now, and the zone
@@ -58,7 +66,10 @@ internal fun AdminZonesCard(session: AdminSession) {
     var policy by remember { mutableStateOf<AdminZones.Policy?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<AdminNotice?>(null) }
+    var asking by remember { mutableStateOf<AdminAsk?>(null) }
+    // A country's unsaved list and switch, kept while the other country is shown and while the limits are saved.
+    val drafts = remember { androidx.compose.runtime.mutableStateMapOf<String, Pair<Boolean, List<EditableZone>>>() }
     var country by remember { mutableStateOf(AdminZones.COUNTRIES.first()) }
     var enabled by remember { mutableStateOf(false) }
     var zones by remember { mutableStateOf<List<EditableZone>>(emptyList()) }
@@ -76,11 +87,20 @@ internal fun AdminZonesCard(session: AdminSession) {
     var textDraft by remember { mutableStateOf<String?>(null) }
     var textError by remember { mutableStateOf<String?>(null) }
 
-    fun show(p: AdminZones.Policy) {
+    fun showLimits(p: AdminZones.Policy) {
         policy = p
+        maxZones = p.defaultMax.toString(); proximity = p.proximityKm.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }
+    }
+    fun show(p: AdminZones.Policy) {
+        showLimits(p)
+        drafts[country]?.let { (on, list) -> enabled = on; zones = list; return }
         val c = p.countries[country] ?: AdminZones.Country()
         enabled = c.enabled; zones = ZoneJson.parse(c.zonesJson)
-        maxZones = p.defaultMax.toString(); proximity = p.proximityKm.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }
+    }
+    fun switchCountry(next: String) {
+        if (next == country) return
+        policy?.let { p -> if (AdminZoneDrafts.changed(p, country, enabled, ZoneJson.write(zones))) drafts[country] = enabled to zones else drafts.remove(country) }
+        country = next
     }
 
     LaunchedEffect(country) { policy?.let(::show); cityFilter = null }
@@ -98,12 +118,13 @@ internal fun AdminZonesCard(session: AdminSession) {
     }
     LaunchedEffect(reload) {
         busy = true
-        AdminZones.policy().fold({ show(it); message = null }, {
-            message = session.failureOf(it, if (ar) "تعذر تحميل مناطق الاستثناء." else "Could not load the exclude zones.").text
+        AdminZones.policy().fold({ show(it) }, {
+            message = session.failureOf(it, if (ar) "تعذر تحميل مناطق الاستثناء." else "Could not load the exclude zones.")
         })
         busy = false
     }
 
+    AdminAskDialog(asking) { asking = null }
     SabbaqCard(title = stringResource(R.string.ad_default_destination_exclusions),
         modifier = Modifier.testTag("admin-zones")) {
         Text(
@@ -112,7 +133,7 @@ internal fun AdminZonesCard(session: AdminSession) {
         )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             AdminZones.COUNTRIES.forEach { c ->
-                SabbaqChip(selected = country == c, onClick = { country = c }, enabled = !busy,
+                SabbaqChip(selected = country == c, onClick = { switchCountry(c) }, enabled = !busy,
                     label = { Text(if (c == "SA") (stringResource(R.string.ad_saudi_arabia)) else (stringResource(R.string.ad_jordan))) },
                     modifier = Modifier.testTag("admin-zones-country-$c"))
             }
@@ -170,8 +191,8 @@ internal fun AdminZonesCard(session: AdminSession) {
                     val have = zones.map { it.city to it.name.trim() }.toSet()
                     val added = ready.filter { (it.city to it.name.trim()) !in have }.take(AdminZones.MAX_ZONES - zones.size)
                     zones = zones + added
-                    message = if (ar) "أُضيفت ${added.size} منطقة (الموجود مسبقًا لم يتكرر). راجعها ثم اضغط «تحديث استثناءات الوجهة الافتراضية» للنشر."
-                        else "${added.size} zones added (existing ones were not repeated). Review them, then press «Update the default destination exclusions» to publish."
+                    message = info(if (ar) "أُضيفت ${added.size} منطقة (الموجود مسبقًا لم يتكرر). راجعها ثم اضغط «تحديث استثناءات الوجهة الافتراضية» للنشر."
+                        else "${added.size} zones added (existing ones were not repeated). Review them, then press «Update the default destination exclusions» to publish.")
                 })
         }
         SabbaqButton(stringResource(R.string.ad_edit_the_list_as_text), style = SabbaqButtonStyle.Secondary,
@@ -180,15 +201,20 @@ internal fun AdminZonesCard(session: AdminSession) {
         SabbaqButton(stringResource(R.string.ad_update_the_default_destination_exclusions),
             enabled = policy != null && !busy, busy = busy, busyText = stringResource(R.string.ma_logout_saving_btn),
             modifier = Modifier.testTag("admin-zones-save"), onClick = {
-                scope.launch {
-                    busy = true
-                    AdminZones.saveCountry(country, enabled, ZoneJson.write(zones)).fold({
-                        show(it)
-                        message = if (ar) "حُفظت المناطق (الإصدار ${it.version}). يتلقاها السائقون مع إشعار عند التحديث التالي." else "Zones saved (version ${it.version}). Drivers get them, with a notification, on their next refresh."
-                    }, { message = session.failureOf(it, if (ar) "لم نتأكد من الحفظ؛ أعد التحميل." else "We could not confirm the save; reload.").text })
-                    busy = false
+                val saving = country
+                asking = AdminAsk(AdminAsk.Kind.ZONES_SAVE, if (saving == "SA") (if (ar) "السعودية" else "Saudi Arabia") else (if (ar) "الأردن" else "Jordan")) {
+                    scope.launch {
+                        busy = true
+                        AdminZones.saveCountry(saving, enabled, ZoneJson.write(zones)).fold({
+                            drafts.remove(saving)
+                            show(it)
+                            message = success(if (ar) "حُفظت المناطق (الإصدار ${it.version}). يتلقاها السائقون مع إشعار عند التحديث التالي." else "Zones saved (version ${it.version}). Drivers get them, with a notification, on their next refresh.")
+                        }, { message = session.failureOf(it, if (ar) "لم نتأكد من الحفظ؛ أعد التحميل." else "We could not confirm the save; reload.") })
+                        busy = false
+                    }
                 }
             })
+        if (drafts.keys.any { it != country }) Text(stringResource(R.string.ad_zones_unsaved_other_country), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 
         Text(stringResource(R.string.ad_zone_limits), style = MaterialTheme.typography.titleSmall)
         AdminField(stringResource(R.string.ad_zones_a_driver_may_have), maxZones,
@@ -200,19 +226,20 @@ internal fun AdminZonesCard(session: AdminSession) {
                 val m = maxZones.toIntOrNull()
                 val km = proximity.toDoubleOrNull()
                 if (m == null || m !in 0..100 || km == null || km !in 0.0..1000.0) {
-                    message = if (ar) "تحقق من الأرقام: الحد من 0 إلى 100، والمسافة من 0 إلى 1000." else "Check the numbers: the limit is 0-100 and the distance 0-1000."
+                    message = failure(if (ar) "تحقق من الأرقام: الحد من 0 إلى 100، والمسافة من 0 إلى 1000." else "Check the numbers: the limit is 0-100 and the distance 0-1000.")
                     return@SabbaqButton
                 }
                 scope.launch {
                     busy = true
-                    AdminZones.saveLimits(m, km).fold({ show(it); message = if (ar) "حُفظت حدود المناطق." else "Zone limits saved." }, {
-                        message = session.failureOf(it, if (ar) "لم نتأكد من الحفظ؛ أعد التحميل." else "We could not confirm the save; reload.").text
+                    // Only the limits: the zone list being edited stays as typed (it was replaced by the server's).
+                    AdminZones.saveLimits(m, km).fold({ showLimits(it); message = success(if (ar) "حُفظت حدود المناطق." else "Zone limits saved.") }, {
+                        message = session.failureOf(it, if (ar) "لم نتأكد من الحفظ؛ أعد التحميل." else "We could not confirm the save; reload.")
                     })
                     busy = false
                 }
             })
-        message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        SabbaqButton(stringResource(R.string.ad_reload), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
+        app.sabbaq.ui.SabbaqAnimatedMessage(message?.text, message?.tone ?: app.sabbaq.ui.SabbaqTone.Info)
+        SabbaqButton(stringResource(R.string.ad_reload), onClick = { drafts.clear(); reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
     }
 
     if (adding || editing != null) {
@@ -256,8 +283,8 @@ internal fun AdminZonesCard(session: AdminSession) {
                     else {
                         zones = ZoneJson.parse(draft.trim().ifEmpty { "[]" })
                         textDraft = null
-                        message = if (ar) "طُبّقت ${zones.size} منطقة. اضغط «تحديث استثناءات الوجهة الافتراضية» للنشر."
-                            else "${zones.size} zones applied. Press «Update the default destination exclusions» to publish."
+                        message = info(if (ar) "طُبّقت ${zones.size} منطقة. اضغط «تحديث استثناءات الوجهة الافتراضية» للنشر."
+                            else "${zones.size} zones applied. Press «Update the default destination exclusions» to publish.")
                     }
                 }) { Text(stringResource(R.string.ps_apply)) }
             },

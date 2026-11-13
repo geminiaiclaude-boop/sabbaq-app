@@ -40,6 +40,8 @@ import app.sabbaq.payments.Payments
 import app.sabbaq.ui.SabbaqButton
 import app.sabbaq.ui.SabbaqButtonStyle
 import app.sabbaq.ui.SabbaqCard
+import app.sabbaq.ui.SabbaqAnimatedMessage
+import app.sabbaq.ui.SabbaqTone
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
@@ -63,17 +65,41 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
     var rows by remember { mutableStateOf<List<Payments.AdminRequest>>(emptyList()) }
     var reload by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<AdminNotice?>(null) }
     val notes = remember { mutableStateMapOf<Long, String>() }
     var receipt by remember { mutableStateOf<ImageBitmap?>(null) }
     var deleting by remember { mutableStateOf<Payments.AdminRequest?>(null) }
+    // The request and the decision waiting for the administrator's yes: a tap moves money and months.
+    var reviewing by remember { mutableStateOf<Pair<Payments.AdminRequest, Boolean>?>(null) }
 
     LaunchedEffect(reload, status) {
         busy = true
-        Payments.adminRequests(status).fold({ rows = it; message = null }, {
-            message = session.failureOf(it, if (ar) "تعذر تحميل طلبات الدفع." else "Could not load the payment requests.").text
+        Payments.adminRequests(status).fold({ rows = it }, {
+            message = session.failureOf(it, if (ar) "تعذر تحميل طلبات الدفع." else "Could not load the payment requests.")
         })
         busy = false
+    }
+
+    fun review(r: Payments.AdminRequest, approve: Boolean) = scope.launch {
+        busy = true
+        Payments.review(r.id, approve, if (approve) null else notes[r.id]).fold({ error ->
+            message = if (error != null) failure(Payments.reviewErrorText(error, ar))
+                else success(if (approve) (if (ar) "وافقت على الطلب وفُعّل اشتراك ${r.name ?: "السائق"}." else "Approved; ${r.name ?: "the driver"}'s subscription is active.")
+                    else (if (ar) "رُفض الطلب وأُبلغ السائق." else "Rejected; the driver is told."))
+            reload++
+        }, { message = session.failureOf(it, if (ar) "لم نتأكد من المراجعة؛ أعد التحميل." else "Could not confirm the review; reload.") })
+        busy = false
+    }
+
+    reviewing?.let { (r, approve) ->
+        val amount = "${Payments.money(r.amountMinor)} ${currencyLabel(r.currency, ar)}"
+        AdminConfirm(
+            title = stringResource(if (approve) R.string.ad_pay_confirm_approve_t else R.string.ad_pay_confirm_reject_t),
+            text = stringResource(if (approve) R.string.ad_pay_confirm_approve else R.string.ad_pay_confirm_reject,
+                r.name ?: "—", app.sabbaq.ui.ArabicCount.months(r.months), amount),
+            confirm = stringResource(if (approve) R.string.ad_approve_2 else R.string.ad_reject),
+            onConfirm = { review(r, approve) }, onDismiss = { reviewing = null },
+        )
     }
 
     receipt?.let { image ->
@@ -94,9 +120,9 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
                     if (path != null) scope.launch {
                         busy = true
                         SupabaseClient.adminDeleteFile("receipt", r.id.toString(), path).fold({
-                            message = if (ar) "حُذفت صورة الإيصال." else "The receipt photo was deleted."
+                            message = success(if (ar) "حُذفت صورة الإيصال." else "The receipt photo was deleted.")
                             reload++
-                        }, { message = session.failureOf(it, if (ar) "تعذر حذف الصورة. أعد المحاولة." else "Could not delete the photo. Try again.").text })
+                        }, { message = session.failureOf(it, if (ar) "تعذر حذف الصورة. أعد المحاولة." else "Could not delete the photo. Try again.") })
                         busy = false
                     }
                 }) { Text(stringResource(R.string.sup_discard), color = MaterialTheme.colorScheme.error) }
@@ -127,8 +153,8 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
                         scope.launch {
                             SupabaseClient.downloadReceipt(path).fold({ bytes ->
                                 receipt = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-                                if (receipt == null) message = if (ar) "الصورة غير صالحة." else "The photo is not valid."
-                            }, { message = session.failureOf(it, if (ar) "تعذر تحميل صورة الإيصال." else "Could not load the receipt photo.").text })
+                                if (receipt == null) message = failure(if (ar) "الصورة غير صالحة." else "The photo is not valid.")
+                            }, { message = session.failureOf(it, if (ar) "تعذر تحميل صورة الإيصال." else "Could not load the receipt photo.") })
                         }
                     }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.ad_show_the_receipt_photo)) }
                     TextButton(onClick = { deleting = r }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -140,18 +166,10 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
                     AdminField(stringResource(R.string.ad_reason_for_the_driver_if),
                         notes[r.id].orEmpty(), { notes[r.id] = it.take(200) }, enabled = !busy)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        fun review(approve: Boolean) = scope.launch {
-                            busy = true
-                            Payments.review(r.id, approve, if (approve) null else notes[r.id]).fold({ error ->
-                                message = error?.let { if (ar) "لم يُنفّذ: $it" else "Not done: $it" }
-                                reload++
-                            }, { message = session.failureOf(it, if (ar) "لم نتأكد من المراجعة؛ أعد التحميل." else "Could not confirm the review; reload.").text })
-                            busy = false
-                        }
-                        SabbaqButton(stringResource(R.string.ad_approve_2), enabled = !busy, onClick = { review(true) },
+                        SabbaqButton(stringResource(R.string.ad_approve_2), enabled = !busy, onClick = { reviewing = r to true },
                             modifier = Modifier.weight(1f).testTag("admin-pay-approve"))
                         SabbaqButton(stringResource(R.string.ad_reject), enabled = !busy, style = SabbaqButtonStyle.Secondary,
-                            onClick = { review(false) }, modifier = Modifier.weight(1f))
+                            onClick = { reviewing = r to false }, modifier = Modifier.weight(1f))
                     }
                 } else {
                     Text(if (r.status == "approved") (stringResource(R.string.ad_approved_3)) else (stringResource(R.string.ad_rejected_4)),
@@ -159,7 +177,7 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
                 }
             }
         }
-        message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        SabbaqAnimatedMessage(message?.text, message?.tone ?: SabbaqTone.Info)
         SabbaqButton(stringResource(R.string.ad_reload), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
     }
 }
@@ -177,12 +195,15 @@ internal fun AdminPaymentSettingsCard(session: AdminSession) {
     var country by remember { mutableStateOf("SA") }
     var reload by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<AdminNotice?>(null) }
     val f = remember { mutableStateMapOf<String, String>() }
     var enabled by remember { mutableStateOf(false) }
+    // What was typed for a country and not saved yet: switching to the other country and back keeps it.
+    val drafts = remember { mutableStateMapOf<String, Pair<Boolean, Map<String, String>>>() }
 
     fun show(s: Payments.Settings, c: String) {
         loaded = s
+        drafts[c]?.let { (on, fields) -> enabled = on; f.clear(); f.putAll(fields); return }
         val v = s.countries[c] ?: return
         enabled = v.enabled
         f["price_month"] = Payments.money(v.priceMonth); f["price_quarter"] = v.priceQuarter?.let(Payments::money).orEmpty()
@@ -195,8 +216,8 @@ internal fun AdminPaymentSettingsCard(session: AdminSession) {
 
     LaunchedEffect(reload) {
         busy = true
-        Payments.settings().fold({ show(it, country); message = null }, {
-            message = session.failureOf(it, if (ar) "تعذر تحميل إعدادات التحويل." else "Could not load the transfer settings.").text
+        Payments.settings().fold({ show(it, country) }, {
+            message = session.failureOf(it, if (ar) "تعذر تحميل إعدادات التحويل." else "Could not load the transfer settings.")
         })
         busy = false
     }
@@ -209,7 +230,13 @@ internal fun AdminPaymentSettingsCard(session: AdminSession) {
         loaded?.let { Text(stringResource(R.string.ad_requests_pending, it.pending), style = MaterialTheme.typography.labelMedium) }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Payments.COUNTRIES.forEach { c ->
-                SabbaqChip(selected = country == c, onClick = { country = c; loaded?.let { show(it, c) } },
+                SabbaqChip(selected = country == c, onClick = {
+                    if (c != country) {
+                        loaded?.let { if (PaymentDrafts.changed(it, country, enabled, f)) drafts[country] = enabled to f.toMap() }
+                        country = c
+                        loaded?.let { show(it, c) }
+                    }
+                },
                     label = { Text(if (c == "SA") (stringResource(R.string.ad_saudi_arabia)) else (stringResource(R.string.ad_jordan))) })
             }
         }
@@ -235,11 +262,12 @@ internal fun AdminPaymentSettingsCard(session: AdminSession) {
         field("bank_name", stringResource(R.string.ad_bank_name), 60)
         field("note", stringResource(R.string.ad_note_under_the_bank_details), 300)
         field("whatsapp", stringResource(R.string.ad_whatsapp_for_this_country_only), 16, true)
-        message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        if (drafts.keys.any { it != country }) Text(stringResource(R.string.ad_pay_unsaved_other_country), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        SabbaqAnimatedMessage(message?.text, message?.tone ?: SabbaqTone.Info)
         SabbaqButton(stringResource(R.string.ad_save_this_country_s_settings), enabled = on, busy = busy,
             modifier = Modifier.testTag("admin-pay-save"), onClick = {
                 val problem = validate(country, f, enabled, ar)
-                if (problem != null) { message = problem; return@SabbaqButton }
+                if (problem != null) { message = failure(problem); return@SabbaqButton }
                 val change = buildJsonObject {
                     put("enabled", enabled)
                     put("price_month", Payments.parseMoney(f["price_month"].orEmpty()))
@@ -257,13 +285,34 @@ internal fun AdminPaymentSettingsCard(session: AdminSession) {
                 }
                 scope.launch {
                     busy = true
-                    Payments.saveSettings(country, change).fold({ show(it, country); message = null }, {
-                        message = session.failureOf(it, if (ar) "لم يُحفظ؛ راجع الحقول ثم أعد المحاولة." else "Not saved; check the fields and try again.").text
+                    val saving = country
+                    Payments.saveSettings(saving, change).fold({
+                        drafts.remove(saving)
+                        show(it, country)
+                        message = success(if (ar) "حُفظت إعدادات التحويل لهذه الدولة." else "This country's transfer settings were saved.")
+                    }, {
+                        message = session.failureOf(it, if (ar) "لم يُحفظ؛ راجع الحقول ثم أعد المحاولة." else "Not saved; check the fields and try again.")
                     })
                     busy = false
                 }
             })
         SabbaqButton(stringResource(R.string.ad_reload), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
+    }
+}
+
+/** Whether the form differs from what the server holds for [country]: only then is it kept as a draft. */
+internal object PaymentDrafts {
+    fun changed(s: Payments.Settings, country: String, enabled: Boolean, f: Map<String, String>): Boolean {
+        val v = s.countries[country] ?: return f.values.any { it.isNotBlank() }
+        val saved = mapOf(
+            "price_month" to Payments.money(v.priceMonth), "price_quarter" to v.priceQuarter?.let(Payments::money).orEmpty(),
+            "price_year" to v.priceYear?.let(Payments::money).orEmpty(), "discount_month" to v.discountMonth.toString(),
+            "discount_quarter" to v.discountQuarter.toString(), "discount_year" to v.discountYear.toString(),
+            "promo_pct" to v.promoPct.toString(), "promo_days" to "", "promo_message" to v.promoMessage.orEmpty(),
+            "iban" to v.iban.orEmpty(), "cliq" to v.cliq.orEmpty(), "account_name" to v.accountName.orEmpty(),
+            "bank_name" to v.bankName.orEmpty(), "note" to v.note.orEmpty(), "whatsapp" to v.whatsapp.orEmpty(),
+        )
+        return enabled != v.enabled || saved.any { (k, value) -> f[k].orEmpty() != value }
     }
 }
 

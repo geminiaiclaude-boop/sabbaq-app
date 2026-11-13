@@ -227,7 +227,8 @@ data class FilterDraft(
 
         private fun decimal(field: String, raw: String, errors: MutableMap<String, String>): Double? {
             if (raw.isBlank()) return null
-            val v = latin(raw).replace(',', '.').toDoubleOrNull()
+            // As the stepper reads it (ProStepper): «1,500» is fifteen hundred, «3,5» three and a half; it was saved as 1.5.
+            val v = app.sabbaq.core.Text.parseNumber(app.sabbaq.core.Text.normalize(raw))?.toDouble()
             if (v == null || v < 0 || v.isNaN() || v.isInfinite() || v > 100_000) { errors[field] = invalid(); return null }
             return v
         }

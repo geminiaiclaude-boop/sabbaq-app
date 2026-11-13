@@ -117,7 +117,7 @@ internal fun SubscriptionScreen(
                         showDeleteDialog = false
                         onAccountDeleted()
                     },
-                    onFailure = { deleteError = it.message?.takeIf { message -> message.any { ch -> ch in '؀'..'ۿ' } } ?: (if (LocaleManager.isArabic()) "تعذر حذف الحساب الآن. حاول مجددًا بعد قليل." else "Could not delete the account now. Try again shortly.") },
+                    onFailure = { deleteError = DeletionErrorText.shown(it.message, LocaleManager.isArabic()) },
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -808,6 +808,29 @@ internal data class CustomerTrialPresentation(
     val canStart: Boolean,
 )
 
+/**
+ * Why deleting the account failed, in the language of the screen: the reasons come in Arabic from the sign-in layer
+ * whatever the app's language, and an English screen showed them as they came.
+ */
+internal object DeletionErrorText {
+    private val ENGLISH = mapOf(
+        "انتهت الجلسة؛ سجّل الدخول من جديد" to "Your session ended; sign in again.",
+        "حسابات الإدارة لا تُحذف من التطبيق؛ تواصل مع مسؤول النظام." to "Administration accounts are not deleted from the app; contact the system administrator.",
+        "لم يعد هذا الحساب موجودًا." to "This account no longer exists.",
+        "لا يمكن حذف حساب محظور من التطبيق. تواصل مع إدارة سبّاق." to "A blocked account cannot be deleted from the app. Contact Sabbaq's administration.",
+        "تعذر حذف صور الإيصالات. تحقق من الاتصال ثم أعد المحاولة." to "Could not delete the receipt photos. Check the connection and try again.",
+        "تعذر حذف صور الدعم ورسائله الصوتية. تحقق من الاتصال ثم أعد المحاولة." to "Could not delete the support photos and voice notes. Check the connection and try again.",
+    )
+
+    fun shown(message: String?, ar: Boolean): String {
+        val m = message?.trim().orEmpty()
+        val arabic = m.any { it in '\u0600'..'\u06FF' }
+        if (m.isNotEmpty() && arabic == ar) return m
+        if (!ar && arabic) ENGLISH[m]?.let { return it }
+        return if (ar) "تعذر حذف الحساب الآن. حاول مجددًا بعد قليل." else "Could not delete the account now. Try again shortly."
+    }
+}
+
 /** نصوص تجارية تقرأ قيم العرض وحالة الحساب كما تصل، من دون قيم بديلة في العميل. */
 internal object CustomerCommerceCopy {
     fun offerSummary(offer: PublicOffer): String {
@@ -844,7 +867,9 @@ internal object CustomerCommerceCopy {
                 canStart = false,
             )
         else -> CustomerTrialPresentation(
-            detail = if (LocaleManager.isArabic()) "تجربة لمدة ${ArabicCount.days(snapshot.trialDays)}. تبدأ فقط عند ضغط «ابدأ التجربة»، ولا تبدأ تلقائيًا." else "A ${ArabicCount.days(snapshot.trialDays)} trial. It starts only when you press \"Start the trial\", not automatically.",
+            // The trial starts by itself after sign-in when the account may have one (LoginScreen autoTrial,
+            // AccessGap.trialWaiting); this button is for when that did not happen.
+            detail = if (LocaleManager.isArabic()) "تجربة لمدة ${ArabicCount.days(snapshot.trialDays)}. تبدأ وحدها بعد تسجيل الدخول متى أمكن، أو اضغط «ابدأ التجربة» لتبدأها الآن." else "A ${ArabicCount.days(snapshot.trialDays)} trial. It starts by itself after you sign in when it can, or press «Start the trial» to start it now.",
             canStart = true,
         )
     }

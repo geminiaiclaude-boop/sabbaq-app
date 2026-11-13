@@ -86,6 +86,27 @@ internal object ArabicCount {
 
     fun days(n: Int?): String = days(n ?: 0)
 
+    /** Days still left: «باقي يومان» / «2 days left». */
+    fun daysLeft(n: Int): String = if (ar()) "باقي ${days(n)}" else if (n == 1) "1 day left" else "$n days left"
+
+    /** Drivers. */
+    fun drivers(n: Int): String = when {
+        !ar() -> if (n == 1) "1 driver" else "$n drivers"
+        n == 1 -> "سائق واحد"
+        n == 2 -> "سائقان"
+        n in 3..10 -> "$n سائقين"
+        else -> "$n سائقًا"
+    }
+
+    /** Months. */
+    fun months(n: Int): String = when {
+        !ar() -> if (n == 1) "1 month" else "$n months"
+        n == 1 -> "شهر واحد"
+        n == 2 -> "شهران"
+        n in 3..10 -> "$n أشهر"
+        else -> "$n شهرًا"
+    }
+
     /** Seconds. */
     fun seconds(n: Int): String = when {
         !ar() -> if (n == 1) "1 second" else "$n seconds"

@@ -128,13 +128,16 @@ private fun LiveDot(state: LiveState, size: Int = 10) {
 @Composable
 internal fun AdminDriversSection(session: AdminSession, consume: () -> AdminRequest?, open: (AdminRequest) -> Unit) {
     var openDriver by rememberSaveable { mutableStateOf<String?>(null) }
-    var preset by remember { mutableStateOf<AdminRequest.OpenDrivers?>(null) }
     // Said on the list the page returns to: the page of a deleted account no longer exists.
     var flash by remember { mutableStateOf<AdminNotice?>(null) }
+    // The table's search, filter and page live here, above the table: opening a driver takes the table out of the
+    // screen, and its own state went with it, so «back» showed the first page of every driver again.
+    val table = rememberSaveable(saver = DriversTableState.Saver) { DriversTableState() }
     LaunchedEffect(Unit) {
         when (val r = consume()) {
             is AdminRequest.OpenDriver -> openDriver = r.driverId
-            is AdminRequest.OpenDrivers -> { preset = r; openDriver = null }
+            // Applied once here: the table's own effect ran again each time it came back from a driver's page.
+            is AdminRequest.OpenDrivers -> { table.filter = r.filter; table.query = r.query; table.offset = 0; openDriver = null }
             else -> Unit
         }
     }
@@ -143,17 +146,36 @@ internal fun AdminDriversSection(session: AdminSession, consume: () -> AdminRequ
     if (id != null) {
         AdminDriverPage(session, id, open, onDeleted = { flash = it; openDriver = null })
     } else {
-        DriversTable(session, preset, flash, onOpen = { flash = null; openDriver = it })
+        DriversTable(session, table, flash, onOpen = { flash = null; openDriver = it })
+    }
+}
+
+/** Whether a driver's page shows its failure and «try again» instead of the page (nothing loaded, not loading, failed). */
+internal object DriverPageLoad {
+    fun failed(loaded: Boolean, loading: Boolean, failed: Boolean): Boolean = !loaded && !loading && failed
+}
+
+/** What the drivers table shows: kept by [AdminDriversSection] while a driver's page is open. */
+internal class DriversTableState(offset: Int = 0, filter: DriverFilter = DriverFilter.ALL, query: String = "") {
+    var offset by mutableIntStateOf(offset)
+    var filter by mutableStateOf(filter)
+    var query by mutableStateOf(query)
+
+    companion object {
+        val Saver: androidx.compose.runtime.saveable.Saver<DriversTableState, Any> = androidx.compose.runtime.saveable.listSaver(
+            save = { listOf(it.offset, it.filter.name, it.query) },
+            restore = { DriversTableState(it[0] as Int, DriverFilter.entries.firstOrNull { f -> f.name == it[1] } ?: DriverFilter.ALL, it[2] as String) },
+        )
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DriversTable(session: AdminSession, preset: AdminRequest.OpenDrivers?, flash: AdminNotice?, onOpen: (String) -> Unit) {
+private fun DriversTable(session: AdminSession, state: DriversTableState, flash: AdminNotice?, onOpen: (String) -> Unit) {
     val ar = LocaleManager.isArabic()
-    var offset by rememberSaveable { mutableIntStateOf(0) }
-    var filter by rememberSaveable { mutableStateOf(DriverFilter.ALL) }
-    var query by rememberSaveable { mutableStateOf("") }
+    var offset by state::offset
+    var filter by state::filter
+    var query by state::query
     var page by remember { mutableStateOf<AdminDriverList?>(null) }
     var loading by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<AdminNotice?>(null) }
@@ -162,8 +184,6 @@ private fun DriversTable(session: AdminSession, preset: AdminRequest.OpenDrivers
     var pendingCsv by remember { mutableStateOf<Pair<String, Int>?>(null) }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
-    // A number on the home page opens its list here.
-    LaunchedEffect(preset) { preset?.let { filter = it.filter; query = it.query; offset = 0 } }
     val saveFile = app.sabbaq.ui.rememberLauncherOrNull(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         val export = pendingCsv
@@ -332,7 +352,15 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
         val d = detail
         if (d == null) {
             item(key = "loading") {
-                Text(if (loading) (stringResource(R.string.ref_loading)) else "", style = MaterialTheme.typography.bodyMedium)
+                // A first load that failed left a blank page: say so and offer to try again.
+                if (loading || !DriverPageLoad.failed(loaded = false, loading = loading, failed = notice?.tone == SabbaqTone.Error)) {
+                    Text(if (loading) (stringResource(R.string.ref_loading)) else "", style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.ad_driver_page_failed), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                        SabbaqButton(stringResource(R.string.ref_retry), onClick = { notice = null; reload++ }, modifier = Modifier.testTag("admin-driver-retry"))
+                    }
+                }
             }
             return@LazyColumn
         }
@@ -556,7 +584,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
 
 private fun daysLeftText(until: java.time.Instant?): String {
     val left = AdminConsole.daysLeft(until) ?: return ""
-    return if (LocaleManager.isArabic()) " (باقي $left يوم)" else " ($left days left)"
+    return " (" + app.sabbaq.ui.ArabicCount.daysLeft(left.toInt()) + ")"
 }
 
 @Composable
@@ -677,6 +705,16 @@ private fun DriverConditions(c: Map<String, String>, ar: Boolean) {
 }
 
 /**
+ * Which access buttons a driver's status allows: a rejected account could not be reactivated from the app. «Lift the
+ * block» stays on every account: a side account refused by another's block keeps its own status (0041), and lifting
+ * from it is the only way when the blocked account was deleted (0048); the driver page carries no block flag.
+ */
+internal object DriverAccessButtons {
+    fun reactivate(status: String): Boolean = status == "banned" || status == "rejected"
+    fun suspend(status: String): Boolean = status != "banned"
+}
+
+/**
  * Full control of one driver's access from the app's administration (owner, 2026-11-03): extend
  * the subscription, end it now, suspend the account or reactivate it. Each change is audited on
  * the server and reaches the driver's phone at once (push, then a licence check). Deleting the
@@ -722,10 +760,10 @@ private fun AdminDriverAccessCard(
             note, { note = it.take(200) }, enabled = !busy)
         SabbaqButton(if (running == "end") working else stringResource(R.string.ad_end_the_subscription_now), style = SabbaqButtonStyle.Destructive, enabled = !busy,
             onClick = { confirm = "end" })
-        if (status == "banned") SabbaqButton(if (running == "active") working else stringResource(R.string.ad_reactivate_the_account), enabled = !busy, style = SabbaqButtonStyle.Secondary,
+        if (DriverAccessButtons.reactivate(status)) SabbaqButton(if (running == "active") working else stringResource(R.string.ad_reactivate_the_account), enabled = !busy, style = SabbaqButtonStyle.Secondary,
             onClick = { run("active", if (ar) "أُعيد تفعيل حساب $name." else "$name's account was reactivated.", if (ar) "تعذرت إعادة التفعيل." else "Could not reactivate.") {
                 AdminRepository.setStatus(driverId, "active", note) } })
-        else SabbaqButton(if (running == "ban") working else stringResource(R.string.ad_suspend_the_account), style = SabbaqButtonStyle.Destructive, enabled = !busy,
+        if (DriverAccessButtons.suspend(status)) SabbaqButton(if (running == "ban") working else stringResource(R.string.ad_suspend_the_account), style = SabbaqButtonStyle.Destructive, enabled = !busy,
             onClick = { confirm = "ban" })
         // Blocks the person behind the account, not only this one account: a competitor who opens a
         // new Google account on the same phone is refused too. Reversible with «رفع الحظر».

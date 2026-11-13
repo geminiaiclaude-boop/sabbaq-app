@@ -29,6 +29,8 @@ import app.sabbaq.core.ProcessExit
 import app.sabbaq.ui.SabbaqButton
 import app.sabbaq.ui.SabbaqButtonStyle
 import app.sabbaq.ui.SabbaqCard
+import app.sabbaq.ui.SabbaqAnimatedMessage
+import app.sabbaq.ui.SabbaqTone
 import kotlinx.coroutines.launch
 
 /** «الإصدارات والأجهزة»: per version what the fleet did, which phones Android kills and why. */
@@ -86,9 +88,11 @@ internal fun AdminLearningCard(session: AdminSession) {
     val ar = LocaleManager.isArabic()
     val scope = rememberCoroutineScope()
     var report by remember { mutableStateOf<AdminFleet.LearningReport?>(null) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<AdminNotice?>(null) }
     var busy by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
+    // Every change here reaches all the phones: each waits for the administrator's yes (AdminAskDialog).
+    var asking by remember { mutableStateOf<AdminAsk?>(null) }
     var accept by remember { mutableStateOf("") }
     var time by remember { mutableStateOf("") }
     var currency by remember { mutableStateOf("") }
@@ -106,13 +110,14 @@ internal fun AdminLearningCard(session: AdminSession) {
 
     LaunchedEffect(reload) {
         busy = true
-        AdminFleet.learningReport().fold({ show(it); message = null }, {
-            message = session.failureOf(it, if (ar) "تعذر تحميل تقرير التعلم." else "Could not load the learning report.").text
+        AdminFleet.learningReport().fold({ show(it) }, {
+            message = session.failureOf(it, if (ar) "تعذر تحميل تقرير التعلم." else "Could not load the learning report.")
         })
         AdminFleet.proposals().onSuccess { proposals = it }
         app.sabbaq.admin.AdminRepository.acceptLearning().onSuccess { accepts = it }
         busy = false
     }
+    AdminAskDialog(asking) { asking = null }
     SabbaqCard(title = stringResource(R.string.ad_engine_learning_from_fleet_screens),
         modifier = Modifier.testTag("admin-learning")) {
         Text(stringResource(R.string.ad_automatic_learning_every_hour_words),
@@ -133,13 +138,15 @@ internal fun AdminLearningCard(session: AdminSession) {
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (live || c.proven) TextButton(enabled = !busy, onClick = {
-                        scope.launch {
-                            busy = true
-                            app.sabbaq.admin.AdminRepository.setAcceptId(c.viewId, publish = !live).fold(
-                                { message = if (live) (if (ar) "سُحب الزر من الهواتف." else "Button withdrawn.") else (if (ar) "اعتُمد الزر لكل الهواتف." else "Button approved for every phone."); reload++ },
-                                { message = session.failureOf(it, if (ar) "تعذر حفظ القرار." else "Could not save the decision.").text },
-                            )
-                            busy = false
+                        asking = AdminAsk(if (live) AdminAsk.Kind.ACCEPT_ID_OFF else AdminAsk.Kind.ACCEPT_ID_ON, c.viewId) {
+                            scope.launch {
+                                busy = true
+                                app.sabbaq.admin.AdminRepository.setAcceptId(c.viewId, publish = !live).fold(
+                                    { message = success(if (live) (if (ar) "سُحب الزر من الهواتف." else "Button withdrawn.") else (if (ar) "اعتُمد الزر لكل الهواتف." else "Button approved for every phone.")); reload++ },
+                                    { message = session.failureOf(it, if (ar) "تعذر حفظ القرار." else "Could not save the decision.") },
+                                )
+                                busy = false
+                            }
                         }
                     }) { Text(if (live) (stringResource(R.string.ad_withdraw_2)) else (stringResource(R.string.ad_approve)), color = if (live) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
                 }
@@ -162,8 +169,16 @@ internal fun AdminLearningCard(session: AdminSession) {
                 if (p.fromManualAccept) (stringResource(R.string.ad_a_driver_s_phone_reported)) else "",
                 style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                fun decide(d: String) { scope.launch { busy = true; AdminFleet.decide(p.id, d).onFailure {
-                    message = session.failureOf(it, if (ar) "لم يُنفّذ القرار." else "The decision was not applied.").text }; reload++; busy = false } }
+                fun decide(d: String) {
+                    asking = AdminAsk(AdminAsk.Kind.PROPOSAL, p.word, d) {
+                        scope.launch {
+                            busy = true
+                            AdminFleet.decide(p.id, d).fold({ message = success(if (ar) "نُفّذ القرار." else "The decision was applied.") }, {
+                                message = session.failureOf(it, if (ar) "لم يُنفّذ القرار." else "The decision was not applied.") })
+                            reload++; busy = false
+                        }
+                    }
+                }
                 if (p.status in setOf("shadow", "awaiting_approval", "rejected", "expired", "reverted"))
                     AssistChip(onClick = { decide("approve") }, enabled = !busy, label = { Text(stringResource(R.string.ad_approve)) })
                 if (p.status in setOf("shadow", "awaiting_approval"))
@@ -175,7 +190,7 @@ internal fun AdminLearningCard(session: AdminSession) {
         SabbaqButton(stringResource(R.string.ad_run_learning_now), enabled = !busy, style = SabbaqButtonStyle.Secondary,
             modifier = Modifier.testTag("admin-learning-run"), onClick = {
                 scope.launch { busy = true; AdminFleet.runLearning().onFailure {
-                    message = session.failureOf(it, if (ar) "تعذر تشغيل التعلم." else "Could not run learning.").text }; reload++; busy = false }
+                    message = session.failureOf(it, if (ar) "تعذر تشغيل التعلم." else "Could not run learning.") }; reload++; busy = false }
             })
         report?.let { r ->
             Text(stringResource(R.string.ad_shared_lexicon_version_new_samples, r.lexicon.version, r.newSamples), style = MaterialTheme.typography.labelMedium)
@@ -214,16 +229,20 @@ internal fun AdminLearningCard(session: AdminSession) {
         AdminField(stringResource(R.string.ad_noise_words), noise, { noise = it }, enabled = !busy, maxLength = 800)
         Text(stringResource(R.string.ad_a_wrong_accept_word_can),
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-        message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        SabbaqAnimatedMessage(message?.text, message?.tone ?: SabbaqTone.Info)
         SabbaqButton(stringResource(R.string.ad_publish_the_lexicon_to_every), enabled = report != null && !busy, busy = busy,
             modifier = Modifier.testTag("admin-lexicon-publish"), onClick = {
-                scope.launch {
-                    busy = true
-                    AdminFleet.publishLexicon(words(accept), words(time), words(currency), words(noise)).fold({ reload++; message = null }, {
-                        message = session.failureOf(it, if (ar) "كل كلمة 1–24 حرفًا بلا أرقام، وحتى 30 كلمة لكل قائمة."
-                            else "Each word 1–24 characters without digits, up to 30 per list.").text
-                    })
-                    busy = false
+                asking = AdminAsk(AdminAsk.Kind.LEXICON) {
+                    scope.launch {
+                        busy = true
+                        AdminFleet.publishLexicon(words(accept), words(time), words(currency), words(noise)).fold({
+                            reload++; message = success(if (ar) "نُشر المعجم؛ يصل الهواتف مع تحديث الأسطول." else "The lexicon is published; phones get it with the fleet refresh.")
+                        }, {
+                            message = session.failureOf(it, if (ar) "كل كلمة 1–24 حرفًا بلا أرقام، وحتى 30 كلمة لكل قائمة."
+                                else "Each word 1–24 characters without digits, up to 30 per list.")
+                        })
+                        busy = false
+                    }
                 }
             })
         SabbaqButton(stringResource(R.string.ad_reload), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
@@ -236,7 +255,8 @@ internal fun AdminReleaseCard(session: AdminSession) {
     val ar = LocaleManager.isArabic()
     val scope = rememberCoroutineScope()
     var current by remember { mutableStateOf<AdminFleet.Release?>(null) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<AdminNotice?>(null) }
+    var asking by remember { mutableStateOf<AdminAsk?>(null) }
     var busy by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var code by remember { mutableStateOf("") }
@@ -250,11 +270,23 @@ internal fun AdminReleaseCard(session: AdminSession) {
 
     LaunchedEffect(reload) {
         busy = true
-        AdminFleet.release().fold({ current = it; message = null }, {
-            message = session.failureOf(it, if (ar) "تعذر تحميل التحديث المنشور." else "Could not load the published release.").text
+        AdminFleet.release().fold({ c ->
+            current = c
+            // The published release fills an empty form, so a new release changes only what differs.
+            if (code.isEmpty() && name.isEmpty() && url.isEmpty()) {
+                val r = c.release
+                if (r.latestCode > 0) code = r.latestCode.toString()
+                name = r.latestName; url = r.apkUrl; sha = r.apkSha256
+                if (r.apkSize > 0) size = r.apkSize.toString()
+                notesAr = r.notesAr; notesEn = r.notesEn
+                if (r.minCode > 0) minCode = r.minCode.toString()
+            }
+        }, {
+            message = session.failureOf(it, if (ar) "تعذر تحميل التحديث المنشور." else "Could not load the published release.")
         })
         busy = false
     }
+    AdminAskDialog(asking) { asking = null }
     SabbaqCard(title = stringResource(R.string.ad_publish_an_app_update),
         modifier = Modifier.testTag("admin-release")) {
         current?.let { c ->
@@ -275,17 +307,23 @@ internal fun AdminReleaseCard(session: AdminSession) {
         AdminField(stringResource(R.string.ad_what_s_new_english), notesEn, { notesEn = it }, enabled = !busy, maxLength = 1000, singleLine = false, minLines = 2)
         AdminField(stringResource(R.string.ad_minimum_allowed_optional_below_it),
             minCode, { minCode = it.filter(Char::isDigit) }, enabled = !busy, keyboard = KeyboardType.Number, ltr = true)
-        message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        SabbaqAnimatedMessage(message?.text, message?.tone ?: SabbaqTone.Info)
         SabbaqButton(stringResource(R.string.ad_publish_the_update), enabled = !busy, busy = busy,
             modifier = Modifier.fillMaxWidth().testTag("admin-release-publish"), onClick = {
-                scope.launch {
-                    busy = true
-                    AdminFleet.publishRelease(code.toLongOrNull() ?: 0, name, url, sha, size.toLongOrNull() ?: 0, notesAr, notesEn, minCode.toLongOrNull())
-                        .fold({ reload++; message = null }, {
-                            message = session.failureOf(it, if (ar) "تحقق من الحقول: رابط https ينتهي بـ .apk، وبصمة من 64 خانة، والحد الأدنى لا يتجاوز رقم الإصدار."
-                                else "Check the fields: an https link ending in .apk, a 64-character hash, and a minimum not above the version code.").text
-                        })
-                    busy = false
+                val impact = AdminFleet.releaseImpact(current?.adoption.orEmpty(), minCode.toLongOrNull())
+                asking = AdminAsk(AdminAsk.Kind.RELEASE, name.ifBlank { code }, impact = impact, minimum = minCode.toLongOrNull()) {
+                    scope.launch {
+                        busy = true
+                        AdminFleet.publishRelease(code.toLongOrNull() ?: 0, name, url, sha, size.toLongOrNull() ?: 0, notesAr, notesEn, minCode.toLongOrNull())
+                            .fold({
+                                reload++
+                                message = success(if (ar) "نُشر التحديث؛ تعرضه الهواتف في فحصها التالي." else "The update is published; phones offer it at their next check.")
+                            }, {
+                                message = session.failureOf(it, if (ar) "تحقق من الحقول: رابط https ينتهي بـ .apk، وبصمة من 64 خانة، والحد الأدنى لا يتجاوز رقم الإصدار."
+                                    else "Check the fields: an https link ending in .apk, a 64-character hash, and a minimum not above the version code.")
+                            })
+                        busy = false
+                    }
                 }
             })
         SabbaqButton(stringResource(R.string.ad_reload), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)

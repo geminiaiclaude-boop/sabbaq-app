@@ -36,8 +36,10 @@ class CustomerCommerceCopyTest {
 
         assertTrue(presentation.canStart)
         assertTrue(presentation.detail.contains("7 أيام"))
-        assertTrue(presentation.detail.contains("تبدأ فقط عند ضغط"))
-        assertTrue(presentation.detail.contains("لا تبدأ تلقائيًا"))
+        assertTrue(presentation.detail.contains("اضغط «ابدأ التجربة»"))
+        // It does start by itself after sign-in (autoTrial): the copy may never say otherwise (review batch 10, U9).
+        assertTrue(presentation.detail.contains("تبدأ وحدها بعد تسجيل الدخول"))
+        assertFalse(presentation.detail.contains("لا تبدأ تلقائيًا"))
     }
 
     @Test
