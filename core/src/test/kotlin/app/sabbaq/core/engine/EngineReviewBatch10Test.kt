@@ -8,6 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -185,5 +186,86 @@ class EngineReviewBatch10Test {
         assertTrue(reason, ".p-hi-99-near" in reason)
         assertTrue(Regex("^[a-z0-9_.:-]{1,48}$").matches(reason))
         assertNotNull(RejectionInsight.summarize(listOf(RejectionInsight.Tally(reason, 1))).timeAbove.takeIf { it == 1L })
+    }
+
+    private fun bolt(vararg nodes: FakeNode) = FakeNode(rect = Bounds(0, 0, 1080, 2400), children = nodes.toList())
+
+    /** E14: Bolt's generic id «button» is no accept control by itself: a «go online» button beside an earnings line. */
+    @Test fun e14_a_generic_bolt_button_needs_an_accept_word_or_the_offer() {
+        val goOnline = FakeNode(text = "اتصل الآن", viewId = "ee.mtakso.driver:id/button", isClickable = true, rect = Bounds(60, 2150, 1020, 2300))
+        val earnings = bolt(FakeNode(text = "أرباح اليوم 125.50 ر.س", rect = row(1300)), goOnline)
+        assertNull("an earnings line and a low generic button are no offer", BoltScreenReader(EngineConfig()).read(earnings, 2400))
+        val withTime = bolt(FakeNode(text = "أرباح اليوم 125.50 ر.س", rect = row(1300)), FakeNode(text = "آخر رحلة قبل 5 دقائق", rect = row(1400)), goOnline)
+        assertNull(BoltScreenReader(EngineConfig()).read(withTime, 2400))
+        // An accept word on the generic button, or on its label inside it, still makes it the control.
+        val english = FakeNode(text = "Accept", viewId = "ee.mtakso.driver:id/button", isClickable = true, rect = Bounds(60, 2150, 1020, 2300))
+        assertSame(english, BoltScreenReader(EngineConfig()).read(bolt(FakeNode(text = "21.84 ر.س", rect = row(1300)), FakeNode(text = "3 دقيقة", rect = row(1400)), english), 2400)!!.acceptNode)
+        val inner = FakeNode(text = "Accept order", rect = Bounds(100, 2180, 980, 2270))
+        val wrapper = FakeNode(viewId = "ee.mtakso.driver:id/button", isClickable = true, rect = Bounds(60, 2150, 1020, 2300), children = listOf(inner))
+        assertSame(wrapper, BoltScreenReader(EngineConfig()).read(bolt(FakeNode(text = "21.84 ر.س", rect = row(1300)), FakeNode(text = "3 دقيقة", rect = row(1400)), wrapper), 2400)!!.acceptNode)
+        // A label-less generic button on a screen with the offer's full evidence is the button (not a blind point).
+        val bare = FakeNode(viewId = "ee.mtakso.driver:id/button", isClickable = true, rect = Bounds(60, 2150, 1020, 2300))
+        val offer = bolt(FakeNode(text = "صافي 20", rect = row(1000)), FakeNode(text = "4 دقائق", rect = row(1100)), FakeNode(text = "12 دقيقة", rect = row(1300)),
+            FakeNode(text = "رفض", isClickable = true, rect = row(1500)), bare)
+        assertSame(bare, BoltScreenReader(EngineConfig()).read(offer, 2400)!!.acceptNode)
+        // The real accept id needs no word, as before.
+        val real = FakeNode(viewId = "ee.mtakso.driver:id/acceptButton", isClickable = true, rect = Bounds(60, 1150, 1020, 1300))
+        assertSame(real, BoltScreenReader(EngineConfig()).read(bolt(FakeNode(text = "21.84 ر.س", rect = row(900)), FakeNode(text = "3 دقيقة", rect = row(1000)), real), 2400)!!.acceptNode)
+    }
+
+    private val learned = LearnedOfferIds("me.com.easytaxista:id/btn", "me.com.easytaxista:id/price", "me.com.easytaxista:id/time")
+    private fun learnedScreen(label: String, vararg extra: FakeNode) = FakeNode(rect = Bounds(0, 0, 1080, 2400), children = listOf(
+        FakeNode(text = "يبعد 4 دقائق", viewId = learned.timeId, rect = row(1400)),
+        FakeNode(text = "⃁ 25.50", viewId = learned.priceId, rect = row(1500)),
+    ) + extra + FakeNode(text = label, viewId = learned.acceptId, isClickable = true, rect = Bounds(100, 2200, 980, 2290)))
+
+    /** E15: the learned-id shortcut keeps the full read's accept rules and never takes a trip screen's control. */
+    @Test fun e15_the_learned_id_shortcut_keeps_the_accept_rules() {
+        val reader = JeenyScreenReader(EngineConfig()) { 0L }
+        assertNotNull("an offer still reads by its ids", reader.readByLearnedIds(learnedScreen("قبول العرض"), learned))
+        assertNull("a trip phrase is no accept control", reader.readByLearnedIds(learnedScreen("عرض الاتجاهات"), learned))
+        assertNull("a weak word only as a whole word", reader.readByLearnedIds(learnedScreen("معرض السيارات"), learned))
+        assertNull("a trip's «تأكيد» with trip text on screen", reader.readByLearnedIds(learnedScreen("تأكيد", FakeNode(text = "إنهاء المشوار", rect = row(1700))), learned))
+        assertNotNull("an explicit accept word stands on any screen, as in the full read",
+            reader.readByLearnedIds(learnedScreen("قبول", FakeNode(text = "إنهاء المشوار", rect = row(1700))), learned))
+    }
+
+    /** E16: Jeeny's unknown-minutes offer with no fare (no price condition) is decided, not «no data». */
+    @Test fun e16_an_unknown_minutes_offer_without_fare_is_decided() {
+        val screen = FakeNode(rect = Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode(text = "يبعُد دقائق", rect = row(1400)),
+            FakeNode(text = "قبول العرض", className = "android.widget.Button", isClickable = true, rect = Bounds(80, 2180, 1000, 2310)),
+        ))
+        val time = EngineConfig(timeEnabled = true, maxTime = 5)
+        val ride = JeenyScreenReader(time) { 0L }.read(screen, 2400, minutesSettled = true)!!
+        assertNull(ride.price)
+        assertEquals("unknown", ride.minutesSource)
+        val d = DecisionEngine.decide(ride, time)
+        assertTrue(d.reason, d.accept)
+        // The full path (a keyword condition on) too.
+        assertTrue(DecisionEngine.decide(ride, time.copy(destHomeMode = DestinationMode.EXCLUDE, destExcludeEnabled = true, destExcludeKeywords = "x")).accept)
+        // The reference's rule for unknown time («fail») still rejects it by the time condition, not for missing data.
+        val fail = time.copy(policy = policy("""{"schema":2,"reading":{"unknown_time":"fail"}}"""))
+        assertEquals("failed_time", DecisionEngine.decide(ride, fail).reason)
+        // Nothing read at all, or a trip screen, stays «no data».
+        assertEquals("no_ride_data_detected", DecisionEngine.decide(ParsedRide(acceptNode = accept), time).reason)
+        assertEquals("no_ride_data_detected", DecisionEngine.decide(ParsedRide(acceptNode = accept, minutesSource = "unknown", isActiveRide = true), time).reason)
+        // A trip's confirm dialog with a time hint is never such an offer (handbook §4 item 7).
+        val dialog = FakeNode(rect = Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode(text = "يبعُد دقائق", rect = row(1400)),
+            FakeNode(text = "تأكيد", className = "android.widget.Button", isClickable = true, rect = Bounds(80, 2180, 1000, 2310)),
+        ))
+        assertNull(JeenyScreenReader(time) { 0L }.read(dialog, 2400, minutesSettled = true))
+    }
+
+    /** E19: no root read on the main thread while a tap waits; the late capture reads on the reader pool. */
+    @Test fun e19_no_root_read_on_the_main_thread_after_a_tap() {
+        val host = java.io.File("app/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText().replace("\r\n", "\n")
+        val late = host.substringAfter("private fun lateCapture").substringBefore("\n    }\n")
+        assertTrue("the late capture reads on the reader pool", late.indexOf("readerPool.execute") in 0 until late.indexOf("rootInActiveWindow"))
+        val event = host.substringAfter("fun onEvent(event: AccessibilityEvent)").substringBefore("\n    }\n")
+        assertTrue("a waiting tap's frames are booked off the main thread", "allowAsyncBook = (contentChange && flow.pending == null) || flow.pending != null" in event)
+        val finish = host.substringAfter("private fun finishBookedRead").substringBefore("\n    }\n")
+        assertTrue("no pause or extra read while a tap waits", "val reread = !waiting &&" in finish && "if (waiting ||" in finish)
     }
 }

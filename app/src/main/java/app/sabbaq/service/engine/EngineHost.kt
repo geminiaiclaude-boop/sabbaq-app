@@ -202,7 +202,10 @@ class EngineHost(
                 if (signal == Probe.HAS_SIGNAL && !config().needsFullTree) subtree = src
             }
         }
-        span(if (subtree != null) 'S' else 'R') { processFrame(now, subtree, allowAsyncBook = contentChange && flow.pending == null, booked = null) }
+        // While a tap waits, its confirmation is read on the reader pool too: a root read here delayed the click retries.
+        span(if (subtree != null) 'S' else 'R') {
+            processFrame(now, subtree, allowAsyncBook = (contentChange && flow.pending == null) || flow.pending != null, booked = null)
+        }
     }
 
     private enum class Probe { HAS_SIGNAL, NO_SIGNAL, UNKNOWN }
@@ -294,14 +297,16 @@ class EngineHost(
         if (!result.aborted) {
             val miss = result.miss
             val delays = config().policy.timing.rereadDelaysMs
-            val reread = miss != null && result.parsed?.acceptNode == null && config().policy.switches.partialReread &&
+            // A read while a tap waits only confirms it: no pause or extra read, which wait for no pending tap.
+            val waiting = flow.pending != null
+            val reread = !waiting && miss != null && result.parsed?.acceptNode == null && config().policy.switches.partialReread &&
                 frame.rereads < delays.size && PartialFrame.worthRereading(miss.reason, miss.detail)
             if (miss != null && !reread) listener.onReadMiss("miss", miss.reason, miss.detail, miss.screen, miss.packageName)
             if (result.startUptime < newestDecidedReadStart) return
             newestDecidedReadStart = result.startUptime
             if (!allowed()) return
             val elapsed = System.currentTimeMillis() - frame.detectedAtMs
-            val hold = if (!config().policy.switches.partialReread || frame.priceHolds >= config().policy.decision.maxHolds) 0L else maxOf(
+            val hold = if (waiting || !config().policy.switches.partialReread || frame.priceHolds >= config().policy.decision.maxHolds) 0L else maxOf(
                 PartialFrame.priceHoldMs(result.parsed?.acceptNode != null, result.parsed?.price, config().priceFilterOn, elapsed,
                     config().policy.timing.let { t -> if (result.parsed?.provider == "bolt") t.boltPriceHoldMs else t.priceHoldMs }),
                 // The destination drawn a moment after the fare (owner, 2026-11-11): wait for it when a rule needs it.
@@ -641,18 +646,26 @@ class EngineHost(
         return false
     }
 
-    /** Late capture (§10): 60 ms after the tap, a bounded re-read fills the destination for the report. */
+    /**
+     * Late capture (§10): 60 ms after the tap, a bounded re-read fills the destination for the report. The root read and
+     * the walk run on the reader pool, so the main thread stays free for the click retries (the late fields are volatile).
+     */
     private fun lateCapture(pending: PendingRide, cfg: EngineConfig, height: Int) {
         main.postDelayed({
-            val root = runCatching { service.rootInActiveWindow }.getOrNull()
-                ?.takeIf { appOf(it.packageName?.toString(), cfg) == RideApp.JEENY } ?: return@postDelayed
-            val deadline = SystemClock.uptimeMillis() + cfg.policy.timing.lateCaptureBudgetMs
-            val late = runCatching {
-                JeenyScreenReader(cfg) { SystemClock.uptimeMillis() }.read(LiveNode(root), height, collectAddresses = true, hardDeadline = deadline)
-            }.getOrNull() ?: return@postDelayed
-            if (pending.latePrice == null) pending.latePrice = late.price
-            if (pending.lateMinutes == null) pending.lateMinutes = late.minutes
-            if (pending.lateDestination == null) pending.lateDestination = late.destination
+            try {
+                readerPool.execute {
+                    val root = runCatching { service.rootInActiveWindow }.getOrNull()
+                        ?.takeIf { appOf(it.packageName?.toString(), cfg) == RideApp.JEENY } ?: return@execute
+                    val deadline = SystemClock.uptimeMillis() + cfg.policy.timing.lateCaptureBudgetMs
+                    val late = runCatching {
+                        JeenyScreenReader(cfg) { SystemClock.uptimeMillis() }.read(LiveNode(root), height, collectAddresses = true, hardDeadline = deadline)
+                    }.getOrNull() ?: return@execute
+                    if (pending.latePrice == null) pending.latePrice = late.price
+                    if (pending.lateMinutes == null) pending.lateMinutes = late.minutes
+                    if (pending.lateDestination == null) pending.lateDestination = late.destination
+                }
+            } catch (_: RejectedExecutionException) {
+            }
         }, cfg.policy.timing.lateCaptureDelayMs)
     }
 

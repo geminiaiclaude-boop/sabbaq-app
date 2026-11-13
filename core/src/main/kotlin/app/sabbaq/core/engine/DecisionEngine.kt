@@ -24,7 +24,10 @@ object DecisionEngine {
     fun decide(ride: ParsedRide, config: EngineConfig, isBolt: Boolean = false, zones: app.sabbaq.core.engine.zones.ZoneEngine? = null): Decision {
         val price = ride.price
         val minutes = ride.minutes
-        if (price == null && minutes == null) return reject("no_ride_data_detected")
+        // The reader's unknown-minutes offer (an explicit accept word and a time hint, no fare needed without a price
+        // condition) has its data: the conditions on unknown values sit out as for unknown minutes.
+        val unknownMinutesOffer = ride.minutesSource == "unknown" && ride.acceptNode != null && !ride.isActiveRide
+        if (price == null && minutes == null && !unknownMinutesOffer) return reject("no_ride_data_detected")
         val ambiguous = ride.addressAmbiguous
 
         val ratingOn = isBolt && config.ratingFilterEnabled && config.minRating > 0.0
