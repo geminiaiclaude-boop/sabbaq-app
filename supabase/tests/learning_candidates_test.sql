@@ -72,3 +72,18 @@ select set_config('request.jwt.claim.sub', 'f1ee0000-0000-0000-0000-000000000001
 create temp table lc88 as select c ->> 'word' w, c ->> 'category' k from jsonb_array_elements(public.admin_learning_report(now() - interval '1 hour') -> 'candidate_words') c;
 select pg_temp.expect_lc(exists (select 1 from lc88 where w = 'هيا بنا' and k = 'accept'), 'the label inside the accept control is an accept word');
 select pg_temp.expect_lc(not exists (select 1 from lc88 where w in ('الزهراء', 'Nov', 'نوفمبر')), 'a destination at the bottom or a month is no candidate');
+
+-- 0089: a bound that is no integer is refused at the door, and one already stored never stops the learning.
+select set_config('request.jwt.claim.sub', 'f1ee0000-0000-0000-0000-000000000013', false);
+do $$ begin
+    perform public.ingest_screen_sample(jsonb_build_object('provider', 'jeeny', 'app_version', '2.0.5', 'reason', 'miss_no_accept',
+        'signature', '00000000000089aa', 'nodes', jsonb_build_array(jsonb_build_object('c', 'TextView', 'b', jsonb_build_array(0, 1.5, 1e12, 10), 't', 'x'))));
+    raise exception 'EXPECTATION FAILED: a sample with bounds that are no integers was stored';
+exception when invalid_parameter_value then null;
+end $$;
+reset role;
+insert into public.screen_samples (ingested_by, provider, app_version, reason, signature, nodes)
+values ('f1ee0000-0000-0000-0000-000000000011', 'jeeny', '2.0.4', 'miss_no_accept', '00000000000089bb',
+        '[{"c":"View","k":true,"b":[0,1e12,1.5,10]},{"c":"TextView","b":[0,99999999999,1080,2400],"t":"هيا"}]'::jsonb);
+select pg_temp.expect_lc((select count(*) >= 0 from private.learning_candidates(now() - interval '1 hour')), 'a stored bad bound does not stop the learning');
+select pg_temp.expect_lc((private.learn_from_fleet() ? 'proposed'), 'the hourly learning runs over a stored bad bound');
