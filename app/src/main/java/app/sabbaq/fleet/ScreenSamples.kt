@@ -149,9 +149,16 @@ object ScreenSamples {
         }
     }
 
-    /** The ride-app screen as it is, without what names a person (ScreenSampler.verbatim; owner, 2026-11-14). */
-    @Suppress("UNUSED_PARAMETER")
-    private fun learningSample(screen: UiNode, reason: String) = ScreenSampler.capture(screen, emptySet(), verbatim = true)
+    /** Screens of a running trip: the rider's name and number are on them, and they teach no offer reading. */
+    private val TRIP_SCREENS = setOf("no_directions", "trip_mode_stuck")
+
+    /**
+     * An offer screen as it is, without what names a person (ScreenSampler.verbatim; owner, 2026-11-14: «لا تحجب شي يساعد
+     * في تطوير التطبيق»); a trip screen keeps the redacted text it always had.
+     */
+    private fun learningSample(screen: UiNode, reason: String) =
+        if (reason in TRIP_SCREENS) ScreenSampler.capture(screen, ScreenSampler.vocabulary(FleetRepository.lexicon().words + EnginePolicyRepository.policy().samplerWords))
+        else ScreenSampler.capture(screen, emptySet(), verbatim = true)
 
     private fun today(): String = LocalDate.now(ZoneOffset.UTC).toString()
 

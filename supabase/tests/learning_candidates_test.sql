@@ -53,3 +53,22 @@ select set_config('request.jwt.claim.sub', 'f1ee0000-0000-0000-0000-000000000012
 select pg_temp.expect_lc(public.ingest_screen_sample(jsonb_build_object('provider', 'jeeny', 'app_version', '2.0.5', 'reason', 'miss_no_accept',
     'signature', '00000000000087aa', 'nodes', jsonb_build_array(jsonb_build_object('c', 'TextView', 't', 'شارع الأمير محمد بن عبدالعزيز، حي العليا، الرياض 12611')))) ->> 'stored' = 'true',
     'a verbatim address line is stored');
+do $$ begin
+    perform public.ingest_screen_sample(jsonb_build_object('provider', 'jeeny', 'app_version', '2.0.5', 'reason', 'no_directions',
+        'signature', '00000000000087bb', 'nodes', jsonb_build_array(jsonb_build_object('c', 'TextView', 't', repeat('a', 41)))));
+    raise exception 'EXPECTATION FAILED: a trip screen with a long verbatim text was stored';
+exception when invalid_parameter_value then null;
+end $$;
+
+-- 0088: a destination line at the bottom of the screen is no accept label; a month is no minutes unit.
+reset role;
+insert into public.screen_samples (ingested_by, provider, app_version, reason, signature, nodes)
+select ('f1ee0000-0000-0000-0000-00000000001' || n)::uuid, 'jeeny', '2.0.4', r.reason, lpad(to_hex(n * 16 + r.k), 16, 'f'), r.nodes
+from generate_series(1, 3) n, (values
+    (1, 'miss_no_accept', '[{"c":"View","k":true,"b":[0,0,1080,2400]},{"c":"TextView","b":[0,2015,936,2088],"t":"الزهراء"},{"c":"View","k":true,"b":[60,2136,1020,2280]},{"c":"TextView","b":[401,2167,680,2249],"t":"هيا بنا"}]'::jsonb),
+    (2, 'miss_no_minutes', '[{"c":"TextView","t":"09 Nov"},{"c":"TextView","t":"14 نوفمبر"}]'::jsonb)
+) r(k, reason, nodes);
+select set_config('request.jwt.claim.sub', 'f1ee0000-0000-0000-0000-000000000001', false);
+create temp table lc88 as select c ->> 'word' w, c ->> 'category' k from jsonb_array_elements(public.admin_learning_report(now() - interval '1 hour') -> 'candidate_words') c;
+select pg_temp.expect_lc(exists (select 1 from lc88 where w = 'هيا بنا' and k = 'accept'), 'the label inside the accept control is an accept word');
+select pg_temp.expect_lc(not exists (select 1 from lc88 where w in ('الزهراء', 'Nov', 'نوفمبر')), 'a destination at the bottom or a month is no candidate');

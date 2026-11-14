@@ -73,6 +73,7 @@ object ScreenSampler {
                 node.child(i)?.let { queue.addLast(Triple(it, depth + 1, button)) }
             }
         }
+        if (verbatim) maskNamesBeforeRatings(nodes)
         return Sample(nodes, signature(nodes))
     }
 
@@ -136,10 +137,31 @@ object ScreenSampler {
         val text = JeenyLexicon.latinDigits(raw.orEmpty()).replace(WHITESPACE, " ").trim()
         if (text.isEmpty()) return null
         val words = text.split(' ').filterNot { '@' in it || it.contains("http", ignoreCase = true) || it.startsWith("www.", ignoreCase = true) }
-        val rated = words.size in 2..4 && RATING.matches(words.last())
-        val out = words.mapIndexed { i, w -> if (rated && i < words.size - 1) shape(w) else w }.joinToString(" ")
+        // The rating is the last word («4.9», «★4.9») or the last two («4.9 ★»); the words before it are the name.
+        val ratingWords = when {
+            words.size in 2..4 && RATING.matches(words.last()) -> 1
+            words.size in 3..5 && RATING.matches(words.takeLast(2).joinToString(" ")) -> 2
+            else -> 0
+        }
+        val out = words.mapIndexed { i, w -> if (ratingWords > 0 && i < words.size - ratingWords) shape(w) else w }.joinToString(" ")
         val masked = if (out.count { it.isDigit() } >= MAX_DIGITS) out.map { if (it.isDigit()) '#' else it }.joinToString("") else out
         return masked.take(MAX_VERBATIM_TEXT).trim().ifEmpty { null }
+    }
+
+    /**
+     * A rating alone on its line («4.9», «★4.95», «(4.8)») names the person on the line before it, at the same depth (its
+     * sibling in breadth-first order): that short line is masked as [verbatim] masks a name written before its rating.
+     */
+    private fun maskNamesBeforeRatings(nodes: MutableList<Node>) {
+        for (i in 1 until nodes.size) {
+            if (nodes[i].text?.let(RATING::matches) != true) continue
+            val j = (i - 1 downTo 0).firstOrNull { nodes[it].depth == nodes[i].depth && nodes[it].text != null } ?: continue
+            val name = nodes[j].text ?: continue
+            if (name.split(' ').size <= 3 && name.none { it.isDigit() }) {
+                val n = nodes[j]
+                nodes[j] = Node(n.className, n.viewId, n.bounds, n.clickable, n.enabled, name.split(' ').joinToString(" ") { shape(it) }, n.depth)
+            }
+        }
     }
 
     /** Arabic letters → «ا», Latin letters → «a»; digits and currency/punctuation marks stay. */
@@ -186,6 +208,6 @@ object ScreenSampler {
     private val PLACE_WORDS = setOf("شارع", "طريق", "حي", "دوار", "جسر", "مخرج", "بناية", "عمارة", "street", "st", "road", "rd", "exit", "gate", "ave")
     private const val MAX_DIGITS = 7
     /** A rider's rating after the name: «4.9», «5.0», «4,8». */
-    private val RATING = Regex("[1-5][.,٫][0-9]")
+    private val RATING = Regex("\\(?[★⭐]?\\s?[1-5][.,٫][0-9]{1,2}\\s?[★⭐]?\\)?|[★⭐]\\s?[1-5]")
     private const val KEPT_MARKS = ".,:/%+-$€⃁﷼₡()"
 }

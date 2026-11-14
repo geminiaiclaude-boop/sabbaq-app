@@ -63,6 +63,11 @@ begin
       into v_ok
       from jsonb_array_elements(case when jsonb_typeof(v_nodes) = 'array' then v_nodes else '[]'::jsonb end) n;
     if not coalesce(v_ok, false) then raise exception 'invalid_sample' using errcode = '22023'; end if;
+    -- A running trip's screen (the rider's name is on it) stays redacted: its texts keep the old 40-character bound.
+    if p_sample ->> 'reason' in ('no_directions', 'trip_mode_stuck')
+       and exists (select 1 from jsonb_array_elements(v_nodes) n where length(n ->> 't') > 40) then
+        raise exception 'invalid_sample' using errcode = '22023';
+    end if;
     insert into public.screen_samples (ingested_by, provider, target_app_version, app_version, reason, signature, nodes)
     values (v_uid, p_sample ->> 'provider', nullif(p_sample ->> 'target_app_version', ''), p_sample ->> 'app_version',
             p_sample ->> 'reason', p_sample ->> 'signature', v_nodes)

@@ -83,6 +83,20 @@ class ScreenSamplerLearningTest {
         assertEquals("اااا 4.9", ScreenSampler.verbatim("أحمد 4.9"))
         assertEquals("aaaaaaa aaaaaa 4,8", ScreenSampler.verbatim("Mohamed Salman 4,8"))
         assertEquals(ScreenSampler.MAX_VERBATIM_TEXT, ScreenSampler.verbatim("ا".repeat(300))!!.length)
+        for (rating in listOf("4.95", "★4.9", "(4.8)", "4.9 ★")) assertEquals("اااا $rating", ScreenSampler.verbatim("أحمد $rating"))
+        assertEquals("Exit 5", ScreenSampler.verbatim("Exit 5"))
+    }
+
+    // The security review of 2026-11-14: a rating on its own line names the rider on the line before it.
+    @Test fun a_name_above_a_rating_on_its_own_line_is_masked() {
+        val card = FakeNode(className = "android.view.View", rect = Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode(text = "محمد سالم", rect = Bounds(60, 1000, 600, 1060)),
+            FakeNode(text = "★4.92", rect = Bounds(620, 1000, 760, 1060)),
+            FakeNode(text = "شارع ابن عوف", rect = Bounds(60, 1100, 1020, 1160)),
+        ))
+        val texts = ScreenSampler.capture(card, known, verbatim = true).nodes.mapNotNull { it.text }
+        assertTrue(texts.toString(), texts.contains("اااا اااا") && texts.contains("★4.92") && texts.contains("شارع ابن عوف"))
+        assertFalse(texts.contains("محمد سالم"))
     }
 
     @Test fun nothing_changes_without_the_new_switch() {
