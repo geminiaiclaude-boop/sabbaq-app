@@ -41,7 +41,8 @@ sealed class FlowAction {
 /** Outcome of a pending tap, reported when known. */
 sealed class PendingOutcome {
     abstract val pending: PendingRide
-    data class Confirmed(override val pending: PendingRide) : PendingOutcome()
+    /** [late]: the trip screen came after a «disappeared» verdict, with no other tap between ([OfferFlow.LATE_CONFIRM_MS]). */
+    data class Confirmed(override val pending: PendingRide, val late: Boolean = false) : PendingOutcome()
     data class NewOfferAppeared(override val pending: PendingRide) : PendingOutcome()
     data class ConfirmationTimeout(override val pending: PendingRide, val elapsedMs: Long) : PendingOutcome()
     data class Disappeared(override val pending: PendingRide) : PendingOutcome()
@@ -101,7 +102,18 @@ class OfferFlow(
         recordParseTime(parseMs)
         if (fromRoot) lastRootReadWasActiveRide = parsed?.isActiveRide == true
 
+        // Another offer on screen after the verdict: a trip that follows may be that one, taken by hand.
+        if (parsed?.acceptNode != null && disappeared?.let { parsed.identity != it.identity } == true) disappeared = null
         if (pending == null && parsed?.isActiveRide == true) {
+            // The trip screen of the same ride app soon after a «disappeared» verdict, no tap since: the tap took
+            // (2 of 7 field cases, 2026-11-11..13: the trip showed within ~25 s). Confirmed once, late.
+            val gone = disappeared
+            if (gone != null) {
+                disappeared = null
+                if (nowMs() - disappearedAtMs in 0..LATE_CONFIRM_MS && parsed.provider == gone.provider) {
+                    onPendingOutcome(PendingOutcome.Confirmed(gone, late = true))
+                }
+            }
             currentRideHash = 0
             rideDetectedAtMs = 0L
             lastHandledWasAccepted = true
@@ -143,6 +155,7 @@ class OfferFlow(
                             onPendingOutcome(PendingOutcome.ConfirmationTimeout(p, elapsed))
                         } else {
                             pending = null
+                            markDisappeared(p, now)
                             onPendingOutcome(PendingOutcome.Disappeared(p))
                             return FlowAction.Idle("offer_disappeared_after_click")
                         }
@@ -189,7 +202,8 @@ class OfferFlow(
         lastHandledWasAccepted = true
         clickedOfferIdentity = parsed.identity
         val delay = smartDelay(config)
-        val blind = config.hasBlindCoords
+        // The saved turbo point stands in only for a button that was not read; a read button is tapped where it is.
+        val blind = config.hasBlindCoords && parsed.acceptNode == null
         val created = PendingRide(
             price = parsed.price, minutes = parsed.minutes, destination = parsed.destination,
             identity = parsed.identity, detectedAtMs = rideDetectedAtMs, clickedAtMs = now + delay, delayMs = delay,
@@ -197,6 +211,8 @@ class OfferFlow(
             provider = parsed.provider,
         )
         pending?.let { old -> onPendingOutcome(PendingOutcome.Disappeared(old)) }
+        // Another tap: a trip screen from now on may be this offer's, never the earlier one's.
+        disappeared = null
         pending = created
         suppressIdentity = clickedOfferIdentity
         suppressUntilMs = now + t.postClickSuppressMs
@@ -218,6 +234,7 @@ class OfferFlow(
             price = null, minutes = null, destination = null, identity = 0, detectedAtMs = frameDetectedMs,
             clickedAtMs = now, delayMs = 0L, tapX = config.clickX!!, tapY = config.clickY!!, provider = provider,
         )
+        disappeared = null
         pending = created
         return created
     }
@@ -239,12 +256,20 @@ class OfferFlow(
             suppressIdentity = 0
             PendingOutcome.Confirmed(target)
         } else {
+            markDisappeared(target, nowMs())
             PendingOutcome.Disappeared(target)
         }
     }
 
+    /** The last tap declared disappeared and when, while no other tap followed it (late confirmation). */
+    private var disappeared: PendingRide? = null
+    private var disappearedAtMs = 0L
+
+    private fun markDisappeared(p: PendingRide, now: Long) { disappeared = p; disappearedAtMs = now }
+
     fun reset() {
         pending = null
+        disappeared = null
         currentRideHash = 0
         lastHandledRideHash = 0
         lastHandledWasAccepted = false
@@ -310,6 +335,10 @@ class OfferFlow(
         const val POST_CLICK_SUPPRESS_MS = 4000L
         const val POST_ACCEPT_TIMEOUT_MS = 6000L
         const val WATCHDOG_MS = POST_ACCEPT_TIMEOUT_MS + 250L
+        /** How long after a «disappeared» verdict the same ride app's trip screen still confirms the tap. */
+        const val LATE_CONFIRM_MS = 30_000L
+        /** CONFIRMATION_CONFIRMED's reason for such a late confirmation. */
+        const val LATE_TRIP_CONFIRMED = "late_trip_confirmed"
         const val FAST_PATH_MISS_LIMIT = 3
         const val SUBTREE_PARSE_BUDGET_MS = 15L
         const val PROBE_BUDGET_MS = 10L

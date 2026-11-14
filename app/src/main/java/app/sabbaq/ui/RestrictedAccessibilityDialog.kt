@@ -32,11 +32,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-/** Explains Android's sideload protection before the user enters system settings. */
+/**
+ * Explains Android's sideload protection before the user enters system settings. «Allow restricted settings» shows in
+ * the app info menu only after one try to turn the service on (2026-11-13: drivers were sent to the menu first, found
+ * no such item and stopped there), so the first step opens Accessibility.
+ */
 @Composable
 fun RestrictedAccessibilityDialog(
     onOpenAppDetails: () -> Unit,
     onDismiss: () -> Unit,
+    onOpenAccessibility: () -> Unit = {},
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -92,8 +97,22 @@ fun RestrictedAccessibilityDialog(
                             icon = Icons.Outlined.AccessibilityNew,
                             text = stringResource(R.string.rad_step4),
                         )
+                        if (android.os.Build.MANUFACTURER.equals("samsung", ignoreCase = true)) Text(
+                            stringResource(R.string.rad_maker_samsung),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
                 }
+                SabbaqButton(
+                    text = stringResource(R.string.rad_open_a11y_btn),
+                    onClick = onOpenAccessibility,
+                    style = SabbaqButtonStyle.Secondary,
+                )
+                Text(
+                    stringResource(R.string.rad_no_menu),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

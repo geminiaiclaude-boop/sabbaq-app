@@ -64,7 +64,8 @@ internal object DeviceHealthProbe {
         )
     }
 
-    private fun accessibilityEnabled(context: Context): Boolean {
+    /** Sabbaq's accessibility service is switched on in the system settings; the engine reads nothing without it. */
+    fun accessibilityEnabled(context: Context): Boolean {
         val enabled = AndroidSettings.Secure.getString(context.contentResolver, AndroidSettings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
             ?: return false
         val component = ComponentName(context, SabbaqA11yService::class.java)

@@ -47,6 +47,8 @@ class BoltScreenReader(private val config: EngineConfig) {
         val screenWidth = rootBounds?.let { it.right - it.left } ?: 0
         val screenBottom = rootBounds?.bottom?.takeIf { it > 0 } ?: screenHeight
         var bottomBar: UiNode? = null
+        // A low control with Bolt's generic id «button» and no accept word: an offer's only with the offer's full evidence.
+        var genericButton: UiNode? = null
         while (queue.isNotEmpty() && visited < cap) {
             val node = queue.removeFirst()
             visited++
@@ -63,9 +65,11 @@ class BoltScreenReader(private val config: EngineConfig) {
                         ?.let { if (it !== node && !ScreenProfiles.parentAllowed(it, policy.tap.maxTargetShare, screenHeight)) node else it }
                     if (target != null) {
                         val b = target.bounds()
-                        if (acceptText || id != "button" || b.centerY >= (screenHeight * 0.72).toInt()) {
+                        val low = b.centerY >= (screenHeight * 0.72).toInt()
+                        // The generic id alone made any low button (e.g. «go online») beside an earnings line an offer.
+                        if (acceptText || id != GENERIC_ID || (low && acceptLabel(node))) {
                             accept = target; clickX = b.centerX; clickY = b.centerY
-                        }
+                        } else if (low && genericButton == null) genericButton = target
                     }
                 }
             }
@@ -95,7 +99,9 @@ class BoltScreenReader(private val config: EngineConfig) {
         val addresses = records.filter { r -> r.top >= floor && isAddress(r) }
             .sortedBy { it.top }.map { it.text }.distinct()
         val pickup = if (addresses.size >= 2) addresses.first() else null
-        val destination = addresses.lastOrNull()
+        // One address alone is the pickup as often as the destination: only two, or Bolt's destination id, name it.
+        val destination = if (addresses.size >= 2) addresses.last()
+            else records.firstOrNull { it.id == "activeOrderDestinationTitle" && isAddress(it) }?.text
 
         val tripLength = rows.filter { hasWord(it.text, tripLengthWords) }.map { it.top }
         val isPickupTime = { top: Int -> tripLength.none { kotlin.math.abs(it - top) <= ROW_GAP } }
@@ -126,6 +132,11 @@ class BoltScreenReader(private val config: EngineConfig) {
         val waitAndSave = records.any { isWaitAndSave(it.text) }
         val ambiguous = destination == null
 
+        val generic = genericButton
+        if (accept == null && generic != null && unlabelledOffer(records, rows, price, minutes, fareTop)) {
+            val b = generic.bounds()
+            accept = generic; clickX = b.centerX; clickY = b.centerY
+        }
         if (accept == null && policy.switches.besideRejectFallback && unlabelledOffer(records, rows, price, minutes, fareTop)) {
             val target = bottomBar ?: PointTarget(Bounds(screenWidth / 2 - 1, screenBottom - maxOf((screenHeight * 0.058).toInt(), 36) - 1,
                 screenWidth / 2 + 1, screenBottom - maxOf((screenHeight * 0.058).toInt(), 36) + 1))
@@ -214,6 +225,18 @@ class BoltScreenReader(private val config: EngineConfig) {
         return ',' in t || '،' in t || CITY.matcher(t).find() || POSTCODE.matcher(t).find()
     }
 
+    /** An accept word as a whole word on [node] or on a label inside it (two levels): «قبول», «Accept». */
+    private fun acceptLabel(node: UiNode, depth: Int = 0): Boolean {
+        val text = clean(node.text ?: node.description.orEmpty())
+        if (text.isNotBlank() && hasWord(text, acceptWords + JeenyLexicon.STRONG_ACCEPT)) return true
+        if (depth >= 2) return false
+        for (i in 0 until minOf(node.childCount, 8)) {
+            val child = runCatching { node.child(i) }.getOrNull() ?: continue
+            if (acceptLabel(child, depth + 1)) return true
+        }
+        return false
+    }
+
     private fun clickableAncestor(node: UiNode, maxHops: Int): UiNode? {
         var p = runCatching { node.parent() }.getOrNull()
         var hops = 0
@@ -276,6 +299,8 @@ class BoltScreenReader(private val config: EngineConfig) {
         val ACTIVE_IDS = setOf("slideText", "activeOrderTimerText", "activeOrderMenuButton", "activeOrderDestinationTitle", "reportBadPickupButton")
         val ACCEPT_WORDS = listOf("قبول")
         val ACCEPT_IDS = listOf("acceptButton", "button")
+        /** Bolt's generic view id, shared by every button: an accept control only with an accept word or the offer's evidence. */
+        const val GENERIC_ID = "button"
         val PRICE_IDS = listOf("categoryPriceInfo")
         val ACTIVE_WORDS = listOf("قد وصل", "إنهاء", "انهاء", "الغاء المشوار", "إلغاء المشوار", "في التوصيل", "بدء الرحلة", "قطع الإتصال", "قطع الاتصال")
 

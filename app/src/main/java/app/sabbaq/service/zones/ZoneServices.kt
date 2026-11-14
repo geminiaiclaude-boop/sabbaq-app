@@ -90,9 +90,12 @@ object ZoneStore : ZoneEnvironment {
                     val text = cacheFile?.takeIf { it.exists() }?.readText()
                     if (!text.isNullOrBlank()) {
                         val parsed = json.parseToJsonElement(text).jsonObject
+                        // Writers wait for this outside the lock, so the lock is free; what a writer stored after
+                        // its wait ran out stays (it wins over the disk copy).
                         synchronized(lock) {
-                            cacheRoot = parsed
-                            index = PoiIndex(parsed)
+                            val merged = CacheMerge.loaded(parsed, cacheRoot, MAX_CACHE_KEYS)
+                            cacheRoot = merged
+                            index = PoiIndex(merged)
                         }
                     }
                 }
@@ -170,6 +173,7 @@ object ZoneStore : ZoneEnvironment {
     /** The address exists nowhere (Sabbaq's server asked Google): remembered as empty, never asked again. */
     internal fun finishNotFound(text: String) {
         val p = prefs ?: return
+        awaitLoaded()
         synchronized(lock) {
             val list = pending(p)
             list.remove(text)
@@ -184,6 +188,7 @@ object ZoneStore : ZoneEnvironment {
     /** Removes [text] from the queue; on failure it goes to the back until it failed three times. */
     internal fun finish(text: String, points: List<DoubleArray>) {
         val p = prefs ?: return
+        if (points.isNotEmpty()) awaitLoaded()
         synchronized(lock) {
             val list = pending(p)
             list.remove(text)
@@ -206,6 +211,7 @@ object ZoneStore : ZoneEnvironment {
     /** Stores an address placed outside the queue (the post-accept check's own lookup). */
     internal fun remember(text: String, points: List<DoubleArray>) {
         if (points.isEmpty()) return
+        awaitLoaded()
         synchronized(lock) { store(text, points) }
     }
 
@@ -236,8 +242,8 @@ object ZoneStore : ZoneEnvironment {
         }
     }
 
+    /** Called under [lock], after [awaitLoaded] was waited for outside it: the loader needs the lock to publish. */
     private fun store(text: String, points: List<DoubleArray>) {
-        awaitLoaded()
         val value = buildJsonObject {
             put("points", buildJsonArray {
                 points.take(5).forEach { add(buildJsonObject { put("lat", it[0]); put("lng", it[1]) }) }
@@ -249,15 +255,21 @@ object ZoneStore : ZoneEnvironment {
         write(JsonObject(map))
     }
 
+    /** Publishes [root] at once; the file is written on its own thread, the newest copy only (the caller may be the accessibility thread). */
     private fun write(root: JsonObject) {
+        cacheRoot = root
+        index = PoiIndex(root)
+        diskWriter.submit(root)
+    }
+
+    private val diskExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "sabbaq-zone-cache-write").apply { isDaemon = true } }
+    private val diskWriter = LatestWriter<JsonObject>({ diskExecutor.execute(it) }) { root ->
         runCatching {
-            val file = cacheFile ?: return
+            val file = cacheFile ?: return@runCatching
             val tmp = File(file.parentFile, "$CACHE_FILE.tmp")
             tmp.writeText(root.toString())
             if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
         }
-        cacheRoot = root
-        index = PoiIndex(root)
     }
 
     /** National short addresses are stored lower-cased; every other address by its folded text. */
@@ -447,6 +459,31 @@ object GeocodeWorker {
     }
 }
 
+/** How the address cache read from disk joins what was stored before the read finished. */
+internal object CacheMerge {
+    /** [disk] then [memory] (memory wins on a shared key), the oldest keys dropped beyond [max]. */
+    fun loaded(disk: JsonObject, memory: JsonObject, max: Int): JsonObject {
+        if (memory.isEmpty()) return disk
+        val map = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>(disk)
+        for ((k, v) in memory) { map.remove(k); map[k] = v }
+        while (map.size > max) map.remove(map.keys.first())
+        return JsonObject(map)
+    }
+}
+
+/**
+ * Hands the newest value to [write] on [run]'s thread; values submitted while a write waits replace it, so a burst of
+ * stores writes the file once, with the last copy.
+ */
+internal class LatestWriter<T : Any>(private val run: (Runnable) -> Unit, private val write: (T) -> Unit) {
+    private val next = java.util.concurrent.atomic.AtomicReference<T?>(null)
+
+    fun submit(value: T) {
+        if (next.getAndSet(value) != null) return
+        runCatching { run(Runnable { next.getAndSet(null)?.let(write) }) }.onFailure { next.set(null) }
+    }
+}
+
 /**
  * Keeps the driver's position fresh while a geographic rule is on (the reference engine's `driver_lat/lng`):
  * network and GPS updates every 15 s or 50 m. Needs the location permission; without it the
@@ -466,10 +503,11 @@ class DriverLocationTracker(private val context: Context) : LocationListener {
         val m = manager ?: return
         if (!hasPermission(context)) return
         running = true
-        for (provider in listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.PASSIVE_PROVIDER)) {
-            runCatching {
-                if (m.isProviderEnabled(provider)) m.requestLocationUpdates(provider, 15_000L, 50f, this, Looper.getMainLooper())
-            }
+        // Registered whether the provider is on or not: one switched off when the service connected (location off in
+        // the quick settings) delivers as soon as the driver turns it on, instead of never.
+        val all = runCatching { m.allProviders }.getOrDefault(emptyList()).orEmpty()
+        for (provider in providersToWatch(all)) {
+            runCatching { m.requestLocationUpdates(provider, 15_000L, 50f, this, Looper.getMainLooper()) }
             runCatching { m.getLastKnownLocation(provider)?.let(::onLocationChanged) }
         }
     }
@@ -493,10 +531,18 @@ class DriverLocationTracker(private val context: Context) : LocationListener {
 
     @Deprecated("Deprecated in Java")
     override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) = Unit
-    override fun onProviderEnabled(provider: String) = Unit
+    @SuppressLint("MissingPermission")
+    override fun onProviderEnabled(provider: String) {
+        if (!running || !hasPermission(context)) return
+        runCatching { manager?.getLastKnownLocation(provider)?.let(::onLocationChanged) }
+    }
     override fun onProviderDisabled(provider: String) = Unit
 
     companion object {
+        /** The providers the tracker listens to, among those the phone has, enabled or not. */
+        fun providersToWatch(available: List<String>): List<String> =
+            listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.PASSIVE_PROVIDER).filter { it in available }
+
         fun hasPermission(context: Context): Boolean =
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                 ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED

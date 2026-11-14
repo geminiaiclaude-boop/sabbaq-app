@@ -32,6 +32,11 @@ import app.sabbaq.service.KeeperService
 import app.sabbaq.ui.MainActivity
 import kotlin.math.abs
 
+/** Whether the floating control drawn in one language must be drawn again (null: not drawn). */
+object BubbleLanguage {
+    fun rebuild(builtArabic: Boolean?, nowArabic: Boolean): Boolean = builtArabic != null && builtArabic != nowArabic
+}
+
 /**
  * The reference engine's floating control (its overlay sidebar), rebuilt for Sabbaq:
  * - collapsed: a 56 dp ring with the app icon, a status dot (green running, red stopped) and an
@@ -143,6 +148,8 @@ object FloatingBubble {
         val service = host ?: return
         val wanted = Settings.floatingBubble && permitted(service) && SupabaseClient.hasSavedSession()
         if (!wanted) { remove(); FloatingControlService.sync(service, false); return }
+        // Its labels are drawn once, in the language of the moment: a language change rebuilds it.
+        if (BubbleLanguage.rebuild(builtArabic, LocaleManager.isArabic())) remove()
         if (root == null) build(service)
         applyState()
         // Monitoring holds the process while it runs; otherwise the control's own service does.
@@ -277,6 +284,7 @@ object FloatingBubble {
 
         if (runCatching { wm.addView(frame, lp) }.isFailure) return
         root = frame; params = lp; collapsed = collapsedView; card = cardView; glow = glowView; dot = statusDot
+        builtArabic = ar
         engineEmoji = emoji; engineText = engineLabel; engineButton = engine; adminButton = admin
         main.post { snapToEdge(wm, frame, lp) }
     }
@@ -335,6 +343,14 @@ object FloatingBubble {
         }
     }
 
+    private fun openRoute(ctx: Context, route: String) {
+        runCatching {
+            ctx.startActivity(Intent(ctx, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(EXTRA_ROUTE, route))
+        }.onFailure { openApp(ctx, admin = false) }
+    }
+
     private fun openApp(ctx: Context, admin: Boolean) {
         runCatching {
             ctx.startActivity(Intent(ctx, MainActivity::class.java)
@@ -360,13 +376,37 @@ object FloatingBubble {
         }
         val canStart = Settings.a11yDisclosureAccepted &&
             (SupabaseClient.hasValidLicense() || Settings.subscriptionEndsAtMs > System.currentTimeMillis())
-        if (!canStart) { openApp(ctx, admin = false); return }
+        if (!canStart) {
+            // The driver asked to run: kept so Sabbaq starts by itself once what is missing is done (PendingStart).
+            Settings.startPendingAtMs = System.currentTimeMillis()
+            openApp(ctx, admin = false); return
+        }
+        if (!app.sabbaq.telemetry.DeviceHealthProbe.accessibilityEnabled(ctx)) {
+            // Monitoring without the accessibility service reads no offer (2026-11-13: two drivers «on» with it off):
+            // its setting opens, and Sabbaq starts by itself once it is on (PendingStart).
+            Settings.startPendingAtMs = System.currentTimeMillis()
+            runCatching { app.sabbaq.telemetry.TelemetryRepository.trace(app.sabbaq.core.TelemetryStage.PAUSED, "bubble_start_needs_a11y") }
+            Toast.makeText(ctx, if (ar) "فعّل خدمة الوصول لسبّاق، وسيبدأ العمل وحده بعدها" else "Turn on Sabbaq's accessibility service; it starts by itself then",
+                Toast.LENGTH_LONG).show()
+            // A sideloaded phone on Android 13+ locks the switch: the app opens on the guide that unlocks it.
+            if (app.sabbaq.ui.AccessibilitySetup.requiresRestrictedSettingsGuidance(ctx)) openRoute(ctx, app.sabbaq.ui.MainActivity.ROUTE_A11Y_GUIDE)
+            else runCatching {
+                ctx.startActivity(app.sabbaq.ui.AccessibilitySetup.accessibilitySettingsIntent(ctx).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.onFailure { openApp(ctx, admin = false) }
+            applyState()
+            return
+        }
         Settings.monitoringWanted = true
         Settings.isActive = true
-        if (!KeeperService.resumeIfWanted(ctx)) {
+        val why = KeeperService.resumeOrWhy(ctx)
+        if (why != null) {
             Settings.isActive = false
-            Settings.stopMonitoring("bubble_start_failed")
-            Toast.makeText(ctx, if (ar) "افتح سبّاق لبدء العمل" else "Open Sabbaq to start", Toast.LENGTH_LONG).show()
+            Settings.stopMonitoring("bubble_fail.$why")
+            val say = when (why) {
+                "no_session" -> if (ar) "سجّل الدخول في سبّاق لبدء العمل" else "Sign in to Sabbaq to start"
+                else -> if (ar) "افتح سبّاق لبدء العمل" else "Open Sabbaq to start"
+            }
+            Toast.makeText(ctx, say, Toast.LENGTH_LONG).show()
             openApp(ctx, admin = false)
         }
         applyState()
@@ -379,7 +419,11 @@ object FloatingBubble {
         runCatching { wm?.removeView(view) }
         root = null; params = null; collapsed = null; card = null; glow = null; dot = null
         engineEmoji = null; engineText = null; engineButton = null; adminButton = null
+        builtArabic = null
     }
+
+    /** The language the control's labels were drawn in; null while it is not shown. */
+    private var builtArabic: Boolean? = null
 
     const val EXTRA_ROUTE = "app.sabbaq.extra.ROUTE"
 }

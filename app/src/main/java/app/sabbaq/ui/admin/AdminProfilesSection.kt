@@ -24,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.sabbaq.LocaleManager
+import app.sabbaq.R
+import androidx.compose.ui.res.stringResource
 import app.sabbaq.admin.AdminProfile
 import app.sabbaq.admin.AdminRepository
 import app.sabbaq.admin.str
@@ -35,6 +37,12 @@ import app.sabbaq.ui.SabbaqTone
 import kotlinx.coroutines.launch
 
 private const val NEW_PROFILE = ""
+
+/** Whether the editor holds changes the published [saved] profile does not (a new profile: any text). */
+internal object AdminProfileEdit {
+    fun dirty(body: String, enabled: Boolean, saved: AdminProfile?): Boolean =
+        if (saved == null) body.isNotBlank() else body != saved.body || enabled != saved.enabled
+}
 
 /**
  * «ملفات التطبيقات»: how Jeeny, Bolt and Petra screens are read. A published profile reaches every
@@ -53,6 +61,12 @@ internal fun AdminProfilesSection(session: AdminSession) {
     var publishing by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var selectAfterLoad by remember { mutableStateOf<String?>(null) }
+    var asking by remember { mutableStateOf<AdminAsk?>(null) }
+    // A switch of profile or a refresh that would drop typed JSON waits for «discard» first.
+    var discarding by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun guarded(action: () -> Unit) {
+        if (AdminProfileEdit.dirty(body, enabled, profiles?.firstOrNull { it.id == selected })) discarding = action else action()
+    }
 
     fun select(id: String, list: List<AdminProfile>?) {
         selected = id
@@ -80,11 +94,16 @@ internal fun AdminProfilesSection(session: AdminSession) {
         loading = false
     }
 
+    AdminAskDialog(asking) { asking = null }
+    discarding?.let { action ->
+        AdminConfirm(stringResource(R.string.ad_profile_discard_t), stringResource(R.string.ad_profile_discard),
+            stringResource(R.string.ad_profile_discard_yes), onConfirm = action, onDismiss = { discarding = null })
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("admin-profiles"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SabbaqCard(title = (if (LocaleManager.isArabic()) "ملفات التطبيقات" else "App profiles"),
             subtitle = (if (LocaleManager.isArabic()) "تعديل طريقة قراءة جيني/بولت/بترا يصل لكل السائقين خلال 6 ساعات دون إصدار جديد. ارفع رقم الإصدار عند كل تعديل." else "Changing how Jeeny/Bolt/Petra are read reaches all drivers within 6 hours with no new release. Raise the version number with each change.")) {
             val options = profiles.orEmpty().map { it.id to (if (LocaleManager.isArabic()) "${it.id} · الإصدار ${it.version}${if (it.enabled) "" else " · معطّل"}" else "${it.id} · version ${it.version}${if (it.enabled) "" else " · disabled"}") } + (NEW_PROFILE to (if (LocaleManager.isArabic()) "ملف جديد…" else "New profile…"))
-            AdminChoice((if (LocaleManager.isArabic()) "الملف" else "Profile"), options, selected, onSelect = { select(it, profiles) }, enabled = !publishing)
+            AdminChoice((if (LocaleManager.isArabic()) "الملف" else "Profile"), options, selected, onSelect = { id -> if (id != selected) guarded { select(id, profiles) } }, enabled = !publishing)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text((if (LocaleManager.isArabic()) "مفعّل" else "Enabled"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 Switch(checked = enabled, onCheckedChange = { enabled = it }, enabled = !publishing)
@@ -96,7 +115,7 @@ internal fun AdminProfilesSection(session: AdminSession) {
                 val draft = AdminRepository.validateProfile(body, profiles.orEmpty())
                 draft.exceptionOrNull()?.let { notice = failure(it.message ?: (if (LocaleManager.isArabic()) "المحتوى غير صالح." else "The content is invalid.")); return@SabbaqButton }
                 val profileBody = draft.getOrThrow()
-                scope.launch {
+                asking = AdminAsk(AdminAsk.Kind.PROFILE_PUBLISH, "${profileBody.str("id").orEmpty()} · ${profileBody.str("version").orEmpty()}") { scope.launch {
                     publishing = true
                     AdminRepository.publishProfile(profileBody, enabled).fold(
                         onSuccess = {
@@ -113,9 +132,9 @@ internal fun AdminProfilesSection(session: AdminSession) {
                         },
                     )
                     publishing = false
-                }
+                } }
             })
-            TextButton(onClick = { reload++ }, enabled = !loading && !publishing) { Text((if (LocaleManager.isArabic()) "تحديث" else "Refresh")) }
+            TextButton(onClick = { guarded { reload++ } }, enabled = !loading && !publishing) { Text((if (LocaleManager.isArabic()) "تحديث" else "Refresh")) }
         }
     }
 }

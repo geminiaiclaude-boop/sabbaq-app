@@ -56,6 +56,13 @@ data class EnginePolicy(
         val maxHolds: Int = 2,
         /** How far behind the server's time the phone's clock may be before taps stop as tampering. */
         val clockTamperHours: Int = 2,
+        /** Schema 8: how long, and how many times, an offer waits for its destination's place (PartialFrame.zoneHoldMs). */
+        val zoneHoldMs: Long = PartialFrame.ZONE_HOLD_MS,
+        val zoneHolds: Int = PartialFrame.ZONE_HOLDS,
+        /** Schema 8: a fare Sabbaq could not read never rejects (owner 2026-11-13); false is the rule before it. */
+        val unreadPricePasses: Boolean = true,
+        /** Schema 8: a weak accept word beside an amount is no missed offer (PartialFrame.notAnOffer); false is the rule before it. */
+        val weakAcceptNotOffer: Boolean = true,
     ) {
         /** The built-in groups and [placeTerms]. */
         val terms: BilingualTerms.Dictionary by lazy { BilingualTerms.withExtra(placeTerms) }
@@ -65,7 +72,10 @@ data class EnginePolicy(
             val FLAGS: Map<String, Boolean> = linkedMapOf(
                 "keep_condition_reason" to true, "other_language" to true, "other_language_whole_word" to true,
                 "alias_without_location" to true, "bypass_needs_price" to true,
+                "unread_price_passes" to true, "weak_accept_not_offer" to true,
             )
+            /** Flags phones of schema 7 and below refuse as unknown. */
+            val SCHEMA8_FLAGS = setOf("unread_price_passes", "weak_accept_not_offer")
         }
     }
 
@@ -142,6 +152,8 @@ data class EnginePolicy(
         val bookedReadIdleBudgetMs: Long = OfferFlow.BOOKED_READ_IDLE_BUDGET_MS,
         val lateCaptureBudgetMs: Long = OfferFlow.LATE_CAPTURE_BUDGET_MS,
         val minTapHoldMs: Long = OfferFlow.MIN_TAP_HOLD_MS,
+        /** How long the accept tap waits for the accessibility click before it reads the button afresh (TapLadder). */
+        val semanticCapMs: Long = TapLadder.SEMANTIC_CAP_MS,
     ) {
         /** The value of the timing [key] (TIMING_BOUNDS). */
         fun value(key: String): Long = when (key) {
@@ -158,6 +170,7 @@ data class EnginePolicy(
             "booked_read_idle_budget_ms" -> bookedReadIdleBudgetMs
             "late_capture_budget_ms" -> lateCaptureBudgetMs
             "min_tap_hold_ms" -> minTapHoldMs
+            "semantic_cap_ms" -> semanticCapMs
             else -> 0L
         }
 
@@ -180,6 +193,13 @@ data class EnginePolicy(
     )
 
     /** The list [key] as this policy makes it from its built-in [LISTS] entry. */
+    /** The street words in force for matching place names (schema 8 lists over the built-in ones). */
+    val skeletonWords: app.sabbaq.core.engine.zones.SkeletonWords by lazy {
+        if (lists["zones.street_words"] == null && lists["zones.son_words"] == null) app.sabbaq.core.engine.zones.SkeletonWords.BUILT_IN
+        else app.sabbaq.core.engine.zones.SkeletonWords(list("zones.street_words").map { it.lowercase() }.toSet(),
+            list("zones.son_words").map { it.lowercase() }.toSet())
+    }
+
     fun list(key: String): List<String> {
         val base = LISTS[key]?.base ?: return emptyList()
         return lists[key]?.over(base) ?: base
@@ -316,12 +336,15 @@ data class EnginePolicy(
             "apps.jeeny_packages" to ListSpec(Kind.PACKAGE, emptyList()),
             "apps.bolt_packages" to ListSpec(Kind.PACKAGE, emptyList()),
             "apps.petra_packages" to ListSpec(Kind.PACKAGE, emptyList()),
+            // How a Latin street name is reduced to match another spelling of it (schema 8, PoiIndex.latinSkeleton).
+            "zones.street_words" to ListSpec(Kind.WORD, app.sabbaq.core.engine.zones.PoiIndex.SKELETON_DROP.toList()),
+            "zones.son_words" to ListSpec(Kind.WORD, app.sabbaq.core.engine.zones.PoiIndex.SON.toList()),
         )
 
         /** Lists older phones (schema 1) do not know: a policy using them, or "reading", is schema 2. */
         val SCHEMA2_LISTS = setOf("verify.still_offer", "verify.active_ride", "host.offer_signal")
         /** The newest policy schema this build reads; sent with every policy request. */
-        const val SCHEMA = 6
+        const val SCHEMA = 8
         const val MAX_FIXED_MINUTES = 60
         const val MAX_PHRASES = 20
         const val MAX_PHRASE_MINUTES = 120
@@ -344,6 +367,7 @@ data class EnginePolicy(
             "booked_read_idle_budget_ms" to 10L..200L,
             "late_capture_budget_ms" to 20L..300L,
             "min_tap_hold_ms" to 20L..200L,
+            "semantic_cap_ms" to 50L..1000L,
         )
         val REREAD_BOUNDS = 50L..2000L
         const val MAX_REREADS = 3
@@ -389,6 +413,13 @@ data class EnginePolicy(
             val usesSchema6 = body.containsKey("decision") ||
                 listOf("lists", "timing").any { part -> (body[part] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA6_KEYS } }
             if (usesSchema6 && schema != null && schema < 6) errors += "schema_needs_6"
+            // Older phones refuse the semantic tap cap as an unknown timing: a policy using it is schema 7.
+            val usesSchema7 = (body["timing"] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA7_KEYS }
+            if (usesSchema7 && schema != null && schema < 7) errors += "schema_needs_7"
+            // Older phones refuse the place wait, the two rules and the street lists as unknown: a policy using one is schema 8.
+            val usesSchema8 = (body["decision"] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA8_KEYS } ||
+                (body["lists"] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA8_KEYS }
+            if (usesSchema8 && schema != null && schema < 8) errors += "schema_needs_8"
 
             val lists = LinkedHashMap<String, Delta>()
             (body["lists"] ?: JsonObject(emptyMap())).let { el ->
@@ -445,6 +476,7 @@ data class EnginePolicy(
                     bookedReadIdleBudgetMs = num("booked_read_idle_budget_ms", 30L),
                     lateCaptureBudgetMs = num("late_capture_budget_ms", 80L),
                     minTapHoldMs = num("min_tap_hold_ms", 40L),
+                    semanticCapMs = num("semantic_cap_ms", TapLadder.SEMANTIC_CAP_MS),
                 )
             }
 
@@ -559,9 +591,14 @@ data class EnginePolicy(
                 fun int(key: String, range: IntRange, default: Int): Int = obj[key]?.let { v ->
                     (v as? JsonPrimitive)?.let(::wholeNumber)?.takeIf { it in range } ?: run { errors += "decision:$key"; null }
                 } ?: default
+                val zoneHold = obj["zone_hold_ms"]?.let { v ->
+                    (v as? JsonPrimitive)?.let(::wholeNumber)?.toLong()?.takeIf { it in ZONE_HOLD } ?: run { errors += "decision:zone_hold_ms"; null }
+                }
                 decision = DecisionRules(hold ?: d.destinationHoldMs, flag("keep_condition_reason"), flag("other_language"),
                     flag("other_language_whole_word"), flag("alias_without_location"), flag("bypass_needs_price"), terms ?: d.placeTerms,
-                    int("max_holds", MAX_HOLDS, d.maxHolds), int("clock_tamper_hours", CLOCK_TAMPER_HOURS, d.clockTamperHours))
+                    int("max_holds", MAX_HOLDS, d.maxHolds), int("clock_tamper_hours", CLOCK_TAMPER_HOURS, d.clockTamperHours),
+                    zoneHoldMs = zoneHold ?: d.zoneHoldMs, zoneHolds = int("zone_holds", ZONE_HOLDS_RANGE, d.zoneHolds),
+                    unreadPricePasses = flag("unread_price_passes"), weakAcceptNotOffer = flag("weak_accept_not_offer"))
             }
 
             return if (errors.isEmpty()) Result.success(EnginePolicy(version!!, lists, timing, switches, reading, tap, profiles, zones, decision))
@@ -579,7 +616,13 @@ data class EnginePolicy(
         val SCHEMA5_KEYS = setOf("tap", "profiles", "zones")
         /** Parts phones of schema 5 and below refuse as unknown: a policy using one is schema 6. */
         val SCHEMA6_KEYS = setOf("decision", "apps.jeeny_packages", "apps.bolt_packages", "apps.petra_packages", "subtree_parse_budget_ms", "probe_budget_ms", "booked_read_idle_budget_ms", "late_capture_budget_ms", "min_tap_hold_ms")
-        val DECISION_KEYS = setOf("destination_hold_ms", "place_terms", "max_holds", "clock_tamper_hours") + DecisionRules.FLAGS.keys
+        /** Timings older phones (schema 6 and below) refuse: a policy using one is schema 7. */
+        val SCHEMA7_KEYS = setOf("semantic_cap_ms")
+        val DECISION_KEYS = setOf("destination_hold_ms", "place_terms", "max_holds", "clock_tamper_hours", "zone_hold_ms", "zone_holds") + DecisionRules.FLAGS.keys
+        /** Parts phones of schema 7 and below refuse: a policy using one is schema 8. */
+        val SCHEMA8_KEYS = setOf("zone_hold_ms", "zone_holds", "zones.street_words", "zones.son_words") + DecisionRules.SCHEMA8_FLAGS
+        val ZONE_HOLD = 0L..600L
+        val ZONE_HOLDS_RANGE = 0..4
         val MAX_HOLDS = 0..4
         val CLOCK_TAMPER_HOURS = 1..72
         val DESTINATION_HOLD = 0L..600L

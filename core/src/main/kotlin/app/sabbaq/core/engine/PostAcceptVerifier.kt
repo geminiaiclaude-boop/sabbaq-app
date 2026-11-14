@@ -8,6 +8,29 @@ sealed class PostAcceptOutcome {
     object Inconclusive : PostAcceptOutcome()
 }
 
+/**
+ * Which window a tap's confirmation is read on: the active window when it is the ride app's, else the first other
+ * window on screen that is (another app's window on top hid the trip screen behind it, field data 2026-11-11..13).
+ */
+object RideWindow {
+    const val ACTIVE = -1
+
+    /** [ACTIVE], the index in [others] of the ride app's window, or null when no window on screen is the ride app's. */
+    fun pick(activePackage: String?, others: List<String?>, isRideApp: (String?) -> Boolean): Int? {
+        if (activePackage != null && isRideApp(activePackage)) return ACTIVE
+        return others.indexOfFirst { it != null && isRideApp(it) }.takeIf { it >= 0 }
+    }
+
+    /**
+     * Whether a read may be acted on. A ride-app window behind another app's is read only to confirm a trip: an offer
+     * read there is never decided or tapped, since a coordinate tap would land on the app in front.
+     */
+    fun usable(fromBackground: Boolean, isActiveRide: Boolean): Boolean = !fromBackground || isActiveRide
+
+    /** A tap at screen coordinates (gesture, root touch) only while the ride app's window is the active one. */
+    fun mayTapAt(activePackage: String?, isRideApp: (String?) -> Boolean): Boolean = activePackage != null && isRideApp(activePackage)
+}
+
 /** The reference engine's post-tap check for Jeeny (`AbstractC2279pu`, reference engine notes). */
 object PostAcceptVerifier {
     /** Built-in "the offer is still there" texts; a policy changes them as "verify.still_offer". */
@@ -30,6 +53,20 @@ object PostAcceptVerifier {
                 true -> return PostAcceptOutcome.Confirmed(null)
                 false -> return PostAcceptOutcome.StillOffer
                 null -> Unit
+            }
+        }
+        // The trip words below are Jeeny's: «نقطة الانطلاق» is on Petra's offer card, so a Bolt or Petra tap is
+        // confirmed only by that app's own reader seeing its trip screen.
+        if (app == RideApp.BOLT || app == RideApp.PETRA) {
+            val height = runCatching { root.bounds().bottom }.getOrDefault(0).takeIf { it > 0 } ?: 2400
+            val read = runCatching {
+                if (app == RideApp.BOLT) BoltScreenReader(EngineConfig(policy = policy)).read(root, height)
+                else PetraScreenReader(policy).read(root, height)
+            }.getOrNull()
+            return when {
+                read?.isActiveRide == true -> PostAcceptOutcome.Confirmed(null)
+                read?.acceptNode != null -> PostAcceptOutcome.StillOffer
+                else -> PostAcceptOutcome.Inconclusive
             }
         }
         val texts = collectTexts(root)

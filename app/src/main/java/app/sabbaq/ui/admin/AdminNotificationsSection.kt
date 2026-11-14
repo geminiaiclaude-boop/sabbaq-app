@@ -97,7 +97,7 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
             sending = true
             AdminRepository.notifySegment(s, title, body, kind, action, expiry).fold(
                 onSuccess = { n ->
-                    notice = success(if (LocaleManager.isArabic()) "أُرسل الإشعار إلى $n سائق (${AdminControl.segmentLabel(s)})." else "Sent to $n drivers (${AdminControl.segmentLabel(s)}).")
+                    notice = success(if (LocaleManager.isArabic()) "أُرسل الإشعار إلى ${app.sabbaq.ui.ArabicCount.drivers(n.toInt())} (${AdminControl.segmentLabel(s)})." else "Sent to ${app.sabbaq.ui.ArabicCount.drivers(n.toInt())} (${AdminControl.segmentLabel(s)}).")
                     title = ""; body = ""; kind = "info"; action = ""; expiry = 0
                     reload++
                 },
@@ -134,7 +134,7 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
             SabbaqCard(title = (if (LocaleManager.isArabic()) "إرسال إشعار" else "Send a notification"), subtitle = (if (LocaleManager.isArabic()) "أرسل رسالة تظهر في مركز إشعارات التطبيق لكل السائقين أو لسائق واحد، وتصل كتنبيه على الجوال أثناء المتابعة." else "Send a message that appears in the app's notification center to all drivers or one driver, and arrives as a phone alert while monitoring runs.")) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text((if (LocaleManager.isArabic()) "المستلم:" else "Recipient:"), style = MaterialTheme.typography.labelLarge)
-                    Text(targetName ?: segment?.let { AdminControl.segmentLabel(it) + (segmentSize?.let { n -> if (LocaleManager.isArabic()) " ($n سائق)" else " ($n drivers)" } ?: "") }
+                    Text(targetName ?: segment?.let { AdminControl.segmentLabel(it) + (segmentSize?.let { n -> " (" + app.sabbaq.ui.ArabicCount.drivers(n.toInt()) + ")" } ?: "") }
                         ?: (if (LocaleManager.isArabic()) "كل السائقين" else "All drivers"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                     if (targetId != null) TextButton(onClick = { targetId = null; targetName = null }) { Text((if (LocaleManager.isArabic()) "إرسال للجميع بدلًا من ذلك" else "Send to everyone instead")) }
                 }
@@ -214,8 +214,8 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
     if (confirmSegment) segment?.let { s ->
         AdminConfirm(
             title = if (LocaleManager.isArabic()) "إرسال إلى مجموعة" else "Send to a group",
-            text = if (LocaleManager.isArabic()) "سيصل هذا الإشعار إلى ${segmentSize ?: "كل"} سائق في «${AdminControl.segmentLabel(s)}» (عدا الموقوفين). هل تريد الإرسال؟"
-                else "This notification will reach ${segmentSize ?: "every"} driver(s) in «${AdminControl.segmentLabel(s)}» (suspended accounts excluded). Send it?",
+            text = if (LocaleManager.isArabic()) "سيصل هذا الإشعار إلى ${segmentSize?.let { app.sabbaq.ui.ArabicCount.drivers(it.toInt()) } ?: "كل سائق"} في «${AdminControl.segmentLabel(s)}» (عدا الموقوفين). هل تريد الإرسال؟"
+                else "This notification will reach ${segmentSize?.let { app.sabbaq.ui.ArabicCount.drivers(it.toInt()) } ?: "every driver"} in «${AdminControl.segmentLabel(s)}» (suspended accounts excluded). Send it?",
             confirm = if (LocaleManager.isArabic()) "إرسال" else "Send",
             onConfirm = { sendSegment(s) },
             onDismiss = { confirmSegment = false },

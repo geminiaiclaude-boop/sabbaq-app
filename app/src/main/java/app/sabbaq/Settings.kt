@@ -83,6 +83,21 @@ object Settings {
             if (changed && value) lastMonitoringStartedAtMs = System.currentTimeMillis()
         }
 
+    /** The secret of the reminder's «شغّل سبّاق» now shown; empty = none (PausedOfferReminder.takeStartToken). */
+    var reminderStartToken: String
+        get() = runCatching { prefs().getString("reminder_start_token", "") ?: "" }.getOrDefault("")
+        set(value) { runCatching { prefs().edit().putString("reminder_start_token", value).apply() } }
+
+    /** When this administrator's app last deleted orphaned support files (0085); once a day. */
+    var supportCleanupAtMs: Long
+        get() = runCatching { prefs().getLong("admin_support_cleanup_at", 0L) }.getOrDefault(0L)
+        set(value) { runCatching { prefs().edit().putLong("admin_support_cleanup_at", value).apply() } }
+
+    /** When a start failed for want of something on the phone; 0 = none (PendingStart, MonitoringStarter). */
+    var startPendingAtMs: Long
+        get() = runCatching { prefs().getLong("monitoring_start_pending_at", 0L) }.getOrDefault(0L)
+        set(value) { runCatching { prefs().edit().putLong("monitoring_start_pending_at", value).apply() } }
+
     /** When the driver last switched monitoring on; 0 = never (SetupReminders). */
     var lastMonitoringStartedAtMs: Long
         get() = runCatching { prefs().getLong("monitoring_last_started_at", 0L) }.getOrDefault(0L)
@@ -95,6 +110,11 @@ object Settings {
     fun stopMonitoring(cause: String) {
         val was = monitoringWanted
         monitoringWanted = false
+        when {
+            app.sabbaq.core.engine.PendingStart.forgets(cause) -> startPendingAtMs = 0L
+            app.sabbaq.core.engine.PendingStart.remembers(cause) && !(cause.startsWith("auto_fail.") && startPendingAtMs > 0L) ->
+                startPendingAtMs = System.currentTimeMillis()
+        }
         if (was) runCatching {
             app.sabbaq.telemetry.TelemetryRepository.trace(app.sabbaq.core.TelemetryStage.PAUSED, "monitoring_off:$cause")
         }

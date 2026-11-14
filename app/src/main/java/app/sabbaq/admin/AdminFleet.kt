@@ -93,6 +93,32 @@ object AdminFleet {
     data class Adoption(val version: String, val drivers: Long)
     data class Release(val release: app.sabbaq.core.AppRelease, val adoption: List<Adoption>)
 
+    /**
+     * A build's version code from the stamp in its name («2.0.3-20261104.1518»): whole minutes since 2020-01-01 UTC, as
+     * app/build.gradle.kts stamps it and the server's private.app_code_of reads it; null for a name without a stamp.
+     */
+    fun codeOfName(name: String): Long? {
+        val m = Regex("-(\\d{4})(\\d{2})(\\d{2})\\.(\\d{2})(\\d{2})$").find(name.trim()) ?: return null
+        val (y, mo, d, h, mi) = m.destructured
+        return runCatching {
+            val at = java.time.LocalDateTime.of(y.toInt(), mo.toInt(), d.toInt(), h.toInt(), mi.toInt()).toEpochSecond(java.time.ZoneOffset.UTC)
+            (at - 1_577_836_800L) / 60L
+        }.getOrNull()
+    }
+
+    /** Drivers a new minimum stops: on a build below it ([blocked]), and on builds whose name tells no code ([unknown]). */
+    data class ReleaseImpact(val blocked: Long, val unknown: Long)
+
+    fun releaseImpact(adoption: List<Adoption>, minCode: Long?): ReleaseImpact {
+        if (minCode == null || minCode <= 0L) return ReleaseImpact(0, 0)
+        var blocked = 0L; var unknown = 0L
+        for (a in adoption) when (val code = codeOfName(a.version)) {
+            null -> unknown += a.drivers
+            else -> if (code < minCode) blocked += a.drivers
+        }
+        return ReleaseImpact(blocked, unknown)
+    }
+
     suspend fun versionReport(): Result<VersionReport> = SupabaseClient.adminRpc("admin_version_report").mapCatching { body ->
         val o = obj(body)
         VersionReport(
@@ -104,6 +130,14 @@ object AdminFleet {
             makers = o.rows("manufacturers").map { MakerRow(it.s("manufacturer").ifEmpty { "?" }, it.l("devices"), it.l("at_risk"), it.l("system_kills")) },
             exits = o.rows("exit_reasons").map { ExitRow(it.s("app_version"), it.s("reason_code"), it.l("count")) },
         )
+    }
+
+    /** A ride app's name for the administration, in the in-force language. */
+    fun appName(provider: String, ar: Boolean): String = when (provider) {
+        "jeeny" -> if (ar) "جيني" else "Jeeny"
+        "bolt" -> if (ar) "بولت" else "Bolt"
+        "petra" -> if (ar) "بترا" else "Petra"
+        else -> provider
     }
 
     suspend fun learningReport(): Result<LearningReport> = SupabaseClient.adminRpc("admin_learning_report").mapCatching { body ->

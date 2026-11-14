@@ -24,7 +24,10 @@ object DecisionEngine {
     fun decide(ride: ParsedRide, config: EngineConfig, isBolt: Boolean = false, zones: app.sabbaq.core.engine.zones.ZoneEngine? = null): Decision {
         val price = ride.price
         val minutes = ride.minutes
-        if (price == null && minutes == null) return reject("no_ride_data_detected")
+        // The reader's unknown-minutes offer (an explicit accept word and a time hint, no fare needed without a price
+        // condition) has its data: the conditions on unknown values sit out as for unknown minutes.
+        val unknownMinutesOffer = ride.minutesSource == "unknown" && ride.acceptNode != null && !ride.isActiveRide
+        if (price == null && minutes == null && !unknownMinutesOffer) return reject("no_ride_data_detected")
         val ambiguous = ride.addressAmbiguous
 
         val ratingOn = isBolt && config.ratingFilterEnabled && config.minRating > 0.0
@@ -37,11 +40,14 @@ object DecisionEngine {
                 if (config.priceFilterOn) add("price" to priceOk)
                 if (timeChecked(minutes, config)) add("time" to timeOk)
             }
-            return combine(checks, config.logicMode, priceOk, timeOk, true, null)
+            return combine(checks, config.logicMode, priceOk, timeOk, true, null, priceUnknown = price == null)
         }
 
         val strictInclude = config.includeOn && config.destIncludeRejectOnUnknown
         if (ambiguous && !config.snipingNoDest && (price == null || strictInclude)) return reject("no_dest_sniping_disabled")
+        // «Reject the order when its destination cannot be read» rejects in include mode as it does in exclude mode;
+        // it did nothing while sniping without a destination was on (the default).
+        if (ambiguous && strictInclude) return Decision(false, false, false, false, "include_no_dest_safe_reject", "include_skipped_no_dest")
 
         paymentReason(ride.payment, config)?.let { return reject(it) }
         if (ratingOn) {
@@ -55,7 +61,8 @@ object DecisionEngine {
         if (config.excludeOn) {
             val keywords = keywords(config.destExcludeKeywords)
             if (keywords.isNotEmpty()) {
-                var candidates = ride.addresses.ifEmpty { listOfNotNull(ride.destination?.takeIf { it.isNotBlank() }) }
+                // An ambiguous read has no destination: its one address is the pickup, which no keyword may reject.
+                var candidates = if (ambiguous) emptyList() else ride.addresses.ifEmpty { listOfNotNull(ride.destination?.takeIf { it.isNotBlank() }) }
                 if (ride.pickup != null && candidates.size >= 2) candidates = candidates.filter { it != ride.pickup }
                 if (candidates.isNotEmpty()) {
                     val hit = candidates.any { address -> keywordHit(fold(address), keywords, config.policy.decision) }
@@ -88,7 +95,8 @@ object DecisionEngine {
             if (timeChecked(minutes, config)) add("time" to timeOk)
             if (config.destCheckEnabled) add("destination" to destinationOk)
         }
-        val combined = combine(checks, config.logicMode, priceOk, timeOk, destinationOk, diagnostic)
+        val combined = combine(checks, config.logicMode, priceOk, timeOk, destinationOk, diagnostic, priceUnknown = price == null,
+            destinationUnknown = config.includeOn && ambiguous)
         if (zones == null || !config.zoneStageOn) return combined
         val zone = runCatching { zones.evaluate(ride, config, combined.accept, diagnostic) }.getOrNull() ?: return combined
         // The zone stage still runs on a rejected offer for its address lookups, but a price or time rejection keeps
@@ -120,10 +128,17 @@ object DecisionEngine {
         timeOk: Boolean,
         destinationOk: Boolean,
         diagnostic: String?,
+        priceUnknown: Boolean = false,
+        destinationUnknown: Boolean = false,
     ): Decision {
+        // Under OR an unread price is no pass: «price ≥ 20 OR time ≤ 5» may not accept an unknown price at 15 minutes.
+        // With nothing else known it decides as AND does (an ambiguous offer's unread price passes there).
+        // What Sabbaq could not read (a fare, a destination) passes under OR as under AND (owner 2026-11-13: a gap in
+        // Sabbaq never turns an offer down; the gap is fixed instead).
+        val known = checks
         val accept = when {
             checks.isEmpty() -> true
-            mode == LogicMode.OR -> checks.any { it.second }
+            mode == LogicMode.OR && known.isNotEmpty() -> known.any { it.second }
             else -> checks.all { it.second }
         }
         val reason = if (accept) null else checks.filter { !it.second }.map { it.first }
@@ -135,7 +150,10 @@ object DecisionEngine {
     private fun priceMatches(price: Double?, ambiguous: Boolean, config: EngineConfig): Boolean = when {
         !config.priceFilterOn -> true
         price != null -> inRange(price, config.minPrice, config.maxPrice)
-        else -> ambiguous
+        // A fare Sabbaq could not read is Sabbaq's gap, not the driver's condition (owner 2026-11-13): it never
+        // rejects or blocks an offer; the reader is fixed instead (failed_price.p-none-* shows where). The policy may
+        // bring back the rule before it (schema 8, «unread_price_passes»).
+        else -> config.policy.decision.unreadPricePasses || ambiguous
     }
 
     private fun timeMatches(price: Double?, minutes: Int?, config: EngineConfig): Boolean {

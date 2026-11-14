@@ -115,7 +115,7 @@ internal fun AdminPolicySection(session: AdminSession, part: PolicyPart) {
         )
     }
 
-    LaunchedEffect(reload) { load(announce = true) }
+    LaunchedEffect(reload, part) { if (part.loadsOfferPolicy) load(announce = true) }
 
     val editable = confirmed != null && !loading && !saving
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("admin-policy"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -220,6 +220,9 @@ internal fun AdminPolicySection(session: AdminSession, part: PolicyPart) {
 internal enum class PolicyPart {
     OFFER, REFERRALS, RELEASES, PLACES, LEARNING;
 
+    /** Only the offer part shows the offer policy: the others loaded it (and said so) for nothing. */
+    val loadsOfferPolicy: Boolean get() = this == OFFER
+
     fun label(): String = when (this) {
         OFFER -> if (LocaleManager.isArabic()) "العرض والاشتراك" else "Offer"
         REFERRALS -> if (LocaleManager.isArabic()) "الإحالات" else "Referrals"
@@ -232,8 +235,9 @@ internal enum class PolicyPart {
 /** One sentence of the offer as typed, so the administrator sees the result before saving. */
 internal fun offerPreview(trialOn: Boolean, trialDays: String, price: String, days: String, hasChannel: Boolean): String {
     val ar = LocaleManager.isArabic()
-    val trial = if (trialOn && trialDays.isNotBlank()) (if (ar) "تجربة مجانية $trialDays يوم، ثم " else "$trialDays-day free trial, then ") else ""
-    val plan = if (price.isNotBlank() && days.isNotBlank()) (if (ar) "اشتراك $price ر.س لكل $days يوم." else "SAR $price for $days days.")
+    fun span(raw: String) = raw.trim().toIntOrNull()?.let { app.sabbaq.ui.ArabicCount.days(it) } ?: raw
+    val trial = if (trialOn && trialDays.isNotBlank()) (if (ar) "تجربة مجانية لمدة ${span(trialDays)}، ثم " else "$trialDays-day free trial, then ") else ""
+    val plan = if (price.isNotBlank() && days.isNotBlank()) (if (ar) "اشتراك $price ر.س لكل ${span(days)}." else "SAR $price for ${span(days)}.")
         else (if (ar) "أكمل السعر والمدة." else "Fill in the price and length.")
     val channel = if (hasChannel) "" else (if (ar) " لا توجد قناة شراء: لن يظهر زر الاشتراك." else " No purchase channel: the subscribe button will not appear.")
     return trial + plan + channel

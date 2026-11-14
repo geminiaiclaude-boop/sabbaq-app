@@ -120,6 +120,13 @@ fun AdminPanel() {
             null -> if (accessFailure == FeatureFailure.SESSION) Access.DENIED else Access.FAILED
         }
     }
+    // Support files of purged conversations are deleted to save storage (0085), at most once a day, in the background.
+    LaunchedEffect(access) {
+        if (access != Access.GRANTED) return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        if (now - app.sabbaq.Settings.supportCleanupAtMs < 24 * 3_600_000L) return@LaunchedEffect
+        if (SupabaseClient.adminDeleteSupportOrphans().isSuccess) app.sabbaq.Settings.supportCleanupAtMs = now
+    }
     // Inactivity locks the panel; the lock is checked again whenever the screen comes back.
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner, access) {

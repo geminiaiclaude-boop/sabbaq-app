@@ -16,6 +16,11 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- One tap asks Android to stop battery optimization for Sabbaq, so monitoring keeps running. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- The restart after an unrequested stop (KeepAlive.restartWithBackoff) at the exact second, with no step for the
+         driver: USE_EXACT_ALARM is granted from Android 13, SCHEDULE_EXACT_ALARM on 12 and 12L (owner, 2026-11-13; the
+         APK only: Google Play allows USE_EXACT_ALARM for alarm and calendar apps alone, so revisit before any upload). -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <!-- Sabbaq updates itself (ApkUpdater): the verified APK is handed to Android's installer and
          the driver confirms. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />

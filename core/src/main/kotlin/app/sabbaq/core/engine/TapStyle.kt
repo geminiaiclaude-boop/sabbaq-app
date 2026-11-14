@@ -42,5 +42,12 @@ object TapStyle {
         return value + offset.coerceIn(-bound, bound)
     }
 
+    /**
+     * A gesture point Android accepts: a stroke at a negative or non-finite coordinate throws (StrokeDescription), and the
+     * jitter or a card sliding in from the edge can put one there. Clamped to the screen's top-left corner.
+     */
+    fun onScreen(x: Float, y: Float): Pair<Float, Float> =
+        (if (x.isFinite()) x.coerceAtLeast(0f) else 0f) to (if (y.isFinite()) y.coerceAtLeast(0f) else 0f)
+
     private fun clamp(v: Long, lo: Long, hi: Long) = if (v < lo) lo else if (v > hi) hi else v
 }

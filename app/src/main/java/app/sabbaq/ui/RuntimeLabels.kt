@@ -76,6 +76,7 @@ internal object RuntimeLabels {
             "found" -> "موجود" to "Found"
             "missing" -> "غير موجود" to "Not found"
             "semantic" -> "ضغط مباشر" to "Direct tap"
+            "semantic_refreshed" -> "ضغط مباشر بعد إعادة قراءة الزر" to "Direct tap after reading the button again"
             "gesture" -> "ضغط بالإيماءة" to "Gesture tap"
             "root" -> "ضغط مباشر على الشاشة (root)" to "Touch written to the screen (root)"
             "turbo" -> "ضغط التيربو" to "Turbo tap"
@@ -84,6 +85,7 @@ internal object RuntimeLabels {
             "unsafe_bounds" -> "موضع الزر غير آمن" to "The button position is unsafe"
             "gate_suppressed" -> "منع ضغط مكرر" to "Duplicate tap prevented"
             "rules_passed" -> "مطابق لشروطك" to "Matches your conditions"
+            "late_trip_confirmed" -> "تأكد القبول متأخرًا بظهور شاشة الرحلة" to "Accept confirmed late, when the trip screen showed"
             "complete" -> "مكتمل" to "Complete"
             "fare_missing", "price_missing" -> "الأجرة غير ظاهرة" to "The fare is not shown"
             "retap_semantic", "retap_gesture" -> "ضغط ثانٍ بعد تجاهل الأول" to "Second tap after the first was ignored"
@@ -104,6 +106,6 @@ internal object RuntimeLabels {
 
 /** Decision reasons that come from the reference engine engine (DecisionEngine). */
 private val ENGINE_REASON_KEYS = setOf(
-    "dest_excluded", "exclude_no_dest_safe_reject", "no_dest_sniping_disabled", "no_ride_data_detected", "conservative_ocr_reject",
+    "dest_excluded", "exclude_no_dest_safe_reject", "include_no_dest_safe_reject", "no_dest_sniping_disabled", "no_ride_data_detected", "conservative_ocr_reject",
     "payment_not_cash", "payment_not_card", "payment_unknown_reject", "rating_below_min", "rating_unknown_reject", "wait_save_filtered",
 )

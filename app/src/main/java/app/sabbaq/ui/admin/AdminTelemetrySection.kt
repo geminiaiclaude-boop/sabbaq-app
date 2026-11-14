@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import app.sabbaq.LocaleManager
 import app.sabbaq.R
 import app.sabbaq.admin.AdminAction
+import app.sabbaq.admin.AdminBuildResponse
 import app.sabbaq.admin.AdminDiagnosis
 import app.sabbaq.admin.AdminDiagnostics
 import app.sabbaq.admin.AdminFunnelRow
@@ -224,6 +225,17 @@ private fun androidx.compose.foundation.lazy.LazyListScope.loginItems(result: Ad
     }
 }
 
+internal fun buildResponseLine(b: AdminBuildResponse): String {
+    val ar = LocaleManager.isArabic()
+    val head = (if (ar) "سبّاق ${b.appVersion}" else "Sabbaq ${b.appVersion}") +
+        (if (b.running) "" else if (ar) " (أوقفها التحديث الإجباري)" else " (stopped by the forced update)") +
+        (if (ar) " · ${b.devices} جهاز" else " · ${b.devices} devices")
+    val time = if (b.samples > 0 && b.p50Ms != null && b.p90Ms != null)
+        (if (ar) " · الوسيط ${b.p50Ms} م.ث · 90% أسرع من ${b.p90Ms} م.ث (${b.samples} عينة)" else " · median ${b.p50Ms} ms · 90% under ${b.p90Ms} ms (${b.samples} samples)")
+    else if (ar) " · بلا نقرات" else " · no taps"
+    return head + time
+}
+
 private fun androidx.compose.foundation.lazy.LazyListScope.fleetItems(result: AdminOverview) {
     item(key = "fleet") {
         SabbaqCard(title = if (LocaleManager.isArabic()) "الأسطول خلال 24 ساعة: ${result.devices.size} جهاز" else "Fleet over 24 hours: ${result.devices.size} devices") {
@@ -233,6 +245,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.fleetItems(result: Ad
                 else (if (LocaleManager.isArabic()) "لا توجد عينات زمن استجابة بعد." else "No response-time samples yet."),
                 style = MaterialTheme.typography.bodyMedium,
             )
+            if (result.byVersion.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(if (LocaleManager.isArabic()) "الرقم أعلاه من النسخ العاملة فقط؛ لكل نسخة:" else "The figure above counts the running builds only; per build:",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                result.byVersion.forEach { Text("• ${buildResponseLine(it)}", style = MaterialTheme.typography.bodySmall) }
+            }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 result.funnel.forEach { Text("• ${funnelLine(it, withDevices = true)}", style = MaterialTheme.typography.bodySmall) }
             }

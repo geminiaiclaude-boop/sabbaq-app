@@ -15,7 +15,7 @@ select pg_temp.expect_er(cardinality(private.engine_policy_errors('{"schema":2,"
 select pg_temp.expect_er('schema_needs_2' = any (private.engine_policy_errors('{"schema":1,"reading":{"unknown_time":"fail"}}'::jsonb)), 'reading needs schema 2');
 select pg_temp.expect_er('schema_needs_2' = any (private.engine_policy_errors('{"reading":{"unknown_time":"fail"}}'::jsonb)), 'no schema means 1');
 select pg_temp.expect_er('schema_needs_2' = any (private.engine_policy_errors('{"lists":{"host.offer_signal":{"add":["kk"]}}}'::jsonb)), 'a new list needs schema 2');
-select pg_temp.expect_er('schema' = any (private.engine_policy_errors('{"schema":7}'::jsonb)), 'unknown schema refused');
+select pg_temp.expect_er('schema' = any (private.engine_policy_errors('{"schema":9}'::jsonb)), 'unknown schema refused');
 select pg_temp.expect_er('schema' = any (private.engine_policy_errors('{"schema":3,"switches":{"trip_mode":false}}'::jsonb)), 'a schema-4 switch needs schema 4');
 select pg_temp.expect_er(cardinality(private.engine_policy_errors('{"schema":4,"lists":{"trip.petra_go_offline":{"add":["x"]}},"timing":{"price_hold_ms":0}}'::jsonb)) = 0, 'schema 4 parts accepted');
 select pg_temp.expect_er('schema' = any (private.engine_policy_errors('{"schema":2,"switches":{"post_click_retry":false}}'::jsonb)), 'the new switch needs schema 3');

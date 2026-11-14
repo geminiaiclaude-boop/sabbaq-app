@@ -23,6 +23,15 @@ class TelemetryQueue private constructor(private val prefs: SharedPreferences) {
         fun create(context: Context): TelemetryQueue = TelemetryQueue(
             context.applicationContext.getSharedPreferences("sabbaq_telemetry", Context.MODE_PRIVATE)
         )
+
+        /**
+         * Whether a batch may be sent: the backoff passed, or it lies further ahead than the longest backoff, which
+         * only a clock set back can make (the queue then waited as long as the clock had jumped).
+         */
+        fun retryDue(nextAt: Long, now: Long): Boolean = nextAt <= now || nextAt - now > TelemetryUploadPolicy.MAX_DELAY_MS
+
+        /** An event kept in the queue: within the retention, and one stamped ahead of a clock set back is kept too. */
+        fun kept(occurredAt: Long, now: Long): Boolean = now - occurredAt <= RETENTION_MS
     }
 
     data class Batch(val events: List<OfferTelemetryEvent>, val attempt: Int)
@@ -33,7 +42,7 @@ class TelemetryQueue private constructor(private val prefs: SharedPreferences) {
     @Synchronized fun enqueueAll(events: List<OfferTelemetryEvent>): Boolean {
         if (events.isEmpty()) return true
         val now = System.currentTimeMillis()
-        val current = read().filter { now - it.occurredAtEpochMs in 0..RETENTION_MS }
+        val current = read().filter { kept(it.occurredAtEpochMs, now) }
         val known = current.mapTo(HashSet()) { it.eventId }
         val merged = current + events.filter { known.add(it.eventId) }.map(OfferTelemetryContract::bounded)
         val overflow = merged.size - CAPACITY
@@ -43,8 +52,8 @@ class TelemetryQueue private constructor(private val prefs: SharedPreferences) {
 
     @Synchronized fun peek(limit: Int = OfferTelemetryContract.MAX_BATCH_EVENTS, now: Long = System.currentTimeMillis()): Batch? {
         val retry = readRetry()
-        if (retry.nextAt > now) return null
-        val events = read().filter { now - it.occurredAtEpochMs in 0..RETENTION_MS }.take(limit.coerceIn(1, 50))
+        if (!retryDue(retry.nextAt, now)) return null
+        val events = read().filter { kept(it.occurredAtEpochMs, now) }.take(limit.coerceIn(1, 50))
         if (events.isEmpty()) return null
         return Batch(events, retry.failures)
     }

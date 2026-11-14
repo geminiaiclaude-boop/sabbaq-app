@@ -72,6 +72,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         // A policy that adds a ride app's new package must reach the listened packages at once, not at the next save.
         app.sabbaq.fleet.EnginePolicyRepository.onChange = { android.os.Handler(android.os.Looper.getMainLooper()).post { if (instance === this) applyTargetPackages() } }
         TelemetryRepository.trace(TelemetryStage.SERVICE_CONNECTED, reasonCode = "ready", detail = "engine=v3")
+        // A start that failed before Accessibility was on runs now (PendingStart).
+        runCatching { MonitoringStarter.tryPending(this, "a11y") }
         TelemetryRepository.regionSoon()
         A11yLostAlert.cancel(this)
         // Android rebinds the accessibility service after killing the process: bring the
@@ -236,7 +238,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         runCatching { OfferStatsStore.recordRejected(fingerprint(ride), reason) }
     }
 
-    override fun onTap(ride: ParsedRide, decision: Decision, pending: PendingRide, method: String, latencyMs: Long) {
+    override fun onTap(ride: ParsedRide, decision: Decision, pending: PendingRide, method: String, latencyMs: Long, ladder: String?) {
         val now = SystemClock.elapsedRealtime()
         missedOffers.tapped(now)
         liveness.decision(now)
@@ -253,7 +255,12 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         lastTapSignature = acceptSignature(ride)
         DiagnosisRepository.refresh()
         TelemetryRepository.trace(TelemetryStage.DECISION_ACCEPTED, "rules_passed", provider = provider)
-        record(DiagnosticStage.CLICK_PATH, now, method, latencyMs = latencyMs.coerceAtLeast(0))
+        record(DiagnosticStage.CLICK_PATH, now, method, detail = ladder, latencyMs = latencyMs.coerceAtLeast(0))
+        // A click the card refused or held: the screen as it is at that instant, not 6 s later (ScreenSamples), once the
+        // tap and its retries are on their way.
+        if (ladder != null && (ladder.startsWith("a=no") || ladder.startsWith("a=late"))) {
+            android.os.Handler(mainLooper).post { sampleActiveWindow("tap_refused") }
+        }
         runCatching { OfferDecisionLogStore.recordDecision(fingerprint(ride), provider, "") }
         if (!method.startsWith("not_dispatched")) runCatching {
             OfferDecisionLogStore.recordOutcome(provider,
@@ -281,13 +288,14 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
                 }
                 lastTapSignature = null
                 if (p.tapX > 0 && p.tapY > 0) { Settings.lastConfirmedTapX = p.tapX; Settings.lastConfirmedTapY = p.tapY }
-                record(DiagnosticStage.CONFIRMATION_CONFIRMED, now, "post_click_confirmed")
+                record(DiagnosticStage.CONFIRMATION_CONFIRMED, now, if (outcome.late) app.sabbaq.core.engine.OfferFlow.LATE_TRIP_CONFIRMED else "post_click_confirmed")
                 runCatching { OfferDecisionLogStore.recordOutcome(provider, DecisionLogOutcome.ACCEPTED_CONFIRMED) }
                 runCatching { OfferStatsStore.recordAcceptedConfirmed() }
                 val fare = p.reportPrice?.let { BigDecimal.valueOf(it) }
                 runCatching { NotificationCenter.postAcceptedRide(fare, null) }
                 OfferEvents.accepted(fare, null)
-                ExcludeZoneAlerts.onAccepted(this, p.reportDestination)
+                // A late confirmation already had its zone check when the tap was declared disappeared.
+                if (!outcome.late) ExcludeZoneAlerts.onAccepted(this, p.reportDestination)
             }
             is PendingOutcome.NewOfferAppeared -> {
                 DiagnosisRepository.funnel.unconfirmed("new_offer_appeared")
@@ -342,7 +350,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
 
     override fun onReadMiss(kind: String, readReason: String, detail: String?, screen: UiNode?, packageName: String?) {
         val now = SystemClock.elapsedRealtime()
-        val reason = if (PartialFrame.notAnOffer(readReason, detail)) "not_offer_screen" else readReason
+        val weak = runCatching { FleetRepository.effectiveConfig(Settings.engineConfig).policy.decision.weakAcceptNotOffer }.getOrDefault(true)
+        val reason = if (PartialFrame.notAnOffer(readReason, detail, weak)) "not_offer_screen" else readReason
         if (kind == "failed") {
             DiagnosisRepository.funnel.readFailed(reason)
             record(DiagnosticStage.ROOT_UNAVAILABLE, now, reason)
@@ -386,8 +395,10 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         val accept = ride.acceptNode ?: return
         LiveAcceptTest.reach(LiveAcceptProbe.Step.ACCEPT_FOUND)
         if (LiveAcceptTest.hasDispatched() || !DecisionEngine.decide(ride, config).accept || !::host.isInitialized) return
-        when (host.clickLadder(accept)) {
-            "semantic", "parent" -> LiveAcceptTest.reach(LiveAcceptProbe.Step.DISPATCHED, method = LiveAcceptProbe.Method.SEMANTIC)
+        val method = host.clickLadder(accept)
+        LiveAcceptTest.ladder(host.lastLadderDetail())
+        when (method) {
+            "semantic", "semantic_refreshed", "parent" -> LiveAcceptTest.reach(LiveAcceptProbe.Step.DISPATCHED, method = LiveAcceptProbe.Method.SEMANTIC)
             "gesture" -> LiveAcceptTest.reach(LiveAcceptProbe.Step.DISPATCHED, method = LiveAcceptProbe.Method.GESTURE)
             else -> LiveAcceptTest.refuseDispatch()
         }

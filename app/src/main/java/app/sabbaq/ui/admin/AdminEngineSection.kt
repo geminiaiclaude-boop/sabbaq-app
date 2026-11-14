@@ -409,6 +409,12 @@ private fun DecisionDraft(draft: EngineDraft, onChange: (EngineDraft) -> Unit) {
     AdminField(stringResource(R.string.ad_max_holds), draft.maxHolds,
         { v -> onChange(draft.copy(maxHolds = v.filter(Char::isDigit).take(1))) }, keyboard = KeyboardType.Number, ltr = true,
         hint = stringResource(R.string.ad_built_in_2) + d.maxHolds)
+    AdminField(stringResource(R.string.ad_zone_hold), draft.zoneHold,
+        { v -> onChange(draft.copy(zoneHold = v.filter(Char::isDigit).take(3))) }, keyboard = KeyboardType.Number, ltr = true,
+        hint = stringResource(R.string.ad_built_in_2) + d.zoneHoldMs)
+    AdminField(stringResource(R.string.ad_zone_holds), draft.zoneHolds,
+        { v -> onChange(draft.copy(zoneHolds = v.filter(Char::isDigit).take(1))) }, keyboard = KeyboardType.Number, ltr = true,
+        hint = stringResource(R.string.ad_built_in_2) + d.zoneHolds)
     AdminField(stringResource(R.string.ad_clock_tamper_hours), draft.clockTamperHours,
         { v -> onChange(draft.copy(clockTamperHours = v.filter(Char::isDigit).take(2))) }, keyboard = KeyboardType.Number, ltr = true,
         hint = stringResource(R.string.ad_built_in_2) + d.clockTamperHours)

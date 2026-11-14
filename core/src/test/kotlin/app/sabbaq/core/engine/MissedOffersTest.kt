@@ -20,8 +20,13 @@ class MissedOffersTest {
         assertTrue(PartialFrame.notAnOffer("no_accept", "p=1,m=0,a=0,aw=-1,t=0,n=69"))
         // «قبول» is an offer even before its fare and time are drawn.
         assertFalse(PartialFrame.notAnOffer("no_minutes", "p=0,m=0,a=1,aw=9,as=1,t=0,n=16"))
+        // A weak word beside an amount: Jeeny's home with its balance, the earnings or trip-history page
+        // (2026-11-13: «confirm» ×9 and «عرض» ×3, none an offer); an offer's button always says «قبول».
+        assertTrue(PartialFrame.notAnOffer("no_minutes", "p=1,m=0,a=1,aw=5,as=0,t=0,n=24"))
+        assertTrue(PartialFrame.notAnOffer("no_minutes", "p=1,m=0,a=1,aw=4,as=0,t=0,n=62"))
+        // «قبول» with a fare and no time yet is still part of an offer.
+        assertFalse(PartialFrame.notAnOffer("no_minutes", "p=1,m=0,a=1,aw=9,as=1,t=0,n=62"))
         // Part of an offer was read.
-        assertFalse(PartialFrame.notAnOffer("no_minutes", "p=1,m=0,a=1,aw=6,t=0,n=19"))
         assertFalse(PartialFrame.notAnOffer("no_price", "p=0,m=1,a=1,aw=9,t=0,n=18"))
         assertFalse(PartialFrame.notAnOffer("no_accept", "p=1,m=1,a=0,aw=-1,t=0,n=19"))
         assertFalse(PartialFrame.notAnOffer("no_accept", "p=0,m=1,a=0,aw=-1,t=0,n=61"))
@@ -98,7 +103,8 @@ class MissedOffersTest {
     @Test fun the_reminder_comes_once_per_stop_and_only_for_a_paying_driver_with_consent() {
         val wall = 1_000_000L
         assertTrue(PausedReminderPolicy.due(false, 0L, 10L, wall + 1, wall, true))
-        assertFalse("once per stop", PausedReminderPolicy.due(true, 0L, 10L, wall + 1, wall, true))
+        assertFalse("not again within the hour", PausedReminderPolicy.due(true, 10L, 10L + PausedReminderPolicy.REPEAT_GAP_MS - 1, wall + 1, wall, true))
+        assertTrue("again every hour while stopped", PausedReminderPolicy.due(true, 10L, 10L + PausedReminderPolicy.REPEAT_GAP_MS, wall + 1, wall, true))
         assertFalse("not within 30 minutes", PausedReminderPolicy.due(false, 10L, 10L + PausedReminderPolicy.GAP_MS - 1, wall + 1, wall, true))
         assertTrue(PausedReminderPolicy.due(false, 10L, 10L + PausedReminderPolicy.GAP_MS, wall + 1, wall, true))
         assertFalse("no subscription", PausedReminderPolicy.due(false, 0L, 10L, wall, wall, true))

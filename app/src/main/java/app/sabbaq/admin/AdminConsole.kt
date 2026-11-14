@@ -343,6 +343,7 @@ object AdminConsole {
         code == "dest_global_excluded_zone" -> if (ar) "وجهة في منطقة استثناء عامة" else "Destination in a shared excluded zone"
         code == "dest_zone_unknown_reject" || code == "dest_exclude_zone_unknown_reject" -> if (ar) "مكان الوجهة غير معروف (اختياره)" else "Unknown destination (his option)"
         code == "exclude_no_dest_safe_reject" -> if (ar) "بلا وجهة مع استبعاد مفعّل" else "No destination with exclusions on"
+        code == "include_no_dest_safe_reject" -> if (ar) "بلا وجهة مع «ارفض إن لم تُعرف» في الوجهات" else "No destination, reject-unknown on"
         code == "no_dest_sniping_disabled" -> if (ar) "طلب بلا وجهة وقبوله مطفأ" else "No destination, option off"
         code.startsWith("payment_") -> if (ar) "طريقة الدفع لا تناسبه" else "Payment method"
         code.startsWith("rating_") -> if (ar) "تقييم الراكب أقل من حده" else "Rider rating"

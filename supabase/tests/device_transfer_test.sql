@@ -198,3 +198,21 @@ reset role;
 
 -- The remote decision rules (0074).
 \ir engine_policy_v6_test.sql
+
+-- The administration counts the builds that run; the guard compares like with like (0081).
+\ir admin_running_builds_test.sql
+
+-- An extension by the administration activates a pending account (0082).
+\ir grant_days_pending_test.sql
+
+-- Schema 8: the place wait, the unread-fare and weak-word rules, the street lists (0083).
+\ir engine_policy_v8_test.sql
+
+-- Paying during the trial keeps its remaining days (0084).
+\ir paid_days_after_trial_test.sql
+
+-- Orphaned support files for deletion (0085).
+\ir support_orphans_test.sql
+
+-- Stuck drivers and their step (0086).
+\ir stuck_drivers_test.sql

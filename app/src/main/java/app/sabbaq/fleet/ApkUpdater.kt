@@ -21,6 +21,17 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
+/** Runs one block at a time; a call made while one runs gets [run]'s busy answer at once instead of a second run. */
+class SingleRun {
+    private val mutex = kotlinx.coroutines.sync.Mutex()
+    val busy: Boolean get() = mutex.isLocked
+
+    suspend fun <T> run(busy: T, block: suspend () -> T): T {
+        if (!mutex.tryLock()) return busy
+        try { return block() } finally { mutex.unlock() }
+    }
+}
+
 /**
  * Installs the published release: downloads the APK, checks its size, SHA-256, package name,
  * version code and that it is signed with the same certificate as the installed app, then hands
@@ -41,20 +52,46 @@ object ApkUpdater {
         OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
     }
 
-    /** Starts the update the way this build allows; returns false when nothing could be started. */
-    suspend fun update(context: Context, release: AppRelease): Boolean {
+    private val single = SingleRun()
+
+    /**
+     * Starts the update the way this build allows; returns false when nothing could be started. One at a time: a second
+     * tap (the notice and the screen both start it) emptied the folder under the running download and failed it.
+     */
+    suspend fun update(context: Context, release: AppRelease): Boolean = single.run(busy = true) {
         if (!release.downloadable) {
             // No file to fetch: the permanent download page always has the newest APK.
             PublicLinks.open(context, "https://yahooyahoo99.github.io/download/")
-            return true
+            return@run true
         }
         val ready = (state.value as? State.Ready)?.takeIf { it.code == release.latestCode && it.file.isFile }
-            ?: download(context, release) ?: return false
-        return install(context, ready.file)
+            ?: download(context, release) ?: return@run false
+        install(context, ready.file)
+    }
+
+    /**
+     * After the new version runs, the APK it was installed from is waste in the cache: removes every downloaded APK of
+     * this version or older (and any stray file) unless an update is under way.
+     */
+    fun cleanUpAfterUpdate(context: Context, installedCode: Long) {
+        if (single.busy || state.value is State.Downloading) return
+        runCatching {
+            val dir = File(context.cacheDir, UPDATES_DIR)
+            val names = dir.list()?.toList().orEmpty()
+            staleFiles(names, installedCode).forEach { File(dir, it).delete() }
+        }
+    }
+
+    const val UPDATES_DIR = "updates"
+
+    /** The files of the updates folder that no install needs: an APK of [installedCode] or older, or not one of ours. */
+    fun staleFiles(names: List<String>, installedCode: Long): List<String> = names.filter { name ->
+        val code = Regex("^sabbaq-(\\d+)\\.apk$").find(name)?.groupValues?.get(1)?.toLongOrNull()
+        code == null || code <= installedCode
     }
 
     private suspend fun download(context: Context, release: AppRelease): State.Ready? = withContext(Dispatchers.IO) {
-        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val dir = File(context.cacheDir, UPDATES_DIR).apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val file = File(dir, "sabbaq-${release.latestCode}.apk")
         state.value = State.Downloading(0)

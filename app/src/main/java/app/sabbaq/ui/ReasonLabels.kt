@@ -21,6 +21,7 @@ internal fun reasonLabel(key: String): String {
     return when (key) {
         "dest_excluded" -> if (ar) "الوجهة من الوجهات التي تتجنبها." else "The destination is one you avoid."
         "exclude_no_dest_safe_reject" -> if (ar) "الوجهة غير ظاهرة وطلبت رفض هذه الحالة." else "The destination is not shown and you chose to reject that case."
+        "include_no_dest_safe_reject" -> if (ar) "الوجهة غير ظاهرة وطلبت رفض هذه الحالة." else "The destination is not shown and you chose to reject that case."
         "no_dest_sniping_disabled" -> if (ar) "الوجهة غير ظاهرة وقبول الطلبات بلا وجهة متوقف." else "The destination is not shown and orders without one are off."
         "payment_not_cash" -> if (ar) "الدفع ليس نقدًا." else "The payment is not cash."
         "payment_not_card" -> if (ar) "الدفع ليس بالبطاقة." else "The payment is not by card."

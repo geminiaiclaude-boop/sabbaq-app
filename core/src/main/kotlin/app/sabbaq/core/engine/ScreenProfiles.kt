@@ -240,11 +240,20 @@ object ScreenProfiles {
     private class Seen(val node: UiNode, val text: String, val bounds: app.sabbaq.core.Bounds)
 
     /** The first profile for [app] at [version] whose screen markers all match, read; null when none applies. */
-    fun read(profiles: List<ScreenProfile>, app: RideApp, version: String?, root: UiNode, screenHeight: Int, currency: List<String>, tap: TapRules): ProfileRead? = runCatching {
+    fun read(
+        profiles: List<ScreenProfile>, app: RideApp, version: String?, root: UiNode, screenHeight: Int, currency: List<String>, tap: TapRules,
+        /** Uptime ms after which the walk gives up (0 = none): the read's own deadline, which a profile may not outlast. */
+        deadline: Long = 0L,
+        uptimeMs: () -> Long = { 0L },
+        abort: java.util.concurrent.atomic.AtomicBoolean? = null,
+        maxNodes: Int = ScreenProfile.MAX_NODES,
+    ): ProfileRead? = runCatching {
         val mine = profiles.filter { it.app == app }
         if (mine.isEmpty()) return null
         val v = ScreenProfile.version(version)
-        val nodes = flatten(root)
+        val nodes = flatten(root, maxNodes.coerceIn(1, ScreenProfile.MAX_NODES)) {
+            abort?.get() == true || (deadline != 0L && uptimeMs() > deadline)
+        } ?: return null
         val height = screenHeight.coerceAtLeast(1)
         for (p in mine) {
             if (!p.covers(v)) continue
@@ -264,7 +273,7 @@ object ScreenProfiles {
         val live = profiles.filter { it.mode == ScreenProfile.Mode.LIVE && (it.confirm.isNotEmpty() || it.stillOffer.isNotEmpty()) }
         if (live.isEmpty()) return null
         val v = ScreenProfile.version(version)
-        val nodes = flatten(root)
+        val nodes = flatten(root) ?: return null
         val height = screenHeight.coerceAtLeast(1)
         for (p in live) {
             if ((app != null && p.app != app) || (v != null && !p.covers(v))) continue
@@ -307,7 +316,7 @@ object ScreenProfiles {
      * clickable parent within the tap rules), or null while it has not appeared.
      */
     fun followUp(step: ScreenProfile.Step, root: UiNode, screenHeight: Int, tap: TapRules): UiNode? = runCatching {
-        val nodes = flatten(root)
+        val nodes = flatten(root) ?: return null
         val height = screenHeight.coerceAtLeast(1)
         val found = step.find.firstNotNullOfOrNull { s -> nodes.firstOrNull { matches(it, s, height, null) } } ?: return null
         target(found.node, tap.climbHops, tap.maxTargetShare, height)
@@ -371,10 +380,12 @@ object ScreenProfiles {
         return true
     }
 
-    private fun flatten(root: UiNode): List<Seen> {
+    /** The nodes under [root], breadth first, at most [cap]; null when [stop] says the read's time ran out. */
+    private fun flatten(root: UiNode, cap: Int = ScreenProfile.MAX_NODES, stop: (() -> Boolean)? = null): List<Seen>? {
         val out = ArrayList<Seen>()
         val queue = ArrayDeque<UiNode>().apply { addLast(root) }
-        while (queue.isNotEmpty() && out.size < ScreenProfile.MAX_NODES) {
+        while (queue.isNotEmpty() && out.size < cap) {
+            if (stop != null && (out.size and 7) == 0 && stop()) return null
             val n = queue.removeFirst()
             val raw = runCatching { n.text?.takeIf { it.isNotBlank() } ?: n.description }.getOrNull().orEmpty()
             val b = runCatching { n.bounds() }.getOrNull() ?: app.sabbaq.core.Bounds(0, 0, 0, 0)

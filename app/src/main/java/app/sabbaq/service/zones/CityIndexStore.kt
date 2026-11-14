@@ -32,6 +32,28 @@ import java.net.URLEncoder
 import kotlin.coroutines.resume
 
 /**
+ * A value read once on first use, every caller waiting for that one read; [set] replaces it (a new download). A load
+ * that fails counts as read (null), as before.
+ */
+class LoadOnce<T : Any> {
+    @Volatile private var done = false
+    @Volatile private var value: T? = null
+
+    fun get(load: () -> T?): T? {
+        if (done) return value
+        synchronized(this) {
+            if (!done) {
+                value = runCatching(load).getOrNull()
+                done = true
+            }
+        }
+        return value
+    }
+
+    fun set(next: T?) = synchronized(this) { value = next; done = true }
+}
+
+/**
  * The driver's city, downloaded ahead of time (`CityIndex`): the zone editor's map stays on it and
  * its search suggests names from it as the driver types, without a request per letter. Its names
  * also go to the address cache, so offers naming a district or landmark are placed at once.
@@ -60,10 +82,10 @@ object CityIndexStore {
     private fun namesFile(context: Context) = File(context.applicationContext.filesDir, NAMES_FILE)
     @Volatile private var appContext: Context? = null
     /** The stored names file: (city pack id, saved at, body); read from disk once, replaced on download. */
-    @Volatile private var names: Triple<String, Long, String>? = null
-    @Volatile private var namesRead = false
-    @Volatile private var districts: Triple<String, Long, List<CityIndex.District>>? = null
-    @Volatile private var districtsRead = false
+    // Read once, under a lock: the old «read» flag was set before the read finished, so a second thread (the reader
+    // and the zone editor) got null and treated the stored file as missing.
+    private val names = LoadOnce<Triple<String, Long, String>>()
+    private val districts = LoadOnce<Triple<String, Long, List<CityIndex.District>>>()
     /** (city, saved at, places) of the stored names file: counted once per download. */
     @Volatile private var namesCount: Triple<String, Long, Int>? = null
 
@@ -80,25 +102,15 @@ object CityIndexStore {
     /** District outlines on the phone (RegionReport). */
     fun districtCount(context: Context): Int = storedDistricts(context)?.third?.size ?: 0
 
-    private fun storedDistricts(context: Context): Triple<String, Long, List<CityIndex.District>>? {
-        if (!districtsRead) {
-            districtsRead = true
-            districts = runCatching { districtsFile(context).takeIf { it.exists() }?.readText()?.let(CityIndex::decodeDistricts) }.getOrNull()
-        }
-        return districts
-    }
+    private fun storedDistricts(context: Context): Triple<String, Long, List<CityIndex.District>>? =
+        districts.get { districtsFile(context).takeIf { it.exists() }?.readText()?.let(CityIndex::decodeDistricts) }
 
     /** The district around a point from the downloaded boundaries: instant and offline; null when none covers it. */
     fun localDistrict(context: Context, lat: Double, lng: Double): CityIndex.District? =
         storedDistricts(context)?.third?.let { CityIndex.districtAround(it, lat, lng) }
 
-    private fun storedNames(context: Context): Triple<String, Long, String>? {
-        if (!namesRead) {
-            namesRead = true
-            names = runCatching { namesFile(context).takeIf { it.exists() }?.readText()?.let(ZoneCacheWarm::decodeCityNames) }.getOrNull()
-        }
-        return names
-    }
+    private fun storedNames(context: Context): Triple<String, Long, String>? =
+        names.get { namesFile(context).takeIf { it.exists() }?.readText()?.let(ZoneCacheWarm::decodeCityNames) }
 
     /**
      * The street and place names inside [polygon] from the city's downloaded file: instant and offline, so a
@@ -121,7 +133,7 @@ object CityIndexStore {
         val body = MapPackStore.names(pack.id) ?: return false
         val now = System.currentTimeMillis()
         runCatching { namesFile(context).writeText(ZoneCacheWarm.encodeCityNames(pack.id, now, body)) }
-        names = Triple(pack.id, now, body)
+        names.set(Triple(pack.id, now, body))
         TelemetryRepository.regionSoon()
         return true
     }
@@ -143,7 +155,7 @@ object CityIndexStore {
         // Saved under the city's name and the download time, so a stored file is kept a month whatever its build date.
         val now = System.currentTimeMillis()
         runCatching { districtsFile(context).writeText(CityIndex.encodeDistricts(city, now, list)) }
-        districts = Triple(city, now, list)
+        districts.set(Triple(city, now, list))
         TelemetryRepository.regionSoon()
         return true
     }

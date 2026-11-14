@@ -65,7 +65,7 @@ class ZoneEngine(private val env: ZoneEnvironment) {
         var precision = 500.0
         if (hasDest && needCoords) {
             env.poiIndex()?.let { index ->
-                val r = resolve(index, dest!!, dLat, dLng, config.destExcludeProximityMaxKm)
+                val r = resolve(index, dest!!, dLat, dLng, config.destExcludeProximityMaxKm, config.policy.skeletonWords)
                 coords = r.point; matchType = r.matchType; precision = r.precisionM
             }
         }
@@ -224,13 +224,13 @@ class ZoneEngine(private val env: ZoneEnvironment) {
     }
 
     /** The last address lookup is reused while the cache, text, driver (0.01°) and radius are unchanged (`Y8`). */
-    private fun resolve(index: PoiIndex, text: String, dLat: Double, dLng: Double, maxKm: Double): ResolvedCoords {
+    private fun resolve(index: PoiIndex, text: String, dLat: Double, dLng: Double, maxKm: Double, words: SkeletonWords): ResolvedCoords {
         val latKey = (dLat * 100).toLong()
         val lngKey = (dLng * 100).toLong()
         lastResolved?.let { r ->
             if (r.index === index && r.text == text && r.latKey == latKey && r.lngKey == lngKey && r.maxKm == maxKm) return r.coords
         }
-        val coords = runCatching { index.resolve(text, dLat, dLng, maxKm) }.getOrElse { ResolvedCoords(null, emptyList(), null, 500.0) }
+        val coords = runCatching { index.resolve(text, dLat, dLng, maxKm, words) }.getOrElse { ResolvedCoords(null, emptyList(), null, 500.0) }
         lastResolved = Resolved(index, text, latKey, lngKey, maxKm, coords)
         return coords
     }

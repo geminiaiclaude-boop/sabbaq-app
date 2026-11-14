@@ -24,6 +24,19 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
+/** One value remembered for its key: computed again only for another key or after [clear]. */
+class KeyedMemo<K, V> {
+    private class Entry<K, V>(val key: K, val value: V)
+    @Volatile private var entry: Entry<K, V>? = null
+
+    fun get(key: K, compute: () -> V): V {
+        entry?.let { if (it.key == key) return it.value }
+        return compute().also { entry = Entry(key, it) }
+    }
+
+    fun clear() { entry = null }
+}
+
 /**
  * The driver's offline city map: Sabbaq's own Storage lists every Saudi city's PMTiles archive in
  * `maps/sa/manifest.json`; the archive of the city the driver is in is downloaded once (Wi-Fi or
@@ -135,6 +148,7 @@ object MapPackStore {
         if (parsed != null) {
             File(dir(context), "manifest.json.tmp").apply { writeText(fresh); renameTo(file) }
             p.edit().putLong(KEY_MANIFEST_AT, System.currentTimeMillis()).apply()
+            cityMemo.clear()
             return parsed
         }
         return cachedManifest(context)
@@ -157,9 +171,13 @@ object MapPackStore {
     /** The city map pack the driver is in (its id names the city of the default zones), from the stored list. */
     fun currentCity(context: Context): MapPack? {
         val here = ZoneStore.driverLocation() ?: return null
-        val manifest = cachedManifest(context) ?: return null
-        return MapPacks.packFor(manifest, here[0], here[1])
+        // Asked on every settings merge, on the main thread: no file is touched again until the position or the list changes.
+        return cityMemo.get(here[0] to here[1]) {
+            cachedManifest(context)?.let { MapPacks.packFor(it, here[0], here[1]) }
+        }
     }
+
+    private val cityMemo = KeyedMemo<Pair<Double, Double>, MapPack?>()
 
     /**
      * The city's district boundaries built with the monthly maps (scripts/maps/build_districts.py),

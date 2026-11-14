@@ -518,6 +518,24 @@ object SupabaseClient {
         return deleteFolderFiles("support", driverId, SupportConversation.FILE_PATH)
     }
 
+    /**
+     * Support files no message names any more (0085: purged threads left them in storage): deleted in pages of 100;
+     * the number deleted. Only paths of the support files' own shape are ever deleted.
+     */
+    suspend fun adminDeleteSupportOrphans(): Result<Int> {
+        val body = adminRpc("admin_support_orphans", buildJsonObject { put("p_limit", 500) }).getOrElse { return Result.failure(it) }
+        val paths = runCatching { (json.parseToJsonElement(body) as? JsonArray).orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull } }
+            .getOrDefault(emptyList()).filter { SupportConversation.FILE_PATH.matches(it) }
+        for (chunk in paths.chunked(100)) {
+            val deleteBody = buildJsonObject { put("prefixes", JsonArray(chunk.map { JsonPrimitive(it) })) }.toString().toRequestBody(jsonMediaType)
+            featureCall({ token ->
+                requestBuilder(endpoint("storage/v1/object/support")).header("Authorization", "Bearer $token").delete(deleteBody).build()
+            }) { response -> if (response.isSuccessful) Result.success(Unit) else Result.failure(FeatureException.fromStatus(response.code)) }
+                .onFailure { return Result.failure(it) }
+        }
+        return Result.success(paths.size)
+    }
+
     private suspend fun deleteFolderFiles(bucket: String, folder: String, pattern: Regex): Result<Unit> {
         repeat(50) {
             val listBody = buildJsonObject { put("prefix", folder); put("limit", 1000); put("offset", 0) }.toString().toRequestBody(jsonMediaType)
@@ -688,7 +706,7 @@ object SupabaseClient {
                 // A server refusal means the refresh token is dead. Network/server failures
                 // are returned to the caller and leave the encrypted vault intact for retry.
                 if (failure is RefreshRefusedException) {
-                    SessionVault.clear(context)
+                    endRefusedSession()
                     return@renewMutex Result.success(false)
                 }
                 return@renewMutex Result.failure(failure)
@@ -725,9 +743,7 @@ object SupabaseClient {
             if (exchanged.exceptionOrNull() is RefreshRefusedException) {
                 sessions.clearIfMatches(current.token)
                 refreshToken = null
-                appContext?.let(SessionVault::clear)
-                app.sabbaq.Settings.subscriptionEndsAtMs = 1L
-                app.sabbaq.Settings.stopMonitoring("session_refused")
+                endRefusedSession()
             }
             return@renewMutex false
         }
@@ -742,6 +758,18 @@ object SupabaseClient {
             }
         }
         true
+    }
+
+    /**
+     * The server refused the saved refresh token: the session ended elsewhere (signed out, account blocked or deleted).
+     * That is an explicit refusal, so the saved paid period stops the tap gate here as it does after a refused licence
+     * (rule 6). The tap gate reads only the saved end date and the driver's switch: after a process restart the resume
+     * used to wipe the vault and keep both, so a blocked account went on accepting until its old end date.
+     */
+    private fun endRefusedSession() {
+        appContext?.let(SessionVault::clear)
+        app.sabbaq.Settings.subscriptionEndsAtMs = 1L
+        app.sabbaq.Settings.stopMonitoring("session_refused")
     }
 
     private suspend fun exchangeRefreshToken(token: String): Result<Pair<String, String>> = networkCall {

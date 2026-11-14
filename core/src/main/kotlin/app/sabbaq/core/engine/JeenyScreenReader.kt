@@ -93,23 +93,27 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         var accept: UiNode? = null
         var cx = 0
         var cy = 0
+        var strong = false
         for (node in runCatching { root.findByViewId(ids.acceptId) }.getOrDefault(emptyList())) {
-            val label = labelOf(node).trim()
-            if (label.isEmpty() || !lex.accept.found(label) || !node.isEnabledSafe()) continue
+            val label = JeenyLexicon.latinDigits(labelOf(node).trim())
+            // The full read's rules: «عرض الاتجاهات» or a trip's «تأكيد» under the same view id is no accept control.
+            if (label.isEmpty() || !isAcceptLabel(label) || !node.isEnabledSafe()) continue
             val b = node.bounds()
             if (b.right - b.left > 0 && b.bottom - b.top > 0) {
                 accept = node; cx = b.centerX; cy = b.centerY
+                strong = lex.strongAccept.found(label)
                 break
             }
         }
         accept ?: return null
+        // On a trip screen only an explicit accept word makes an offer (as the full read); the full read decides it.
+        if (!strong && activeRideShown(root)) return null
         val minutes = runCatching { root.findByViewId(ids.timeId) }.getOrDefault(emptyList()).firstNotNullOfOrNull { node ->
             val m = lex.time.matcher(JeenyLexicon.latinDigits(labelOf(node).trim()))
             if (m.find()) m.group(1)?.toIntOrNull() else null
         } ?: return null
         val price = runCatching { root.findByViewId(ids.priceId) }.getOrDefault(emptyList()).firstNotNullOfOrNull { node ->
-            val m = JeenyLexicon.PRICE.matcher(JeenyLexicon.latinDigits(labelOf(node).trim()))
-            if (m.find()) JeenyLexicon.amount(m.group(1)?.takeIf { it.isNotBlank() } ?: m.group(2)) else null
+            JeenyLexicon.priceAmount(JeenyLexicon.latinDigits(labelOf(node).trim()))
         }
         // Without a price bound the price is not needed to decide; with one, the full read finds it.
         if (price == null && config.priceFilterOn) return null
@@ -139,11 +143,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
          */
         minutesSettled: Boolean = false,
     ): ParsedRide? {
-        val maxNodes = when {
-            screenHeight <= 1600 -> 300
-            screenHeight <= 2400 -> 400
-            else -> 600
-        }
+        val maxNodes = nodeCap(screenHeight)
         val priceFloor = (screenHeight * 0.3).toInt()
         val collect = collectAddresses || config.needsFullTree
         val addressWhenNoPrice = config.snipingNoDest && config.priceFilterOn
@@ -179,6 +179,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         var acceptLabelFare: Double? = null
         var reject: UiNode? = null
         var activeRide = false
+        // The trip's «تفاصيل الطلب» page: a route («12 دقيقة (5 كم)») and «الاتجاهات», never an accept button.
+        var tripDetails = false
         var online = false
         var currencySeen = false
         var clickX = 0
@@ -237,6 +239,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 val disabled = !node.isEnabledSafe()
                 if (!online && lex.online.found(norm)) online = true
                 if (!activeRide && lex.activeRide.found(norm)) activeRide = true
+                if (!tripDetails && (TRIP_DETAILS.any { it in lower } || (node.isClickable && lower.trim() in DIRECTIONS))) tripDetails = true
 
                 var isTimeNode = false
                 val hinted = lex.timeHints.any { it in lower }
@@ -300,11 +303,10 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                             }
                         }
                     } else {
-                        val m = JeenyLexicon.PRICE.matcher(norm)
-                        if (m.find() && node.bounds().top > priceFloor) {
-                            val number = m.group(1)?.takeIf { it.isNotBlank() } ?: m.group(2)
-                            price = JeenyLexicon.amount(number)
-                            if (price != null) priceViewId = node.viewIdSafe()
+                        val marked = JeenyLexicon.priceAmount(norm)
+                        if (marked != null && node.bounds().top > priceFloor) {
+                            price = marked
+                            priceViewId = node.viewIdSafe()
                         }
                         if (price == null) {
                             val digits = (JeenyLexicon.firstNumber(norm)?.replace(",", ".")?.replace("٫", ".") ?: "")
@@ -329,8 +331,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
 
                 // A trip phrase ("عرض الاتجاهات") is never an accept control, even though "عرض" is an accept word.
                 // A weak word counts only as a whole word: «معرض السيارات» as a destination read as the button and ended the read.
-                val isAccept = lex.accept.found(norm) && (lex.strongAccept.found(norm) || lex.acceptWholeWord.found(norm)) &&
-                    !lex.rule.found(norm) && !lex.activeRide.found(norm)
+                val isAccept = isAcceptLabel(norm)
                 val isReject = lex.reject.found(norm)
 
                 if ((collect || (addressWhenNoPrice && price == null && fallbackPrice == null)) &&
@@ -433,6 +434,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         val sawPrice = finalPrice != null || currencySeen
         lastMiss = when {
             !sawPrice && minutes == null && node == null -> "not_offer_screen"
+            // The trip's details page read as an offer missing its button (12 «missed» samples in 48 h, 2026-11-13).
+            node == null && tripDetails -> "not_offer_screen"
             node == null -> "no_accept"
             minutes == null -> "no_minutes"
             else -> "no_price"
@@ -440,6 +443,31 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         lastMissDetail = "p=${if (sawPrice) 1 else 0},m=${if (minutes != null) 1 else 0},a=${if (node != null) 1 else 0}," +
             "aw=$acceptWord,as=${if (acceptStrong) 1 else 0},t=${if (activeRide) 1 else 0},n=$visited" + if (visited >= maxNodes) ",cap=1" else ""
         return null
+    }
+
+    /**
+     * An accept control's label: an accept word, a weak one only as a whole word, never a rule line or a trip phrase
+     * («عرض الاتجاهات»). One rule for the full read and the learned-id shortcut.
+     */
+    private fun isAcceptLabel(norm: String): Boolean =
+        lex.accept.found(norm) && (lex.strongAccept.found(norm) || lex.acceptWholeWord.found(norm)) &&
+            !lex.rule.found(norm) && !lex.activeRide.found(norm)
+
+    /** A running trip's text anywhere on the screen, within the full read's node limit. */
+    private fun activeRideShown(root: UiNode): Boolean {
+        val height = runCatching { root.bounds() }.getOrNull()?.let { it.bottom - it.top }?.takeIf { it > 0 } ?: 2400
+        val cap = nodeCap(height)
+        val queue = ArrayDeque<UiNode>()
+        queue.addLast(root)
+        var visited = 0
+        while (queue.isNotEmpty() && visited < cap) {
+            val node = queue.removeFirst()
+            visited++
+            val label = JeenyLexicon.latinDigits(labelOf(node).trim())
+            if (label.isNotEmpty() && lex.activeRide.found(label)) return true
+            enqueueChildren(node, queue, cap)
+        }
+        return false
     }
 
     /** Jeeny can put the fare in the button instead of on its own line: «قبول العرض | 25.50 ر.س» (24.1.0). */
@@ -511,6 +539,16 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         private val RIDE_TYPE = setOf("city ride", "مشوار داخل المدينة")
         /** [ParsedRide.acceptWord] when the button was found by a fleet-learned id, not by a word. */
         const val LEARNED_ACCEPT_ID = -2
+        /** The title of a running trip's details page, Arabic and English. */
+        private val TRIP_DETAILS = listOf("تفاصيل الطلب", "تفاصيل الرحلة", "order details", "trip details", "ride details")
+        /** Its directions control, as the whole label of a clickable node. */
+        private val DIRECTIONS = setOf("الاتجاهات", "الإتجاهات", "directions")
+        /** How many nodes one read walks on a screen [screenHeight] tall; screen profiles walk no more. */
+        fun nodeCap(screenHeight: Int): Int = when {
+            screenHeight <= 1600 -> 300
+            screenHeight <= 2400 -> 400
+            else -> 600
+        }
         /** Text, or the description when the node has no text at all (`Pk.dispatch`). */
         fun labelOf(node: UiNode): String = node.text ?: node.description.orEmpty()
     }

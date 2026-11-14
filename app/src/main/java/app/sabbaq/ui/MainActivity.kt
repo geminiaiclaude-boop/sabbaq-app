@@ -178,6 +178,13 @@ class SessionNavigationViewModel : ViewModel() {
 }
 
 class MainActivity : AppCompatActivity() {
+    /** Each request to show the restricted-settings guide (the floating button's start with the service off). */
+    private val a11yGuideRequests = androidx.compose.runtime.mutableIntStateOf(0)
+
+    companion object {
+        const val ROUTE_A11Y_GUIDE = "a11y_guide"
+    }
+
     /** The update notification's «تحديث الآن»: download, check and install the announced version. */
     private fun startUpdateIfAsked(intent: Intent?) {
         if (intent?.getStringExtra(app.sabbaq.fleet.FloatingBubble.EXTRA_ROUTE) != app.sabbaq.fleet.UpdateNotifier.ROUTE_UPDATE) return
@@ -187,10 +194,26 @@ class MainActivity : AppCompatActivity() {
         kotlinx.coroutines.MainScope().launch { app.sabbaq.fleet.ApkUpdater.update(this@MainActivity, release) }
     }
 
+    /** The reminder's «شغّل سبّاق»: the app is in front, so the system lets monitoring start (MonitoringStarter). */
+    private fun startMonitoringIfAsked(intent: Intent?) {
+        if (intent?.getStringExtra(app.sabbaq.fleet.FloatingBubble.EXTRA_ROUTE) != app.sabbaq.service.PausedOfferReminder.ROUTE_START) return
+        intent.removeExtra(app.sabbaq.fleet.FloatingBubble.EXTRA_ROUTE)
+        val token = intent.getStringExtra(app.sabbaq.service.PausedOfferReminder.EXTRA_START_TOKEN)
+        intent.removeExtra(app.sabbaq.service.PausedOfferReminder.EXTRA_START_TOKEN)
+        // Only Sabbaq's own reminder carries the secret: another app's intent opens the app and starts nothing.
+        if (!app.sabbaq.service.PausedOfferReminder.takeStartToken(token)) return
+        val why = app.sabbaq.service.MonitoringStarter.start(this)
+        runCatching { app.sabbaq.telemetry.TelemetryRepository.trace(app.sabbaq.core.TelemetryStage.PAUSED,
+            if (why == null) "monitoring_on:reminder" else "reminder_start_fail.$why") }
+        if (why == null) android.widget.Toast.makeText(this,
+            if (app.sabbaq.LocaleManager.isArabic()) "تم تشغيل سبّاق" else "Sabbaq started", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         startUpdateIfAsked(intent)
+        startMonitoringIfAsked(intent)
         routeFromIntent(intent)
     }
 
@@ -198,6 +221,10 @@ class MainActivity : AppCompatActivity() {
         when (intent?.getStringExtra(app.sabbaq.fleet.FloatingBubble.EXTRA_ROUTE)) {
             "admin" -> ViewModelProvider(this)[SessionNavigationViewModel::class.java].openRoute(admin = true)
             "driver" -> ViewModelProvider(this)[SessionNavigationViewModel::class.java].openRoute(admin = false)
+            ROUTE_A11Y_GUIDE -> {
+                intent.removeExtra(app.sabbaq.fleet.FloatingBubble.EXTRA_ROUTE)
+                a11yGuideRequests.intValue += 1
+            }
         }
     }
 
@@ -205,6 +232,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         app.sabbaq.celebrate.CelebrationCenter.onForeground()
+        app.sabbaq.service.MonitoringStarter.tryPending(this, "app")
     }
 
     override fun onStop() {
@@ -216,6 +244,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) startUpdateIfAsked(intent)
+        if (savedInstanceState == null) startMonitoringIfAsked(intent)
         routeFromIntent(intent)
         val navigation = ViewModelProvider(this)[SessionNavigationViewModel::class.java]
         navigation.initialize(
@@ -226,6 +255,8 @@ class MainActivity : AppCompatActivity() {
             var mode by remember { mutableStateOf(Settings.themeMode) }
             var showA11yDisclosure by remember { mutableStateOf(false) }
             var showRestrictedA11yGuidance by remember { mutableStateOf(false) }
+            // The floating button found the service off on a sideloaded phone: the guide opens by itself.
+            LaunchedEffect(a11yGuideRequests.intValue) { if (a11yGuideRequests.intValue > 0) showRestrictedA11yGuidance = true }
             var permissionMessage by remember { mutableStateOf<String?>(null) }
             val systemDark = isSystemInDarkTheme()
             val dark = when (mode) { ThemeMode.SYSTEM -> systemDark; ThemeMode.DARK -> true; ThemeMode.LIGHT -> false }
@@ -408,6 +439,10 @@ class MainActivity : AppCompatActivity() {
                         }
                     },
                     onDismiss = { showRestrictedA11yGuidance = false },
+                    onOpenAccessibility = {
+                        runCatching { startActivity(AccessibilitySetup.accessibilitySettingsIntent(this@MainActivity)) }
+                            .onFailure { permissionMessage = (if (LocaleManager.isArabic()) "تعذر فتح إعدادات إمكانية الوصول." else "Could not open the accessibility settings.") }
+                    },
                 )
                 permissionMessage?.let { message -> AlertDialog(
                     onDismissRequest = { permissionMessage = null },

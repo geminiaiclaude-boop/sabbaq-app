@@ -128,6 +128,16 @@ object Payments {
             if (o.bool("ok") == true) null else o.str("error") ?: "unknown"
         }
 
+    /** A review the server did not apply (admin_review_payment's error), in the administrator's words, never the code. */
+    fun reviewErrorText(code: String, ar: Boolean): String = when (code) {
+        "already_approved" -> if (ar) "وافق مدير آخر على هذا الطلب من قبل." else "Another administrator already approved this request."
+        "already_rejected" -> if (ar) "رفض مدير آخر هذا الطلب من قبل." else "Another administrator already rejected this request."
+        "no_request" -> if (ar) "لم يعد الطلب موجودًا؛ ربما حُذف حساب السائق." else "The request no longer exists; the driver's account may have been deleted."
+        "bad_review" -> if (ar) "لم يقبل الخادم هذه المراجعة." else "The server did not accept this review."
+        else -> if (code.startsWith("already_")) (if (ar) "رُوجع هذا الطلب من قبل." else "This request was already reviewed.")
+            else (if (ar) "لم تُنفَّذ المراجعة؛ أعد التحميل وحاول مرة أخرى." else "The review was not applied; reload and try again.")
+    }
+
     suspend fun settings(): Result<Settings> = SupabaseClient.adminRpc("admin_payment_settings").mapCatching { parseSettings(it) }
 
     suspend fun saveSettings(country: String, change: JsonObject): Result<Settings> {

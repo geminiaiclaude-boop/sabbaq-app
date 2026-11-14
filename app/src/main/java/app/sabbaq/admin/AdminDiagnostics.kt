@@ -52,6 +52,8 @@ object AdminDiagnostics {
         "keeper_license_lost" to ("توقفت المتابعة لأن الاشتراك لم يعد صالحًا" to "تحقق من اشتراكه في قسم السائقين وجدده إن لزم."),
         "keeper_notifications_denied" to ("توقفت المتابعة لأن إذن الإشعارات مسحوب" to "وجّهه لتفعيل إشعارات سبّاق ثم تشغيل المتابعة."),
         "keeper_disclosure_withdrawn" to ("سحب موافقة إفصاح إمكانية الوصول" to "اطلب منه الموافقة على الإفصاح ثم تشغيل المتابعة."),
+        "kill_nudge" to ("أوقف أندرويد سبّاق في الخلفية فأُرسل له تنبيه لإكمال إعدادات جواله" to "تابع معه إكمال «جاهزية الجهاز» أو قفل سبّاق في التطبيقات الأخيرة."),
+        "kill_nudge_blocked" to ("أوقف أندرويد سبّاق في الخلفية ولم يصله التنبيه لأن إشعارات سبّاق مطفأة" to "اطلب منه تفعيل إشعارات سبّاق ثم إكمال «جاهزية الجهاز»."),
     )
 
     private val REJECTION_AR = mapOf(
@@ -110,6 +112,8 @@ object AdminDiagnostics {
         "keeper_license_lost" to ("Monitoring stopped because the subscription is no longer valid" to "Check their subscription in the drivers section and renew it if needed."),
         "keeper_notifications_denied" to ("Monitoring stopped because the notifications permission was revoked" to "Guide them to enable Sabbaq's notifications, then start monitoring."),
         "keeper_disclosure_withdrawn" to ("They withdrew the accessibility disclosure consent" to "Ask them to accept the disclosure, then start monitoring."),
+        "kill_nudge" to ("Android stopped Sabbaq in the background and they were told to finish the phone settings" to "Help them finish «Device readiness» or lock Sabbaq in recent apps."),
+        "kill_nudge_blocked" to ("Android stopped Sabbaq in the background and the notice never reached them: Sabbaq's notifications are off" to "Ask them to turn Sabbaq's notifications on, then finish «Device readiness»."),
     )
 
     private val REJECTION_EN = mapOf(
@@ -157,6 +161,31 @@ object AdminDiagnostics {
         health()[r]?.let { return it.first }
         keeper()[r]?.let { return it.first }
         GATE[r]?.let { return if (ar) it.first else it.second }
+        if (r == "bubble_start_needs_a11y") return if (ar) "ضغط «تشغيل» وخدمة الوصول مطفأة: فُتح إعدادها، وسيبدأ سبّاق وحده بعد تفعيلها"
+            else "Start pressed with the accessibility service off: its setting opened; Sabbaq starts by itself once it is on"
+        if (r.startsWith("monitoring_on:")) {
+            val how = when (r.substringAfter(':')) {
+                "auto.a11y" -> if (ar) "بدأت وحدها بعد تفعيل خدمة الوصول" else "started by itself once Accessibility was on"
+                "auto.app" -> if (ar) "بدأت وحدها عند فتح سبّاق بعد اكتمال الإعداد" else "started by itself when Sabbaq opened with the setup complete"
+                "reminder" -> if (ar) "شغّلها السائق من تذكير «وصلك عرض»" else "the driver started it from the «offer arrived» reminder"
+                else -> r.substringAfter(':')
+            }
+            return (if (ar) "بدأت المتابعة: " else "Monitoring started: ") + how
+        }
+        if (r.startsWith("monitoring_off:auto_fail.") || r.startsWith("reminder_start_fail.")) {
+            return (if (ar) "تعذر بدء المتابعة تلقائيًا، وستُعاد المحاولة: " else "Monitoring could not start by itself and will try again: ") +
+                r.substringAfterLast('.')
+        }
+        if (r.startsWith("monitoring_off:bubble_fail.")) {
+            val why = when (r.substringAfter("bubble_fail.")) {
+                "no_session" -> if (ar) "ليس مسجلًا الدخول" else "not signed in"
+                "no_disclosure" -> if (ar) "لم يوافق على الإفصاح" else "the disclosure is not accepted"
+                "refused" -> if (ar) "رفض النظام التشغيل في الخلفية" else "the system refused a background start"
+                "security" -> if (ar) "منع أمني من النظام" else "a security refusal from the system"
+                else -> r.substringAfter("bubble_fail.")
+            }
+            return (if (ar) "توقفت المتابعة: تعذر بدؤها من الزر العائم — " else "Monitoring stopped: could not start from the floating button — ") + why
+        }
         if (r.startsWith("monitoring_off:")) {
             val who = when (r.substringAfter(':')) {
                 "driver_stop" -> if (ar) "أوقفها السائق" else "the driver stopped it"
@@ -173,10 +202,15 @@ object AdminDiagnostics {
             "offer_disappeared_after_click", "confirmation_timeout" -> if (ar) "نُقر القبول ولم يتأكد" else "Accept tapped, not confirmed"
             "new_offer_appeared" -> if (ar) "ظهر طلب جديد قبل تأكيد القبول" else "A new offer appeared before the accept was confirmed"
             "new_offer" -> if (ar) "طلب جديد" else "New offer"
+            "late_trip_confirmed" -> if (ar) "تأكد القبول متأخرًا: ظهرت شاشة الرحلة بعد حكم «اختفى العرض»" else "Accept confirmed late: the trip screen showed after the «offer disappeared» verdict"
+            "post_click_confirmed" -> if (ar) "قبول مؤكد بعد النقر" else "Accept confirmed after the tap"
             "not_offer_screen", "online_screen" -> if (ar) "شاشة ليست طلبًا" else "Not an offer screen"
             "trip_screen" -> if (ar) "شاشة رحلة" else "Trip screen"
             "no_minutes" -> if (ar) "لم يُقرأ وقت الوصول" else "Pickup time not read"
             "no_accept" -> if (ar) "لم يُوجد زر القبول" else "Accept button not found"
+            "manual_accept:no_accept" -> if (ar) "قبله السائق بيده ولم يجد سبّاق زر القبول" else "Accepted by hand; Sabbaq found no accept button"
+            "manual_accept:no_minutes" -> if (ar) "قبله السائق بيده ولم يُقرأ وقت الوصول" else "Accepted by hand; pickup time not read"
+            "root_unavailable" -> if (ar) "تعذرت قراءة النافذة" else "The window could not be read"
             "no_price" -> if (ar) "لم تُقرأ الأجرة" else "Fare not read"
             else -> r
         }

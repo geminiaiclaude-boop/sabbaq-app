@@ -5,7 +5,6 @@ import app.sabbaq.fleet.FloatingBubble
 import android.os.PowerManager
 import app.sabbaq.fleet.FleetRepository
 import app.sabbaq.fleet.KeepAlive
-import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.accessibilityservice.AccessibilityServiceInfo
@@ -15,7 +14,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
@@ -107,17 +105,11 @@ class KeeperService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (!Settings.monitoringWanted || !Settings.a11yDisclosureAccepted || !ServicesSafetyPolicy.canRunForegroundService(
-                isExplicitlyEnabled = true,
-                sdkInt = Build.VERSION.SDK_INT,
-                notificationPermissionGranted = hasNotificationPermission(),
-            )
-        ) {
-            Log.w(TAG, "تم رفض تشغيل خدمة أمامية غير مفعلة أو غير مرئية")
+        if (!Settings.monitoringWanted || !Settings.a11yDisclosureAccepted || !ServicesSafetyPolicy.canRunForegroundService(isExplicitlyEnabled = true)) {
+            Log.w(TAG, "تم رفض تشغيل خدمة أمامية غير مفعلة")
             TelemetryRepository.trace(TelemetryStage.PAUSED, when {
                 !Settings.monitoringWanted -> "keeper_start_not_wanted"
-                !Settings.a11yDisclosureAccepted -> "keeper_start_no_disclosure"
-                else -> "keeper_start_no_notifications"
+                else -> "keeper_start_no_disclosure"
             })
             enterForegroundBeforeExit()
             Settings.isActive = false
@@ -258,13 +250,10 @@ class KeeperService : Service() {
         } catch (error: Exception) {
             Result.failure(error)
         }
-        val driverAllows = Settings.monitoringWanted && Settings.a11yDisclosureAccepted && hasNotificationPermission()
+        // Notifications switched off no longer stop monitoring (owner, 2026-11-12): the foreground keeper runs without them.
+        val driverAllows = Settings.monitoringWanted && Settings.a11yDisclosureAccepted
         if (!driverAllows) {
-            TelemetryRepository.trace(TelemetryStage.PAUSED, when {
-                !Settings.monitoringWanted -> "keeper_stopped_by_driver"
-                !Settings.a11yDisclosureAccepted -> "keeper_disclosure_withdrawn"
-                else -> "keeper_notifications_denied"
-            })
+            TelemetryRepository.trace(TelemetryStage.PAUSED, if (!Settings.monitoringWanted) "keeper_stopped_by_driver" else "keeper_disclosure_withdrawn")
             // A stop the driver chose (stop button, consent withdrawn) needs no alert.
             if (monitoringLive && Settings.monitoringWanted && Settings.a11yDisclosureAccepted) stoppedOnItsOwn()
             shutDown()
@@ -290,10 +279,17 @@ class KeeperService : Service() {
         } catch (error: Exception) {
             Result.failure(error)
         }
-        return when {
-            restored.getOrNull() == true -> { resumeAfterOutage(); true }
-            restored.isSuccess -> stopForLicense()
-            else -> { pauseForOutage(); true }
+        val answer = when {
+            restored.getOrNull() == true -> true
+            restored.isSuccess -> false
+            else -> null
+        }
+        // Unreachable within the saved paid period: monitoring stays on (the tap gate reads the same period) and the
+        // next minute tries again; only the end of the paid period pauses it.
+        return when (KeeperLicense.unconfirmed(answer, Settings.subscriptionEndsAtMs, System.currentTimeMillis())) {
+            KeeperLicense.Action.RUN -> { resumeAfterOutage(); true }
+            KeeperLicense.Action.STOP -> stopForLicense()
+            KeeperLicense.Action.PAUSE -> { pauseForOutage(); true }
         }
     }
 
@@ -336,7 +332,8 @@ class KeeperService : Service() {
     /** Monitoring stopped without the driver: say why, and leave a notification that opens the app. */
     private fun stoppedOnItsOwn() {
         val cause = VoiceRules.stopCause(
-            notificationsAllowed = hasNotificationPermission(),
+            // Notifications no longer stop monitoring (2026-11-12), so they are never the cause of a stop.
+            notificationsAllowed = true,
             hasSavedSession = SupabaseClient.hasSavedSession(),
             serverState = SupabaseClient.subscriptionSnapshot()?.state,
         )
@@ -450,13 +447,20 @@ class KeeperService : Service() {
         stopSelf()
     }
 
+    @Volatile private var screenCheck: kotlinx.coroutines.Job? = null
+    @Volatile private var screenCheckedAt = 0L
+
     private fun registerScreenReceiver() {
         if (screenReceiver != null) return
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 // The device may have slept through the periodic check: refresh at once.
                 // Not while the saved session is still being restored: that is not a lost license.
-                serviceScope.launch { if (monitoringLive) checkStillAllowed() }
+                // Unlocking sends SCREEN_ON and then USER_PRESENT: one check, not two racing ones.
+                val now = SystemClock.elapsedRealtime()
+                if (!KeeperLicense.screenCheckDue(screenCheck?.isActive == true, screenCheckedAt, now)) return
+                screenCheckedAt = now
+                screenCheck = serviceScope.launch { if (monitoringLive) checkStillAllowed() }
             }
         }
         val filter = IntentFilter().apply {
@@ -528,10 +532,6 @@ class KeeperService : Service() {
         )
         .setContentIntent(openAppIntent())
         .build()
-
-    private fun hasNotificationPermission(): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     /** Swiping Sabbaq out of recents kills the service on many phones: come back shortly after. */
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -627,24 +627,31 @@ class KeeperService : Service() {
             private set
 
         /** Starts monitoring if the driver left it on; safe to call from any context. */
-        fun resumeIfWanted(context: Context): Boolean {
+        fun resumeIfWanted(context: Context): Boolean = resumeOrWhy(context) == null
+
+        /**
+         * Starts monitoring when it is wanted; null when it started, else why not ("not_wanted", "no_session",
+         * "no_disclosure", "refused", "security"), so a failed start from the floating button says
+         * what to do and the administration sees the cause (2026-11-12: three failed starts, then a day stopped).
+         */
+        fun resumeOrWhy(context: Context): String? {
             // Only what onStartCommand would accept is started, so a refused start never loops.
-            if (!Settings.monitoringWanted || !SupabaseClient.hasSavedSession() || !Settings.a11yDisclosureAccepted) return false
-            if (Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(
-                    context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return false
+            if (!Settings.monitoringWanted) return "not_wanted"
+            if (!SupabaseClient.hasSavedSession()) return "no_session"
+            if (!Settings.a11yDisclosureAccepted) return "no_disclosure"
             val intent = Intent(context, KeeperService::class.java)
             return try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
                 else context.startService(intent)
-                true
+                null
             } catch (e: IllegalStateException) {
                 // Android may refuse a background start (no battery exemption): the next
                 // boot, app open or sticky restart will try again.
                 Log.w(TAG, "رفض النظام استئناف الخدمة الآن")
-                false
+                "refused"
             } catch (e: SecurityException) {
                 Log.w(TAG, "تعذر استئناف الخدمة لسبب أمني")
-                false
+                "security"
             }
         }
     }

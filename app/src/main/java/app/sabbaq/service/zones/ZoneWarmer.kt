@@ -40,7 +40,9 @@ object ZoneWarmer {
     private val lock = Mutex()
 
     /** A zone the driver just saved is waiting: the background road warm-up gives way to it. */
-    @Volatile private var zonesWaiting = 0
+    // Atomic: two zones saved together raced the volatile «++»/«--» and could leave it above zero for good, which
+    // stopped the road warm-up forever.
+    private val zonesWaiting = java.util.concurrent.atomic.AtomicInteger(0)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private const val WAIT_MS = 90_000L
 
@@ -85,11 +87,11 @@ object ZoneWarmer {
     suspend fun warm(polygon: List<DoubleArray>): Result = withContext(Dispatchers.IO) {
         if (polygon.size < 3) return@withContext Result(false, 0, 0)
         // One warming at a time; a second waits up to 90 s as the reference's tryLock does.
-        zonesWaiting++
+        zonesWaiting.incrementAndGet()
         val locked = try {
             withTimeoutOrNull(WAIT_MS) { lock.lock(); true }
         } finally {
-            zonesWaiting--
+            zonesWaiting.decrementAndGet()
         } ?: return@withContext Result(false, 0, 0)
         try {
             // The city's own names file first: instant and offline (owner, 2026-11-11: preparing a zone was slow and
@@ -154,7 +156,7 @@ object ZoneWarmer {
                 val corners = List(z.lats.size) { doubleArrayOf(z.lats[it], z.lngs[it]) }
                 val c = ZoneCacheWarm.centroid(corners)
                 for (p in ZoneCacheWarm.corridorPoints(driver[0], driver[1], c[0], c[1], zonesJson, step)) {
-                    if (calls >= ZoneCacheWarm.MAX_CALLS || zonesWaiting > 0) break
+                    if (calls >= ZoneCacheWarm.MAX_CALLS || zonesWaiting.get() > 0) break
                     calls++
                     val square = ZoneCacheWarm.box(p[0], p[1], half)
                     val found = runCatching { overpass(square) }.getOrNull().orEmpty()
@@ -163,10 +165,10 @@ object ZoneWarmer {
                     added += entries.size
                     delay(1_200L)
                 }
-                if (calls >= ZoneCacheWarm.MAX_CALLS || zonesWaiting > 0) break
+                if (calls >= ZoneCacheWarm.MAX_CALLS || zonesWaiting.get() > 0) break
             }
             // Cut short for a saved zone: not marked done, so the next pass covers the rest.
-            if (zonesWaiting == 0) ZoneStore.saveCorridorSignature(signature)
+            if (zonesWaiting.get() == 0) ZoneStore.saveCorridorSignature(signature)
             added
         } finally {
             lock.unlock()

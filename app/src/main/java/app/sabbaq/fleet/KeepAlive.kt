@@ -35,6 +35,12 @@ object KeepAlive {
     private const val PREFS = "sabbaq_fleet"
     private const val KEY_LAST_EXIT = "last_exit_ts"
     private const val KEY_LAST_NUDGE = "last_kill_nudge"
+    private const val KEY_LAST_NUDGE_BLOCKED = "last_kill_nudge_blocked"
+    const val NUDGE_SENT = "kill_nudge"
+    const val NUDGE_BLOCKED = "kill_nudge_blocked"
+
+    /** The telemetry reason of a kill nudge: sent, or blocked because the driver turned Sabbaq's notifications off. */
+    fun nudgeReason(notificationsEnabled: Boolean): String = if (notificationsEnabled) NUDGE_SENT else NUDGE_BLOCKED
 
     private const val KEY_RETRIES = "restart_retries"
     private const val MAX_RETRIES = 5
@@ -73,6 +79,15 @@ object KeepAlive {
             else alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pending)
         }.recoverCatching { alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pending) }
     }
+
+    enum class WatchdogStep { RESTART, RESET_RETRIES }
+
+    /**
+     * What the 15-minute watchdog does: restart a stopped service, or, finding it running, clear the restart backoff;
+     * a service Android brought back without a start command left the counter at its last value, and after five
+     * restarts the next unrequested stop was never restarted.
+     */
+    fun watchdogStep(serviceRunning: Boolean): WatchdogStep = if (serviceRunning) WatchdogStep.RESET_RETRIES else WatchdogStep.RESTART
 
     /** A successful start clears the backoff, like the reference's crash_retry_count reset. */
     fun startedOk(context: Context) {
@@ -156,6 +171,16 @@ object KeepAlive {
             family == app.sabbaq.core.engine.DeviceSetup.Family.OTHER -> "Android stopped Sabbaq $kills times. Lock Sabbaq in your recent apps to keep it running."
             else -> return
         }
+        // Notifications off: nothing would show, so the nudge is not counted as sent (the next kill tries again) and the
+        // administration sees why the driver was never told, once a day.
+        val enabled = runCatching { androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled() }.getOrDefault(true)
+        if (nudgeReason(enabled) == NUDGE_BLOCKED) {
+            if (now - prefs.getLong(KEY_LAST_NUDGE_BLOCKED, 0L) >= 24 * 60 * 60_000L) {
+                prefs.edit().putLong(KEY_LAST_NUDGE_BLOCKED, now).apply()
+                TelemetryRepository.trace(TelemetryStage.PAUSED, NUDGE_BLOCKED, detail = "k=$kills,p=${if (pending) 1 else 0}", provider = "sabbaq")
+            }
+            return
+        }
         prefs.edit().putLong(KEY_LAST_NUDGE, now).apply()
         app.sabbaq.service.KeeperService.createChannels(ctx)
         val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
@@ -167,6 +192,6 @@ object KeepAlive {
             .setSmallIcon(app.sabbaq.R.drawable.ic_stat_sabbaq).setColor(NotificationAccent.NAVY).setAutoCancel(true)
             .apply { if (open != null) setContentIntent(open) }.build()
         ctx.getSystemService(android.app.NotificationManager::class.java)?.notify(1093, notification)
-        TelemetryRepository.trace(TelemetryStage.PAUSED, "kill_nudge", detail = "k=$kills,p=${if (pending) 1 else 0}", provider = "sabbaq")
+        TelemetryRepository.trace(TelemetryStage.PAUSED, NUDGE_SENT, detail = "k=$kills,p=${if (pending) 1 else 0}", provider = "sabbaq")
     }
 }

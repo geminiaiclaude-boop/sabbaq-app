@@ -20,7 +20,8 @@ class JeenyLexicon(
     private val acceptWords: List<String> = policy.list("jeeny.accept")
     private val strongWords: List<String> = policy.list("jeeny.strong_accept")
     val accept: Pattern = anyOf(acceptWords + split(acceptExtra))
-    val currency: Pattern = anyOf(policy.list("jeeny.currency") + split(currencyExtra))
+    /** A currency word not inside another word: «sar» is in «Al Ansar St 12», «net» in «Internet»; «earnings» still counts. */
+    val currency: Pattern = notAfterLetter(policy.list("jeeny.currency") + split(currencyExtra))
     val noise: Pattern = anyOf(policy.list("jeeny.noise") + split(noiseExtra))
     /**
      * [noise] as whole words, for addresses: «m » cut «M cafe», «min» «Al Yasmin» and «Mina», «عرض» «معرض».
@@ -50,7 +51,8 @@ class JeenyLexicon(
     val rule: Pattern = anyOf(policy.list("jeeny.rule"))
     val online: Pattern = anyOf(policy.list("jeeny.online"))
     val activeRide: Pattern = anyOf(policy.list("jeeny.active_ride"))
-    val unit: Pattern = anyOf(policy.list("jeeny.unit"))
+    /** A distance or time unit right after a number: «م» is in «الإجمالي 25 ريال», «m» in «Exit 5 Mall». */
+    val unit: Pattern = unitAfterNumber(policy.list("jeeny.unit"))
     val card: Pattern = anyOf(policy.list("jeeny.card"))
     val cash: Pattern = anyOf(policy.list("jeeny.cash"))
     val network: Pattern = anyOf(policy.list("jeeny.network"))
@@ -134,6 +136,43 @@ class JeenyLexicon(
         val NUMERIC_ONLY: Pattern = Pattern.compile("^[\\d.,٫\\s★☆⭐%٪]+$")
         /** Currency words removed before counting an address's letters. */
         val CURRENCY_WORDS: Pattern = Pattern.compile("(?i)ريال|ر\\.س|دينار|sar|jod|sr")
+
+        /**
+         * The Jordanian dinar has three decimals: «2,750 JOD» is 2.75, which [PRICE] (two decimals after a comma) read
+         * as 750. Only next to a dinar mark, so «1,500 SAR» stays as it was.
+         */
+        private val JOD_PRICE: Pattern = Pattern.compile(
+            "(?:JOD|د\\.أ|د\\.ا|دينار)\\s*(\\d+[.,٫]\\d{3})(?!\\d)|(\\d+[.,٫]\\d{3})(?!\\d)\\s*(?:JOD|د\\.أ|د\\.ا|دينار)", FLAGS,
+        )
+
+        /** The amount of a dinar price written with three decimals, or null. */
+        fun jodAmount(norm: String): Double? = JOD_PRICE.matcher(norm).let { m ->
+            if (m.find()) amount(m.group(1) ?: m.group(2)) else null
+        }
+
+        /** The amount next to a currency mark ([PRICE]), three-decimal dinars first; null when none is written. */
+        fun priceAmount(norm: String): Double? = jodAmount(norm) ?: PRICE.matcher(norm).let { m ->
+            if (m.find()) amount(m.group(1)?.takeIf { it.isNotBlank() } ?: m.group(2)) else null
+        }
+
+        fun notAfterLetter(words: List<String>): Pattern = words.filter { it.isNotEmpty() }.let { l ->
+            if (l.isEmpty()) Pattern.compile("(?!)") else Pattern.compile("(?<!\\p{L})(?:" + l.joinToString("|") { Pattern.quote(it) } + ")", FLAGS)
+        }
+
+        /**
+         * A unit right after a number, not followed by a letter. An Arabic unit may end a word («12 كم», «3 كيلومتر»);
+         * a Latin one stands alone, plural or not («5 min», «5 mins», «900 m»).
+         */
+        fun unitAfterNumber(words: List<String>): Pattern {
+            val (latin, arabic) = words.map { it.trim() }.filter { it.isNotEmpty() }.partition { w -> w.any { it in 'a'..'z' || it in 'A'..'Z' } }
+            val alt = { l: List<String> -> l.joinToString("|") { Pattern.quote(it) } }
+            val parts = buildList {
+                if (arabic.isNotEmpty()) add("\\p{IsArabic}*(?:${alt(arabic)})")
+                if (latin.isNotEmpty()) add("(?:${alt(latin)})s?")
+            }
+            if (parts.isEmpty()) return Pattern.compile("(?!)")
+            return Pattern.compile("\\d\\s*(?:" + parts.joinToString("|") + ")(?!\\p{L})", FLAGS)
+        }
 
         fun anyOf(words: List<String>): Pattern =
             Pattern.compile(words.filter { it.isNotEmpty() }.joinToString("|") { Pattern.quote(it) }, FLAGS)

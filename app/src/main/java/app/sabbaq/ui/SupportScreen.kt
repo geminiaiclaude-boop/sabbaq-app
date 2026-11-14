@@ -95,6 +95,16 @@ private fun supportTopics(ar: Boolean) = if (ar) listOf(
 )
 
 /** One row of the conversation list: the greeting, a day separator or a message. */
+/** Whether the conversation follows a new message to the bottom. */
+internal object SupportScroll {
+    /**
+     * [lastVisible] the last row on screen, [rowsBefore] how many rows there were before the new ones; the driver's
+     * own message is always followed.
+     */
+    fun follow(lastVisible: Int, rowsBefore: Int, newestIsMine: Boolean): Boolean =
+        newestIsMine || rowsBefore <= 0 || lastVisible >= rowsBefore - 2
+}
+
 private sealed class SupportRow(val key: String) {
     object Welcome : SupportRow("welcome")
     class Day(val label: String, day: LocalDate) : SupportRow("d:$day")
@@ -138,7 +148,10 @@ internal fun SupportPage() {
     }
     DisposableEffect(Unit) { onDispose { SupportVoicePlayback.stop() } }
 
-    val rows = remember(ui.messages) {
+    // «Today» and «Yesterday» move at midnight: the labels are made again when the date changes, not only the messages.
+    val today = LocalDate.now()
+    var rowsBefore by remember { mutableStateOf(0) }
+    val rows = remember(ui.messages, today) {
         buildList {
             add(SupportRow.Welcome)
             var previousDay: LocalDate? = null
@@ -156,10 +169,14 @@ internal fun SupportPage() {
             ?.takeIf { it >= 0 }
         val opening = !openedAtUnread
         openedAtUnread = true
+        val before = rowsBefore
+        rowsBefore = rows.size
         when {
             first != null -> listState.scrollToItem(first)
             opening -> listState.scrollToItem(rows.size - 1)
-            else -> listState.animateScrollToItem(rows.size - 1)
+            // A new reply moves the list only for a driver already at the bottom; one reading older messages stays there.
+            SupportScroll.follow(listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1, before,
+                ui.messages.lastOrNull()?.sender == app.sabbaq.support.SupportSender.DRIVER) -> listState.animateScrollToItem(rows.size - 1)
         }
     }
 

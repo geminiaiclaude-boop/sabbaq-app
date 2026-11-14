@@ -7,7 +7,6 @@ import android.view.accessibility.AccessibilityEvent
  * متوقع يرفض بدلًا من تنفيذ إيماءة أو إبقاء خدمة أمامية غير مرئية للمستخدم.
  */
 internal object ServicesSafetyPolicy {
-    private const val POST_NOTIFICATIONS_API = 33
     private const val CONTENT_CHANGE_MIN_INTERVAL_MS = 25L
 
     fun canProcessOffers(
@@ -30,10 +29,10 @@ internal object ServicesSafetyPolicy {
     fun isSupportedPackage(packageName: CharSequence?, supportedPackages: Set<String>): Boolean =
         packageName?.toString()?.let(supportedPackages::contains) == true
 
-    fun canRunForegroundService(
-        isExplicitlyEnabled: Boolean,
-        sdkInt: Int,
-        notificationPermissionGranted: Boolean,
-    ): Boolean = isExplicitlyEnabled &&
-        (sdkInt < POST_NOTIFICATIONS_API || notificationPermissionGranted)
+    /**
+     * The keeper runs whenever monitoring is explicitly on. Without the notification permission (Android 13+) the
+     * foreground service still runs and still protects monitoring from being killed; Android lists it in the running
+     * apps, only its notification is hidden (owner, 2026-11-12: refusing the start left a driver stopped for a day).
+     */
+    fun canRunForegroundService(isExplicitlyEnabled: Boolean): Boolean = isExplicitlyEnabled
 }

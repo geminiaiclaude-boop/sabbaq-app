@@ -42,8 +42,8 @@ class ReviewFixesTest {
         assertFalse(noBounds.priceFilterOn)
         val known = ParsedRide(price = null, minutes = 5, destination = "حي النرجس", addressAmbiguous = false, addresses = listOf("حي العليا", "حي النرجس"))
         assertTrue(DecisionEngine.decide(known, noBounds).accept)
-        assertFalse("a real bound still rejects an unread price on a known destination",
-            DecisionEngine.decide(known, EngineConfig(priceEnabled = true, minPrice = 20.0)).accept)
+        // Owner 2026-11-13: what Sabbaq could not read never rejects; a real bound sits out on an unread price.
+        assertTrue(DecisionEngine.decide(known, EngineConfig(priceEnabled = true, minPrice = 20.0)).accept)
     }
 
     @Test fun c02_a_payment_filter_never_takes_the_learned_id_shortcut() {

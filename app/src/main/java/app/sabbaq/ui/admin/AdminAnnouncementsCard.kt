@@ -202,7 +202,9 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
                     AnnouncementCard(draft.copy(title = draft.title.ifEmpty { stringResource(R.string.ad_title) }),
                         onButton = { url -> openAnnouncementLink(context, url) }, onClose = {})
                 }
-                draftError?.takeIf { title.isNotBlank() }?.let { Text(AdminAnnouncements.errorText(it), color = MaterialTheme.colorScheme.error) }
+                // Why «broadcast» is off, always: an empty title kept it greyed with nothing said (a hint, not an error, until typed).
+                draftError?.let { Text(AdminAnnouncements.errorText(it), modifier = Modifier.testTag("announcement-blocked"),
+                    color = if (title.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error) }
                 SabbaqButton(stringResource(R.string.ad_broadcast), onClick = { confirm = true }, enabled = !busy && draftError == null,
                     busy = busy, busyText = stringResource(R.string.ad_broadcasting), modifier = Modifier.testTag("announcement-publish"))
             }

@@ -30,6 +30,8 @@ class App : Application() {
         runCatching { app.sabbaq.fleet.ZonePolicyRepository.init(this) }
         runCatching { app.sabbaq.fleet.ScreenSamples.init(this) }
         runCatching { app.sabbaq.fleet.UpdateTelemetry.recordRun(this) }
+        // The APK this version was installed from stays in the cache otherwise (about 16 MB).
+        runCatching { Thread({ app.sabbaq.fleet.ApkUpdater.cleanUpAfterUpdate(this, BuildConfig.VERSION_CODE.toLong()) }, "sabbaq-update-clean").start() }
         runCatching { app.sabbaq.fleet.KeepAlive.reportProcessExits(this) }
         SupabaseClient.init(this)
         VoiceAnnouncer.init(this)

@@ -48,6 +48,8 @@ object LocaleManager {
             prefs(context).edit().putString(KEY_LANGUAGE, language.tag).apply()
         }
         AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(language.tag))
+        // The floating button is no activity, so nothing recreates it: it is rebuilt in the new language.
+        runCatching { app.sabbaq.fleet.FloatingBubble.refresh() }
     }
 
     /**

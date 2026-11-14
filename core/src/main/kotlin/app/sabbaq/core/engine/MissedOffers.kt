@@ -7,6 +7,20 @@ package app.sabbaq.core.engine
  * screen that only shows a balance or a map is never re-read.
  */
 object PartialFrame {
+    /** Waits for a destination's place, at most [ZONE_HOLDS] × [ZONE_HOLD_MS]. */
+    const val ZONE_HOLD_MS = 250L
+    const val ZONE_HOLDS = 3
+
+    /**
+     * The destination was read but its place on the map was still being looked up when the offer was decided, so the
+     * driver's «reject when unknown» turned it down (283 offers in 14 days, 2026-11-13): Sabbaq's own lookup was late,
+     * not the driver's condition. The decision waits for the place instead; after the last wait it decides as before.
+     */
+    fun zoneHoldMs(rejectReason: String?, holds: Int, holdMs: Long = ZONE_HOLD_MS, maxHolds: Int = ZONE_HOLDS): Long =
+        if (holds < maxHolds && rejectReason in ZONE_UNKNOWN) holdMs else 0L
+
+    private val ZONE_UNKNOWN = setOf("dest_exclude_zone_unknown_reject", "dest_zone_unknown_reject")
+
     /** Delays of the extra reads after a half-read frame, in order. */
     val REREAD_DELAYS_MS = longArrayOf(50L, 150L, 400L)
 
@@ -58,10 +72,13 @@ object PartialFrame {
      * confirm dialog, field data of 2026-11-06), or only a fare (the wallet or earnings page). Such a
      * screen is no missed offer, no learning sample, and does not end a trip.
      */
-    fun notAnOffer(reason: String, detail: String?): Boolean {
+    fun notAnOffer(reason: String, detail: String?, weakAcceptNotOffer: Boolean = true): Boolean {
         val seen = flags(detail)
+        if (!weakAcceptNotOffer && reason == "no_minutes") return seen["p"] == 0 && seen["m"] == 0 && seen["a"] == 1 && seen["as"] != 1
         return when (reason) {
-            "no_minutes" -> seen["p"] == 0 && seen["m"] == 0 && seen["a"] == 1 && seen["as"] != 1
+            // Every ride app's offer button carries an explicit accept word; a weak one («confirm», «عرض») beside a
+            // balance or a fare is Jeeny's home, earnings or trip-history page (field data 2026-11-13: 12 of 12).
+            "no_minutes" -> seen["m"] == 0 && seen["a"] == 1 && seen["as"] != 1
             "no_accept" -> seen["p"] == 1 && seen["m"] == 0
             else -> false
         }
@@ -75,12 +92,38 @@ object PartialFrame {
     }.toMap()
 }
 
-/** When an offer seen while monitoring is off may remind the driver (PausedOfferReminder). */
+/**
+ * A start that failed only because something on the phone was missing (2026-11-11: a new driver tapped start three
+ * times before turning Accessibility on, finished the setup later, and Sabbaq never ran: 32 685 offers, none taken).
+ * The driver's wish to run is kept for [TTL_MS] and Sabbaq starts by itself once the phone is ready; any stop the
+ * driver chose, or the account leaving, forgets it.
+ */
+object PendingStart {
+    const val TTL_MS = 48L * 3_600_000
+
+    /** A failed start keeps the wish; an automatic retry that fails again keeps the first one's time. */
+    fun remembers(cause: String): Boolean =
+        cause.startsWith("bubble_fail.") || cause == "start_failed" || cause.startsWith("auto_fail.")
+
+    fun forgets(cause: String): Boolean =
+        cause in setOf("driver_stop", "bubble_stop", "notification_stop", "signed_out", "session_refused")
+
+    fun due(pendingAtMs: Long, nowMs: Long, wanted: Boolean): Boolean =
+        !wanted && pendingAtMs > 0 && nowMs >= pendingAtMs && nowMs - pendingAtMs <= TTL_MS
+}
+
+/**
+ * When an offer seen while monitoring is off may remind the driver (PausedOfferReminder): the first time after a stop
+ * once 30 minutes passed since the last reminder, then again every hour while offers keep coming. One reminder per
+ * stop was not enough: a driver stayed stopped a whole day of offers after it (2026-11-12, 25 661 offers blocked).
+ */
 object PausedReminderPolicy {
     const val GAP_MS = 30L * 60_000
+    const val REPEAT_GAP_MS = 60L * 60_000
 
     fun due(shownSinceStop: Boolean, lastAtMs: Long, nowMs: Long, subscriptionEndsAtMs: Long, wallNowMs: Long, disclosureAccepted: Boolean): Boolean =
-        !shownSinceStop && disclosureAccepted && subscriptionEndsAtMs > wallNowMs && (lastAtMs == 0L || nowMs - lastAtMs >= GAP_MS)
+        disclosureAccepted && subscriptionEndsAtMs > wallNowMs &&
+            (lastAtMs == 0L || nowMs - lastAtMs >= if (shownSinceStop) REPEAT_GAP_MS else GAP_MS)
 }
 
 /**

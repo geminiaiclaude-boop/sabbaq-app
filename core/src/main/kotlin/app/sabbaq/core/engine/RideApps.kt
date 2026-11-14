@@ -14,7 +14,6 @@ object RideApps {
     const val JEENY_PACKAGE = "me.com.easytaxista"
     const val BOLT_PACKAGE = "ee.mtakso.driver"
     const val PETRA_PACKAGE = "com.petraride_captain"
-    private val JEENY_WORDS = listOf("jeeny", "easytaxi", "taxi", "ride", "driver")
 
     /** Package names the engine policy adds (schema 6, «apps.*_packages»): a ride app that moved is followed remotely. */
     @Volatile private var extra: Map<RideApp, List<String>> = emptyMap()
@@ -26,17 +25,22 @@ object RideApps {
 
     private fun watched(app: RideApp, target: TargetApp) = target == TargetApp.BOTH || target.name == app.name
 
-    /** The app a package belongs to when [target] watches it, else null. */
+    /**
+     * The app a package belongs to when [target] watches it, else null. Only the exact packages [isListed] knows
+     * (built-in and the policy's «apps.*_packages»): the windows read after a tap are the active window, whatever app
+     * it is, and a word match («driver», «ride», «taxi») made another driver app's card one Sabbaq read and tapped.
+     */
     fun of(packageName: String?, target: TargetApp): RideApp? {
         val p = packageName?.lowercase() ?: return null
         if (p.startsWith("app.sabbaq")) return null
         extra.entries.firstOrNull { (_, list) -> list.any { it.lowercase() == p } }?.let { (app, _) -> return app.takeIf { watched(it, target) } }
-        return when {
-            p == BOLT_PACKAGE || "mtakso" in p -> RideApp.BOLT.takeIf { target == TargetApp.BOLT || target == TargetApp.BOTH }
-            p == PETRA_PACKAGE || "petraride" in p -> RideApp.PETRA.takeIf { target == TargetApp.PETRA || target == TargetApp.BOTH }
-            p == JEENY_PACKAGE || JEENY_WORDS.any { it in p } -> RideApp.JEENY.takeIf { target == TargetApp.JEENY || target == TargetApp.BOTH }
-            else -> null
+        val app = when (p) {
+            BOLT_PACKAGE -> RideApp.BOLT
+            PETRA_PACKAGE -> RideApp.PETRA
+            JEENY_PACKAGE -> RideApp.JEENY
+            else -> return null
         }
+        return app.takeIf { watched(it, target) }
     }
 
     /** Package names the accessibility service listens to for [target], plus Sabbaq's own (live accept test). */
@@ -86,7 +90,11 @@ object RideApps {
         val policy = config.policy
         val builtIn = { builtIn(app, root, screenHeight, config, learnedIds, uptimeMs, hardDeadline, idleDeadline, abort, collectAddresses, minutesSettled, onMiss) }
         if (policy.profiles.isEmpty()) return builtIn()
-        val read = ScreenProfiles.read(policy.profiles, app, appVersion, root, screenHeight, policy.list("jeeny.currency"), policy.tap) ?: return builtIn()
+        // Bounded like the built-in reader: the same node cap, the read's deadlines and its abort (a profile walk on the
+        // main thread may not outlast them); a walk cut short is no profile, and the built-in reader decides.
+        val until = listOf(hardDeadline, idleDeadline).filter { it > 0L }.minOrNull() ?: 0L
+        val read = ScreenProfiles.read(policy.profiles, app, appVersion, root, screenHeight, policy.list("jeeny.currency"), policy.tap,
+            deadline = until, uptimeMs = uptimeMs, abort = abort, maxNodes = JeenyScreenReader.nodeCap(screenHeight)) ?: return builtIn()
         val p = read.profile
         val provider = app.name.lowercase()
         return when (p.mode) {
@@ -107,6 +115,8 @@ object RideApps {
                             priceSource = if (read.price != null) "profile" else built?.priceSource.orEmpty(),
                             minutes = read.minutes ?: built?.minutes,
                             destination = read.destination ?: built?.destination,
+                            // A destination the profile read settles what the built-in reader left ambiguous.
+                            addressAmbiguous = (read.destination ?: built?.destination).isNullOrBlank() && (built?.addressAmbiguous ?: true),
                             pickup = read.pickup ?: built?.pickup,
                             addresses = read.addresses ?: built?.addresses.orEmpty(),
                             payment = read.payment ?: built?.payment ?: Payment.UNKNOWN,

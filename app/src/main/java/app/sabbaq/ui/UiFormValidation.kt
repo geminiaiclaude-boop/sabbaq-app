@@ -30,7 +30,21 @@ internal object UiFormValidation {
         else -> null
     }
 
-    fun normalizeActivationCode(value: String): String = value.trim().uppercase(Locale.ROOT)
+    /**
+     * The code as the server generates it (0001: alphabet 0-9 and A-Z without I, L, O, U): Arabic-Indic digits read as
+     * Latin, and the letters a driver confuses with digits read as the digit, since the alphabet has no O, I or L.
+     */
+    fun normalizeActivationCode(value: String): String = buildString {
+        for (ch in value.trim().uppercase(Locale.ROOT)) append(
+            when (ch) {
+                in '٠'..'٩' -> '0' + (ch - '٠')
+                in '۰'..'۹' -> '0' + (ch - '۰')
+                'O' -> '0'
+                'I', 'L' -> '1'
+                else -> ch
+            }
+        )
+    }
 
     private fun isEmailValid(value: String): Boolean =
         EMAIL_PATTERN.matches(value.trim())
