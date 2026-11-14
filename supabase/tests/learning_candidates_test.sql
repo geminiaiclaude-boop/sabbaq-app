@@ -25,9 +25,31 @@ select pg_temp.expect_lc(not ((public.admin_learning_report(now() - interval '1 
 reset role;
 insert into public.screen_samples (ingested_by, provider, app_version, reason, signature, nodes)
 select ('f1ee0000-0000-0000-0000-00000000001' || n)::uuid, 'jeeny', '2.0.4', 'miss_no_minutes', lpad(to_hex(n * 16 + 13), 16, 'd'),
-       '[{"c":"TextView","t":"aaaaa, aaaaaa م ششش"},{"c":"TextView","t":"برجوان"}]'::jsonb
+       '[{"c":"TextView","t":"aaaaa, aaaaaa م ششش"},{"c":"TextView","t":"5 برجوان"}]'::jsonb
 from generate_series(1, 3) n;
 select set_config('request.jwt.claim.sub', 'f1ee0000-0000-0000-0000-000000000001', false);
-select pg_temp.expect_lc((public.admin_learning_report(now() - interval '1 hour') -> 'candidate_words') @> '[{"word":"برجوان"}]', 'a real new word beside masks is still offered');
+select pg_temp.expect_lc((public.admin_learning_report(now() - interval '1 hour') -> 'candidate_words') @> '[{"word":"برجوان","category":"time"}]', 'a real new word beside masks is still offered, with its kind');
 with words as (select lower(c ->> 'word') w from jsonb_array_elements(public.admin_learning_report(now() - interval '1 hour') -> 'candidate_words') c)
 select pg_temp.expect_lc(not exists (select 1 from words where w in ('aaaaa', 'aaaaa,', 'aaaaaa', 'aaaaaa,', 'ششش', 'م')), 'no redaction mask, punctuated mask, repeated-letter mask or single character is offered');
+
+-- 0087 (owner, 2026-11-14): the field's list was five junk words — masks with a digit («aaaaaaaaaaaaaaa0», «aaaa####»), a
+-- map button's element name from a screen that was no offer — and not one real word. Verbatim samples now carry
+-- addresses: an address part is never a word to learn, and a sample that is no missed offer teaches nothing.
+reset role;
+insert into public.screen_samples (ingested_by, provider, app_version, reason, signature, nodes)
+select ('f1ee0000-0000-0000-0000-00000000001' || n)::uuid, 'jeeny', '2.0.4', r.reason, lpad(to_hex(n * 16 + r.k), 16, 'e'), r.nodes
+from generate_series(1, 3) n, (values
+    (1, 'miss_no_accept', '[{"c":"TextView","b":[0,300,1080,360],"t":"شارع ابن عوف"},{"c":"TextView","b":[0,500,1080,560],"t":"Bin Owf"},{"c":"View","k":true,"b":[0,2136,1080,2280]},{"c":"TextView","b":[401,2167,680,2249],"t":"انطلق بنا"},{"c":"Button","k":true,"e":true,"t":"aaaa####"},{"c":"Button","k":true,"e":true,"t":"home_btn_map_recenter"},{"c":"TextView","b":[0,2300,1080,2380],"t":"aaaaaaaaaaaaaaa0"}]'::jsonb),
+    (2, 'miss_no_minutes', '[{"c":"TextView","t":"شارع 15"},{"c":"TextView","t":"Exit 15"},{"c":"TextView","t":"12 منتات"}]'::jsonb),
+    (3, 'offer_disappeared', '[{"c":"Button","k":true,"e":true,"t":"انطلقوا"}]'::jsonb)
+) r(k, reason, nodes);
+select set_config('request.jwt.claim.sub', 'f1ee0000-0000-0000-0000-000000000001', false);
+create temp table lc87 as select c ->> 'word' w, c ->> 'category' k from jsonb_array_elements(public.admin_learning_report(now() - interval '1 hour') -> 'candidate_words') c;
+select pg_temp.expect_lc(exists (select 1 from lc87 where w = 'انطلق بنا' and k = 'accept'), 'Jeeny''s label in the accept area is an accept word');
+select pg_temp.expect_lc(exists (select 1 from lc87 where w = 'منتات' and k = 'time'), 'the unit after a minutes number is a time word');
+select pg_temp.expect_lc(not exists (select 1 from lc87 where w in ('شارع ابن عوف', 'Bin Owf', 'شارع', 'Exit', 'aaaa####', 'home_btn_map_recenter',
+    'aaaaaaaaaaaaaaa0', 'انطلقوا')), 'no address, mask with digits, element name or word off a missed offer is a candidate');
+select set_config('request.jwt.claim.sub', 'f1ee0000-0000-0000-0000-000000000012', false);
+select pg_temp.expect_lc(public.ingest_screen_sample(jsonb_build_object('provider', 'jeeny', 'app_version', '2.0.5', 'reason', 'miss_no_accept',
+    'signature', '00000000000087aa', 'nodes', jsonb_build_array(jsonb_build_object('c', 'TextView', 't', 'شارع الأمير محمد بن عبدالعزيز، حي العليا، الرياض 12611')))) ->> 'stored' = 'true',
+    'a verbatim address line is stored');

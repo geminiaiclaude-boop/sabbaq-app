@@ -65,7 +65,7 @@ object ScreenSamples {
         runCatching {
             walker.execute {
                 runCatching {
-                    val base = ScreenSampler.capture(screen, ScreenSampler.vocabulary(FleetRepository.lexicon().words + EnginePolicyRepository.policy().samplerWords))
+                    val base = ScreenSampler.capture(screen, emptySet(), verbatim = true)
                     val nodes = base.nodes.take(149) + ScreenSampler.Node("SabbaqRead", "", intArrayOf(0, 0, 0, 0), false, true, read.take(40), 0)
                     val sample = ScreenSampler.Sample(nodes, ScreenSampler.signature(nodes))
                     if (!markSent(app, sample.signature)) return@runCatching
@@ -149,12 +149,9 @@ object ScreenSamples {
         }
     }
 
-    /** Keeps the new word the missing part may be, and nothing else (ScreenSampler). */
-    private fun learningSample(screen: UiNode, reason: String) = ScreenSampler.capture(
-        screen, ScreenSampler.vocabulary(FleetRepository.lexicon().words + EnginePolicyRepository.policy().samplerWords),
-        offerLabels = reason.endsWith("no_accept"),
-        besideNumber = reason.endsWith("no_minutes") || reason.endsWith("no_price"),
-    )
+    /** The ride-app screen as it is, without what names a person (ScreenSampler.verbatim; owner, 2026-11-14). */
+    @Suppress("UNUSED_PARAMETER")
+    private fun learningSample(screen: UiNode, reason: String) = ScreenSampler.capture(screen, emptySet(), verbatim = true)
 
     private fun today(): String = LocalDate.now(ZoneOffset.UTC).toString()
 

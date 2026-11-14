@@ -102,7 +102,7 @@ select pg_temp.expect(public.ingest_screen_sample((select v from sample)) ->> 'r
 do $$
 declare bad jsonb;
 begin
-    for bad in select jsonb_set((select v from sample), '{nodes,0,t}', to_jsonb(x)) from unnest(array['0551234567', '055 123 4567', '055-123-4567', 'me@x.com', 'https://x', repeat('a', 41)]) x
+    for bad in select jsonb_set((select v from sample), '{nodes,0,t}', to_jsonb(x)) from unnest(array['0551234567', '055 123 4567', '055-123-4567', 'me@x.com', 'https://x', repeat('a', 121)]) x
     union all select jsonb_set((select v from sample), '{nodes,0,k}', '"yes"')
     union all select jsonb_set((select v from sample), '{nodes,0,b}', '[0, 1, 2, "x"]')
     union all select jsonb_set((select v from sample), '{nodes,0,d}', '"deep"')
@@ -147,7 +147,8 @@ do $$ begin
     raise exception 'EXPECTATION FAILED: digits in a lexicon word';
 exception when invalid_parameter_value then null;
 end $$;
-select pg_temp.expect((public.admin_learning_report() -> 'candidate_words') @> '[{"word":"انطلق"}]', 'unknown button word is a candidate');
+-- 0087: a word is a candidate only from a missed offer of a driver on a trial or a subscription (learning_candidates_test).
+select pg_temp.expect(not ((public.admin_learning_report() -> 'candidate_words') @> '[{"word":"انطلق"}]'), 'a word off a missed offer is no candidate');
 select pg_temp.expect(not ((public.admin_learning_report() -> 'candidate_words') @> '[{"word":"ااااا"}]'), 'shape tokens are not candidates');
 select pg_temp.expect((public.admin_learning_report() -> 'accept_signatures') @> '[{"detail":"aw=9,vid=btnaccept,n=25"}]', 'accept signatures reported');
 select pg_temp.expect((public.admin_set_shared_lexicon(array['انطلق'], array['يصل خلال'], null, null) ->> 'version')::int = 1, 'lexicon version 1');

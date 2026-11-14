@@ -68,6 +68,23 @@ class ScreenSamplerLearningTest {
         assertFalse(out, out.contains("055"))
     }
 
+    // Owner, 2026-11-14: «لا تحجب شي يساعد في تطوير التطبيق». The field sample of that day lost every new word to a mask.
+    @Test fun a_learning_sample_keeps_the_screen_as_it_is() {
+        val texts = ScreenSampler.capture(offer("خذ الرحلة", address = "شارع ابن عوف، حي النرجس"), known, verbatim = true).nodes.mapNotNull { it.text }
+        assertTrue(texts.contains("خذ الرحلة"))
+        assertTrue(texts.contains("شارع ابن عوف، حي النرجس"))
+        for (raw in listOf("ride_offer_price", "1.05x", "يبعُد دقائق", "Bin Owf St, Al Narjis", "⃁ 6.93"))
+            assertEquals(raw, ScreenSampler.verbatim(raw))
+    }
+
+    @Test fun a_learning_sample_still_leaves_out_what_names_a_person() {
+        assertEquals("##########", ScreenSampler.verbatim("0551234567"))
+        assertEquals("اتصل", ScreenSampler.verbatim("اتصل rider@mail.com https://x.co"))
+        assertEquals("اااا 4.9", ScreenSampler.verbatim("أحمد 4.9"))
+        assertEquals("aaaaaaa aaaaaa 4,8", ScreenSampler.verbatim("Mohamed Salman 4,8"))
+        assertEquals(ScreenSampler.MAX_VERBATIM_TEXT, ScreenSampler.verbatim("ا".repeat(300))!!.length)
+    }
+
     @Test fun nothing_changes_without_the_new_switch() {
         assertEquals("5 ااا", ScreenSampler.redact("5 منت", clickable = false, known = known))
     }
