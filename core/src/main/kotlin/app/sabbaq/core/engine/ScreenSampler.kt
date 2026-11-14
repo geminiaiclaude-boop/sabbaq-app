@@ -14,10 +14,17 @@ package app.sabbaq.core.engine
  * new word, only on samples of an offer the reader missed: the label of a Compose button when the
  * accept control was the part missing ([capture] offerLabels), and the one unknown word beside a
  * number when the minutes or the fare were ([redact] besideNumber).
+ *
+ * Learning samples are verbatim (owner, 2026-11-14: «لا تحجب شي يساعد في تطوير التطبيق»): an offer screen's words,
+ * addresses and the ride app's own element names reach the server as they are, so the fleet teaches the readers, the
+ * address spellings and the screen profiles. Only what names a person and teaches nothing leaves out: seven digits or
+ * more (phones, IDs), e-mail and link text, and the name written before a rating («أحمد 4.9»).
  */
 object ScreenSampler {
     const val MAX_NODES = 150
     const val MAX_TEXT = 40
+    /** A verbatim text's length, as the server accepts it since 0087. */
+    const val MAX_VERBATIM_TEXT = 120
     private const val BUTTON_LABEL_MAX = 24
     private const val BUTTON_LABEL_WORDS = 3
 
@@ -42,7 +49,7 @@ object ScreenSampler {
             .filter { it.isNotBlank() }
             .toSet()
 
-    fun capture(root: UiNode, known: Set<String>, offerLabels: Boolean = false, besideNumber: Boolean = false): Sample {
+    fun capture(root: UiNode, known: Set<String>, offerLabels: Boolean = false, besideNumber: Boolean = false, verbatim: Boolean = false): Sample {
         val nodes = ArrayList<Node>()
         val area = if (offerLabels) runCatching { root.bounds() }.getOrNull() else null
         val queue = ArrayDeque<Triple<UiNode, Int, Boolean>>()
@@ -58,7 +65,7 @@ object ScreenSampler {
                 bounds = if (b == null) intArrayOf(0, 0, 0, 0) else intArrayOf(b.left, b.top, b.right, b.bottom),
                 clickable = node.isClickable,
                 enabled = node.isEnabled,
-                text = redact(raw, (node.isClickable && isButtonClass(node.className)) || onButton || button, known, besideNumber),
+                text = if (verbatim) verbatim(raw) else redact(raw, (node.isClickable && isButtonClass(node.className)) || onButton || button, known, besideNumber),
                 depth = depth,
             )
             for (i in 0 until node.childCount) {
@@ -66,6 +73,7 @@ object ScreenSampler {
                 node.child(i)?.let { queue.addLast(Triple(it, depth + 1, button)) }
             }
         }
+        if (verbatim) maskNamesBeforeRatings(nodes)
         return Sample(nodes, signature(nodes))
     }
 
@@ -121,6 +129,41 @@ object ScreenSampler {
             words.getOrNull(i - 1)?.let(MONEY::matches) == true || words.getOrNull(i + 1)?.let(MONEY::matches) == true) i else -1
     }
 
+    /**
+     * A learning sample's text as the screen shows it, or null when nothing is left: e-mail and link words dropped, the
+     * name before a rating masked, and every digit masked when the text holds seven or more (a phone or an ID).
+     */
+    fun verbatim(raw: String?): String? {
+        val text = JeenyLexicon.latinDigits(raw.orEmpty()).replace(WHITESPACE, " ").trim()
+        if (text.isEmpty()) return null
+        val words = text.split(' ').filterNot { '@' in it || it.contains("http", ignoreCase = true) || it.startsWith("www.", ignoreCase = true) }
+        // The rating is the last word («4.9», «★4.9») or the last two («4.9 ★»); the words before it are the name.
+        val ratingWords = when {
+            words.size in 2..4 && RATING.matches(words.last()) -> 1
+            words.size in 3..5 && RATING.matches(words.takeLast(2).joinToString(" ")) -> 2
+            else -> 0
+        }
+        val out = words.mapIndexed { i, w -> if (ratingWords > 0 && i < words.size - ratingWords) shape(w) else w }.joinToString(" ")
+        val masked = if (out.count { it.isDigit() } >= MAX_DIGITS) out.map { if (it.isDigit()) '#' else it }.joinToString("") else out
+        return masked.take(MAX_VERBATIM_TEXT).trim().ifEmpty { null }
+    }
+
+    /**
+     * A rating alone on its line («4.9», «★4.95», «(4.8)») names the person on the line before it, at the same depth (its
+     * sibling in breadth-first order): that short line is masked as [verbatim] masks a name written before its rating.
+     */
+    private fun maskNamesBeforeRatings(nodes: MutableList<Node>) {
+        for (i in 1 until nodes.size) {
+            if (nodes[i].text?.let(RATING::matches) != true) continue
+            val j = (i - 1 downTo 0).firstOrNull { nodes[it].depth == nodes[i].depth && nodes[it].text != null } ?: continue
+            val name = nodes[j].text ?: continue
+            if (name.split(' ').size <= 3 && name.none { it.isDigit() }) {
+                val n = nodes[j]
+                nodes[j] = Node(n.className, n.viewId, n.bounds, n.clickable, n.enabled, name.split(' ').joinToString(" ") { shape(it) }, n.depth)
+            }
+        }
+    }
+
     /** Arabic letters → «ا», Latin letters → «a»; digits and currency/punctuation marks stay. */
     fun shape(word: String): String = buildString {
         for (c in word) when {
@@ -164,5 +207,7 @@ object ScreenSampler {
     private val MONEY = Regex("\\d{1,5}[.,٫]\\d{2}")
     private val PLACE_WORDS = setOf("شارع", "طريق", "حي", "دوار", "جسر", "مخرج", "بناية", "عمارة", "street", "st", "road", "rd", "exit", "gate", "ave")
     private const val MAX_DIGITS = 7
+    /** A rider's rating after the name: «4.9», «5.0», «4,8». */
+    private val RATING = Regex("\\(?[★⭐]?\\s?[1-5][.,٫][0-9]{1,2}\\s?[★⭐]?\\)?|[★⭐]\\s?[1-5]")
     private const val KEPT_MARKS = ".,:/%+-$€⃁﷼₡()"
 }

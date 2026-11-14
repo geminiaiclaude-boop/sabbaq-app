@@ -30,7 +30,8 @@ object AdminFleet {
     data class ExitRow(val version: String, val reason: String, val count: Long)
     data class VersionReport(val versions: List<VersionRow>, val makers: List<MakerRow>, val exits: List<ExitRow>)
 
-    data class Candidate(val word: String, val onButton: Boolean, val count: Long, val drivers: Long)
+    /** [category] is accept, time or currency from 0087 (what the hourly learning would propose); empty before it. */
+    data class Candidate(val word: String, val onButton: Boolean, val count: Long, val drivers: Long, val category: String = "")
     data class Signature(val provider: String, val targetVersion: String, val detail: String, val count: Long)
     data class Miss(val provider: String, val targetVersion: String, val stage: String, val reason: String, val count: Long)
     data class LearningReport(
@@ -140,12 +141,59 @@ object AdminFleet {
         else -> provider
     }
 
+    /** The part of an offer the reader could not find, in words («no_minutes» → «الدقائق لم تُقرأ»); null when unknown. */
+    fun missingPart(code: String, ar: Boolean): String? = when (code) {
+        "no_minutes" -> if (ar) "الدقائق لم تُقرأ" else "minutes not read"
+        "no_price" -> if (ar) "الأجرة لم تُقرأ" else "fare not read"
+        "no_accept" -> if (ar) "زر القبول لم يُقرأ" else "accept button not read"
+        else -> null
+    }
+
+    /**
+     * A sample's texts for reading: a mask from a phone before verbatim samples (0087) — one letter repeated, «aaaa»,
+     * «ااااا», «IIII» — shows as «…», and a text left with nothing else is dropped.
+     */
+    fun readableTexts(texts: List<String>): List<String> = texts.mapNotNull { t ->
+        t.split(' ').map { w -> if (w.trimEnd(',', '.', '،').let { it.length >= 3 && it.all { c -> c == it[0] } && it[0].isLetter() }) "…" else w }
+            .joinToString(" ").replace(Regex("…( …)+"), "…").trim().takeIf { it.isNotEmpty() && it != "…" }
+    }
+
+    /** One line of «how the accept control was found»: a ride-app version and how its confirmed accepts were tapped. */
+    data class AcceptWay(val provider: String, val targetVersion: String, val word: Int, val viewId: String, val count: Long)
+
+    /**
+     * The confirmed accepts in [signatures], one row per ride-app version and way of finding the button. The report's
+     * ACCEPT_LEARNED rows also hold screen-profile results, shadow reads and missing map buttons, and each confirmed
+     * accept carries the nodes it read (n=…), so the raw rows were dozens of near-identical codes (owner, 2026-11-14).
+     */
+    fun acceptWays(signatures: List<Signature>): List<AcceptWay> = signatures.mapNotNull { s ->
+        val fields = s.detail.split(',').mapNotNull { f -> f.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap()
+        val word = fields["aw"]?.toIntOrNull() ?: return@mapNotNull null
+        AcceptWay(s.provider, s.targetVersion, word, fields["vid"].orEmpty().ifEmpty { "none" }, s.count)
+    }.groupBy { listOf(it.provider, it.targetVersion, it.word.toString(), it.viewId) }
+        .map { (_, rows) -> rows.first().copy(count = rows.sumOf { it.count }) }
+        .sortedByDescending { it.count }
+
+    /** How [way] found the button, in words: the accept word itself, the learned button id, or the button's place. */
+    fun acceptWayLabel(way: AcceptWay, ar: Boolean): String {
+        val words = app.sabbaq.core.engine.JeenyLexicon.ACCEPT
+        return when {
+            way.word >= 0 && way.provider == "jeeny" && way.word < words.size ->
+                if (ar) "بكلمة «${words[way.word]}»" else "by the word “${words[way.word]}”"
+            way.word == app.sabbaq.core.engine.JeenyScreenReader.LEARNED_ACCEPT_ID ->
+                if (ar) "بالزر المتعلَّم «${way.viewId}»" else "by the learned button “${way.viewId}”"
+            way.viewId != "none" -> if (ar) "بمعرّف الزر «${way.viewId}»" else "by the button id “${way.viewId}”"
+            else -> if (ar) "بموضع الزر في شاشة العرض" else "by the button's place on the offer screen"
+        }
+    }
+
     suspend fun learningReport(): Result<LearningReport> = SupabaseClient.adminRpc("admin_learning_report").mapCatching { body ->
         val o = obj(body)
         LearningReport(
             lexicon = (o["lexicon"] as? JsonObject)?.let(FleetParser::lexicon) ?: SharedLexicon(),
             candidates = o.rows("candidate_words").map {
-                Candidate(it.s("word"), (it["on_button"] as? JsonPrimitive)?.contentOrNull == "true", it.l("count"), it.l("drivers"))
+                Candidate(it.s("word"), (it["on_button"] as? JsonPrimitive)?.contentOrNull == "true", it.l("count"), it.l("drivers"),
+                    (it["category"] as? JsonPrimitive)?.contentOrNull.orEmpty())
             },
             signatures = o.rows("accept_signatures").map { Signature(it.s("provider"), it.s("target_app_version"), it.s("detail"), it.l("count")) },
             misses = o.rows("misses").map { Miss(it.s("provider"), it.s("target_app_version"), it.s("stage"), it.s("reason_code"), it.l("count")) },

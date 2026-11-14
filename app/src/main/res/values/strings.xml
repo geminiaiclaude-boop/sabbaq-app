@@ -1824,6 +1824,8 @@ Write your problem or question and our team will reply here during working hours
     <string name="ad_zone_holds">Times an offer waits for its destination’s place (0–4)</string>
     <string name="ad_clock_tamper_hours">Hours the phone’s clock may lag before taps stop (1–72)</string>
     <string name="ad_learning_miss_line">%1$s %2$s: %3$s — %4$d times</string>
+    <string name="ad_learning_accept_way_line">%1$s %2$s: %3$s — confirmed accepts: %4$d</string>
+    <string name="ad_learning_candidate_counts">seen %1$d times · drivers: %2$d</string>
     <string name="ad_learning_no_proposals">No words proposed yet: a word is proposed once 3 drivers see it on an order screen Sabbaq could not read.</string>
     <string name="ad_pay_confirm_approve_t">Approve this transfer?</string>
     <string name="ad_pay_confirm_reject_t">Reject this transfer?</string>

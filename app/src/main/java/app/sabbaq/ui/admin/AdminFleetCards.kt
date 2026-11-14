@@ -194,10 +194,14 @@ internal fun AdminLearningCard(session: AdminSession) {
             })
         report?.let { r ->
             Text(stringResource(R.string.ad_shared_lexicon_version_new_samples, r.lexicon.version, r.newSamples), style = MaterialTheme.typography.labelMedium)
-            if (r.signatures.isNotEmpty()) {
+            val ways = remember(r) { AdminFleet.acceptWays(r.signatures) }
+            if (ways.isNotEmpty()) {
                 Text(stringResource(R.string.ad_how_the_accept_control_was),
                     style = MaterialTheme.typography.labelLarge)
-                r.signatures.take(6).forEach { Text("${it.provider} ${it.targetVersion} · ${it.detail}: ${it.count}", style = MaterialTheme.typography.bodySmall) }
+                ways.take(6).forEach { w ->
+                    Text(stringResource(R.string.ad_learning_accept_way_line, AdminFleet.appName(w.provider, ar), w.targetVersion,
+                        AdminFleet.acceptWayLabel(w, ar), w.count), style = MaterialTheme.typography.bodySmall)
+                }
             }
             if (r.misses.isNotEmpty()) {
                 Text(stringResource(R.string.ad_where_reading_fails_per_ride),
@@ -212,7 +216,9 @@ internal fun AdminLearningCard(session: AdminSession) {
                 Text(stringResource(R.string.ad_new_words_on_unread_screens),
                     style = MaterialTheme.typography.labelLarge)
                 r.candidates.take(15).forEach { c ->
-                    Text("«${c.word}»${if (c.onButton) (stringResource(R.string.ad_button_2)) else ""} · ${c.count} / ${c.drivers}",
+                    val kind = when (c.category) { "accept" -> stringResource(R.string.ad_accept); "time" -> stringResource(R.string.ad_time); "currency" -> stringResource(R.string.ad_fare); else -> null }
+                    Text("«${c.word}»${if (kind != null) " · $kind" else if (c.onButton) (stringResource(R.string.ad_button_2)) else ""} · " +
+                        stringResource(R.string.ad_learning_candidate_counts, c.count, c.drivers),
                         style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         AssistChip(onClick = { accept = append(accept, c.word) }, label = { Text(stringResource(R.string.zp_unknown_accept)) })
@@ -350,8 +356,10 @@ internal fun AdminSamplesCard(session: AdminSession) {
     fun reasonText(r: String): String = when {
         r == "check_price" -> if (ar) "طلب رُفض بالأجرة: تحقق أن الأجرة قُرئت صحيحة" else "Rejected on the fare: check the fare was read right"
         r == "check_time" -> if (ar) "طلب رُفض بالوقت: تحقق أن الوقت قُرئ صحيحًا" else "Rejected on the time: check the time was read right"
-        r.startsWith("manual_") -> if (ar) "طلب فات سبّاق وقبله السائق بيده" else "An offer Sabbaq missed and the driver took by hand"
-        r.startsWith("miss_") -> if (ar) "عرض لم يُقرأ كاملًا (${r.removePrefix("miss_")})" else "An offer not read in full (${r.removePrefix("miss_")})"
+        r.startsWith("manual_") -> (if (ar) "طلب فات سبّاق وقبله السائق بيده" else "An offer Sabbaq missed and the driver took by hand") +
+            AdminFleet.missingPart(r.removePrefix("manual_"), ar)?.let { " · $it" }.orEmpty()
+        r.startsWith("miss_") -> (if (ar) "عرض لم يُقرأ كاملًا" else "An offer not read in full") +
+            AdminFleet.missingPart(r.removePrefix("miss_"), ar)?.let { " · $it" }.orEmpty()
         r.startsWith("not_sent_") -> if (ar) "نقرة لم تُرسل" else "A tap that was not sent"
         r == "confirmation_timeout" || r == "offer_disappeared" -> if (ar) "قبول لم يتأكد" else "An accept not confirmed"
         else -> r
@@ -371,13 +379,13 @@ internal fun AdminSamplesCard(session: AdminSession) {
         list.orEmpty().forEach { smp ->
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(reasonText(smp.reason), style = MaterialTheme.typography.titleSmall)
-                Text("${smp.provider} ${smp.targetVersion} · ${stringResource(R.string.app_name)} ${smp.appVersion} · ${smp.receivedAt.take(16).replace('T', ' ')}",
+                Text("${AdminFleet.appName(smp.provider, ar)} ${smp.targetVersion} · ${stringResource(R.string.app_name)} ${smp.appVersion} · ${smp.receivedAt.take(16).replace('T', ' ')}",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 smp.sabbaqRead?.let { read ->
                     // p = fare, m = minutes, s = where the fare came from (cur/near/bare/id).
                     Text((stringResource(R.string.ad_what_sabbaq_read)) + read, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                 }
-                Text(smp.texts.take(30).joinToString(" | "), style = MaterialTheme.typography.bodySmall)
+                Text(AdminFleet.readableTexts(smp.texts).take(30).joinToString(" | "), style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     fun mark(status: String) { scope.launch { AdminFleet.markSample(smp.id, status).onSuccess { reload++ }.onFailure {
                         message = session.failureOf(it, if (ar) "تعذر الحفظ." else "Could not save.").text } } }

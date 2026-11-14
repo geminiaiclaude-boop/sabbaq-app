@@ -1831,6 +1831,8 @@
     <string name="ad_zone_holds">عدد مرات انتظار موقع الوجهة (0–4)</string>
     <string name="ad_clock_tamper_hours">ساعات تأخر ساعة الجوال المسموحة قبل إيقاف النقر (1–72)</string>
     <string name="ad_learning_miss_line">%1$s %2$s: %3$s — %4$d مرة</string>
+    <string name="ad_learning_accept_way_line">%1$s %2$s: %3$s — قبولات مؤكدة: %4$d</string>
+    <string name="ad_learning_candidate_counts">ظهرت %1$d مرة · السائقون: %2$d</string>
     <string name="ad_learning_no_proposals">لا كلمات مقترحة بعد: تُقترح كلمة حين يراها 3 سائقين على شاشة طلب لم يقرأها سبّاق.</string>
     <string name="ad_pay_confirm_approve_t">الموافقة على هذا التحويل؟</string>
     <string name="ad_pay_confirm_reject_t">رفض هذا التحويل؟</string>

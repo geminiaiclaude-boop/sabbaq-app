@@ -213,10 +213,15 @@ internal fun AdminPager(offset: Int, pageSize: Int, hasMore: Boolean, loading: B
     }
 }
 
-/** A label and value on one line, the value allowed to wrap. */
+/**
+ * A label and its value: on one line when both fit, else the value moves under the label at full width. A Row
+ * squeezed a short value beside a long label into a one-letter column (2026-11-14: «النسخة … (أوقفها التحديث
+ * الإجباري)» beside its numbers, read letter by letter down the card).
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AdminFact(label: String, value: String, ltr: Boolean = false) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("$label:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (ltr) CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Text(value, style = MaterialTheme.typography.bodySmall)
