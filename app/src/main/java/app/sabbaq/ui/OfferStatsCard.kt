@@ -73,7 +73,7 @@ internal fun OfferStatsCard(modifier: Modifier = Modifier) {
         } else {
             topReasons.forEach { (reason, count) ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(reasonLabel(reason).removeSuffix("."), style = MaterialTheme.typography.bodyMedium)
+                    Text(reasonLabel(reason).removeSuffix("."), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     Text(numberFormat.format(count), style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold)
                 }

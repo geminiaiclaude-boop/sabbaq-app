@@ -214,6 +214,7 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
 // The drivers page's «monitoring» green: the same colour means «good» across the administration.
 private val GoodGreen = androidx.compose.ui.graphics.Color(0xFF1E9E5A)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MeasureRow(m: AppStats.Measure, ar: Boolean, go: (HomeTarget) -> Unit) {
     val color = when (m.health) {
@@ -229,7 +230,8 @@ private fun MeasureRow(m: AppStats.Measure, ar: Boolean, go: (HomeTarget) -> Uni
         AppStats.Health.NO_DATA -> stringResource(R.string.ad_no_data)
     }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        // The value moves under a long name instead of being squeezed into a one-letter column beside it.
+        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(m.name, style = MaterialTheme.typography.titleSmall)
             Text("${m.value} · $healthText", style = MaterialTheme.typography.titleSmall, color = color)
         }
