@@ -18,4 +18,4 @@ grep -v "^warning" "$OUT.log" || true
 rm -f "$OUT.log"
 cp -r core/src/main/resources/. $OUT/ 2>/dev/null || true
 TESTS=$(cd $OUT && find app -name '*Test.class' | sed 's/\.class$//; s#/#.#g' | tr '\n' ' ')
-"$J" -Xmx400m -cp "$(cygpath -wp "$OUT:$LIBS")" org.junit.runner.JUnitCore $TESTS
+"$J" -ea -Xmx400m -cp "$(cygpath -wp "$OUT:$LIBS")" org.junit.runner.JUnitCore $TESTS

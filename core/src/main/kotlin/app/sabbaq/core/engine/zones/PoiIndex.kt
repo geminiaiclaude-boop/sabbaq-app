@@ -163,7 +163,7 @@ class PoiIndex(private val root: JsonObject) {
 
         /**
          * The consonants of a Latin street name, without the words above: «Abdul Rahman Ibn Awf Rd», «Abdul Rahman Bin
-         * Owf St» and «Abdulrahman Bin Owf» are all «bdlrhmnbnf». Vowels, w and y differ between spellings of one Arabic
+         * Owf St» and «Abdulrahman Bin Owf» are all «bdlrhmnbnwf». Vowels and y differ between spellings of one Arabic
          * name; q is k, doubled letters are one. Null for a name with Arabic letters or under 5 consonants.
          */
         fun latinSkeleton(text: String, words: SkeletonWords = SkeletonWords.BUILT_IN): String? {
@@ -174,7 +174,7 @@ class PoiIndex(private val root: JsonObject) {
                 val word = if (raw in words.son) "bn" else raw.filter { it.isLetter() }
                 for (c in word) {
                     val k = if (c == 'q') 'k' else c
-                    if (k in "aeiouwy") continue
+                    if (k in "aeiouy") continue
                     if (sb.isNotEmpty() && sb[sb.length - 1] == k) continue
                     sb.append(k)
                 }

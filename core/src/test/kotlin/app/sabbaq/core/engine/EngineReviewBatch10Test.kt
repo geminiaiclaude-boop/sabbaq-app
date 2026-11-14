@@ -265,7 +265,7 @@ class EngineReviewBatch10Test {
 
     /** E19: no root read on the main thread while a tap waits; the late capture reads on the reader pool. */
     @Test fun e19_no_root_read_on_the_main_thread_after_a_tap() {
-        val host = java.io.File("app/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText().replace("\r\n", "\n")
+        val host = repoFile("app/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText().replace("\r\n", "\n")
         val late = host.substringAfter("private fun lateCapture").substringBefore("\n    }\n")
         assertTrue("the late capture reads on the reader pool", late.indexOf("readerPool.execute") in 0 until late.indexOf("rootInActiveWindow"))
         val event = host.substringAfter("fun onEvent(event: AccessibilityEvent)").substringBefore("\n    }\n")

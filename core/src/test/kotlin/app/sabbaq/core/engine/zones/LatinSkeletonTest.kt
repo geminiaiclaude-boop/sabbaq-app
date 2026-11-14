@@ -30,7 +30,8 @@ class LatinSkeletonTest {
 
     @Test fun different_streets_stay_apart() {
         assertEquals(PoiIndex.latinSkeleton("Eastern Ring Road"), PoiIndex.latinSkeleton("eastern ring branch rd"))
-        assert(PoiIndex.latinSkeleton("Eastern Ring Road") != PoiIndex.latinSkeleton("Western Ring Road"))
+        org.junit.Assert.assertNotEquals("Eastern and Western Ring are two roads",
+            PoiIndex.latinSkeleton("Eastern Ring Road"), PoiIndex.latinSkeleton("Western Ring Road"))
         assertNull("Arabic is matched as Arabic", PoiIndex.latinSkeleton("عبدالرحمن بن عوف"))
         assertNull("too short to be a name", PoiIndex.latinSkeleton("Al Rd 12"))
     }
