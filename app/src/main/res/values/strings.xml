@@ -1861,4 +1861,16 @@ Write your problem or question and our team will reply here during working hours
     <string name="ad_profile_discard_yes">Discard</string>
     <string name="ad_driver_page_failed">The driver page did not load.</string>
     <string name="login_phone_placeholder">05XXXXXXXX or 07XXXXXXXX</string>
+    <string name="ad_stuck_open">Stuck drivers →</string>
+    <string name="ad_stuck_title">Stuck drivers</string>
+    <string name="ad_stuck_sub">Installed Sabbaq and got no accept in 3 days: the step each one stopped at, and what to tell them.</string>
+    <string name="ad_stuck_empty">No driver is stuck.</string>
+    <string name="ad_stuck_refresh">Refresh</string>
+    <string name="ad_stuck_back">Back to the drivers</string>
+    <string name="ad_stuck_no_name">No name</string>
+    <string name="ad_stuck_joined">Joined</string>
+    <string name="ad_stuck_last_seen">Last seen</string>
+    <string name="ad_stuck_phone">Phone</string>
+    <string name="ad_stuck_no_phone">No number (Google sign-in)</string>
+    <string name="ad_stuck_driver_page">Driver page</string>
 </resources>

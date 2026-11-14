@@ -141,12 +141,78 @@ internal fun AdminDriversSection(session: AdminSession, consume: () -> AdminRequ
             else -> Unit
         }
     }
+    var showStuck by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = openDriver != null) { openDriver = null }
+    BackHandler(enabled = openDriver == null && showStuck) { showStuck = false }
     val id = openDriver
     if (id != null) {
         AdminDriverPage(session, id, open, onDeleted = { flash = it; openDriver = null })
+    } else if (showStuck) {
+        StuckDriversPage(session, onOpen = { openDriver = it }, onBack = { showStuck = false })
     } else {
-        DriversTable(session, table, flash, onOpen = { flash = null; openDriver = it })
+        Column(Modifier.fillMaxSize()) {
+            TextButton(onClick = { showStuck = true }, modifier = Modifier.padding(horizontal = 12.dp).testTag("admin-stuck-open")) {
+                Text(stringResource(R.string.ad_stuck_open))
+            }
+            DriversTable(session, table, flash, onOpen = { flash = null; openDriver = it })
+        }
+    }
+}
+
+/**
+ * The drivers who installed Sabbaq and are not accepting, with the step each stopped at and a call or WhatsApp button,
+ * so the administration can help them at any time (0086).
+ */
+@Composable
+private fun StuckDriversPage(session: AdminSession, onOpen: (String) -> Unit, onBack: () -> Unit) {
+    var list by remember { mutableStateOf<List<app.sabbaq.admin.StuckDriver>?>(null) }
+    var notice by remember { mutableStateOf<AdminNotice?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(reload) {
+        AdminRepository.stuckDrivers().fold(
+            onSuccess = { list = it; notice = null },
+            onFailure = { notice = session.failureOf(it, if (LocaleManager.isArabic()) "تعذر تحميل السائقين العالقين." else "Could not load the stuck drivers.") },
+        )
+    }
+    LazyColumn(Modifier.fillMaxSize().testTag("admin-stuck"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "head") {
+            SabbaqCard(title = stringResource(R.string.ad_stuck_title), subtitle = stringResource(R.string.ad_stuck_sub)) {
+                SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
+                list?.let { l ->
+                    if (l.isEmpty()) Text(stringResource(R.string.ad_stuck_empty))
+                    app.sabbaq.admin.StuckDrivers.counts(l).forEach { (step, n) ->
+                        AdminFact(app.sabbaq.admin.StuckDrivers.stepLabel(step), n.toString())
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { reload++ }) { Text(stringResource(R.string.ad_stuck_refresh)) }
+                    TextButton(onClick = onBack) { Text(stringResource(R.string.ad_stuck_back)) }
+                }
+            }
+        }
+        items(list.orEmpty(), key = { it.id }) { d ->
+            SabbaqCard(title = d.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.ad_stuck_no_name)) {
+                Text(app.sabbaq.admin.StuckDrivers.stepLabel(d.step), style = MaterialTheme.typography.titleSmall)
+                Text(app.sabbaq.admin.StuckDrivers.advice(d.step), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                AdminFact(stringResource(R.string.ad_stuck_joined), formatDateTime(d.createdAt))
+                AdminFact(stringResource(R.string.ad_stuck_last_seen), formatDateTime(d.lastSeen))
+                val digits = d.phone?.filter(Char::isDigit).orEmpty()
+                AdminFact(stringResource(R.string.ad_stuck_phone), d.phone ?: stringResource(R.string.ad_stuck_no_phone), ltr = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (digits.isNotEmpty()) {
+                        TextButton(onClick = {
+                            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:+$digits"))) }
+                        }) { Text(stringResource(R.string.ad_call_the_number)) }
+                        TextButton(onClick = {
+                            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/$digits"))) }
+                        }) { Text(stringResource(R.string.ad_whatsapp_the_number)) }
+                    }
+                    TextButton(onClick = { onOpen(d.id) }) { Text(stringResource(R.string.ad_stuck_driver_page)) }
+                }
+            }
+        }
     }
 }
 

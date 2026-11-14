@@ -372,6 +372,11 @@ object AdminRepository {
             .mapCatching { body -> OnboardingFunnel.parse(json.parseToJsonElement(body) as JsonObject) }
 
     /** Which ride apps the drivers have and use (0059). */
+    /** Drivers who installed Sabbaq and are not accepting, with the step they stopped at (0086). */
+    suspend fun stuckDrivers(days: Int = 30): Result<List<StuckDriver>> =
+        SupabaseClient.adminRpc("admin_stuck_drivers", buildJsonObject { put("p_days", days) })
+            .mapCatching { body -> StuckDrivers.parse(json.parseToJsonElement(body) as? JsonArray) }
+
     suspend fun rideAppStats(days: Int): Result<AdminRideAppStats> =
         SupabaseClient.adminRpc("admin_ride_app_stats", buildJsonObject { put("p_days", days) })
             .mapCatching { body -> RideAppStats.parse(json.parseToJsonElement(body) as JsonObject) }

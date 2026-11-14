@@ -213,3 +213,6 @@ reset role;
 
 -- Orphaned support files for deletion (0085).
 \ir support_orphans_test.sql
+
+-- Stuck drivers and their step (0086).
+\ir stuck_drivers_test.sql

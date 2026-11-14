@@ -1868,4 +1868,16 @@
     <string name="ad_profile_discard_yes">تجاهل</string>
     <string name="ad_driver_page_failed">لم تُحمَّل صفحة السائق.</string>
     <string name="login_phone_placeholder">05XXXXXXXX أو 07XXXXXXXX</string>
+    <string name="ad_stuck_open">السائقون العالقون ←</string>
+    <string name="ad_stuck_title">السائقون العالقون</string>
+    <string name="ad_stuck_sub">ثبّتوا سبّاق ولم يُقبل لهم أي عرض في 3 أيام: الخطوة التي توقف عندها كل سائق، وما تقوله له.</string>
+    <string name="ad_stuck_empty">لا يوجد سائق عالق.</string>
+    <string name="ad_stuck_refresh">تحديث</string>
+    <string name="ad_stuck_back">رجوع إلى السائقين</string>
+    <string name="ad_stuck_no_name">بلا اسم</string>
+    <string name="ad_stuck_joined">سجّل</string>
+    <string name="ad_stuck_last_seen">آخر اتصال</string>
+    <string name="ad_stuck_phone">الجوال</string>
+    <string name="ad_stuck_no_phone">لا رقم (دخل بجوجل)</string>
+    <string name="ad_stuck_driver_page">صفحة السائق</string>
 </resources>
