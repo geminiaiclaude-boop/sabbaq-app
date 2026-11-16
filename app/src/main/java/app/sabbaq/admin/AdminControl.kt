@@ -169,9 +169,11 @@ object AdminControl {
 
     private val TABLE_CHANGE = Regex("^([a-z_]+)_(insert|update|delete)$")
     private val TABLES_AR = mapOf("driver_notifications" to "إشعار", "support_messages" to "رسالة دعم", "support_threads" to "محادثة دعم",
-        "screen_samples" to "عيّنة شاشة", "app_config" to "إعداد التطبيق", "geocode_settings" to "إعدادات المواقع", "geocode_cache" to "عنوان محفوظ")
+        "screen_samples" to "عيّنة شاشة", "app_config" to "إعداد التطبيق", "geocode_settings" to "إعدادات المواقع", "geocode_cache" to "عنوان محفوظ",
+        "lexicon_proposals" to "كلمة مقترحة")
     private val TABLES_EN = mapOf("driver_notifications" to "Notification", "support_messages" to "Support message", "support_threads" to "Support chat",
-        "screen_samples" to "Screen sample", "app_config" to "App setting", "geocode_settings" to "Geocoding settings", "geocode_cache" to "Stored address")
+        "screen_samples" to "Screen sample", "app_config" to "App setting", "geocode_settings" to "Geocoding settings", "geocode_cache" to "Stored address",
+        "lexicon_proposals" to "Proposed word")
 
     /** «2026-11» as the month's name and year. */
     fun monthLabel(month: String): String {

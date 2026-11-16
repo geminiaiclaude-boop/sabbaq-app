@@ -38,6 +38,21 @@ object BubbleLanguage {
 }
 
 /**
+ * Where the floating control may rest on the screen's height: 100 dp from the top and 150 dp from the bottom, in
+ * density-independent units. As raw pixels the margins shrank to a third on a dense screen, and the control could
+ * sit under the status bar or over the ride app's accept button.
+ */
+object BubbleEdge {
+    const val TOP_DP = 100f
+    const val BOTTOM_DP = 150f
+
+    fun yRange(screenHeightPx: Int, viewHeightPx: Int, density: Float): IntRange {
+        val top = (TOP_DP * density).toInt()
+        return top..(screenHeightPx - viewHeightPx - (BOTTOM_DP * density).toInt()).coerceAtLeast(top)
+    }
+}
+
+/**
  * The reference engine's floating control (its overlay sidebar), rebuilt for Sabbaq:
  * - collapsed: a 56 dp ring with the app icon, a status dot (green running, red stopped) and an
  *   green glow that breathes while monitoring runs; dragged anywhere, it snaps to the nearest
@@ -321,17 +336,17 @@ object FloatingBubble {
         glow?.apply { scaleX = 1f; scaleY = 1f; alpha = 1f }
     }
 
-    /** The reference's snapToEdge: nearest side, 300 ms, top margin 100 px and bottom margin 150 px. */
+    /** The reference's snapToEdge: nearest side in 300 ms, within [BubbleEdge]'s margins. */
     private fun snapToEdge(wm: WindowManager, view: View, lp: WindowManager.LayoutParams) {
         val metrics = view.resources.displayMetrics
         val target = if (lp.x + view.width / 2 < metrics.widthPixels / 2) 0 else metrics.widthPixels - view.width
-        val maxY = (metrics.heightPixels - view.height - 150).coerceAtLeast(100)
+        val rangeY = BubbleEdge.yRange(metrics.heightPixels, view.height, metrics.density)
         ValueAnimator.ofInt(lp.x, target).apply {
             duration = 300L
             interpolator = AccelerateDecelerateInterpolator()
             addUpdateListener {
                 lp.x = it.animatedValue as Int
-                lp.y = lp.y.coerceIn(100, maxY)
+                lp.y = lp.y.coerceIn(rangeY)
                 runCatching { wm.updateViewLayout(view, lp) }
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {

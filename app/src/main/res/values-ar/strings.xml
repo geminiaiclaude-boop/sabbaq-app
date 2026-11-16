@@ -247,7 +247,6 @@
     <string name="nav_missing_badge">%1$s، ينقصه %2$d</string>
     <string name="ss_stop_unconfirmed">تم إيقاف متابعة الطلبات، لكن لم نتمكن من تأكيد الإيقاف بالكامل. أعد فتح التطبيق إذا استمرت المتابعة.</string>
     <string name="ss_stop_default">تم إيقاف متابعة الطلبات. عدّل شروطك أو ابدأ مجددًا عندما تكون جاهزًا.</string>
-    <string name="ss_stop_notifications_off">توقفت متابعة الطلبات لأن إذن الإشعارات لم يعد مفعّلًا.</string>
     <string name="ss_a11y_off_running">إذن إمكانية الوصول مغلق؛ لن يُقبل أي طلب حتى تعيد تفعيله، وتُستأنف المتابعة تلقائيًا بعدها.</string>
     <string name="ss_license_checking_running">نتحقق من اشتراكك؛ تُستأنف المتابعة تلقائيًا عند عودة الاتصال.</string>
     <string name="ss_review_marked_values">راجع القيم المعلّمة؛ لا تُحفظ الفلاتر غير الصالحة.</string>

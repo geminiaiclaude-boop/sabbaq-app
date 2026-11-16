@@ -219,3 +219,6 @@ reset role;
 
 -- Schema 9: turbo's condition rule (0090).
 \ir engine_policy_v9_test.sql
+
+-- Decisions on learned words are audited (0091).
+\ir audit_lexicon_decisions_test.sql

@@ -330,11 +330,10 @@ fun SettingsScreen(
         // KeeperService owns the license and accessibility lifecycle: it pauses while the lease
         // cannot be renewed and resumes when accessibility comes back. Stopping here (which
         // clears monitoringWanted) turned every coverage gap or accessibility blip seen while
-        // the dashboard was open into a permanent stop. Only a revoked notification permission,
-        // which the keeper also treats as fatal, ends monitoring from the screen.
-        if (persistedActive && !notifications) {
-            stopKeeper(context.getString(R.string.ss_stop_notifications_off))
-        } else if (persistedActive && !a11y) {
+        // the dashboard was open into a permanent stop. The notification permission is not
+        // required either (owner, 2026-11-12): this check stopped a driver who had refused it
+        // two seconds after every start, logged as the driver's own stop.
+        if (persistedActive && !a11y) {
             runtimeMessage = DriverStatus(context.getString(R.string.ss_a11y_off_running), isError = true)
         } else if (persistedActive && !licensed) {
             runtimeMessage = DriverStatus(context.getString(R.string.ss_license_checking_running), isError = true)

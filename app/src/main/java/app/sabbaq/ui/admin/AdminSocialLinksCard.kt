@@ -55,6 +55,19 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
 /**
+ * The administration's rows (kind, link, shown), or null when the answer is not a list: shown as empty rows, one
+ * saved by mistake wrote a blank over the real link.
+ */
+internal fun adminSocialRows(body: String): List<Triple<String, String, Boolean>>? {
+    val rows = runCatching { Json.parseToJsonElement(body) as JsonArray }.getOrNull() ?: return null
+    return rows.mapNotNull { e ->
+        val o = e as? JsonObject ?: return@mapNotNull null
+        val kind = (o["kind"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+        Triple(kind, (o["url"] as? JsonPrimitive)?.contentOrNull.orEmpty(), (o["enabled"] as? JsonPrimitive)?.booleanOrNull == true)
+    }
+}
+
+/**
  * «حسابات سبّاق» (0032): the link of each social account and whether drivers see it. Each row is
  * checked like the server checks it (https on the platform's own domain) and saved on its own;
  * drivers see the switched-on ones in «الإعدادات» ← «مجتمع سبّاق», and the WhatsApp group also on
@@ -74,14 +87,14 @@ internal fun AdminSocialLinksSection(session: AdminSession) {
     var reload by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(reload) {
+        notice = null
         SupabaseClient.adminRpc("admin_social_links").fold({ body ->
-            runCatching { Json.parseToJsonElement(body) as JsonArray }.getOrNull().orEmpty().forEach { e ->
-                val o = e as? JsonObject ?: return@forEach
-                val kind = (o["kind"] as? JsonPrimitive)?.contentOrNull ?: return@forEach
-                urls[kind] = (o["url"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-                enabled[kind] = (o["enabled"] as? JsonPrimitive)?.booleanOrNull == true
+            val rows = adminSocialRows(body)
+            if (rows == null) notice = failure(if (ar) "تعذر تحميل الروابط." else "Could not load the links.")
+            else {
+                rows.forEach { (kind, url, on) -> urls[kind] = url; enabled[kind] = on }
+                loaded = true
             }
-            loaded = true
         }, { notice = session.failureOf(it, if (ar) "تعذر تحميل الروابط." else "Could not load the links.") })
     }
 
@@ -116,7 +129,9 @@ internal fun AdminSocialLinksSection(session: AdminSession) {
             SabbaqCard(title = stringResource(R.string.ad_sabbaq_accounts),
                 subtitle = stringResource(R.string.ad_drivers_see_them_in_settings)) {
                 SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
-                if (!loaded) Text(stringResource(R.string.ref_loading))
+                // A failed load offers a retry; it stayed on «loading» for good.
+                if (!loaded && notice?.tone == SabbaqTone.Error) SabbaqButton(stringResource(R.string.ss_retry), onClick = { reload++ })
+                else if (!loaded) Text(stringResource(R.string.ref_loading))
             }
         }
         if (loaded) items(SocialLinks.KINDS, key = { it }) { kind ->

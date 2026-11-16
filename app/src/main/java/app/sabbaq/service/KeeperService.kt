@@ -156,19 +156,23 @@ class KeeperService : Service() {
         val resuming = !SupabaseClient.hasValidLicense()
         if (resuming) {
             val restored = restoreWithRetry()
-            // Rule 6: only the server's refusal stops a subscriber; no network means keep going on
-            // the saved paid period (the tap gate checks it) and keep retrying in the licence loop.
-            val stillPaid = restored == null && Settings.subscriptionEndsAtMs > System.currentTimeMillis()
-            if (restored != true && !stillPaid) {
-                stoppedOnItsOwn()
-                shutDown()
-                return
+            // The driver stopped it while the session was being restored: no alert for a stop they chose.
+            if (!Settings.monitoringWanted) { shutDown(); return }
+            // Rule 6, the same answer as every later minute: only the server's refusal stops a subscriber; unreachable
+            // past the saved paid period waits for the network with the engine gated. Stopping here told the driver
+            // Sabbaq had stopped, and the watchdog restarted it into the same stop every 15 minutes without coverage.
+            when (KeeperLicense.unconfirmed(restored, Settings.subscriptionEndsAtMs, System.currentTimeMillis())) {
+                KeeperLicense.Action.STOP -> { stoppedOnItsOwn(); shutDown(); return }
+                KeeperLicense.Action.PAUSE -> pauseForOutage()
+                KeeperLicense.Action.RUN -> Unit
             }
         }
-        Settings.isActive = true
         monitoringLive = true
-        updateNotification()
-        VoiceAnnouncer.announce(VoiceKind.Status, if (resuming) VoiceLines.RESUMED else VoiceLines.STARTED)
+        if (!pausedForOutage) {
+            Settings.isActive = true
+            updateNotification()
+            VoiceAnnouncer.announce(VoiceKind.Status, if (resuming) VoiceLines.RESUMED else VoiceLines.STARTED)
+        }
         registerNetworkCallback()
         checkAccessibility()
         warnIfSubscriptionEnding()

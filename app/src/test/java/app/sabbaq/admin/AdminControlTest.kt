@@ -99,5 +99,8 @@ class AdminControlTest {
         assertTrue(label, label.contains("إعداد التطبيق") || label.contains("App setting"))
         assertEquals("something_new", AdminControl.actionLabel("something_new"))
         assertEquals("unknown_table_delete", AdminControl.actionLabel("unknown_table_delete"))
+        // 0091: a decision on a learned word reads as words in the audit log.
+        val decision = AdminControl.actionLabel("lexicon_proposals_update")
+        assertTrue(decision, decision.contains("كلمة مقترحة") || decision.contains("Proposed word"))
     }
 }
