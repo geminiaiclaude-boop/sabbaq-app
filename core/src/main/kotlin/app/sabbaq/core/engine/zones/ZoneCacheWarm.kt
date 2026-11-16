@@ -115,10 +115,6 @@ object ZoneCacheWarm {
     }
 
     /**
-     * `ZH.dispatch` / `ZH.execute`: the names worth adding — not junk, not already in the cache
-     * ([cached] keys) and once each — keyed by the cache's folded key.
-     */
-    /**
      * The names inside [polygon] from a city names file (scripts/maps/build_street_names.py:
      * `{"v":1,"n":[[["name","name:ar",…],[lat*1e5,lon*1e5,…]],…]}`), each with its points inside the zone.
      * Read in one pass over the text without building a JSON tree, so a 3 MB city stays light on the phone;
@@ -204,6 +200,10 @@ object ZoneCacheWarm {
         return if (head[0].isNotBlank() && body.trimStart().startsWith("{")) Triple(head[0], at, body) else null
     }
 
+    /**
+     * `ZH.dispatch` / `ZH.execute`: the names worth adding — not junk, not already in the cache
+     * ([cached] keys) and once each — keyed by the cache's folded key.
+     */
     fun newEntries(found: List<ZoneName>, cached: Set<String>): Map<String, ZoneName> {
         val out = LinkedHashMap<String, ZoneName>()
         for (n in found) {

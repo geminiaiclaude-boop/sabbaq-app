@@ -9,9 +9,9 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 
 /**
- * How a tap is aimed and sent (schema 5, docs/REMOTE_ENGINE_V5.md): how many parents the accept label may climb to
- * reach a clickable control, how tall that control may be before it is taken for a whole card (Jeeny 24.1.0's
- * clickable offer card, 2026-11-08), and the order of the tap methods. The defaults are the engine's own.
+ * How a tap is aimed and sent (schema 5, docs/REMOTE_ENGINE_V5.md): how many parents above its direct one the accept
+ * label may climb to reach a clickable control, how tall that control may be before it is taken for a whole card
+ * (Jeeny 24.1.0's clickable offer card, 2026-11-08), and the order of the tap methods. The defaults are the engine's own.
  */
 data class TapRules(
     val climbHops: Int = 3,
@@ -241,7 +241,7 @@ object ScreenProfiles {
 
     /** The first profile for [app] at [version] whose screen markers all match, read; null when none applies. */
     fun read(
-        profiles: List<ScreenProfile>, app: RideApp, version: String?, root: UiNode, screenHeight: Int, currency: List<String>, tap: TapRules,
+        profiles: List<ScreenProfile>, app: RideApp, version: String?, root: UiNode, screenHeight: Int, currency: java.util.regex.Pattern, tap: TapRules,
         /** Uptime ms after which the walk gives up (0 = none): the read's own deadline, which a profile may not outlast. */
         deadline: Long = 0L,
         uptimeMs: () -> Long = { 0L },
@@ -267,14 +267,15 @@ object ScreenProfiles {
     /**
      * True when a live profile's [ScreenProfile.confirm] markers are all on screen after a tap, false for its
      * [ScreenProfile.stillOffer] markers, null when no profile says. A null [app] or [version] (unknown where the tap is
-     * checked) does not exclude a profile: its markers are specific enough to stand alone.
+     * checked) does not exclude a profile: its markers are specific enough to stand alone. The walk is bounded like a
+     * read's ([JeenyScreenReader.nodeCap]).
      */
     fun confirmState(profiles: List<ScreenProfile>, app: RideApp?, version: String?, root: UiNode, screenHeight: Int): Boolean? = runCatching {
         val live = profiles.filter { it.mode == ScreenProfile.Mode.LIVE && (it.confirm.isNotEmpty() || it.stillOffer.isNotEmpty()) }
         if (live.isEmpty()) return null
         val v = ScreenProfile.version(version)
-        val nodes = flatten(root) ?: return null
         val height = screenHeight.coerceAtLeast(1)
+        val nodes = flatten(root, JeenyScreenReader.nodeCap(height)) ?: return null
         for (p in live) {
             if ((app != null && p.app != app) || (v != null && !p.covers(v))) continue
             if (p.confirm.isNotEmpty() && p.confirm.all { s -> nodes.any { matches(it, s, height, null) } }) return true
@@ -283,7 +284,7 @@ object ScreenProfiles {
         null
     }.getOrNull()
 
-    private fun readWith(p: ScreenProfile, nodes: List<Seen>, height: Int, currency: List<String>, tap: TapRules): ProfileRead {
+    private fun readWith(p: ScreenProfile, nodes: List<Seen>, height: Int, currency: java.util.regex.Pattern, tap: TapRules): ProfileRead {
         val acceptRule = p.accept
         var accept: UiNode? = null; var label: Seen? = null
         if (acceptRule != null) {
@@ -322,7 +323,10 @@ object ScreenProfiles {
         target(found.node, tap.climbHops, tap.maxTargetShare, height)
     }.getOrNull()
 
-    /** The control to tap for [label]: itself when clickable, else a clickable parent within [climb] hops that is not taller than [share] of the screen. */
+    /**
+     * The control to tap for [label]: itself when clickable, else its nearest clickable parent, the direct one or up to
+     * [climb] parents above it, unless that parent is taller than [share] of the screen (a whole card).
+     */
     fun target(label: UiNode, climb: Int, share: Double, height: Int): UiNode {
         if (label.isClickable) return label
         var a = runCatching { label.parent() }.getOrNull(); var hops = 0
@@ -340,13 +344,14 @@ object ScreenProfiles {
         return (b.bottom - b.top) <= height.coerceAtLeast(1) * share
     }
 
-    private fun number(rule: ScreenProfile.FieldRule, nodes: List<Seen>, height: Int, acceptText: String?, currency: List<String>): Double? {
+    private fun number(rule: ScreenProfile.FieldRule, nodes: List<Seen>, height: Int, acceptText: String?, currency: java.util.regex.Pattern): Double? {
         for (s in rule.find) {
             val texts = if (s.inAccept) listOfNotNull(acceptText) else nodes.filter { matches(it, s, height, acceptText) }.map { it.text }
             val ordered = if (rule.last) texts.reversed() else texts
             for (t in ordered) {
                 val value = when (rule.take) {
-                    ScreenProfile.Take.CURRENCY_NUMBER -> if (currency.any { c -> t.contains(c.lowercase()) }) JeenyLexicon.amount(JeenyLexicon.firstNumber(t)) else null
+                    // The currency as a word, by the built-in reader's own pattern: «sar» inside «Al Ansar St 12» is no fare.
+                    ScreenProfile.Take.CURRENCY_NUMBER -> if (currency.matcher(t).find()) JeenyLexicon.amount(JeenyLexicon.firstNumber(t)) else null
                     ScreenProfile.Take.NUMBER -> JeenyLexicon.amount(JeenyLexicon.firstNumber(t))
                     ScreenProfile.Take.TEXT -> null
                 }

@@ -41,9 +41,13 @@ class ScreenProfilesTest {
         val label = (root.child(0)!!.child(2)!!.child(0))!!
         // A tall clickable parent is the card: the tap stays on the label.
         assertSame(label, ScreenProfiles.target(label, climb = 3, share = 0.25, height = 2400))
-        // The server may allow it (the old behaviour) or forbid climbing at all.
+        // The server may allow it (the old behaviour) or stop the climb at the direct parent.
         assertSame(root.child(0), ScreenProfiles.target(label, climb = 3, share = 1.0, height = 2400))
         assertSame(label, ScreenProfiles.target(label, climb = 0, share = 1.0, height = 2400))
+        // The climb counts the parents above the direct one: a clickable direct parent is the control even at 0.
+        val text = FakeNode(text = "قبول", rect = Bounds(100, 2200, 980, 2290))
+        val control = FakeNode(className = "android.view.View", isClickable = true, rect = Bounds(80, 2180, 1000, 2310), children = listOf(text))
+        assertSame(control, ScreenProfiles.target(text, climb = 0, share = 0.25, height = 2400))
         assertFalse(ScreenProfiles.parentAllowed(root.child(0), 0.25, 2400))
     }
 

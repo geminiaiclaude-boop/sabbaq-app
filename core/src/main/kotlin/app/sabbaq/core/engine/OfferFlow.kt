@@ -59,9 +59,10 @@ class OfferFlow(
     /** The reference engine's geographic stage; null when the host has no position or place cache. */
     private val zones: app.sabbaq.core.engine.zones.ZoneEngine? = null,
 ) {
-    var pending: PendingRide? = null
+    // Both are also read by the reader threads while the main thread writes them.
+    @Volatile var pending: PendingRide? = null
         private set
-    var learnedIds: LearnedOfferIds? = null
+    @Volatile var learnedIds: LearnedOfferIds? = null
         private set
     var lastRootReadWasActiveRide = false
         private set
@@ -164,7 +165,8 @@ class OfferFlow(
             }
         }
 
-        if (parsed == null || (parsed.acceptNode == null && !config.hasBlindCoords)) {
+        // A trip screen is never an offer: with turbo's saved point it was decided, and logged as a rejected one.
+        if (parsed == null || parsed.isActiveRide || (parsed.acceptNode == null && !config.hasBlindCoords)) {
             if (now - lastClickTime > 1000L) {
                 currentRideHash = 0
                 rideDetectedAtMs = 0L
@@ -226,6 +228,7 @@ class OfferFlow(
     fun onTurboSignal(config: EngineConfig, frameDetectedMs: Long, provider: String = "jeeny"): PendingRide? {
         if (!config.instantTurbo || pending != null) return null
         val now = nowMs()
+        if (now < blindHoldUntilMs) return null
         if (now < lastClickTime) lastClickTime = now
         if (now - lastClickTime < config.policy.timing.globalClickCooldownMs) return null
         lastClickTime = now
@@ -261,6 +264,23 @@ class OfferFlow(
         }
     }
 
+    /**
+     * The tap decided for [target] was not sent and will not be (the gate closed, the card became another offer during
+     * the smart delay, no tap method reached the button). Nothing waits for a confirmation, so it is no offer that
+     * vanished after a tap and no trip screen confirms it late. The same offer is decided again once the same-ride
+     * cool-down passed, and a blind turbo tap waits [holdMs] so that a touch the system refuses is not sent on every
+     * event; meanwhile the offer is read and tapped at its button.
+     */
+    fun onNotDispatched(target: PendingRide, holdMs: Long = SAME_RIDE_COOLDOWN_MS): Boolean {
+        if (pending !== target) return false
+        pending = null
+        suppressIdentity = 0
+        blindHoldUntilMs = nowMs() + holdMs
+        return true
+    }
+
+    private var blindHoldUntilMs = 0L
+
     /** The last tap declared disappeared and when, while no other tap followed it (late confirmation). */
     private var disappeared: PendingRide? = null
     private var disappearedAtMs = 0L
@@ -276,6 +296,7 @@ class OfferFlow(
         suppressIdentity = 0
         suppressUntilMs = 0L
         lastClickTime = 0L
+        blindHoldUntilMs = 0L
         clickedOfferIdentity = 0
         learnedIds = null
         fastPathMisses = 0

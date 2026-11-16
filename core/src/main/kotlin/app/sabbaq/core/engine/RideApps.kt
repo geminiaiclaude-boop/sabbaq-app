@@ -50,7 +50,8 @@ object RideApps {
      * True only for a listed ride app's own package. The active window after a tap can be any app (WhatsApp,
      * the launcher, Sabbaq itself: field samples of 2026-11-08), and no screen of those may leave the phone.
      */
-    fun isListed(packageName: String?): Boolean = packageName != null && packageName in ridePackages(TargetApp.BOTH)
+    fun isListed(packageName: String?): Boolean =
+        packageName != null && ridePackages(TargetApp.BOTH).any { it.equals(packageName, ignoreCase = true) }
 
     private fun ridePackages(target: TargetApp): Array<String> =
         builtInPackages(target) + extra.filterKeys { watched(it, target) }.values.flatten()
@@ -88,25 +89,34 @@ object RideApps {
         onProfile: ((String, String) -> Unit)? = null,
     ): ParsedRide? {
         val policy = config.policy
-        val builtIn = { builtIn(app, root, screenHeight, config, learnedIds, uptimeMs, hardDeadline, idleDeadline, abort, collectAddresses, minutesSettled, onMiss) }
-        if (policy.profiles.isEmpty()) return builtIn()
+        val readBuiltIn = { miss: ((String, String?) -> Unit)? ->
+            builtIn(app, root, screenHeight, config, learnedIds, uptimeMs, hardDeadline, idleDeadline, abort, collectAddresses, minutesSettled, miss)
+        }
+        if (policy.profiles.isEmpty()) return readBuiltIn(onMiss)
         // Bounded like the built-in reader: the same node cap, the read's deadlines and its abort (a profile walk on the
         // main thread may not outlast them); a walk cut short is no profile, and the built-in reader decides.
         val until = listOf(hardDeadline, idleDeadline).filter { it > 0L }.minOrNull() ?: 0L
-        val read = ScreenProfiles.read(policy.profiles, app, appVersion, root, screenHeight, policy.list("jeeny.currency"), policy.tap,
-            deadline = until, uptimeMs = uptimeMs, abort = abort, maxNodes = JeenyScreenReader.nodeCap(screenHeight)) ?: return builtIn()
+        val read = ScreenProfiles.read(policy.profiles, app, appVersion, root, screenHeight, config.lexicon().currency, policy.tap,
+            deadline = until, uptimeMs = uptimeMs, abort = abort, maxNodes = JeenyScreenReader.nodeCap(screenHeight)) ?: return readBuiltIn(onMiss)
         val p = read.profile
         val provider = app.name.lowercase()
         return when (p.mode) {
             ScreenProfile.Mode.BLOCK -> { onProfile?.invoke(p.id, "block"); onMiss?.invoke("profile_block", "id=${p.id}"); null }
-            ScreenProfile.Mode.SHADOW -> builtIn().also { built -> onProfile?.invoke(p.id, compare(read, built)) }
+            ScreenProfile.Mode.SHADOW -> readBuiltIn(onMiss).also { built -> onProfile?.invoke(p.id, compare(read, built)) }
             ScreenProfile.Mode.LIVE -> when (p.kind) {
                 ScreenProfile.Kind.TRIP -> { onProfile?.invoke(p.id, "live"); ParsedRide(isActiveRide = true, provider = provider) }
                 ScreenProfile.Kind.NOT_OFFER -> { onProfile?.invoke(p.id, "live"); onMiss?.invoke("not_offer_screen", "id=${p.id}"); null }
                 ScreenProfile.Kind.OFFER -> {
-                    val built = builtIn()
+                    // What the built-in reader missed is no miss once the profile read the offer: reported, the tapped
+                    // offer was also sampled and counted as one that was not read. It stands when the profile finds no button.
+                    var missed: Pair<String, String?>? = null
+                    val built = readBuiltIn({ reason, detail -> missed = reason to detail })
                     val accept = read.accept
-                    if (accept == null) { onProfile?.invoke(p.id, "differ:accept"); built } else {
+                    if (accept == null) {
+                        onProfile?.invoke(p.id, "differ:accept")
+                        missed?.let { onMiss?.invoke(it.first, it.second) }
+                        built
+                    } else {
                         onProfile?.invoke(p.id, "live")
                         (built ?: ParsedRide(provider = provider)).copy(
                             acceptNode = accept, clickX = read.clickX, clickY = read.clickY,

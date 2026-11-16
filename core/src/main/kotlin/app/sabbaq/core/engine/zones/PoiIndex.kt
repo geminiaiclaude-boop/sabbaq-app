@@ -128,6 +128,7 @@ class PoiIndex(private val root: JsonObject) {
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
         private val SPLIT = Regex("[\\s,.\\-]+")
+        private val NOT_LATIN = Regex("[^a-z0-9]+")
         private val GENERIC = setOf("street", "road", "ave", "avenue", "blvd", "circle", "square", "building", "tower", "near",
             "شارع", "طريق", "دوار", "حي", "ميدان", "مبنى", "برج", "عماره")
         private val CITIES = setOf("amman", "عمان", "riyadh", "الرياض", "jeddah", "جده")
@@ -169,7 +170,7 @@ class PoiIndex(private val root: JsonObject) {
         fun latinSkeleton(text: String, words: SkeletonWords = SkeletonWords.BUILT_IN): String? {
             if (text.any { it in '\u0600'..'\u06FF' }) return null
             val sb = StringBuilder()
-            for (raw in text.lowercase().split(Regex("[^a-z0-9]+"))) {
+            for (raw in text.lowercase().split(NOT_LATIN)) {
                 if (raw.isEmpty() || raw.all { it.isDigit() } || raw in words.drop) continue
                 val word = if (raw in words.son) "bn" else raw.filter { it.isLetter() }
                 for (c in word) {

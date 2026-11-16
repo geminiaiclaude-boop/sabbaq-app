@@ -66,9 +66,11 @@ object BilingualTerms {
         }
     }
 
+    private val SPACES = Regex("\\s+")
+
     /** [folded] with every character that is not a letter or a digit as one space. */
     fun words(folded: String): String =
-        folded.map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").trim().replace(Regex("\\s+"), " ")
+        folded.map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").trim().replace(SPACES, " ")
 
     /**
      * True when [term] stands as whole words in [spaced] (" " + [words] + " "), with or without the Arabic article

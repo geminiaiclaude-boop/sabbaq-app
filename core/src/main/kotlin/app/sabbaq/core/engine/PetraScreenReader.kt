@@ -18,7 +18,7 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
     private val cancelIds = policy.list("petra.cancel_ids").toSet()
     private val ignoredIds = policy.list("petra.ignored_ids").toSet()
     private val tripWords = policy.list("petra.trip_words")
-    private val noise = policy.list("petra.noise")
+    private val noise = policy.words("petra.noise")
     private val acceptWords = policy.list("petra.accept_words")
     private val cardIds = policy.list("petra.card_ids").toSet()
     private val pointLabelIds = policy.list("petra.point_label_ids").toSet()
@@ -49,7 +49,7 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
             val id = runCatching { node.viewId }.getOrNull()?.substringAfterLast('/').orEmpty()
             if (text.isNotBlank() || id.isNotBlank()) {
                 records += Rec(text, id, node.bounds().top)
-                val acceptText = acceptWords.any { w -> text == w || text.startsWith("$w ") }
+                val acceptText = acceptWords.any { w -> text.equals(w, ignoreCase = true) || text.startsWith("$w ", ignoreCase = true) }
                 if (accept == null && (acceptText || id in acceptIds)) {
                     // A clickable ancestor taller than the policy's share is the whole card: tap the label itself (as Jeeny 24.1.0).
                     val target = (if (node.isClickable) node else clickableAncestor(node))
@@ -70,7 +70,7 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
         val hasAcceptId = records.any { it.id in acceptIds }
         val hasRejectId = records.any { it.id in rejectIds }
         val offerCard = hasAcceptId || hasRejectId || records.any { it.id in cardIds }
-        if (records.any { it.id in tripIds } || (!offerCard && records.any { r -> tripWords.any { it in r.text } })) {
+        if (records.any { it.id in tripIds } || (!offerCard && records.any { r -> tripWords.any { r.text.contains(it, ignoreCase = true) } })) {
             return ParsedRide(isActiveRide = true, nodesVisited = visited)
         }
 
@@ -81,7 +81,7 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
             if (m.find()) (m.group(1)?.takeIf { it.isNotBlank() } ?: m.group(2))?.replace(',', '.')?.toDoubleOrNull()
             // The fare's own view can show the number alone.
             else if (r.id in priceIds && LONE_NUMBER.matcher(r.text).matches()) r.text.trim().replace(',', '.').toDoubleOrNull() else null
-        } ?: if (splitFare) cardFare(records, priceIds) else null
+        } ?: if (splitFare) cardFare(records) else null
         val floor = priceRec?.let { it.top - 8 } ?: (screenHeight * 0.45).toInt()
 
         val dropoffRec = records.firstOrNull { it.id == "drop_off_location_title_label" && it.text.isNotBlank() }
@@ -124,7 +124,7 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
     }
 
     /** A fare whose number and currency are separate views: the nearest lone number, on the card's rows. */
-    private fun cardFare(records: List<Rec>, priceIds: Set<String>): Double? {
+    private fun cardFare(records: List<Rec>): Double? {
         for (unit in records.filter { CURRENCY.matcher(it.text).find() && it.text.none(Char::isDigit) }) {
             val number = records.filter { it !== unit && kotlin.math.abs(it.top - unit.top) <= NEAR_GAP && LONE_NUMBER.matcher(it.text).matches() && it.id !in timeIds }
                 .minByOrNull { kotlin.math.abs(it.top - unit.top) } ?: continue
@@ -135,7 +135,7 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
 
     /** The subtitle under the point row whose label says [labels]: the nearest one at or below it. */
     private fun pointSubtitle(records: List<Rec>, labels: List<String>): Rec? {
-        val label = records.firstOrNull { r -> r.id in pointLabelIds && labels.any { it in r.text } } ?: return null
+        val label = records.firstOrNull { r -> r.id in pointLabelIds && labels.any { r.text.contains(it, ignoreCase = true) } } ?: return null
         return records.filter { it.id in pointSubtitleIds && it.text.isNotBlank() && it.top >= label.top }.minByOrNull { it.top - label.top }
     }
 
@@ -167,7 +167,7 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
         val CURRENCY: Pattern = Pattern.compile("د\\.?\\s?[أا]|دينار|jod|\\bjd\\b", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
         val MINUTES: Pattern = Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*(?:دقيقة|دقائق|دقيقه|دقائ|mins?\\b)", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
         val DISTANCE: Pattern = Pattern.compile("\\d+(?:[.,]\\d+)?\\s*(?:km|كم|متر)", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
-        val CITY: Pattern = Pattern.compile("عمّان|عمان|الأردن|اردن|إربد|اربد|الزرقاء|العقبة|إربد|مادبا|السلط|جرش|عجلون|الكرك|amman|jordan", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
+        val CITY: Pattern = Pattern.compile("عمّان|عمان|الأردن|اردن|إربد|اربد|الزرقاء|العقبة|مادبا|السلط|جرش|عجلون|الكرك|amman|jordan", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
         val PLUS_CODE: Pattern = Pattern.compile("[A-Z0-9]{3,6}\\+[A-Z0-9]{2,6}")
         val NOISE = listOf("سفير بترا", "قبول", "رفض", "دقيقة", "د.أ", "دينار")
         val IGNORED_IDS = setOf("estimated_trip_price", "estimated_time_to_pick_up", "accept_button", "reject_button", "left_buttons_layout", "map_view")

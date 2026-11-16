@@ -40,7 +40,7 @@ object DecisionEngine {
                 if (config.priceFilterOn) add("price" to priceOk)
                 if (timeChecked(minutes, config)) add("time" to timeOk)
             }
-            return combine(checks, config.logicMode, priceOk, timeOk, true, null, priceUnknown = price == null)
+            return combine(checks, config.logicMode, priceOk, timeOk, true, null)
         }
 
         val strictInclude = config.includeOn && config.destIncludeRejectOnUnknown
@@ -84,10 +84,11 @@ object DecisionEngine {
             true
         } else {
             val destination = ride.destination
+            val wanted = keywords(config.destKeywords)
             when {
                 destination.isNullOrBlank() -> false
-                keywords(config.destKeywords).isEmpty() -> true
-                else -> keywordHit(fold(destination), keywords(config.destKeywords), config.policy.decision)
+                wanted.isEmpty() -> true
+                else -> keywordHit(fold(destination), wanted, config.policy.decision)
             }
         }
         val checks = buildList {
@@ -95,8 +96,7 @@ object DecisionEngine {
             if (timeChecked(minutes, config)) add("time" to timeOk)
             if (config.destCheckEnabled) add("destination" to destinationOk)
         }
-        val combined = combine(checks, config.logicMode, priceOk, timeOk, destinationOk, diagnostic, priceUnknown = price == null,
-            destinationUnknown = config.includeOn && ambiguous)
+        val combined = combine(checks, config.logicMode, priceOk, timeOk, destinationOk, diagnostic)
         if (zones == null || !config.zoneStageOn) return combined
         val zone = runCatching { zones.evaluate(ride, config, combined.accept, diagnostic) }.getOrNull() ?: return combined
         // The zone stage still runs on a rejected offer for its address lookups, but a price or time rejection keeps
@@ -128,17 +128,12 @@ object DecisionEngine {
         timeOk: Boolean,
         destinationOk: Boolean,
         diagnostic: String?,
-        priceUnknown: Boolean = false,
-        destinationUnknown: Boolean = false,
     ): Decision {
-        // Under OR an unread price is no pass: «price ≥ 20 OR time ≤ 5» may not accept an unknown price at 15 minutes.
-        // With nothing else known it decides as AND does (an ambiguous offer's unread price passes there).
-        // What Sabbaq could not read (a fare, a destination) passes under OR as under AND (owner 2026-11-13: a gap in
-        // Sabbaq never turns an offer down; the gap is fixed instead).
-        val known = checks
+        // What Sabbaq could not read (a fare, a destination) comes here as a check that passed, under OR as under AND
+        // (owner 2026-11-13: a gap in Sabbaq never turns an offer down; the gap is fixed instead).
         val accept = when {
             checks.isEmpty() -> true
-            mode == LogicMode.OR && known.isNotEmpty() -> known.any { it.second }
+            mode == LogicMode.OR -> checks.any { it.second }
             else -> checks.all { it.second }
         }
         val reason = if (accept) null else checks.filter { !it.second }.map { it.first }

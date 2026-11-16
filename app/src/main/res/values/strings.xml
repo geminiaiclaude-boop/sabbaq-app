@@ -1524,7 +1524,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="ad_phrases_that_mean_minutes_one">Phrases that mean minutes (one per line: text = minutes)</string>
     <string name="ad_example_less_than_a_minute">Example: less than a minute = 0 · up to 20 · tried when no number shows</string>
     <string name="ad_tapping">Tapping</string>
-    <string name="ad_how_many_parents_the_accept">How many parents the accept text may climb to a clickable control (0–6)</string>
+    <string name="ad_how_many_parents_the_accept">How many parents above the direct one the accept text may climb to a clickable control (0–6)</string>
     <string name="ad_tallest_tap_target_as_a">Tallest tap target as a share of the screen (0.05–1.0)</string>
     <string name="ad_built_in_anything_taller_is">Built-in: %1$s · anything taller is a whole card and is never tapped</string>
     <string name="ad_tap_method_order">Tap method order</string>

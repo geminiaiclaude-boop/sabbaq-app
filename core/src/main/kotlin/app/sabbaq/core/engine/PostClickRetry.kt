@@ -22,6 +22,28 @@ object PostClickRetry {
     /** The first retry is a real touch: it is what an ignored accessibility click needs. */
     fun usesGesture(attempt: Int): Boolean = attempt % 2 == 0
 
+    /** What follows the decided tap once its ladder answered. */
+    enum class AfterTap { RETRY, RETRY_NOW, WAIT, RELEASE }
+
+    /**
+     * A tap that was sent is followed by its retries. One that reached nothing ("not_dispatched:<why>") is no tap
+     * waiting for a confirmation. While the button it read may only have moved (the card was rebuilt, its bounds were
+     * empty, the system refused the touch) the window is read again at once and the same offer is tapped there
+     * ([AfterTap.RETRY_NOW]); otherwise the tap is given up ([AfterTap.RELEASE]), so that it is never reported as an
+     * offer that vanished after a tap, never confirmed late by a trip the driver took by hand, and the offer can be
+     * decided again. A click the ride app still holds ([clickHeld]) may yet land: that tap waits like a sent one.
+     */
+    fun afterTap(method: String, tapped: PendingRide, hadNode: Boolean, clickHeld: Boolean, retries: Boolean): AfterTap = when {
+        !method.startsWith(NOT_DISPATCHED) -> AfterTap.RETRY
+        retries && hadNode && method in MOVED && (tapped.price != null || tapped.minutes != null) -> AfterTap.RETRY_NOW
+        clickHeld -> AfterTap.WAIT
+        else -> AfterTap.RELEASE
+    }
+
+    /** The prefix of every ladder outcome that sent no tap (TapLadder). */
+    const val NOT_DISPATCHED = "not_dispatched"
+    private val MOVED = setOf(TapLadder.STALE, "not_dispatched:empty_bounds", "not_dispatched:gesture_refused")
+
     /** What the decided tap does once the smart delay passed: the offer read again, the one read before, or nothing. */
     enum class AfterDelay { TAP_READ_AGAIN, TAP_AS_READ, LEAVE }
 

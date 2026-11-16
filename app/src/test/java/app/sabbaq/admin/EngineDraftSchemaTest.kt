@@ -12,7 +12,7 @@ import org.junit.Test
 
 /**
  * A draft carries the schema its parts need: the tap cap (schema 7) was sent as schema 6 and the server refused it
- * («schema_needs_7»), so the administration could not set it at all (2026-11-13). Schema 8 parts likewise.
+ * («schema_needs_7»), so the administration could not set it at all (2026-11-13). Schema 8 and 9 parts likewise.
  */
 class EngineDraftSchemaTest {
     private fun schemaOf(d: EngineDraft) = (d.body()["schema"] as JsonPrimitive).int
@@ -29,5 +29,11 @@ class EngineDraftSchemaTest {
         assertEquals(8, schemaOf(d))
         assertTrue(parses(d))
         assertEquals(8, schemaOf(EngineDraft(adds = mapOf("zones.son_words" to "bint"))))
+    }
+
+    @Test fun turbo_condition_rule_is_sent_as_schema_9() {
+        val d = EngineDraft(decisionFlags = mapOf("turbo_waits_for_every_condition" to false))
+        assertEquals(9, schemaOf(d))
+        assertTrue(parses(d))
     }
 }

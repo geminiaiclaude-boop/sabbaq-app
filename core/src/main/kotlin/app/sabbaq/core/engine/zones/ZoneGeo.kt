@@ -268,13 +268,13 @@ object ZoneGeo {
         return diff <= toleranceDeg
     }
 
-    /** Great-circle distance in km (`item.handler`). */
     /** Kilometres from a point to the centre of a zone's corners ([lat, lng] each), or null without corners. */
     fun centreKm(points: List<DoubleArray>, lat: Double, lng: Double): Double? {
         if (points.isEmpty()) return null
         return haversineKm(lat, lng, points.sumOf { it[0] } / points.size, points.sumOf { it[1] } / points.size)
     }
 
+    /** Great-circle distance in km (`item.handler`). */
     fun haversineKm(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
         val dLat = Math.toRadians(lat2 - lat1) / 2.0
         val dLng = Math.toRadians(lng2 - lng1) / 2.0

@@ -242,7 +242,6 @@ class ZoneEngine(private val env: ZoneEnvironment) {
 
     companion object {
         const val VERDICT_TTL_MS = 600_000L
-        const val UNKNOWN_EXCLUDE_RADIUS_KM = 15.0
         private const val MAX_VERDICTS = 500
     }
 }

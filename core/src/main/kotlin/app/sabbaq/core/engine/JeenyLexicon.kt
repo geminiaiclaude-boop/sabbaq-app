@@ -174,8 +174,10 @@ class JeenyLexicon(
             return Pattern.compile("\\d\\s*(?:" + parts.joinToString("|") + ")(?!\\p{L})", FLAGS)
         }
 
-        fun anyOf(words: List<String>): Pattern =
-            Pattern.compile(words.filter { it.isNotEmpty() }.joinToString("|") { Pattern.quote(it) }, FLAGS)
+        /** Any of [words] anywhere in a text. No words match nothing: an empty pattern matched every text. */
+        fun anyOf(words: List<String>): Pattern = words.filter { it.isNotEmpty() }.let { l ->
+            if (l.isEmpty()) Pattern.compile("(?!)") else Pattern.compile(l.joinToString("|") { Pattern.quote(it) }, FLAGS)
+        }
 
         fun split(csv: String): List<String> = csv.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 

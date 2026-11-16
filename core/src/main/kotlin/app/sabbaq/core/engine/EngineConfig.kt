@@ -110,15 +110,24 @@ data class EngineConfig(
 ) {
     /** The reference engine `priceEnabled && priceFilterEnabled` (the second flag is always on in its UI). */
     val priceFilterOn: Boolean get() = priceEnabled && (minPrice > 0.0 || maxPrice > 0.0)
-    val timeFilterOn: Boolean get() = timeEnabled
+    /** As the price check: switched on without a limit it checks nothing (it passed every offer under «or»). */
+    val timeFilterOn: Boolean get() = timeEnabled && (minTime > 0 || maxTime > 0)
     val excludeOn: Boolean get() = destHomeMode == DestinationMode.EXCLUDE && destExcludeEnabled
     val includeOn: Boolean get() = destHomeMode == DestinationMode.INCLUDE && destCheckEnabled
 
     /**
-     * The reference engine `areAnyFiltersActive`: price or time checks switched on, a destination rule, or
-     * offers without a destination refused. Turbo's instant tap runs only when none is.
+     * A condition that can turn an offer down is on, so turbo's instant tap (before any read) is off. The reference
+     * engine `areAnyFiltersActive` counts the price and time checks, the include rule, the smart destination and
+     * offers without a destination refused. Sabbaq counts every condition its decision applies (avoided words, zones,
+     * payment, rating, wait and save): the blind tap accepted what the driver had excluded. The engine policy's
+     * `turboWaitsForEveryCondition = false` is the reference's list.
      */
-    val anyFilterActive: Boolean get() = priceFilterOn || timeFilterOn || destCheckEnabled || !snipingNoDest
+    val anyFilterActive: Boolean get() {
+        val reference = priceFilterOn || timeFilterOn || destCheckEnabled || !snipingNoDest || (smartDestActive && smartDestLat != 0.0)
+        if (reference || !policy.decision.turboWaitsForEveryCondition) return reference
+        return excludeOn || zoneStageOn || paymentFilterMode != PaymentMode.ALL ||
+            (ratingFilterEnabled && minRating > 0.0) || waitSaveFilterMode == WaitSaveMode.EXCLUDE
+    }
 
     /** Turbo can tap blind: it is on and a point is saved. */
     val hasBlindCoords: Boolean get() = turboModeEnabled && clickX != null && clickY != null

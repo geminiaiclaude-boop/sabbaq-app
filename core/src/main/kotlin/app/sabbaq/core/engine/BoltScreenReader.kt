@@ -20,10 +20,11 @@ class BoltScreenReader(private val config: EngineConfig) {
     private val activeIds = policy.list("bolt.active_ids").toSet()
     private val ignoredIds = policy.list("bolt.ignored_ids").toSet()
     private val activeWords = policy.list("bolt.active_words")
-    private val cardWords = policy.list("bolt.card")
-    private val cashWords = policy.list("bolt.cash")
-    private val noise = policy.list("bolt.noise")
+    private val cardWords = policy.words("bolt.card")
+    private val cashWords = policy.words("bolt.cash")
+    private val noise = policy.words("bolt.noise")
     private val acceptWords = policy.list("bolt.accept_words")
+    private val acceptLabelWords = acceptWords + JeenyLexicon.STRONG_ACCEPT
     private val netWords = policy.list("bolt.net_words")
     private val tripLengthWords = policy.list("bolt.trip_length")
     private val evidenceWords = policy.list("bolt.offer_evidence")
@@ -57,7 +58,7 @@ class BoltScreenReader(private val config: EngineConfig) {
             if (text.isNotBlank() || id.isNotBlank()) {
                 val box = node.bounds()
                 records += Rec(text, id, box.top, node, box.left)
-                val acceptText = acceptWords.any { w -> text == w || text.startsWith("$w ") }
+                val acceptText = acceptWords.any { w -> text.equals(w, ignoreCase = true) || text.startsWith("$w ", ignoreCase = true) }
                 val acceptId = id in acceptIds
                 if (accept == null && (acceptText || acceptId)) {
                     // A clickable ancestor taller than the policy's share is the whole card: tap the label itself (as Jeeny 24.1.0).
@@ -84,7 +85,7 @@ class BoltScreenReader(private val config: EngineConfig) {
             }
         }
 
-        if (records.any { it.id in activeIds } || records.any { r -> activeWords.any { it in r.text } }) {
+        if (records.any { it.id in activeIds } || records.any { r -> activeWords.any { r.text.contains(it, ignoreCase = true) } }) {
             return ParsedRide(isActiveRide = true, nodesVisited = visited)
         }
 
@@ -173,7 +174,7 @@ class BoltScreenReader(private val config: EngineConfig) {
         val m = PRICE.matcher(text)
         if (m.find()) return (m.group(1)?.takeIf { it.isNotBlank() } ?: m.group(2))?.replace(',', '.')?.toDoubleOrNull()
         val net = NET_FARE.matcher(text)
-        if (net.find()) return (net.group(1) ?: net.group(2))?.toDoubleOrNull()
+        if (net.find()) return (net.group(1) ?: net.group(2))?.replace(',', '.')?.toDoubleOrNull()
         return null
     }
 
@@ -228,7 +229,7 @@ class BoltScreenReader(private val config: EngineConfig) {
     /** An accept word as a whole word on [node] or on a label inside it (two levels): «قبول», «Accept». */
     private fun acceptLabel(node: UiNode, depth: Int = 0): Boolean {
         val text = clean(node.text ?: node.description.orEmpty())
-        if (text.isNotBlank() && hasWord(text, acceptWords + JeenyLexicon.STRONG_ACCEPT)) return true
+        if (text.isNotBlank() && hasWord(text, acceptLabelWords)) return true
         if (depth >= 2) return false
         for (i in 0 until minOf(node.childCount, 8)) {
             val child = runCatching { node.child(i) }.getOrNull() ?: continue
@@ -255,7 +256,7 @@ class BoltScreenReader(private val config: EngineConfig) {
         private const val CURRENCY_MARK = "ر\\.?\\s?س|﷼|⃁|sar|\\bsr\\b|ريال"
         val PRICE: Pattern = Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*(?:$CURRENCY_MARK)|(?:$CURRENCY_MARK)\\s*(\\d+(?:[.,]\\d+)?)", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
         private const val NET = "صافي(?:\\s+الأرباح)?|net(?:\\s+earnings)?"
-        private val NET_FARE: Pattern = Pattern.compile("(?:$NET)\\s*[:：-]?\\s*(\\d{1,5}(?:\\.\\d{1,2})?)|(\\d{1,5}(?:\\.\\d{1,2})?)\\s*\\(?\\s*(?:$NET)", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
+        private val NET_FARE: Pattern = Pattern.compile("(?:$NET)\\s*[:：-]?\\s*(\\d{1,5}(?:[.,]\\d{1,2})?)|(\\d{1,5}(?:[.,]\\d{1,2})?)\\s*\\(?\\s*(?:$NET)", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
         private val CURRENCY_WORD: Pattern = Pattern.compile("$CURRENCY_MARK|صافي|\\bnet\\b", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
         private val MINUTE_WORD: Pattern = Pattern.compile("دقيقة|دقائق|دقيقه|\\bmins?\\b", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
         private val LONE_AMOUNT: Pattern = Pattern.compile("\\s*\\d{1,5}(?:\\.\\d{1,2})?\\s*")

@@ -11,10 +11,10 @@ object DirectionsButton {
     val GOOGLE = listOf("جوجل", "google")
 
     fun find(root: UiNode, app: RideApp, policy: EnginePolicy = EnginePolicy.DEFAULT): UiNode? {
-        val jeeny = policy.list("maps.jeeny")
+        val jeeny = policy.words("maps.jeeny")
         val boltIds = policy.list("maps.bolt_ids")
-        val petra = policy.list("maps.petra")
-        val google = policy.list("maps.google")
+        val petra = policy.words("maps.petra")
+        val google = policy.words("maps.google")
         val queue = ArrayDeque<UiNode>().apply { addLast(root) }
         var visited = 0
         var petraWord: UiNode? = null
@@ -34,6 +34,12 @@ object DirectionsButton {
         }
         return if (googleSeen) petraWord?.let(::target) else null
     }
+
+    /**
+     * Whether [app]'s window is searched for the map control. With two ride apps open the window in front can be the
+     * other one's, whose menu may carry the same word: only the app whose offer was accepted is searched.
+     */
+    fun searches(app: RideApp?, accepted: RideApp?): Boolean = app != null && (accepted == null || app == accepted)
 
     private fun target(node: UiNode): UiNode {
         var current: UiNode? = node

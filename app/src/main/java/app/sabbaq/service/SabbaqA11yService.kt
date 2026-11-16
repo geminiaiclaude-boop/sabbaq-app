@@ -20,7 +20,6 @@ import app.sabbaq.core.LivenessSnapshot
 import app.sabbaq.core.LivenessState
 import app.sabbaq.core.TelemetryStage
 import app.sabbaq.core.engine.Decision
-import app.sabbaq.core.engine.DecisionEngine
 import app.sabbaq.core.engine.JeenyScreenReader
 import app.sabbaq.core.engine.MissedOfferWatch
 import app.sabbaq.core.engine.PartialFrame
@@ -242,15 +241,13 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         val now = SystemClock.elapsedRealtime()
         missedOffers.tapped(now)
         liveness.decision(now)
-        liveness.click(now)
         runtimeStatus.decision(now, report(ride, decision))
-        runtimeStatus.click(now)
         provider = ride.provider
         if (method.startsWith("not_dispatched")) {
             DiagnosisRepository.funnel.notDispatched(method.substringAfter(':', "unknown"))
             sampleActiveWindow("not_sent_" + method.substringAfter(':', "unknown"))
         } else {
-            DiagnosisRepository.funnel.tapped()
+            tapSent(now)
         }
         lastTapSignature = acceptSignature(ride)
         DiagnosisRepository.refresh()
@@ -262,15 +259,33 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
             android.os.Handler(mainLooper).post { sampleActiveWindow("tap_refused") }
         }
         runCatching { OfferDecisionLogStore.recordDecision(fingerprint(ride), provider, "") }
-        if (!method.startsWith("not_dispatched")) runCatching {
+        if (!method.startsWith("not_dispatched")) logTapSent(method)
+    }
+
+    /** A tap reached the ride app: only then does the funnel count a tap and the status show a click. */
+    private fun tapSent(now: Long) {
+        liveness.click(now)
+        runtimeStatus.click(now)
+        DiagnosisRepository.funnel.tapped()
+    }
+
+    private fun logTapSent(method: String) {
+        runCatching {
             OfferDecisionLogStore.recordOutcome(provider,
                 if (method == "gesture" || method == "turbo" || method == "root") DecisionLogOutcome.GESTURE_CLICK_SENT else DecisionLogOutcome.SEMANTIC_CLICK_SENT)
         }
     }
 
-    override fun onClickRetried(pending: PendingRide, method: String) {
+    override fun onClickRetried(pending: PendingRide, method: String, first: Boolean) {
         // Not CLICK_RESULT: the server counts those as taps, one for each decided offer.
         TelemetryRepository.trace(TelemetryStage.ACCEPT_DISPATCHED, "click_retry_$method", provider = pending.provider)
+        // The decided tap reached nothing and this one is the first that was sent (PostClickRetry.afterTap).
+        if (first) {
+            provider = pending.provider
+            tapSent(SystemClock.elapsedRealtime())
+            DiagnosisRepository.refresh()
+            logTapSent(method)
+        }
     }
 
     override fun onPendingOutcome(outcome: PendingOutcome) {
@@ -377,8 +392,10 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     }
 
     /**
-     * The live acceptance test: Sabbaq's own mock card goes through the same reader, the driver's
-     * own settings and the same tap ladder as a Jeeny offer.
+     * The live acceptance test: Sabbaq's own mock card goes through the same reader, with the reading rules in effect
+     * (shared words and engine policy), and the same tap ladder as a Jeeny offer. It checks the path, not the offer:
+     * the driver's conditions do not apply to the mock card, or a fare limit above its fare ended the test as a tap
+     * the system refused.
      */
     private fun handleLiveAcceptTest(now: Long) {
         LiveAcceptTest.reach(LiveAcceptProbe.Step.EVENT, now)
@@ -389,12 +406,12 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
             LiveAcceptTest.reach(LiveAcceptProbe.Step.CONFIRMED)
             return
         }
-        val config = Settings.engineConfig
+        val config = FleetRepository.effectiveConfig(Settings.engineConfig)
         val ride = JeenyScreenReader(config) { SystemClock.uptimeMillis() }.read(live, resources.displayMetrics.heightPixels) ?: return
         LiveAcceptTest.reach(LiveAcceptProbe.Step.PARSED)
         val accept = ride.acceptNode ?: return
         LiveAcceptTest.reach(LiveAcceptProbe.Step.ACCEPT_FOUND)
-        if (LiveAcceptTest.hasDispatched() || !DecisionEngine.decide(ride, config).accept || !::host.isInitialized) return
+        if (LiveAcceptTest.hasDispatched() || !::host.isInitialized) return
         val method = host.clickLadder(accept)
         LiveAcceptTest.ladder(host.lastLadderDetail())
         when (method) {

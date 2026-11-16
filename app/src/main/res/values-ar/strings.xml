@@ -1531,7 +1531,7 @@
     <string name="ad_phrases_that_mean_minutes_one">عبارات تعني عددًا من الدقائق (سطر لكل عبارة: نص = دقائق)</string>
     <string name="ad_example_less_than_a_minute">مثال: أقل من دقيقة = 0 · حتى 20 عبارة · تُجرَّب حين لا يظهر رقم</string>
     <string name="ad_tapping">النقر</string>
-    <string name="ad_how_many_parents_the_accept">كم عنصرًا يصعد من نص القبول إلى زر قابل للنقر (0–6)</string>
+    <string name="ad_how_many_parents_the_accept">كم عنصرًا فوق الأب المباشر يصعد من نص القبول إلى زر قابل للنقر (0–6)</string>
     <string name="ad_tallest_tap_target_as_a">أطول هدف نقر كنسبة من الشاشة (0.05–1.0)</string>
     <string name="ad_built_in_anything_taller_is">المدمج: %1$s · عنصر أطول يُعدّ بطاقة كاملة فلا يُنقر</string>
     <string name="ad_tap_method_order">ترتيب طرق النقر</string>

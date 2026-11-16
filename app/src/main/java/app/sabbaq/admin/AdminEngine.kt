@@ -159,7 +159,8 @@ data class EngineDraft(
         val schema7 = EnginePolicy.SCHEMA7_KEYS.any { timing[it].orEmpty().isNotBlank() }
         val schema8 = (decision?.keys.orEmpty().any { it in EnginePolicy.SCHEMA8_KEYS }) ||
             EnginePolicy.SCHEMA8_KEYS.any { split(adds[it]).isNotEmpty() || split(removes[it]).isNotEmpty() }
-        put("schema", if (schema8) 8 else if (schema7) 7 else if (schema6) 6 else if (tap != null || profilesJson != null || zonesJson != null) 5 else if (schema4) 4 else if (EnginePolicy.SCHEMA3_SWITCHES.any { switches[it] == false }) 3 else if (schema2) 2 else 1)
+        val schema9 = decision?.keys.orEmpty().any { it in EnginePolicy.SCHEMA9_KEYS }
+        put("schema", if (schema9) 9 else if (schema8) 8 else if (schema7) 7 else if (schema6) 6 else if (tap != null || profilesJson != null || zonesJson != null) 5 else if (schema4) 4 else if (EnginePolicy.SCHEMA3_SWITCHES.any { switches[it] == false }) 3 else if (schema2) 2 else 1)
         put("lists", buildJsonObject {
             for (key in EnginePolicy.LISTS.keys) {
                 val add = split(adds[key]); val remove = split(removes[key])
@@ -385,7 +386,7 @@ object AdminEngine {
         if (code.startsWith("decision") || code.startsWith("unknown_decision:")) return if (ar)
             "منطق القرار: «${code.substringAfter(':', code)}» غير صالح (الانتظار 0–600 مللي ثانية، والمفاتيح تشغيل أو إيقاف، وكل سطر في أسماء الأماكن من 2 إلى 6 كلمات بين 2 و40 حرفًا، و40 سطرًا على الأكثر)."
             else "Decision rules: «${code.substringAfter(':', code)}» is invalid (hold 0–600 ms, switches on or off, each place line 2–6 words of 2–40 characters, at most 40 lines)."
-        if (code == "schema_needs_7" || code == "schema_needs_8") return if (ar) "هذه الإعدادات تحتاج صيغة أحدث؛ أعد إنشاء المسودة."
+        if (code == "schema_needs_7" || code == "schema_needs_8" || code == "schema_needs_9") return if (ar) "هذه الإعدادات تحتاج صيغة أحدث؛ أعد إنشاء المسودة."
             else "These settings need a newer schema; recreate the draft."
         if (code == "schema_needs_6") return if (ar) "منطق القرار يحتاج الصيغة 6؛ أعد إنشاء المسودة." else "Decision rules need schema 6; recreate the draft."
         if (code == "schema_needs_5") return if (ar) "النقر وملفات الشاشات تحتاج الصيغة 5؛ أعد إنشاء المسودة." else "Taps and screen profiles need schema 5; recreate the draft."
@@ -473,6 +474,7 @@ object AdminEngine {
         "bypass_needs_price" -> "تجاوز الوقت بالسعر يحتاج سعرًا أكبر من صفر"
         "unread_price_passes" -> "الأجرة التي لم يقرأها سبّاق لا ترفض العرض"
         "weak_accept_not_offer" -> "كلمة قبول ضعيفة بجانب مبلغ ليست عرضًا فائتًا (الرئيسية والأرباح)"
+        "turbo_waits_for_every_condition" -> "نقرة التيربو الفورية تنتظر كل شرط مفعّل (الإطفاء = قائمة المرجع)"
         else -> key
     } else when (key) {
         "keep_condition_reason" -> "A price or time rejection keeps its reason (not blamed on a zone)"
@@ -482,6 +484,7 @@ object AdminEngine {
         "bypass_needs_price" -> "The time bypass needs a price above zero"
         "unread_price_passes" -> "A fare Sabbaq could not read never rejects the offer"
         "weak_accept_not_offer" -> "A weak accept word beside an amount is no missed offer (home, earnings)"
+        "turbo_waits_for_every_condition" -> "Turbo's instant tap waits for every condition that is on (off = the reference list)"
         else -> key
     }
 

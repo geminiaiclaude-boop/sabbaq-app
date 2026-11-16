@@ -1,5 +1,6 @@
 package app.sabbaq.service.engine
 
+import android.os.SystemClock
 import app.sabbaq.core.engine.RootTap
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -41,15 +42,14 @@ object RootShell {
      */
     fun tap(x: Int, y: Int, width: Int, height: Int, turbo: Boolean, done: (Boolean) -> Unit) {
         if (!rooted) { done(false); return }
-        worker.execute { done(runCatching { send(x, y, width, height, turbo) }.getOrDefault(false)) }
+        worker.execute {
+            done(runCatching { send(x, y, width, height, turbo) }.getOrDefault(false))
+            runCatching { if (rooted && RootTap.scan(device != null, sinceScanMs()) == RootTap.Scan.AFTER_TAP) scan(TAP_TIMEOUT_MS) }
+        }
     }
 
     private fun send(x: Int, y: Int, width: Int, height: Int, turbo: Boolean): Boolean {
-        val now = System.currentTimeMillis()
-        if (device == null || now - scannedAtMs >= RootTap.RESCAN_MS) {
-            scannedAtMs = now
-            device = run("cat /proc/bus/input/devices", RootTap.SU_TIMEOUT_MS)?.second?.let(RootTap::touchDevice)
-        }
+        if (RootTap.scan(device != null, sinceScanMs()) == RootTap.Scan.BEFORE_TAP) scan(TAP_TIMEOUT_MS)
         val dev = device ?: return false
         val random = java.util.Random()
         val script = RootTap.commands(dev, x, y, width, height, turbo, uniform = { Math.random() },
@@ -57,12 +57,24 @@ object RootShell {
         return run(script.joinToString("\n"), TAP_TIMEOUT_MS)?.first == 0
     }
 
+    private fun sinceScanMs(): Long = SystemClock.elapsedRealtime() - scannedAtMs
+
+    /** Reads the device list (RootTap.scan); an answer that names no touch device keeps the one already known. */
+    private fun scan(timeoutMs: Long) {
+        scannedAtMs = SystemClock.elapsedRealtime()
+        run("cat /proc/bus/input/devices", timeoutMs)?.second?.let(RootTap::touchDevice)?.let { device = it }
+    }
+
     private fun open(): Boolean = runCatching {
-        val p = Runtime.getRuntime().exec("su")
+        // Errors join the output that is read: left unread they fill their pipe and the shell stops answering.
+        val p = ProcessBuilder("su").redirectErrorStream(true).start()
         process = p
         input = OutputStreamWriter(p.outputStream)
         output = BufferedReader(InputStreamReader(p.inputStream))
-        run("id", RootTap.SU_TIMEOUT_MS)?.second?.contains("uid=0") == true
+        if (run("id", RootTap.SU_TIMEOUT_MS)?.second?.contains("uid=0") != true) return@runCatching false
+        // The touch device is found here, where the long wait meant for the root prompt holds no tap.
+        scan(RootTap.SU_TIMEOUT_MS)
+        input != null
     }.getOrDefault(false).also { if (!it) close() }
 
     /** Runs [script] in the shell; the exit code of its last command and its output, or null on timeout or a dead shell. */

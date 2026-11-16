@@ -41,21 +41,30 @@ object TripMode {
 
     fun petraStep(root: UiNode, policy: EnginePolicy = EnginePolicy.DEFAULT): TripStep {
         val nodes = flatten(root)
-        if (nodes.any { label(it).let { l -> policy.list("trip.petra_offline").any { w -> w in l } } }) return TripStep.Done
-        if (nodes.any { label(it).let { l -> policy.list("trip.petra_prompt").any { w -> w in l } } && exact(it, policy.list("trip.petra_go_offline")).not() }) {
-            nodes.firstOrNull { exact(it, policy.list("trip.petra_confirm")) }?.let { n -> clickable(n)?.let { return TripStep.Tap(it) } }
+        val offline = policy.words("trip.petra_offline")
+        val prompt = policy.words("trip.petra_prompt")
+        val goOffline = policy.words("trip.petra_go_offline")
+        val confirm = policy.words("trip.petra_confirm")
+        if (nodes.any { has(it, offline) }) return TripStep.Done
+        if (nodes.any { has(it, prompt) && !exact(it, goOffline) }) {
+            nodes.firstOrNull { exact(it, confirm) }?.let { n -> clickable(n)?.let { return TripStep.Tap(it) } }
         }
-        nodes.firstOrNull { label(it).let { l -> policy.list("trip.petra_go_offline").any { w -> w in l } } }?.let { n -> clickable(n)?.let { return TripStep.Tap(it) } }
+        nodes.firstOrNull { has(it, goOffline) }?.let { n -> clickable(n)?.let { return TripStep.Tap(it) } }
         return TripStep.Wait
     }
 
     fun jeenyStep(root: UiNode, menuOpened: Boolean, policy: EnginePolicy = EnginePolicy.DEFAULT): TripStep {
         val nodes = flatten(root)
-        if (nodes.any { label(it).let { l -> policy.list("trip.jeeny_offline").any { w -> w in l } } }) return TripStep.Done
-        nodes.firstOrNull { label(it).let { l -> policy.list("trip.jeeny_end").any { w -> w in l } } }?.let { n -> clickable(n)?.let { return TripStep.Tap(it) } }
-        if (nodes.any { label(it).let { l -> policy.list("trip.jeeny_available").any { w -> w in l } } }) {
-            nodes.firstOrNull { exact(it, policy.list("trip.jeeny_busy")) }?.let { n -> (clickable(n) ?: coveringSibling(n))?.let { return TripStep.Tap(it) } }
-            if (!menuOpened) nodes.firstOrNull { it.description?.lowercase()?.let { d -> policy.list("trip.jeeny_menu").any { w -> w in d } } == true }?.let { n -> clickable(n)?.let { return TripStep.Tap(it) } }
+        val offline = policy.words("trip.jeeny_offline")
+        val end = policy.words("trip.jeeny_end")
+        val available = policy.words("trip.jeeny_available")
+        val busy = policy.words("trip.jeeny_busy")
+        val menu = policy.words("trip.jeeny_menu")
+        if (nodes.any { has(it, offline) }) return TripStep.Done
+        nodes.firstOrNull { has(it, end) }?.let { n -> clickable(n)?.let { return TripStep.Tap(it) } }
+        if (nodes.any { has(it, available) }) {
+            nodes.firstOrNull { exact(it, busy) }?.let { n -> (clickable(n) ?: coveringSibling(n))?.let { return TripStep.Tap(it) } }
+            if (!menuOpened) nodes.firstOrNull { it.description?.lowercase()?.let { d -> menu.any { w -> w in d } } == true }?.let { n -> clickable(n)?.let { return TripStep.Tap(it) } }
         }
         return TripStep.Wait
     }
@@ -73,6 +82,7 @@ object TripMode {
 
     private fun label(n: UiNode) = (n.text ?: n.description).orEmpty().lowercase()
     private fun exact(n: UiNode, words: List<String>) = label(n).trim() in words
+    private fun has(n: UiNode, words: List<String>) = label(n).let { l -> words.any { it in l } }
 
     private fun clickable(node: UiNode): UiNode? {
         var current: UiNode? = node

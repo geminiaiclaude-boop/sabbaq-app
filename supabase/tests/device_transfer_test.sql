@@ -216,3 +216,6 @@ reset role;
 
 -- Stuck drivers and their step (0086).
 \ir stuck_drivers_test.sql
+
+-- Schema 9: turbo's condition rule (0090).
+\ir engine_policy_v9_test.sql

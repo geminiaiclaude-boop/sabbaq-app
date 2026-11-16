@@ -3,6 +3,7 @@ package app.sabbaq.core.engine.zones
 import app.sabbaq.core.engine.DecisionEngine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -16,6 +17,9 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlin.math.cos
 import kotlin.math.sqrt
+
+/** The value when it is a primitive: a map server's answer of another shape is skipped, where the library's `jsonPrimitive` throws. */
+private val JsonElement.primitive: JsonPrimitive? get() = this as? JsonPrimitive
 
 /**
  * One named place of the driver's city: a district, a landmark or a main road. [names] holds every
@@ -88,15 +92,15 @@ object CityIndex {
             val o = e as? JsonObject ?: continue
             val tags = o["tags"] as? JsonObject ?: continue
             val center = o["center"] as? JsonObject
-            val lat = (o["lat"] ?: center?.get("lat"))?.jsonPrimitive?.doubleOrNull ?: continue
-            val lng = (o["lon"] ?: center?.get("lon"))?.jsonPrimitive?.doubleOrNull ?: continue
-            val names = NAME_TAGS.mapNotNull { tags[it]?.jsonPrimitive?.contentOrNull?.trim() }
+            val lat = (o["lat"] ?: center?.get("lat"))?.primitive?.doubleOrNull ?: continue
+            val lng = (o["lon"] ?: center?.get("lon"))?.primitive?.doubleOrNull ?: continue
+            val names = NAME_TAGS.mapNotNull { tags[it]?.primitive?.contentOrNull?.trim() }
                 .flatMap { it.split(';') }.map { it.trim() }.filter { it.isNotEmpty() && !ZoneCacheWarm.junk(it) }.distinct()
             if (names.isEmpty()) continue
             val kind = kindOf(tags)
             val key = kind + ":" + DecisionEngine.fold(names.first())
-            val type = o["type"]?.jsonPrimitive?.contentOrNull
-            val id = o["id"]?.jsonPrimitive?.longOrNull
+            val type = o["type"]?.primitive?.contentOrNull
+            val id = o["id"]?.primitive?.longOrNull
             val osm = if (type != null && id != null) type.first().uppercaseChar() + id.toString() else null
             val old = byKey[key]
             byKey[key] = if (old == null) CityPlace(names, kind, listOf(doubleArrayOf(lat, lng)), osm.takeIf { kind == DISTRICT })
@@ -156,12 +160,12 @@ object CityIndex {
     /** Nominatim `reverse` (zoom 10) → the city's name and box, grown so its edges stay reachable. */
     fun cityFromReverse(body: String): Pair<String, GeoBox>? {
         val o = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull() ?: return null
-        val bb = (o["boundingbox"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull?.toDoubleOrNull() } ?: return null
+        val bb = (o["boundingbox"] as? JsonArray)?.mapNotNull { it.primitive?.contentOrNull?.toDoubleOrNull() } ?: return null
         if (bb.size != 4) return null
         val address = o["address"] as? JsonObject
         val name = listOf("city", "town", "state_district", "county", "state").firstNotNullOfOrNull { k ->
-            address?.get(k)?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-        } ?: o["name"]?.jsonPrimitive?.contentOrNull ?: return null
+            address?.get(k)?.primitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        } ?: o["name"]?.primitive?.contentOrNull ?: return null
         val box = GeoBox(bb[0], bb[2], bb[1], bb[3])
         // A city's box below ~20 km is a district answer; never pan the map into too small an area.
         val minHalfKm = 15.0
@@ -174,7 +178,7 @@ object CityIndex {
      * MultiPolygon) as `[lat, lng]` corners, cut to at most [max] corners for a zone.
      */
     fun outline(geojson: JsonObject?, max: Int = 60): List<DoubleArray> {
-        val type = geojson?.get("type")?.jsonPrimitive?.contentOrNull ?: return emptyList()
+        val type = geojson?.get("type")?.primitive?.contentOrNull ?: return emptyList()
         val coords = geojson["coordinates"] as? JsonArray ?: return emptyList()
         val rings: List<JsonArray> = when (type) {
             "Polygon" -> listOfNotNull(coords.firstOrNull() as? JsonArray)
@@ -184,8 +188,8 @@ object CityIndex {
         val ring = rings.maxByOrNull { it.size } ?: return emptyList()
         val pts = ring.mapNotNull { p ->
             val a = p as? JsonArray ?: return@mapNotNull null
-            val lng = a.getOrNull(0)?.jsonPrimitive?.doubleOrNull
-            val lat = a.getOrNull(1)?.jsonPrimitive?.doubleOrNull
+            val lng = a.getOrNull(0)?.primitive?.doubleOrNull
+            val lat = a.getOrNull(1)?.primitive?.doubleOrNull
             if (lat == null || lng == null) null else doubleArrayOf(lat, lng)
         }.let { if (it.size > 1 && it.first().contentEquals(it.last())) it.dropLast(1) else it }
         return simplify(pts, max)
@@ -204,7 +208,7 @@ object CityIndex {
 
     /** A busy server answers 200 with no elements and a «runtime error … timed out» remark: that is no answer, not "nothing mapped". */
     fun overpassGaveUp(body: String): Boolean = runCatching {
-        val remark = (Json.parseToJsonElement(body) as JsonObject)["remark"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val remark = (Json.parseToJsonElement(body) as JsonObject)["remark"]?.primitive?.contentOrNull.orEmpty()
         remark.contains("error", ignoreCase = true) || remark.contains("timed out", ignoreCase = true)
     }.getOrDefault(true)
 
@@ -224,16 +228,16 @@ object CityIndex {
         return (root["elements"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.mapNotNull { rel ->
             val tags = rel["tags"] as? JsonObject
             val name = listOf("name:ar", "name", "name:en").firstNotNullOfOrNull { k ->
-                tags?.get(k)?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+                tags?.get(k)?.primitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
             } ?: return@mapNotNull null
-            val level = tags?.get("admin_level")?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
+            val level = tags?.get("admin_level")?.primitive?.contentOrNull?.toIntOrNull() ?: 0
             val ways = (rel["members"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-                .filter { it["type"]?.jsonPrimitive?.contentOrNull == "way" && it["role"]?.jsonPrimitive?.contentOrNull != "inner" }
+                .filter { it["type"]?.primitive?.contentOrNull == "way" && it["role"]?.primitive?.contentOrNull != "inner" }
                 .map { m ->
                     (m["geometry"] as? JsonArray).orEmpty().mapNotNull { g ->
                         val o = g as? JsonObject ?: return@mapNotNull null
-                        val lat = o["lat"]?.jsonPrimitive?.doubleOrNull
-                        val lon = o["lon"]?.jsonPrimitive?.doubleOrNull
+                        val lat = o["lat"]?.primitive?.doubleOrNull
+                        val lon = o["lon"]?.primitive?.doubleOrNull
                         if (lat == null || lon == null) null else doubleArrayOf(lat, lon)
                     }
                 }
@@ -272,7 +276,7 @@ object CityIndex {
             val d = e as? JsonObject ?: return@mapNotNull null
             val ring = ZoneCacheWarm.corners(d["p"] as? JsonArray ?: return@mapNotNull null)
             if (ring.size < 3) null
-            else District(d["n"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null, d["l"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0, ring)
+            else District(d["n"]?.primitive?.contentOrNull ?: return@mapNotNull null, d["l"]?.primitive?.contentOrNull?.toIntOrNull() ?: 0, ring)
         }
         Triple(city, at, list)
     }.getOrNull()
@@ -343,15 +347,15 @@ object CityIndex {
             val o = f as? JsonObject ?: return@mapNotNull null
             val props = o["properties"] as? JsonObject ?: return@mapNotNull null
             val c = (o["geometry"] as? JsonObject)?.get("coordinates") as? JsonArray ?: return@mapNotNull null
-            val lng = c.getOrNull(0)?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
-            val lat = c.getOrNull(1)?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
-            val name = props["name"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            val area = listOf("district", "locality", "city").mapNotNull { props[it]?.jsonPrimitive?.contentOrNull }.firstOrNull { it != name }
+            val lng = c.getOrNull(0)?.primitive?.doubleOrNull ?: return@mapNotNull null
+            val lat = c.getOrNull(1)?.primitive?.doubleOrNull ?: return@mapNotNull null
+            val name = props["name"]?.primitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val area = listOf("district", "locality", "city").mapNotNull { props[it]?.primitive?.contentOrNull }.firstOrNull { it != name }
             val label = if (area != null) "$name، $area" else name
-            val key = props["osm_key"]?.jsonPrimitive?.contentOrNull
+            val key = props["osm_key"]?.primitive?.contentOrNull
             val kind = when (key) { "place", "boundary" -> DISTRICT; "highway" -> ROAD; else -> LANDMARK }
-            val osmType = props["osm_type"]?.jsonPrimitive?.contentOrNull
-            val osmId = props["osm_id"]?.jsonPrimitive?.longOrNull
+            val osmType = props["osm_type"]?.primitive?.contentOrNull
+            val osmId = props["osm_id"]?.primitive?.longOrNull
             CityPlace(listOf(label, name).distinct(), kind, listOf(doubleArrayOf(lat, lng)),
                 if (kind == DISTRICT && osmType != null && osmId != null) osmType + osmId else null)
         }
@@ -385,7 +389,7 @@ object CityIndex {
                 val names = (p["n"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull }.orEmpty()
                 val pts = ZoneCacheWarm.corners(p["p"] as? JsonArray ?: JsonArray(emptyList()))
                 if (names.isEmpty() || pts.isEmpty()) null
-                else CityPlace(names, p["k"]?.jsonPrimitive?.contentOrNull ?: LANDMARK, pts, p["o"]?.jsonPrimitive?.contentOrNull)
+                else CityPlace(names, p["k"]?.primitive?.contentOrNull ?: LANDMARK, pts, p["o"]?.primitive?.contentOrNull)
             })
     }.getOrNull()
 

@@ -29,6 +29,18 @@ object RideWindow {
 
     /** A tap at screen coordinates (gesture, root touch) only while the ride app's window is the active one. */
     fun mayTapAt(activePackage: String?, isRideApp: (String?) -> Boolean): Boolean = activePackage != null && isRideApp(activePackage)
+
+    /**
+     * Whether the read of a changed part of the screen is acted on, or the whole window is read instead. A part with
+     * no offer and no trip says nothing. Jeeny's trip screen confirms a waiting tap only through the whole window's
+     * check, so a part that shows it while a tap waits books that read: passed on as it was, it confirmed nothing and
+     * the confirmation waited for another screen change or for the watchdog.
+     */
+    fun partDecides(aborted: Boolean, hasAccept: Boolean, isActiveRide: Boolean, jeeny: Boolean, tapPending: Boolean): Boolean = when {
+        aborted -> false
+        hasAccept -> true
+        else -> isActiveRide && !(jeeny && tapPending)
+    }
 }
 
 /** The reference engine's post-tap check for Jeeny (`AbstractC2279pu`, reference engine notes). */
@@ -70,8 +82,8 @@ object PostAcceptVerifier {
             }
         }
         val texts = collectTexts(root)
-        val still = policy.list("verify.still_offer").map { it.lowercase() }
-        val active = policy.list("verify.active_ride").map { it.lowercase() }
+        val still = policy.words("verify.still_offer")
+        val active = policy.words("verify.active_ride")
         if (texts.any { t -> still.any { it in t } }) return PostAcceptOutcome.StillOffer
         if (texts.any { t -> active.any { it in t } }) return PostAcceptOutcome.Confirmed(null)
         return PostAcceptOutcome.Inconclusive

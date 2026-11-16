@@ -32,6 +32,9 @@ data class EnginePolicy(
     /** How offers are decided beyond the driver's conditions (schema 6). */
     val decision: DecisionRules = DecisionRules(),
 ) {
+    private val resolved = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+    private val lowered = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+
     /**
      * How offers are decided beyond the driver's own conditions (schema 6, owner 2026-11-11: the decision logic must
      * be fixable remotely once this version is out). Every behaviour of the 2026-11-11 review can be tuned or turned
@@ -63,6 +66,8 @@ data class EnginePolicy(
         val unreadPricePasses: Boolean = true,
         /** Schema 8: a weak accept word beside an amount is no missed offer (PartialFrame.notAnOffer); false is the rule before it. */
         val weakAcceptNotOffer: Boolean = true,
+        /** Schema 9: turbo's instant tap is off while any condition the decision applies is on (EngineConfig.anyFilterActive); false is the reference engine's shorter list. */
+        val turboWaitsForEveryCondition: Boolean = true,
     ) {
         /** The built-in groups and [placeTerms]. */
         val terms: BilingualTerms.Dictionary by lazy { BilingualTerms.withExtra(placeTerms) }
@@ -73,9 +78,12 @@ data class EnginePolicy(
                 "keep_condition_reason" to true, "other_language" to true, "other_language_whole_word" to true,
                 "alias_without_location" to true, "bypass_needs_price" to true,
                 "unread_price_passes" to true, "weak_accept_not_offer" to true,
+                "turbo_waits_for_every_condition" to true,
             )
             /** Flags phones of schema 7 and below refuse as unknown. */
             val SCHEMA8_FLAGS = setOf("unread_price_passes", "weak_accept_not_offer")
+            /** Flags phones of schema 8 and below refuse as unknown. */
+            val SCHEMA9_FLAGS = setOf("turbo_waits_for_every_condition")
         }
     }
 
@@ -200,10 +208,18 @@ data class EnginePolicy(
             list("zones.son_words").map { it.lowercase() }.toSet())
     }
 
+    /** The list in force for [key]: the built-in one, or it with this policy's words added and removed (built once, not per screen node). */
     fun list(key: String): List<String> {
         val base = LISTS[key]?.base ?: return emptyList()
-        return lists[key]?.over(base) ?: base
+        val delta = lists[key] ?: return base
+        return resolved.getOrPut(key) { delta.over(base) }
     }
+
+    /**
+     * [list] in lower case, for words looked for in a text that was lower-cased first. A word the administrator
+     * writes with a capital letter stays as written in [list], and compared that way it never matched.
+     */
+    fun words(key: String): List<String> = lowered.getOrPut(key) { list(key).map { it.lowercase() } }
 
     /**
      * Words this policy adds that are screen labels (buttons, statuses, units), kept verbatim in
@@ -344,7 +360,7 @@ data class EnginePolicy(
         /** Lists older phones (schema 1) do not know: a policy using them, or "reading", is schema 2. */
         val SCHEMA2_LISTS = setOf("verify.still_offer", "verify.active_ride", "host.offer_signal")
         /** The newest policy schema this build reads; sent with every policy request. */
-        const val SCHEMA = 8
+        const val SCHEMA = 9
         const val MAX_FIXED_MINUTES = 60
         const val MAX_PHRASES = 20
         const val MAX_PHRASE_MINUTES = 120
@@ -420,6 +436,9 @@ data class EnginePolicy(
             val usesSchema8 = (body["decision"] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA8_KEYS } ||
                 (body["lists"] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA8_KEYS }
             if (usesSchema8 && schema != null && schema < 8) errors += "schema_needs_8"
+            // Older phones refuse turbo's condition rule as unknown: a policy using it is schema 9.
+            val usesSchema9 = (body["decision"] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA9_KEYS }
+            if (usesSchema9 && schema != null && schema < 9) errors += "schema_needs_9"
 
             val lists = LinkedHashMap<String, Delta>()
             (body["lists"] ?: JsonObject(emptyMap())).let { el ->
@@ -598,7 +617,8 @@ data class EnginePolicy(
                     flag("other_language_whole_word"), flag("alias_without_location"), flag("bypass_needs_price"), terms ?: d.placeTerms,
                     int("max_holds", MAX_HOLDS, d.maxHolds), int("clock_tamper_hours", CLOCK_TAMPER_HOURS, d.clockTamperHours),
                     zoneHoldMs = zoneHold ?: d.zoneHoldMs, zoneHolds = int("zone_holds", ZONE_HOLDS_RANGE, d.zoneHolds),
-                    unreadPricePasses = flag("unread_price_passes"), weakAcceptNotOffer = flag("weak_accept_not_offer"))
+                    unreadPricePasses = flag("unread_price_passes"), weakAcceptNotOffer = flag("weak_accept_not_offer"),
+                    turboWaitsForEveryCondition = flag("turbo_waits_for_every_condition"))
             }
 
             return if (errors.isEmpty()) Result.success(EnginePolicy(version!!, lists, timing, switches, reading, tap, profiles, zones, decision))
@@ -621,6 +641,8 @@ data class EnginePolicy(
         val DECISION_KEYS = setOf("destination_hold_ms", "place_terms", "max_holds", "clock_tamper_hours", "zone_hold_ms", "zone_holds") + DecisionRules.FLAGS.keys
         /** Parts phones of schema 7 and below refuse: a policy using one is schema 8. */
         val SCHEMA8_KEYS = setOf("zone_hold_ms", "zone_holds", "zones.street_words", "zones.son_words") + DecisionRules.SCHEMA8_FLAGS
+        /** Parts phones of schema 8 and below refuse: a policy using one is schema 9. */
+        val SCHEMA9_KEYS: Set<String> = DecisionRules.SCHEMA9_FLAGS
         val ZONE_HOLD = 0L..600L
         val ZONE_HOLDS_RANGE = 0..4
         val MAX_HOLDS = 0..4

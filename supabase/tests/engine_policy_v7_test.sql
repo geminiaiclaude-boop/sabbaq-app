@@ -13,5 +13,5 @@ select pg_temp.expect_v7('schema_needs_7' = any(private.engine_policy_errors('{"
 select pg_temp.expect_v7('timing:semantic_cap_ms' = any(private.engine_policy_errors('{"schema":7,"timing":{"semantic_cap_ms":20}}'::jsonb)), 'below the bounds');
 select pg_temp.expect_v7('timing:semantic_cap_ms' = any(private.engine_policy_errors('{"schema":7,"timing":{"semantic_cap_ms":5000}}'::jsonb)), 'above the bounds');
 select pg_temp.expect_v7(private.engine_policy_errors('{"schema":6,"timing":{"min_tap_hold_ms":60}}'::jsonb) = '{}', 'schema 6 still passes');
-select pg_temp.expect_v7('schema' = any(private.engine_policy_errors('{"schema":9}'::jsonb)), 'schema 9 is unknown');
+select pg_temp.expect_v7('schema' = any(private.engine_policy_errors(jsonb_build_object('schema', (private.engine_policy_spec() ->> 'schema')::int + 1))), 'a schema above the newest is unknown');
 select pg_temp.expect_v7((private.engine_policy_spec() ->> 'schema')::int >= 7, 'the spec reads schema 7');

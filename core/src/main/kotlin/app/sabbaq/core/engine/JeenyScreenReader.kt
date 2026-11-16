@@ -168,7 +168,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         var timeHintSeen = false
         val reading = config.policy.reading
         val phrases = reading.jeenyTimePhrases.map { it.text.lowercase() to it.minutes } + config.policy.list("jeeny.spoken_minutes").map { it.lowercase() to 1 }
-        val earnWords = config.policy.list("jeeny.earn_words")
+        val earnWords = config.policy.words("jeeny.earn_words")
         val fareNumbers = ArrayList<SplitFare.Spot>()
         val fareUnits = ArrayList<SplitFare.Spot>()
         val fareEarnings = ArrayList<SplitFare.Spot>()
@@ -393,7 +393,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         // On a trip screen only an explicit accept word ("قبول" / "accept") makes an offer.
         if (activeRide && (accept == null || !acceptStrong)) return ParsedRide(isActiveRide = true, nodesVisited = visited)
 
-        val splitPrice = if (price != null || !config.policy.switches.splitFare) null else SplitFare.nearest(fareNumbers.filter { it.value != minutes?.toDouble() }, fareUnits, fareEarnings, screenHeight)
+        val splitPrice = if (price != null || !switches.splitFare) null else SplitFare.nearest(fareNumbers.filter { it.value != minutes?.toDouble() }, fareUnits, fareEarnings, screenHeight)
         val finalPrice = price ?: splitPrice ?: fallbackPrice ?: if (currencySeen) currencyLessPrice else null
         val collectMode = collect || (addressWhenNoPrice && finalPrice == null)
         val destination: String?
@@ -486,7 +486,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         // Jeeny writes «You’ll earn» with a typographic apostrophe.
         val plain = lower.replace('’', '\'').replace('‘', '\'').replace('ʼ', '\'')
         if (plain.startsWith("صافي") || NOT_ADDRESS.any { it in plain } || RIDE_CHIP.any { plain.startsWith(it) } || plain.trim() in RIDE_TYPE ||
-            SplitFare.isEarning(plain, config.policy.list("jeeny.earn_words"))) return false
+            SplitFare.isEarning(plain, config.policy.words("jeeny.earn_words"))) return false
         if (lex.noiseWord.found(norm) || lex.online.found(norm)) return false
         if (JeenyLexicon.LEADING_DISTANCE.found(lower) || lex.time.found(norm)) return false
         if (norm.startsWith("يبعُد") || norm.startsWith("يبعد")) return false
