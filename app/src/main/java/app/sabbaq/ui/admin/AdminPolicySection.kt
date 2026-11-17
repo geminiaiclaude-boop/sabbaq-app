@@ -129,7 +129,7 @@ internal fun AdminPolicySection(session: AdminSession, part: PolicyPart) {
         SabbaqSectionTitle((if (LocaleManager.isArabic()) "العرض والاشتراك" else "Offer and subscription"), (if (LocaleManager.isArabic()) "ما يراه السائق عند التجربة والشراء. يُحفظ كله معًا بزر واحد بعد مراجعته." else "What a driver sees for the trial and purchase. Everything saves together with one button after review."))
         if (confirmed == null) Text(if (everLoaded) (if (LocaleManager.isArabic()) "لا توجد سياسة مؤكدة حاليًا." else "No confirmed policy currently.") else (if (LocaleManager.isArabic()) "لم تُحمّل سياسة مؤكدة بعد." else "No confirmed policy loaded yet."),
             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
+        AdminNoticeLine(notice)
         SabbaqCard(title = if (LocaleManager.isArabic()) "كما يراه السائق" else "As a driver sees it") {
             Text(offerPreview(trialEnabled, trialDays, price, subscriptionDays, whatsapp.isNotBlank() || contact.isNotBlank()),
                 style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("admin-policy-preview"))

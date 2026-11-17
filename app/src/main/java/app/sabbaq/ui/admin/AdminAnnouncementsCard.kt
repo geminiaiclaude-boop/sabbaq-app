@@ -163,7 +163,7 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
         item(key = "editor") {
             SabbaqCard(title = stringResource(R.string.ad_new_announcement),
                 subtitle = stringResource(R.string.ad_shown_as_a_popup_in)) {
-                SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
+                AdminNoticeLine(notice)
                 Text(stringResource(R.string.ad_icon), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Announcements.ICONS.forEach { name ->

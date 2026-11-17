@@ -54,14 +54,19 @@ object AdminInputs {
         data object Invalid : Whatsapp
     }
 
-    /** wa.me digits: 05XXXXXXXX becomes 9665XXXXXXXX and a 00 prefix is dropped. */
+    /** wa.me digits: 05XXXXXXXX becomes 9665XXXXXXXX, a Jordanian 07[789]XXXXXXX becomes 9627…, and a 00 prefix is dropped. */
     fun whatsapp(raw: String): Whatsapp {
         var digits = normalizeDigits(raw).filterNot { it.isWhitespace() || it in "()+-" }
         if (digits.isEmpty()) return Whatsapp.Empty
         if (Regex("^05\\d{8}$").matches(digits)) digits = "966" + digits.substring(1)
+        else if (Regex("^07[789]\\d{7}$").matches(digits)) digits = "962" + digits.substring(1)
         else if (Regex("^00[1-9].*").matches(digits)) digits = digits.substring(2)
         return if (WHATSAPP.matches(digits)) Whatsapp.Valid(digits) else Whatsapp.Invalid
     }
+
+    /** A WhatsApp chat with [digits] (from [whatsapp]) opening on [text]. */
+    fun whatsappLink(digits: String, text: String): String =
+        "https://wa.me/$digits?text=" + java.net.URLEncoder.encode(text, "UTF-8").replace("+", "%20")
 
     fun isHttpsContact(value: String): Boolean =
         Regex("^https://\\S+$").matches(value) && value.toByteArray(Charsets.UTF_8).size <= MAX_CONTACT_URL_BYTES

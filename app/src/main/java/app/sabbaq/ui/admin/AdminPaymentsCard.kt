@@ -177,7 +177,7 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
                 }
             }
         }
-        SabbaqAnimatedMessage(message?.text, message?.tone ?: SabbaqTone.Info)
+        AdminNoticeLine(message)
         SabbaqButton(stringResource(R.string.ad_reload), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
     }
 }
@@ -263,7 +263,7 @@ internal fun AdminPaymentSettingsCard(session: AdminSession) {
         field("note", stringResource(R.string.ad_note_under_the_bank_details), 300)
         field("whatsapp", stringResource(R.string.ad_whatsapp_for_this_country_only), 16, true)
         if (drafts.keys.any { it != country }) Text(stringResource(R.string.ad_pay_unsaved_other_country), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        SabbaqAnimatedMessage(message?.text, message?.tone ?: SabbaqTone.Info)
+        AdminNoticeLine(message)
         SabbaqButton(stringResource(R.string.ad_save_this_country_s_settings), enabled = on, busy = busy,
             modifier = Modifier.testTag("admin-pay-save"), onClick = {
                 val problem = validate(country, f, enabled, ar)

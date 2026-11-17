@@ -274,7 +274,7 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                         label = { Text((if (LocaleManager.isArabic()) "غير المقروءة" else "Unread") + " ${threads.orEmpty().count { it.unread > 0 }}") })
                 }
                 OutlinedButton(onClick = { refreshTick++ }, enabled = !loadingList) { Text(if (loadingList) (if (LocaleManager.isArabic()) "جارٍ التحديث…" else "Refreshing…") else (if (LocaleManager.isArabic()) "تحديث" else "Refresh")) }
-                SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
+                AdminNoticeLine(notice)
             }
         }
         val list = threads?.filter { t ->
@@ -362,7 +362,7 @@ private fun ConversationView(
                 }
             }
         }
-        SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+        AdminNoticeLine(notice)
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when {

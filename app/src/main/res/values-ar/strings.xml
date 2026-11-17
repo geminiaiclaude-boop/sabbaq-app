@@ -1385,6 +1385,9 @@
     <string name="ad_withdraw">إلغاء التأكيد</string>
     <string name="ad_code_for_a_new_password">رمز لكلمة مرور جديدة</string>
     <string name="ad_whatsapp_the_number">واتساب إلى الرقم</string>
+    <string name="ad_whatsapp_driver_greeting">مرحبًا %1$s، معك فريق سبّاق.</string>
+    <string name="ad_whatsapp_the_driver">مراسلة السائق على واتساب</string>
+    <string name="ad_whatsapp_open_failed">تعذر فتح واتساب على هذا الجوال.</string>
     <string name="ad_call_the_number">اتصل بالرقم</string>
     <string name="ad_email">البريد</string>
     <string name="ad_account_status">حالة الحساب</string>

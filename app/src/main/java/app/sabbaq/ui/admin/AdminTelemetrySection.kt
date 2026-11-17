@@ -130,7 +130,7 @@ internal fun AdminTelemetrySection(session: AdminSession, consume: () -> AdminRe
                         busy = false
                     }
                 })
-                SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
+                AdminNoticeLine(notice)
             }
         }
         when (val current = view) {

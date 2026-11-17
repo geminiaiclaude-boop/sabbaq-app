@@ -215,7 +215,7 @@ internal fun AdminRevenueCard(session: AdminSession) {
         subtitle = stringResource(R.string.ad_transfers_the_administration_approved_saudi)) {
         AdminChoice(stringResource(R.string.ad_period), listOf(3 to (stringResource(R.string.ad_3_months)), 6 to (stringResource(R.string.ad_6_months)),
             12 to (stringResource(R.string.ad_a_year)), 24 to (stringResource(R.string.ad_two_years))), months, onSelect = { months = it })
-        SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
+        AdminNoticeLine(notice)
         val list = report
         when {
             list == null -> Text(stringResource(R.string.ref_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -279,7 +279,7 @@ internal fun AdminAuditSection(session: AdminSession) {
                     SabbaqChip(selected = action == null, onClick = { action = null }, label = { Text(stringResource(R.string.afe_target_all)) })
                     actions.forEach { a -> SabbaqChip(selected = action == a, onClick = { action = a }, label = { Text(AdminControl.actionLabel(a), maxLines = 1) }) }
                 }
-                SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
+                AdminNoticeLine(notice)
             }
         }
         if (!loading && items.isEmpty()) item(key = "empty") {
@@ -359,7 +359,7 @@ internal fun AdminAdminsCard(session: AdminSession) {
                         if (!AdminControl.identityOk(identity)) notice = failure(if (ar) "أدخل بريدًا صحيحًا أو رقم جوال." else "Enter a valid e-mail or phone number.")
                         else confirmAdd = true
                     })
-                SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
+                AdminNoticeLine(notice)
             }
         }
     }

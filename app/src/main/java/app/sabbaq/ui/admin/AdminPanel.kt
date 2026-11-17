@@ -160,7 +160,9 @@ fun AdminPanel() {
             session.locked != null -> AdminGate(session.locked.orEmpty(), retry = { attempt++ }, retryText = stringResource(R.string.adm_continue))
             else -> AdminWorkspace(session)
         }
+        AdminToastHost(Modifier.align(Alignment.TopCenter))
     }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { AdminToast.reset() } }
 }
 
 @Composable

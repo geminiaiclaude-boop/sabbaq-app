@@ -238,7 +238,7 @@ internal fun AdminZonesCard(session: AdminSession) {
                     busy = false
                 }
             })
-        app.sabbaq.ui.SabbaqAnimatedMessage(message?.text, message?.tone ?: app.sabbaq.ui.SabbaqTone.Info)
+        AdminNoticeLine(message)
         SabbaqButton(stringResource(R.string.ad_reload), onClick = { drafts.clear(); reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
     }
 

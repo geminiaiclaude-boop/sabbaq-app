@@ -235,7 +235,7 @@ internal fun AdminLearningCard(session: AdminSession) {
         AdminField(stringResource(R.string.ad_noise_words), noise, { noise = it }, enabled = !busy, maxLength = 800)
         Text(stringResource(R.string.ad_a_wrong_accept_word_can),
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-        SabbaqAnimatedMessage(message?.text, message?.tone ?: SabbaqTone.Info)
+        AdminNoticeLine(message)
         SabbaqButton(stringResource(R.string.ad_publish_the_lexicon_to_every), enabled = report != null && !busy, busy = busy,
             modifier = Modifier.testTag("admin-lexicon-publish"), onClick = {
                 asking = AdminAsk(AdminAsk.Kind.LEXICON) {
@@ -313,7 +313,7 @@ internal fun AdminReleaseCard(session: AdminSession) {
         AdminField(stringResource(R.string.ad_what_s_new_english), notesEn, { notesEn = it }, enabled = !busy, maxLength = 1000, singleLine = false, minLines = 2)
         AdminField(stringResource(R.string.ad_minimum_allowed_optional_below_it),
             minCode, { minCode = it.filter(Char::isDigit) }, enabled = !busy, keyboard = KeyboardType.Number, ltr = true)
-        SabbaqAnimatedMessage(message?.text, message?.tone ?: SabbaqTone.Info)
+        AdminNoticeLine(message)
         SabbaqButton(stringResource(R.string.ad_publish_the_update), enabled = !busy, busy = busy,
             modifier = Modifier.fillMaxWidth().testTag("admin-release-publish"), onClick = {
                 val impact = AdminFleet.releaseImpact(current?.adoption.orEmpty(), minCode.toLongOrNull())

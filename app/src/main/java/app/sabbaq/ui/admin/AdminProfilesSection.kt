@@ -110,7 +110,7 @@ internal fun AdminProfilesSection(session: AdminSession) {
             }
             AdminField((if (LocaleManager.isArabic()) "محتوى الملف (JSON)" else "Profile content (JSON)"), body, { body = it }, maxLength = 200_000, ltr = true, singleLine = false, minLines = 14,
                 textStyle = monoStyle, enabled = !publishing, modifier = Modifier.testTag("admin-profile-body"))
-            SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
+            AdminNoticeLine(notice)
             SabbaqButton((if (LocaleManager.isArabic()) "نشر الملف" else "Publish the profile"), busy = publishing, busyText = (if (LocaleManager.isArabic()) "جارٍ النشر…" else "Publishing…"), enabled = !loading, modifier = Modifier.testTag("admin-profile-publish"), onClick = {
                 val draft = AdminRepository.validateProfile(body, profiles.orEmpty())
                 draft.exceptionOrNull()?.let { notice = failure(it.message ?: (if (LocaleManager.isArabic()) "المحتوى غير صالح." else "The content is invalid.")); return@SabbaqButton }

@@ -173,7 +173,7 @@ internal fun AdminCodesSection(session: AdminSession) {
                         exporting = false
                     }
                 })
-                SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
+                AdminNoticeLine(notice)
                 if (generated.isNotEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text((if (LocaleManager.isArabic()) "الأكواد الجديدة (${generated.size})" else "New codes (${generated.size})"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))

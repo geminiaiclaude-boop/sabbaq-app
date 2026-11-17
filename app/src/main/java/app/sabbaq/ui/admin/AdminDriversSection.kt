@@ -178,7 +178,7 @@ private fun StuckDriversPage(session: AdminSession, onOpen: (String) -> Unit, on
     LazyColumn(Modifier.fillMaxSize().testTag("admin-stuck"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "head") {
             SabbaqCard(title = stringResource(R.string.ad_stuck_title), subtitle = stringResource(R.string.ad_stuck_sub)) {
-                SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
+                AdminNoticeLine(notice)
                 list?.let { l ->
                     if (l.isEmpty()) Text(stringResource(R.string.ad_stuck_empty))
                     app.sabbaq.admin.StuckDrivers.counts(l).forEach { (step, n) ->
@@ -299,7 +299,7 @@ private fun DriversTable(session: AdminSession, state: DriversTableState, flash:
                     }
                 }
                 val message = notice ?: flash
-                SabbaqAnimatedMessage(message?.text, message?.tone ?: SabbaqTone.Info)
+                AdminNoticeLine(message)
                 OutlinedButton(enabled = !exporting && saveFile != null, modifier = Modifier.testTag("admin-drivers-export"), onClick = {
                     scope.launch {
                         exporting = true
@@ -535,6 +535,21 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 // The same ID the driver copies from «حسابي» (0070 finds the account by it).
                 app.sabbaq.ui.AccountId.of(r.id)?.let { AdminFact(stringResource(R.string.acc_id_label), it, ltr = true) }
                 AdminFact(stringResource(R.string.ad_phone), r.phone.ifEmpty { stringResource(R.string.ad_none_2) }, ltr = r.phone.isNotEmpty())
+                // Message the driver on WhatsApp, or call, from their page (owner, 2026-11-16).
+                (app.sabbaq.admin.AdminInputs.whatsapp(r.phone) as? app.sabbaq.admin.AdminInputs.Whatsapp.Valid)?.digits?.let { digits ->
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    val greeting = stringResource(R.string.ad_whatsapp_driver_greeting, r.name.ifBlank { stringResource(R.string.ad_stuck_no_name) })
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SabbaqButton(stringResource(R.string.ad_whatsapp_the_driver), fillWidth = false, modifier = Modifier.testTag("admin-driver-whatsapp"), onClick = {
+                            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse(app.sabbaq.admin.AdminInputs.whatsappLink(digits, greeting)))) }
+                                .onFailure { notice = failure(context.getString(R.string.ad_whatsapp_open_failed)) }
+                        })
+                        SabbaqButton(stringResource(R.string.ad_call_the_number), fillWidth = false, style = SabbaqButtonStyle.Secondary, onClick = {
+                            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:+$digits"))) }
+                        })
+                    }
+                }
                 d.phoneAccount?.let { pa ->
                     // Registered without an SMS code (0060): the administration confirms it after speaking to the driver as Sabbaq.
                     AdminFact(stringResource(R.string.ad_number_check), if (pa.verifiedAt != null)
@@ -643,8 +658,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
             onDismiss = { confirmReset = false },
         )
     }
-    SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info,
-        Modifier.align(Alignment.BottomCenter).padding(16.dp).clickable { notice = null }.testTag("admin-driver-notice"))
+    AdminNoticeLine(notice)
     }
 }
 
@@ -849,7 +863,7 @@ private fun AdminDriverAccessCard(
                     busy = false; running = null
                 }
             })
-        SabbaqAnimatedMessage(result?.text, result?.tone ?: app.sabbaq.ui.SabbaqTone.Info, Modifier.testTag("admin-access-result"))
+        AdminNoticeLine(result)
     }
     confirm?.let { what ->
         AdminConfirm(

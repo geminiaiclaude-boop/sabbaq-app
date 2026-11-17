@@ -1378,6 +1378,9 @@ Write your problem or question and our team will reply here during working hours
     <string name="ad_withdraw">Withdraw</string>
     <string name="ad_code_for_a_new_password">Code for a new password</string>
     <string name="ad_whatsapp_the_number">WhatsApp the number</string>
+    <string name="ad_whatsapp_driver_greeting">Hello %1$s, this is the Sabbaq team.</string>
+    <string name="ad_whatsapp_the_driver">WhatsApp the driver</string>
+    <string name="ad_whatsapp_open_failed">Could not open WhatsApp on this phone.</string>
     <string name="ad_call_the_number">Call the number</string>
     <string name="ad_email">Email</string>
     <string name="ad_account_status">Account status</string>

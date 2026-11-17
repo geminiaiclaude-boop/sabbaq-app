@@ -108,7 +108,7 @@ internal fun AdminGeocodeCard(session: AdminSession) {
                     }
                 })
         }
-        app.sabbaq.ui.SabbaqAnimatedMessage(message?.text, message?.tone ?: app.sabbaq.ui.SabbaqTone.Info)
+        AdminNoticeLine(message)
         SabbaqButton(stringResource(R.string.ad_save_geocoding_settings), enabled = state != null && !busy, busy = busy,
             busyText = stringResource(R.string.ma_logout_saving_btn), modifier = Modifier.testTag("admin-geocode-save"), onClick = {
                 val m = monthly.toIntOrNull()

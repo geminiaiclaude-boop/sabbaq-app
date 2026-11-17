@@ -174,7 +174,7 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
                     },
                     busy = sending, busyText = (if (LocaleManager.isArabic()) "جارٍ الإرسال…" else "Sending…"), modifier = Modifier.testTag("admin-notification-send"),
                 )
-                SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
+                AdminNoticeLine(notice)
             }
         }
         item(key = "sent-head") {

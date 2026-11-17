@@ -128,7 +128,7 @@ internal fun AdminSocialLinksSection(session: AdminSession) {
         item(key = "intro") {
             SabbaqCard(title = stringResource(R.string.ad_sabbaq_accounts),
                 subtitle = stringResource(R.string.ad_drivers_see_them_in_settings)) {
-                SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
+                AdminNoticeLine(notice)
                 // A failed load offers a retry; it stayed on «loading» for good.
                 if (!loaded && notice?.tone == SabbaqTone.Error) SabbaqButton(stringResource(R.string.ss_retry), onClick = { reload++ })
                 else if (!loaded) Text(stringResource(R.string.ref_loading))

@@ -106,7 +106,7 @@ internal fun AdminEngineSection(session: AdminSession) {
         item(key = "live") {
             SabbaqCard(title = stringResource(R.string.ad_remote_engine),
                 subtitle = stringResource(R.string.ad_what_the_engine_reads_its)) {
-                SabbaqAnimatedMessage(notice?.text, notice?.tone ?: SabbaqTone.Info)
+                AdminNoticeLine(notice)
                 Text(stringResource(R.string.ad_active_for_every_phone), style = MaterialTheme.typography.labelLarge)
                 if (active == null) Text(stringResource(R.string.ad_none_the_values_built_into),
                     style = MaterialTheme.typography.bodyMedium)
