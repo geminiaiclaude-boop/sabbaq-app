@@ -25,24 +25,24 @@ import java.util.concurrent.TimeUnit
 /**
  * The remote engine on the phone (docs/REMOTE_ENGINE_CODE.md; owner 2026-11-17: «المحرك يصلح عن بعد في جميع الجوانب»).
  * The engine policy names a signed package ([EnginePolicy.EngineCodeRef]); this loads it into Google's JavaScript sandbox
- * (V8, an isolated process, allowed by Google Play) and reads every ride-app screen with it in place of the built-in
- * engine ("live"), or beside it to compare ("shadow").
- *
- * The built-in engine is never far: a package that is not verified, not of this app's boundary ([EngineCode.API]), that
- * reads the self-test screens differently from the built-in engine, that is slow on this phone ([LIVE_LIMIT_MS]), or
- * that fails three times in ten minutes is not used, and the last of these is blocked on this phone. Any read that fails
- * or overruns [READ_TIMEOUT_MS] falls back to the built-in reader on the same screen, so no offer waits on it.
+ * (V8, an isolated process, allowed by Google Play). In "live" it IS the reader: every ride-app screen is read by it, on
+ * every phone, slow or fast, however differently from the built-in engine it reads (that difference is the fix). The
+ * built-in reader only reads a screen the remote engine gave no answer for at all (a crash or an overrun of
+ * [READ_TIMEOUT_MS]), because any reading is better than none; such reads are counted (rc_read_fail) and the sandbox is
+ * restarted. Nothing on the phone ever retires a live package for the built-in engine: only the server replaces it.
+ * In "shadow" the built-in engine decides and the package is compared with it (rc_agree / rc_differ).
  */
 object RemoteEngine {
     private const val PREFS = "sabbaq_remote_engine"
-    private const val KEY_BLOCKED = "blocked_v1"
     private const val KEY_FLOOR = "floor_v1"
-    /** A read that takes longer than this is abandoned for the built-in reader on the same screen. */
-    const val READ_TIMEOUT_MS = 60L
-    /** The median read on this phone must stay under this for the remote engine to read live (the built-in takes ~1–3 ms). */
-    const val LIVE_LIMIT_MS = 12L
+    /** A read with no answer after this is read by the built-in reader on the same screen (V8 without JIT reads in ~7 ms). */
+    const val READ_TIMEOUT_MS = 150L
     private const val FAILURE_WINDOW_MS = 10 * 60_000L
+    /** Failed reads in [FAILURE_WINDOW_MS] after which the sandbox is restarted with the same package. */
     private const val FAILURE_LIMIT = 3
+    /** A package that could not load is tried again after this, doubling up to [RELOAD_MAX_MS]. */
+    private const val RELOAD_FIRST_MS = 30_000L
+    private const val RELOAD_MAX_MS = 30 * 60_000L
     private const val ENGINE = "globalThis.sabbaq_engine.app.sabbaq.core.engine.remote"
 
     enum class State { OFF, LOADING, READY, FAILED }
@@ -57,27 +57,30 @@ object RemoteEngine {
     @Volatile private var isolate: JavaScriptIsolate? = null
     @Volatile private var configuredKey: Int = 0
     @Volatile private var policyJson: String = ""
-    @Volatile private var blocked: Set<Int> = emptySet()
+    @Volatile private var reloadGapMs = RELOAD_FIRST_MS
+    private val retry = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "sabbaq-remote-engine-retry").apply { isDaemon = true } }
+    /** The package the policy names now; a load that failed is retried while it stays the same. */
+    @Volatile private var wanted: EnginePolicy.EngineCodeRef? = null
     @Volatile private var appContext: Context? = null
     private val failures = ArrayDeque<Long>()
     /** Loading and configuring happen on one thread; reads come from the engine host's read thread. */
     private val loader = Executors.newSingleThreadExecutor { r -> Thread(r, "sabbaq-remote-engine").apply { isDaemon = true } }
     private val json = Json
 
-    /** Whether reads go to the remote engine now. */
+    /** Whether reads go to the remote engine now: a loaded live package always reads, whatever the phone's speed. */
     val live: Boolean get() = state == State.READY && liveHere
 
     /** The engine policy in use changed (EnginePolicyRepository): load its package, or close the old one. */
     fun onPolicy(context: Context, policy: EnginePolicy, rawPolicy: String) {
         val app = context.applicationContext
         appContext = app
-        if (blocked.isEmpty()) blocked = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(KEY_BLOCKED, emptySet())
-            .orEmpty().mapNotNull { it.toIntOrNull() }.toSet()
         policyJson = rawPolicy
         configuredKey = 0
         val ref = policy.code
-        if (ref == null || ref.version in blocked) { loader.execute { close("none") }; return }
+        if (ref == null) { wanted = null; loader.execute { close("none") }; return }
         if (ref == loaded && state != State.FAILED) return
+        wanted = ref
+        reloadGapMs = RELOAD_FIRST_MS
         loader.execute { load(app, ref) }
     }
 
@@ -85,10 +88,14 @@ object RemoteEngine {
         close("replaced")
         state = State.LOADING
         fun fail(why: String) {
-            state = State.FAILED
-            report("rc_load_fail", "v=${ref.version},why=$why")
+            report("rc_load_fail", "v=${ref.version},why=${why.take(40)}")
             close(why)
             state = State.FAILED
+            // Refusals no retry changes (another boundary, an older or unsigned package, no sandbox here) are final.
+            if (why.startsWith("api_") || why in setOf("rollback", "unsupported", "webview_old", "sha256", "signature", "no_key")) return
+            val gap = reloadGapMs
+            reloadGapMs = minOf(gap * 2, RELOAD_MAX_MS)
+            retry.schedule({ if (wanted == ref) loader.execute { if (wanted == ref && state == State.FAILED) load(context, ref) } }, gap, TimeUnit.MILLISECONDS)
         }
         if (ref.api != EngineCode.API) return fail("api_${ref.api}")
         EngineCodeSignature.rollback(ref.version, floor(context))?.let { return fail(it) }
@@ -108,30 +115,25 @@ object RemoteEngine {
             val api = iso.evaluateJavaScriptAsync("String($ENGINE.engineApi())").get(5, TimeUnit.SECONDS)
             if (api != EngineCode.API.toString()) return fail("api_js_$api")
             loaded = ref
-            // The package must read the self-test screens exactly as the built-in engine does before it reads one offer.
+            // The runtime check: the package must read each made-up offer as an offer with its fare. It is NOT compared with
+            // the built-in engine, whose reading the package exists to replace.
             val cfg = EngineConfig()
             if (!configure(cfg)) return fail("configure")
-            var slowest = 0L
-            val times = ArrayList<Long>()
             for ((app, screen) in ReaderWarmup.screens) {
-                val built = RideApps.read(app, screen, 2400, cfg, null, { SystemClock.uptimeMillis() }, minutesSettled = true)
-                val t0 = SystemClock.uptimeMillis()
-                val remote = readNow(app, null, 2400, screen, minutesSettled = true, collectAddresses = false, timeoutMs = 2000)
-                    ?: return fail("selftest_read")
-                val t = SystemClock.uptimeMillis() - t0
-                times += t; slowest = maxOf(slowest, t)
-                differs(built, remote.ride)?.let { return fail("selftest_${app.name.lowercase()}_$it") }
+                val ride = readNow(app, null, 2400, screen, minutesSettled = true, collectAddresses = false, timeoutMs = 2000)?.ride
+                if (ride?.acceptNode == null || ride.price == null) return fail("selftest_${app.name.lowercase()}")
             }
-            // Warm, then measured: the median read decides whether this phone reads live with it.
+            // Warm, then measured for the report only: speed never keeps a live package from reading.
             repeat(3) { for ((app, screen) in ReaderWarmup.screens) readNow(app, null, 2400, screen, true, false, 2000) }
-            times.clear()
+            val times = ArrayList<Long>()
             repeat(3) { for ((app, screen) in ReaderWarmup.screens) {
                 val t0 = SystemClock.uptimeMillis()
                 readNow(app, null, 2400, screen, true, false, 2000)
                 times += SystemClock.uptimeMillis() - t0
             } }
-            val median = times.sorted().let { it.getOrElse(it.size / 2) { Long.MAX_VALUE } }
-            liveHere = ref.live && median <= LIVE_LIMIT_MS
+            val median = times.sorted().let { it.getOrElse(it.size / 2) { -1L } }
+            liveHere = ref.live
+            reloadGapMs = RELOAD_FIRST_MS
             raiseFloor(context, ref.version)
             state = State.READY
             report(if (liveHere) "rc_live" else "rc_ready", "v=${ref.version},ms=$median,mode=${ref.mode}")
@@ -235,23 +237,23 @@ object RemoteEngine {
         }
     }
 
-    /** A failed read: three in ten minutes blocks this package on this phone, and the built-in engine reads on. */
+    /**
+     * A read with no answer: three in ten minutes restart the sandbox with the same package (a V8 process can die or
+     * stall), never the built-in engine in its place. A package that reads wrongly is replaced by the server.
+     */
     private fun failed(why: String) {
         val ref = loaded ?: return
         val now = SystemClock.elapsedRealtime()
-        val drop = synchronized(failures) {
+        val restart = synchronized(failures) {
             failures.addLast(now)
             while (failures.isNotEmpty() && now - failures.first() > FAILURE_WINDOW_MS) failures.removeFirst()
-            failures.size >= FAILURE_LIMIT
+            (failures.size >= FAILURE_LIMIT).also { if (it) failures.clear() }
         }
         report("rc_read_fail", "v=${ref.version},why=$why")
-        if (!drop) return
-        synchronized(failures) { failures.clear() }
-        blocked = blocked + ref.version
-        appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()
-            ?.putStringSet(KEY_BLOCKED, blocked.map { it.toString() }.toSet())?.apply()
-        report("rc_blocked", "v=${ref.version}")
-        loader.execute { close("blocked") }
+        if (!restart) return
+        report("rc_restart", "v=${ref.version}")
+        val context = appContext ?: return
+        loader.execute { if (wanted == ref) load(context, ref) }
     }
 
     private fun close(why: String) {
