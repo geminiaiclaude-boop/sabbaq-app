@@ -232,9 +232,9 @@ class EngineReviewBatch12Test {
 
     /** E9: no words match nothing, and the check after a tap walks no further than a read does. */
     @Test fun e9_no_words_match_nothing_and_the_check_after_a_tap_is_bounded() {
-        assertFalse(JeenyLexicon.anyOf(emptyList()).matcher("قبول").find())
-        assertFalse(JeenyLexicon.anyOf(listOf("")).matcher("قبول").find())
-        assertTrue(JeenyLexicon.anyOf(listOf("قبول", "")).matcher("قبول العرض").find())
+        assertFalse(JeenyLexicon.anyOf(emptyList()).found("قبول"))
+        assertFalse(JeenyLexicon.anyOf(listOf("")).found("قبول"))
+        assertTrue(JeenyLexicon.anyOf(listOf("قبول", "")).found("قبول العرض"))
 
         val p = policy("""{"schema":5,"profiles":[{"id":"trip","app":"jeeny","mode":"live","kind":"trip","when":[{"contains":"راكبك"}],
             "confirm":[{"contains":"راكبك بانتظارك"}]}]}""")

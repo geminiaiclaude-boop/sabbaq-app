@@ -1,7 +1,6 @@
 package app.sabbaq.core.engine
 
 import app.sabbaq.core.Bounds
-import java.util.regex.Pattern
 
 /**
  * The reference engine's Bolt reader (`Y2.execute`, read from smali). Bolt exposes resource ids, so the
@@ -90,7 +89,7 @@ class BoltScreenReader(private val config: EngineConfig) {
         }
 
         val priceRec = records.firstOrNull { it.id in priceIds && it.text.isNotBlank() }
-            ?: records.firstOrNull { PRICE.matcher(it.text).find() }
+            ?: records.firstOrNull { PRICE.found(it.text) }
         val rows = rows(records)
         var price = priceRec?.let { fare(it.text) }
         var fareTop = if (price != null) priceRec?.top else null
@@ -107,8 +106,7 @@ class BoltScreenReader(private val config: EngineConfig) {
         val tripLength = rows.filter { hasWord(it.text, tripLengthWords) }.map { it.top }
         val isPickupTime = { top: Int -> tripLength.none { kotlin.math.abs(it - top) <= ROW_GAP } }
         val minutes = records.filter { it.top >= floor && isPickupTime(it.top) }.mapNotNull { r ->
-            val m = MINUTES.matcher(r.text)
-            if (m.find()) m.group(1)?.toIntOrNull()?.let { r.top to it } else null
+            MINUTES.group(r.text, 1)?.toIntOrNull()?.let { r.top to it }
         }.minByOrNull { it.first }?.second ?: if (policy.switches.splitFare) splitMinutes(records, rows, fareTop, floor, isPickupTime) else null
 
         val payment = if (config.paymentFilterMode == PaymentMode.ALL) Payment.UNKNOWN else {
@@ -125,9 +123,9 @@ class BoltScreenReader(private val config: EngineConfig) {
             ?: records.firstOrNull { '★' in it.text || '☆' in it.text }
         val rating = ratingRec?.let { r ->
             val t = clean(r.text)
-            val raw = STAR.matcher(t).let { if (it.find()) it.group(1) else null }
-                ?: DASH_RATING.matcher(t).let { if (it.find()) it.group(1) else null }
-                ?: if (r.id == "clientRating") LONE_RATING.matcher(t).let { if (it.find()) it.group(1) else null } else null
+            val raw = STAR.group(t, 1)
+                ?: DASH_RATING.group(t, 1)
+                ?: if (r.id == "clientRating") LONE_RATING.group(t, 1) else null
             raw?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it in 0.0..5.0 }
         }
         val waitAndSave = records.any { isWaitAndSave(it.text) }
@@ -171,18 +169,16 @@ class BoltScreenReader(private val config: EngineConfig) {
     }
 
     private fun fare(text: String): Double? {
-        val m = PRICE.matcher(text)
-        if (m.find()) return (m.group(1)?.takeIf { it.isNotBlank() } ?: m.group(2))?.replace(',', '.')?.toDoubleOrNull()
-        val net = NET_FARE.matcher(text)
-        if (net.find()) return (net.group(1) ?: net.group(2))?.replace(',', '.')?.toDoubleOrNull()
+        if (PRICE.found(text)) return PRICE.groupNotBlank(text, 1, 2)?.replace(',', '.')?.toDoubleOrNull()
+        if (NET_FARE.found(text)) return NET_FARE.group(text, 1, 2)?.replace(',', '.')?.toDoubleOrNull()
         return null
     }
 
     /** A fare whose number and currency are separate nodes: on one line, or the nearest number within [NEAR_GAP]. */
     private fun splitFare(records: List<Rec>, rows: List<Row>): Pair<Double, Int>? {
-        rows.forEach { row -> if (!DISTANCE.matcher(row.text).find()) fare(row.text)?.let { return it to row.top } }
-        for (unit in records.filter { CURRENCY_WORD.matcher(it.text).find() }) {
-            val number = records.filter { it !== unit && kotlin.math.abs(it.top - unit.top) <= NEAR_GAP && LONE_AMOUNT.matcher(it.text).matches() }
+        rows.forEach { row -> if (!DISTANCE.found(row.text)) fare(row.text)?.let { return it to row.top } }
+        for (unit in records.filter { CURRENCY_WORD.found(it.text) }) {
+            val number = records.filter { it !== unit && kotlin.math.abs(it.top - unit.top) <= NEAR_GAP && LONE_AMOUNT.matches(it.text) }
                 .minByOrNull { kotlin.math.abs(it.top - unit.top) } ?: continue
             number.text.trim().toDoubleOrNull()?.let { return it to unit.top }
         }
@@ -194,11 +190,10 @@ class BoltScreenReader(private val config: EngineConfig) {
         val lowest = fareTop?.let { it + BELOW_FARE } ?: floor
         for (row in rows) {
             if (row.top < lowest || !isPickupTime(row.top)) continue
-            val m = MINUTES.matcher(row.text)
-            if (m.find()) return m.group(1)?.toIntOrNull()
+            if (MINUTES.found(row.text)) return MINUTES.group(row.text, 1)?.toIntOrNull()
         }
-        for (word in records.filter { it.top >= lowest && isPickupTime(it.top) && MINUTE_WORD.matcher(it.text).find() }) {
-            val number = records.filter { it !== word && kotlin.math.abs(it.top - word.top) <= NEAR_GAP && LONE_MINUTES.matcher(it.text).matches() }
+        for (word in records.filter { it.top >= lowest && isPickupTime(it.top) && MINUTE_WORD.found(it.text) }) {
+            val number = records.filter { it !== word && kotlin.math.abs(it.top - word.top) <= NEAR_GAP && LONE_MINUTES.matches(it.text) }
                 .minByOrNull { kotlin.math.abs(it.top - word.top) } ?: continue
             return number.text.trim().toIntOrNull()
         }
@@ -210,7 +205,7 @@ class BoltScreenReader(private val config: EngineConfig) {
         if (price == null || minutes == null || fareTop == null) return false
         if (records.none { hasWord(it.text, netWords) }) return false
         if (records.none { hasWord(it.text, evidenceWords) }) return false
-        val times = rows.filter { it.top > fareTop + BELOW_FARE && MINUTES.matcher(it.text).find() }.map { it.top }.sorted()
+        val times = rows.filter { it.top > fareTop + BELOW_FARE && MINUTES.found(it.text) }.map { it.top }.sorted()
         return times.zipWithNext().any { (a, b) -> b - a > TIME_LINES_GAP }
     }
 
@@ -219,11 +214,11 @@ class BoltScreenReader(private val config: EngineConfig) {
         if (t.length < 4 || r.id in ignoredIds) return false
         if (r.id == "activeOrderDestinationTitle" || r.id == "newOrderAddressText") return true
         if ('★' in t || '☆' in t) return false
-        if (DISTANCE.matcher(t).find() || MINUTES.matcher(t).find() || PRICE.matcher(t).find()) return false
+        if (DISTANCE.found(t) || MINUTES.found(t) || PRICE.found(t)) return false
         val lower = t.lowercase()
         if (noise.any { it in lower }) return false
         if (t.count { it.isLetter() } < 3) return false
-        return ',' in t || '،' in t || CITY.matcher(t).find() || POSTCODE.matcher(t).find()
+        return ',' in t || '،' in t || CITY.found(t) || POSTCODE.found(t)
     }
 
     /** An accept word as a whole word on [node] or on a label inside it (two levels): «قبول», «Accept». */
@@ -251,16 +246,16 @@ class BoltScreenReader(private val config: EngineConfig) {
 
     companion object {
         /** Patterns the reference engine builds with `Xw(pattern, flags)` compile CASE_INSENSITIVE | UNICODE_CASE (0x42). */
-        private val BIDI: Pattern = Pattern.compile("[\\u200E\\u200F\\u061C\\u202A-\\u202E\\u2066-\\u2069]")
-        val MINUTES: Pattern = Pattern.compile("(?<!\\d)(\\d+)\\s*(?:دقيقة|دقائق|دقيقه|دقائ|mins|min)", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
-        private const val CURRENCY_MARK = "ر\\.?\\s?س|﷼|⃁|sar|\\bsr\\b|ريال"
-        val PRICE: Pattern = Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*(?:$CURRENCY_MARK)|(?:$CURRENCY_MARK)\\s*(\\d+(?:[.,]\\d+)?)", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
+        private val BIDI: Rx = Rx("[\\u200E\\u200F\\u061C\\u202A-\\u202E\\u2066-\\u2069]")
+        val MINUTES: Rx = Rx("(?<!\\d)(\\d+)\\s*(?:دقيقة|دقائق|دقيقه|دقائ|mins|min)", true)
+        private const val CURRENCY_MARK = "ر\\.?\\s?س|﷼|⃁|sar|${Rx.WORD_START}sr${Rx.WORD_END}|ريال"
+        val PRICE: Rx = Rx("(\\d+(?:[.,]\\d+)?)\\s*(?:$CURRENCY_MARK)|(?:$CURRENCY_MARK)\\s*(\\d+(?:[.,]\\d+)?)", true)
         private const val NET = "صافي(?:\\s+الأرباح)?|net(?:\\s+earnings)?"
-        private val NET_FARE: Pattern = Pattern.compile("(?:$NET)\\s*[:：-]?\\s*(\\d{1,5}(?:[.,]\\d{1,2})?)|(\\d{1,5}(?:[.,]\\d{1,2})?)\\s*\\(?\\s*(?:$NET)", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
-        private val CURRENCY_WORD: Pattern = Pattern.compile("$CURRENCY_MARK|صافي|\\bnet\\b", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
-        private val MINUTE_WORD: Pattern = Pattern.compile("دقيقة|دقائق|دقيقه|\\bmins?\\b", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
-        private val LONE_AMOUNT: Pattern = Pattern.compile("\\s*\\d{1,5}(?:\\.\\d{1,2})?\\s*")
-        private val LONE_MINUTES: Pattern = Pattern.compile("\\s*\\d{1,3}\\s*")
+        private val NET_FARE: Rx = Rx("(?:$NET)\\s*[:：-]?\\s*(\\d{1,5}(?:[.,]\\d{1,2})?)|(\\d{1,5}(?:[.,]\\d{1,2})?)\\s*\\(?\\s*(?:$NET)", true)
+        private val CURRENCY_WORD: Rx = Rx("$CURRENCY_MARK|صافي|${Rx.WORD_START}net${Rx.WORD_END}", true)
+        private val MINUTE_WORD: Rx = Rx("دقيقة|دقائق|دقيقه|${Rx.WORD_START}mins?${Rx.WORD_END}", true)
+        private val LONE_AMOUNT: Rx = Rx("\\s*\\d{1,5}(?:\\.\\d{1,2})?\\s*")
+        private val LONE_MINUTES: Rx = Rx("\\s*\\d{1,3}\\s*")
         val NET_WORDS = listOf("صافي", "net")
         val TRIP_LENGTH_WORDS = listOf("مدة الرحلة", "وقت الرحلة", "مدة المشوار", "trip duration", "ride duration")
         val OFFER_EVIDENCE_WORDS = listOf("bolt", "بولت", "رفض", "reject", "decline")
@@ -284,12 +279,12 @@ class BoltScreenReader(private val config: EngineConfig) {
         private const val NEAR_GAP = 42
         private const val BELOW_FARE = 24
         private const val TIME_LINES_GAP = 35
-        val DISTANCE: Pattern = Pattern.compile("\\d+(?:[.,]\\d+)?\\s*(?:km|كم|متر)", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
-        val CITY: Pattern = Pattern.compile("جدة|الرياض|مكة|المكرمة|المدينة|الدمام|الخبر|الطائف|تبوك|بريدة|خميس|أبها|الجبيل|ينبع|نجران|جازان|حائل|القطيف|الأحساء|عرعر|سكاكا")
-        val POSTCODE: Pattern = Pattern.compile("\\d{4,5}")
-        val STAR: Pattern = Pattern.compile("(\\d(?:[.,]\\d)?)\\s*[★☆]")
-        val DASH_RATING: Pattern = Pattern.compile("[-–—]\\s*(\\d(?:[.,]\\d)?)\\s*$")
-        val LONE_RATING: Pattern = Pattern.compile("^\\s*(\\d(?:[.,]\\d)?)\\s*$")
+        val DISTANCE: Rx = Rx("\\d+(?:[.,]\\d+)?\\s*(?:km|كم|متر)", true)
+        val CITY: Rx = Rx("جدة|الرياض|مكة|المكرمة|المدينة|الدمام|الخبر|الطائف|تبوك|بريدة|خميس|أبها|الجبيل|ينبع|نجران|جازان|حائل|القطيف|الأحساء|عرعر|سكاكا")
+        val POSTCODE: Rx = Rx("\\d{4,5}")
+        val STAR: Rx = Rx("(\\d(?:[.,]\\d)?)\\s*[★☆]")
+        val DASH_RATING: Rx = Rx("[-–—]\\s*(\\d(?:[.,]\\d)?)\\s*$")
+        val LONE_RATING: Rx = Rx("^\\s*(\\d(?:[.,]\\d)?)\\s*$")
         const val WAIT_SAVE_AR = "ووفر"
         val NOISE = listOf("خارج نطاق", "لن يؤثر", "معدل القبول", "طلب مرتفع", "البطاقة", "البطا", "النقد فقط", "صافي", "الإبلاغ", "قبول", "رفض", "bolt", "التطبيق")
         val CARD_WORDS = listOf("بطاقة", "البطاقة", "البطا", "card", "visa", "mada", "mastercard", "ائتمان", "فيزا", "wallet", "محفظة")
@@ -307,7 +302,7 @@ class BoltScreenReader(private val config: EngineConfig) {
 
         /** Bidi marks removed, Arabic-Indic digits to Latin, trimmed (`Y2.connect`). */
         fun clean(raw: String): String {
-            val stripped = BIDI.matcher(raw).replaceAll("")
+            val stripped = BIDI.replaceAll(raw, "")
             if (stripped.isBlank()) return ""
             return JeenyLexicon.latinDigits(stripped).replace('٫', '.').trim()
         }

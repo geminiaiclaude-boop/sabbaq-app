@@ -105,8 +105,8 @@ class BoltPetraReaderTest {
         val ride = BoltScreenReader(EngineConfig()).read(root, 2400)!!
         assertEquals(21.84, ride.price!!, 1e-9)
         assertEquals(3, ride.minutes)
-        assertTrue(PetraScreenReader.PRICE.matcher("JOD 1.68").find())
-        assertTrue(PetraScreenReader.CITY.matcher("Abdoun, Amman").find())
+        assertTrue(PetraScreenReader.PRICE.found("JOD 1.68"))
+        assertTrue(PetraScreenReader.CITY.found("Abdoun, Amman"))
     }
 
     @Test

@@ -1,6 +1,5 @@
 package app.sabbaq.core.engine
 
-import java.util.regex.Pattern
 
 /**
  * The reference engine's PetraRide reader (`Et.execute`, read from smali). Petra exposes resource ids:
@@ -75,12 +74,11 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
         }
 
         val priceRec = records.firstOrNull { it.id in priceIds && it.text.isNotBlank() }
-            ?: records.firstOrNull { CURRENCY.matcher(it.text).find() && !DISTANCE.matcher(it.text).find() }
+            ?: records.firstOrNull { CURRENCY.found(it.text) && !DISTANCE.found(it.text) }
         val price = priceRec?.let { r ->
-            val m = PRICE.matcher(r.text)
-            if (m.find()) (m.group(1)?.takeIf { it.isNotBlank() } ?: m.group(2))?.replace(',', '.')?.toDoubleOrNull()
+            if (PRICE.found(r.text)) PRICE.groupNotBlank(r.text, 1, 2)?.replace(',', '.')?.toDoubleOrNull()
             // The fare's own view can show the number alone.
-            else if (r.id in priceIds && LONE_NUMBER.matcher(r.text).matches()) r.text.trim().replace(',', '.').toDoubleOrNull() else null
+            else if (r.id in priceIds && LONE_NUMBER.matches(r.text)) r.text.trim().replace(',', '.').toDoubleOrNull() else null
         } ?: if (splitFare) cardFare(records) else null
         val floor = priceRec?.let { it.top - 8 } ?: (screenHeight * 0.45).toInt()
 
@@ -103,11 +101,10 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
         val ambiguous = dropoff.isNullOrBlank()
 
         val timeRec = records.firstOrNull { it.id in timeIds && it.text.isNotBlank() }
-            ?: pointSubtitle(records, pickupLabels)?.takeIf { MINUTES.matcher(it.text).find() }
-            ?: records.filter { it.top >= floor && MINUTES.matcher(it.text).find() }.minByOrNull { it.top }
+            ?: pointSubtitle(records, pickupLabels)?.takeIf { MINUTES.found(it.text) }
+            ?: records.filter { it.top >= floor && MINUTES.found(it.text) }.minByOrNull { it.top }
         val minutes = timeRec?.let { r ->
-            val m = MINUTES.matcher(r.text)
-            if (m.find()) m.group(1)?.replace(',', '.')?.toDoubleOrNull()?.let { (it + 0.5).toInt().coerceAtLeast(1) }
+            if (MINUTES.found(r.text)) MINUTES.group(r.text, 1)?.replace(',', '.')?.toDoubleOrNull()?.let { (it + 0.5).toInt().coerceAtLeast(1) }
             else if (r.id in timeIds) r.text.trim().toIntOrNull() else null
         }
 
@@ -125,8 +122,8 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
 
     /** A fare whose number and currency are separate views: the nearest lone number, on the card's rows. */
     private fun cardFare(records: List<Rec>): Double? {
-        for (unit in records.filter { CURRENCY.matcher(it.text).find() && it.text.none(Char::isDigit) }) {
-            val number = records.filter { it !== unit && kotlin.math.abs(it.top - unit.top) <= NEAR_GAP && LONE_NUMBER.matcher(it.text).matches() && it.id !in timeIds }
+        for (unit in records.filter { CURRENCY.found(it.text) && it.text.none(Char::isDigit) }) {
+            val number = records.filter { it !== unit && kotlin.math.abs(it.top - unit.top) <= NEAR_GAP && LONE_NUMBER.matches(it.text) && it.id !in timeIds }
                 .minByOrNull { kotlin.math.abs(it.top - unit.top) } ?: continue
             return number.text.trim().replace(',', '.').toDoubleOrNull()
         }
@@ -142,12 +139,12 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
     private fun isAddress(r: Rec): Boolean {
         val t = BoltScreenReader.clean(r.text)
         if (t.length < 4 || r.id in ignoredIds) return false
-        if (r.id == "drop_off_location_title_label" || r.id in pointSubtitleIds) return !MINUTES.matcher(t).find()
-        if (DISTANCE.matcher(t).find() || MINUTES.matcher(t).find() || PRICE.matcher(t).find()) return false
+        if (r.id == "drop_off_location_title_label" || r.id in pointSubtitleIds) return !MINUTES.found(t)
+        if (DISTANCE.found(t) || MINUTES.found(t) || PRICE.found(t)) return false
         val lower = t.lowercase()
         if (noise.any { it in lower }) return false
         if (t.count { it.isLetter() } < 3) return false
-        return ',' in t || '،' in t || CITY.matcher(t).find() || PLUS_CODE.matcher(t).find()
+        return ',' in t || '،' in t || CITY.found(t) || PLUS_CODE.found(t)
     }
 
     private fun clickableAncestor(node: UiNode): UiNode? {
@@ -163,19 +160,19 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
 
     companion object {
         /** Patterns the reference engine builds with `Xw(pattern, flags)` compile CASE_INSENSITIVE | UNICODE_CASE (0x42). */
-        val PRICE: Pattern = Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*(?:د\\.?\\s?[أا]|دينار|jod|\\bjd\\b)|(?:د\\.?\\s?[أا]|دينار|jod|\\bjd\\b)\\s*(\\d+(?:[.,]\\d+)?)", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
-        val CURRENCY: Pattern = Pattern.compile("د\\.?\\s?[أا]|دينار|jod|\\bjd\\b", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
-        val MINUTES: Pattern = Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*(?:دقيقة|دقائق|دقيقه|دقائ|mins?\\b)", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
-        val DISTANCE: Pattern = Pattern.compile("\\d+(?:[.,]\\d+)?\\s*(?:km|كم|متر)", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
-        val CITY: Pattern = Pattern.compile("عمّان|عمان|الأردن|اردن|إربد|اربد|الزرقاء|العقبة|مادبا|السلط|جرش|عجلون|الكرك|amman|jordan", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
-        val PLUS_CODE: Pattern = Pattern.compile("[A-Z0-9]{3,6}\\+[A-Z0-9]{2,6}")
+        val PRICE: Rx = Rx("(\\d+(?:[.,]\\d+)?)\\s*(?:د\\.?\\s?[أا]|دينار|jod|${Rx.WORD_START}jd${Rx.WORD_END})|(?:د\\.?\\s?[أا]|دينار|jod|${Rx.WORD_START}jd${Rx.WORD_END})\\s*(\\d+(?:[.,]\\d+)?)", true)
+        val CURRENCY: Rx = Rx("د\\.?\\s?[أا]|دينار|jod|${Rx.WORD_START}jd${Rx.WORD_END}", true)
+        val MINUTES: Rx = Rx("(\\d+(?:[.,]\\d+)?)\\s*(?:دقيقة|دقائق|دقيقه|دقائ|mins?${Rx.WORD_END})", true)
+        val DISTANCE: Rx = Rx("\\d+(?:[.,]\\d+)?\\s*(?:km|كم|متر)", true)
+        val CITY: Rx = Rx("عمّان|عمان|الأردن|اردن|إربد|اربد|الزرقاء|العقبة|مادبا|السلط|جرش|عجلون|الكرك|amman|jordan", true)
+        val PLUS_CODE: Rx = Rx("[A-Z0-9]{3,6}\\+[A-Z0-9]{2,6}")
         val NOISE = listOf("سفير بترا", "قبول", "رفض", "دقيقة", "د.أ", "دينار")
         val IGNORED_IDS = setOf("estimated_trip_price", "estimated_time_to_pick_up", "accept_button", "reject_button", "left_buttons_layout", "map_view")
         val TRIP_IDS = setOf("trip_flow_button", "trip_flow_helper_text", "rider_name", "rider_rating", "call_rider_button",
             "chat_with_rider_button", "request_live_location_card", "cancel_trip_card")
         val CANCEL_IDS = setOf("cancel_trip_button", "keep_button", "item_reason_layout")
         val TRIP_WORDS = listOf("نقطة الإنطلاق", "إلغاء الرحلة")
-        private val LONE_NUMBER: Pattern = Pattern.compile("\\s*\\d{1,5}(?:[.,]\\d{1,3})?\\s*")
+        private val LONE_NUMBER: Rx = Rx("\\s*\\d{1,5}(?:[.,]\\d{1,3})?\\s*")
         private const val NEAR_GAP = 42
         val CARD_IDS = listOf("accept_reject_layout")
         val POINT_LABEL_IDS = listOf("point_label")

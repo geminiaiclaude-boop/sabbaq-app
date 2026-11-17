@@ -16,7 +16,7 @@ class FleetPoliciesTest {
         val merged = shared.applyTo(own)
         assertEquals("خذ الطلب,انطلق", merged.acceptKeywordsExtra)
         assertEquals("يصل خلال", merged.timeKeywordsExtra)
-        assertTrue("the reader matches a learned accept word", merged.lexicon().accept.matcher("انطلق").find())
+        assertTrue("the reader matches a learned accept word", merged.lexicon().accept.found("انطلق"))
     }
 
     @Test

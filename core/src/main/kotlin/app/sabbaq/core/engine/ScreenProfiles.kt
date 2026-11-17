@@ -241,7 +241,7 @@ object ScreenProfiles {
 
     /** The first profile for [app] at [version] whose screen markers all match, read; null when none applies. */
     fun read(
-        profiles: List<ScreenProfile>, app: RideApp, version: String?, root: UiNode, screenHeight: Int, currency: java.util.regex.Pattern, tap: TapRules,
+        profiles: List<ScreenProfile>, app: RideApp, version: String?, root: UiNode, screenHeight: Int, currency: Rx, tap: TapRules,
         /** Uptime ms after which the walk gives up (0 = none): the read's own deadline, which a profile may not outlast. */
         deadline: Long = 0L,
         uptimeMs: () -> Long = { 0L },
@@ -284,7 +284,7 @@ object ScreenProfiles {
         null
     }.getOrNull()
 
-    private fun readWith(p: ScreenProfile, nodes: List<Seen>, height: Int, currency: java.util.regex.Pattern, tap: TapRules): ProfileRead {
+    private fun readWith(p: ScreenProfile, nodes: List<Seen>, height: Int, currency: Rx, tap: TapRules): ProfileRead {
         val acceptRule = p.accept
         var accept: UiNode? = null; var label: Seen? = null
         if (acceptRule != null) {
@@ -344,14 +344,14 @@ object ScreenProfiles {
         return (b.bottom - b.top) <= height.coerceAtLeast(1) * share
     }
 
-    private fun number(rule: ScreenProfile.FieldRule, nodes: List<Seen>, height: Int, acceptText: String?, currency: java.util.regex.Pattern): Double? {
+    private fun number(rule: ScreenProfile.FieldRule, nodes: List<Seen>, height: Int, acceptText: String?, currency: Rx): Double? {
         for (s in rule.find) {
             val texts = if (s.inAccept) listOfNotNull(acceptText) else nodes.filter { matches(it, s, height, acceptText) }.map { it.text }
             val ordered = if (rule.last) texts.reversed() else texts
             for (t in ordered) {
                 val value = when (rule.take) {
                     // The currency as a word, by the built-in reader's own pattern: «sar» inside «Al Ansar St 12» is no fare.
-                    ScreenProfile.Take.CURRENCY_NUMBER -> if (currency.matcher(t).find()) JeenyLexicon.amount(JeenyLexicon.firstNumber(t)) else null
+                    ScreenProfile.Take.CURRENCY_NUMBER -> if (currency.found(t)) JeenyLexicon.amount(JeenyLexicon.firstNumber(t)) else null
                     ScreenProfile.Take.NUMBER -> JeenyLexicon.amount(JeenyLexicon.firstNumber(t))
                     ScreenProfile.Take.TEXT -> null
                 }

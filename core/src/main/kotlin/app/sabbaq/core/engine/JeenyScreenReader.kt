@@ -109,8 +109,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         // On a trip screen only an explicit accept word makes an offer (as the full read); the full read decides it.
         if (!strong && activeRideShown(root)) return null
         val minutes = runCatching { root.findByViewId(ids.timeId) }.getOrDefault(emptyList()).firstNotNullOfOrNull { node ->
-            val m = lex.time.matcher(JeenyLexicon.latinDigits(labelOf(node).trim()))
-            if (m.find()) m.group(1)?.toIntOrNull() else null
+            lex.time.group(JeenyLexicon.latinDigits(labelOf(node).trim()), 1)?.toIntOrNull()
         } ?: return null
         val price = runCatching { root.findByViewId(ids.priceId) }.getOrDefault(emptyList()).firstNotNullOfOrNull { node ->
             JeenyLexicon.priceAmount(JeenyLexicon.latinDigits(labelOf(node).trim()))
@@ -247,9 +246,9 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 // The card's «يبعد N دقائق» is the pickup time; a bare «17 mins» read before it may be the map's trip label.
                 val anchored = PICKUP_TIME_MARKS.any { lower.startsWith(it) } || lower.endsWith(" away")
                 if ((minutes == null || (anchored && !minutesAnchored && minutesSource == "read")) && !disabled && (hinted || lex.hasTimeExtra)) {
-                    val m = lex.time.matcher(norm)
-                    if (m.find() && m.group(1)?.toIntOrNull() != null) {
-                        minutes = m.group(1)?.toIntOrNull()
+                    val read = lex.time.group(norm, 1)?.toIntOrNull()
+                    if (read != null) {
+                        minutes = read
                         minutesAnchored = anchored
                         if (minutes != null) {
                             minutesSource = "read"
@@ -490,9 +489,9 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         if (lex.noiseWord.found(norm) || lex.online.found(norm)) return false
         if (JeenyLexicon.LEADING_DISTANCE.found(lower) || lex.time.found(norm)) return false
         if (norm.startsWith("يبعُد") || norm.startsWith("يبعد")) return false
-        if (JeenyLexicon.NUMERIC_ONLY.matcher(raw).matches()) return false
+        if (JeenyLexicon.NUMERIC_ONLY.matches(raw)) return false
         if (lex.network.found(norm)) return false
-        return JeenyLexicon.CURRENCY_WORDS.matcher(raw).replaceAll("").count { it.isLetter() } >= 3
+        return JeenyLexicon.CURRENCY_WORDS.replaceAll(raw, "").count { it.isLetter() } >= 3
     }
 
     /** A clickable control on the reject button's row, to its right (accept drawn as an icon). */

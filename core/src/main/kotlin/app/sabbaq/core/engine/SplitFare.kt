@@ -53,5 +53,5 @@ object SplitAddress {
         return ',' !in lower && '،' !in lower && VAGUE_START.any { lower.startsWith(it) || lower == it.trim() }
     }
 
-    private fun isCityOnly(line: String): Boolean = line.trim().let { it.length <= 24 && (CITY.matcher(it).lookingAt() || JORDAN_CITY.matcher(it).lookingAt()) }
+    private fun isCityOnly(line: String): Boolean = line.trim().let { it.length <= 24 && (CITY.startsWith(it) || JORDAN_CITY.startsWith(it)) }
 }
