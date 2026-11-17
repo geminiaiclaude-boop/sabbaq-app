@@ -6,6 +6,7 @@ import app.sabbaq.core.engine.Decision
 import app.sabbaq.core.engine.DecisionEngine
 import app.sabbaq.core.engine.EngineConfig
 import app.sabbaq.core.engine.EngineConfigStore
+import app.sabbaq.core.engine.FramePlan
 import app.sabbaq.core.engine.EnginePolicy
 import app.sabbaq.core.engine.ParsedRide
 import app.sabbaq.core.engine.Payment
@@ -107,11 +108,15 @@ object EngineCode {
         }
         val miss = o["miss"] as? JsonObject
         val profiles = (o["profiles"] as? JsonArray).orEmpty().mapNotNull { p -> (p as? JsonArray)?.let { a -> a.str(0) to a.str(1) } }
-        return Answer(ride, miss?.str("reason"), miss?.str("detail"), profiles)
+        val plan = o["plan"] as? JsonObject
+        return Answer(ride, miss?.str("reason"), miss?.str("detail"), profiles,
+            holdMs = plan?.let { it.dbl("hold")?.toLong() }, reread = plan?.let { (it["reread"] as? JsonPrimitive)?.booleanOrNull })
     }
 
     /** What the engine read: the offer (or trip screen), else the miss it reported; and each screen profile's outcome. */
-    data class Answer(val ride: ParsedRide?, val missReason: String?, val missDetail: String?, val profiles: List<Pair<String, String>>)
+    data class Answer(val ride: ParsedRide?, val missReason: String?, val missDetail: String?, val profiles: List<Pair<String, String>>,
+                      /** The package's plan for this frame; null from a package without one, and the phone's FramePlan applies. */
+                      val holdMs: Long? = null, val reread: Boolean? = null)
 
     // ---- The engine's side.
 
@@ -127,7 +132,8 @@ object EngineCode {
     }
 
     /** One screen of [app] read with the configured settings; the answer [decodeRide] takes. */
-    fun read(app: String, appVersion: String?, screenHeight: Int, treeJson: String, minutesSettled: Boolean, collectAddresses: Boolean): String {
+    fun read(app: String, appVersion: String?, screenHeight: Int, treeJson: String, minutesSettled: Boolean, collectAddresses: Boolean,
+             elapsedMs: Long = 0L, priceHolds: Int = 0, rereads: Int = 0, waiting: Boolean = false): String {
         val nodes = decodeTree(treeJson)
         val index = HashMap<UiNode, Int>(nodes.size * 2).also { m -> nodes.forEachIndexed { i, n -> m[n] = i } }
         var missReason: String? = null
@@ -144,6 +150,11 @@ object EngineCode {
             put("api", API)
             put("ride", ride?.let { encodeRide(it, index) } ?: JsonNull)
             if (missReason != null) put("miss", buildJsonObject { put("reason", missReason); put("detail", missDetail) })
+            // The frame's next step (FramePlan): wait for a fare or destination, or read a half-read offer again.
+            put("plan", buildJsonObject {
+                put("hold", FramePlan.holdMs(ride, config, elapsedMs, priceHolds, waiting))
+                put("reread", FramePlan.reread(ride, missReason, missDetail, rereads, config, waiting))
+            })
             put("profiles", buildJsonArray { profiles.forEach { (id, what) -> add(buildJsonArray { add(JsonPrimitive(id)); add(JsonPrimitive(what)) }) } })
         }.toString()
     }

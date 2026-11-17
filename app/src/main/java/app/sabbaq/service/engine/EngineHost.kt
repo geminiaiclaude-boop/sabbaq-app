@@ -22,6 +22,7 @@ import app.sabbaq.core.engine.RideApps
 import app.sabbaq.core.engine.RootTap
 import app.sabbaq.core.engine.OfferFlow
 import app.sabbaq.core.engine.PartialFrame
+import app.sabbaq.core.engine.FramePlan
 import app.sabbaq.core.engine.PostClickRetry
 import app.sabbaq.core.engine.ReadFrame
 import app.sabbaq.fleet.EnginePolicyRepository
@@ -123,6 +124,8 @@ class EngineHost(
     private class BookedResult(
         val root: AccessibilityNodeInfo?, val parsed: ParsedRide?, val startUptime: Long, val elapsedMs: Long, val next: BookedRead.Next,
         val miss: Miss? = null,
+        /** The remote package's plan for this frame (FramePlan), when it read it. */
+        val plan: Pair<Long?, Boolean?>? = null,
     )
 
     /** The driver saved settings: forget zone verdicts made with the old lists, follow the location need. */
@@ -262,6 +265,7 @@ class EngineHost(
         var root: AccessibilityNodeInfo? = null
         var parsed: ParsedRide? = null
         var miss: Miss? = null
+        var plan: Pair<Long?, Boolean?>? = null
         if (!abort.get()) {
             // While a tap waits for its confirmation the active window can be another app's (a heads-up, the keyboard,
             // a messenger: 3 of 7 unconfirmed taps, 2026-11-11..13) and the ride app's trip screen sits behind it.
@@ -276,7 +280,9 @@ class EngineHost(
                 val version = profileVersion(app, cfg)
                 // The remote engine reads live when its package is loaded, verified and fast here; any failure or overrun
                 // reads the same screen with the built-in engine (RemoteEngine).
-                val remote = RemoteEngine.read(app, version, height, LiveNode(root), settled, false, cfg)
+                val remote = RemoteEngine.read(app, version, height, LiveNode(root), settled, false, cfg,
+                    RemoteEngine.Frame(System.currentTimeMillis() - frame.detectedAtMs, frame.priceHolds, frame.rereads, flow.pending != null))
+                if (remote != null) plan = remote.holdMs to remote.reread
                 if (remote != null) {
                     parsed = remote.ride
                     val why = remote.missReason
@@ -304,7 +310,7 @@ class EngineHost(
         // A read that reached the end is decided even when a newer booking came meanwhile (BookedRead).
         val next = BookedRead.next(began = root != null, replaced = abort.get(), gaveUp = parsed?.aborted == true)
         synchronized(bookingLock) { inFlight.remove(abort) }
-        val result = BookedResult(root, parsed, start, SystemClock.uptimeMillis() - start, next, miss)
+        val result = BookedResult(root, parsed, start, SystemClock.uptimeMillis() - start, next, miss, plan)
         main.post { span('A') { finishBookedRead(frame, result) } }
     }
 
@@ -323,19 +329,14 @@ class EngineHost(
             val delays = config().policy.timing.rereadDelaysMs
             // A read while a tap waits only confirms it: no pause or extra read, which wait for no pending tap.
             val waiting = flow.pending != null
-            val reread = !waiting && miss != null && result.parsed?.acceptNode == null && config().policy.switches.partialReread &&
-                frame.rereads < delays.size && PartialFrame.worthRereading(miss.reason, miss.detail)
+            // The package that read the frame plans it; the phone's FramePlan only when it gave no plan.
+            val reread = result.plan?.second ?: FramePlan.reread(result.parsed, miss?.reason, miss?.detail, frame.rereads, config(), waiting)
             if (miss != null && !reread) listener.onReadMiss("miss", miss.reason, miss.detail, miss.screen, miss.packageName)
             if (result.startUptime < newestDecidedReadStart) return
             newestDecidedReadStart = result.startUptime
             if (!allowed()) return
             val elapsed = System.currentTimeMillis() - frame.detectedAtMs
-            val hold = if (waiting || !config().policy.switches.partialReread || frame.priceHolds >= config().policy.decision.maxHolds) 0L else maxOf(
-                PartialFrame.priceHoldMs(result.parsed?.acceptNode != null, result.parsed?.price, config().priceFilterOn, elapsed,
-                    config().policy.timing.let { t -> if (result.parsed?.provider == "bolt") t.boltPriceHoldMs else t.priceHoldMs }),
-                // The destination drawn a moment after the fare (owner, 2026-11-11): wait for it when a rule needs it.
-                PartialFrame.destinationHoldMs(result.parsed?.acceptNode != null, result.parsed?.addressAmbiguous == true,
-                    config().destinationMatters, elapsed, config().policy.decision.destinationHoldMs))
+            val hold = result.plan?.first ?: FramePlan.holdMs(result.parsed, config(), elapsed, frame.priceHolds, waiting)
             if (hold > 0L) {
                 val next = frame.afterPriceHold()
                 main.postDelayed({ if (allowed() && flow.pending == null) bookRootRead(next) }, hold)

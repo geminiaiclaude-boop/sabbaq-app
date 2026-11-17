@@ -8,11 +8,11 @@ const parity = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
 if (api.engineConfigure(parity.config, parity.policy) !== "ok") throw new Error("configure");
 let same = 0, differ = 0;
 for (const c of parity.cases) {
-  const js = api.engineRead("jeeny", c.version, 2400, c.tree, false, true);
+  const js = api.engineRead("jeeny", c.version, 2400, c.tree, false, true, 60, 0, 0, false);
   // Compared as values: the JVM writes 10.0 where JavaScript writes 10, the same number.
   if (JSON.stringify(JSON.parse(js)) === JSON.stringify(JSON.parse(c.jvm))) same++; else { differ++; if (differ <= 3) console.log("DIFFER", c.id, "\n jvm:", c.jvm, "\n js: ", js); }
 }
 const rounds = 20, t0 = process.hrtime.bigint();
-for (let r = 0; r < rounds; r++) for (const c of parity.cases) api.engineRead("jeeny", c.version, 2400, c.tree, false, true);
+for (let r = 0; r < rounds; r++) for (const c of parity.cases) api.engineRead("jeeny", c.version, 2400, c.tree, false, true, 60, 0, 0, false);
 const us = Number(process.hrtime.bigint() - t0) / 1000 / (rounds * parity.cases.length);
 console.log(`api ${api.engineApi()} same ${same} differ ${differ} per_read_with_wire_us ${us.toFixed(0)}`);

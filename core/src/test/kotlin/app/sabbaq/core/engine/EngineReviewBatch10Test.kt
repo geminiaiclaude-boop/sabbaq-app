@@ -271,6 +271,10 @@ class EngineReviewBatch10Test {
         val event = host.substringAfter("fun onEvent(event: AccessibilityEvent)").substringBefore("\n    }\n")
         assertTrue("a waiting tap's frames are booked off the main thread", "allowAsyncBook = (contentChange && flow.pending == null) || flow.pending != null" in event)
         val finish = host.substringAfter("private fun finishBookedRead").substringBefore("\n    }\n")
-        assertTrue("no pause or extra read while a tap waits", "val reread = !waiting &&" in finish && "if (waiting ||" in finish)
+        assertTrue("the frame's plan knows whether a tap waits", "frame.rereads, config(), waiting)" in finish && "frame.priceHolds, waiting)" in finish)
+        // FramePlan (the phone's and the package's): no pause or extra read while a tap waits.
+        val plan = FramePlan
+        assertEquals(0L, plan.holdMs(ParsedRide(acceptNode = null), EngineConfig(priceEnabled = true, minPrice = 10.0), 0L, 0, waiting = true))
+        assertFalse(plan.reread(null, "no_price", "a=1", 0, EngineConfig(), waiting = true))
     }
 }

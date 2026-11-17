@@ -209,26 +209,29 @@ object RemoteEngine {
      * One screen read by the remote engine, or null to read it with the built-in engine (not live, not ready, slow, or
      * failed). The tree goes as data; the answer's accept node is the caller's own live node.
      */
+    /** The frame's state for the package's plan (FramePlan): time since the offer appeared, waits and rereads so far. */
+    data class Frame(val elapsedMs: Long, val priceHolds: Int, val rereads: Int, val waiting: Boolean)
+
     fun read(app: RideApp, appVersion: String?, screenHeight: Int, root: UiNode, minutesSettled: Boolean, collectAddresses: Boolean,
-             cfg: EngineConfig): EngineCode.Answer? {
+             cfg: EngineConfig, frame: Frame): EngineCode.Answer? {
         if (!live) return null
         if (!configure(cfg)) { failed("configure"); return null }
-        return readNow(app, appVersion, screenHeight, root, minutesSettled, collectAddresses, READ_TIMEOUT_MS)
+        return readNow(app, appVersion, screenHeight, root, minutesSettled, collectAddresses, READ_TIMEOUT_MS, frame)
     }
 
     private fun readNow(app: RideApp, appVersion: String?, screenHeight: Int, root: UiNode, minutesSettled: Boolean,
-                        collectAddresses: Boolean, timeoutMs: Long): EngineCode.Answer? {
+                        collectAddresses: Boolean, timeoutMs: Long, frame: Frame = Frame(0L, 0, 0, false)): EngineCode.Answer? {
         val tree = try { EngineCode.encodeTree(root, 2000) } catch (e: Exception) { return null }
-        return readEncoded(app, appVersion, screenHeight, tree, minutesSettled, collectAddresses, timeoutMs)
+        return readEncoded(app, appVersion, screenHeight, tree, minutesSettled, collectAddresses, timeoutMs, frame)
     }
 
     private fun readEncoded(app: RideApp, appVersion: String?, screenHeight: Int, encoded: Pair<String, List<UiNode>>, minutesSettled: Boolean,
-                            collectAddresses: Boolean, timeoutMs: Long): EngineCode.Answer? {
+                            collectAddresses: Boolean, timeoutMs: Long, frame: Frame = Frame(0L, 0, 0, false)): EngineCode.Answer? {
         val iso = isolate ?: return null
         val (tree, nodes) = encoded
         return try {
             val call = "$ENGINE.engineRead(${quote(app.name.lowercase())}, ${appVersion?.let(::quote) ?: "null"}, $screenHeight, " +
-                "${quote(tree)}, $minutesSettled, $collectAddresses)"
+                "${quote(tree)}, $minutesSettled, $collectAddresses, ${frame.elapsedMs}, ${frame.priceHolds}, ${frame.rereads}, ${frame.waiting})"
             val answer = iso.evaluateJavaScriptAsync(call).get(timeoutMs, TimeUnit.MILLISECONDS)
             EngineCode.decodeRide(answer, nodes).also { if (it.missReason == "api_mismatch") failed("api") }
         } catch (e: Exception) {

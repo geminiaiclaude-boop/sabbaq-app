@@ -10,5 +10,6 @@ fun engineApi(): Int = EngineCode.API
 fun engineConfigure(configJson: String, policyJson: String): String = EngineCode.configure(configJson, policyJson)
 
 @JsExport
-fun engineRead(app: String, appVersion: String?, screenHeight: Int, treeJson: String, minutesSettled: Boolean, collectAddresses: Boolean): String =
-    EngineCode.read(app, appVersion, screenHeight, treeJson, minutesSettled, collectAddresses)
+fun engineRead(app: String, appVersion: String?, screenHeight: Int, treeJson: String, minutesSettled: Boolean, collectAddresses: Boolean,
+               elapsedMs: Double, priceHolds: Int, rereads: Int, waiting: Boolean): String =
+    EngineCode.read(app, appVersion, screenHeight, treeJson, minutesSettled, collectAddresses, elapsedMs.toLong(), priceHolds, rereads, waiting)
