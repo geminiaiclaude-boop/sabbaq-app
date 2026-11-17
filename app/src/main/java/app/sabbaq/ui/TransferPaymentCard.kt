@@ -83,6 +83,7 @@ internal fun TransferPaymentCard(
     var reference by rememberSaveable { mutableStateOf("") }
     var receipt by remember { mutableStateOf<ByteArray?>(null) }
     var sending by remember { mutableStateOf(false) }
+    val receiptOnce = remember { app.sabbaq.payments.ReceiptOnce() }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(reload) {
@@ -227,7 +228,7 @@ internal fun TransferPaymentCard(
                     sending = true
                     try {
                         val path = photo?.let { bytes ->
-                            SupabaseClient.uploadReceipt(bytes).getOrElse { onMessage(texts["receipt"], true); return@launch }
+                            receiptOnce.path(bytes) { SupabaseClient.uploadReceipt(it) }.getOrElse { onMessage(texts["receipt"], true); return@launch }
                         }
                         Payments.submit(m, reference, path).fold({ error ->
                             if (error == null) { reference = ""; receipt = null; onMessage(texts["sent"], false); reload++ }

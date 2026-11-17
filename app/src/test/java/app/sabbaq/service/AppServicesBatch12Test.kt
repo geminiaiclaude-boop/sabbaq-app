@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** The app items of the batch-12 review (A1 to A4); each test fails on the code before its fix. */
+/** The app items of the batch-12 review (A1 to A6); each test fails on the code before its fix. */
 class AppServicesBatch12Test {
     private val keeper = File("src/main/java/app/sabbaq/service/KeeperService.kt").readText().replace("\r\n", "\n")
     private fun body(source: String, signature: String) = source.substringAfter(signature).substringBefore("\n    }\n")
@@ -51,5 +51,29 @@ class AppServicesBatch12Test {
             app.sabbaq.ui.admin.adminSocialRows("""[{"kind":"x","url":"https://x.com/s","enabled":true},{"url":"no kind"}]"""))
         val card = File("src/main/java/app/sabbaq/ui/admin/AdminSocialLinksCard.kt").readText()
         assertTrue("onClick = { reload++ }" in card)
+    }
+
+    /** A5: a retried payment request sends the receipt already uploaded; each retry stored another copy. */
+    @Test fun a5_a_retried_payment_uploads_its_receipt_once() = kotlinx.coroutines.runBlocking {
+        val once = app.sabbaq.payments.ReceiptOnce()
+        var uploads = 0
+        val photo = byteArrayOf(1, 2, 3)
+        val upload: suspend (ByteArray) -> Result<String> = { uploads++; Result.success("me/$uploads.jpg") }
+        assertEquals("me/1.jpg", once.path(photo, upload).getOrThrow())
+        assertEquals("the retry", "me/1.jpg", once.path(photo, upload).getOrThrow())
+        assertEquals(1, uploads)
+        assertEquals("another photo is uploaded", "me/2.jpg", once.path(byteArrayOf(1, 2, 3), upload).getOrThrow())
+        val failing = app.sabbaq.payments.ReceiptOnce()
+        assertTrue(failing.path(photo) { Result.failure(IllegalStateException()) }.isFailure)
+        assertEquals("a failed upload is tried again", "me/3.jpg", failing.path(photo, upload).getOrThrow())
+        val card = File("src/main/java/app/sabbaq/ui/TransferPaymentCard.kt").readText()
+        assertTrue("receiptOnce.path(bytes)" in card)
+    }
+
+    /** A6: a password reset with a short code marks the code field; the sign-in button answered with nothing. */
+    @Test fun a6_a_short_reset_code_is_shown() {
+        val login = File("src/main/java/app/sabbaq/ui/LoginScreen.kt").readText()
+        assertTrue("resetError = passwordValidationRequested && forgot && resetCode.length != 6" in login)
+        assertTrue("isError = resetError" in login)
     }
 }

@@ -25,6 +25,21 @@ import java.util.Locale
  * WhatsApp; the administration approves or rejects in the app. Every amount is the server's; the
  * phone only shows it. Amounts are in hundredths of the currency.
  */
+/**
+ * The receipt photo uploaded once: a retry after a refused or failed request sends the file already stored, not another
+ * copy. Every retry uploaded the photo again under a new name, leaving copies of a bank receipt nothing removes.
+ */
+class ReceiptOnce {
+    private var photo: ByteArray? = null
+    private var path: String? = null
+
+    suspend fun path(bytes: ByteArray, upload: suspend (ByteArray) -> Result<String>): Result<String> {
+        val stored = path
+        if (bytes === photo && stored != null) return Result.success(stored)
+        return upload(bytes).onSuccess { photo = bytes; path = it }
+    }
+}
+
 object Payments {
     private val json = Json { ignoreUnknownKeys = true }
     private val REFERENCE = Regex("^[A-Z0-9-]{3,40}$")
