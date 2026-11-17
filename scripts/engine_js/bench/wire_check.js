@@ -12,6 +12,10 @@ for (const c of parity.cases) {
   // Compared as values: the JVM writes 10.0 where JavaScript writes 10, the same number.
   if (JSON.stringify(JSON.parse(js)) === JSON.stringify(JSON.parse(c.jvm))) same++; else { differ++; if (differ <= 3) console.log("DIFFER", c.id, "\n jvm:", c.jvm, "\n js: ", js); }
 }
+// The post-tap check on the same screens.
+let vsame = 0, vdiffer = 0;
+for (const c of parity.cases) { if (api.engineVerify("jeeny", c.version, c.tree) === c.jvmVerify) vsame++; else { vdiffer++; if (vdiffer <= 3) console.log("VERIFY DIFFER", c.id); } }
+console.log(`verify same ${vsame} differ ${vdiffer}`);
 const rounds = 20, t0 = process.hrtime.bigint();
 for (let r = 0; r < rounds; r++) for (const c of parity.cases) api.engineRead("jeeny", c.version, 2400, c.tree, false, true, 60, 0, 0, false);
 const us = Number(process.hrtime.bigint() - t0) / 1000 / (rounds * parity.cases.length);

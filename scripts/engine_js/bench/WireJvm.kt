@@ -43,6 +43,7 @@ fun main(args: Array<String>) {
                 put("id", o["id"]?.jsonPrimitive?.contentOrNull)
                 put("version", version)
                 put("tree", tree)
+                put("jvmVerify", EngineCode.verify("jeeny", version, tree))
                 put("jvm", EngineCode.read("jeeny", version, 2400, tree, minutesSettled = false, collectAddresses = true, elapsedMs = 60L, priceHolds = 0, rereads = 0, waiting = false))
             })
         }

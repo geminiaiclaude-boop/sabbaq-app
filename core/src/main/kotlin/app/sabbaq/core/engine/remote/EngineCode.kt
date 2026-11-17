@@ -9,6 +9,8 @@ import app.sabbaq.core.engine.EngineConfigStore
 import app.sabbaq.core.engine.FramePlan
 import app.sabbaq.core.engine.EnginePolicy
 import app.sabbaq.core.engine.ParsedRide
+import app.sabbaq.core.engine.PostAcceptOutcome
+import app.sabbaq.core.engine.PostAcceptVerifier
 import app.sabbaq.core.engine.Payment
 import app.sabbaq.core.engine.RideApp
 import app.sabbaq.core.engine.RideApps
@@ -114,6 +116,32 @@ object EngineCode {
     }
 
     /** What the engine read: the offer (or trip screen), else the miss it reported; and each screen profile's outcome. */
+    /** After a tap: whether the screen confirms the trip, still shows the offer, or says nothing (PostAcceptVerifier). */
+    fun verify(app: String, appVersion: String?, treeJson: String): String {
+        val nodes = decodeTree(treeJson)
+        val rideApp = RideApp.entries.firstOrNull { it.name.equals(app, ignoreCase = true) }
+        val outcome = nodes.firstOrNull()?.let { PostAcceptVerifier.verify(it, config.policy, rideApp, appVersion) } ?: PostAcceptOutcome.Inconclusive
+        return buildJsonObject {
+            put("api", API)
+            when (outcome) {
+                is PostAcceptOutcome.Confirmed -> { put("outcome", "confirmed"); outcome.pickupAddress?.let { put("pickup", it) } }
+                PostAcceptOutcome.StillOffer -> put("outcome", "still_offer")
+                else -> put("outcome", "inconclusive")
+            }
+        }.toString()
+    }
+
+    /** [verify]'s answer on the phone; null when the package answered for another boundary. */
+    fun decodeVerify(answer: String): PostAcceptOutcome? {
+        val o = json.parseToJsonElement(answer).jsonObject
+        if (o.int("api") != API) return null
+        return when (o.str("outcome")) {
+            "confirmed" -> PostAcceptOutcome.Confirmed(o.str("pickup"))
+            "still_offer" -> PostAcceptOutcome.StillOffer
+            else -> PostAcceptOutcome.Inconclusive
+        }
+    }
+
     data class Answer(val ride: ParsedRide?, val missReason: String?, val missDetail: String?, val profiles: List<Pair<String, String>>,
                       /** The package's plan for this frame; null from a package without one, and the phone's FramePlan applies. */
                       val holdMs: Long? = null, val reread: Boolean? = null)

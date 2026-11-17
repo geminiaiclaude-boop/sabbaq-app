@@ -835,7 +835,8 @@ class EngineHost(
     /** A screen profile's after-tap signals apply only to its own ride app and versions, so both are passed (schema 5). */
     private fun verifyOn(root: AccessibilityNodeInfo, app: RideApp?): PostAcceptOutcome = runCatching {
         val cfg = config()
-        PostAcceptVerifier.verify(LiveNode(root), cfg.policy, app, app?.let { profileVersion(it, cfg) })
+        app?.let { RemoteEngine.verify(it, profileVersion(it, cfg), LiveNode(root), cfg) }
+            ?: PostAcceptVerifier.verify(LiveNode(root), cfg.policy, app, app?.let { profileVersion(it, cfg) })
     }.getOrDefault(PostAcceptOutcome.Inconclusive)
 
     /** The driver's option: taps the confirmed trip's directions once; stops if the ride app is left. */

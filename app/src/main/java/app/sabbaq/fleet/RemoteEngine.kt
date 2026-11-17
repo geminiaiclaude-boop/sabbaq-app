@@ -219,6 +219,22 @@ object RemoteEngine {
         return readNow(app, appVersion, screenHeight, root, minutesSettled, collectAddresses, timeoutMs.coerceIn(5L, READ_TIMEOUT_MS), frame)
     }
 
+    /** The post-tap check by the package when it reads live; null for the built-in check (not live, no answer). */
+    fun verify(app: RideApp, appVersion: String?, root: UiNode, cfg: EngineConfig): app.sabbaq.core.engine.PostAcceptOutcome? {
+        if (!live) return null
+        if (!configure(cfg)) { failed("configure"); return null }
+        val iso = isolate ?: return null
+        return try {
+            val (tree, _) = EngineCode.encodeTree(root, 2000)
+            val answer = iso.evaluateJavaScriptAsync("$ENGINE.engineVerify(${quote(app.name.lowercase())}, ${appVersion?.let(::quote) ?: "null"}, ${quote(tree)})")
+                .get(READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            EngineCode.decodeVerify(answer) ?: run { failed("api"); null }
+        } catch (e: Exception) {
+            failed(e.javaClass.simpleName.take(24))
+            null
+        }
+    }
+
     private fun readNow(app: RideApp, appVersion: String?, screenHeight: Int, root: UiNode, minutesSettled: Boolean,
                         collectAddresses: Boolean, timeoutMs: Long, frame: Frame = Frame(0L, 0, 0, false)): EngineCode.Answer? {
         val tree = try { EngineCode.encodeTree(root, 2000) } catch (e: Exception) { return null }
