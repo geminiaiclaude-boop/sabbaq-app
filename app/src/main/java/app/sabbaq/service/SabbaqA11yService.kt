@@ -134,7 +134,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         runtimeStatus.lifecycle(true, null)
         liveness.targetEvent(now)
         if (::host.isInitialized) runCatching { host.onEvent(event) }.onFailure {
-            record(DiagnosticStage.TREE_REJECTED, now, it.javaClass.simpleName.lowercase().take(40))
+            record(DiagnosticStage.TREE_REJECTED, now, it.javaClass.simpleName.lowercase().take(40), detail = app.sabbaq.ErrorWhere.of(it))
         }
     }
 

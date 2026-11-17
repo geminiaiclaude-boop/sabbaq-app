@@ -18,6 +18,7 @@ object TapLadder {
 
     /** The ladder stopped because the node it read is gone: the caller reads the window again and taps that. */
     const val STALE = "not_dispatched:stale"
+    const val OFF_SCREEN = "not_dispatched:off_screen"
 
     /** What one accessibility click returned within the cap. */
     enum class Answer { YES, NO, LATE }
@@ -42,6 +43,8 @@ object TapLadder {
         parentOk: (UiNode?) -> Boolean,
         gesture: (x: Int, y: Int, w: Int, h: Int) -> Boolean,
         refresh: (UiNode) -> Answer = { if (it.refresh()) Answer.YES else Answer.NO },
+        /** The screen: a touch aims at the button's visible part only, and none is sent to a button off the screen. */
+        screen: app.sabbaq.core.Bounds? = null,
     ): Outcome {
         val read = node?.bounds()
         if (point == null && (read == null || read.isEmpty)) return Outcome("not_dispatched:empty_bounds")
@@ -71,7 +74,9 @@ object TapLadder {
         }
         if ("gesture" !in methods) return Outcome("not_dispatched:no_method", first, refreshed)
         if (point == null && gone) return Outcome(STALE, first, refreshed)
-        val now = if (point == null) node!!.bounds().takeUnless { it.isEmpty } ?: return Outcome(STALE, first, refreshed) else null
+        val now = if (point == null) node!!.bounds().takeUnless { it.isEmpty }
+            ?.let { b -> if (screen == null) b else TapStyle.visible(b, screen) ?: return Outcome(OFF_SCREEN, first, refreshed) }
+            ?: return Outcome(STALE, first, refreshed) else null
         val x = point?.first ?: now!!.centerX
         val y = point?.second ?: now!!.centerY
         // A blind point has no node: the reference sizes its jitter box 200 × 120.

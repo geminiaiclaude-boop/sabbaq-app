@@ -572,8 +572,8 @@ class EngineHost(
                     main.post {
                         val node = read?.acceptNode
                         if (node != null && allowed() && isRideAppNode(node) && PostClickRetry.sameOffer(pending, flow.pending, read)) {
-                            val b = node.bounds()
-                            val method = if (PostClickRetry.usesGesture(attempt) && !b.isEmpty && styledGesture(b.centerX.toFloat(), b.centerY.toFloat(), b.right - b.left, b.bottom - b.top)) "gesture"
+                            val b = TapStyle.visible(node.bounds(), screenBounds())
+                            val method = if (PostClickRetry.usesGesture(attempt) && b != null && styledGesture(b.centerX.toFloat(), b.centerY.toFloat(), b.right - b.left, b.bottom - b.top)) "gesture"
                                 else clickLadder(node)
                             // The first tap of this offer that was sent: from here on it is a tap like any other.
                             val first = unsent === pending && !method.startsWith(PostClickRetry.NOT_DISPATCHED)
@@ -621,6 +621,14 @@ class EngineHost(
      * order the policy gives (schema 5); the click holds the main thread at most the policy's "semantic_cap_ms" (schema
      * 7), a refused or late click reads the node again and clicks once more, and the gesture uses the bounds read last.
      */
+    /** The whole physical screen, navigation bar included (displayMetrics leaves it out): where a touch can land. */
+    private fun screenBounds(): app.sabbaq.core.Bounds = runCatching {
+        val wm = service.getSystemService(android.content.Context.WINDOW_SERVICE) as android.view.WindowManager
+        if (android.os.Build.VERSION.SDK_INT >= 30) wm.currentWindowMetrics.bounds.let { app.sabbaq.core.Bounds(it.left, it.top, it.right, it.bottom) }
+        else android.util.DisplayMetrics().also { @Suppress("DEPRECATION") wm.defaultDisplay.getRealMetrics(it) }
+            .let { app.sabbaq.core.Bounds(0, 0, it.widthPixels, it.heightPixels) }
+    }.getOrElse { service.resources.displayMetrics.let { app.sabbaq.core.Bounds(0, 0, it.widthPixels, it.heightPixels * 2) } }
+
     fun clickLadder(node: UiNode?, point: Pair<Int, Int>? = null): String {
         val cfg = config()
         val height = service.resources.displayMetrics.heightPixels
@@ -629,7 +637,8 @@ class EngineHost(
             click = { cappedClick(it, cfg.policy.timing.semanticCapMs) },
             parentOk = { ScreenProfiles.parentAllowed(it, cfg.policy.tap.maxTargetShare, height) },
             gesture = { x, y, w, h -> styledGesture(x.toFloat(), y.toFloat(), w, h) },
-            refresh = { n -> TapLadderThreads.cappedClick(tapper, cfg.policy.timing.semanticCapMs) { n.refresh() } })
+            refresh = { n -> TapLadderThreads.cappedClick(tapper, cfg.policy.timing.semanticCapMs) { n.refresh() } },
+            screen = screenBounds())
         lastLadder = out
         lastLadderMs = SystemClock.uptimeMillis() - started
         return out.method
@@ -661,10 +670,13 @@ class EngineHost(
     private fun rootThenLadder(node: UiNode?, point: Pair<Int, Int>?, cfg: EngineConfig, pending: PendingRide, finish: (String) -> Unit) {
         val b = node?.bounds()
         if (!RootShell.rooted || !cfg.policy.switches.rootTap || (point == null && (b == null || b.isEmpty)) || !rideAppInFront()) { finish(clickLadder(node, point)); return }
-        val x = point?.first ?: b!!.centerX
-        val y = point?.second ?: b!!.centerY
-        val w = if (point == null && b != null) b.right - b.left else TapStyle.BLIND_WIDTH
-        val h = if (point == null && b != null) b.bottom - b.top else TapStyle.BLIND_HEIGHT
+        // The button's visible part only; one wholly off the screen is left to the ladder, which sends no touch there.
+        val shown = b?.let { TapStyle.visible(it, screenBounds()) }
+        if (point == null && shown == null) { finish(clickLadder(node, point)); return }
+        val x = point?.first ?: shown!!.centerX
+        val y = point?.second ?: shown!!.centerY
+        val w = if (point == null && shown != null) shown.right - shown.left else TapStyle.BLIND_WIDTH
+        val h = if (point == null && shown != null) shown.bottom - shown.top else TapStyle.BLIND_HEIGHT
         app.sabbaq.fleet.FloatingBubble.letTouchesThrough()
         RootShell.tap(x, y, w, h, cfg.turboModeEnabled) { sent ->
             main.post { finish(RootTap.afterShell(sent, allowed(), flow.pending === pending) ?: clickLadder(node, point)) }

@@ -1,5 +1,6 @@
 package app.sabbaq.core.engine
 
+import app.sabbaq.core.Bounds
 import kotlinx.serialization.Serializable
 
 /** The reference engine `targetApp`: which ride apps are watched; BOTH means all of them. */
@@ -86,6 +87,24 @@ object RideApps {
         appVersion: String? = null,
         /** A profile that applied: its id and "live", "block", "agree" or "differ:<fields>" (shadow). */
         onProfile: ((String, String) -> Unit)? = null,
+    ): ParsedRide? {
+        val ride = readScreen(app, root, screenHeight, config, learnedIds, uptimeMs, hardDeadline, idleDeadline, abort, collectAddresses,
+            minutesSettled, onMiss, appVersion, onProfile)
+        val accept = ride?.acceptNode ?: return ride
+        if (ride.isActiveRide) return ride
+        // A saved touch point (turbo, gesture) lies on the button's visible part. A button with no visible part is still an
+        // offer: Jeeny 23.18.6 reports whole windows at x −1079 (fleet samples 2026-11-05), and the accessibility click
+        // needs no coordinates; the tap ladder sends no touch off the screen (TapLadder.OFF_SCREEN).
+        val window = runCatching { root.bounds() }.getOrNull() ?: return ride
+        val shown = runCatching { TapStyle.visible(accept.bounds(), Bounds(0, 0, window.right, window.bottom)) }.getOrNull() ?: return ride
+        val inside = ride.clickX in shown.left..shown.right && ride.clickY in shown.top..shown.bottom
+        return if (inside) ride else ride.copy(clickX = shown.centerX, clickY = shown.centerY)
+    }
+
+    private fun readScreen(
+        app: RideApp, root: UiNode, screenHeight: Int, config: EngineConfig, learnedIds: LearnedOfferIds?, uptimeMs: () -> Long,
+        hardDeadline: Long, idleDeadline: Long, abort: app.sabbaq.core.AbortFlag?, collectAddresses: Boolean, minutesSettled: Boolean,
+        onMiss: ((String, String?) -> Unit)?, appVersion: String?, onProfile: ((String, String) -> Unit)?,
     ): ParsedRide? {
         val policy = config.policy
         val readBuiltIn = { miss: ((String, String?) -> Unit)? ->

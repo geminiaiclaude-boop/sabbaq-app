@@ -49,5 +49,18 @@ object TapStyle {
     fun onScreen(x: Float, y: Float): Pair<Float, Float> =
         (if (x.isFinite()) x.coerceAtLeast(0f) else 0f) to (if (y.isFinite()) y.coerceAtLeast(0f) else 0f)
 
+    /**
+     * The part of [b] on [screen], or null when none of it is. A card sliding in or out lays its button off the screen
+     * (fleet sample 2026-11-05, Jeeny 23.18.6: the whole card at x −1079..0); a touch there throws on older Androids'
+     * gesture API or lands on nothing, so a tap aims at the visible part only.
+     */
+    fun visible(b: app.sabbaq.core.Bounds, screen: app.sabbaq.core.Bounds): app.sabbaq.core.Bounds? {
+        val l = maxOf(minOf(b.left, b.right), screen.left)
+        val r = minOf(maxOf(b.left, b.right), screen.right)
+        val t = maxOf(minOf(b.top, b.bottom), screen.top)
+        val bo = minOf(maxOf(b.top, b.bottom), screen.bottom)
+        return if (r > l && bo > t) app.sabbaq.core.Bounds(l, t, r, bo) else null
+    }
+
     private fun clamp(v: Long, lo: Long, hi: Long) = if (v < lo) lo else if (v > hi) hi else v
 }
