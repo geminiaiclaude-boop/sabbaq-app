@@ -225,3 +225,6 @@ reset role;
 
 -- A driver's journey, renewing every expired subscription, an announcement for one driver (0092).
 \ir driver_journey_renew_targeted_test.sql
+
+-- The statistics one Sabbaq build at a time (0093).
+\ir stats_per_build_test.sql

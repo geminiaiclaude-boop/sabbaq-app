@@ -648,6 +648,7 @@ private fun ZoneRow(
  * search, and the map. A tap adds a corner, a corner can be dragged, and a tap on a corner
  * removes it; undo, clear and «موقعي» sit above the map. Saved with at least three corners.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ZoneEditorDialog(
     initial: EditableZone?,
@@ -848,7 +849,7 @@ internal fun ZoneEditorDialog(
                     }
                     MapPackLine(packStatus)
                     city?.let { c ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             SabbaqChip(selected = !wholeMap, onClick = { wholeMap = false }, label = { Text(stringResource(R.string.zp_city_map, c.name)) },
                                 modifier = Modifier.testTag("zone-city-map"))
                             SabbaqChip(selected = wholeMap, onClick = { wholeMap = true }, label = { Text(stringResource(R.string.zp_whole_map)) },

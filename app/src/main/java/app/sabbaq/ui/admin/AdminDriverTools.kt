@@ -93,6 +93,7 @@ internal fun DriverJourneyCard(session: AdminSession, driverId: String, name: St
 }
 
 /** An announcement only this driver receives (0092): the next time they open Sabbaq, as a popup in the middle. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun DriverAnnouncementCard(session: AdminSession, driverId: String, name: String) {
     val ar = LocaleManager.isArabic()
@@ -109,7 +110,7 @@ internal fun DriverAnnouncementCard(session: AdminSession, driverId: String, nam
         AdminField(stringResource(R.string.ad_title), title, { title = it }, maxLength = app.sabbaq.notifications.Announcements.MAX_TITLE, enabled = !busy)
         AdminField(stringResource(R.string.ad_text), body, { body = it }, maxLength = app.sabbaq.notifications.Announcements.MAX_BODY,
             singleLine = false, minLines = 3, enabled = !busy)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf<Int?>(1, 3, 7, 30, null).forEach { d ->
                 SabbaqChip(selected = days == d, onClick = { days = d }, enabled = !busy,
                     label = { Text(d?.let { stringResource(R.string.ad_days, it) } ?: stringResource(R.string.ad_until_stopped)) })
@@ -134,6 +135,7 @@ internal fun DriverAnnouncementCard(session: AdminSession, driverId: String, nam
 }
 
 /** Every expired subscription renewed at once: the days, how many accounts, then a yes (0092). */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun RenewExpiredDialog(session: AdminSession, onRenewed: (AdminNotice) -> Unit, onDismiss: () -> Unit) {
     val ar = LocaleManager.isArabic()
@@ -152,7 +154,7 @@ internal fun RenewExpiredDialog(session: AdminSession, onRenewed: (AdminNotice) 
         text = {
             androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(count?.let { stringResource(R.string.ad_renew_expired_count, it) } ?: stringResource(R.string.ref_loading))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("7", "30", "90").forEach { v -> SabbaqChip(selected = days == v, onClick = { days = v }, label = { Text(v) }, enabled = !busy) }
                 }
                 AdminField(stringResource(R.string.ad_renew_expired_days), days, { days = it.filter(Char::isDigit).take(3) },

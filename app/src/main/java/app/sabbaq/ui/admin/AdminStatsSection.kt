@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -42,12 +44,18 @@ import app.sabbaq.ui.SabbaqTone
 /**
  * «الإحصائيات» (owner, 2026-11-08): the app's performance, efficiency and quality over the fleet, each measure
  * against the period before with whether it is good, what it means, and a button to where it is managed.
+ * One tab per Sabbaq build and one for the fleet (owner, 2026-11-17: «لا تخلط بين إحصائيات النسخ»): a build's tab
+ * counts that build alone (0093), and the fleet's tab shows what carries no build and each build on its own line.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) {
     val ar = LocaleManager.isArabic()
     var days by rememberSaveable { mutableIntStateOf(7) }
+    // "" until the period's builds are known, then a build's name or StatsTabs.FLEET.
+    var tab by rememberSaveable { mutableStateOf("") }
+    var builds by remember { mutableStateOf<List<app.sabbaq.admin.StatsBuild>>(emptyList()) }
+    val asked = app.sabbaq.admin.StatsTabs.asked(tab)
     var reload by remember { mutableIntStateOf(0) }
     var stats by remember { mutableStateOf<AdminAppStats?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
@@ -61,18 +69,29 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
     LaunchedEffect(reload) { server = AdminRepository.serverHealth().getOrNull() }
     var funnel by remember { mutableStateOf<app.sabbaq.admin.AdminOnboardingFunnel?>(null) }
     LaunchedEffect(reload) { funnel = AdminRepository.onboardingFunnel(30).getOrNull() }
-    LaunchedEffect(days, reload) { rideApps = AdminRepository.rideAppStats(days).getOrNull() }
-    LaunchedEffect(days, reload) {
+    LaunchedEffect(days, reload, tab) {
+        rideApps = null
+        if (tab.isNotEmpty()) rideApps = AdminRepository.rideAppStats(days, asked).getOrNull()
+    }
+    // Keyed by the build asked, not the tab: choosing the fleet's tab first asks the same as before a tab is known.
+    LaunchedEffect(days, reload, asked) {
         busy = true
-        AdminRepository.appStats(days).fold(
-            onSuccess = { stats = it; failure = null },
+        AdminRepository.appStats(days, asked).fold(
+            onSuccess = { st ->
+                builds = st.builds
+                val next = app.sabbaq.admin.StatsTabs.next(tab, st.builds)
+                if (app.sabbaq.admin.StatsTabs.asked(next) == asked) { stats = st; failure = null }
+                else stats = null
+                tab = next
+            },
             onFailure = { failure = session.failureOf(it, if (ar) "تعذر تحميل الإحصائيات. تحقق من الاتصال." else "Could not load the statistics. Check the connection.").text },
         )
         busy = false
     }
     LazyColumn(Modifier.fillMaxSize().testTag("admin-stats"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "period") {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf(1, 7, 30).forEach { d ->
                     SabbaqChip(selected = days == d, onClick = { days = d }, label = {
                         Text(when (d) { 1 -> stringResource(R.string.osc_today); 7 -> stringResource(R.string.ad_7_days); else -> stringResource(R.string.ad_30_days) })
@@ -80,11 +99,33 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
                 }
             }
         }
+        if (builds.isNotEmpty()) item(key = "builds") {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("admin-stats-builds"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                builds.forEach { b ->
+                    SabbaqChip(selected = tab == b.version, onClick = { tab = b.version }, modifier = Modifier.testTag("admin-stats-build-${b.version}"),
+                        label = { Text(if (b.running) b.version else stringResource(R.string.ad_stats_stopped_build, b.version), maxLines = 1) })
+                }
+                SabbaqChip(selected = tab == app.sabbaq.admin.StatsTabs.FLEET, onClick = { tab = app.sabbaq.admin.StatsTabs.FLEET },
+                    modifier = Modifier.testTag("admin-stats-fleet"), label = { Text(stringResource(R.string.ad_stats_fleet), maxLines = 1) })
+            }
+        }
         failure?.let { item(key = "failure") { SabbaqAnimatedMessage(it, SabbaqTone.Error) } }
-        val s = stats
+        // The answer on screen is always the tab's own: never a build's numbers under another tab.
+        val s = stats?.takeIf { it.version == asked }
         if (s == null) {
             item(key = "loading") { Text(if (busy) (stringResource(R.string.ref_loading)) else "", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             return@LazyColumn
+        }
+        val fleetTab = s.version == null && s.builds.isNotEmpty()
+        val build = s.builds.firstOrNull { it.version == s.version }
+        item(key = "scope") {
+            Text(when {
+                build != null -> stringResource(R.string.ad_stats_build_note, build.version, build.devices)
+                fleetTab -> stringResource(R.string.ad_stats_fleet_note)
+                else -> ""
+            }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (build != null && !build.running) SabbaqMessage(stringResource(R.string.ad_stats_stopped_note), tone = SabbaqTone.Info)
         }
         val measures = AppStats.measures(s)
         item(key = "headline") {
@@ -106,7 +147,8 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
                 }
             }
         }
-        funnel?.let { fu ->
+        val fleetCards = s.version == null
+        if (fleetCards) funnel?.let { fu ->
             item(key = "onboarding") {
                 SabbaqCard(title = stringResource(R.string.ad_the_new_driver_s_journey, fu.days)) {
                     app.sabbaq.admin.OnboardingFunnel.biggestLoss(fu)?.let { loss ->
@@ -124,7 +166,7 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
                 }
             }
         }
-        server?.let { sv ->
+        if (fleetCards) server?.let { sv ->
             item(key = "server") {
                 SabbaqCard(title = stringResource(R.string.ad_server_and_database)) {
                     app.sabbaq.admin.ServerHealth.measures(sv).forEachIndexed { i, m ->
@@ -145,7 +187,7 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
                 }
             }
         }
-        rideApps?.let { ra ->
+        if (!fleetTab) rideApps?.takeIf { it.version == s.version }?.let { ra ->
             item(key = "ride-apps") {
                 SabbaqCard(title = stringResource(R.string.ad_ride_apps_the_drivers_use)) {
                     SabbaqMessage(app.sabbaq.admin.RideAppStats.focus(ra), tone = SabbaqTone.Info)
@@ -168,7 +210,7 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
                 }
             }
         }
-        autoheal?.let { (enabled, steps) ->
+        if (fleetCards) autoheal?.let { (enabled, steps) ->
             item(key = "autoheal") {
                 SabbaqCard(title = stringResource(R.string.ad_the_engine_s_self_repair)) {
                     Text(if (enabled) (stringResource(R.string.ad_on_when_a_ride_app))
@@ -189,13 +231,13 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
                 }
             }
         }
-        if (s.versions.isNotEmpty()) item(key = "versions") {
+        if (fleetCards && s.versions.isNotEmpty()) item(key = "versions") {
             SabbaqCard(title = stringResource(R.string.ad_versions_in_use_today)) {
                 s.versions.forEach { (v, n) -> AdminFact(v, stringResource(R.string.ad_devices, n), ltr = true) }
                 TextButton(onClick = { go(HomeTarget.Releases) }) { Text(stringResource(R.string.ad_manage_releases)) }
             }
         }
-        if (s.daily.size > 1) item(key = "daily") {
+        if (!fleetTab && s.daily.size > 1) item(key = "daily") {
             SabbaqCard(title = stringResource(R.string.ad_day_by_day)) {
                 s.daily.reversed().forEach { d ->
                     val p = d.period

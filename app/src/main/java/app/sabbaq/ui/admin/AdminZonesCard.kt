@@ -59,6 +59,7 @@ internal object AdminZoneDrafts {
  * driver may switch them off for themselves), whether they apply to that country now, and the zone
  * limits — how many own zones a driver may have on, and how far a shared zone still applies.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun AdminZonesCard(session: AdminSession) {
     val ar = LocaleManager.isArabic()
@@ -131,7 +132,7 @@ internal fun AdminZonesCard(session: AdminSession) {
             stringResource(R.string.ad_these_destinations_apply_automatically_to),
             style = MaterialTheme.typography.bodySmall,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             AdminZones.COUNTRIES.forEach { c ->
                 SabbaqChip(selected = country == c, onClick = { switchCountry(c) }, enabled = !busy,
                     label = { Text(if (c == "SA") (stringResource(R.string.ad_saudi_arabia)) else (stringResource(R.string.ad_jordan))) },

@@ -57,6 +57,7 @@ private fun currencyLabel(currency: String, ar: Boolean) = when (currency) {
  * «طلبات الدفع بالتحويل» (0029): the drivers' requests with the plan, amount, transfer reference
  * and receipt photo; approve or reject (with a note for the driver), newest first.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun AdminPaymentRequestsCard(session: AdminSession) {
     val ar = LocaleManager.isArabic()
@@ -132,7 +133,7 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
 
     SabbaqCard(title = stringResource(R.string.ad_bank_transfer_requests),
         modifier = Modifier.testTag("admin-payments")) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf("pending" to (stringResource(R.string.ad_pending)), "approved" to (stringResource(R.string.ad_approved_2)),
                 "rejected" to (stringResource(R.string.ad_rejected_3)), null to (stringResource(R.string.afe_target_all))).forEach { (key, label) ->
                 SabbaqChip(selected = status == key, onClick = { status = key }, label = { Text(label) })
@@ -187,6 +188,7 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
  * discount per plan, a timed promo, the IBAN or CliQ alias, the beneficiary, the bank, a note and
  * the WhatsApp number the drivers of that country see.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun AdminPaymentSettingsCard(session: AdminSession) {
     val ar = LocaleManager.isArabic()
@@ -228,7 +230,7 @@ internal fun AdminPaymentSettingsCard(session: AdminSession) {
     SabbaqCard(title = stringResource(R.string.ad_bank_transfer),
         modifier = Modifier.testTag("admin-pay-settings")) {
         loaded?.let { Text(stringResource(R.string.ad_requests_pending, it.pending), style = MaterialTheme.typography.labelMedium) }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Payments.COUNTRIES.forEach { c ->
                 SabbaqChip(selected = country == c, onClick = {
                     if (c != country) {

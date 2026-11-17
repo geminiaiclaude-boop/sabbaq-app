@@ -406,12 +406,14 @@ object AdminRepository {
         SupabaseClient.adminRpc("admin_stuck_drivers", buildJsonObject { put("p_days", days) })
             .mapCatching { body -> StuckDrivers.parse(json.parseToJsonElement(body) as? JsonArray) }
 
-    suspend fun rideAppStats(days: Int): Result<AdminRideAppStats> =
-        SupabaseClient.adminRpc("admin_ride_app_stats", buildJsonObject { put("p_days", days) })
+    /** The ride apps of [version]'s drivers alone (0093), or of the whole fleet. */
+    suspend fun rideAppStats(days: Int, version: String? = null): Result<AdminRideAppStats> =
+        SupabaseClient.adminRpc("admin_ride_app_stats", buildJsonObject { put("p_days", days); version?.let { put("p_version", it) } })
             .mapCatching { body -> RideAppStats.parse(json.parseToJsonElement(body) as JsonObject) }
 
-    suspend fun appStats(days: Int): Result<AdminAppStats> =
-        SupabaseClient.adminRpc("admin_app_stats", buildJsonObject { put("p_days", days) })
+    /** The statistics of [version] alone (0093), or of the whole fleet; without a version a server before 0093 answers too. */
+    suspend fun appStats(days: Int, version: String? = null): Result<AdminAppStats> =
+        SupabaseClient.adminRpc("admin_app_stats", buildJsonObject { put("p_days", days); version?.let { put("p_version", it) } })
             .mapCatching { body -> AppStats.parse(json.parseToJsonElement(body) as JsonObject) }
 
     /** What the engine fixed by itself (0058): whether it is on, and its latest steps, newest first. */

@@ -30,7 +30,9 @@ data class RideAppBuild(val appVersion: String, val running: Boolean, val taps: 
     val rate: Int? get() = if (taps > 0) (confirmed * 100 / taps).toInt() else null
 }
 
-data class AdminRideAppStats(val days: Int, val reporting: Long, val active: Long, val multi: Long, val apps: List<RideAppShare>)
+data class AdminRideAppStats(val days: Int, val reporting: Long, val active: Long, val multi: Long, val apps: List<RideAppShare>,
+    /** The Sabbaq build these drivers run (0093), or null for the whole fleet. */
+    val version: String? = null)
 
 /**
  * «Which side to focus on» (owner, 2026-11-09): how many drivers have Jeeny, Bolt and Petra, how many see offers and get
@@ -51,7 +53,11 @@ object RideAppStats {
 
     private fun JsonObject.long(k: String) = (this[k] as? JsonPrimitive)?.longOrNull ?: 0L
 
-    fun parse(o: JsonObject): AdminRideAppStats = AdminRideAppStats(
+    fun parse(o: JsonObject): AdminRideAppStats {
+    // One build's answer (0093) counts that build alone, stopped or not: its own taps decide its rate.
+    val version = (o["version"] as? JsonPrimitive)?.contentOrNull
+    return AdminRideAppStats(
+        version = version,
         days = o.long("days").toInt(),
         reporting = o.long("reporting"),
         active = o.long("active"),
@@ -63,8 +69,8 @@ object RideAppStats {
                 installed = a.long("installed"), unreadable = a.long("unreadable"), installedPaying = a.long("installed_paying"),
                 seeingOffers = a.long("seeing_offers"), seeingPaying = a.long("seeing_paying"),
                 offers = a.long("offers"), taps = a.long("taps"), confirmed = a.long("confirmed"),
-                tapsRunning = (a["taps_running"] as? JsonPrimitive)?.longOrNull,
-                confirmedRunning = (a["confirmed_running"] as? JsonPrimitive)?.longOrNull,
+                tapsRunning = if (version != null) null else (a["taps_running"] as? JsonPrimitive)?.longOrNull,
+                confirmedRunning = if (version != null) null else (a["confirmed_running"] as? JsonPrimitive)?.longOrNull,
                 builds = (a["builds"] as? JsonArray).orEmpty().mapNotNull { b ->
                     val x = b as? JsonObject ?: return@mapNotNull null
                     RideAppBuild((x["app_version"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null,
@@ -77,6 +83,7 @@ object RideAppStats {
             )
         }.sortedBy { s -> PROVIDERS.indexOfFirst { it.first == s.provider } },
     )
+    }
 
     /** A driver counts once per app: installed (new versions report it) or, from older versions, seen working on it. */
     fun drivers(s: RideAppShare): Long = maxOf(s.installed, s.seeingOffers)

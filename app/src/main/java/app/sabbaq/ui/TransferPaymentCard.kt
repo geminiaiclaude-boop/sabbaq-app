@@ -64,6 +64,7 @@ import java.net.URLEncoder
  * refreshes the account at once ([onApproved]). When the administration has not switched
  * transfers on for the driver's country, [fallback] is shown instead.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun TransferPaymentCard(
     accountLabel: String?,
@@ -163,7 +164,7 @@ internal fun TransferPaymentCard(
 
         // Plan selector.
         Text(stringResource(R.string.pay_choose), style = MaterialTheme.typography.labelLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             loaded.plans.forEach { p ->
                 SabbaqChip(selected = !custom && months == p.months, onClick = { custom = false; months = p.months },
                     label = { Text(planLabel(p.months)) }, modifier = Modifier.testTag("pay-plan-${p.months}"))

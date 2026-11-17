@@ -1397,6 +1397,11 @@ Write your problem or question and our team will reply here during working hours
     <string name="ad_renew_expired_days_bad">Write a number of days from 1 to 365.</string>
     <string name="ad_renew_expired_note">Every active account whose trial or subscription ended, including those ended by the administration; never a blocked one. Each phone is told at once.</string>
     <string name="ad_renew_expired_confirm">Renew %1$d</string>
+    <string name="ad_stats_fleet">Whole fleet</string>
+    <string name="ad_stats_stopped_build">%1$s · stopped</string>
+    <string name="ad_stats_build_note">Build %1$s alone (%2$d devices), against the same build in the period before.</string>
+    <string name="ad_stats_fleet_note">What belongs to no single build, and each build on its own line, never added together. A build’s full numbers are on its tab.</string>
+    <string name="ad_stats_stopped_note">The forced update stopped this build: its numbers are kept apart and do not describe the build drivers run now.</string>
     <string name="ad_call_the_number">Call the number</string>
     <string name="ad_email">Email</string>
     <string name="ad_account_status">Account status</string>

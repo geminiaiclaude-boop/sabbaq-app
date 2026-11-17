@@ -1404,6 +1404,11 @@
     <string name="ad_renew_expired_days_bad">اكتب عدد أيام من 1 إلى 365.</string>
     <string name="ad_renew_expired_note">كل حساب نشط انتهت تجربته أو اشتراكه، ومنها ما أنهته الإدارة؛ ولا يشمل المحظور. يصل التجديد إلى كل جوال فورًا.</string>
     <string name="ad_renew_expired_confirm">جدّد %1$d</string>
+    <string name="ad_stats_fleet">الأسطول كله</string>
+    <string name="ad_stats_stopped_build">%1$s · موقوفة</string>
+    <string name="ad_stats_build_note">النسخة %1$s وحدها (%2$d جهاز)، مقارنة بالنسخة نفسها في الفترة السابقة.</string>
+    <string name="ad_stats_fleet_note">ما لا يخص نسخة بعينها، وكل نسخة في سطرها دون جمع النسخ معًا. أرقام كل نسخة كاملة في تبويبها.</string>
+    <string name="ad_stats_stopped_note">أوقف التحديث الإجباري هذه النسخة: أرقامها منفصلة ولا تصف النسخة التي يعمل بها السائقون الآن.</string>
     <string name="ad_call_the_number">اتصل بالرقم</string>
     <string name="ad_email">البريد</string>
     <string name="ad_account_status">حالة الحساب</string>

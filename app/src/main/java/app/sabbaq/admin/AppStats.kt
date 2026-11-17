@@ -23,7 +23,36 @@ data class AdminAppStats(
     val profiles: List<ProfileOutcome> = emptyList(),
     /** Each Sabbaq build's efficiency in the period (0080); empty from a server before it. */
     val byVersion: List<VersionEfficiency> = emptyList(),
+    /** The build this answer counts alone (0093), or null for the whole fleet. */
+    val version: String? = null,
+    /** The period's builds, for the tabs (0093); empty from a server before it. */
+    val builds: List<StatsBuild> = emptyList(),
+    /** Whether the period before has any telemetry (of this build, on a build's tab). */
+    val hasPrevious: Boolean = true,
 )
+
+/** One Sabbaq build of the period, a tab of «الإحصائيات» (0093). */
+data class StatsBuild(val version: String, val running: Boolean, val devices: Long)
+
+/**
+ * The tabs of «الإحصائيات» (owner, 2026-11-17): one per Sabbaq build, newest running first, and the fleet's own. A
+ * build's numbers are never added to another's.
+ */
+object StatsTabs {
+    /** The fleet's tab: what carries no build, and each build on its own line. */
+    const val FLEET = "*"
+
+    /** The build a tab asks the server for; null for the fleet (and before a tab is chosen). */
+    fun asked(tab: String): String? = tab.takeIf { it.isNotEmpty() && it != FLEET }
+
+    /** The tab to show once the period's builds are known: the one chosen if it is still there, else the first build. */
+    fun next(tab: String, builds: List<StatsBuild>): String = when {
+        builds.isEmpty() -> FLEET
+        tab == FLEET -> FLEET
+        builds.any { it.version == tab } -> tab
+        else -> builds.first().version
+    }
+}
 
 /** One Sabbaq build in the period: [running] when the forced update has not stopped it (0080). */
 data class VersionEfficiency(
@@ -122,6 +151,12 @@ object AppStats {
                 VersionEfficiency(r.str("app_version") ?: return@mapNotNull null, r["running"]?.toString() != "false", r.l("devices"),
                     r.l("offers"), r.l("read_misses"), r.l("taps"), r.l("confirmed"), r.int("tap_p50")?.toLong())
             },
+            version = o.str("version"),
+            builds = (o["builds"] as? JsonArray).orEmpty().mapNotNull { e ->
+                val r = e as? JsonObject ?: return@mapNotNull null
+                StatsBuild(r.str("app_version") ?: return@mapNotNull null, r["running"]?.toString() != "false", r.l("devices"))
+            },
+            hasPrevious = o["previous"] is JsonObject,
         )
     }
 
@@ -131,22 +166,48 @@ object AppStats {
 
     private fun pctText(v: Int?) = v?.let { "$it%" } ?: "—"
 
-    fun measures(s: AdminAppStats): List<Measure> {
+    /**
+     * The measures of one tab (owner, 2026-11-17: «لا تخلط بين إحصائيات النسخ»): a build's own ([AdminAppStats.version]),
+     * the fleet's facts that carry no build when the server lists the builds, or, from a server before 0093, everything.
+     */
+    fun measures(s: AdminAppStats): List<Measure> = when {
+        s.version != null -> buildMeasures(s)
+        s.builds.isNotEmpty() -> fleetMeasures(s)
+        else -> legacyMeasures(s)
+    }
+
+    /** One build: its speed, reading, accepts, stability and ride apps, against the same build the period before. */
+    private fun buildMeasures(s: AdminAppStats): List<Measure> {
         val c = s.current; val p = s.previous
         val list = mutableListOf<Measure>()
+        list += performance(s)
+        val read = pct(c.offers, c.offers + c.readMisses)
+        list += Measure(Area.EFFICIENCY, t("نسبة قراءة الطلبات", "Offers read"), pctText(read), pctText(pct(p.offers, p.offers + p.readMisses)),
+            readHealth(read),
+            t("من كل الطلبات التي ظهرت لسائقي هذه النسخة، كم قرأ سبّاق كاملًا (${c.readMisses} فاتت قراءتها).", "Of all offers shown to this build's drivers, how many Sabbaq read fully (${c.readMisses} missed)."),
+            t("راجع «عيّنات الشاشات» و«التعلم»، أو أضف كلمات من «المحرك عن بعد».", "Review the screen samples and learning, or add words in the remote engine."), Manage.LEARNING)
+        val confirm = pct(c.confirmed, c.taps)
+        list += Measure(Area.EFFICIENCY, t("نسبة القبول المؤكد", "Accepts confirmed"), pctText(confirm), pctText(pct(p.confirmed, p.taps)),
+            confirmHealth(confirm),
+            t("من كل نقرة قبول في هذه النسخة، كم انتهت برحلة فعلًا (${c.confirmed} من ${c.taps}). الباقي سبقه سائق آخر أو لم تقع النقرة.", "Of every accept tap on this build, how many became a trip (${c.confirmed} of ${c.taps}). The rest were taken by another driver or missed."),
+            t("راجع «إعادة النقر» في المحرك عن بعد.", "Review «tap again» in the remote engine."), Manage.ENGINE)
+        list += offersSeen(s)
+        list += quality(s)
+        list += rideApps(s)
+        list += activeDevices(s)
+        // A new build has no period before: no «before» line rather than the other builds' numbers or a false zero.
+        return if (s.hasPrevious) list else list.map { it.copy(before = null) }
+    }
 
-        // Performance: how fast Sabbaq taps.
-        val p50 = c.tapP50
-        list += Measure(Area.PERFORMANCE, t("سرعة النقر (الوسيط)", "Tap speed (median)"), p50?.let { t("$it مللي ثانية", "$it ms") } ?: "—",
-            s.previous.tapP50?.let { t("$it مللي ثانية", "$it ms") },
-            when { p50 == null -> Health.NO_DATA; p50 <= 150 -> Health.GOOD; p50 <= 300 -> Health.WATCH; else -> Health.BAD },
-            t("من ظهور الطلب إلى نقرة القبول. كل جزء من الثانية يسبق سائقًا آخر.", "From the offer appearing to the accept tap. Every fraction of a second beats another driver."),
-            t("فعّل «التيربو» افتراضيًا أو راجع توقيتات المحرك عن بعد.", "Turn Turbo on by default or review the remote engine's timings."), Manage.ENGINE)
-        list += Measure(Area.PERFORMANCE, t("أبطأ 10% من النقرات", "Slowest 10% of taps"), c.tapP90?.let { t("$it مللي ثانية", "$it ms") } ?: "—",
-            p.tapP90?.let { t("$it مللي ثانية", "$it ms") },
-            when { c.tapP90 == null -> Health.NO_DATA; c.tapP90 <= 400 -> Health.GOOD; c.tapP90 <= 800 -> Health.WATCH; else -> Health.BAD },
-            t("الأجهزة البطيئة أو المشغولة؛ إن ارتفع فجوال أو نسخة بعينها تبطئ.", "Slow or busy phones; when it rises, a phone model or version slows down."), null, Manage.NONE)
+    /** The fleet's tab: each build on its own line, never added together, and what carries no build. */
+    private fun fleetMeasures(s: AdminAppStats): List<Measure> =
+        perBuild(s) + loginFailures(s) + activeDevices(s) + newMembers(s)
 
+    /** A server before 0093: one answer for every build, the running builds' rates with each build's line. */
+    private fun legacyMeasures(s: AdminAppStats): List<Measure> {
+        val c = s.current; val p = s.previous
+        val list = mutableListOf<Measure>()
+        list += performance(s)
         // Efficiency: from an offer seen to an accept that holds. With the per-build figures (0080) the headline counts the
         // builds that run only, and each build has its own line; one total mixed a build the forced update had stopped
         // with the ones that run (owner, 2026-11-12).
@@ -156,7 +217,7 @@ object AppStats {
         val read = pct(runOffers, runOffers + runMisses)
         list += Measure(Area.EFFICIENCY, if (running.isEmpty()) t("نسبة قراءة الطلبات", "Offers read") else t("نسبة قراءة الطلبات (النسخ العاملة)", "Offers read (running builds)"),
             pctText(read), if (running.isEmpty()) pctText(pct(p.offers, p.offers + p.readMisses)) else null,
-            when { read == null -> Health.NO_DATA; read >= 95 -> Health.GOOD; read >= 85 -> Health.WATCH; else -> Health.BAD },
+            readHealth(read),
             t("من كل الطلبات التي ظهرت للسائقين، كم قرأ سبّاق كاملًا ($runMisses فاتت قراءتها).", "Of all offers shown to drivers, how many Sabbaq read fully ($runMisses missed)."),
             t("راجع «عيّنات الشاشات» و«التعلم»، أو أضف كلمات من «المحرك عن بعد».", "Review the screen samples and learning, or add words in the remote engine."), Manage.LEARNING)
         val runTaps = if (running.isEmpty()) c.taps else running.sumOf { it.taps }
@@ -164,47 +225,87 @@ object AppStats {
         val confirm = pct(runConfirmed, runTaps)
         list += Measure(Area.EFFICIENCY, if (running.isEmpty()) t("نسبة القبول المؤكد", "Accepts confirmed") else t("نسبة القبول المؤكد (النسخ العاملة)", "Accepts confirmed (running builds)"),
             pctText(confirm), if (running.isEmpty()) pctText(pct(p.confirmed, p.taps)) else null,
-            when { confirm == null -> Health.NO_DATA; confirm >= 80 -> Health.GOOD; confirm >= 60 -> Health.WATCH; else -> Health.BAD },
+            confirmHealth(confirm),
             t("من كل نقرة قبول، كم انتهت برحلة فعلًا ($runConfirmed من $runTaps). الباقي سبقه سائق آخر أو لم تقع النقرة.", "Of every accept tap, how many became a trip ($runConfirmed of $runTaps). The rest were taken by another driver or missed."),
             t("راجع «إعادة النقر» في المحرك عن بعد.", "Review «tap again» in the remote engine."), Manage.ENGINE)
-        // One line per build: its reading and its confirmed accepts side by side.
-        for (v in s.byVersion.take(6)) {
-            val vRead = pct(v.offers, v.offers + v.readMisses)
-            val vConfirm = pct(v.confirmed, v.taps)
-            val worst = listOfNotNull(vRead?.let { if (it >= 95) Health.GOOD else if (it >= 85) Health.WATCH else Health.BAD },
-                vConfirm?.takeIf { v.taps >= 5 }?.let { if (it >= 80) Health.GOOD else if (it >= 60) Health.WATCH else Health.BAD })
-            list += Measure(Area.EFFICIENCY, t("النسخة ${v.version}", "Build ${v.version}") + if (v.running) "" else t(" (أوقفها التحديث الإجباري)", " (stopped by the forced update)"),
-                t("قراءة ${pctText(vRead)} · قبول ${pctText(vConfirm)}", "read ${pctText(vRead)} · accepts ${pctText(vConfirm)}"), null,
-                when { !v.running -> Health.NO_DATA; worst.isEmpty() -> Health.NO_DATA; Health.BAD in worst -> Health.BAD; Health.WATCH in worst -> Health.WATCH; else -> Health.GOOD },
-                t("${v.devices} جهاز · ${v.offers} طلب قُرئ و${v.readMisses} فاتت قراءته · ${v.confirmed} قبول مؤكد من ${v.taps} نقرة${v.tapP50?.let { " · وسيط النقر $it مللي ثانية" } ?: ""}.",
-                    "${v.devices} devices · ${v.offers} offers read, ${v.readMisses} missed · ${v.confirmed} of ${v.taps} taps confirmed${v.tapP50?.let { " · median tap $it ms" } ?: ""}."),
-                null, Manage.RELEASES)
-        }
-        list += Measure(Area.EFFICIENCY, t("طلبات رآها سبّاق", "Offers seen"), c.offers.toString(), p.offers.toString(), Health.GOOD,
-            t("طابق منها ${c.matched} شروط السائقين، ورُفض ${c.rejected} بشروطهم.", "${c.matched} matched drivers' conditions; ${c.rejected} were rejected by them."), null, Manage.NONE)
+        list += perBuild(s)
+        list += offersSeen(s)
+        list += quality(s)
+        list += loginFailures(s)
+        list += rideApps(s)
+        list += activeDevices(s)
+        list += newMembers(s)
+        return list
+    }
 
-        // Quality: stability on the phones.
+    private fun readHealth(read: Int?) = when { read == null -> Health.NO_DATA; read >= 95 -> Health.GOOD; read >= 85 -> Health.WATCH; else -> Health.BAD }
+    private fun confirmHealth(confirm: Int?) = when { confirm == null -> Health.NO_DATA; confirm >= 80 -> Health.GOOD; confirm >= 60 -> Health.WATCH; else -> Health.BAD }
+
+    // Performance: how fast Sabbaq taps.
+    private fun performance(s: AdminAppStats): List<Measure> {
+        val c = s.current; val p = s.previous
+        val p50 = c.tapP50
+        return listOf(
+            Measure(Area.PERFORMANCE, t("سرعة النقر (الوسيط)", "Tap speed (median)"), p50?.let { t("$it مللي ثانية", "$it ms") } ?: "—",
+                p.tapP50?.let { t("$it مللي ثانية", "$it ms") },
+                when { p50 == null -> Health.NO_DATA; p50 <= 150 -> Health.GOOD; p50 <= 300 -> Health.WATCH; else -> Health.BAD },
+                t("من ظهور الطلب إلى نقرة القبول. كل جزء من الثانية يسبق سائقًا آخر.", "From the offer appearing to the accept tap. Every fraction of a second beats another driver."),
+                t("فعّل «التيربو» افتراضيًا أو راجع توقيتات المحرك عن بعد.", "Turn Turbo on by default or review the remote engine's timings."), Manage.ENGINE),
+            Measure(Area.PERFORMANCE, t("أبطأ 10% من النقرات", "Slowest 10% of taps"), c.tapP90?.let { t("$it مللي ثانية", "$it ms") } ?: "—",
+                p.tapP90?.let { t("$it مللي ثانية", "$it ms") },
+                when { c.tapP90 == null -> Health.NO_DATA; c.tapP90 <= 400 -> Health.GOOD; c.tapP90 <= 800 -> Health.WATCH; else -> Health.BAD },
+                t("الأجهزة البطيئة أو المشغولة؛ إن ارتفع فجوال أو نسخة بعينها تبطئ.", "Slow or busy phones; when it rises, a phone model or version slows down."), null, Manage.NONE))
+    }
+
+    // One line per build: its reading and its confirmed accepts side by side.
+    private fun perBuild(s: AdminAppStats): List<Measure> = s.byVersion.take(6).map { v ->
+        val vRead = pct(v.offers, v.offers + v.readMisses)
+        val vConfirm = pct(v.confirmed, v.taps)
+        val worst = listOfNotNull(vRead?.let { if (it >= 95) Health.GOOD else if (it >= 85) Health.WATCH else Health.BAD },
+            vConfirm?.takeIf { v.taps >= 5 }?.let { if (it >= 80) Health.GOOD else if (it >= 60) Health.WATCH else Health.BAD })
+        Measure(Area.EFFICIENCY, t("النسخة ${v.version}", "Build ${v.version}") + if (v.running) "" else t(" (أوقفها التحديث الإجباري)", " (stopped by the forced update)"),
+            t("قراءة ${pctText(vRead)} · قبول ${pctText(vConfirm)}", "read ${pctText(vRead)} · accepts ${pctText(vConfirm)}"), null,
+            when { !v.running -> Health.NO_DATA; worst.isEmpty() -> Health.NO_DATA; Health.BAD in worst -> Health.BAD; Health.WATCH in worst -> Health.WATCH; else -> Health.GOOD },
+            t("${v.devices} جهاز · ${v.offers} طلب قُرئ و${v.readMisses} فاتت قراءته · ${v.confirmed} قبول مؤكد من ${v.taps} نقرة${v.tapP50?.let { " · وسيط النقر $it مللي ثانية" } ?: ""}.",
+                "${v.devices} devices · ${v.offers} offers read, ${v.readMisses} missed · ${v.confirmed} of ${v.taps} taps confirmed${v.tapP50?.let { " · median tap $it ms" } ?: ""}."),
+            null, Manage.RELEASES)
+    }
+
+    private fun offersSeen(s: AdminAppStats): Measure {
+        val c = s.current
+        return Measure(Area.EFFICIENCY, t("طلبات رآها سبّاق", "Offers seen"), c.offers.toString(), s.previous.offers.toString(), Health.GOOD,
+            t("طابق منها ${c.matched} شروط السائقين، ورُفض ${c.rejected} بشروطهم.", "${c.matched} matched drivers' conditions; ${c.rejected} were rejected by them."), null, Manage.NONE)
+    }
+
+    // Quality: stability on the phones.
+    private fun quality(s: AdminAppStats): List<Measure> {
+        val c = s.current; val p = s.previous
         val perDevice = { n: Long -> if (c.devices <= 0) null else n.toDouble() / c.devices / s.days }
         val crashRate = perDevice(c.crashes)
-        list += Measure(Area.QUALITY, t("الأعطال", "Crashes"), c.crashes.toString(), p.crashes.toString(),
-            when { crashRate == null -> Health.NO_DATA; c.crashes == 0L -> Health.GOOD; crashRate < 0.1 -> Health.WATCH; else -> Health.BAD },
-            t("انهيار سبّاق على جوالات السائقين. أي رقم فوق الصفر عطل يحتاج إصلاحًا.", "Sabbaq crashing on drivers' phones. Anything above zero is a fault to fix."),
-            t("راجع «تقرير الإصدارات» لترى النسخة، وأرسل للمطوّر.", "See the version report for the version, and tell the developer."), Manage.RELEASES)
         val killRate = perDevice(c.kills)
-        list += Measure(Area.QUALITY, t("إيقاف أندرويد لسبّاق", "Android killing Sabbaq"), c.kills.toString(), p.kills.toString(),
-            when { killRate == null -> Health.NO_DATA; killRate < 1 -> Health.GOOD; killRate < 3 -> Health.WATCH; else -> Health.BAD },
-            t("مرات أوقف فيها نظام الجوال سبّاق في الخلفية (${killRate?.let { String.format(java.util.Locale.ROOT, "%.1f", it) } ?: "—"} لكل جهاز يوميًا).",
-                "Times the phone's system stopped Sabbaq in the background (${killRate?.let { String.format(java.util.Locale.ROOT, "%.1f", it) } ?: "—"} per device a day)."),
-            t("راجع شركات الجوالات في «تقرير الإصدارات» وأرسل للسائقين إشعارًا بخطوات «جاهزية الجهاز».", "See the makers in the version report and send drivers the «device readiness» steps."), Manage.DEVICE_READINESS)
-        list += Measure(Area.QUALITY, t("تجمّد التطبيق", "App freezes"), c.freezes.toString(), p.freezes.toString(),
-            if (c.freezes == 0L) Health.GOOD else Health.WATCH,
-            t("مرات علّق فيها سبّاق فأغلقه أندرويد.", "Times Sabbaq hung and Android closed it."), null, Manage.RELEASES)
-        list += Measure(Area.QUALITY, t("فشل الدخول", "Failed sign-ins"), s.loginFailures.toString(), s.loginFailuresBefore.toString(),
-            when { s.loginFailures == 0L -> Health.GOOD; s.loginFailures <= s.newMembers -> Health.WATCH; else -> Health.BAD },
-            t("محاولات دخول فشلت مقابل ${s.newMembers} عضوًا جديدًا.", "Failed sign-ins against ${s.newMembers} new members."),
-            t("افتح «مشاكل الدخول» لترى السبب ومن يحلّه.", "Open «Sign-in problems» for the cause and who fixes it."), Manage.LOGIN)
+        return listOf(
+            Measure(Area.QUALITY, t("الأعطال", "Crashes"), c.crashes.toString(), p.crashes.toString(),
+                when { crashRate == null -> Health.NO_DATA; c.crashes == 0L -> Health.GOOD; crashRate < 0.1 -> Health.WATCH; else -> Health.BAD },
+                t("انهيار سبّاق على جوالات السائقين. أي رقم فوق الصفر عطل يحتاج إصلاحًا.", "Sabbaq crashing on drivers' phones. Anything above zero is a fault to fix."),
+                t("راجع «تقرير الإصدارات» لترى النسخة، وأرسل للمطوّر.", "See the version report for the version, and tell the developer."), Manage.RELEASES),
+            Measure(Area.QUALITY, t("إيقاف أندرويد لسبّاق", "Android killing Sabbaq"), c.kills.toString(), p.kills.toString(),
+                when { killRate == null -> Health.NO_DATA; killRate < 1 -> Health.GOOD; killRate < 3 -> Health.WATCH; else -> Health.BAD },
+                t("مرات أوقف فيها نظام الجوال سبّاق في الخلفية (${killRate?.let { String.format(java.util.Locale.ROOT, "%.1f", it) } ?: "—"} لكل جهاز يوميًا).",
+                    "Times the phone's system stopped Sabbaq in the background (${killRate?.let { String.format(java.util.Locale.ROOT, "%.1f", it) } ?: "—"} per device a day)."),
+                t("راجع شركات الجوالات في «تقرير الإصدارات» وأرسل للسائقين إشعارًا بخطوات «جاهزية الجهاز».", "See the makers in the version report and send drivers the «device readiness» steps."), Manage.DEVICE_READINESS),
+            Measure(Area.QUALITY, t("تجمّد التطبيق", "App freezes"), c.freezes.toString(), p.freezes.toString(),
+                if (c.freezes == 0L) Health.GOOD else Health.WATCH,
+                t("مرات علّق فيها سبّاق فأغلقه أندرويد.", "Times Sabbaq hung and Android closed it."), null, Manage.RELEASES))
+    }
 
-        // Ride apps: a new version that breaks accepting shows here first (Jeeny 24.1.0, 2026-11-08).
+    private fun loginFailures(s: AdminAppStats) = Measure(Area.QUALITY, t("فشل الدخول", "Failed sign-ins"), s.loginFailures.toString(), s.loginFailuresBefore.toString(),
+        when { s.loginFailures == 0L -> Health.GOOD; s.loginFailures <= s.newMembers -> Health.WATCH; else -> Health.BAD },
+        t("محاولات دخول فشلت مقابل ${s.newMembers} عضوًا جديدًا.", "Failed sign-ins against ${s.newMembers} new members."),
+        t("افتح «مشاكل الدخول» لترى السبب ومن يحلّه.", "Open «Sign-in problems» for the cause and who fixes it."), Manage.LOGIN)
+
+    // Ride apps: a new version that breaks accepting shows here first (Jeeny 24.1.0, 2026-11-08).
+    private fun rideApps(s: AdminAppStats): List<Measure> {
+        val list = mutableListOf<Measure>()
         for (v in s.rideVersions) {
             val rate = pct(v.confirmed, v.taps)
             list += Measure(Area.RIDE_APPS, "${providerName(v.provider)} ${v.version}", pctText(rate), null,
@@ -225,16 +326,20 @@ object AppStats {
                 t("${outcomes.sumOf { it.drivers }} سائق. في الظل يُقرأ الملف ولا يُستعمل، ويُقارن بالقارئ المدمج.", "${outcomes.sumOf { it.drivers }} drivers. In shadow the profile is read, not used, and compared with the built-in reader."),
                 t("إن طابق 90% أو أكثر في الظل فارفعه إلى «live».", "When it agrees 90% or more in shadow, promote it to «live»."), Manage.ENGINE)
         }
-
-        // Growth: the fleet.
-        list += Measure(Area.GROWTH, t("أجهزة نشطة", "Active devices"), c.devices.toString(), p.devices.toString(),
-            when { c.devices == 0L -> Health.NO_DATA; c.devices >= p.devices -> Health.GOOD; else -> Health.WATCH },
-            t("جوالات أرسلت نبضة خلال الفترة؛ ${c.monitoring} سائق راقب فعلًا.", "Phones that reported in the period; ${c.monitoring} drivers actually monitored."), null, Manage.DRIVERS)
-        list += Measure(Area.GROWTH, t("أعضاء جدد", "New members"), s.newMembers.toString(), s.newMembersBefore.toString(),
-            if (s.newMembers >= s.newMembersBefore) Health.GOOD else Health.WATCH,
-            t("الآن ${s.subscribed} مشترك و${s.trial} في التجربة.", "Now ${s.subscribed} subscribers and ${s.trial} on trial."), null, Manage.DRIVERS)
         return list
     }
+
+    // Growth: the fleet.
+    private fun activeDevices(s: AdminAppStats): Measure {
+        val c = s.current; val p = s.previous
+        return Measure(Area.GROWTH, t("أجهزة نشطة", "Active devices"), c.devices.toString(), p.devices.toString(),
+            when { c.devices == 0L -> Health.NO_DATA; c.devices >= p.devices -> Health.GOOD; else -> Health.WATCH },
+            t("جوالات أرسلت نبضة خلال الفترة؛ ${c.monitoring} سائق راقب فعلًا.", "Phones that reported in the period; ${c.monitoring} drivers actually monitored."), null, Manage.DRIVERS)
+    }
+
+    private fun newMembers(s: AdminAppStats) = Measure(Area.GROWTH, t("أعضاء جدد", "New members"), s.newMembers.toString(), s.newMembersBefore.toString(),
+        if (s.newMembers >= s.newMembersBefore) Health.GOOD else Health.WATCH,
+        t("الآن ${s.subscribed} مشترك و${s.trial} في التجربة.", "Now ${s.subscribed} subscribers and ${s.trial} on trial."), null, Manage.DRIVERS)
 
     /** The one line at the top: the worst measure, or that all is well. */
     fun headline(measures: List<Measure>): String {

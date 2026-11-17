@@ -807,6 +807,7 @@ internal object DriverAccessButtons {
  * the server and reaches the driver's phone at once (push, then a licence check). Deleting the
  * account permanently (owner, 2026-11-06) needs a typed word after reading what it takes with it.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @androidx.compose.runtime.Composable
 private fun AdminDriverAccessCard(
     session: AdminSession, driverId: String, name: String, status: String,
@@ -831,7 +832,7 @@ private fun AdminDriverAccessCard(
         busy = false; running = null
     }
     SabbaqCard(title = stringResource(R.string.ad_access_control), modifier = Modifier.testTag("admin-access")) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf("7", "30", "90", "365").forEach { v ->
                 SabbaqChip(selected = days == v, onClick = { days = v }, label = { Text(v) })
             }
