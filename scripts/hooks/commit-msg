@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Refuses a commit message that names the reference app (handbook rule 3). Files are guarded by BrandNameTest; a
+# commit message is not a file, and one reached main on 2026-10-27 (e9bf055) before this hook. The words are built
+# from pieces so this file does not carry them. Enable once per clone: git config core.hooksPath scripts/hooks
+msg_file="$1"
+words=("qan""nas" "قن""اص" "قن""ّاص" "sni""per")
+lower=$(tr '[:upper:]' '[:lower:]' < "$msg_file")
+for w in "${words[@]}"; do
+    if [[ "$lower" == *"$w"* ]]; then
+        echo "commit-msg: the message names the reference app; write «the reference app» instead (handbook rule 3)." >&2
+        exit 1
+    fi
+done
+exit 0
