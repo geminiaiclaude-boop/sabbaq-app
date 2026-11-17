@@ -26,6 +26,8 @@ class NoWebAdminTest {
             .filterNot { it.startsWith("app/src/main/assets/map/") }
             // Server code (Supabase Edge Functions), not a page anyone opens.
             .filterNot { it.startsWith("supabase/functions/") }
+            // The remote engine's build checks, run by node on the developer's machine (docs/REMOTE_ENGINE_CODE.md), not a page.
+            .filterNot { it.startsWith("scripts/engine_js/") }
             .toList()
         assertTrue("web files are not allowed (the administration is in the app only): $pages", pages.isEmpty())
     }

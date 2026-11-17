@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The same bench on the JVM (the phone's engine): bench/jvm.sh <samples.json> <policy.json> <rounds>
 set -e
-cd /c/Users/Administrator/qannas-app-build
+cd "$(dirname "$0")/../../.."
 C=~/.gradle/caches/modules-2/files-2.1
 J=$(ls ~/Desktop/apk-analysis/tools/jre/*/bin/java.exe | head -1)
 jar() { find $C/$1 -name "$2" | grep -v sources | head -1; }

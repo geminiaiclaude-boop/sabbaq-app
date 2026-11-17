@@ -30,6 +30,9 @@ object ReaderWarmup {
 
     private fun row(top: Int) = Bounds(40, top, 1040, top + 60)
 
+    /** The made-up screens: also the remote engine's self-test (RemoteEngine reads them both ways before going live). */
+    val screens: List<Pair<RideApp, UiNode>> get() = SCREENS
+
     private val SCREENS: List<Pair<RideApp, Node>> = listOf(
         RideApp.JEENY to Node(kids = listOf(Node("يبعُد 4 دقائق", box = row(1200)), Node("25.50 ر.س", box = row(1300)),
             Node("حي النرجس، الرياض", box = row(1400)), Node("قبول العرض", isClickable = true, box = row(2200)))),

@@ -29,6 +29,8 @@ object EnginePolicyRepository {
 
     @Volatile private var appContext: Context? = null
     @Volatile private var current: EnginePolicy = EnginePolicy.DEFAULT
+    /** The server's answer [current] was parsed from ("" for the built-in values): the remote engine parses it too. */
+    @Volatile private var currentRaw: String = ""
     @Volatile private var blocked: Set<Int> = emptySet()
     private val failures = ArrayDeque<Long>()
 
@@ -41,9 +43,11 @@ object EnginePolicyRepository {
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         blocked = prefs.getStringSet(KEY_BLOCKED, emptySet()).orEmpty().mapNotNull { it.toIntOrNull() }.toSet()
         prefs.getString(KEY_POLICY, null)?.let(::decode)?.let { o ->
-            EnginePolicy.parse(o).getOrNull()?.takeIf { it.version !in blocked }?.let { current = it }
+            EnginePolicy.parse(o).getOrNull()?.takeIf { it.version !in blocked }?.let { current = it; currentRaw = o.toString() }
         }
         RideApps.usePolicy(current)
+        // The remote engine's package loads from the phone's own files: it reads offline from the first screen.
+        RemoteEngine.onPolicy(app, current, currentRaw)
     }
 
     /** The policy the engine reads with now. */
@@ -82,21 +86,23 @@ object EnginePolicyRepository {
         TelemetryRepository.trace(TelemetryStage.UPDATE_STATE, "policy_dropped_local", detail = "v=${policy.version}")
         appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()
             ?.putStringSet(KEY_BLOCKED, blocked.map { it.toString() }.toSet())?.remove(KEY_POLICY)?.apply()
-        switchTo(EnginePolicy.DEFAULT)
+        switchTo(EnginePolicy.DEFAULT, "")
     }
 
     private fun apply(next: EnginePolicy, raw: JsonObject) {
         if (next == current) return
         appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(KEY_POLICY, raw.toString())?.apply()
-        switchTo(next)
+        switchTo(next, raw.toString())
         TelemetryRepository.trace(TelemetryStage.UPDATE_STATE, "policy_applied", detail = "v=${next.version}")
     }
 
-    private fun switchTo(next: EnginePolicy) {
+    private fun switchTo(next: EnginePolicy, raw: String) {
         // Counters gathered so far are sent now, so few of them carry the new policy's tag.
         TelemetryRepository.flushNow()
         current = next
+        currentRaw = if (next.version == 0) "" else raw
         RideApps.usePolicy(next)
+        appContext?.let { RemoteEngine.onPolicy(it, next, currentRaw) }
         runCatching { onChange?.invoke() }
     }
 

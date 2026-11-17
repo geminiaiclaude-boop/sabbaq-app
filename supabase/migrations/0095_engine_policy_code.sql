@@ -381,3 +381,16 @@ begin
     end if;
     return e;
 end $$;
+
+-- The engine packages' public bucket: read by anyone (a package runs only if the publisher's key signed it, so reading it
+-- gives nothing away and needs no account); written only from the dashboard or with the service key. 12 MB at most, the
+-- phone's own limit (RemoteEngineStore.MAX_BYTES).
+do $$
+begin
+    if exists (select 1 from information_schema.tables where table_schema = 'storage' and table_name = 'buckets') then
+        insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+        values ('engine', 'engine', true, 12582912, array['application/javascript', 'text/javascript'])
+        on conflict (id) do update set public = true, file_size_limit = excluded.file_size_limit,
+            allowed_mime_types = excluded.allowed_mime_types;
+    end if;
+end $$;

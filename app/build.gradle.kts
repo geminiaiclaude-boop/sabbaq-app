@@ -114,6 +114,7 @@ android {
         }
         // SHA-256 of each genuine release certificate (public fingerprints, comma-separated). The app
         // refuses to tap under any other signature; debug builds skip the check (TamperInspector).
+        buildConfigField("String", "ENGINE_CODE_PUBLIC_KEY", buildConfigString(setting("ENGINE_CODE_PUBLIC_KEY").orEmpty()))
         buildConfigField("String", "SIGNING_CERT_SHA256", buildConfigString(setting("SIGNING_CERT_SHA256").orEmpty().lowercase()))
     }
 
@@ -258,6 +259,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.javascriptengine)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.process)

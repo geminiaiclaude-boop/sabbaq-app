@@ -9,6 +9,7 @@ coreKtx = "1.16.0"
 appcompat = "1.7.0"
 lifecycle = "2.9.1"
 okhttp = "4.12.0"
+javascriptengine = "1.1.1"
 firebaseMessaging = "24.1.1"
 maplibre = "13.0.2"
 junit = "4.13.2"
@@ -34,6 +35,8 @@ compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
 compose-material-icons = { module = "androidx.compose.material:material-icons-extended" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+# The remote engine runs in Google's V8 sandbox (docs/REMOTE_ENGINE_CODE.md).
+androidx-javascriptengine = { module = "androidx.javascriptengine:javascriptengine", version.ref = "javascriptengine" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging", version.ref = "firebaseMessaging" }
 androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
 androidx-credentials-play-services-auth = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }

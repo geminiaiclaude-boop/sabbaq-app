@@ -25,6 +25,7 @@ import app.sabbaq.core.engine.PartialFrame
 import app.sabbaq.core.engine.PostClickRetry
 import app.sabbaq.core.engine.ReadFrame
 import app.sabbaq.fleet.EnginePolicyRepository
+import app.sabbaq.fleet.RemoteEngine
 import app.sabbaq.core.engine.TapStyle
 import app.sabbaq.core.engine.ParsedRide
 import app.sabbaq.core.engine.PendingOutcome
@@ -270,14 +271,28 @@ class EngineHost(
             val app = root?.let { appOf(it.packageName?.toString(), cfg) }
             if (root != null && app != null) {
                 val idle = if (frame.abandons < OfferFlow.MAX_BOOKED_READ_ABANDONS) start + cfg.policy.timing.bookedReadIdleBudgetMs else 0L
-                parsed = runCatching {
-                    RideApps.read(app, LiveNode(root), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() },
-                        idleDeadline = idle, abort = abort,
-                        minutesSettled = !cfg.policy.switches.partialReread || cfg.policy.timing.rereadDelaysMs.let { d ->
-                            PartialFrame.minutesSettled(frame.rereads, d.size, minutesMissingSinceMs, System.currentTimeMillis(), d.sum()) },
-                        onMiss = { r, d -> if (!abort.get()) miss = Miss(r, d, LiveNode(root), root.packageName?.toString()) },
-                        appVersion = profileVersion(app, cfg), onProfile = ::reportProfile)
-                }.onFailure { EnginePolicyRepository.readerFailed() }.getOrNull()
+                val settled = !cfg.policy.switches.partialReread || cfg.policy.timing.rereadDelaysMs.let { d ->
+                    PartialFrame.minutesSettled(frame.rereads, d.size, minutesMissingSinceMs, System.currentTimeMillis(), d.sum()) }
+                val version = profileVersion(app, cfg)
+                // The remote engine reads live when its package is loaded, verified and fast here; any failure or overrun
+                // reads the same screen with the built-in engine (RemoteEngine).
+                val remote = RemoteEngine.read(app, version, height, LiveNode(root), settled, false, cfg)
+                if (remote != null) {
+                    parsed = remote.ride
+                    val why = remote.missReason
+                    if (remote.ride == null && why != null && !abort.get())
+                        miss = Miss(why, remote.missDetail, LiveNode(root), root.packageName?.toString())
+                    remote.profiles.forEach { (id, what) -> reportProfile(id, what) }
+                } else {
+                    parsed = runCatching {
+                        RideApps.read(app, LiveNode(root), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() },
+                            idleDeadline = idle, abort = abort, minutesSettled = settled,
+                            onMiss = { r, d -> if (!abort.get()) miss = Miss(r, d, LiveNode(root), root.packageName?.toString()) },
+                            appVersion = version, onProfile = ::reportProfile)
+                    }.onFailure { EnginePolicyRepository.readerFailed() }.getOrNull()
+                    // In shadow the remote engine reads the same screen afterwards, off this thread, and only compares.
+                    if (parsed?.aborted != true) RemoteEngine.shadow(app, version, height, LiveNode(root), settled, parsed, cfg)
+                }
                 // A window behind another app's only confirms a trip: no offer read there is decided, sampled or tapped.
                 if (!RideWindow.usable(fromBackground, parsed?.isActiveRide == true)) { parsed = null; miss = null }
             } else {
