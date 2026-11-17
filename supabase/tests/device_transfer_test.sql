@@ -222,3 +222,6 @@ reset role;
 
 -- Decisions on learned words are audited (0091).
 \ir audit_lexicon_decisions_test.sql
+
+-- A driver's journey, renewing every expired subscription, an announcement for one driver (0092).
+\ir driver_journey_renew_targeted_test.sql

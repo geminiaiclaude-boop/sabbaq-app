@@ -373,6 +373,35 @@ object AdminRepository {
 
     /** Which ride apps the drivers have and use (0059). */
     /** Drivers who installed Sabbaq and are not accepting, with the step they stopped at (0086). */
+    /** The driver's way from opening the app to an accepted offer, each step done or missing (0092). */
+    suspend fun driverJourney(driverId: String): Result<DriverJourney?> {
+        if (!UUID_PATTERN.matches(driverId)) return rejected()
+        return SupabaseClient.adminRpc("admin_driver_journey", buildJsonObject { put("p_driver", driverId) })
+            .mapCatching { body -> StuckDrivers.journey(json.parseToJsonElement(body) as? JsonObject) }
+    }
+
+    /** How many subscriptions have expired, or ([apply]) every one of them renewed by [days] (0092); the count either way. */
+    suspend fun renewExpired(days: Int, apply: Boolean): Result<Int> {
+        if (days !in 1..365) return rejected()
+        return SupabaseClient.adminRpc("admin_renew_expired", buildJsonObject { put("p_days", days); put("p_apply", apply) })
+            .mapCatching { body ->
+                val o = json.parseToJsonElement(body) as JsonObject
+                if ((o["ok"] as? JsonPrimitive)?.booleanOrNull != true) throw FeatureException(FeatureFailure.REJECTED)
+                (o["count"] as? JsonPrimitive)?.intOrNull ?: 0
+            }
+    }
+
+    /** An announcement only [driverId] receives (0092); the server's error code, or null when it was sent. */
+    suspend fun announceToDriver(driverId: String, title: String, body: String, icon: String, days: Int?): Result<String?> {
+        if (!UUID_PATTERN.matches(driverId)) return rejected()
+        return SupabaseClient.adminRpc("admin_announce_to_driver", buildJsonObject {
+            put("p_driver", driverId); put("p_title", title.trim()); put("p_body", body); put("p_icon", icon); put("p_days", days)
+        }).mapCatching { res ->
+            val o = json.parseToJsonElement(res) as JsonObject
+            if ((o["ok"] as? JsonPrimitive)?.booleanOrNull == true) null else (o["error"] as? JsonPrimitive)?.contentOrNull ?: "unknown"
+        }
+    }
+
     suspend fun stuckDrivers(days: Int = 30): Result<List<StuckDriver>> =
         SupabaseClient.adminRpc("admin_stuck_drivers", buildJsonObject { put("p_days", days) })
             .mapCatching { body -> StuckDrivers.parse(json.parseToJsonElement(body) as? JsonArray) }

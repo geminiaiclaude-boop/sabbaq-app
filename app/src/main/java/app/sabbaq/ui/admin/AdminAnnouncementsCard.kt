@@ -61,7 +61,8 @@ import kotlinx.serialization.json.put
 import java.time.Instant
 
 /** A sent announcement as the administration lists it, with how many accounts saw it and tapped a button. */
-internal data class SentAnnouncement(val item: Announcement, val audience: String, val live: Boolean, val endsAt: Instant?, val shown: Long, val clicked: Long)
+internal data class SentAnnouncement(val item: Announcement, val audience: String, val live: Boolean, val endsAt: Instant?, val shown: Long, val clicked: Long,
+    val driverName: String? = null)
 
 internal object AdminAnnouncements {
     fun parse(body: String): List<SentAnnouncement> = runCatching { Json.parseToJsonElement(body) as JsonArray }.getOrNull().orEmpty().mapNotNull { e ->
@@ -70,7 +71,8 @@ internal object AdminAnnouncements {
         fun n(k: String) = (o[k] as? JsonPrimitive)?.longOrNull ?: s(k)?.toLongOrNull() ?: 0L
         val item = Announcements.parse(JsonArray(listOf(o)).toString()).firstOrNull() ?: return@mapNotNull null
         SentAnnouncement(item, s("audience") ?: "all", (o["live"] as? JsonPrimitive)?.booleanOrNull == true,
-            s("ends_at")?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() }, n("shown"), n("clicked"))
+            s("ends_at")?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() }, n("shown"), n("clicked"),
+            s("driver_name"))
     }
 
     fun audienceLabel(code: String): String {
@@ -80,6 +82,7 @@ internal object AdminAnnouncements {
             "subscribed" -> if (ar) "المشتركون" else "Subscribers"
             "expired" -> if (ar) "انتهى اشتراكهم" else "Expired"
             "none" -> if (ar) "بلا اشتراك" else "No plan"
+            "driver" -> if (ar) "سائق واحد" else "One driver"
             else -> if (ar) "كل السائقين" else "All drivers"
         }
     }
@@ -223,7 +226,7 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
                         color = if (s.live) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(stringResource(R.string.ad_announcement_reach,
-                        AdminAnnouncements.audienceLabel(s.audience), s.shown, s.clicked) +
+                        AdminAnnouncements.audienceLabel(s.audience) + (s.driverName?.let { ": $it" } ?: ""), s.shown, s.clicked) +
                         (s.endsAt?.let { stringResource(R.string.ad_announcement_until, formatDateTime(it)) } ?: ""),
                     style = MaterialTheme.typography.bodySmall)
                 if (s.live) SabbaqButton(stringResource(R.string.ss_stop), onClick = { stopping = s }, style = SabbaqButtonStyle.Destructive, fillWidth = false)

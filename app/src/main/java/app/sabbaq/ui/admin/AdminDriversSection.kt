@@ -247,6 +247,7 @@ private fun DriversTable(session: AdminSession, state: DriversTableState, flash:
     var notice by remember { mutableStateOf<AdminNotice?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var exporting by remember { mutableStateOf(false) }
+    var renewing by remember { mutableStateOf(false) }
     var pendingCsv by remember { mutableStateOf<Pair<String, Int>?>(null) }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -310,6 +311,10 @@ private fun DriversTable(session: AdminSession, state: DriversTableState, flash:
                         exporting = false
                     }
                 }) { Text(if (exporting) (stringResource(R.string.ad_exporting)) else (stringResource(R.string.ad_export_every_driver_csv))) }
+                OutlinedButton(onClick = { renewing = true }, modifier = Modifier.testTag("admin-renew-expired")) {
+                    Text(stringResource(R.string.ad_renew_expired))
+                }
+                if (renewing) RenewExpiredDialog(session, onRenewed = { done -> notice = done; reload++ }, onDismiss = { renewing = false })
                 page?.let { p ->
                     Text(
                         stringResource(R.string.ad_drivers_total, p.total) +
@@ -443,6 +448,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 }
             }
         }
+        item(key = "journey") { DriverJourneyCard(session, driverId, r.name, r.phone, reload) }
         item(key = "live") {
             SabbaqCard(title = stringResource(R.string.ad_the_app_now)) {
                 AdminFact(stringResource(R.string.ad_state), AdminConsole.liveLabel(r.live))
@@ -530,6 +536,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
             }
         }
         item(key = "complaints") { ComplaintAssistantCard(d, ar) }
+        item(key = "announce") { DriverAnnouncementCard(session, driverId, r.name) }
         item(key = "account") {
             SabbaqCard(title = stringResource(R.string.ma_sec_account)) {
                 // The same ID the driver copies from «حسابي» (0070 finds the account by it).
