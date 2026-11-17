@@ -21,7 +21,9 @@ import kotlinx.serialization.json.put
  */
 fun main(args: Array<String>) {
     val policy = java.io.File(args[1]).readText(Charsets.UTF_8)
-    val config = EngineConfigStore.encode(EngineConfig())
+    // With "conditions": a driver with price, time and destination conditions, so the package's decision is exercised.
+    val config = EngineConfigStore.encode(if (args.getOrNull(3) == "conditions") EngineConfig(priceEnabled = true, minPrice = 12.0,
+        timeEnabled = true, maxTime = 8, destHomeMode = app.sabbaq.core.engine.DestinationMode.EXCLUDE, destExcludeEnabled = true, destExcludeKeywords = "مطار,airport") else EngineConfig())
     check(EngineCode.configure(config, policy) == "ok")
     val rows = Json.parseToJsonElement(java.io.File(args[0]).readText(Charsets.UTF_8)).jsonArray.map { it.jsonObject }
     val out = buildJsonArray {

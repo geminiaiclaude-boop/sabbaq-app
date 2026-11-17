@@ -44,7 +44,10 @@ class EngineCodeTest {
         val config = EngineConfig()
         val built = direct(root, config)!!
         val remote = throughBoundary(root, config).ride!!
-        assertEquals(built.copy(acceptNode = null, markers = emptyList()), remote.copy(acceptNode = null, markers = emptyList()))
+        assertEquals(built.copy(acceptNode = null, markers = emptyList()), remote.copy(acceptNode = null, markers = emptyList(), decided = null))
+        // The package decides the driver's conditions on the offer it read; the phone's decision then uses it as is.
+        assertEquals(app.sabbaq.core.engine.DecisionEngine.decide(built, config), app.sabbaq.core.engine.DecisionEngine.decide(remote, config))
+        assertEquals(true, remote.decided?.accept)
         assertSame("the node tapped is the app's own node that was read", built.acceptNode, remote.acceptNode)
         assertEquals(15.57, remote.price!!, 1e-9)
         assertEquals(4, remote.minutes)

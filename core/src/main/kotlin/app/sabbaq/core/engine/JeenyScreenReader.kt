@@ -49,6 +49,8 @@ data class ParsedRide(
     val minutesSource: String = "",
     /** The live screen profile that read this offer (schema 5), whose follow-up taps run after the accept tap. */
     val profileId: String? = null,
+    /** The driver's conditions as the remote engine decided them on this offer (DecisionEngine.decide uses it). */
+    val decided: Decision? = null,
 ) {
     /** The reference engine's screen-offer hash: same values at the same tap point = same frame. */
     val screenHash: Int get() = identityHash(price, minutes, destination) * 31 * 31 + clickX * 31 + clickY

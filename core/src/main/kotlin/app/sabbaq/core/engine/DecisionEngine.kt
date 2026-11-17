@@ -9,6 +9,8 @@ data class Decision(
     val reason: String?,
     val diagnostic: String? = null,
     val zoneEvidence: app.sabbaq.core.engine.zones.ZoneEvidence? = null,
+    /** Set by [DecisionEngine.conditions] when the driver's conditions passed to the zone stage, which runs on the phone. */
+    val zoneStage: Boolean = false,
 )
 
 /**
@@ -22,6 +24,23 @@ object DecisionEngine {
 
     /** [isBolt] enables the rating and wait-&-save filters, which the reference engine applies to Bolt only. */
     fun decide(ride: ParsedRide, config: EngineConfig, isBolt: Boolean = false, zones: app.sabbaq.core.engine.zones.ZoneEngine? = null): Decision {
+        // The remote engine decides the driver's conditions with the offer it read (ParsedRide.decided); the zone stage,
+        // which needs the phone's location and place cache, runs here on either decision.
+        val combined = ride.decided ?: conditions(ride, config, isBolt)
+        if (!combined.zoneStage) return combined
+        val diagnostic = combined.diagnostic
+        val plain = combined.copy(zoneStage = false)
+        if (zones == null || !config.zoneStageOn) return plain
+        val zone = runCatching { zones.evaluate(ride, config, plain.accept, diagnostic) }.getOrNull() ?: return plain
+        // The zone stage still runs on a rejected offer for its address lookups, but a price or time rejection keeps
+        // its own reason: field telemetry blamed «destination unknown» for offers the price had turned down.
+        if (!plain.accept && config.policy.decision.keepConditionReason) return plain
+        zone.rejectReason?.let { return Decision(false, plain.matchedPrice, plain.matchedTime, plain.matchedDestination, it, zone.diagnostic, zone.evidence) }
+        return plain.copy(diagnostic = zone.diagnostic)
+    }
+
+    /** The driver's conditions without the zone stage; a result that reached the zone stage carries [Decision.zoneStage]. */
+    fun conditions(ride: ParsedRide, config: EngineConfig, isBolt: Boolean = false): Decision {
         val price = ride.price
         val minutes = ride.minutes
         // The reader's unknown-minutes offer (an explicit accept word and a time hint, no fare needed without a price
@@ -96,14 +115,7 @@ object DecisionEngine {
             if (timeChecked(minutes, config)) add("time" to timeOk)
             if (config.destCheckEnabled) add("destination" to destinationOk)
         }
-        val combined = combine(checks, config.logicMode, priceOk, timeOk, destinationOk, diagnostic)
-        if (zones == null || !config.zoneStageOn) return combined
-        val zone = runCatching { zones.evaluate(ride, config, combined.accept, diagnostic) }.getOrNull() ?: return combined
-        // The zone stage still runs on a rejected offer for its address lookups, but a price or time rejection keeps
-        // its own reason: field telemetry blamed «destination unknown» for offers the price had turned down.
-        if (!combined.accept && config.policy.decision.keepConditionReason) return combined
-        zone.rejectReason?.let { return Decision(false, priceOk, timeOk, destinationOk, it, zone.diagnostic, zone.evidence) }
-        return combined.copy(diagnostic = zone.diagnostic)
+        return combine(checks, config.logicMode, priceOk, timeOk, destinationOk, diagnostic).copy(zoneStage = true)
     }
 
     /** The reference engine's payment filter: the other method rejects; unknown rejects only when asked to. */

@@ -2,6 +2,8 @@ package app.sabbaq.core.engine.remote
 
 import app.sabbaq.core.Bounds
 import app.sabbaq.core.Platform
+import app.sabbaq.core.engine.Decision
+import app.sabbaq.core.engine.DecisionEngine
 import app.sabbaq.core.engine.EngineConfig
 import app.sabbaq.core.engine.EngineConfigStore
 import app.sabbaq.core.engine.EnginePolicy
@@ -98,6 +100,9 @@ object EngineCode {
                 markers = (it["markers"] as? JsonArray).orEmpty().mapNotNull { m -> (m as? JsonArray)?.let { a -> intArrayOf(a.int(0), a.int(1)) } },
                 acceptWord = it.int("acceptWord") ?: -1, provider = it.str("provider") ?: "jeeny", priceSource = it.str("priceSource").orEmpty(),
                 minutesSource = it.str("minutesSource").orEmpty(), profileId = it.str("profileId"),
+                decided = (it["decided"] as? JsonObject)?.let { d ->
+                    Decision(d.bool("accept"), d.bool("price"), d.bool("time"), d.bool("dest"), d.str("reason"), d.str("diag"), zoneStage = d.bool("zones"))
+                },
             )
         }
         val miss = o["miss"] as? JsonObject
@@ -162,6 +167,13 @@ object EngineCode {
         put("markers", buildJsonArray { r.markers.forEach { m -> add(buildJsonArray { add(JsonPrimitive(m[0])); add(JsonPrimitive(m[1])) }) } })
         put("acceptWord", r.acceptWord); put("provider", r.provider); put("priceSource", r.priceSource); put("minutesSource", r.minutesSource)
         r.profileId?.let { put("profileId", it) }
+        // The driver's conditions decided here, with the code that read the offer: a fix to them is a fix to this package.
+        if (r.acceptNode != null && !r.isActiveRide) runCatching { DecisionEngine.conditions(r, config, r.provider == "bolt") }.getOrNull()?.let { d ->
+            put("decided", buildJsonObject {
+                put("accept", d.accept); put("price", d.matchedPrice); put("time", d.matchedTime); put("dest", d.matchedDestination)
+                d.reason?.let { put("reason", it) }; d.diagnostic?.let { put("diag", it) }; put("zones", d.zoneStage)
+            })
+        }
     }
 
     /** The app's node list back to a tree the readers walk; a node's parent always comes before it. */

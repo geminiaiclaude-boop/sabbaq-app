@@ -9,7 +9,8 @@ if (api.engineConfigure(parity.config, parity.policy) !== "ok") throw new Error(
 let same = 0, differ = 0;
 for (const c of parity.cases) {
   const js = api.engineRead("jeeny", c.version, 2400, c.tree, false, true);
-  if (js === c.jvm) same++; else { differ++; if (differ <= 3) console.log("DIFFER", c.id, "\n jvm:", c.jvm, "\n js: ", js); }
+  // Compared as values: the JVM writes 10.0 where JavaScript writes 10, the same number.
+  if (JSON.stringify(JSON.parse(js)) === JSON.stringify(JSON.parse(c.jvm))) same++; else { differ++; if (differ <= 3) console.log("DIFFER", c.id, "\n jvm:", c.jvm, "\n js: ", js); }
 }
 const rounds = 20, t0 = process.hrtime.bigint();
 for (let r = 0; r < rounds; r++) for (const c of parity.cases) api.engineRead("jeeny", c.version, 2400, c.tree, false, true);
