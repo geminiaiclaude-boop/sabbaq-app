@@ -259,6 +259,21 @@ class EngineHost(
         }
     }
 
+    /**
+     * One screen read by the remote package when it reads live, else by [builtIn]: every read of the accept cycle goes
+     * through here or through [runBookedRead], so a fix sent in a package reaches each of them.
+     */
+    private fun readScreen(app: RideApp, root: AccessibilityNodeInfo, height: Int, cfg: EngineConfig, settled: Boolean,
+                           budgetMs: Long = RemoteEngine.READ_TIMEOUT_MS, onMiss: ((String, String?) -> Unit)? = null,
+                           builtIn: () -> ParsedRide?): ParsedRide? {
+        val remote = RemoteEngine.read(app, profileVersion(app, cfg), height, LiveNode(root), settled, false, cfg,
+            RemoteEngine.Frame(0L, 0, 0, flow.pending != null), budgetMs) ?: return builtIn()
+        remote.profiles.forEach { (id, what) -> reportProfile(id, what) }
+        val why = remote.missReason
+        if (remote.ride == null && why != null) onMiss?.invoke(why, remote.missDetail)
+        return remote.ride
+    }
+
     private fun runBookedRead(frame: ReadFrame, abort: AbortFlag, cfg: EngineConfig, height: Int) {
         val start = SystemClock.uptimeMillis()
         synchronized(bookingLock) { bookedFrame = null }
@@ -379,10 +394,13 @@ class EngineHost(
             app = root?.let { appOf(it.packageName?.toString(), cfg) }
         } else if (subtree != null) {
             source = "subtree"
-            app = appOf(subtree.packageName?.toString(), cfg) ?: return
-            parsed = RideApps.read(app, LiveNode(subtree), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() },
-                hardDeadline = SystemClock.uptimeMillis() + cfg.policy.timing.subtreeParseBudgetMs,
-                appVersion = profileVersion(app, cfg), onProfile = ::reportProfile)
+            val partApp = appOf(subtree.packageName?.toString(), cfg) ?: return
+            app = partApp
+            parsed = readScreen(partApp, subtree, height, cfg, settled = false, budgetMs = cfg.policy.timing.subtreeParseBudgetMs) {
+                RideApps.read(partApp, LiveNode(subtree), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() },
+                    hardDeadline = SystemClock.uptimeMillis() + cfg.policy.timing.subtreeParseBudgetMs,
+                    appVersion = profileVersion(partApp, cfg), onProfile = ::reportProfile)
+            }
             // Jeeny's trip screen confirms a waiting tap only through the whole window's check (RideWindow.partDecides).
             if (parsed?.let { RideWindow.partDecides(it.aborted, it.acceptNode != null, it.isActiveRide, app == RideApp.JEENY, flow.pending != null) } != true) parsed = null
             // Decided by the full read, which holds an offer whose fare has not drawn yet.
@@ -404,9 +422,11 @@ class EngineHost(
             }
             root = active
             app = activeApp
-            parsed = RideApps.read(activeApp, LiveNode(active), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() },
-                onMiss = { r, d -> listener.onReadMiss("miss", r, d, LiveNode(active), active.packageName?.toString()) },
-                appVersion = profileVersion(activeApp, cfg), onProfile = ::reportProfile)
+            val onMiss = { r: String, d: String? -> listener.onReadMiss("miss", r, d, LiveNode(active), active.packageName?.toString()) }
+            parsed = readScreen(activeApp, active, height, cfg, settled = false, onMiss = onMiss) {
+                RideApps.read(activeApp, LiveNode(active), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() },
+                    onMiss = onMiss, appVersion = profileVersion(activeApp, cfg), onProfile = ::reportProfile)
+            }
         }
         if (parsed?.fromFastIds == true) source = "fast_ids"
         // Measures what the extra reads of half-read offers catch (OFFER_DETECTED src=reread).
@@ -507,8 +527,10 @@ class EngineHost(
                 val root = runCatching { service.rootInActiveWindow }.getOrNull()
                 val app = root?.let { appOf(it.packageName?.toString(), cfg) }
                 val read = if (root == null || app == null) null else runCatching {
-                    RideApps.read(app, LiveNode(root), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() }, minutesSettled = true,
-                        appVersion = profileVersion(app, cfg))
+                    readScreen(app, root, height, cfg, settled = true) {
+                        RideApps.read(app, LiveNode(root), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() }, minutesSettled = true,
+                            appVersion = profileVersion(app, cfg))
+                    }
                 }.getOrNull()
                 main.post {
                     if (PostClickRetry.afterDelay(pending, flow.pending, read, true) == PostClickRetry.AfterDelay.TAP_READ_AGAIN) tapNow(read!!.acceptNode)
@@ -567,8 +589,10 @@ class EngineHost(
                     val root = runCatching { service.rootInActiveWindow }.getOrNull()
                     val app = root?.let { appOf(it.packageName?.toString(), cfg) }
                     val read = if (root == null || app == null) null else runCatching {
-                        RideApps.read(app, LiveNode(root), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() }, minutesSettled = true,
-                            appVersion = profileVersion(app, cfg))
+                        readScreen(app, root, height, cfg, settled = true) {
+                            RideApps.read(app, LiveNode(root), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() }, minutesSettled = true,
+                                appVersion = profileVersion(app, cfg))
+                        }
                     }.getOrNull()
                     main.post {
                         val node = read?.acceptNode

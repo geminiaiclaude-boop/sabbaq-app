@@ -213,10 +213,10 @@ object RemoteEngine {
     data class Frame(val elapsedMs: Long, val priceHolds: Int, val rereads: Int, val waiting: Boolean)
 
     fun read(app: RideApp, appVersion: String?, screenHeight: Int, root: UiNode, minutesSettled: Boolean, collectAddresses: Boolean,
-             cfg: EngineConfig, frame: Frame): EngineCode.Answer? {
+             cfg: EngineConfig, frame: Frame, timeoutMs: Long = READ_TIMEOUT_MS): EngineCode.Answer? {
         if (!live) return null
         if (!configure(cfg)) { failed("configure"); return null }
-        return readNow(app, appVersion, screenHeight, root, minutesSettled, collectAddresses, READ_TIMEOUT_MS, frame)
+        return readNow(app, appVersion, screenHeight, root, minutesSettled, collectAddresses, timeoutMs.coerceIn(5L, READ_TIMEOUT_MS), frame)
     }
 
     private fun readNow(app: RideApp, appVersion: String?, screenHeight: Int, root: UiNode, minutesSettled: Boolean,
