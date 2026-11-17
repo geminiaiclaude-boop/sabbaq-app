@@ -2,3 +2,5 @@
 *.pbf binary
 *.pmtiles binary
 *.png binary
+# Shell hooks run under bash: LF on every checkout, Windows included.
+scripts/hooks/* text eol=lf
