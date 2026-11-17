@@ -91,6 +91,11 @@ import kotlinx.coroutines.launch
 enum class AppState { WELCOME, LOGIN, DRIVER_PANEL, ADMIN_PANEL }
 enum class SessionRestoreStatus { NONE, RESTORING, RETRYABLE_ERROR }
 
+/** How long a failed session resume waits before it tries again by itself: 5 s, 15 s, 30 s, then every minute. */
+object SessionRetry {
+    fun delayMs(failures: Int): Long = when (failures) { 0 -> 5_000L; 1 -> 15_000L; 2 -> 30_000L; else -> 60_000L }
+}
+
 /** Keeps presentation/navigation state only; a known-session route never grants authorization. */
 class SessionNavigationViewModel : ViewModel() {
     var route by mutableStateOf(AppState.LOGIN)
@@ -121,6 +126,24 @@ class SessionNavigationViewModel : ViewModel() {
             sessionRestoreStatus = SessionRestoreStatus.RETRYABLE_ERROR
         }
     }
+    /** Failed resumes in a row: the next try waits [SessionRetry.delayMs] of it. */
+    private var restoreFailures = 0
+    private var retryJob: Job? = null
+    /**
+     * A resume that failed for lack of network or a busy server is tried again by itself (owner, 2026-11-17: the driver
+     * is never asked to sign in for that); the button stays for whoever does not want to wait.
+     */
+    private fun retryLater(context: Context) {
+        retryJob?.cancel()
+        val wait = SessionRetry.delayMs(restoreFailures++)
+        retryJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(wait)
+            if (sessionRestoreStatus == SessionRestoreStatus.RETRYABLE_ERROR) {
+                sessionRestoreStatus = SessionRestoreStatus.RESTORING
+                startSessionRestore(context)
+            }
+        }
+    }
     fun retrySessionRestore() {
         if (sessionRestoreStatus == SessionRestoreStatus.RETRYABLE_ERROR) {
             sessionRestoreStatus = SessionRestoreStatus.RESTORING
@@ -147,13 +170,14 @@ class SessionNavigationViewModel : ViewModel() {
                     // Signed in but without access (trial or subscription ended): the driver stays
                     // in, and the work page shows «انتهى اشتراكك» with the ways to subscribe.
                     result.getOrNull() == false && SupabaseClient.accountId() != null -> sessionRestoreFinished(restored = true)
-                    result.isFailure && SupabaseClient.hasSavedSession() -> sessionRestoreUnavailable()
+                    result.isFailure && SupabaseClient.hasSavedSession() -> { sessionRestoreUnavailable(); retryLater(appContext) }
                     else -> sessionRestoreFinished(restored = false)
                 }
+                if (sessionRestoreStatus == SessionRestoreStatus.NONE) restoreFailures = 0
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                if (SupabaseClient.hasSavedSession()) sessionRestoreUnavailable()
+                if (SupabaseClient.hasSavedSession()) { sessionRestoreUnavailable(); retryLater(appContext) }
                 else sessionRestoreFinished(restored = false)
             } finally {
                 restoreJob = null

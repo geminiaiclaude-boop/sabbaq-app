@@ -41,12 +41,19 @@ class NewAuthenticationContractTest {
 
     @Test
     fun `مهلة الخادم وحد التجديد لا يبطلان refresh token المحفوظ`() {
-        assertTrue(SupabaseClient.isPermanentRefreshTokenRejection(400))
-        assertTrue(SupabaseClient.isPermanentRefreshTokenRejection(401))
-        assertFalse(SupabaseClient.isPermanentRefreshTokenRejection(408))
-        assertFalse(SupabaseClient.isPermanentRefreshTokenRejection(425))
-        assertFalse(SupabaseClient.isPermanentRefreshTokenRejection(429))
-        assertFalse(SupabaseClient.isPermanentRefreshTokenRejection(503))
+        val gone = """{"code":400,"error_code":"refresh_token_not_found","msg":"Invalid Refresh Token: Refresh Token Not Found"}"""
+        assertTrue(SupabaseClient.isPermanentRefreshTokenRejection(400, gone))
+        assertTrue(SupabaseClient.isPermanentRefreshTokenRejection(400, """{"error":"invalid_grant","error_description":"Invalid Refresh Token: Already Used"}"""))
+        assertTrue(SupabaseClient.isPermanentRefreshTokenRejection(403, """{"error_code":"user_banned"}"""))
+        assertFalse(SupabaseClient.isPermanentRefreshTokenRejection(408, gone))
+        assertFalse(SupabaseClient.isPermanentRefreshTokenRejection(425, gone))
+        assertFalse(SupabaseClient.isPermanentRefreshTokenRejection(429, gone))
+        assertFalse(SupabaseClient.isPermanentRefreshTokenRejection(503, gone))
+        // Owner, 2026-11-17: a login page, a proxy or a CDN answers 4xx too; the driver stays signed in.
+        assertFalse(SupabaseClient.isPermanentRefreshTokenRejection(403, "<html>Please sign in to the hotel Wi-Fi</html>"))
+        assertFalse(SupabaseClient.isPermanentRefreshTokenRejection(404, """{"message":"no Route matched with those values"}"""))
+        assertFalse(SupabaseClient.isPermanentRefreshTokenRejection(400, """{"error_code":"validation_failed"}"""))
+        assertFalse(SupabaseClient.isPermanentRefreshTokenRejection(401, ""))
     }
 
     @Test

@@ -779,7 +779,7 @@ object SupabaseClient {
             .build()
         val response = execute(request)
         if (response.code in 400..499) {
-            return@networkCall if (isPermanentRefreshTokenRejection(response.code)) {
+            return@networkCall if (isPermanentRefreshTokenRejection(response.code, response.body)) {
                 Result.failure(RefreshRefusedException())
             } else {
                 Result.failure(ClientRequestException("تعذر تجديد الجلسة مؤقتًا"))
@@ -790,8 +790,26 @@ object SupabaseClient {
             ?: Result.failure(ClientRequestException("تعذر تجديد الجلسة"))
     }
 
-    internal fun isPermanentRefreshTokenRejection(statusCode: Int): Boolean =
-        statusCode in 400..499 && statusCode != 408 && statusCode != 425 && statusCode != 429
+    /**
+     * Whether the auth server itself refused the refresh token for good, the only case that signs a driver out
+     * (owner, 2026-11-17: «الاحتفاظ بجلسة المستخدم ولا نطلب منه تسجيل دخول … الا في الحالات الهندسية»). A bare 4xx is
+     * not enough: a hotel or carrier login page, a proxy or a CDN error answers 4xx too, and the saved session was
+     * wiped for it. It takes the auth server's own JSON naming the token, the session or the account as gone
+     * (error_code, or the older "invalid_grant"); anything else keeps the saved session and is tried again.
+     */
+    internal fun isPermanentRefreshTokenRejection(statusCode: Int, body: String): Boolean {
+        if (statusCode !in 400..499 || statusCode == 408 || statusCode == 425 || statusCode == 429) return false
+        val o = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull() ?: return false
+        val code = (o["error_code"] as? JsonPrimitive)?.contentOrNull
+        if (code != null) return code in REFUSED_SESSION_CODES
+        return (o["error"] as? JsonPrimitive)?.contentOrNull == "invalid_grant"
+    }
+
+    /** The auth server's codes for a session that is gone: signed out elsewhere, ended, blocked or deleted. */
+    private val REFUSED_SESSION_CODES = setOf(
+        "refresh_token_not_found", "refresh_token_already_used", "session_not_found", "session_expired",
+        "user_not_found", "user_banned",
+    )
 
     /** Saves the session for automatic resume once a device is bound and the license is valid. */
     private fun persistSession(deviceId: String) {
