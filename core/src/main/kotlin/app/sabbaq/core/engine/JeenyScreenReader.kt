@@ -192,6 +192,13 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         var pickupLabelled: String? = null
         var dropoffLabelled: String? = null
         var nextLabel = 0
+        // Jeeny 24.1.0 names its screens in the elements' descriptions (fleet samples 2026-11-15/16): the offer sheet
+        // «ride_offer_screen_root» with «ride_offer_btn_accept», the passenger chat «chat_screen_root». The screen is
+        // known by these before any word is read, so a chat's «عرض الترجمة» or «10 دقائق» is never an offer and an offer
+        // whose button word is new is still one.
+        var offerScreen = false
+        var chatScreen = false
+        var markedAccept: UiNode? = null
 
         while (queue.isNotEmpty() && visited < maxNodes) {
             val node = queue.removeFirst()
@@ -208,6 +215,19 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
 
             val rawText = node.text.orEmpty()
             val rawDescription = node.description.orEmpty()
+            // The name is the description on the phone (Compose semantics); a sample keeps it where the text would be.
+            val mark = if (rawText.isBlank()) rawDescription else rawText
+            if (SCREEN_MARK.matches(mark)) {
+                when (mark) {
+                    OFFER_SCREEN -> offerScreen = true
+                    CHAT_SCREEN -> chatScreen = true
+                    OFFER_ACCEPT -> if (markedAccept == null && node.isEnabledSafe())
+                        markedAccept = ScreenProfiles.target(node, config.policy.tap.climbHops, config.policy.tap.maxTargetShare, screenHeight)
+                }
+                // An element's name is no text: it is never read as a word, a fare or an address.
+                enqueueChildren(node, queue, maxNodes)
+                continue
+            }
             val norm = JeenyLexicon.latinDigits((if (rawText.isBlank()) rawDescription else rawText).trim())
             if (norm.isNotBlank()) {
                 if (rawText.isBlank() && rawDescription.isNotBlank()) {
@@ -374,6 +394,19 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
 
         if (aborted) return ParsedRide(aborted = true, nodesVisited = visited)
         if (price == null) price = acceptLabelFare
+        // The passenger chat is part of a trip, whatever its messages say.
+        if (chatScreen && !offerScreen) return ParsedRide(isActiveRide = true, nodesVisited = visited)
+        if (offerScreen) {
+            // On the named offer sheet the named button is the accept control, whatever word it shows.
+            markedAccept?.let { m ->
+                if (accept == null) {
+                    val b = m.bounds()
+                    accept = m; clickX = b.centerX; clickY = b.centerY; acceptViewId = m.viewIdSafe(); acceptWord = MARKED_ACCEPT
+                }
+                acceptStrong = true
+            }
+            activeRide = false
+        }
         if (online) { lastMiss = "online_screen"; lastMissDetail = "n=$visited"; return null }
 
         val hasAnyPrice = price != null || fallbackPrice != null
@@ -536,6 +569,13 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         private val RIDE_TYPE = setOf("city ride", "مشوار داخل المدينة")
         /** [ParsedRide.acceptWord] when the button was found by a fleet-learned id, not by a word. */
         const val LEARNED_ACCEPT_ID = -2
+        /** [ParsedRide.acceptWord] of a button known by its element name, not by a word. */
+        const val MARKED_ACCEPT = -3
+        /** Jeeny's element names for its screens (24.1.0): what [read] recognises a screen by before its words. */
+        private val SCREEN_MARK = Regex("^[a-z]+(_[a-z0-9]+)+$")
+        const val OFFER_SCREEN = "ride_offer_screen_root"
+        const val OFFER_ACCEPT = "ride_offer_btn_accept"
+        const val CHAT_SCREEN = "chat_screen_root"
         /** The title of a running trip's details page, Arabic and English. */
         private val TRIP_DETAILS = listOf("تفاصيل الطلب", "تفاصيل الرحلة", "order details", "trip details", "ride details")
         /** Its directions control, as the whole label of a clickable node. */

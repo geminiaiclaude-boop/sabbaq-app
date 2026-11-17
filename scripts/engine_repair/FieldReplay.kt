@@ -37,6 +37,7 @@ val configs = listOf(
 )
 
 var failures = 0
+var renamed = 0
 val failureKinds = HashMap<String, Int>()
 fun fail(kind: String, line: String) {
     failures++
@@ -49,7 +50,8 @@ fun where(e: Throwable): String = e.stackTrace.firstOrNull { it.className.starts
 
 /** One screen through read, decide and the tap point; returns whether an offer was read. */
 fun cycle(row: Row, nodes: List<SampleReplay.Node>, label: String, rnd: Random): Boolean? {
-    val root = try { SampleReplay.tree(nodes) } catch (e: Throwable) { fail("tree:${e.javaClass.simpleName}", "$label ${where(e)}"); return null } ?: return null
+    // A fresh copy each time: tree() links children into the nodes it is given, so reused nodes would grow a tree per call.
+    val root = try { SampleReplay.tree(nodes.map { node(it) }) } catch (e: Throwable) { fail("tree:${e.javaClass.simpleName}", "$label ${where(e)}"); return null } ?: return null
     val screenW = 1080
     val screenH = maxOf(root.bounds().bottom, 1)
     val app = when (row.provider) { "bolt" -> RideApp.BOLT; "petra" -> RideApp.PETRA; else -> RideApp.JEENY }
@@ -119,9 +121,15 @@ fun main(args: Array<String>) {
         if (offer != true && (row.reason.startsWith("manual_") || row.reason.startsWith("check_"))) fail("field_offer_unread", "${row.id}:${row.reason} v=${row.version}")
         if (offer == true && (row.reason == "offer_disappeared" || row.reason == "no_directions")) fail("field_not_offer_read", "${row.id}:${row.reason} v=${row.version}")
         repeat(mutations) { val (what, m) = mutate(row.nodes, rnd); cycle(row, m, "${row.id}:${row.reason}:$what", rnd) }
+        // A new word on the accept button (Jeeny changes its labels): on a sheet Jeeny names as its offer, still an offer.
+        if (offer == true && row.nodes.any { it.text == "ride_offer_screen_root" }) {
+            renamed++
+            val m = row.nodes.map { n -> if (n.text == "قبول العرض" || n.text?.lowercase() == "accept") node(n, text = "انطلق") else n }
+            if (cycle(row, m, "${row.id}:${row.reason}:new_button_word", rnd) != true) fail("new_button_word_unread", "${row.id} v=${row.version}")
+        }
     }
     println("FIELD (reason: screens / read as offer)")
     truth.toSortedMap().forEach { (k, v) -> println("  $k: ${v[0]} / ${v[1]}") }
     println("FAILURES $failures " + failureKinds.toSortedMap())
-    println("SCREENS ${rows.size} DISTORTIONS ${rows.size * mutations}")
+    println("SCREENS ${rows.size} DISTORTIONS ${rows.size * mutations} RENAMED_BUTTONS $renamed")
 }
