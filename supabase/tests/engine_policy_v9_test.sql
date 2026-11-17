@@ -11,6 +11,6 @@ $$;
 select pg_temp.expect_v9(private.engine_policy_errors('{"schema":9,"decision":{"turbo_waits_for_every_condition":false}}'::jsonb) = '{}', 'a schema-9 policy passes');
 select pg_temp.expect_v9('schema_needs_9' = any(private.engine_policy_errors('{"schema":8,"decision":{"turbo_waits_for_every_condition":false}}'::jsonb)), 'turbo''s rule needs schema 9');
 select pg_temp.expect_v9('decision:turbo_waits_for_every_condition' = any(private.engine_policy_errors('{"schema":9,"decision":{"turbo_waits_for_every_condition":"no"}}'::jsonb)), 'turbo''s rule is a switch');
-select pg_temp.expect_v9('schema' = any(private.engine_policy_errors('{"schema":10}'::jsonb)), 'no schema above 9');
+select pg_temp.expect_v9('schema' = any(private.engine_policy_errors(jsonb_build_object('schema', (private.engine_policy_spec()->>'schema')::int + 1))), 'no schema above the current one');
 select pg_temp.expect_v9(private.engine_policy_errors('{"schema":8,"decision":{"zone_hold_ms":300,"unread_price_passes":false}}'::jsonb) = '{}', 'schema 8 still passes');
 select pg_temp.expect_v9((private.engine_policy_spec() ->> 'schema')::int >= 9, 'the spec reads schema 9');

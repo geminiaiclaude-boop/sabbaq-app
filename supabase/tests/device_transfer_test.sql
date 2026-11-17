@@ -228,3 +228,6 @@ reset role;
 
 -- The statistics one Sabbaq build at a time (0093).
 \ir stats_per_build_test.sql
+
+-- The remote engine package in a policy, schema 10 (0095).
+\ir engine_policy_code_test.sql

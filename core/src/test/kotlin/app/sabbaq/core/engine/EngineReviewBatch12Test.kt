@@ -432,6 +432,6 @@ class EngineReviewBatch12Test {
         assertTrue("schema_needs_9" in old)
         assertTrue("decision:turbo_waits_for_every_condition" in
             (parse("""{"schema":9,"decision":{"turbo_waits_for_every_condition":"no"}}""").exceptionOrNull() as EnginePolicy.Invalid).errors)
-        assertEquals(9, EnginePolicy.SCHEMA)
+        assertTrue("schema 9 or later", EnginePolicy.SCHEMA >= 9)
     }
 }

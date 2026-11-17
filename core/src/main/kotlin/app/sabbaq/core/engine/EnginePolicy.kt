@@ -31,7 +31,18 @@ data class EnginePolicy(
     val zones: ZoneRules = ZoneRules(),
     /** How offers are decided beyond the driver's conditions (schema 6). */
     val decision: DecisionRules = DecisionRules(),
+    /** The remote engine's code to run (schema 10, docs/REMOTE_ENGINE_CODE.md); null: the built-in engine. */
+    val code: EngineCodeRef? = null,
 ) {
+    /**
+     * A signed engine package (schema 10): the same engine compiled to JavaScript, run in the phone's V8 sandbox in place
+     * of the built-in one ([mode] "live") or beside it to compare ("shadow"). The phone loads it only when the file's
+     * SHA-256 is [sha256] and [sig] is the publisher key's signature of it, and only for the boundary version [api].
+     */
+    data class EngineCodeRef(val version: Int, val api: Int, val url: String, val sha256: String, val sig: String, val mode: String) {
+        val live: Boolean get() = mode == "live"
+    }
+
     private val resolved = app.sabbaq.core.Platform.concurrentMap<String, List<String>>()
     private val lowered = app.sabbaq.core.Platform.concurrentMap<String, List<String>>()
 
@@ -360,7 +371,37 @@ data class EnginePolicy(
         /** Lists older phones (schema 1) do not know: a policy using them, or "reading", is schema 2. */
         val SCHEMA2_LISTS = setOf("verify.still_offer", "verify.active_ride", "host.offer_signal")
         /** The newest policy schema this build reads; sent with every policy request. */
-        const val SCHEMA = 9
+        const val SCHEMA = 10
+
+        /** The engine package's limits (schema 10), the server's spec "code" word for word. */
+        val CODE_MODES = listOf("shadow", "live")
+        val CODE_API = 1..99
+        val CODE_VERSION = 1..1_000_000
+        const val CODE_MAX_URL = 300
+        const val CODE_MAX_SIG = 200
+        private val HEX64 = Regex("^[0-9a-f]{64}$")
+        private val BASE64 = Regex("^[A-Za-z0-9+/]+={0,2}$")
+
+        /** "code": exactly its six keys, an https link to a .js file, a SHA-256 and a base64 signature. */
+        private fun parseCode(el: kotlinx.serialization.json.JsonElement, errors: MutableList<String>): EngineCodeRef? {
+            val o = el as? JsonObject ?: run { errors += "code"; return null }
+            val keys = setOf("version", "api", "url", "sha256", "sig", "mode")
+            if (o.keys != keys) { errors += "code:keys"; return null }
+            val version = (o["version"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
+            val api = (o["api"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
+            val url = (o["url"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+            val sha = (o["sha256"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+            val sig = (o["sig"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+            val mode = (o["mode"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+            val before = errors.size
+            if (version == null || version !in CODE_VERSION) errors += "code:version"
+            if (api == null || api !in CODE_API) errors += "code:api"
+            if (url == null || url.length > CODE_MAX_URL || !url.startsWith("https://") || !url.endsWith(".js") || url.any { it.isWhitespace() }) errors += "code:url"
+            if (sha == null || !HEX64.matches(sha)) errors += "code:sha256"
+            if (sig == null || sig.length > CODE_MAX_SIG || !BASE64.matches(sig)) errors += "code:sig"
+            if (mode == null || mode !in CODE_MODES) errors += "code:mode"
+            return if (errors.size == before) EngineCodeRef(version!!, api!!, url!!, sha!!, sig!!, mode!!) else null
+        }
         const val MAX_FIXED_MINUTES = 60
         const val MAX_PHRASES = 20
         const val MAX_PHRASE_MINUTES = 120
@@ -411,7 +452,7 @@ data class EnginePolicy(
             if (version == null || version < 1) errors += "version"
             val body = o["body"] as? JsonObject
             if (body == null) return Result.failure(Invalid(errors + "body"))
-            for (k in body.keys) if (k !in setOf("schema", "lists", "timing", "switches", "reading", "tap", "profiles", "zones", "decision")) errors += "unknown:$k"
+            for (k in body.keys) if (k !in setOf("schema", "lists", "timing", "switches", "reading", "tap", "profiles", "zones", "decision", "code")) errors += "unknown:$k"
             val schemaEl = body["schema"]
             val schema = if (schemaEl == null) 1 else (schemaEl as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
             if (schema == null || schema !in 1..SCHEMA) errors += "schema"
@@ -439,6 +480,9 @@ data class EnginePolicy(
             // Older phones refuse turbo's condition rule as unknown: a policy using it is schema 9.
             val usesSchema9 = (body["decision"] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA9_KEYS }
             if (usesSchema9 && schema != null && schema < 9) errors += "schema_needs_9"
+            // Older phones refuse "code" as unknown: a policy carrying an engine package is schema 10.
+            if (body.containsKey("code") && schema != null && schema < 10) errors += "schema_needs_10"
+            val code = body["code"]?.let { el -> parseCode(el, errors) }
 
             val lists = LinkedHashMap<String, Delta>()
             (body["lists"] ?: JsonObject(emptyMap())).let { el ->
@@ -621,7 +665,7 @@ data class EnginePolicy(
                     turboWaitsForEveryCondition = flag("turbo_waits_for_every_condition"))
             }
 
-            return if (errors.isEmpty()) Result.success(EnginePolicy(version!!, lists, timing, switches, reading, tap, profiles, zones, decision))
+            return if (errors.isEmpty()) Result.success(EnginePolicy(version!!, lists, timing, switches, reading, tap, profiles, zones, decision, code))
             else Result.failure(Invalid(errors))
         }
 
