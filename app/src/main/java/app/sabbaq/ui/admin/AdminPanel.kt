@@ -319,7 +319,7 @@ private fun AdminWorkspace(session: AdminSession) {
                         }
                     }
                 }
-                AdminSection.DIAGNOSIS -> AdminTelemetrySection(session, consume)
+                AdminSection.DIAGNOSIS -> AdminTelemetrySection(session, consume, open)
                 AdminSection.SETTINGS -> Column(Modifier.fillMaxSize()) {
                     AdminSubTabs(listOf(SettingsPart.OFFER to stringResource(R.string.adm_sec_policy), SettingsPart.ENGINE to (stringResource(R.string.ad_remote_engine)), SettingsPart.REFERRALS to (stringResource(R.string.ad_referrals_2)),
                         SettingsPart.RELEASES to (stringResource(R.string.ad_releases)), SettingsPart.PLACES to (stringResource(R.string.ad_places)),

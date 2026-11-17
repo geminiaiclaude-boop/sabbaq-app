@@ -120,6 +120,26 @@ select pg_temp.expect_sb((select not (v ->> 'running')::boolean
     from jsonb_array_elements(current_setting('test.sb_vr')::jsonb -> 'versions') v where v ->> 'app_version' = '2.0.3-20261104.1518'),
     'the stopped build is marked');
 
+-- A complaint's diagnosis names the driver: by support id, by the driver, and for a support id no device sent.
+set role authenticated;
+select set_config('request.jwt.claim.sub', '93000000-0000-0000-0000-000000000001', false);
+select set_config('request.jwt.claims', '{"sub":"93000000-0000-0000-0000-000000000001","role":"authenticated"}', false);
+select set_config('test.sb_dg', public.admin_offer_telemetry('f3f3f3f3f3f3f3f3f3f3f3f3f3f3f302')::text, false);
+select set_config('test.sb_dg_none', public.admin_offer_telemetry('0123456789abcdef0123456789abcdef')::text, false);
+select set_config('test.sb_dg_drv', public.admin_offer_telemetry_for_driver('93000000-0000-0000-0000-000000000002')::text, false);
+select set_config('test.sb_dg_silent', public.admin_offer_telemetry_for_driver('93000000-0000-0000-0000-000000000001')::text, false);
+reset role;
+select pg_temp.expect_sb(current_setting('test.sb_dg')::jsonb #>> '{driver,name}' = 'النسخة الجديدة'
+    and current_setting('test.sb_dg')::jsonb #>> '{driver,plan}' = 'trial'
+    and current_setting('test.sb_dg')::jsonb #>> '{driver,journey,step}' is not null
+    and current_setting('test.sb_dg')::jsonb ->> 'device_build' = '2.0.4-20261117.1000', 'the support id names the driver, the plan, the step, the build');
+select pg_temp.expect_sb(current_setting('test.sb_dg_none')::jsonb -> 'driver' = 'null'::jsonb
+    and current_setting('test.sb_dg_none')::jsonb -> 'device_seen' = 'null'::jsonb, 'an unknown support id says so');
+select pg_temp.expect_sb(current_setting('test.sb_dg_drv')::jsonb #>> '{driver,id}' = '93000000-0000-0000-0000-000000000002'
+    and (current_setting('test.sb_dg_drv')::jsonb ->> 'driver_has_telemetry')::boolean, 'from the driver: the driver and the device');
+select pg_temp.expect_sb(current_setting('test.sb_dg_silent')::jsonb -> 'driver' = 'null'::jsonb
+    and not (current_setting('test.sb_dg_silent')::jsonb ->> 'driver_has_telemetry')::boolean, 'an account that is no driver has no card');
+
 -- Still the administration's only.
 set role authenticated;
 select set_config('request.jwt.claim.sub', '93000000-0000-0000-0000-000000000002', false);

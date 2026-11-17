@@ -1428,6 +1428,15 @@
     <string name="ad_vr_stopped"> · موقوفة</string>
     <string name="ad_vr_no_builds">لم تُبلغ أي نسخة خلال 7 أيام.</string>
     <string name="ad_vr_times">%1$d مرة</string>
+    <string name="ad_dg_driver_sub">السائق الذي يخصه هذا التشخيص</string>
+    <string name="ad_dg_phone">الجوال</string>
+    <string name="ad_dg_plan">الاشتراك</string>
+    <string name="ad_dg_account">الحساب</string>
+    <string name="ad_dg_blocked">محظور</string>
+    <string name="ad_dg_device">الجهاز</string>
+    <string name="ad_dg_build">سبّاق %1$s</string>
+    <string name="ad_dg_open_page">صفحة السائق</string>
+    <string name="ad_dg_whatsapp">واتساب</string>
     <string name="ad_call_the_number">اتصل بالرقم</string>
     <string name="ad_email">البريد</string>
     <string name="ad_account_status">حالة الحساب</string>

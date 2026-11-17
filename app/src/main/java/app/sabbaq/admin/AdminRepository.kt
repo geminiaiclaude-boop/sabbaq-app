@@ -101,6 +101,17 @@ data class AdminDiagnosis(
     val funnel: List<AdminFunnelRow>,
     val events: List<AdminEvent>,
     val eventCount: Int,
+    /** Who the driver is and where they stopped (0093); null from a server before it or for a device never seen. */
+    val driver: DiagnosedDriver? = null,
+    /** The device's last report and its Sabbaq build, whatever the period (0093). */
+    val deviceSeen: java.time.Instant? = null,
+    val deviceBuild: String? = null,
+)
+
+/** The driver a diagnosis is about (0093): the account, its plan and where they stopped (0092's journey). */
+data class DiagnosedDriver(
+    val id: String, val name: String, val phone: String?, val status: String, val plan: String,
+    val trialUntil: java.time.Instant?, val proUntil: java.time.Instant?, val journey: DriverJourney?,
 )
 
 /**

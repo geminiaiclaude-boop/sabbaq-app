@@ -1421,6 +1421,15 @@ Write your problem or question and our team will reply here during working hours
     <string name="ad_vr_stopped"> · stopped</string>
     <string name="ad_vr_no_builds">No build reported in the last 7 days.</string>
     <string name="ad_vr_times">%1$d times</string>
+    <string name="ad_dg_driver_sub">The driver this diagnosis is about</string>
+    <string name="ad_dg_phone">Phone</string>
+    <string name="ad_dg_plan">Plan</string>
+    <string name="ad_dg_account">Account</string>
+    <string name="ad_dg_blocked">Blocked</string>
+    <string name="ad_dg_device">Device</string>
+    <string name="ad_dg_build">Sabbaq %1$s</string>
+    <string name="ad_dg_open_page">Driver’s page</string>
+    <string name="ad_dg_whatsapp">WhatsApp</string>
     <string name="ad_call_the_number">Call the number</string>
     <string name="ad_email">Email</string>
     <string name="ad_account_status">Account status</string>

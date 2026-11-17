@@ -53,7 +53,7 @@ private sealed interface TelemetryView {
  * offer text or location.
  */
 @Composable
-internal fun AdminTelemetrySection(session: AdminSession, consume: () -> AdminRequest?) {
+internal fun AdminTelemetrySection(session: AdminSession, consume: () -> AdminRequest?, open: (AdminRequest) -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var supportId by rememberSaveable { mutableStateOf("") }
     var view by remember { mutableStateOf<TelemetryView?>(null) }
@@ -136,7 +136,7 @@ internal fun AdminTelemetrySection(session: AdminSession, consume: () -> AdminRe
             }
         }
         when (val current = view) {
-            is TelemetryView.Diagnosis -> diagnosisItems(current.result)
+            is TelemetryView.Diagnosis -> diagnosisItems(current.result, open)
             is TelemetryView.Fleet -> fleetItems(current.result, onDiagnose = { id -> supportId = id; search() })
             is TelemetryView.Login -> loginItems(current.result)
             null -> if (failed) item(key = "none") { Text((if (LocaleManager.isArabic()) "لا تتوفر نتائج مؤكدة." else "No confirmed results available."), color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -150,7 +150,9 @@ private fun funnelLine(row: AdminFunnelRow, withDevices: Boolean): String = buil
     row.detail?.let { append(" · "); append(it) }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.diagnosisItems(result: AdminDiagnosis) {
+private fun androidx.compose.foundation.lazy.LazyListScope.diagnosisItems(result: AdminDiagnosis, open: (AdminRequest) -> Unit) {
+    // Who the complaint is about, first (owner, 2026-11-17: the search showed a general line and not the driver).
+    result.driver?.let { d -> item(key = "driver") { DiagnosedDriverCard(d, result, open) } }
     item(key = "verdict") {
         val label = when (result.action) {
             AdminAction.UPDATE -> (if (LocaleManager.isArabic()) "يحتاج تحديث التطبيق" else "Needs an app update")

@@ -248,7 +248,15 @@ object AdminDiagnostics {
             )
         }
         val rows = funnelRows(root["funnel"] as? JsonArray)
-        val verdict = verdict(has, events, rows)
+        val driver = (root["driver"] as? JsonObject)?.let { d ->
+            DiagnosedDriver(d.str("id") ?: return@let null, d.str("name").orEmpty(), d.str("phone"), d.str("status").orEmpty(), d.str("plan").orEmpty(),
+                d.instant("trial_until"), d.instant("pro_until"), StuckDrivers.journey(d["journey"] as? JsonObject))
+        }
+        val deviceSeen = root.instant("device_seen")
+        val verdict = verdict(has, events, rows).let { v ->
+            // No telemetry to judge from: the driver's own step says what is missing, not a general line (owner, 2026-11-17).
+            if (has && rows.isNotEmpty()) v else noTelemetry(driver, deviceSeen, root.containsKey("device_seen")) ?: v
+        }
         return AdminDiagnosis(
             hasTelemetry = has,
             cause = verdict.cause,
@@ -258,7 +266,28 @@ object AdminDiagnostics {
             funnel = rows,
             events = events.take(100),
             eventCount = events.size,
+            driver = driver,
+            deviceSeen = deviceSeen,
+            deviceBuild = root.str("device_build"),
         )
+    }
+
+    /**
+     * The verdict when the period holds no telemetry: where the driver stopped (0092), or that the support id belongs to
+     * no device Sabbaq has heard from; null from a server before 0093, which keeps the general line.
+     */
+    private fun noTelemetry(driver: DiagnosedDriver?, deviceSeen: java.time.Instant?, newServer: Boolean): Verdict? {
+        val step = driver?.journey?.step
+        return when {
+            step != null && step != "ok" -> Verdict(
+                (if (ar) "${driver.name.ifBlank { "السائق" }} متوقف عند: " else "${driver.name.ifBlank { "The driver" }} stopped at: ") + StuckDrivers.stepLabel(step),
+                AdminAction.USER, StuckDrivers.advice(step))
+            driver != null -> Verdict(if (ar) "لا تشخيص من جهازه خلال 7 أيام" else "No diagnosis from the device in 7 days", AdminAction.USER,
+                if (ar) "اطلب منه فتح سبّاق مع اتصال بالإنترنت دقيقتين، ثم أعد البحث." else "Ask them to open Sabbaq online for two minutes, then search again.")
+            newServer && deviceSeen == null -> Verdict(if (ar) "معرّف الدعم هذا لا يخص أي جهاز أبلغ سبّاق" else "This support id belongs to no device that reported to Sabbaq",
+                AdminAction.USER, if (ar) "تحقق من نسخه كاملًا: «حسابي» ← «معرّفك لدى الإدارة» ← نسخ." else "Check it was copied whole: «My account» → «Your id with the administration» → copy.")
+            else -> null
+        }
     }
 
     val SUPPORT_ID = Regex("^[a-f0-9]{16,64}$")

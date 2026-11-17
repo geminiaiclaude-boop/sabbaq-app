@@ -179,3 +179,42 @@ internal fun RenewExpiredDialog(session: AdminSession, onRenewed: (AdminNotice) 
         dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(stringResource(R.string.ss_cancel)) } },
     )
 }
+
+/**
+ * Who a complaint's diagnosis is about (owner, 2026-11-17: «الإدارة لا تعرف السايق»): the name, phone, plan and account,
+ * where they stopped, the device's build and last report, the driver's page, and the next step on WhatsApp.
+ */
+@Composable
+internal fun DiagnosedDriverCard(d: app.sabbaq.admin.DiagnosedDriver, result: app.sabbaq.admin.AdminDiagnosis, open: (AdminRequest) -> Unit) {
+    val context = LocalContext.current
+    val name = d.name.ifBlank { stringResource(R.string.ad_stuck_no_name) }
+    SabbaqCard(title = name, subtitle = stringResource(R.string.ad_dg_driver_sub), modifier = Modifier.testTag("admin-diagnosed-driver")) {
+        d.phone?.let { AdminFact(stringResource(R.string.ad_dg_phone), it, ltr = true) }
+        val plan = app.sabbaq.admin.AdminConsole.planLabel(app.sabbaq.admin.AdminConsole.plan(d.plan))
+        val until = (d.proUntil ?: d.trialUntil)?.let { " · " + formatDateTime(it) } ?: ""
+        AdminFact(stringResource(R.string.ad_dg_plan), plan + until)
+        if (d.status == "banned" || d.status == "rejected") AdminFact(stringResource(R.string.ad_dg_account), stringResource(R.string.ad_dg_blocked))
+        d.journey?.let { j ->
+            if (j.step == "ok") SabbaqMessage(stringResource(R.string.ad_journey_all_done), tone = SabbaqTone.Success)
+            else SabbaqMessage(stringResource(R.string.ad_journey_stopped_at, StuckDrivers.stepLabel(j.step)), tone = SabbaqTone.Error)
+        }
+        AdminFact(stringResource(R.string.ad_dg_device), (result.deviceBuild?.let { stringResource(R.string.ad_dg_build, it) } ?: "—") +
+            (result.deviceSeen?.let { " · " + app.sabbaq.admin.FleetOverview.ago(it) } ?: ""))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SabbaqButton(stringResource(R.string.ad_dg_open_page), onClick = { open(AdminRequest.OpenDriver(d.id)) },
+                modifier = Modifier.weight(1f).testTag("admin-diagnosed-open"))
+            val digits = (AdminInputs.whatsapp(d.phone.orEmpty()) as? AdminInputs.Whatsapp.Valid)?.digits
+            val step = d.journey?.step
+            if (digits != null) {
+                val message = if (step != null && step != "ok") StuckDrivers.driverMessage(step, name)
+                    else stringResource(R.string.ad_whatsapp_driver_greeting, name)
+                val failedText = stringResource(R.string.ad_whatsapp_open_failed)
+                SabbaqButton(stringResource(R.string.ad_dg_whatsapp), style = app.sabbaq.ui.SabbaqButtonStyle.Secondary, modifier = Modifier.weight(1f), onClick = {
+                    runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse(AdminInputs.whatsappLink(digits, message)))) }
+                        .onFailure { AdminToast.show(failure(failedText)) }
+                })
+            }
+        }
+    }
+}

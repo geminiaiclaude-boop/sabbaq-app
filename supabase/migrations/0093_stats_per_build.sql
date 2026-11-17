@@ -5,6 +5,7 @@
 -- failures carry no build and stay the fleet's.
 -- And the fleet overview of «تشخيص الشكاوى» answers in the page's words: device states, the offers' way, the top reasons.
 -- And the version report of «الإصدارات» marks the builds the forced update stopped and counts taps and real offers.
+-- And a complaint's diagnosis, by support id or from the driver's page, names the driver and where they stopped.
 
 drop function if exists public.admin_ride_app_stats(int);
 drop function if exists public.admin_app_stats(int);
@@ -314,3 +315,68 @@ begin
 end $$;
 revoke all on function public.admin_version_report(timestamptz) from public, anon;
 grant execute on function public.admin_version_report(timestamptz) to authenticated;
+
+-- «تشخيص الشكاوى» names the driver (owner, 2026-11-17: «عند بحث بمعرفة الدعم او السايق الإدارة لا تعرف السايق لوحة
+-- الإدارة تعرض فقط سطر عام»). Both searches answer who the driver is: name, phone, account status and plan, the device's
+-- build and last report, and where the driver stopped (admin_driver_journey, 0092), so the verdict is the driver's own.
+create or replace function private.admin_driver_card(p_driver uuid) returns jsonb
+language sql stable security definer set search_path = pg_catalog, public as $$
+    select jsonb_build_object('id', d.id, 'name', d.full_name, 'phone', d.phone, 'status', d.status::text,
+               'plan', private.plan_state(d.trial_until, d.pro_until), 'trial_until', d.trial_until, 'pro_until', d.pro_until,
+               'journey', public.admin_driver_journey(d.id))
+    from public.drivers d where d.id = p_driver
+$$;
+revoke all on function private.admin_driver_card(uuid) from public, anon, authenticated;
+
+create or replace function public.admin_offer_telemetry(p_correlation_id text, p_since timestamptz default now() - interval '7 days') returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare result jsonb; v_driver uuid; v_seen timestamptz; v_build text;
+begin
+    perform public.require_admin();
+    if p_correlation_id is null or p_correlation_id !~ '^[a-f0-9]{16,64}$' then raise exception 'invalid_correlation_id' using errcode = '22023'; end if;
+    -- The account this device reported for last, its build and when; a device seen in no period is still named.
+    select ingested_by into v_driver from public.offer_telemetry_events
+        where correlation_id = p_correlation_id and ingested_by is not null order by received_at desc limit 1;
+    select max(received_at), (array_agg(app_version order by received_at desc))[1] into v_seen, v_build
+        from public.offer_telemetry_events where correlation_id = p_correlation_id;
+    select jsonb_build_object(
+        'correlation_id', p_correlation_id,
+        'driver', case when v_driver is not null then private.admin_driver_card(v_driver) end,
+        'device_seen', v_seen,
+        'device_build', v_build,
+        'events', coalesce((select jsonb_agg(to_jsonb(e) - 'event_id' - 'correlation_id' - 'ingested_by' order by e.occurred_at desc)
+            from (select * from public.offer_telemetry_events where correlation_id = p_correlation_id and occurred_at >= p_since
+                  order by occurred_at desc limit 500) e), '[]'::jsonb),
+        'funnel', coalesce((select jsonb_agg(jsonb_build_object('stage', stage, 'reason_code', reason_code, 'count', total, 'last_at', last_at, 'detail', detail) order by total desc)
+            from (select stage, reason_code, sum(event_count) total, max(occurred_at) last_at,
+                         (array_agg(detail order by occurred_at desc) filter (where detail is not null))[1] detail
+                  from public.offer_telemetry_events where correlation_id = p_correlation_id and occurred_at >= p_since
+                  group by stage, reason_code) f), '[]'::jsonb),
+        'cohorts', coalesce((select jsonb_agg(jsonb_build_object('app_id', app_id, 'app_version', app_version, 'android_api', android_api, 'target_app_version', target_app_version, 'count', total) order by total desc)
+            from (select app_id, app_version, android_api, target_app_version, sum(event_count) total
+                  from public.offer_telemetry_events where correlation_id = p_correlation_id and occurred_at >= p_since
+                  group by app_id, app_version, android_api, target_app_version) c), '[]'::jsonb)
+    ) into result;
+    return result;
+end $$;
+revoke all on function public.admin_offer_telemetry(text, timestamptz) from public, anon;
+grant execute on function public.admin_offer_telemetry(text, timestamptz) to authenticated;
+
+create or replace function public.admin_offer_telemetry_for_driver(p_driver uuid, p_since timestamptz default now() - interval '7 days') returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_correlation text;
+begin
+    perform public.require_admin();
+    if p_driver is null then raise exception 'invalid_driver' using errcode = '22023'; end if;
+    select correlation_id into v_correlation from public.offer_telemetry_events
+        where ingested_by = p_driver and occurred_at >= p_since order by occurred_at desc limit 1;
+    if v_correlation is null then
+        return jsonb_build_object('driver_has_telemetry', false, 'driver', private.admin_driver_card(p_driver),
+            'events', '[]'::jsonb, 'funnel', '[]'::jsonb, 'cohorts', '[]'::jsonb);
+    end if;
+    -- The driver asked for, even when the device last reported for another account.
+    return public.admin_offer_telemetry(v_correlation, p_since)
+        || jsonb_build_object('driver_has_telemetry', true, 'driver', private.admin_driver_card(p_driver));
+end $$;
+revoke all on function public.admin_offer_telemetry_for_driver(uuid, timestamptz) from public, anon;
+grant execute on function public.admin_offer_telemetry_for_driver(uuid, timestamptz) to authenticated;
