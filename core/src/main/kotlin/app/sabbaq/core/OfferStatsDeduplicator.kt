@@ -1,7 +1,5 @@
 package app.sabbaq.core
 
-import java.util.LinkedHashMap
-
 /** Bounded, process-memory-only de-duplication; no offer identifiers are persisted. */
 class OfferStatsDeduplicator(
     private val maxTrackedFingerprints: Int = 2_048,
@@ -16,9 +14,9 @@ class OfferStatsDeduplicator(
     private val seenAt = HashMap<Int, Long>()
     private var currentDate: String? = null
 
-    fun firstVisible(fingerprint: String, date: String, nowMs: Long = System.currentTimeMillis()): Boolean = mark(fingerprint, date, VISIBLE, nowMs)
+    fun firstVisible(fingerprint: String, date: String, nowMs: Long = app.sabbaq.core.Platform.nowMs()): Boolean = mark(fingerprint, date, VISIBLE, nowMs)
 
-    fun firstRejection(fingerprint: String, date: String, nowMs: Long = System.currentTimeMillis()): Boolean = mark(fingerprint, date, REJECTED, nowMs)
+    fun firstRejection(fingerprint: String, date: String, nowMs: Long = app.sabbaq.core.Platform.nowMs()): Boolean = mark(fingerprint, date, REJECTED, nowMs)
 
     fun reset() {
         currentDate = null

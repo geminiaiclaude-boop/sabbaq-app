@@ -1,5 +1,7 @@
 package app.sabbaq.core
 
+import kotlin.jvm.Synchronized
+
 /** Explainability for the dashboard only; never an acceptance gate. [reasons] are the reference engine reason keys. */
 data class DecisionReport(
     val score: Int,

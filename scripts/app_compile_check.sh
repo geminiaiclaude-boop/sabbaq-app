@@ -58,7 +58,7 @@ ARGS="$T/core-args.txt"
   echo "-Xplugin=$(cygpath -m "$SER")"
   echo "-cp"; echo "${CPW:1}"
   echo "-d"; echo "$(cygpath -m "$CORE_OUT")"
-  find core/src/main/kotlin -name '*.kt' | while read -r f; do cygpath -m "$f"; done
+  find core/src/main/kotlin core/src/jvm/kotlin -name '*.kt' | while read -r f; do cygpath -m "$f"; done
 } > "$ARGS"
 "$J" -Xmx1200m -cp "$(cygpath -wp "$CP_C")" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler "@$(cygpath -m "$ARGS")" 2>&1 | grep -v "^warning" || true
 ARGS="$T/args.txt"

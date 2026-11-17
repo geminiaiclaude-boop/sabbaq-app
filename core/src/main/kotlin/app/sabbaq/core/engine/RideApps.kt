@@ -1,6 +1,5 @@
 package app.sabbaq.core.engine
 
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.serialization.Serializable
 
 /** The reference engine `targetApp`: which ride apps are watched; BOTH means all of them. */
@@ -16,7 +15,7 @@ object RideApps {
     const val PETRA_PACKAGE = "com.petraride_captain"
 
     /** Package names the engine policy adds (schema 6, «apps.*_packages»): a ride app that moved is followed remotely. */
-    @Volatile private var extra: Map<RideApp, List<String>> = emptyMap()
+    @app.sabbaq.core.Shared private var extra: Map<RideApp, List<String>> = emptyMap()
 
     fun usePolicy(policy: EnginePolicy) {
         extra = mapOf(RideApp.JEENY to policy.list("apps.jeeny_packages"), RideApp.BOLT to policy.list("apps.bolt_packages"),
@@ -77,7 +76,7 @@ object RideApps {
         uptimeMs: () -> Long,
         hardDeadline: Long = 0L,
         idleDeadline: Long = 0L,
-        abort: AtomicBoolean? = null,
+        abort: app.sabbaq.core.AbortFlag? = null,
         collectAddresses: Boolean = false,
         /** See [JeenyScreenReader.read]; only Jeeny requires a minutes number at all. */
         minutesSettled: Boolean = false,
@@ -156,7 +155,7 @@ object RideApps {
 
     private fun builtIn(
         app: RideApp, root: UiNode, screenHeight: Int, config: EngineConfig, learnedIds: LearnedOfferIds?, uptimeMs: () -> Long,
-        hardDeadline: Long, idleDeadline: Long, abort: AtomicBoolean?, collectAddresses: Boolean, minutesSettled: Boolean,
+        hardDeadline: Long, idleDeadline: Long, abort: app.sabbaq.core.AbortFlag?, collectAddresses: Boolean, minutesSettled: Boolean,
         onMiss: ((String, String?) -> Unit)?,
     ): ParsedRide? = when (app) {
         RideApp.BOLT -> {

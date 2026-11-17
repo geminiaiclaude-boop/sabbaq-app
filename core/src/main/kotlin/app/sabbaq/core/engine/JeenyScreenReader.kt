@@ -1,7 +1,5 @@
 package app.sabbaq.core.engine
 
-import java.util.concurrent.atomic.AtomicBoolean
-
 /** The three resource ids learned from a successful read; later reads jump straight to them. */
 data class LearnedOfferIds(val acceptId: String, val priceId: String, val timeId: String)
 
@@ -134,7 +132,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         collectAddresses: Boolean = false,
         hardDeadline: Long = 0L,
         idleDeadline: Long = 0L,
-        abort: AtomicBoolean? = null,
+        abort: app.sabbaq.core.AbortFlag? = null,
         /**
          * The re-reads of this half-read offer are over: a missing minutes number is really missing,
          * not drawn late, and the policy's rule for it may apply. Earlier reads stay a miss, so a

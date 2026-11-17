@@ -31,7 +31,7 @@ class ExcludeZoneWatch(private val nowMs: () -> Long) {
     }
 
     /** Remembers an accepted destination for the geocoder path (two hours, 64 entries). */
-    @Synchronized
+    @app.sabbaq.core.Synced
     fun recordAccepted(destination: String) {
         val key = DecisionEngine.fold(destination)
         if (key.isEmpty()) return
@@ -41,10 +41,10 @@ class ExcludeZoneWatch(private val nowMs: () -> Long) {
     }
 
     /** The accepted destinations still inside the two-hour window, to keep across a restart of the process. */
-    @Synchronized
+    @app.sabbaq.core.Synced
     fun exportAccepted(): Map<String, Long> = accepted.filterValues { nowMs() - it <= ACCEPT_WINDOW_MS }
 
-    @Synchronized
+    @app.sabbaq.core.Synced
     fun restoreAccepted(saved: Map<String, Long>) {
         saved.entries.filter { nowMs() - it.value <= ACCEPT_WINDOW_MS }.sortedBy { it.value }.forEach { (k, at) ->
             if (k !in accepted) accepted[k] = at
@@ -53,14 +53,14 @@ class ExcludeZoneWatch(private val nowMs: () -> Long) {
     }
 
     /** `Mb.execute`: [destination] was accepted within the last two hours. */
-    @Synchronized
+    @app.sabbaq.core.Synced
     fun acceptedRecently(destination: String): Boolean {
         val at = accepted[DecisionEngine.fold(destination)] ?: return false
         return nowMs() - at <= ACCEPT_WINDOW_MS
     }
 
     /** `Mb.observer`: true the first time an address warns in 30 minutes, and records it. */
-    @Synchronized
+    @app.sabbaq.core.Synced
     fun claimWarning(destination: String): Boolean {
         val key = DecisionEngine.fold(destination)
         if (key.isEmpty()) return false

@@ -22,9 +22,9 @@ class PendingRide(
     val provider: String = "jeeny",
 ) {
     /** Filled by the late capture after the tap when the frame lacked them (the reference engine `late*`). */
-    @Volatile var latePrice: Double? = null
-    @Volatile var lateMinutes: Int? = null
-    @Volatile var lateDestination: String? = null
+    @app.sabbaq.core.Shared var latePrice: Double? = null
+    @app.sabbaq.core.Shared var lateMinutes: Int? = null
+    @app.sabbaq.core.Shared var lateDestination: String? = null
     val reportPrice: Double? get() = price ?: latePrice
     val reportMinutes: Int? get() = minutes ?: lateMinutes
     val reportDestination: String? get() = destination ?: lateDestination
@@ -60,9 +60,9 @@ class OfferFlow(
     private val zones: app.sabbaq.core.engine.zones.ZoneEngine? = null,
 ) {
     // Both are also read by the reader threads while the main thread writes them.
-    @Volatile var pending: PendingRide? = null
+    @app.sabbaq.core.Shared var pending: PendingRide? = null
         private set
-    @Volatile var learnedIds: LearnedOfferIds? = null
+    @app.sabbaq.core.Shared var learnedIds: LearnedOfferIds? = null
         private set
     var lastRootReadWasActiveRide = false
         private set
@@ -343,7 +343,7 @@ class OfferFlow(
         repeat(1000) {
             val u1 = random.nextDouble().coerceAtLeast(1e-9)
             val u2 = random.nextDouble()
-            val sample = (sqrt(-2.0 * ln(u1)) * cos(2.0 * Math.PI * u2) * sigma + mean).toLong()
+            val sample = (sqrt(-2.0 * ln(u1)) * cos(2.0 * kotlin.math.PI * u2) * sigma + mean).toLong()
             if (sample in min..maxDelay) return sample
         }
         return mean.toLong()

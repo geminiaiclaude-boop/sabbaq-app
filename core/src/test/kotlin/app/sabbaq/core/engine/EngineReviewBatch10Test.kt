@@ -143,7 +143,7 @@ class EngineReviewBatch10Test {
         val late = RideApps.read(RideApp.JEENY, jeeny("⃁ 25.50"), 2400, cfg, null, { 10_000L }, hardDeadline = 1L, minutesSettled = true)
         assertNull(late?.profileId)
         val aborted = RideApps.read(RideApp.JEENY, jeeny("⃁ 25.50"), 2400, cfg, null, { 0L },
-            abort = java.util.concurrent.atomic.AtomicBoolean(true), minutesSettled = true)
+            abort = app.sabbaq.core.AbortFlag(true), minutesSettled = true)
         assertNull(aborted?.profileId)
     }
 

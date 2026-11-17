@@ -1,5 +1,7 @@
 package app.sabbaq.core
 
+import kotlin.jvm.Synchronized
+
 /**
  * Rate-limits telemetry at the source. The first observation of a (stage, reason, provider)
  * key in each window is emitted at once so a support timeline shows when a problem started;

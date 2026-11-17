@@ -202,7 +202,7 @@ class JeenyScreenReaderTest {
     @Test
     fun an_aborted_read_before_any_offer_signal_is_marked_aborted() {
         val (root, _) = jeenyCard()
-        val ride = reader().read(root, height, abort = AtomicBoolean(true))!!
+        val ride = reader().read(root, height, abort = app.sabbaq.core.AbortFlag(true))!!
         assertTrue(ride.aborted)
     }
 

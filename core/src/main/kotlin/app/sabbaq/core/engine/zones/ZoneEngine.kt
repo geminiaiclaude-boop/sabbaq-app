@@ -3,7 +3,6 @@ package app.sabbaq.core.engine.zones
 import app.sabbaq.core.engine.DecisionEngine
 import app.sabbaq.core.engine.EngineConfig
 import app.sabbaq.core.engine.ParsedRide
-import java.util.concurrent.ConcurrentHashMap
 
 /** What the zone stage needs from the device: the driver's position, the place cache, the geocoder queue. */
 interface ZoneEnvironment {
@@ -39,8 +38,8 @@ class ZoneEngine(private val env: ZoneEnvironment) {
     private class Verdict(val atMs: Long, val zonesHash: Int, val excluded: Boolean, val reason: String?, val cleared: Boolean, val evidence: ZoneEvidence?)
     private class Resolved(val index: PoiIndex, val text: String, val latKey: Long, val lngKey: Long, val maxKm: Double, val coords: ResolvedCoords)
 
-    private val verdicts = ConcurrentHashMap<String, Verdict>()
-    @Volatile private var lastResolved: Resolved? = null
+    private val verdicts = app.sabbaq.core.Platform.concurrentMap<String, Verdict>()
+    @app.sabbaq.core.Shared private var lastResolved: Resolved? = null
 
     /** [accepted] is the price/time/destination result so far; [diagnostic] the decision's diagnostic. */
     fun evaluate(ride: ParsedRide, config: EngineConfig, accepted: Boolean, diagnostic: String?): ZoneOutcome {

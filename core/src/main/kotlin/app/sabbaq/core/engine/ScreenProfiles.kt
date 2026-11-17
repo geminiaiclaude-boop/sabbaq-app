@@ -245,7 +245,7 @@ object ScreenProfiles {
         /** Uptime ms after which the walk gives up (0 = none): the read's own deadline, which a profile may not outlast. */
         deadline: Long = 0L,
         uptimeMs: () -> Long = { 0L },
-        abort: java.util.concurrent.atomic.AtomicBoolean? = null,
+        abort: app.sabbaq.core.AbortFlag? = null,
         maxNodes: Int = ScreenProfile.MAX_NODES,
     ): ProfileRead? = runCatching {
         val mine = profiles.filter { it.app == app }

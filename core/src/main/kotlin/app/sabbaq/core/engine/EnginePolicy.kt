@@ -32,8 +32,8 @@ data class EnginePolicy(
     /** How offers are decided beyond the driver's conditions (schema 6). */
     val decision: DecisionRules = DecisionRules(),
 ) {
-    private val resolved = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
-    private val lowered = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+    private val resolved = app.sabbaq.core.Platform.concurrentMap<String, List<String>>()
+    private val lowered = app.sabbaq.core.Platform.concurrentMap<String, List<String>>()
 
     /**
      * How offers are decided beyond the driver's own conditions (schema 6, owner 2026-11-11: the decision logic must
@@ -135,8 +135,8 @@ data class EnginePolicy(
         fun over(base: List<String>): List<String> {
             val gone = remove.map { it.lowercase() }.toHashSet()
             val out = LinkedHashMap<String, String>()
-            for (w in base) if (w.lowercase() !in gone) out.putIfAbsent(w.lowercase(), w)
-            for (w in add) out.putIfAbsent(w.lowercase(), w)
+            for (w in base) if (w.lowercase() !in gone) out.getOrPut(w.lowercase()) { w }
+            for (w in add) out.getOrPut(w.lowercase()) { w }
             return out.values.toList()
         }
     }

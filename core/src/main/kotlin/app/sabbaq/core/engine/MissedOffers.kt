@@ -166,12 +166,12 @@ class MissedOfferWatch(private val windowMs: Long = WINDOW_MS) {
     private var lastMissReason: String? = null
     private var lastMissDetail: String? = null
 
-    @Synchronized fun offerSeen(now: Long) { onTrip = false; lastOfferAt = now }
-    @Synchronized fun tapped(now: Long) { lastTapAt = now }
-    @Synchronized fun rejected(now: Long) { lastRejectAt = now }
+    @app.sabbaq.core.Synced fun offerSeen(now: Long) { onTrip = false; lastOfferAt = now }
+    @app.sabbaq.core.Synced fun tapped(now: Long) { lastTapAt = now }
+    @app.sabbaq.core.Synced fun rejected(now: Long) { lastRejectAt = now }
 
     /** A screen of the ride app that is not a trip: [reason] is the reader's miss, an offer one or not. */
-    @Synchronized fun screen(now: Long, reason: String, detail: String?) {
+    @app.sabbaq.core.Synced fun screen(now: Long, reason: String, detail: String?) {
         onTrip = false
         if (reason !in NOT_OFFERS) {
             lastMissAt = now
@@ -181,7 +181,7 @@ class MissedOfferWatch(private val windowMs: Long = WINDOW_MS) {
     }
 
     /** The reader saw a trip in progress; returns the missed offer when this trip began without Sabbaq. */
-    @Synchronized fun tripScreen(now: Long): Missed? {
+    @app.sabbaq.core.Synced fun tripScreen(now: Long): Missed? {
         val before = onTrip
         onTrip = true
         if (before != false) return null

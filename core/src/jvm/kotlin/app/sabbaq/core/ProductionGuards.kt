@@ -1,4 +1,6 @@
 package app.sabbaq.core
+
+import kotlin.jvm.Synchronized
 import java.security.MessageDigest
 
 enum class DiagnosticStage {

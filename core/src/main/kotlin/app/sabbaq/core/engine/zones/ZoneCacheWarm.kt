@@ -39,7 +39,7 @@ object ZoneCacheWarm {
 
     /** A zone's corners as a stored key, to retry its warming after the app restarts. */
     fun cornersKey(polygon: List<DoubleArray>): String =
-        polygon.joinToString(";") { String.format(java.util.Locale.ROOT, "%.6f,%.6f", it[0], it[1]) }
+        polygon.joinToString(";") { app.sabbaq.core.Platform.fixed(it[0], 6) + "," + app.sabbaq.core.Platform.fixed(it[1], 6) }
 
     /** The corners back from [cornersKey], or null when the key is not a polygon. */
     fun parseCornersKey(key: String): List<DoubleArray>? {
@@ -58,7 +58,7 @@ object ZoneCacheWarm {
         val s = name.trim().lowercase()
         if (s.length < 3 || s in GENERIC) return true
         if (PLUS_CODE.matches(s.replace(" ", ""))) return true
-        val solid = s.count { !it.isWhitespace() && !Character.isSpaceChar(it) }
+        val solid = s.count { !it.isWhitespace() }
         return solid > 0 && s.count { it.isDigit() } == solid
     }
 
@@ -286,8 +286,8 @@ object ZoneCacheWarm {
      * again only when either changes (`corridor_warm_signature`).
      */
     fun corridorSignature(zonesJson: String, lat: Double, lng: Double): String {
-        val y = Math.round(lat * 110.54 / 2.0)
-        val x = Math.round(lng * 111.32 * kotlin.math.cos(Math.toRadians(lat)) / 2.0)
+        val y = app.sabbaq.core.Num.round(lat * 110.54 / 2.0)
+        val x = app.sabbaq.core.Num.round(lng * 111.32 * kotlin.math.cos(app.sabbaq.core.Num.toRadians(lat)) / 2.0)
         return "${zonesJson.hashCode()}_${y}_$x"
     }
 
@@ -307,7 +307,7 @@ object ZoneCacheWarm {
         if (stepKm <= 0.0) return emptyList()
         val dy = cLat - dLat
         val dx = cLng - dLng
-        val km = sqrt((110.54 * dy) * (110.54 * dy) + (kotlin.math.cos(Math.toRadians(dLat)) * 111.32 * dx).let { it * it })
+        val km = sqrt((110.54 * dy) * (110.54 * dy) + (kotlin.math.cos(app.sabbaq.core.Num.toRadians(dLat)) * 111.32 * dx).let { it * it })
         if (km < stepKm) return emptyList()
         val out = ArrayList<DoubleArray>()
         for (i in 1..20) {
@@ -323,7 +323,7 @@ object ZoneCacheWarm {
     /** `ZH.connect`: the square of half side [km] around a point, as polygon corners. */
     fun box(lat: Double, lng: Double, km: Double): List<DoubleArray> {
         val dLat = km / 110.54
-        val dLng = km / (kotlin.math.cos(Math.toRadians(lat)) * 111.32)
+        val dLng = km / (kotlin.math.cos(app.sabbaq.core.Num.toRadians(lat)) * 111.32)
         return listOf(
             doubleArrayOf(lat - dLat, lng - dLng), doubleArrayOf(lat - dLat, lng + dLng),
             doubleArrayOf(lat + dLat, lng + dLng), doubleArrayOf(lat + dLat, lng - dLng),

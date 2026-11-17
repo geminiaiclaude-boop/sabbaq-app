@@ -19,7 +19,7 @@ object ZoneAliases {
     const val MAX_LENGTH = 60
     private val json = Json { ignoreUnknownKeys = true }
     // Keyed by the list itself: two lists with the same hash must never share aliases.
-    private val cache = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+    private val cache = app.sabbaq.core.Platform.concurrentMap<String, List<String>>()
 
     fun clean(typed: List<String>): List<String> = typed.map { it.trim() }.filter { it.length in 2..MAX_LENGTH }
         .distinctBy { DecisionEngine.fold(it) }.take(MAX_PER_ZONE)

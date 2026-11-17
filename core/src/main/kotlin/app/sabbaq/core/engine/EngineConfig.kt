@@ -163,5 +163,5 @@ data class EngineConfig(
 /** The last compiled lexicon and what it was compiled from. */
 private object LexiconCache {
     data class Key(val accept: String, val time: String, val currency: String, val noise: String, val policy: EnginePolicy)
-    @Volatile var last: Pair<Key, JeenyLexicon>? = null
+    @app.sabbaq.core.Shared var last: Pair<Key, JeenyLexicon>? = null
 }

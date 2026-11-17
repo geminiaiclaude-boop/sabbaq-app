@@ -45,7 +45,7 @@ object PlusCodes {
     private class Area(val lat: Double, val lng: Double, val latHalf: Double, val lngHalf: Double) {
         fun radiusM(): Double {
             val y = latHalf * 110540.0
-            val x = cos(Math.toRadians(lat)) * lngHalf * 111320.0
+            val x = cos(app.sabbaq.core.Num.toRadians(lat)) * lngHalf * 111320.0
             return sqrt(x * x + y * y)
         }
     }

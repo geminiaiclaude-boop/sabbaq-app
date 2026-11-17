@@ -1,6 +1,5 @@
 package app.sabbaq.core.engine
 
-
 /**
  * The reference engine's PetraRide reader (`Et.execute`, read from smali). Petra exposes resource ids:
  * `estimated_trip_price`, `estimated_time_to_pick_up`, `drop_off_location_title_label`,

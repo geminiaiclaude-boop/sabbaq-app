@@ -75,7 +75,7 @@ object RejectionInsight {
         return notes.joinToString(if (ar) "، " else ", ").ifEmpty { null }
     }
 
-    private fun fmt(v: Double): String = if (v % 1.0 == 0.0) v.toLong().toString() else String.format(java.util.Locale.ROOT, "%.2f", v)
+    private fun fmt(v: Double): String = if (v % 1.0 == 0.0) v.toLong().toString() else app.sabbaq.core.Platform.fixed(v, 2)
 
     /** One row of the administration's 7-day tally of rejection reasons (server `reject_insight`). */
     data class Tally(val reason: String, val count: Long)

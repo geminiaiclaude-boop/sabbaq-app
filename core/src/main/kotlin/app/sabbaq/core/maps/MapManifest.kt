@@ -85,7 +85,7 @@ object MapPacks {
         val cLat = lat.coerceIn(p.south, p.north)
         val cLng = lng.coerceIn(p.west, p.east)
         val y = (lat - cLat) * 110.54
-        val x = (lng - cLng) * 111.32 * cos(Math.toRadians(lat))
+        val x = (lng - cLng) * 111.32 * cos(app.sabbaq.core.Num.toRadians(lat))
         return sqrt(x * x + y * y)
     }
 }

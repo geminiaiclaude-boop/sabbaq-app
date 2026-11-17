@@ -34,13 +34,14 @@ import app.sabbaq.core.engine.PostAcceptVerifier
 import app.sabbaq.core.engine.UiNode
 import app.sabbaq.core.engine.ScreenProfiles
 import app.sabbaq.core.engine.TapLadder
+import app.sabbaq.core.engine.TapLadderThreads
 import app.sabbaq.core.engine.RideWindow
 import app.sabbaq.core.TelemetryStage
 import app.sabbaq.telemetry.TelemetryRepository
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
-import java.util.concurrent.atomic.AtomicBoolean
+import app.sabbaq.core.AbortFlag
 
 /**
  * The reference engine's accessibility pipeline for Jeeny (reference engine notes):
@@ -90,7 +91,7 @@ class EngineHost(
     }
     private val bookingLock = Any()
     private var bookedFrame: ReadFrame? = null
-    private val inFlight = ArrayList<AtomicBoolean>()
+    private val inFlight = ArrayList<AbortFlag>()
     private var newestDecidedReadStart = 0L
     /** Since when the card on screen shows its accept and fare but no minutes number (PartialFrame.minutesSettled). */
     @Volatile private var minutesMissingSinceMs = 0L
@@ -238,7 +239,7 @@ class EngineHost(
 
     /** `bookRootRead` (§7): one pending frame; a newer booking aborts reads in flight. */
     private fun bookRootRead(frame: ReadFrame) {
-        val abort = AtomicBoolean(false)
+        val abort = AbortFlag(false)
         val cfg = config()
         val height = service.resources.displayMetrics.heightPixels
         synchronized(bookingLock) {
@@ -254,7 +255,7 @@ class EngineHost(
         }
     }
 
-    private fun runBookedRead(frame: ReadFrame, abort: AtomicBoolean, cfg: EngineConfig, height: Int) {
+    private fun runBookedRead(frame: ReadFrame, abort: AbortFlag, cfg: EngineConfig, height: Int) {
         val start = SystemClock.uptimeMillis()
         synchronized(bookingLock) { bookedFrame = null }
         var root: AccessibilityNodeInfo? = null
@@ -613,7 +614,7 @@ class EngineHost(
             click = { cappedClick(it, cfg.policy.timing.semanticCapMs) },
             parentOk = { ScreenProfiles.parentAllowed(it, cfg.policy.tap.maxTargetShare, height) },
             gesture = { x, y, w, h -> styledGesture(x.toFloat(), y.toFloat(), w, h) },
-            refresh = { n -> TapLadder.cappedClick(tapper, cfg.policy.timing.semanticCapMs) { n.refresh() } })
+            refresh = { n -> TapLadderThreads.cappedClick(tapper, cfg.policy.timing.semanticCapMs) { n.refresh() } })
         lastLadder = out
         lastLadderMs = SystemClock.uptimeMillis() - started
         return out.method
@@ -636,7 +637,7 @@ class EngineHost(
 
     /** One accessibility click that holds the main thread at most [capMs]; a click still running is left to the ride app. */
     private fun cappedClick(node: UiNode, capMs: Long): TapLadder.Answer =
-        TapLadder.cappedClick(tapper, capMs) { node.click() }
+        TapLadderThreads.cappedClick(tapper, capMs) { node.click() }
 
     /**
      * On a rooted phone the reference first writes the touch into the screen (RootTap), and climbs the ladder only if that

@@ -164,7 +164,7 @@ class TapLadderTest {
         val held = java.util.concurrent.CountDownLatch(1)
         pool.submit { held.await() }
         val sent = java.util.concurrent.atomic.AtomicBoolean(false)
-        assertEquals(TapLadder.Answer.LATE, TapLadder.cappedClick(pool, 30) { sent.set(true); true })
+        assertEquals(TapLadder.Answer.LATE, TapLadderThreads.cappedClick(pool, 30) { sent.set(true); true })
         held.countDown()
         pool.shutdown()
         assertTrue(pool.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS))
@@ -173,11 +173,11 @@ class TapLadderTest {
 
     @Test fun a_click_within_the_cap_answers_and_a_refusing_pool_clicks_in_place() {
         val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
-        assertEquals(TapLadder.Answer.YES, TapLadder.cappedClick(pool, 1000) { true })
-        assertEquals(TapLadder.Answer.NO, TapLadder.cappedClick(pool, 1000) { false })
-        assertEquals(TapLadder.Answer.NO, TapLadder.cappedClick(pool, 1000) { error("ride app threw") })
+        assertEquals(TapLadder.Answer.YES, TapLadderThreads.cappedClick(pool, 1000) { true })
+        assertEquals(TapLadder.Answer.NO, TapLadderThreads.cappedClick(pool, 1000) { false })
+        assertEquals(TapLadder.Answer.NO, TapLadderThreads.cappedClick(pool, 1000) { error("ride app threw") })
         pool.shutdownNow()
-        assertEquals(TapLadder.Answer.YES, TapLadder.cappedClick(pool, 1000) { true })
+        assertEquals(TapLadder.Answer.YES, TapLadderThreads.cappedClick(pool, 1000) { true })
     }
 
     @Test fun an_empty_button_is_not_tapped() {

@@ -36,7 +36,7 @@ data class GeoBox(val south: Double, val west: Double, val north: Double, val ea
     /** Grown by [km] on every side. */
     fun grown(km: Double): GeoBox {
         val dLat = km / 110.54
-        val dLng = km / (111.32 * cos(Math.toRadians((south + north) / 2)).coerceAtLeast(0.1))
+        val dLng = km / (111.32 * cos(app.sabbaq.core.Num.toRadians((south + north) / 2)).coerceAtLeast(0.1))
         return GeoBox(south - dLat, west - dLng, north + dLat, east + dLng)
     }
 }
@@ -283,7 +283,7 @@ object CityIndex {
 
     /** A name search near a point (Nominatim, with polygons): the address of the request. */
     fun polygonSearchUrl(name: String, lat: Double, lng: Double): String {
-        val q = java.net.URLEncoder.encode(name, "UTF-8")
+        val q = app.sabbaq.core.Platform.urlEncode(name)
         return "https://nominatim.openstreetmap.org/search?q=$q&format=json&polygon_geojson=1&polygon_threshold=0.0003&limit=8" +
             "&bounded=1&viewbox=${lng - 0.25},${lat + 0.25},${lng + 0.25},${lat - 0.25}"
     }
@@ -336,7 +336,7 @@ object CityIndex {
 
     fun distanceKm(aLat: Double, aLng: Double, bLat: Double, bLng: Double): Double {
         val y = (bLat - aLat) * 110.54
-        val x = (bLng - aLng) * 111.32 * cos(Math.toRadians(aLat))
+        val x = (bLng - aLng) * 111.32 * cos(app.sabbaq.core.Num.toRadians(aLat))
         return sqrt(x * x + y * y)
     }
 

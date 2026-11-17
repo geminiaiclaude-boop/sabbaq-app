@@ -53,10 +53,10 @@ class AcceptanceFunnel(private val nowMs: () -> Long) {
     private var lastOfferKey: String? = null
     private var lastOfferAtMs = 0L
 
-    fun serviceConnected(connected: Boolean) = synchronized(lock) { serviceConnected = connected }
+    fun serviceConnected(connected: Boolean) = app.sabbaq.core.Platform.locked(lock) { serviceConnected = connected }
 
-    fun event() = synchronized(lock) { lastEventAtMs = nowMs(); add("event") }
-    fun gateBlocked(reason: String?) = synchronized(lock) {
+    fun event() = app.sabbaq.core.Platform.locked(lock) { lastEventAtMs = nowMs(); add("event") }
+    fun gateBlocked(reason: String?) = app.sabbaq.core.Platform.locked(lock) {
         lastGateBlockAtMs = nowMs(); lastGateReason = reason; add("gate:" + (reason ?: "unknown"))
     }
     /**
@@ -66,7 +66,7 @@ class AcceptanceFunnel(private val nowMs: () -> Long) {
      * ends the trip: otherwise every half-read offer after a trip was counted as a trip screen
      * until an offer was read in full.
      */
-    fun readMiss(reason: String, partialOffer: Boolean = false): Boolean = synchronized(lock) {
+    fun readMiss(reason: String, partialOffer: Boolean = false): Boolean = app.sabbaq.core.Platform.locked(lock) {
         if (partialOffer) tripSinceMs = 0L
         val onTrip = onTripLocked()
         add(if (onTrip) "trip_screen" else "miss:$reason")
@@ -74,29 +74,29 @@ class AcceptanceFunnel(private val nowMs: () -> Long) {
     }
 
     /** The reader saw a trip in progress. */
-    fun activeRide() = synchronized(lock) { if (tripSinceMs == 0L) tripSinceMs = nowMs(); add("trip_screen") }
+    fun activeRide() = app.sabbaq.core.Platform.locked(lock) { if (tripSinceMs == 0L) tripSinceMs = nowMs(); add("trip_screen") }
     /** The window could not be read at all ("root_unavailable", "other_app", "read_aborted"). */
-    fun readFailed(reason: String) = synchronized(lock) { add("miss:$reason") }
+    fun readFailed(reason: String) = app.sabbaq.core.Platform.locked(lock) { add("miss:$reason") }
     /** An offer was read; [key] identifies it so its repeated frames count once. True for a new offer. */
-    fun offer(key: String? = null): Boolean = synchronized(lock) {
+    fun offer(key: String? = null): Boolean = app.sabbaq.core.Platform.locked(lock) {
         tripSinceMs = 0L
         val now = nowMs()
         // M-03: the same key only within a card's lifetime is the same offer.
-        if (key != null && key == lastOfferKey && now - lastOfferAtMs in 0..60_000L) return@synchronized false
+        if (key != null && key == lastOfferKey && now - lastOfferAtMs in 0..60_000L) return@locked false
         lastOfferKey = key
         lastOfferAtMs = now
         add("offer")
         true
     }
-    fun rejected(reason: String) = synchronized(lock) { add("reject:$reason") }
+    fun rejected(reason: String) = app.sabbaq.core.Platform.locked(lock) { add("reject:$reason") }
     /** The flow held a decided offer back (cooldowns, post-tap suppression). */
-    fun held(reason: String) = synchronized(lock) { add("held:$reason") }
-    fun tapped() = synchronized(lock) { lastTapAtMs = nowMs(); add("tap") }
-    fun notDispatched(cause: String) = synchronized(lock) { add("nd:$cause") }
-    fun confirmed() = synchronized(lock) { tripSinceMs = nowMs(); add("confirm") }
-    fun unconfirmed(kind: String) = synchronized(lock) { add("unconfirmed:$kind") }
+    fun held(reason: String) = app.sabbaq.core.Platform.locked(lock) { add("held:$reason") }
+    fun tapped() = app.sabbaq.core.Platform.locked(lock) { lastTapAtMs = nowMs(); add("tap") }
+    fun notDispatched(cause: String) = app.sabbaq.core.Platform.locked(lock) { add("nd:$cause") }
+    fun confirmed() = app.sabbaq.core.Platform.locked(lock) { tripSinceMs = nowMs(); add("confirm") }
+    fun unconfirmed(kind: String) = app.sabbaq.core.Platform.locked(lock) { add("unconfirmed:$kind") }
 
-    fun snapshot(): FunnelSnapshot = synchronized(lock) {
+    fun snapshot(): FunnelSnapshot = app.sabbaq.core.Platform.locked(lock) {
         val current = nowMs() / 60_000L
         val total = HashMap<String, Int>()
         for (i in 0 until WINDOW_MINUTES) {

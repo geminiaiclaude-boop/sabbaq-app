@@ -38,7 +38,7 @@ class PoiIndex(private val root: JsonObject) {
     }
 
     /** Every key by its Latin spelling skeleton ([latinSkeleton]), built on the phone for the words in force. */
-    @Volatile private var skeletons: Pair<SkeletonWords, Map<String, List<String>>>? = null
+    @app.sabbaq.core.Shared private var skeletons: Pair<SkeletonWords, Map<String, List<String>>>? = null
 
     private fun bySkeleton(words: SkeletonWords): Map<String, List<String>> {
         skeletons?.takeIf { it.first == words }?.let { return it.second }

@@ -8,7 +8,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -37,8 +36,8 @@ object ZoneGeo {
     private const val M_PER_DEG_LAT = 110540.0
     private const val M_PER_DEG_LNG = 111320.0
     private val json = Json { ignoreUnknownKeys = true }
-    private val parsed = ConcurrentHashMap<String, List<ZonePolygon>>()
-    private val nearby = ConcurrentHashMap<String, String>()
+    private val parsed = app.sabbaq.core.Platform.concurrentMap<String, List<ZonePolygon>>()
+    private val nearby = app.sabbaq.core.Platform.concurrentMap<String, String>()
 
     /** Active polygons with at least 3 valid points (`Zh.controller`, cached by JSON text, 8 entries). */
     fun polygons(zonesJson: String): List<ZonePolygon> {
@@ -100,7 +99,7 @@ object ZoneGeo {
         val zones = polygons(zonesJson)
         if (zones.isEmpty()) return null
         val inside = zones.any { contains(lat, lng, it.lats, it.lngs) }
-        val kx = cos(Math.toRadians(lat)) * M_PER_DEG_LNG
+        val kx = cos(app.sabbaq.core.Num.toRadians(lat)) * M_PER_DEG_LNG
         var best = Double.MAX_VALUE
         for (z in zones) best = min(best, nearestOnPolygon(lat, lng, z, kx).first)
         return EdgeDistance(best / 1000.0, inside)
@@ -111,7 +110,7 @@ object ZoneGeo {
         val zones = polygons(zonesJson)
         if (zones.isEmpty()) return null
         if (zones.any { contains(lat, lng, it.lats, it.lngs) }) return NearestZonePoint(0.0, lat, lng, true)
-        val kx = cos(Math.toRadians(lat)) * M_PER_DEG_LNG
+        val kx = cos(app.sabbaq.core.Num.toRadians(lat)) * M_PER_DEG_LNG
         var best = Double.MAX_VALUE
         var bestLat = lat
         var bestLng = lng
@@ -150,7 +149,7 @@ object ZoneGeo {
      */
     fun nearDriver(zonesJson: String, lat: Double, lng: Double, maxKm: Double): String {
         if (zonesJson.isBlank() || zonesJson == "[]" || maxKm <= 0.0) return zonesJson
-        val key = "${zonesJson.hashCode()}|${Math.round(lat * 50.0) / 50.0}|${Math.round(lng * 50.0) / 50.0}|$maxKm"
+        val key = "${zonesJson.hashCode()}|${app.sabbaq.core.Num.round(lat * 50.0) / 50.0}|${app.sabbaq.core.Num.round(lng * 50.0) / 50.0}|$maxKm"
         nearby[key]?.let { return it }
         val kept = runCatching {
             val all = json.parseToJsonElement(zonesJson).jsonArray
@@ -177,7 +176,7 @@ object ZoneGeo {
             lngs[i] = p.getOrNull(1)?.jsonPrimitive?.doubleOrNull ?: return Double.MAX_VALUE
         }
         if (contains(lat, lng, lats, lngs)) return 0.0
-        val kx = cos(Math.toRadians(lat)) * M_PER_DEG_LNG
+        val kx = cos(app.sabbaq.core.Num.toRadians(lat)) * M_PER_DEG_LNG
         return nearestOnPolygon(lat, lng, ZonePolygon("", lats, lngs), kx).first / 1000.0
     }
 
@@ -192,7 +191,7 @@ object ZoneGeo {
         for (s in 0 until route.size - 1) {
             val aLat = route[s][0]; val aLng = route[s][1]
             val bLat = route[s + 1][0]; val bLng = route[s + 1][1]
-            val kx = M_PER_DEG_LNG * cos(Math.toRadians(aLat))
+            val kx = M_PER_DEG_LNG * cos(app.sabbaq.core.Num.toRadians(aLat))
             val bx = (bLng - aLng) * kx
             val by = (bLat - aLat) * M_PER_DEG_LAT
             for (z in zones) {
@@ -232,7 +231,7 @@ object ZoneGeo {
     ): Boolean {
         val zones = polygons(zonesJson)
         if (zones.isEmpty()) return false
-        val kx = cos(Math.toRadians(dLat)) * M_PER_DEG_LNG
+        val kx = cos(app.sabbaq.core.Num.toRadians(dLat)) * M_PER_DEG_LNG
         val tx = (tLng - dLng) * kx
         val ty = (tLat - dLat) * M_PER_DEG_LAT
         val corridorM = corridorKm * 1000.0
@@ -254,10 +253,10 @@ object ZoneGeo {
 
     /** Initial great-circle bearing in degrees 0–360 (`Xr0.connect`). */
     fun bearing(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
-        val p1 = Math.toRadians(lat1)
-        val p2 = Math.toRadians(lat2)
-        val dl = Math.toRadians(lng2 - lng1)
-        val deg = Math.toDegrees(atan2(cos(p2) * sin(dl), sin(p2) * cos(p1) - cos(dl) * (cos(p2) * sin(p1))))
+        val p1 = app.sabbaq.core.Num.toRadians(lat1)
+        val p2 = app.sabbaq.core.Num.toRadians(lat2)
+        val dl = app.sabbaq.core.Num.toRadians(lng2 - lng1)
+        val deg = app.sabbaq.core.Num.toDegrees(atan2(cos(p2) * sin(dl), sin(p2) * cos(p1) - cos(dl) * (cos(p2) * sin(p1))))
         return (deg + 360.0) % 360.0
     }
 
@@ -276,9 +275,9 @@ object ZoneGeo {
 
     /** Great-circle distance in km (`item.handler`). */
     fun haversineKm(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
-        val dLat = Math.toRadians(lat2 - lat1) / 2.0
-        val dLng = Math.toRadians(lng2 - lng1) / 2.0
-        val a = sin(dLng) * sin(dLng) * cos(Math.toRadians(lat2)) * cos(Math.toRadians(lat1)) + sin(dLat) * sin(dLat)
+        val dLat = app.sabbaq.core.Num.toRadians(lat2 - lat1) / 2.0
+        val dLng = app.sabbaq.core.Num.toRadians(lng2 - lng1) / 2.0
+        val a = sin(dLng) * sin(dLng) * cos(app.sabbaq.core.Num.toRadians(lat2)) * cos(app.sabbaq.core.Num.toRadians(lat1)) + sin(dLat) * sin(dLat)
         return atan2(sqrt(a), sqrt(1.0 - a)) * 12742.0
     }
 
@@ -314,7 +313,7 @@ object ZoneGeo {
             if (d2 > far) { far = d2; end = doubleArrayOf(markers[i][0].toDouble(), markers[i][1].toDouble()) }
         }
         if (end == null || sqrt(far) < spread * 0.5) return DirectionVerdict.INCONCLUSIVE
-        val travel = (Math.toDegrees(atan2(end[0] - sx, -(end[1] - sy))) + 360.0) % 360.0
+        val travel = (app.sabbaq.core.Num.toDegrees(atan2(end[0] - sx, -(end[1] - sy))) + 360.0) % 360.0
         val zones = polygons(zonesJson)
         if (zones.isEmpty()) return DirectionVerdict.INCONCLUSIVE
         var anyOutside = false

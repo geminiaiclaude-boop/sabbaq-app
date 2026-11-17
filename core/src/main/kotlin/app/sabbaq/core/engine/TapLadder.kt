@@ -1,11 +1,5 @@
 package app.sabbaq.core.engine
 
-import java.util.concurrent.Callable
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.RejectedExecutionException
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.TimeoutException
-
 /**
  * The accept tap's ladder (`executeFallbackClicks`, §8): the accessibility click on the node that was read, then its
  * parent within the tap rules, then a gesture at its centre, in the order the policy gives.
@@ -34,29 +28,6 @@ object TapLadder {
      * read again before the tap that was sent.
      */
     data class Outcome(val method: String, val first: Answer? = null, val refreshed: Boolean = false)
-
-    /**
-     * One accessibility [click] run on [pool] that holds the caller at most [capMs]. A click still waiting for a pool
-     * thread when the cap passes is withdrawn: both threads can be held by the ride app (the click and the refreshed
-     * click), and the parent's click queued behind them would otherwise land seconds later, after the ladder had
-     * moved on to the gesture. A click already running is left to the ride app. A pool that refuses work (the service
-     * is closing) clicks on the caller's thread, as before the cap.
-     */
-    fun cappedClick(pool: ExecutorService, capMs: Long, click: () -> Boolean): Answer {
-        val task = try {
-            pool.submit(Callable { click() })
-        } catch (_: RejectedExecutionException) {
-            return if (click()) Answer.YES else Answer.NO
-        }
-        return try {
-            if (task.get(capMs, TimeUnit.MILLISECONDS)) Answer.YES else Answer.NO
-        } catch (_: TimeoutException) {
-            task.cancel(false)
-            Answer.LATE
-        } catch (_: Exception) {
-            Answer.NO
-        }
-    }
 
     /**
      * Taps [node] (or the blind [point]). [click] performs one capped accessibility click, on the node or on its parent;

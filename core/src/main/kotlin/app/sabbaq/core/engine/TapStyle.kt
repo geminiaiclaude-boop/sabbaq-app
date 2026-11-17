@@ -37,7 +37,7 @@ object TapStyle {
     fun jitter(value: Float, sigma: Float, limit: Float, uniform: () -> Double): Float {
         val r1 = uniform().let { if (it <= 0.0) 1.0E-9 else it }
         val r2 = uniform()
-        val offset = (cos(r2 * 2 * Math.PI) * sqrt(ln(r1) * -2.0) * sigma).toFloat()
+        val offset = (cos(r2 * 2 * kotlin.math.PI) * sqrt(ln(r1) * -2.0) * sigma).toFloat()
         val bound = if (limit < 0f) 0f else limit
         return value + offset.coerceIn(-bound, bound)
     }

@@ -1,7 +1,6 @@
 package app.sabbaq.core
 
 import kotlinx.serialization.Serializable
-import java.math.BigDecimal
 
 @Serializable
 data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int) {
@@ -32,7 +31,7 @@ data class ScreenNode(
     val nodePath: List<Int> = emptyList(),
 ) {
     fun walk(visit: (ScreenNode) -> Unit) {
-        val pending = java.util.ArrayDeque<ScreenNode>()
+        val pending = ArrayDeque<ScreenNode>()
         pending.addLast(this)
         while (pending.isNotEmpty()) {
             val node = pending.removeLast()
@@ -99,40 +98,4 @@ val DEFAULT_FARE_CUES = listOf(
  */
 val UNIVERSAL_CURRENCY_TOKENS = listOf("\u20C1", "\uFDFC")
 
-data class Offer(
-    val profileId: String,
-    val fare: BigDecimal?,
-    val currency: String?,
-    val pickupKm: BigDecimal?,
-    val tripKm: BigDecimal?,
-    val pickupMinutes: Int?,
-    val tripMinutes: Int?,
-    val addresses: List<String>,
-    val texts: List<String>,
-) {
-    /** Parser-provided address lines contain pickup and destination when both are visible. */
-    val destinationAvailable: Boolean get() = addresses.size >= 2
-
-    /**
-     * Identity that survives countdown timers ticking on screen, so one offer
-     * is clicked once however many frames it is seen in.
-     */
-    val fingerprint: String
-        get() = buildString {
-            appendFingerprintPart(profileId)
-            appendFingerprintPart(fare?.stripTrailingZeros()?.toPlainString())
-            appendFingerprintPart(tripKm?.stripTrailingZeros()?.toPlainString())
-            appendFingerprintPart(pickupKm?.stripTrailingZeros()?.toPlainString())
-            append(addresses.size).append(':')
-            addresses.forEach { appendFingerprintPart(it) }
-        }
-
-    private fun StringBuilder.appendFingerprintPart(value: String?) {
-        if (value == null) {
-            append("-1:")
-        } else {
-            append(value.length).append(':').append(value)
-        }
-    }
-}
 

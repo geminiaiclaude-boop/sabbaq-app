@@ -183,7 +183,7 @@ object ScreenSampler {
                 h *= 0x100000001b3L
             }
         }
-        return java.lang.Long.toHexString(h).padStart(16, '0')
+        return h.toULong().toString(16).padStart(16, '0')
     }
 
     /**
@@ -197,7 +197,7 @@ object ScreenSampler {
             h = h xor c.code.toLong()
             h *= 0x100000001b3L
         }
-        return java.lang.Long.toHexString(h).padStart(16, '0')
+        return h.toULong().toString(16).padStart(16, '0')
     }
 
     private val WHITESPACE = Regex("\\s+")

@@ -73,7 +73,7 @@ object RootTap {
         repeat(10_000) {
             val r1 = uniform().let { if (it <= 0.0) 1.0E-9 else it }
             val r2 = uniform()
-            val v = cos(r2 * 2 * Math.PI) * sqrt(ln(r1) * -2.0) * sigma + mean
+            val v = cos(r2 * 2 * kotlin.math.PI) * sqrt(ln(r1) * -2.0) * sigma + mean
             if (v in lo..hi) return v
         }
         return mean.coerceIn(lo, hi)
@@ -98,7 +98,7 @@ object RootTap {
         val touchMinor = truncatedGauss(6.0, 1.5, 3.0, 11.0, uniform).toInt()
         val orientation = randomInt(-5, 6)
         val holdMs = (if (turbo) truncatedGauss(10.0, 3.0, 5.0, 15.0, uniform) else truncatedGauss(120.0, 40.0, 70.0, 250.0, uniform)).toLong()
-        val sleep = String.format(java.util.Locale.US, "%.3f", holdMs / 1000.0)
+        val sleep = app.sabbaq.core.Platform.fixed(holdMs / 1000.0, 3)
         val release = max(10, (pressure * 0.3).toInt())
         val e = "sendevent $device"
         return listOf(
