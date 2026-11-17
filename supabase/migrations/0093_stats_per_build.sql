@@ -3,6 +3,8 @@
 -- (p_version) and count its telemetry only, both periods; "builds" lists the period's builds for the tabs. Without
 -- p_version each answers exactly as in 0081, so the published admin app reads them as before. Members and sign-in
 -- failures carry no build and stay the fleet's.
+-- And the fleet overview of «تشخيص الشكاوى» answers in the page's words: device states, the offers' way, the top reasons.
+-- And the version report of «الإصدارات» marks the builds the forced update stopped and counts taps and real offers.
 
 drop function if exists public.admin_ride_app_stats(int);
 drop function if exists public.admin_app_stats(int);
@@ -184,3 +186,131 @@ begin
 end $$;
 revoke all on function public.admin_app_stats(int, text) from public, anon;
 grant execute on function public.admin_app_stats(int, text) to authenticated;
+
+-- «نظرة الأسطول (24 ساعة)» in words (owner, 2026-11-17: «حسن عرضها بكل مفهوم وانتاجي»). 0081's answer plus what the
+-- page reads first: where every device stands now (its latest heartbeat, not 50 rows), the offers' way from seen to
+-- confirmed, and the top reasons offers stop, all from the builds that run so a stopped build does not colour them.
+create or replace function public.admin_offer_telemetry_overview(p_since timestamptz default now() - interval '24 hours') returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+begin
+    perform public.require_admin();
+    return jsonb_build_object(
+        'since', p_since,
+        -- The fleet's tap time from the builds that run; each build's own line in "by_version".
+        'response_ms', (select jsonb_build_object(
+                'p50', percentile_cont(0.5) within group (order by latency_ms),
+                'p90', percentile_cont(0.9) within group (order by latency_ms),
+                'samples', count(*))
+            from public.offer_telemetry_events
+            where occurred_at >= p_since and stage = 'CLICK_RESULT' and latency_ms is not null and private.app_build_runs(app_version)),
+        'by_version', coalesce((select jsonb_agg(v order by v.running desc, v.code desc nulls last) from (
+                select app_version, private.app_code_of(app_version) code, private.app_build_runs(app_version) running,
+                       count(distinct correlation_id) devices,
+                       percentile_cont(0.5) within group (order by latency_ms) filter (where stage = 'CLICK_RESULT' and latency_ms is not null) p50,
+                       percentile_cont(0.9) within group (order by latency_ms) filter (where stage = 'CLICK_RESULT' and latency_ms is not null) p90,
+                       count(*) filter (where stage = 'CLICK_RESULT' and latency_ms is not null) samples
+                from public.offer_telemetry_events
+                where occurred_at >= p_since and app_version is not null
+                group by app_version order by count(distinct correlation_id) desc limit 8) v), '[]'::jsonb),
+        'funnel', coalesce((select jsonb_agg(jsonb_build_object('stage', stage, 'reason_code', reason_code, 'count', total, 'devices', devices) order by total desc)
+            from (select stage, reason_code, sum(event_count) total, count(distinct correlation_id) devices
+                  from public.offer_telemetry_events where occurred_at >= p_since
+                  group by stage, reason_code order by sum(event_count) desc limit 100) f), '[]'::jsonb),
+        'devices', coalesce((select jsonb_agg(d order by d.last_seen desc)
+            from (select correlation_id, max(occurred_at) last_seen, max(app_version) app_version,
+                         max(target_app_version) target_app_version, sum(event_count) events,
+                         (array_agg(detail order by occurred_at desc) filter (where stage = 'HEARTBEAT'))[1] last_heartbeat
+                  from public.offer_telemetry_events where occurred_at >= p_since
+                  group by correlation_id order by max(occurred_at) desc limit 50) d), '[]'::jsonb),
+        -- Every device of the period by its latest heartbeat (private.live_state, 0020): watching now, connected with
+        -- monitoring off, silent for over 12 minutes; and how many of them have the accessibility service off.
+        'states', (select jsonb_build_object(
+                'devices', count(*),
+                'monitoring', count(*) filter (where private.live_state(h.at, h.detail) = 'monitoring'),
+                'online', count(*) filter (where private.live_state(h.at, h.detail) = 'online'),
+                'offline', count(*) filter (where private.live_state(h.at, h.detail) in ('offline', 'never')),
+                'a11y_off', count(*) filter (where h.detail ~ '(^|,)a11y=0(,|$)'))
+            from (select distinct on (correlation_id) correlation_id, received_at at, detail
+                  from public.offer_telemetry_events
+                  where received_at >= p_since and stage = 'HEARTBEAT' and coalesce(detail, '') not like 'diag:%'
+                  order by correlation_id, received_at desc) h),
+        -- The offers' way, the builds that run only: seen, matched or refused by the driver's conditions, tapped,
+        -- confirmed; reads that failed on a real offer (not a screen that is no offer); taps the gate held back.
+        'pipeline', (select jsonb_build_object(
+                'offers', coalesce(sum(event_count) filter (where stage = 'OFFER_DETECTED' and reason_code = 'new_offer'), 0),
+                'read_misses', coalesce(sum(event_count) filter (where stage = 'OFFER_NOT_PARSED'
+                    and coalesce(reason_code, '') not in ('online_screen', 'not_offer_screen', 'trip_screen', 'cancel_screen', 'other_app')), 0),
+                'matched', coalesce(sum(event_count) filter (where stage = 'DECISION_ACCEPTED'), 0),
+                'rejected', coalesce(sum(event_count) filter (where stage = 'REJECTED'), 0),
+                'blocked', coalesce(sum(event_count) filter (where stage = 'GATE_BLOCKED'), 0),
+                'taps', coalesce(sum(event_count) filter (where stage = 'CLICK_RESULT' and reason_code not like 'not\_dispatched%'), 0),
+                'confirmed', coalesce(sum(event_count) filter (where stage = 'CONFIRMATION_CONFIRMED'), 0),
+                'unconfirmed', coalesce(sum(event_count) filter (where stage = 'CONFIRMATION_TIMEOUT'), 0),
+                'drivers', count(distinct ingested_by) filter (where stage = 'OFFER_DETECTED'))
+            from public.offer_telemetry_events
+            where received_at >= p_since and private.app_build_runs(app_version)),
+        -- Why offers stop, the five largest of each kind, with how many devices each touches.
+        'reasons', coalesce((select jsonb_agg(r order by r.stage, r.total desc) from (
+                select stage, reason_code, total, devices from (
+                    select stage, reason_code, sum(event_count) total, count(distinct correlation_id) devices,
+                           row_number() over (partition by stage order by sum(event_count) desc) n
+                    from public.offer_telemetry_events
+                    where received_at >= p_since and private.app_build_runs(app_version)
+                      and (stage in ('REJECTED', 'GATE_BLOCKED')
+                           or (stage = 'OFFER_NOT_PARSED' and coalesce(reason_code, '') not in
+                               ('online_screen', 'not_offer_screen', 'trip_screen', 'cancel_screen', 'other_app')))
+                    group by stage, reason_code) x
+                where n <= 5) r), '[]'::jsonb)
+    );
+end $$;
+revoke all on function public.admin_offer_telemetry_overview(timestamptz) from public, anon;
+grant execute on function public.admin_offer_telemetry_overview(timestamptz) to authenticated;
+
+-- «الإصدارات والأجهزة (7 أيام)» (owner, 2026-11-17: «حسن عرض بطاقة الإصدارات والاجهزة»): 0052's answer plus what a build
+-- is judged by: whether the forced update stopped it, its offers and taps (the accept rate is confirmed of taps, not of
+-- matched offers), its last report; the builds that run first, newest first. Every key 0052 had stays as it was.
+create or replace function public.admin_version_report(p_since timestamptz default now() - interval '7 days') returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+begin
+    if not public.is_admin() then raise exception 'not_admin' using errcode = '42501'; end if;
+    return jsonb_build_object(
+        'since', p_since,
+        'versions', coalesce((select jsonb_agg(v order by v.running desc, v.code desc nulls last, v.last_seen desc) from (
+            select app_version, private.app_code_of(app_version) code, private.app_build_runs(app_version) running,
+                   count(distinct correlation_id) devices, count(distinct ingested_by) drivers,
+                   min(received_at) first_seen, max(received_at) last_seen,
+                   coalesce(sum(event_count) filter (where stage = 'OFFER_DETECTED'), 0) offer_frames,
+                   coalesce(sum(event_count) filter (where stage = 'OFFER_DETECTED' and reason_code = 'new_offer'), 0) offers,
+                   coalesce(sum(event_count) filter (where stage = 'DECISION_ACCEPTED'), 0) accepted,
+                   coalesce(sum(event_count) filter (where stage = 'CLICK_RESULT' and reason_code not like 'not\_dispatched%'), 0) taps,
+                   coalesce(sum(event_count) filter (where stage = 'CONFIRMATION_CONFIRMED'), 0) confirmed,
+                   coalesce(sum(event_count) filter (where stage = 'CONFIRMATION_TIMEOUT'), 0) unconfirmed,
+                   coalesce(sum(event_count) filter (where stage = 'REJECTED'), 0) rejected_by_conditions,
+                   coalesce(sum(event_count) filter (where stage = 'OFFER_NOT_PARSED'
+                       and coalesce(reason_code, '') not in ('online_screen', 'not_offer_screen', 'trip_screen', 'cancel_screen', 'other_app')), 0) read_misses,
+                   coalesce(sum(event_count) filter (where stage = 'OFFER_NOT_PARSED'
+                       and reason_code in ('online_screen', 'not_offer_screen', 'trip_screen', 'cancel_screen', 'other_app')), 0) other_screens,
+                   coalesce(sum(event_count) filter (where stage = 'APP_CRASH'), 0) crashes,
+                   coalesce(sum(event_count) filter (where stage = 'PROCESS_EXIT' and reason_code not in ('user_requested', 'user_stopped', 'crash', 'anr', 'exit_self', 'package_updated', 'package_state', 'init_failure')), 0) system_kills,
+                   percentile_disc(0.5) within group (order by latency_ms) filter (where stage = 'CLICK_RESULT' and latency_ms is not null) tap_p50_ms
+            from public.offer_telemetry_events where received_at >= p_since
+            group by app_version) v), '[]'::jsonb),
+        'exit_reasons', coalesce((select jsonb_agg(e order by e.count desc) from (
+            select app_version, reason_code, sum(event_count) count from public.offer_telemetry_events
+            where received_at >= p_since and stage = 'PROCESS_EXIT' group by 1, 2) e), '[]'::jsonb),
+        'manufacturers', coalesce((select jsonb_agg(m order by m.devices desc) from (
+            select dev.manufacturer, count(*) devices, count(*) filter (where dev.at_risk) at_risk,
+                   coalesce(sum(k.kills), 0) system_kills
+            from (select correlation_id, max(substring(detail from 'mf=([a-z0-9]+)')) manufacturer,
+                         bool_or(detail like '%hib=1%' or detail ~ 'bkt=[rx]') at_risk
+                  from public.offer_telemetry_events
+                  where received_at >= p_since and stage = 'DEVICE_INFO' and detail is not null
+                  group by correlation_id) dev
+            left join (select correlation_id, sum(event_count) kills from public.offer_telemetry_events
+                       where received_at >= p_since and stage = 'PROCESS_EXIT'
+                         and reason_code not in ('user_requested', 'user_stopped', 'crash', 'anr', 'exit_self', 'package_updated', 'package_state', 'init_failure')
+                       group by correlation_id) k on k.correlation_id = dev.correlation_id
+            group by dev.manufacturer) m), '[]'::jsonb));
+end $$;
+revoke all on function public.admin_version_report(timestamptz) from public, anon;
+grant execute on function public.admin_version_report(timestamptz) to authenticated;

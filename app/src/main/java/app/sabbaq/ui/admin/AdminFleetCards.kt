@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import app.sabbaq.LocaleManager
 import app.sabbaq.R
 import app.sabbaq.admin.AdminFleet
-import app.sabbaq.core.ProcessExit
+import app.sabbaq.admin.VersionReportView
 import app.sabbaq.ui.SabbaqButton
 import app.sabbaq.ui.SabbaqButtonStyle
 import app.sabbaq.ui.SabbaqCard
@@ -33,7 +33,11 @@ import app.sabbaq.ui.SabbaqAnimatedMessage
 import app.sabbaq.ui.SabbaqTone
 import kotlinx.coroutines.launch
 
-/** «الإصدارات والأجهزة»: per version what the fleet did, which phones Android kills and why. */
+/**
+ * «الإصدارات والأجهزة»: per version what the fleet did, which phones Android kills and why. Each build with its verdict
+ * and every number named (owner, 2026-11-17: «حسن عرض بطاقة الإصدارات والاجهزة»), the makers with what to do, and
+ * Android's reasons in words.
+ */
 @Composable
 internal fun AdminVersionReportCard(session: AdminSession) {
     val ar = LocaleManager.isArabic()
@@ -51,27 +55,38 @@ internal fun AdminVersionReportCard(session: AdminSession) {
     SabbaqCard(title = stringResource(R.string.ad_versions_and_devices_7_days),
         modifier = Modifier.testTag("admin-version-report")) {
         report?.let { r ->
-            r.versions.take(8).forEach { v ->
-                val rate = if (v.accepted > 0) "${v.confirmed * 100 / v.accepted}%" else "—"
-                Text(v.version, style = MaterialTheme.typography.labelLarge)
-                Text(
-                    stringResource(R.string.ad_version_health,
-                        v.devices, v.drivers, v.confirmed, v.accepted, rate, v.unconfirmed, v.readMisses, v.otherScreens, v.rejected, v.crashes, v.systemKills) +
-                        (v.tapP50Ms?.let { stringResource(R.string.ad_version_tap_p50, it) } ?: ""),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            if (r.makers.isNotEmpty()) {
-                Text(stringResource(R.string.ad_manufacturers), style = MaterialTheme.typography.labelLarge)
-                r.makers.take(10).forEach { m ->
-                    Text(stringResource(R.string.ad_devices_at_risk_killed_by, m.maker, m.devices, m.atRisk, m.systemKills),
-                        style = MaterialTheme.typography.bodySmall)
+            if (r.versions.isEmpty()) Text(stringResource(R.string.ad_vr_no_builds), style = MaterialTheme.typography.bodySmall)
+            r.versions.take(8).forEachIndexed { i, v ->
+                if (i > 0) androidx.compose.material3.HorizontalDivider()
+                val (line, tone) = VersionReportView.verdict(v)
+                Text(v.version + when (v.running) { true -> stringResource(R.string.ad_vr_running); false -> stringResource(R.string.ad_vr_stopped); null -> "" },
+                    style = MaterialTheme.typography.titleSmall)
+                Text(line, style = MaterialTheme.typography.bodyMedium, color = when (tone) {
+                    VersionReportView.Tone.GOOD -> MaterialTheme.colorScheme.primary
+                    VersionReportView.Tone.BAD -> MaterialTheme.colorScheme.error
+                    VersionReportView.Tone.WATCH -> MaterialTheme.colorScheme.tertiary
+                    VersionReportView.Tone.NONE -> MaterialTheme.colorScheme.onSurfaceVariant
+                })
+                VersionReportView.facts(v).forEach { (label, value) -> AdminFact(label, value) }
+                VersionReportView.lastSeen(v.lastSeen)?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            val kills = r.exits.filter { ProcessExit.isSystemKill(it.reason) }
+            if (r.makers.isNotEmpty()) {
+                androidx.compose.material3.HorizontalDivider()
+                Text(stringResource(R.string.ad_manufacturers), style = MaterialTheme.typography.titleSmall)
+                r.makers.take(10).forEach { m ->
+                    AdminFact(VersionReportView.makerName(m.maker), VersionReportView.makerLine(m))
+                    VersionReportView.makerAdvice(m)?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                    }
+                }
+            }
+            val kills = VersionReportView.killReasons(r.exits)
             if (kills.isNotEmpty()) {
-                Text(stringResource(R.string.ad_why_android_ended_sabbaq), style = MaterialTheme.typography.labelLarge)
-                kills.take(10).forEach { Text("${it.version} · ${it.reason}: ${it.count}", style = MaterialTheme.typography.bodySmall) }
+                androidx.compose.material3.HorizontalDivider()
+                Text(stringResource(R.string.ad_why_android_ended_sabbaq), style = MaterialTheme.typography.titleSmall)
+                kills.take(8).forEach { (reason, count) -> AdminFact(VersionReportView.exitLabel(reason), stringResource(R.string.ad_vr_times, count)) }
             }
         }
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }

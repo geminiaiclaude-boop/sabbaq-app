@@ -31,6 +31,8 @@ import app.sabbaq.admin.AdminLoginHealth
 import app.sabbaq.admin.AdminOverview
 import app.sabbaq.admin.LoginHealth
 import app.sabbaq.admin.AdminRepository
+import app.sabbaq.admin.FleetOverview
+import androidx.compose.foundation.layout.fillMaxWidth
 import app.sabbaq.ui.SabbaqAnimatedMessage
 import app.sabbaq.ui.SabbaqButton
 import app.sabbaq.ui.SabbaqButtonStyle
@@ -135,7 +137,7 @@ internal fun AdminTelemetrySection(session: AdminSession, consume: () -> AdminRe
         }
         when (val current = view) {
             is TelemetryView.Diagnosis -> diagnosisItems(current.result)
-            is TelemetryView.Fleet -> fleetItems(current.result)
+            is TelemetryView.Fleet -> fleetItems(current.result, onDiagnose = { id -> supportId = id; search() })
             is TelemetryView.Login -> loginItems(current.result)
             null -> if (failed) item(key = "none") { Text((if (LocaleManager.isArabic()) "لا تتوفر نتائج مؤكدة." else "No confirmed results available."), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
@@ -236,9 +238,55 @@ internal fun buildResponseLine(b: AdminBuildResponse): String {
     return head + time
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.fleetItems(result: AdminOverview) {
+/**
+ * «نظرة الأسطول (24 ساعة)» (owner, 2026-11-17: «حسن عرضها بكل مفهوم وانتاجي»): the verdict, where the devices stand, the
+ * offers' way and why offers stop, the tap time, then each device in words (a tap diagnoses it); the raw stage counts
+ * of every build stay folded at the end.
+ */
+private fun androidx.compose.foundation.lazy.LazyListScope.fleetItems(result: AdminOverview, onDiagnose: (String) -> Unit) {
+    item(key = "fleet-head") {
+        val (line, tone) = FleetOverview.headline(result)
+        SabbaqMessage(line, tone = when (tone) {
+            FleetOverview.Tone.GOOD -> SabbaqTone.Success
+            FleetOverview.Tone.BAD -> SabbaqTone.Error
+            else -> SabbaqTone.Info
+        })
+    }
+    result.states?.let { s ->
+        item(key = "fleet-states") {
+            SabbaqCard(title = stringResource(R.string.ad_fo_devices_title, s.devices)) {
+                AdminFact(stringResource(R.string.ad_fo_monitoring), s.monitoring.toString())
+                AdminFact(stringResource(R.string.ad_fo_online), s.online.toString())
+                AdminFact(stringResource(R.string.ad_fo_offline), s.offline.toString())
+                AdminFact(stringResource(R.string.ad_fo_a11y_off), s.a11yOff.toString())
+                Text(stringResource(R.string.ad_fo_states_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+    result.pipeline?.let { p ->
+        item(key = "fleet-pipeline") {
+            SabbaqCard(title = stringResource(R.string.ad_fo_pipeline_title)) {
+                FleetOverview.steps(p).forEachIndexed { i, step ->
+                    if (i > 0) androidx.compose.material3.HorizontalDivider()
+                    AdminFact(step.name, step.value)
+                    Text(step.meaning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+    if (result.reasons.isNotEmpty()) item(key = "fleet-reasons") {
+        SabbaqCard(title = stringResource(R.string.ad_fo_reasons_title)) {
+            result.reasons.groupBy { it.stage }.forEach { (stage, rows) ->
+                Text(FleetOverview.reasonGroup(stage), style = MaterialTheme.typography.titleSmall)
+                rows.forEach { r ->
+                    Text("• " + AdminDiagnostics.reasonLabel(r.stage, r.reason) + " · " + stringResource(R.string.ad_fo_times_devices, r.count, r.devices ?: 0),
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
     item(key = "fleet") {
-        SabbaqCard(title = if (LocaleManager.isArabic()) "الأسطول خلال 24 ساعة: ${result.devices.size} جهاز" else "Fleet over 24 hours: ${result.devices.size} devices") {
+        SabbaqCard(title = stringResource(R.string.ad_fo_speed_title)) {
             Text(
                 if (result.samples > 0 && result.p50Ms != null && result.p90Ms != null)
                     (if (LocaleManager.isArabic()) "زمن الاستجابة من ظهور الطلب إلى الضغط: الوسيط ${result.p50Ms} ملّي ثانية · 90% أسرع من ${result.p90Ms} ملّي ثانية (${result.samples} عينة)" else "Response time from order appearing to tap: median ${result.p50Ms} ms · 90% faster than ${result.p90Ms} ms (${result.samples} samples)")
@@ -250,14 +298,34 @@ private fun androidx.compose.foundation.lazy.LazyListScope.fleetItems(result: Ad
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 result.byVersion.forEach { Text("• ${buildResponseLine(it)}", style = MaterialTheme.typography.bodySmall) }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                result.funnel.forEach { Text("• ${funnelLine(it, withDevices = true)}", style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+    if (result.devices.isNotEmpty()) item(key = "devices-head") {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(R.string.ad_fo_devices_list, result.devices.size), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.ad_fo_devices_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    itemsIndexed(result.devices, key = { index, _ -> "d$index" }) { _, device ->
+        val id = device.correlationId
+        androidx.compose.material3.TextButton(onClick = { id?.let(onDiagnose) }, enabled = id != null,
+            modifier = Modifier.fillMaxWidth().testTag("admin-fleet-device")) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(FleetOverview.deviceState(device), style = MaterialTheme.typography.bodyMedium)
+                Text((id?.take(8) ?: "—") + stringResource(R.string.ad_sabbaq, device.appVersion ?: "—") + " · " + FleetOverview.ago(device.lastSeen),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
-    if (result.devices.isNotEmpty()) item(key = "devices-head") { Text((if (LocaleManager.isArabic()) "الأجهزة" else "Devices"), style = MaterialTheme.typography.titleMedium) }
-    itemsIndexed(result.devices, key = { index, _ -> "d$index" }) { index, device ->
-        Text(if (LocaleManager.isArabic()) "${index + 1}. ${device.correlationId ?: "غير محدد"} · ${formatDateTime(device.lastSeen)} · سبّاق ${device.appVersion ?: "غير محدد"} · ${device.lastHeartbeat ?: "بلا نبضة"}" else "${index + 1}. ${device.correlationId ?: "Not set"} · ${formatDateTime(device.lastSeen)} · Sabbaq ${device.appVersion ?: "Not set"} · ${device.lastHeartbeat ?: "No heartbeat"}",
-            style = MaterialTheme.typography.bodySmall)
+    if (result.funnel.isNotEmpty()) item(key = "fleet-raw") {
+        var open by rememberSaveable { mutableStateOf(false) }
+        SabbaqCard(title = stringResource(R.string.ad_fo_raw_title)) {
+            androidx.compose.material3.TextButton(onClick = { open = !open }) {
+                Text(stringResource(if (open) R.string.ad_fo_raw_hide else R.string.ad_fo_raw_show))
+            }
+            if (open) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                result.funnel.forEach { Text("• ${funnelLine(it, withDevices = true)}", style = MaterialTheme.typography.bodySmall) }
+            }
+        }
     }
 }

@@ -25,6 +25,8 @@ object AdminFleet {
         val unconfirmed: Long, val readMisses: Long, val rejected: Long, val crashes: Long, val systemKills: Long, val tapP50Ms: Long?,
         /** Screens that were not offers (the ride app's waiting screen, a trip); 0052, absent before it. */
         val otherScreens: Long = 0L,
+        /** Whether the forced update lets it run, its real offers and its taps, its last report (0093); null before it. */
+        val running: Boolean? = null, val offers: Long? = null, val taps: Long? = null, val lastSeen: java.time.Instant? = null,
     )
     data class MakerRow(val maker: String, val devices: Long, val atRisk: Long, val systemKills: Long)
     data class ExitRow(val version: String, val reason: String, val count: Long)
@@ -126,7 +128,10 @@ object AdminFleet {
             versions = o.rows("versions").map {
                 VersionRow(it.s("app_version"), it.l("devices"), it.l("drivers"), it.l("accepted"), it.l("confirmed"),
                     it.l("unconfirmed"), it.l("read_misses"), it.l("rejected_by_conditions"), it.l("crashes"), it.l("system_kills"),
-                    it.lOrNull("tap_p50_ms"), it.lOrNull("other_screens") ?: 0L)
+                    it.lOrNull("tap_p50_ms"), it.lOrNull("other_screens") ?: 0L,
+                    running = (it["running"] as? JsonPrimitive)?.contentOrNull?.let { r -> r != "false" },
+                    offers = it.lOrNull("offers"), taps = it.lOrNull("taps"),
+                    lastSeen = it.s("last_seen").takeIf { s -> s.isNotEmpty() }?.let { s -> runCatching { java.time.OffsetDateTime.parse(s).toInstant() }.getOrNull() })
             },
             makers = o.rows("manufacturers").map { MakerRow(it.s("manufacturer").ifEmpty { "?" }, it.l("devices"), it.l("at_risk"), it.l("system_kills")) },
             exits = o.rows("exit_reasons").map { ExitRow(it.s("app_version"), it.s("reason_code"), it.l("count")) },

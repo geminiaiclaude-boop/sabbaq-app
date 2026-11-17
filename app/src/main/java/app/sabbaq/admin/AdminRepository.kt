@@ -71,7 +71,10 @@ data class AdminProfile(val id: String, val version: Int, val enabled: Boolean, 
 data class AdminDevice(val correlationId: String?, val lastSeen: Instant?, val appVersion: String?, val lastHeartbeat: String?)
 
 data class AdminOverview(val p50Ms: Long?, val p90Ms: Long?, val samples: Int, val funnel: List<AdminFunnelRow>, val devices: List<AdminDevice>,
-                         val byVersion: List<AdminBuildResponse> = emptyList())
+                         val byVersion: List<AdminBuildResponse> = emptyList(),
+                         /** Every device's state, the offers' way and why offers stop (0093); null and empty from a server before it. */
+                         val states: OverviewStates? = null, val pipeline: OverviewPipeline? = null,
+                         val reasons: List<AdminFunnelRow> = emptyList())
 
 /** One Sabbaq build's tap time in the fleet overview (0081); [running] = at or above the forced minimum. */
 data class AdminBuildResponse(val appVersion: String, val running: Boolean, val devices: Int, val p50Ms: Long?, val p90Ms: Long?, val samples: Int)
@@ -357,6 +360,9 @@ object AdminRepository {
                     (row["p50"] as? JsonPrimitive)?.doubleOrNull?.let { Math.round(it) },
                     (row["p90"] as? JsonPrimitive)?.doubleOrNull?.let { Math.round(it) }, row.int("samples") ?: 0)
             },
+            states = FleetOverview.states(root["states"] as? JsonObject),
+            pipeline = FleetOverview.pipeline(root["pipeline"] as? JsonObject),
+            reasons = AdminDiagnostics.funnelRows(root["reasons"] as? JsonArray),
         )
     }
 
