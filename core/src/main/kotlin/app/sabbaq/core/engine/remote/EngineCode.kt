@@ -1,0 +1,217 @@
+package app.sabbaq.core.engine.remote
+
+import app.sabbaq.core.Bounds
+import app.sabbaq.core.Platform
+import app.sabbaq.core.engine.EngineConfig
+import app.sabbaq.core.engine.EngineConfigStore
+import app.sabbaq.core.engine.EnginePolicy
+import app.sabbaq.core.engine.ParsedRide
+import app.sabbaq.core.engine.Payment
+import app.sabbaq.core.engine.RideApp
+import app.sabbaq.core.engine.RideApps
+import app.sabbaq.core.engine.UiNode
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+
+/**
+ * The remote engine's boundary (docs/REMOTE_ENGINE_CODE.md; owner 2026-11-17: «المحرك يصلح عن بعد في جميع الجوانب»).
+ * The same Kotlin runs built into the app and, compiled to JavaScript, in the phone's V8 sandbox where a signed newer
+ * version replaces it with no update. Between the two only data passes:
+ *
+ * - the app sends the ride app's screen as a node list ([encodeTree]): each node with its parent's index, so the
+ *   engine works on the very tree the app read, never a guess at its shape;
+ * - the engine answers with its reading ([read]): the offer's fields and the INDEX of the node to tap, so the app taps
+ *   the live node that was read ([decodeRide]), never a re-resolved copy.
+ *
+ * [API] is the contract's version: an engine built for another one is refused by the app.
+ */
+object EngineCode {
+    const val API = 1
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    // ---- The app's side: the screen out, the answer in.
+
+    /** The screen as the engine reads it: every node to [maxNodes], parents before children; the nodes in the same order. */
+    fun encodeTree(root: UiNode, maxNodes: Int): Pair<String, List<UiNode>> {
+        val nodes = ArrayList<UiNode>()
+        val parents = ArrayList<Int>()
+        val queue = ArrayDeque<Pair<UiNode, Int>>()
+        queue.addLast(root to -1)
+        while (queue.isNotEmpty() && nodes.size < maxNodes) {
+            val (n, parent) = queue.removeFirst()
+            val index = nodes.size
+            nodes += n; parents += parent
+            for (i in 0 until n.childCount) n.child(i)?.let { queue.addLast(it to index) }
+        }
+        val wire = buildJsonArray {
+            nodes.forEachIndexed { i, n ->
+                add(buildJsonObject {
+                    put("p", parents[i])
+                    n.text?.let { put("t", it) }
+                    n.description?.let { put("ds", it) }
+                    n.className?.let { put("c", it) }
+                    n.viewId?.let { put("v", it) }
+                    if (n.isClickable) put("k", 1)
+                    if (!n.isEnabled) put("e", 0)
+                    if (n.isCheckable) put("ck", 1)
+                    if (n.isChecked) put("cd", 1)
+                    if (n.isSelected) put("se", 1)
+                    n.stateText?.let { put("st", it) }
+                    val b = n.bounds()
+                    put("b", buildJsonArray { add(JsonPrimitive(b.left)); add(JsonPrimitive(b.top)); add(JsonPrimitive(b.right)); add(JsonPrimitive(b.bottom)) })
+                })
+            }
+        }
+        return wire.toString() to nodes
+    }
+
+    /** The engine's answer as the app uses it: the accept node is the app's own live node at the index the engine named. */
+    fun decodeRide(answer: String, nodes: List<UiNode>): Answer {
+        val o = json.parseToJsonElement(answer).jsonObject
+        val api = o.int("api")
+        if (api != API) return Answer(null, "api_mismatch", "api=$api", emptyList())
+        val r = o["ride"] as? JsonObject
+        val ride = r?.let {
+            val accept = it.int("accept")?.takeIf { i -> i in nodes.indices }?.let { i -> nodes[i] }
+            ParsedRide(
+                price = it.dbl("price"), minutes = it.int("minutes"), destination = it.str("destination"), acceptNode = accept,
+                addressAmbiguous = it.bool("addressAmbiguous"), clickX = it.int("clickX") ?: 0, clickY = it.int("clickY") ?: 0,
+                isActiveRide = it.bool("isActiveRide"), addresses = it.strings("addresses"), pickup = it.str("pickup"),
+                payment = runCatching { Payment.valueOf(it.str("payment") ?: "UNKNOWN") }.getOrDefault(Payment.UNKNOWN),
+                rating = it.dbl("rating"), waitAndSave = it.bool("waitAndSave"), acceptViewId = it.str("acceptViewId"),
+                priceViewId = it.str("priceViewId"), timeViewId = it.str("timeViewId"), fromFastIds = it.bool("fromFastIds"),
+                aborted = it.bool("aborted"), nodesVisited = it.int("nodesVisited") ?: 0,
+                markers = (it["markers"] as? JsonArray).orEmpty().mapNotNull { m -> (m as? JsonArray)?.let { a -> intArrayOf(a.int(0), a.int(1)) } },
+                acceptWord = it.int("acceptWord") ?: -1, provider = it.str("provider") ?: "jeeny", priceSource = it.str("priceSource").orEmpty(),
+                minutesSource = it.str("minutesSource").orEmpty(), profileId = it.str("profileId"),
+            )
+        }
+        val miss = o["miss"] as? JsonObject
+        val profiles = (o["profiles"] as? JsonArray).orEmpty().mapNotNull { p -> (p as? JsonArray)?.let { a -> a.str(0) to a.str(1) } }
+        return Answer(ride, miss?.str("reason"), miss?.str("detail"), profiles)
+    }
+
+    /** What the engine read: the offer (or trip screen), else the miss it reported; and each screen profile's outcome. */
+    data class Answer(val ride: ParsedRide?, val missReason: String?, val missDetail: String?, val profiles: List<Pair<String, String>>)
+
+    // ---- The engine's side.
+
+    private var config: EngineConfig = EngineConfig()
+
+    /** The driver's settings ([EngineConfigStore] JSON) and the engine policy ({"version", "body"}, or empty for none). */
+    fun configure(configJson: String, policyJson: String): String {
+        val base = EngineConfigStore.decode(configJson) ?: return "bad_config"
+        val policy = if (policyJson.isBlank()) EnginePolicy.DEFAULT
+            else EnginePolicy.parse(json.parseToJsonElement(policyJson).jsonObject).getOrElse { return "bad_policy" }
+        config = base.copy(policy = policy)
+        return "ok"
+    }
+
+    /** One screen of [app] read with the configured settings; the answer [decodeRide] takes. */
+    fun read(app: String, appVersion: String?, screenHeight: Int, treeJson: String, minutesSettled: Boolean, collectAddresses: Boolean): String {
+        val nodes = decodeTree(treeJson)
+        val index = HashMap<UiNode, Int>(nodes.size * 2).also { m -> nodes.forEachIndexed { i, n -> m[n] = i } }
+        var missReason: String? = null
+        var missDetail: String? = null
+        val profiles = ArrayList<Pair<String, String>>()
+        val rideApp = RideApp.entries.firstOrNull { it.name.equals(app, ignoreCase = true) } ?: RideApp.JEENY
+        val ride = nodes.firstOrNull()?.let { root ->
+            RideApps.read(rideApp, root, screenHeight, config, null, { Platform.nowMs() },
+                collectAddresses = collectAddresses, minutesSettled = minutesSettled,
+                onMiss = { r, d -> missReason = r; missDetail = d }, appVersion = appVersion,
+                onProfile = { id, what -> profiles += id to what })
+        }
+        return buildJsonObject {
+            put("api", API)
+            put("ride", ride?.let { encodeRide(it, index) } ?: JsonNull)
+            if (missReason != null) put("miss", buildJsonObject { put("reason", missReason); put("detail", missDetail) })
+            put("profiles", buildJsonArray { profiles.forEach { (id, what) -> add(buildJsonArray { add(JsonPrimitive(id)); add(JsonPrimitive(what)) }) } })
+        }.toString()
+    }
+
+    private fun encodeRide(r: ParsedRide, index: Map<UiNode, Int>): JsonObject = buildJsonObject {
+        r.price?.let { put("price", it) }
+        r.minutes?.let { put("minutes", it) }
+        r.destination?.let { put("destination", it) }
+        put("accept", r.acceptNode?.let { index[it] } ?: -1)
+        put("addressAmbiguous", r.addressAmbiguous); put("clickX", r.clickX); put("clickY", r.clickY)
+        put("isActiveRide", r.isActiveRide)
+        put("addresses", buildJsonArray { r.addresses.forEach { add(JsonPrimitive(it)) } })
+        r.pickup?.let { put("pickup", it) }
+        put("payment", r.payment.name)
+        r.rating?.let { put("rating", it) }
+        put("waitAndSave", r.waitAndSave)
+        r.acceptViewId?.let { put("acceptViewId", it) }
+        r.priceViewId?.let { put("priceViewId", it) }
+        r.timeViewId?.let { put("timeViewId", it) }
+        put("fromFastIds", r.fromFastIds); put("aborted", r.aborted); put("nodesVisited", r.nodesVisited)
+        put("markers", buildJsonArray { r.markers.forEach { m -> add(buildJsonArray { add(JsonPrimitive(m[0])); add(JsonPrimitive(m[1])) }) } })
+        put("acceptWord", r.acceptWord); put("provider", r.provider); put("priceSource", r.priceSource); put("minutesSource", r.minutesSource)
+        r.profileId?.let { put("profileId", it) }
+    }
+
+    /** The app's node list back to a tree the readers walk; a node's parent always comes before it. */
+    fun decodeTree(treeJson: String): List<WireNode> {
+        val arr = json.parseToJsonElement(treeJson).jsonArray
+        val out = ArrayList<WireNode>(arr.size)
+        for (el in arr) {
+            val o = el.jsonObject
+            val b = o["b"]?.jsonArray
+            val parent = o.int("p")?.takeIf { it in out.indices }?.let { out[it] }
+            val node = WireNode(
+                text = o.str("t"), description = o.str("ds"), className = o.str("c"), viewId = o.str("v"),
+                isClickable = o.int("k") == 1, isEnabled = o.int("e") != 0, isCheckable = o.int("ck") == 1,
+                isChecked = o.int("cd") == 1, isSelected = o.int("se") == 1, stateText = o.str("st"),
+                rect = if (b != null && b.size == 4) Bounds(b.int(0), b.int(1), b.int(2), b.int(3)) else Bounds(0, 0, 0, 0),
+                parentNode = parent,
+            )
+            parent?.kids?.add(node)
+            out += node
+        }
+        return out
+    }
+
+    /** One node of the app's screen inside the engine: read only; a tap is the app's, on its own live node. */
+    class WireNode(
+        override val text: String?, override val description: String?, override val className: String?, override val viewId: String?,
+        override val isClickable: Boolean, override val isEnabled: Boolean, override val isCheckable: Boolean,
+        override val isChecked: Boolean, override val isSelected: Boolean, override val stateText: String?,
+        private val rect: Bounds, internal val parentNode: WireNode?,
+    ) : UiNode {
+        internal val kids = ArrayList<WireNode>()
+        override val childCount: Int get() = kids.size
+        override fun child(index: Int): UiNode? = kids.getOrNull(index)
+        override fun parent(): UiNode? = parentNode
+        override fun bounds(): Bounds = rect
+        override fun click(): Boolean = false
+        override fun findByViewId(viewId: String): List<UiNode> {
+            val found = ArrayList<UiNode>()
+            val stack = ArrayDeque<WireNode>().apply { addLast(this@WireNode) }
+            while (stack.isNotEmpty()) { val n = stack.removeLast(); if (n.viewId == viewId) found += n; n.kids.asReversed().forEach { stack.addLast(it) } }
+            return found
+        }
+    }
+
+    private fun JsonObject.str(k: String) = (this[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
+    private fun JsonObject.int(k: String) = (this[k] as? JsonPrimitive)?.intOrNull
+    private fun JsonObject.dbl(k: String) = (this[k] as? JsonPrimitive)?.doubleOrNull
+    private fun JsonObject.bool(k: String) = (this[k] as? JsonPrimitive)?.booleanOrNull == true
+    private fun JsonObject.strings(k: String) = (this[k] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+    private fun JsonArray.int(i: Int): Int = (this[i] as? JsonPrimitive)?.intOrNull ?: 0
+    private fun JsonArray.str(i: Int): String = (this[i] as? JsonPrimitive)?.contentOrNull.orEmpty()
+    @Suppress("unused") private fun JsonElement.unused() = Unit
+}
