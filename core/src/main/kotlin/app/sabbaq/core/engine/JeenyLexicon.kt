@@ -87,6 +87,9 @@ class JeenyLexicon(
             "وصلت إلى نقطة الانطلاق", "وصلت الى نقطة الانطلاق", "وصلت إلى نقطة الإقلاع", "نقطة الانطلاق",
             "إنهاء المشوار", "انهاء المشوار", "إلغاء المشوار", "الغاء المشوار", "عرض الاتجاهات", "عرض الإتجاهات",
             "التوصيل", "في التوصيل", "جارٍ التوصيل",
+            // Jeeny 24.1.0's chat with the passenger during a trip (2026-11-17): «عرض الترجمة» read as the accept control
+            // and «هتأخر 10 دقائق» as minutes made it an offer. A screen with these is a trip.
+            "عرض الترجمة", "عرض النص الأصلي", "أرسل رسالة إلى العميل", "هذه رسالة آلية",
         )
         val NETWORK_ERRORS = listOf(
             "check your network", "check your internet", "check your connection", "no internet",

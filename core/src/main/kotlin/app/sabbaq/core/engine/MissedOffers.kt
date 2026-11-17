@@ -24,6 +24,27 @@ object PartialFrame {
     /** Delays of the extra reads after a half-read frame, in order. */
     val REREAD_DELAYS_MS = longArrayOf(50L, 150L, 400L)
 
+    /**
+     * Whether a card that shows its accept button and fare but no minutes number («يبعُد دقائق») has waited long enough
+     * to be decided with unknown minutes. Counting re-reads of one frame was not enough: Jeeny's map redraws all the
+     * time, every redraw starts a new frame at zero re-reads, and such a card stayed a miss until it went (Jeeny 24.1.0,
+     * 2026-11-17: no offer of 744 in 72 hours took the unknown-minutes path, 38 cards missed in a day by one driver).
+     * Settled once the frame used every re-read, or once the card has shown no minutes for [waitMs] (the re-reads' sum).
+     */
+    fun minutesSettled(rereads: Int, maxRereads: Int, missingSinceMs: Long, nowMs: Long, waitMs: Long): Boolean =
+        rereads >= maxRereads || (missingSinceMs > 0L && nowMs - missingSinceMs >= waitMs)
+
+    /** When a card with its accept and fare first showed no minutes: kept while it still does, cleared otherwise. */
+    fun minutesMissingSince(previousMs: Long, missReason: String?, missDetail: String?, nowMs: Long): Long {
+        val seen = flags(missDetail)
+        val stillMissing = missReason == "no_minutes" && seen["a"] == 1 && seen["t"] != 1
+        return when {
+            !stillMissing -> 0L
+            previousMs > 0L -> previousMs
+            else -> nowMs
+        }
+    }
+
     /** How long an offer with no fare yet is held when the driver has a fare condition: fares can draw after the button. */
     const val PRICE_HOLD_MS = 120L
     const val BOLT_PRICE_HOLD_MS = 150L

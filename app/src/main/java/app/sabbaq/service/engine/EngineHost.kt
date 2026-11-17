@@ -92,6 +92,8 @@ class EngineHost(
     private var bookedFrame: ReadFrame? = null
     private val inFlight = ArrayList<AtomicBoolean>()
     private var newestDecidedReadStart = 0L
+    /** Since when the card on screen shows its accept and fare but no minutes number (PartialFrame.minutesSettled). */
+    @Volatile private var minutesMissingSinceMs = 0L
     private var lastEventProcessedMs = 0L
     private var toneGenerator: ToneGenerator? = null
     private val busy = app.sabbaq.core.engine.BusyRing()
@@ -270,7 +272,8 @@ class EngineHost(
                 parsed = runCatching {
                     RideApps.read(app, LiveNode(root), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() },
                         idleDeadline = idle, abort = abort,
-                        minutesSettled = !cfg.policy.switches.partialReread || frame.rereads >= cfg.policy.timing.rereadDelaysMs.size,
+                        minutesSettled = !cfg.policy.switches.partialReread || cfg.policy.timing.rereadDelaysMs.let { d ->
+                            PartialFrame.minutesSettled(frame.rereads, d.size, minutesMissingSinceMs, System.currentTimeMillis(), d.sum()) },
                         onMiss = { r, d -> if (!abort.get()) miss = Miss(r, d, LiveNode(root), root.packageName?.toString()) },
                         appVersion = profileVersion(app, cfg), onProfile = ::reportProfile)
                 }.onFailure { EnginePolicyRepository.readerFailed() }.getOrNull()
@@ -298,6 +301,9 @@ class EngineHost(
         if (result.root == null || result.next == BookedRead.Next.DROP) return
         if (result.next == BookedRead.Next.DECIDE) {
             val miss = result.miss
+            // A new frame per redraw must not restart the wait for a minutes number that the card never draws.
+            minutesMissingSinceMs = if (result.parsed != null) 0L
+                else PartialFrame.minutesMissingSince(minutesMissingSinceMs, miss?.reason, miss?.detail, System.currentTimeMillis())
             val delays = config().policy.timing.rereadDelaysMs
             // A read while a tap waits only confirms it: no pause or extra read, which wait for no pending tap.
             val waiting = flow.pending != null
