@@ -197,8 +197,10 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         // known by these before any word is read, so a chat's «عرض الترجمة» or «10 دقائق» is never an offer and an offer
         // whose button word is new is still one.
         var offerScreen = false
+        var offerRoot: UiNode? = null
         var chatScreen = false
         var markedAccept: UiNode? = null
+        var markedLabel: UiNode? = null
 
         while (queue.isNotEmpty() && visited < maxNodes) {
             val node = queue.removeFirst()
@@ -215,14 +217,16 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
 
             val rawText = node.text.orEmpty()
             val rawDescription = node.description.orEmpty()
-            // The name is the description on the phone (Compose semantics); a sample keeps it where the text would be.
-            val mark = if (rawText.isBlank()) rawDescription else rawText
-            if (SCREEN_MARK.matches(mark)) {
-                when (mark) {
-                    OFFER_SCREEN -> offerScreen = true
+            // Names are read from the description of an element with no text only: a text anyone can send (a chat
+            // message «ride_offer_btn_accept») is never a name. The button counts only inside the named offer sheet.
+            if (rawText.isBlank() && SCREEN_MARK.matches(rawDescription)) {
+                when (rawDescription) {
+                    OFFER_SCREEN -> if (offerRoot == null) { offerScreen = true; offerRoot = node }
                     CHAT_SCREEN -> chatScreen = true
-                    OFFER_ACCEPT -> if (markedAccept == null && node.isEnabledSafe())
+                    OFFER_ACCEPT -> if (markedAccept == null && node.isEnabledSafe() && offerRoot?.let { within(node, it) } == true) {
+                        markedLabel = node
                         markedAccept = ScreenProfiles.target(node, config.policy.tap.climbHops, config.policy.tap.maxTargetShare, screenHeight)
+                    }
                 }
                 // An element's name is no text: it is never read as a word, a fare or an address.
                 enqueueChildren(node, queue, maxNodes)
@@ -396,15 +400,13 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         if (price == null) price = acceptLabelFare
         // The passenger chat is part of a trip, whatever its messages say.
         if (chatScreen && !offerScreen) return ParsedRide(isActiveRide = true, nodesVisited = visited)
-        if (offerScreen) {
-            // On the named offer sheet the named button is the accept control, whatever word it shows.
-            markedAccept?.let { m ->
-                if (accept == null) {
-                    val b = m.bounds()
-                    accept = m; clickX = b.centerX; clickY = b.centerY; acceptViewId = m.viewIdSafe(); acceptWord = MARKED_ACCEPT
-                }
-                acceptStrong = true
-            }
+        // On the named offer sheet the named button is the accept control, whatever word it shows; it takes the place
+        // of a weak word only, and only the named button itself is a strong accept.
+        val named = markedAccept
+        if (named != null && (accept == null || !acceptStrong)) {
+            val own = (markedLabel ?: named).bounds()
+            accept = named; clickX = own.centerX; clickY = own.centerY; acceptViewId = named.viewIdSafe(); acceptWord = MARKED_ACCEPT
+            acceptStrong = true
             activeRide = false
         }
         if (online) { lastMiss = "online_screen"; lastMissDetail = "n=$visited"; return null }
@@ -576,6 +578,17 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         const val OFFER_SCREEN = "ride_offer_screen_root"
         const val OFFER_ACCEPT = "ride_offer_btn_accept"
         const val CHAT_SCREEN = "chat_screen_root"
+
+        /** Whether [node] lies under [ancestor] (a few levels: Jeeny's button sits two under its sheet). */
+        private fun within(node: UiNode, ancestor: UiNode): Boolean {
+            var p = runCatching { node.parent() }.getOrNull()
+            repeat(8) {
+                if (p == null) return false
+                if (p == ancestor) return true
+                p = runCatching { p?.parent() }.getOrNull()
+            }
+            return false
+        }
         /** The title of a running trip's details page, Arabic and English. */
         private val TRIP_DETAILS = listOf("تفاصيل الطلب", "تفاصيل الرحلة", "order details", "trip details", "ride details")
         /** Its directions control, as the whole label of a clickable node. */

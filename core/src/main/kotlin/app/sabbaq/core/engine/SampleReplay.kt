@@ -17,10 +17,10 @@ object SampleReplay {
         override val isEnabled: Boolean,
         private val rect: Bounds,
         val depth: Int,
+        override val description: String? = null,
     ) : UiNode {
         internal var parentNode: Node? = null
         internal val kids = ArrayList<Node>()
-        override val description: String? get() = null
         override val childCount: Int get() = kids.size
         override fun child(index: Int): UiNode? = kids.getOrNull(index)
         override fun parent(): UiNode? = parentNode

@@ -28,7 +28,10 @@ import kotlinx.serialization.json.jsonPrimitive
 data class Row(val id: String, val reason: String, val provider: String, val version: String?, val nodes: List<SampleReplay.Node>)
 
 fun node(n: SampleReplay.Node, text: String? = n.text, b: Bounds = n.bounds(), depth: Int = n.depth) =
-    SampleReplay.Node(text, n.className, n.viewId, n.isClickable, n.isEnabled, b, depth)
+    SampleReplay.Node(text, n.className, n.viewId, n.isClickable, n.isEnabled, b, depth, n.description)
+
+/** A sample keeps an element's description in its text slot (ScreenSampler); a Jeeny element name goes back to the description. */
+val NAME = Regex("^[a-z]+(_[a-z0-9]+)+$")
 
 val configs = listOf(
     EngineConfig(),
@@ -105,9 +108,11 @@ fun main(args: Array<String>) {
             val m = n.jsonObject
             if (m["c"]?.jsonPrimitive?.contentOrNull == "SabbaqRead") return@mapNotNull null
             val b = m["b"]!!.jsonArray.map { it.jsonPrimitive.int }
-            SampleReplay.Node(m["t"]?.jsonPrimitive?.contentOrNull, m["c"]?.jsonPrimitive?.contentOrNull,
+            val t = m["t"]?.jsonPrimitive?.contentOrNull
+            val named = t != null && NAME.matches(t)
+            SampleReplay.Node(if (named) null else t, m["c"]?.jsonPrimitive?.contentOrNull,
                 m["v"]?.jsonPrimitive?.contentOrNull?.ifEmpty { null }, m["k"]?.jsonPrimitive?.boolean ?: false,
-                m["e"]?.jsonPrimitive?.boolean ?: true, Bounds(b[0], b[1], b[2], b[3]), m["d"]!!.jsonPrimitive.int)
+                m["e"]?.jsonPrimitive?.boolean ?: true, Bounds(b[0], b[1], b[2], b[3]), m["d"]!!.jsonPrimitive.int, if (named) t else null)
         } ?: return@mapNotNull null
         Row(o["id"]!!.jsonPrimitive.content, o["reason"]?.jsonPrimitive?.contentOrNull ?: "", o["provider"]?.jsonPrimitive?.contentOrNull ?: "jeeny",
             o["target_app_version"]?.jsonPrimitive?.contentOrNull, nodes)
@@ -122,10 +127,15 @@ fun main(args: Array<String>) {
         if (offer == true && (row.reason == "offer_disappeared" || row.reason == "no_directions")) fail("field_not_offer_read", "${row.id}:${row.reason} v=${row.version}")
         repeat(mutations) { val (what, m) = mutate(row.nodes, rnd); cycle(row, m, "${row.id}:${row.reason}:$what", rnd) }
         // A new word on the accept button (Jeeny changes its labels): on a sheet Jeeny names as its offer, still an offer.
-        if (offer == true && row.nodes.any { it.text == "ride_offer_screen_root" }) {
+        if (offer == true && row.nodes.any { it.description == "ride_offer_screen_root" }) {
             renamed++
             val m = row.nodes.map { n -> if (n.text == "قبول العرض" || n.text?.lowercase() == "accept") node(n, text = "انطلق") else n }
             if (cycle(row, m, "${row.id}:${row.reason}:new_button_word", rnd) != true) fail("new_button_word_unread", "${row.id} v=${row.version}")
+        }
+        // A chat message whose text is an element name stays a chat (security review 2026-11-17).
+        if (row.nodes.any { it.description == "chat_screen_root" }) {
+            val m = row.nodes.mapIndexed { i, n -> if (i == row.nodes.size - 1) node(n, text = "ride_offer_screen_root") else if (n.text != null && i % 7 == 0) node(n, text = "ride_offer_btn_accept") else n }
+            if (cycle(row, m, "${row.id}:${row.reason}:forged_names", rnd) == true) fail("forged_names_read", "${row.id}")
         }
     }
     println("FIELD (reason: screens / read as offer)")
