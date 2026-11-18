@@ -114,6 +114,8 @@ object RemoteEngine {
             iso.evaluateJavaScriptAsync(String(bytes, Charsets.UTF_8)).get(30, TimeUnit.SECONDS)
             val api = iso.evaluateJavaScriptAsync("String($ENGINE.engineApi())").get(5, TimeUnit.SECONDS)
             if (api != EngineCode.API.toString()) return fail("api_js_$api")
+            hookPoints = runCatching { iso.evaluateJavaScriptAsync("$ENGINE.engineHookPoints()").get(5, TimeUnit.SECONDS) }.getOrNull()
+                ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
             loaded = ref
             // The runtime check: the package must read each made-up offer as an offer with its fare. It is NOT compared with
             // the built-in engine, whose reading the package exists to replace.
@@ -219,6 +221,33 @@ object RemoteEngine {
         return readNow(app, appVersion, screenHeight, root, minutesSettled, collectAddresses, timeoutMs.coerceIn(5L, READ_TIMEOUT_MS), frame)
     }
 
+    /** The hook points the loaded package answers (EngineHooks.points); read once when it loads. */
+    @Volatile private var hookPoints: Set<String> = emptySet()
+
+    /** Whether the loaded package runs the whole accept cycle itself (EngineHooks.HOST). */
+    val hosts: Boolean get() = live && app.sabbaq.core.engine.EngineHooks.HOST in hookPoints
+
+    /** A hook answer may hold the main thread this long at most; no answer in time keeps the phone's decision. */
+    const val HOOK_TIMEOUT_MS = 15L
+
+    /**
+     * The package's answer at one of the cycle's decision points (EngineHooks), or null to keep the phone's own: not
+     * live, no answer in time, or the package keeps it. A failed call counts as a failed read.
+     */
+    fun hook(point: String, input: kotlinx.serialization.json.JsonObject, cfg: EngineConfig): kotlinx.serialization.json.JsonObject? {
+        if (!live || point !in hookPoints) return null
+        if (!configure(cfg)) return null
+        val iso = isolate ?: return null
+        return try {
+            val answer = iso.evaluateJavaScriptAsync("$ENGINE.engineHook(${quote(point)}, ${quote(input.toString())})")
+                .get(HOOK_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            if (answer == null || answer == "null") null else json.parseToJsonElement(answer) as? kotlinx.serialization.json.JsonObject
+        } catch (e: Exception) {
+            failed("hook_${point}_${e.javaClass.simpleName}".take(24))
+            null
+        }
+    }
+
     /** The post-tap check by the package when it reads live; null for the built-in check (not live, no answer). */
     fun verify(app: RideApp, appVersion: String?, root: UiNode, cfg: EngineConfig): app.sabbaq.core.engine.PostAcceptOutcome? {
         if (!live) return null
@@ -282,6 +311,7 @@ object RemoteEngine {
         if (why != "replaced") loaded = null
         configuredKey = 0
         lastCfg = null
+        hookPoints = emptySet()
         state = State.OFF
     }
 

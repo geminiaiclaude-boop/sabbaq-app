@@ -90,9 +90,18 @@ object EngineCode {
         val api = o.int("api")
         if (api != API) return Answer(null, "api_mismatch", "api=$api", emptyList())
         val r = o["ride"] as? JsonObject
-        val ride = r?.let {
+        val ride = r?.let { rideFrom(it, nodes) }
+        val miss = o["miss"] as? JsonObject
+        val profiles = (o["profiles"] as? JsonArray).orEmpty().mapNotNull { p -> (p as? JsonArray)?.let { a -> a.str(0) to a.str(1) } }
+        val plan = o["plan"] as? JsonObject
+        return Answer(ride, miss?.str("reason"), miss?.str("detail"), profiles,
+            holdMs = plan?.let { it.dbl("hold")?.toLong() }, reread = plan?.let { (it["reread"] as? JsonPrimitive)?.booleanOrNull })
+    }
+
+    /** A ride as [read] writes it; its "accept" is an index into [nodes], the read's own nodes. */
+    fun rideFrom(it: JsonObject, nodes: List<UiNode>): ParsedRide {
             val accept = it.int("accept")?.takeIf { i -> i in nodes.indices }?.let { i -> nodes[i] }
-            ParsedRide(
+            return ParsedRide(
                 price = it.dbl("price"), minutes = it.int("minutes"), destination = it.str("destination"), acceptNode = accept,
                 addressAmbiguous = it.bool("addressAmbiguous"), clickX = it.int("clickX") ?: 0, clickY = it.int("clickY") ?: 0,
                 isActiveRide = it.bool("isActiveRide"), addresses = it.strings("addresses"), pickup = it.str("pickup"),
@@ -103,19 +112,37 @@ object EngineCode {
                 markers = (it["markers"] as? JsonArray).orEmpty().mapNotNull { m -> (m as? JsonArray)?.let { a -> intArrayOf(a.int(0), a.int(1)) } },
                 acceptWord = it.int("acceptWord") ?: -1, provider = it.str("provider") ?: "jeeny", priceSource = it.str("priceSource").orEmpty(),
                 minutesSource = it.str("minutesSource").orEmpty(), profileId = it.str("profileId"),
-                decided = (it["decided"] as? JsonObject)?.let { d ->
-                    Decision(d.bool("accept"), d.bool("price"), d.bool("time"), d.bool("dest"), d.str("reason"), d.str("diag"), zoneStage = d.bool("zones"))
-                },
+                decided = (it["decided"] as? JsonObject)?.let(::decisionFrom),
             )
-        }
-        val miss = o["miss"] as? JsonObject
-        val profiles = (o["profiles"] as? JsonArray).orEmpty().mapNotNull { p -> (p as? JsonArray)?.let { a -> a.str(0) to a.str(1) } }
-        val plan = o["plan"] as? JsonObject
-        return Answer(ride, miss?.str("reason"), miss?.str("detail"), profiles,
-            holdMs = plan?.let { it.dbl("hold")?.toLong() }, reread = plan?.let { (it["reread"] as? JsonPrimitive)?.booleanOrNull })
     }
 
+    /** A decision as the package writes it: {"accept","price","time","dest","reason","diag","zones"}. */
+    fun decisionFrom(d: JsonObject): Decision =
+        Decision(d.bool("accept"), d.bool("price"), d.bool("time"), d.bool("dest"), d.str("reason"), d.str("diag"), zoneStage = d.bool("zones"))
+
+    /** A pending tap as the package's host writes it (EngineHooks.HOST). */
+    fun pendingFrom(p: JsonObject): app.sabbaq.core.engine.PendingRide = app.sabbaq.core.engine.PendingRide(
+        price = p.dbl("price"), minutes = p.int("minutes"), destination = p.str("destination"), identity = p.int("identity") ?: 0,
+        detectedAtMs = p.dbl("detectedAtMs")?.toLong() ?: 0L, clickedAtMs = p.dbl("clickedAtMs")?.toLong() ?: 0L,
+        delayMs = p.dbl("delayMs")?.toLong() ?: 0L, tapX = p.int("tapX") ?: 0, tapY = p.int("tapY") ?: 0, provider = p.str("provider") ?: "jeeny",
+    )
+
     /** What the engine read: the offer (or trip screen), else the miss it reported; and each screen profile's outcome. */
+    /** The hook points this package answers, comma-separated (EngineHooks.points). */
+    fun hookPoints(): String = app.sabbaq.core.engine.EngineHooks.points.sorted().joinToString(",")
+
+    /** The package's answer at one of the cycle's decision points (EngineHooks); "null" keeps the phone's decision. */
+    fun hook(point: String, inputJson: String): String {
+        val input = runCatching { json.parseToJsonElement(inputJson).jsonObject }.getOrNull() ?: return "null"
+        // The whole cycle, when this package runs it (EngineHooks.HOST in EngineHooks.points).
+        if (point == app.sabbaq.core.engine.EngineHooks.HOST && point in app.sabbaq.core.engine.EngineHooks.points)
+            return runCatching { host.handle(input).toString() }.getOrDefault("null")
+        return app.sabbaq.core.engine.EngineHooks.answer(point, input, config)?.toString() ?: "null"
+    }
+
+    /** The package's accept cycle (EngineHooks.HOST), on the settings and policy configured here. */
+    val host: AcceptHost by lazy { AcceptHost({ config }) }
+
     /** After a tap: whether the screen confirms the trip, still shows the offer, or says nothing (PostAcceptVerifier). */
     fun verify(app: String, appVersion: String?, treeJson: String): String {
         val nodes = decodeTree(treeJson)
@@ -187,7 +214,7 @@ object EngineCode {
         }.toString()
     }
 
-    private fun encodeRide(r: ParsedRide, index: Map<UiNode, Int>): JsonObject = buildJsonObject {
+    internal fun encodeRide(r: ParsedRide, index: Map<UiNode, Int>): JsonObject = buildJsonObject {
         r.price?.let { put("price", it) }
         r.minutes?.let { put("minutes", it) }
         r.destination?.let { put("destination", it) }

@@ -10,6 +10,12 @@ fun engineApi(): Int = EngineCode.API
 fun engineConfigure(configJson: String, policyJson: String): String = EngineCode.configure(configJson, policyJson)
 
 @JsExport
+fun engineHookPoints(): String = EngineCode.hookPoints()
+
+@JsExport
+fun engineHook(point: String, inputJson: String): String = EngineCode.hook(point, inputJson)
+
+@JsExport
 fun engineVerify(app: String, appVersion: String?, treeJson: String): String = EngineCode.verify(app, appVersion, treeJson)
 
 @JsExport

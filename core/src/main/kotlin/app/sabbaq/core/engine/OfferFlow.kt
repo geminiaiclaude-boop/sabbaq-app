@@ -88,6 +88,12 @@ class OfferFlow(
      * from the same window and is only called while a tap is pending; [onPendingOutcome] receives
      * the pending tap's resolution.
      */
+    /**
+     * The remote package's word on an offer held back as already handled (EngineHooks.REPEAT): true takes it as new.
+     * Null (no package, or one that does not answer) keeps every hold-back.
+     */
+    @app.sabbaq.core.Shared var repeatHook: ((reason: String, ride: ParsedRide, sinceLastTapMs: Long) -> Boolean)? = null
+
     fun onFrame(
         parsed: ParsedRide?,
         config: EngineConfig,
@@ -183,11 +189,14 @@ class OfferFlow(
         } else if (sinceLastClick > t.sameRideCooldownMs) {
             rideDetectedAtMs = frameDetectedMs
         }
-        if (isPostClickSuppressed(parsed.identity, now)) return FlowAction.Idle("post_click_suppressed")
-        if (hash == lastHandledRideHash && lastHandledWasAccepted && sinceLastClick < t.sameRideCooldownMs) {
-            return FlowAction.Idle("same_ride_cooldown")
+        // Each hold-back is the remote package's to lift (EngineHooks.REPEAT): an offer taken for a repeat is a new one.
+        val held = when {
+            isPostClickSuppressed(parsed.identity, now) -> "post_click_suppressed"
+            hash == lastHandledRideHash && lastHandledWasAccepted && sinceLastClick < t.sameRideCooldownMs -> "same_ride_cooldown"
+            sinceLastClick < t.globalClickCooldownMs -> "global_click_cooldown"
+            else -> null
         }
-        if (sinceLastClick < t.globalClickCooldownMs) return FlowAction.Idle("global_click_cooldown")
+        if (held != null && repeatHook?.invoke(held, parsed, sinceLastClick) != true) return FlowAction.Idle(held)
 
         val decision = DecisionEngine.decide(parsed, config, isBolt, zones)
         if (!decision.accept) {
@@ -228,9 +237,10 @@ class OfferFlow(
     fun onTurboSignal(config: EngineConfig, frameDetectedMs: Long, provider: String = "jeeny"): PendingRide? {
         if (!config.instantTurbo || pending != null) return null
         val now = nowMs()
-        if (now < blindHoldUntilMs) return null
         if (now < lastClickTime) lastClickTime = now
-        if (now - lastClickTime < config.policy.timing.globalClickCooldownMs) return null
+        val since = now - lastClickTime
+        if ((now < blindHoldUntilMs || since < config.policy.timing.globalClickCooldownMs) &&
+            repeatHook?.invoke("turbo_cooldown", ParsedRide(provider = provider), since) != true) return null
         lastClickTime = now
         lastHandledWasAccepted = true
         val created = PendingRide(
