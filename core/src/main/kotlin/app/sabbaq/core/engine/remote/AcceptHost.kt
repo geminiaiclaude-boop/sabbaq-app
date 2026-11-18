@@ -19,7 +19,6 @@ import app.sabbaq.core.engine.RideApps
 import app.sabbaq.core.engine.UiNode
 import app.sabbaq.core.engine.DirectionsButton
 import app.sabbaq.core.engine.ScreenProfiles
-import app.sabbaq.core.engine.TargetApp
 import app.sabbaq.core.engine.TripMode
 import app.sabbaq.core.engine.TripStep
 import kotlinx.serialization.json.JsonArray
@@ -67,7 +66,7 @@ class AcceptHost(private val config: () -> EngineConfig, private val now: () -> 
     private enum class Stage { DIRECTIONS, WAIT_MAP, SCAN, BACK }
     private class After(val accepted: RideApp, var stage: Stage, val other: RideApp?) {
         var attempt = 0; var startedAt = 0L; var lastActionAt = 0L; var menuOpened = false
-        var savedMap: String? = null; var backs = 0; var stuckRead: String? = null; var offline = false
+        var mapSeen = false; var backs = 0; var stuckRead: String? = null; var offline = false
     }
     private var after: After? = null
 
@@ -111,11 +110,11 @@ class AcceptHost(private val config: () -> EngineConfig, private val now: () -> 
         val nodes = r.s("tree")?.let { runCatching { EngineCode.decodeTree(it) }.getOrNull() }.orEmpty()
         val root = nodes.firstOrNull()
         if (read.purpose == Purpose.FRAME) frameReading = false
-        if (read.purpose == Purpose.AFTER) { afterRead(id, r.s("pkg"), nodes, cfg); return }
+        if (read.purpose == Purpose.AFTER) { afterRead(id, r.s("pkg"), r.s("front"), nodes, cfg); return }
         if (app == null || root == null) {
             cmd("forget") { put("read", id) }
             if (read.purpose == Purpose.WATCHDOG) watchdogVerdict(PostAcceptOutcome.Inconclusive)
-            if (read.purpose == Purpose.FRAME) cmd("report") { put("kind", "miss"); put("detail_kind", "failed"); put("reason", if (root == null) "root_unavailable" else "other_app") }
+            if (read.purpose == Purpose.FRAME) cmd("report") { put("kind", "miss"); put("detail_kind", "failed"); put("reason", if (r.s("front") != null || (root != null && app == null)) "other_app" else "root_unavailable") }
             againIfDirty()
             return
         }
@@ -337,7 +336,7 @@ class AcceptHost(private val config: () -> EngineConfig, private val now: () -> 
         afterTimer(TripMode.MAP_POLL_MS)
     }
 
-    private fun JsonArrayBuilder.afterRead(id: String, pkg: String?, nodes: List<UiNode>, cfg: EngineConfig) {
+    private fun JsonArrayBuilder.afterRead(id: String, pkg: String?, front: String?, nodes: List<UiNode>, cfg: EngineConfig) {
         val a = after ?: return
         val root = nodes.firstOrNull()
         val t = now()
@@ -358,10 +357,11 @@ class AcceptHost(private val config: () -> EngineConfig, private val now: () -> 
             }
             Stage.WAIT_MAP -> {
                 val other = a.other ?: return
-                val mapInFront = pkg != null && RideApps.of(pkg, TargetApp.BOTH) == null && !isSystem(pkg)
+                // The phone says only the kind of a window that is not a ride app's: "map" for a known navigation app.
+                val mapInFront = front == "map"
                 val elapsed = t - a.startedAt
                 if ((mapInFront && elapsed >= TripMode.MAP_MIN_MS) || elapsed >= TripMode.MAP_MAX_MS) {
-                    if (mapInFront) a.savedMap = pkg
+                    if (mapInFront) a.mapSeen = true
                     cmd("launch") { put("id", nextId("l")); put("pkgs", buildJsonArray { packagesOf(other).forEach { add(it) } }) }
                     a.stage = Stage.SCAN
                     a.startedAt = t
@@ -396,7 +396,7 @@ class AcceptHost(private val config: () -> EngineConfig, private val now: () -> 
                     afterTimer(TripMode.RETURN_CHECK_MS)
                     return
                 }
-                a.savedMap?.let { map -> if (pkg != map) cmd("launch") { put("id", nextId("l")); put("pkgs", buildJsonArray { add(map) }); put("front", "reorder") } }
+                if (a.mapSeen && front != "map") cmd("launch") { put("id", nextId("l")); put("map", true); put("front", "reorder") }
                 finishTrip(a)
             }
         }
@@ -412,8 +412,6 @@ class AcceptHost(private val config: () -> EngineConfig, private val now: () -> 
         cmd("watch") { put("pkgs", buildJsonArray { }) }
         cmd("report") { put("kind", "trip_finished"); put("app", a.other?.name ?: ""); put("offline", a.offline); a.stuckRead?.let { put("read", it) } }
     }
-
-    private fun isSystem(pkg: String) = pkg == "android" || "systemui" in pkg || "launcher" in pkg
 
     private fun packagesOf(app: RideApp): List<String> = when (app) {
         RideApp.JEENY -> listOf(RideApps.JEENY_PACKAGE)

@@ -500,8 +500,9 @@ class EngineHost(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<UiNode>>?) = size > HOST_READS
     }
     private val hostTimers = HashMap<String, Runnable>()
-    /** Apps other than ride apps the phone saw in front for the package, when: the only ones it may open again (a map). */
-    private val hostFronts = HashMap<String, Long>()
+    /** The known map the phone saw in front for the package, and when: the only other app it may bring back. */
+    @Volatile private var hostMap: String? = null
+    @Volatile private var hostMapAtMs = 0L
     @Volatile private var hostSource: AccessibilityNodeInfo? = null
 
     private fun hostEvent(event: AccessibilityEvent): Boolean {
@@ -547,13 +548,19 @@ class EngineHost(
                         else -> runCatching { service.rootInActiveWindow }.getOrNull()
                     }
                     val pkg = root?.packageName?.toString()
-                    // A ride app's window only: the package learns another app's name (a map in front), never its content.
+                    // A ride app's window only: of another app the package learns its kind (a known map, the system, other),
+                    // never its name or content; a map in front is remembered here, the only app it may bring back.
                     val rideWindow = RideApps.of(pkg, app.sabbaq.core.engine.TargetApp.BOTH) != null
-                    if (!rideWindow && pkg != null) synchronized(hostFronts) { hostFronts[pkg] = SystemClock.uptimeMillis() }
+                    val front = when {
+                        pkg == null || rideWindow -> null
+                        pkg in HOST_MAPS -> "map".also { hostMap = pkg; hostMapAtMs = SystemClock.uptimeMillis() }
+                        pkg == "android" || "systemui" in pkg || "launcher" in pkg -> "system"
+                        else -> "other"
+                    }
                     val encoded = if (!rideWindow) null else root?.let { runCatching { app.sabbaq.core.engine.remote.EngineCode.encodeTree(LiveNode(it), max) }.getOrNull() }
                     if (encoded != null) synchronized(hostReads) { hostReads[id] = encoded.second }
                     kotlinx.serialization.json.buildJsonObject {
-                        put("e", "read"); put("id", id); put("pkg", root?.packageName?.toString())
+                        put("e", "read"); put("id", id); if (rideWindow) put("pkg", pkg); front?.let { put("front", it) }
                         appOf(root?.packageName?.toString(), cfg)?.let { a -> profileVersion(a, cfg)?.let { put("ver", it) } }
                         encoded?.let { put("tree", it.first) }
                     }
@@ -625,11 +632,9 @@ class EngineHost(
                 val pkgs = (c["pkgs"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty()
                 val flags = if (c.s("front") == "reorder") android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
                     else android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
-                val now = SystemClock.uptimeMillis()
-                val allowed = pkgs.filter { p ->
-                    RideApps.of(p, app.sabbaq.core.engine.TargetApp.BOTH) != null ||
-                        synchronized(hostFronts) { hostFronts[p]?.let { now - it < HOST_FRONT_MS } == true }
-                }
+                // Ride apps by name; a map only as {"map": true}, the one the phone itself saw in front for this trip.
+                val map = hostMap?.takeIf { c.s("map") == "true" && SystemClock.uptimeMillis() - hostMapAtMs < HOST_FRONT_MS }
+                val allowed = pkgs.filter { RideApps.of(it, app.sabbaq.core.engine.TargetApp.BOTH) != null } + listOfNotNull(map)
                 val intent = allowed.firstNotNullOfOrNull { runCatching { service.packageManager.getLaunchIntentForPackage(it) }.getOrNull() }
                 val ok = intent != null && runCatching { service.startActivity(intent.addFlags(flags)) }.isSuccess
                 hostSend(kotlinx.serialization.json.buildJsonObject { put("e", "launched"); put("id", id); put("ok", ok) })
@@ -1174,8 +1179,11 @@ class EngineHost(
         val NOISE_WIDGETS = listOf("scrollbar", "edittext", "progressbar", "seekbar", "switch", "toast")
         /** Screens read for the package's host kept for its taps. */
         const val HOST_READS = 8
-        /** How long an app seen in front may be opened again by the package (the map before trip mode). */
+        /** How long the map seen in front may be brought back by the package (trip mode lasts seconds). */
         const val HOST_FRONT_MS = 5 * 60_000L
+        /** The navigation apps a driver opens after an accept: the only other apps whose kind the package learns. */
+        val HOST_MAPS = setOf("com.google.android.apps.maps", "com.waze", "com.here.app.maps", "com.sygic.aura", "net.osmand",
+            "app.organicmaps", "com.mapswithme.maps.pro", "com.huawei.maps.app", "ru.yandex.yandexnavi", "ru.yandex.yandexmaps")
         /** The package's telemetry: a reason prefixed "host_" and a detail in the server's own shape, no free text. */
         val HOST_REASON = Regex("^host_[a-z0-9_.:-]{1,43}$")
         val HOST_DETAIL = Regex("^[a-z0-9_.:=,-]{1,96}$")
