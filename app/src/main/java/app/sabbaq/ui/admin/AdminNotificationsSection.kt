@@ -72,7 +72,10 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
     var confirmSegment by remember { mutableStateOf(false) }
     LaunchedEffect(segment) {
         segmentSize = null
-        segment?.let { s -> AdminRepository.segmentCount(s).onSuccess { segmentSize = it }.onFailure { session.failureOf(it, "") } }
+        // A count that failed is said: the confirmation then says the group's size is unknown, not «every driver».
+        segment?.let { s -> AdminRepository.segmentCount(s).onSuccess { segmentSize = it }.onFailure {
+            notice = session.failureOf(it, if (LocaleManager.isArabic()) "تعذر عدّ سائقي هذه المجموعة؛ الإرسال يصل إلى كل من فيها." else "Could not count this group's drivers; sending reaches everyone in it.")
+        } }
     }
     var deleting by remember { mutableStateOf<String?>(null) }
 

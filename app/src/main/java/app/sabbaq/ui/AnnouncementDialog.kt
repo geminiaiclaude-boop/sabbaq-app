@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -77,14 +76,13 @@ internal fun openAnnouncementLink(context: Context, url: String): Boolean {
 @Composable
 internal fun AnnouncementCard(item: Announcement, onButton: (String) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 6.dp, shadowElevation = 12.dp) {
-        Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // The whole card scrolls, so «إغلاق» and every button stay reachable on a small screen however long the text is.
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
                 Icon(announcementIcon(item.icon), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(34.dp))
             }
             Text(item.title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-            if (item.body.isNotBlank()) Box(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
-                LinkifiedText(item.body, MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth())
-            }
+            if (item.body.isNotBlank()) LinkifiedText(item.body, MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth())
             item.buttons.forEachIndexed { i, b ->
                 SabbaqButton(b.label, onClick = { onButton(b.url) }, style = if (i == 0) SabbaqButtonStyle.Primary else SabbaqButtonStyle.Secondary,
                     modifier = Modifier.testTag("announcement-button-$i"))
@@ -98,6 +96,6 @@ internal fun AnnouncementCard(item: Announcement, onButton: (String) -> Unit, on
 @Composable
 internal fun AnnouncementDialog(item: Announcement, onButton: (String) -> Unit, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        AnnouncementCard(item, onButton, onClose, Modifier.padding(horizontal = 24.dp).testTag("announcement-popup"))
+        AnnouncementCard(item, onButton, onClose, Modifier.padding(horizontal = 16.dp, vertical = 24.dp).testTag("announcement-popup"))
     }
 }

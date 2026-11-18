@@ -136,10 +136,13 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
     var stopping by remember { mutableStateOf<SentAnnouncement?>(null) }
     var sent by remember { mutableStateOf<List<SentAnnouncement>?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    // A failed load shows its failure and «إعادة المحاولة», not «جارٍ التحميل» for ever.
+    var loadFailed by remember { mutableStateOf(false) }
 
     LaunchedEffect(reload) {
+        loadFailed = false
         SupabaseClient.adminRpc("admin_announcements").fold({ sent = AdminAnnouncements.parse(it) },
-            { notice = session.failureOf(it, if (ar) "تعذر تحميل الإعلانات." else "Could not load the announcements.") })
+            { loadFailed = true; notice = session.failureOf(it, if (ar) "تعذر تحميل الإعلانات." else "Could not load the announcements.") })
     }
 
     fun buttons() = labels.indices.map { AnnouncementButton(labels[it].trim(), urls[it].trim()) }
@@ -214,7 +217,10 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
         }
         item(key = "sent-head") {
             Text(stringResource(R.string.ad_sent_announcements), style = MaterialTheme.typography.titleMedium)
-            if (sent == null) Text(stringResource(R.string.ref_loading))
+            if (sent == null && loadFailed) {
+                Text(stringResource(R.string.ad_load_failed), color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("announcements-load-failed"))
+                SabbaqButton(stringResource(R.string.ss_retry), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, fillWidth = false)
+            } else if (sent == null) Text(stringResource(R.string.ref_loading))
             else if (sent!!.isEmpty()) Text(stringResource(R.string.ad_no_announcement_yet), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         items(sent.orEmpty(), key = { it.item.id }) { s ->
@@ -243,7 +249,18 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
             stringResource(R.string.ss_stop), onConfirm = {
                 scope.launch {
                     SupabaseClient.adminRpc("admin_stop_announcement", buildJsonObject { put("p_id", s.item.id) }).fold(
-                        { notice = success(if (ar) "أُوقف الإعلان." else "Stopped."); reload++ },
+                        { res ->
+                            // The server answers {"ok": false, "error": "not_found"} for one that ended or is gone: said, not «stopped».
+                            val o = runCatching { Json.parseToJsonElement(res) as JsonObject }.getOrNull()
+                            val ok = (o?.get("ok") as? JsonPrimitive)?.booleanOrNull
+                            notice = when {
+                                ok == false && (o["error"] as? JsonPrimitive)?.contentOrNull == "not_found" ->
+                                    failure(if (ar) "هذا الإعلان انتهى أو لم يعد موجودًا." else "This announcement has ended or no longer exists.")
+                                ok == false -> failure(AdminAnnouncements.errorText((o["error"] as? JsonPrimitive)?.contentOrNull ?: "unknown"))
+                                else -> success(if (ar) "أُوقف الإعلان." else "Stopped.")
+                            }
+                            reload++
+                        },
                         { notice = session.failureOf(it, if (ar) "تعذر الإيقاف." else "Could not stop it.") })
                 }
             }, onDismiss = { stopping = null })

@@ -1923,4 +1923,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="ad_stuck_phone">Phone</string>
     <string name="ad_stuck_no_phone">No number (Google sign-in)</string>
     <string name="ad_stuck_driver_page">Driver page</string>
+    <string name="ad_load_failed">Could not load the sent announcements.</string>
+    <string name="ad_codes_load_failed">Could not load the activation codes.</string>
+    <string name="ad_code_stats_failed">Could not load the code statistics; refresh to try again.</string>
 </resources>

@@ -80,6 +80,9 @@ internal fun AdminCodesSection(session: AdminSession) {
     var codes by remember { mutableStateOf<List<AdminCode>?>(null) }
     var hasMore by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
+    // A failed load is said with «إعادة المحاولة», not «جارٍ التحميل» for ever.
+    var loadFailed by remember { mutableStateOf(false) }
+    var statsFailed by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf<AdminNotice?>(null) }
     var kept by remember { mutableStateOf<AdminNotice?>(null) }
@@ -91,16 +94,17 @@ internal fun AdminCodesSection(session: AdminSession) {
         notice = success(if (LocaleManager.isArabic()) "نُسخ الكود $code." else "Copied $code.")
     }
 
-    LaunchedEffect(reload) { AdminRepository.codeStats().onSuccess { stats = it } }
+    LaunchedEffect(reload) { statsFailed = false; AdminRepository.codeStats().onSuccess { stats = it }.onFailure { statsFailed = true } }
     LaunchedEffect(offset, reload) {
         loading = true
+        loadFailed = false
         AdminRepository.codes(offset).fold(
             onSuccess = { page ->
                 codes = page.items; hasMore = page.hasMore
                 notice = kept ?: success((if (LocaleManager.isArabic()) "تم تحميل ${page.items.size} سجل من أكواد التفعيل." else "Loaded ${page.items.size} activation-code records."))
                 kept = null
             },
-            onFailure = { notice = session.failureOf(it, (if (LocaleManager.isArabic()) "تعذر تحميل أكواد التفعيل. تحقق من الاتصال ثم أعد المحاولة." else "Could not load the activation codes. Check the connection, then try again.")) },
+            onFailure = { loadFailed = true; notice = session.failureOf(it, (if (LocaleManager.isArabic()) "تعذر تحميل أكواد التفعيل. تحقق من الاتصال ثم أعد المحاولة." else "Could not load the activation codes. Check the connection, then try again.")) },
         )
         loading = false
     }
@@ -125,6 +129,9 @@ internal fun AdminCodesSection(session: AdminSession) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         stats?.let { st -> item(key = "stats") { CodeStatsCard(st) } }
+        if (stats == null && statsFailed) item(key = "stats-failed") {
+            Text(stringResource(R.string.ad_code_stats_failed), color = MaterialTheme.colorScheme.error)
+        }
         item(key = "generate") {
             SabbaqCard(title = (if (LocaleManager.isArabic()) "توليد أكواد جديدة" else "Generate new codes"), subtitle = (if (LocaleManager.isArabic()) "حدّد الدفعة ومدة الاشتراك قبل الإنشاء." else "Set the batch and subscription duration before creating.")) {
                 AdminField((if (LocaleManager.isArabic()) "عدد الأكواد" else "Number of codes"), count, { count = it.filter { c -> c.isDigit() } }, maxLength = 3, keyboard = KeyboardType.Number,
@@ -194,7 +201,13 @@ internal fun AdminCodesSection(session: AdminSession) {
         }
         val list = codes
         when {
-            list == null -> item(key = "loading") { Text((if (LocaleManager.isArabic()) "جارٍ التحميل…" else "Loading…"), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            list == null && loadFailed -> item(key = "load-failed") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(stringResource(R.string.ad_codes_load_failed), color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("admin-codes-load-failed"))
+                    SabbaqButton(stringResource(R.string.ss_retry), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, fillWidth = false)
+                }
+            }
+            list == null -> item(key = "loading") { Text(stringResource(R.string.ref_loading), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             list.isEmpty() -> item(key = "empty") { Text((if (LocaleManager.isArabic()) "لا توجد أكواد في هذه الصفحة." else "No codes on this page."), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             else -> {
                 item(key = "table-head") { CodeTableHeader() }
