@@ -520,15 +520,15 @@
     <string name="osc_month">This month</string>
     <string name="osc_top_reject">Top rejection reasons today</string>
     <string name="osc_no_rejected">No rejected orders recorded today.</string>
-    <string name="osc_privacy_note">The counts and rejection reasons are saved on this device only, without any order addresses or text. The same order may be counted again after restarting the app.</string>
-    <string name="osc_visible">Visible</string>
-    <string name="osc_rejected">Rejected</string>
-    <string name="osc_accepted">Accepted</string>
+    <string name="osc_privacy_note">These numbers are kept on your phone only, with no addresses or order text.</string>
+    <string name="osc_visible">Seen by Sabbaq</string>
+    <string name="osc_rejected">Turned down by your conditions</string>
+    <string name="osc_accepted">Accepted by Sabbaq</string>
     <string name="odl_subtitle">Whether Sabbaq is working now, how many offers it saw and took, and why it took or turned down each one.</string>
     <string name="odl_latest">Latest offers</string>
     <string name="odl_latest_sub">The last 7 days. It does not include the order text, addresses or fare, and is not uploaded to the server.</string>
     <string name="odl_empty">No decisions recorded yet.</string>
-    <string name="odl_empty_hint">If orders reach you in the ride app but do not appear here, Sabbaq is not seeing them: open \"Settings -&gt; Diagnosis and support\" to find out why and send the support ID.</string>
+    <string name="odl_empty_hint">If orders reach you in the ride app but do not show here, Sabbaq is not seeing them: open «Settings → Diagnosis and support» to see why, or contact the administration from «Account → Your ID with the administration».</string>
     <string name="odl_showing">Showing the last %1$d decisions of %2$d.</string>
     <string name="odl_clear">Clear the log</string>
     <string name="odl_clear_q">Clear the decision log?</string>
@@ -845,8 +845,8 @@ Write your problem or question and our team will reply here during working hours
     <string name="diag_action_conditions">Review my conditions</string>
     <string name="diag_service_off_t">Sabbaq\'s accessibility service is off</string>
     <string name="diag_service_off_b">Android stopped or disabled the service, so Sabbaq cannot see the ride app. Turn Sabbaq on again in accessibility settings.</string>
-    <string name="diag_paused_t">Monitoring is paused</string>
-    <string name="diag_paused_b">Monitoring is switched off. Start it from the main button.</string>
+    <string name="diag_paused_t">Monitoring is off</string>
+    <string name="diag_paused_b">Sabbaq is not watching for orders now. Tap «Start» on the work page to turn it back on.</string>
     <string name="diag_disclosure_t">Consent is needed</string>
     <string name="diag_disclosure_b">Accept the accessibility disclosure so Sabbaq may read the ride app.</string>
     <string name="diag_sub_unknown_t">Subscription not confirmed yet</string>
@@ -860,7 +860,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="diag_no_events_t">Nothing arrives from the ride app</string>
     <string name="diag_no_events_b">No screen of the ride app reached Sabbaq in the last 15 minutes. Open the ride app and stay online; check that the chosen ride app in the conditions is the one you use.</string>
     <string name="diag_not_read_t">Orders are seen but not read</string>
-    <string name="diag_not_read_b">Sabbaq sees the ride app\'s order screens but %1$s. This is a reading problem; send a report to support from the help page.</string>
+    <string name="diag_not_read_b">Sabbaq sees the order screens but %1$s. This reached the administration by itself and is fixed remotely; you need to do nothing.</string>
     <string name="diag_read_no_accept">cannot find the accept button</string>
     <string name="diag_read_no_minutes">cannot read the time to the customer</string>
     <string name="diag_read_no_price">cannot read the fare</string>
@@ -871,13 +871,13 @@ Write your problem or question and our team will reply here during working hours
     <string name="diag_rejected_t">Orders are read but your conditions reject them</string>
     <string name="diag_rejected_b">Every order in the last hour failed this condition: %1$s. Loosen it if you want more orders.</string>
     <string name="diag_held_t">Orders were held back</string>
-    <string name="diag_held_b">Orders matched but were held by the repeat-tap protection. This clears by itself.</string>
+    <string name="diag_held_b">Orders matched your conditions but Sabbaq did not tap them twice, so as not to tap the same order again. This clears by itself.</string>
     <string name="diag_not_sent_t">The tap could not be sent</string>
     <string name="diag_not_sent_b">An order matched but the tap was not sent: %1$s.</string>
-    <string name="diag_tap_gate">monitoring or the subscription stopped it</string>
-    <string name="diag_tap_foreign">the button belonged to another app</string>
-    <string name="diag_tap_bounds">the button had no position on the screen</string>
-    <string name="diag_tap_gesture">Android refused the tap gesture</string>
+    <string name="diag_tap_gate">monitoring is off or the subscription is not active</string>
+    <string name="diag_tap_foreign">the button was not in the ride app</string>
+    <string name="diag_tap_bounds">the button was not on the screen</string>
+    <string name="diag_tap_gesture">Android refused the tap; turn Sabbaq off and on again in the accessibility settings</string>
     <string name="diag_not_confirmed_t">Taps sent but not confirmed</string>
     <string name="diag_not_confirmed_b">Sabbaq tapped accept but the ride app did not move to the trip screen. Another driver may have taken the order first, or the tap landed off the button.</string>
     <string name="diag_pending_t">Waiting for the result</string>
@@ -1799,7 +1799,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="ui_seen">Seen</string>
     <string name="ui_matched">Matched</string>
     <string name="ui_accepted">Accepted</string>
-    <string name="ui_not_accepted">Not accepted</string>
+    <string name="ui_not_accepted">Turned down</string>
     <string name="ui_activity">Activity</string>
     <!-- Screen texts moved from inline Arabic/English pairs (2026-11-10). -->
     <!-- Screen texts moved from inline Arabic/English pairs (2026-11-10). -->

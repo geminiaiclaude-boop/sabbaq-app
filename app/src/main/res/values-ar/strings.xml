@@ -527,15 +527,15 @@
     <string name="osc_month">هذا الشهر</string>
     <string name="osc_top_reject">أكثر أسباب الرفض اليوم</string>
     <string name="osc_no_rejected">لا توجد طلبات مرفوضة مسجلة اليوم.</string>
-    <string name="osc_privacy_note">تُحفظ الأعداد وأسباب الرفض على هذا الجهاز فقط، دون عناوين أو نصوص الطلبات. قد يُحتسب الطلب نفسه مرة أخرى بعد إعادة تشغيل التطبيق.</string>
-    <string name="osc_visible">مرئي</string>
-    <string name="osc_rejected">مرفوض</string>
-    <string name="osc_accepted">مقبول</string>
+    <string name="osc_privacy_note">تُحفظ هذه الأرقام على جوالك فقط، بلا عناوين ولا نصوص الطلبات.</string>
+    <string name="osc_visible">رآها سبّاق</string>
+    <string name="osc_rejected">رفضتها شروطك</string>
+    <string name="osc_accepted">قبلها سبّاق</string>
     <string name="odl_subtitle">هل يعمل سبّاق الآن، وكم طلبًا رأى وقبل، ولماذا قبل كل طلب أو رفضه.</string>
     <string name="odl_latest">آخر الطلبات</string>
     <string name="odl_latest_sub">آخر 7 أيام. لا يتضمن نص الطلب أو العناوين أو الأجرة، ولا يُرفع إلى الخادم.</string>
     <string name="odl_empty">لا توجد قرارات مسجلة بعد.</string>
-    <string name="odl_empty_hint">إن كانت الطلبات تصلك في تطبيق النقل ولا تظهر هنا، فسبّاق لا يراها: افتح «الإعدادات ← التشخيص والدعم» لمعرفة السبب وإرسال معرّف الدعم.</string>
+    <string name="odl_empty_hint">إن كانت الطلبات تصلك في تطبيق الرحلات ولا تظهر هنا، فسبّاق لا يراها: افتح «الإعدادات ← التشخيص والدعم» لمعرفة السبب، أو تواصل مع الإدارة من «حسابي ← معرّفك لدى الإدارة».</string>
     <string name="odl_showing">يُعرض آخر %1$d قرارًا من %2$d.</string>
     <string name="odl_clear">مسح السجل</string>
     <string name="odl_clear_q">مسح سجل القرارات؟</string>
@@ -852,8 +852,8 @@
     <string name="diag_action_conditions">راجع شروطي</string>
     <string name="diag_service_off_t">خدمة إمكانية الوصول في سبّاق متوقفة</string>
     <string name="diag_service_off_b">أوقف أندرويد الخدمة أو عطّلها، فلا يرى سبّاق تطبيق الرحلات. فعّل سبّاق من جديد في إعدادات إمكانية الوصول.</string>
-    <string name="diag_paused_t">الرصد متوقف</string>
-    <string name="diag_paused_b">الرصد مطفأ. شغّله من الزر الرئيسي.</string>
+    <string name="diag_paused_t">المتابعة متوقفة</string>
+    <string name="diag_paused_b">سبّاق لا يتابع الطلبات الآن. اضغط «ابدأ» في صفحة حالة العمل ليعود.</string>
     <string name="diag_disclosure_t">يلزم الموافقة</string>
     <string name="diag_disclosure_b">وافق على إفصاح إمكانية الوصول ليقرأ سبّاق تطبيق الرحلات.</string>
     <string name="diag_sub_unknown_t">لم يتأكد الاشتراك بعد</string>
@@ -867,7 +867,7 @@
     <string name="diag_no_events_t">لا يصل شيء من تطبيق الرحلات</string>
     <string name="diag_no_events_b">لم تصل أي شاشة من تطبيق الرحلات إلى سبّاق خلال آخر 15 دقيقة. افتح تطبيق الرحلات وابقَ متصلًا، وتأكد أن تطبيق الرحلات المختار في الشروط هو الذي تستخدمه.</string>
     <string name="diag_not_read_t">الطلبات تظهر لكنها لا تُقرأ</string>
-    <string name="diag_not_read_b">يرى سبّاق شاشات الطلبات لكنه %1$s. هذه مشكلة قراءة؛ أرسل تقريرًا للدعم من صفحة المساعدة.</string>
+    <string name="diag_not_read_b">يرى سبّاق شاشات الطلبات لكنه %1$s. وصل هذا للإدارة تلقائيًا ويُصلح عن بعد، ولا تحتاج أن تفعل شيئًا.</string>
     <string name="diag_read_no_accept">لا يجد زر القبول</string>
     <string name="diag_read_no_minutes">لا يقرأ وقت الوصول إلى العميل</string>
     <string name="diag_read_no_price">لا يقرأ الأجرة</string>
@@ -878,13 +878,13 @@
     <string name="diag_rejected_t">الطلبات تُقرأ لكن شروطك ترفضها</string>
     <string name="diag_rejected_b">كل الطلبات في آخر ساعة لم تحقق هذا الشرط: %1$s. خففه إن أردت طلبات أكثر.</string>
     <string name="diag_held_t">أُوقفت طلبات مؤقتًا</string>
-    <string name="diag_held_b">طلبات طابقت شروطك لكن حماية تكرار الضغط أوقفتها. يزول هذا وحده.</string>
+    <string name="diag_held_b">طلبات طابقت شروطك لكن سبّاق لم يضغط عليها مرتين حتى لا يكرر الضغط على الطلب نفسه. يزول هذا وحده.</string>
     <string name="diag_not_sent_t">تعذّر إرسال الضغطة</string>
     <string name="diag_not_sent_b">طابق طلب شروطك لكن الضغطة لم تُرسل: %1$s.</string>
-    <string name="diag_tap_gate">أوقفها الرصد أو الاشتراك</string>
-    <string name="diag_tap_foreign">الزر تابع لتطبيق آخر</string>
-    <string name="diag_tap_bounds">الزر بلا موضع على الشاشة</string>
-    <string name="diag_tap_gesture">رفض أندرويد إيماءة الضغط</string>
+    <string name="diag_tap_gate">المتابعة متوقفة أو الاشتراك غير مفعّل</string>
+    <string name="diag_tap_foreign">الزر لم يكن في تطبيق الرحلات</string>
+    <string name="diag_tap_bounds">الزر لم يكن ظاهرًا على الشاشة</string>
+    <string name="diag_tap_gesture">رفض أندرويد الضغطة؛ أطفئ سبّاق في إعدادات إمكانية الوصول ثم شغّله</string>
     <string name="diag_not_confirmed_t">الضغطات تُرسل ولا تتأكد</string>
     <string name="diag_not_confirmed_b">ضغط سبّاق قبول لكن تطبيق الرحلات لم ينتقل إلى شاشة الرحلة. ربما أخذ سائق آخر الطلب أولًا، أو وقعت الضغطة خارج الزر.</string>
     <string name="diag_pending_t">بانتظار النتيجة</string>
@@ -1806,7 +1806,7 @@
     <string name="ui_seen">رآها</string>
     <string name="ui_matched">طابقت شروطك</string>
     <string name="ui_accepted">قبلها</string>
-    <string name="ui_not_accepted">غير مقبولة</string>
+    <string name="ui_not_accepted">رفضتها شروطك</string>
     <string name="ui_activity">النشاط والتشخيص</string>
     <!-- Screen texts moved from inline Arabic/English pairs (2026-11-10). -->
     <!-- Screen texts moved from inline Arabic/English pairs (2026-11-10). -->
