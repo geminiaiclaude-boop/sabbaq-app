@@ -500,9 +500,13 @@ class EngineHost(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<UiNode>>?) = size > HOST_READS
     }
     private val hostTimers = HashMap<String, Runnable>()
+    /** Apps other than ride apps the phone saw in front for the package, when: the only ones it may open again (a map). */
+    private val hostFronts = HashMap<String, Long>()
     @Volatile private var hostSource: AccessibilityNodeInfo? = null
 
     private fun hostEvent(event: AccessibilityEvent): Boolean {
+        // Only a ride app's events reach the package; another app's window is never handed to it.
+        if (RideApps.of(event.packageName?.toString(), app.sabbaq.core.engine.TargetApp.BOTH) == null) return false
         hostSource = event.source
         return hostSend(kotlinx.serialization.json.buildJsonObject {
             put("e", "event"); put("type", event.eventType); put("pkg", event.packageName?.toString()); put("t", System.currentTimeMillis())
@@ -542,7 +546,11 @@ class EngineHost(
                         "ride" -> rideAppRoot(cfg)?.first
                         else -> runCatching { service.rootInActiveWindow }.getOrNull()
                     }
-                    val encoded = root?.let { runCatching { app.sabbaq.core.engine.remote.EngineCode.encodeTree(LiveNode(it), max) }.getOrNull() }
+                    val pkg = root?.packageName?.toString()
+                    // A ride app's window only: the package learns another app's name (a map in front), never its content.
+                    val rideWindow = RideApps.of(pkg, app.sabbaq.core.engine.TargetApp.BOTH) != null
+                    if (!rideWindow && pkg != null) synchronized(hostFronts) { hostFronts[pkg] = SystemClock.uptimeMillis() }
+                    val encoded = if (!rideWindow) null else root?.let { runCatching { app.sabbaq.core.engine.remote.EngineCode.encodeTree(LiveNode(it), max) }.getOrNull() }
                     if (encoded != null) synchronized(hostReads) { hostReads[id] = encoded.second }
                     kotlinx.serialization.json.buildJsonObject {
                         put("e", "read"); put("id", id); put("pkg", root?.packageName?.toString())
@@ -605,9 +613,11 @@ class EngineHost(
                 }
             }
             "report" -> hostReport(c)
-            "telemetry" -> TelemetryRepository.trace(
-                TelemetryStage.entries.firstOrNull { it.name == c.s("stage") } ?: TelemetryStage.UPDATE_STATE,
-                (c.s("reason") ?: "host").take(48), detail = c.s("detail")?.take(96))
+            "telemetry" -> {
+                val reason = c.s("reason")?.takeIf { HOST_REASON.matches(it) } ?: "host_bad_reason"
+                val detail = c.s("detail")?.takeIf { HOST_DETAIL.matches(it) }
+                TelemetryRepository.trace(TelemetryStage.entries.firstOrNull { it.name == c.s("stage") } ?: TelemetryStage.UPDATE_STATE, reason, detail = detail)
+            }
             "directions" -> openDirections(0, hostApp(c.s("app")))
             "trip_mode" -> startTripMode(hostApp(c.s("app")))
             // Raw steps for the package's own after-accept: open an app, press back or home, watch another app's windows.
@@ -615,15 +625,22 @@ class EngineHost(
                 val pkgs = (c["pkgs"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty()
                 val flags = if (c.s("front") == "reorder") android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
                     else android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
-                val intent = pkgs.firstNotNullOfOrNull { runCatching { service.packageManager.getLaunchIntentForPackage(it) }.getOrNull() }
+                val now = SystemClock.uptimeMillis()
+                val allowed = pkgs.filter { p ->
+                    RideApps.of(p, app.sabbaq.core.engine.TargetApp.BOTH) != null ||
+                        synchronized(hostFronts) { hostFronts[p]?.let { now - it < HOST_FRONT_MS } == true }
+                }
+                val intent = allowed.firstNotNullOfOrNull { runCatching { service.packageManager.getLaunchIntentForPackage(it) }.getOrNull() }
                 val ok = intent != null && runCatching { service.startActivity(intent.addFlags(flags)) }.isSuccess
                 hostSend(kotlinx.serialization.json.buildJsonObject { put("e", "launched"); put("id", id); put("ok", ok) })
             }
-            "global" -> runCatching {
+            // Back or home only with a ride app in front: the package never presses keys in another app.
+            "global" -> if (rideAppInFront()) runCatching {
                 service.performGlobalAction(if (c.s("action") == "home") AccessibilityService.GLOBAL_ACTION_HOME else AccessibilityService.GLOBAL_ACTION_BACK)
             }
             "watch" -> listener.onTripModePackages((c["pkgs"] as? kotlinx.serialization.json.JsonArray)
-                ?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }?.toSet().orEmpty())
+                ?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+                ?.filter { RideApps.of(it, app.sabbaq.core.engine.TargetApp.BOTH) != null }?.toSet().orEmpty())
         }
     }
 
@@ -1157,6 +1174,11 @@ class EngineHost(
         val NOISE_WIDGETS = listOf("scrollbar", "edittext", "progressbar", "seekbar", "switch", "toast")
         /** Screens read for the package's host kept for its taps. */
         const val HOST_READS = 8
+        /** How long an app seen in front may be opened again by the package (the map before trip mode). */
+        const val HOST_FRONT_MS = 5 * 60_000L
+        /** The package's telemetry: a reason prefixed "host_" and a detail in the server's own shape, no free text. */
+        val HOST_REASON = Regex("^host_[a-z0-9_.:-]{1,43}$")
+        val HOST_DETAIL = Regex("^[a-z0-9_.:=,-]{1,96}$")
     }
 
     // The offer-signal words of the live policy ("host.offer_signal"), lower-cased once per policy.
