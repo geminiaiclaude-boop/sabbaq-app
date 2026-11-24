@@ -79,9 +79,13 @@ internal fun AdvancedFiltersEditor(
         DestinationCondition(draft, onDraftChange)
         NoDestinationCondition(draft, onDraftChange)
 
-        ConditionGroupHeader(stringResource(R.string.afe_group_payment))
-        PaymentCondition(draft, onDraftChange)
-        if (draft.targetApp == TargetApp.BOLT || draft.targetApp == TargetApp.BOTH) BoltOnlyConditions(draft, errors, onDraftChange)
+        // The ride-app tab above decides the conditions under it (owner 2026-11-24): payment, rating and «wait and
+        // save» are on Bolt's card only, so the Jeeny and Petra tabs never offer them; «All» shows them named «(بولت)».
+        if (draft.boltWatched) {
+            ConditionGroupHeader(stringResource(R.string.afe_group_payment))
+            PaymentCondition(draft, onDraftChange)
+            BoltOnlyConditions(draft, errors, onDraftChange)
+        }
 
         ConditionGroupHeader(stringResource(R.string.afe_group_advanced))
         FilterGroup(
@@ -108,7 +112,7 @@ internal fun AdvancedFiltersEditor(
         TurboCondition(draft, errors, onDraftChange)
         StealthGesturesCondition(draft, onDraftChange)
         AutoOpenMapsCondition(draft, onDraftChange)
-        TripModeCondition(draft, onDraftChange)
+        if (draft.tripModeFits) TripModeCondition(draft, onDraftChange)
     }
 }
 

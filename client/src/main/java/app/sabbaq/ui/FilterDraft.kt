@@ -121,7 +121,7 @@ data class FilterDraft(
         val cx = whole("clickX", clickX, errors)
         val cy = whole("clickY", clickY, errors)
         if (turboEnabled && (cx == null || cy == null)) { errors["clickX"] = needPoint(); errors["clickY"] = needPoint() }
-        if (rating != null && rating > 5.0) errors["minRating"] = invalid()
+        if (boltWatched && rating != null && rating > 5.0) errors["minRating"] = invalid()
         if (bypassTimeEnabled && (bypass == null || bypass <= 0.0)) errors["bypassTimePrice"] = invalid()
         if (minP != null && maxP != null && maxP > 0 && minP > maxP) { errors["minPrice"] = rangeError(); errors["maxPrice"] = rangeError() }
         if (minT != null && maxT != null && maxT > 0 && minT > maxT) { errors["minTime"] = rangeError(); errors["maxTime"] = rangeError() }
@@ -138,12 +138,13 @@ data class FilterDraft(
             destIncludeRejectOnUnknown = destIncludeRejectOnUnknown, destExcludeRejectOnUnknown = destExcludeRejectOnUnknown,
             snipingNoDest = snipingNoDest,
             bypassTimeEnabled = bypassTimeEnabled, bypassTimePrice = bypass ?: 0.0,
-            paymentFilterMode = paymentMode, paymentRejectOnUnknown = paymentRejectOnUnknown,
-            ratingFilterEnabled = ratingEnabled, minRating = rating ?: 0.0,
-            ratingRejectOnUnknown = ratingRejectOnUnknown,
-            waitSaveFilterMode = if (excludeWaitSave) WaitSaveMode.EXCLUDE else WaitSaveMode.OFF,
+            paymentFilterMode = if (boltWatched) paymentMode else PaymentMode.ALL,
+            paymentRejectOnUnknown = boltWatched && paymentRejectOnUnknown,
+            ratingFilterEnabled = boltWatched && ratingEnabled, minRating = if (boltWatched) rating ?: 0.0 else 0.0,
+            ratingRejectOnUnknown = boltWatched && ratingRejectOnUnknown,
+            waitSaveFilterMode = if (boltWatched && excludeWaitSave) WaitSaveMode.EXCLUDE else WaitSaveMode.OFF,
             targetApp = targetApp,
-            turboModeEnabled = turboEnabled, clickX = cx, clickY = cy, stealthGesturesEnabled = stealthGestures, autoOpenMaps = autoOpenMaps, tripModeEnabled = tripMode,
+            turboModeEnabled = turboEnabled, clickX = cx, clickY = cy, stealthGesturesEnabled = stealthGestures, autoOpenMaps = autoOpenMaps, tripModeEnabled = tripModeFits && tripMode,
             smartDelayEnabled = smartDelayEnabled, smartDelayMinMs = dMin ?: 0, smartDelayMaxMs = dMax ?: 0,
             destZonesEnabled = zonesEnabled, destZonesJson = zonesJson, destZonesRejectOnUnknown = zonesRejectOnUnknown,
             destZonesOnTheWayEnabled = zonesOnTheWay,
@@ -163,6 +164,12 @@ data class FilterDraft(
     fun isDirtyComparedTo(saved: EngineConfig): Boolean = validate(saved).config?.let { it != saved } ?: true
 
     /** How many conditions are switched on, for the dashboard summary. */
+    /** Bolt is watched: the only app whose offer card names the payment, the rider's rating and «wait and save». */
+    val boltWatched: Boolean get() = targetApp == TargetApp.BOLT || targetApp == TargetApp.BOTH
+
+    /** Trip mode switches Jeeny and Petra off for each other: it has nothing to do on the Bolt tab. */
+    val tripModeFits: Boolean get() = targetApp != TargetApp.BOLT
+
     fun activeCount(): Int = listOf(
         // A limit counts when it is a limit: «0» is none, as the engine and the saved settings read it (audit A5-08).
         priceEnabled && (positive(minPrice) || positive(maxPrice)),
@@ -170,9 +177,9 @@ data class FilterDraft(
         destCheckEnabled && !excludeMode && destKeywords.isNotBlank(),
         destExcludeEnabled && excludeMode && destExcludeKeywords.isNotBlank(),
         bypassTimeEnabled,
-        paymentMode != PaymentMode.ALL,
-        ratingEnabled && minRating.isNotBlank(),
-        excludeWaitSave,
+        boltWatched && paymentMode != PaymentMode.ALL,
+        boltWatched && ratingEnabled && minRating.isNotBlank(),
+        boltWatched && excludeWaitSave,
         zonesEnabled,
         excludeZonesEnabled,
         smartDestActive,

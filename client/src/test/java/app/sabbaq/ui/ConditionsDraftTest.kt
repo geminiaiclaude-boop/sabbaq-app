@@ -32,6 +32,27 @@ class ConditionsDraftTest {
     }
 
     @Test
+    fun bolt_card_conditions_exist_only_while_bolt_is_watched() {
+        // Owner 2026-11-24: Jeeny's and Petra's offer cards name no payment, rating or «wait and save» (175 fleet cards).
+        val set = FilterDraft(paymentMode = app.sabbaq.core.engine.PaymentMode.CASH, paymentRejectOnUnknown = true,
+            ratingEnabled = true, minRating = "4.5", ratingRejectOnUnknown = true, excludeWaitSave = true)
+        for (app in listOf(app.sabbaq.core.engine.TargetApp.JEENY, app.sabbaq.core.engine.TargetApp.PETRA)) {
+            val d = set.copy(targetApp = app)
+            assertEquals(0, d.activeCount())
+            assertEquals(EngineConfig(targetApp = app), d.validate().config)
+            assertFalse(FilterDraft.canStartWith(d.validate().config!!))
+        }
+        for (app in listOf(app.sabbaq.core.engine.TargetApp.BOLT, app.sabbaq.core.engine.TargetApp.BOTH)) {
+            val c = set.copy(targetApp = app).validate().config!!
+            assertEquals(app.sabbaq.core.engine.PaymentMode.CASH, c.paymentFilterMode)
+            assertTrue(c.ratingFilterEnabled && c.ratingRejectOnUnknown && c.paymentRejectOnUnknown)
+            assertTrue(FilterDraft.canStartWith(c))
+        }
+        assertFalse(FilterDraft(tripMode = true, targetApp = app.sabbaq.core.engine.TargetApp.BOLT).validate().config!!.tripModeEnabled)
+        assertTrue(FilterDraft(tripMode = true, targetApp = app.sabbaq.core.engine.TargetApp.JEENY).validate().config!!.tripModeEnabled)
+    }
+
+    @Test
     fun start_needs_a_condition_the_driver_set() {
         assertFalse(FilterDraft.canStartWith(EngineConfig()))
         // A switch with nothing to check is not a condition.
