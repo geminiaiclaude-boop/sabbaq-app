@@ -783,7 +783,7 @@
     <string name="afe_unit_ms">م.ث</string>
     <string name="ss_sim_destination">الوجهة (اختياري)</string>
     <string name="afe_payment_title">طريقة الدفع (بولت)</string>
-    <string name="afe_payment_sub">اقبل طلبات الدفع النقدي فقط أو طلبات البطاقة فقط. عرض بولت يذكر طريقة الدفع؛ عرض جيني وبترا لا يذكرها، فلا يُرفض بهذا الشرط.</string>
+    <string name="afe_payment_sub">اقبل طلبات الدفع النقدي فقط أو طلبات البطاقة فقط. يعمل على عروض بولت؛ عروض جيني وبترا يقبلها سبّاق دون النظر إلى الدفع.</string>
     <string name="afe_payment_cash">نقدًا فقط</string>
     <string name="afe_payment_card">بطاقة فقط</string>
     <string name="afe_payment_reject_unknown">ارفض الطلب حين يذكر الدفع ولا تتضح طريقته</string>
@@ -796,7 +796,7 @@
     <string name="afe_rating_title">تقييم الراكب (بولت)</string>
     <string name="afe_rating_sub">اقبل الركاب الذين تقييمهم لا يقل عن هذا</string>
     <string name="afe_rating_min">أقل تقييم</string>
-    <string name="afe_rating_reject_unknown">ارفض الطلب حين لا يظهر التقييم</string>
+    <string name="afe_rating_reject_unknown">ارفض الطلب حين لا يقرأ سبّاق التقييم</string>
     <string name="afe_waitsave_title">تجاهل طلبات «انتظر ووفّر» (بولت)</string>
     <string name="afe_waitsave_sub">تُرفض طلبات بولت الاقتصادية التي تتطلب الانتظار</string>
     <string name="afe_turbo_title">القبول التيربو</string>
@@ -1183,7 +1183,7 @@
     <string name="risk_what_happens">ماذا سيحدث:</string>
     <string name="risk_confirm_on">نعم، شغّله</string>
     <string name="risk_confirm_off">نعم، أوقفه</string>
-    <string name="risk_no_dest_on">سيقبل سبّاق الطلبات التي لا تظهر وجهتها. شروط الوجهة والمناطق لا تُطبَّق على طلب بلا وجهة، فقد تقبل مشوارًا طويلًا أو إلى مكان لا تريده.</string>
+    <string name="risk_no_dest_on">سيقبل سبّاق الطلب ولو لم يقرأ وجهته بعد. شروط الوجهة والمناطق لا تُطبَّق حينها، فقد تقبل مشوارًا طويلًا أو إلى مكان لا تريده.</string>
     <string name="risk_no_dest_off">سيتجاهل سبّاق كل طلب لم يقرأ وجهته، فقد يفوتك عدد من الطلبات.</string>
     <string name="risk_trip_on">بعد تأكيد رحلة في جيني أو بترا، يفتح سبّاق التطبيق الآخر ويجعلك غير متاح فيه ثم يعود. لن تصلك طلبات منه حتى تعيد تشغيله بنفسك بعد الرحلة.</string>
     <string name="risk_trip_off">ستبقى متاحًا في التطبيقين أثناء الرحلة، فقد يصلك طلب جديد وأنت في رحلة.</string>

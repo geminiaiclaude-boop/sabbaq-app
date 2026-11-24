@@ -783,7 +783,7 @@ private fun DriverConditions(c: Map<String, String>, ar: Boolean) {
         if (!on("nd")) Text(stringResource(R.string.ad_does_not_take_offers_without), style = MaterialTheme.typography.bodySmall)
         unknown.filterKeys(::on).values.forEach {
             // These switches refuse an offer whenever Sabbaq has not read or placed its destination.
-            Text("⚠ $it — " + (stringResource(R.string.ad_jeeny_often_hides_the_destination)),
+            Text("⚠ $it — " + (stringResource(R.string.ad_rejects_when_destination_unread)),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
         if (on("gzo")) Text(stringResource(R.string.ad_the_ready_made_zones_are), style = MaterialTheme.typography.bodySmall)

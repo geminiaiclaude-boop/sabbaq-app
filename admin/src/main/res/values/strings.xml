@@ -303,7 +303,7 @@
     <string name="ad_any_or">any (OR)</string>
     <string name="ad_all_and">all (AND)</string>
     <string name="ad_does_not_take_offers_without">Does not take offers without a destination.</string>
-    <string name="ad_jeeny_often_hides_the_destination">Refuses an order whenever Sabbaq has not read or placed its destination, though the destination is written on the offer card; watch their rejection reasons.</string>
+    <string name="ad_rejects_when_destination_unread">Refuses an order whenever Sabbaq has not read or placed its destination, though the destination is written on the offer card; watch their rejection reasons.</string>
     <string name="ad_smart_delay_on">Smart delay is on: every tap waits the time they chose, so a slower tap is their setting, not the engine.</string>
     <string name="ad_the_ready_made_zones_are">The ready-made zones are off for them (the default); they reject nothing.</string>
     <string name="ad_access_control">Access control</string>
@@ -384,7 +384,7 @@
     <string name="ad_add_a_driver_name_or">Add a driver (name or phone)</string>
     <string name="ad_and_a_share_of_all">And a share of all drivers</string>
     <string name="ad_minimum_app_version_code_optional">Minimum app version code (optional)</string>
-    <string name="ad_jeeny_offer_with_fare_and">Jeeny offer with fare and accept but no minutes number</string>
+    <string name="ad_jeeny_offer_with_fare_and">Jeeny offer before it writes the minutes number («يبعُد  دقائق»; the number follows a moment later)</string>
     <string name="ad_built_in_unknown">Built-in (unknown)</string>
     <string name="ad_unknown_2">Unknown</string>
     <string name="ad_not_an_offer_reference">Not an offer (reference)</string>
@@ -394,7 +394,7 @@
     <string name="ad_does_not_block">Does not block</string>
     <string name="ad_rejects_reference">Rejects (reference)</string>
     <string name="ad_phrases_that_mean_minutes_one">Phrases that mean minutes (one per line: text = minutes)</string>
-    <string name="ad_example_less_than_a_minute">Example: less than a minute = 0 · up to 20 · tried when no number shows</string>
+    <string name="ad_example_less_than_a_minute">Example: less than a minute = 0 · up to 20 · tried when the offer writes the time in words, not a number</string>
     <string name="ad_tapping">Tapping</string>
     <string name="ad_how_many_parents_the_accept">How many parents above the direct one the accept text may climb to a clickable control (0–6)</string>
     <string name="ad_tallest_tap_target_as_a">Tallest tap target as a share of the screen (0.05–1.0)</string>

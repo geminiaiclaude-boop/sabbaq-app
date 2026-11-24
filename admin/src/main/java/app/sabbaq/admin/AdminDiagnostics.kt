@@ -83,12 +83,12 @@ object AdminDiagnostics {
         "price_too_low" to ("أجرة الطلبات أقل من الحد الأدنى الذي حدده" to "راجع معه الحد الأدنى للأجرة."),
         "price_too_high" to ("أجرة الطلبات أعلى من الحد الأعلى الذي حدده" to "راجع معه الحد الأعلى للأجرة."),
         "price_missing" to ("الأجرة لا تُقرأ من الطلب وشرط الأجرة مفعّل" to "سبب تقني في قراءة الأجرة؛ يُصلح عن بعد بملف شاشة، ومؤقتًا يمكنه تعطيل شرط الأجرة."),
-        "trip_km_missing" to ("جيني لا يعرض مسافة الرحلة في بعض الطلبات وشرطها مفعّل" to "إن أراد قبول هذه الطلبات فليوقف شرط مسافة الرحلة لطلبات جيني."),
+        "trip_km_missing" to ("نسخة سبّاق قديمة ترفض الطلب لأنها لم تقرأ مسافة الرحلة" to "التحديث يُصلحه: النسخة الحالية بلا شرط مسافة رحلة."),
         "pickup_too_far" to ("مسافة الوصول للراكب أبعد من حده" to "راجع معه أقصى مسافة للوصول."),
         "pickup_too_long" to ("وقت الوصول للراكب أطول من حده" to "راجع معه أقصى وقت للوصول."),
         "per_km_too_low" to ("العائد لكل كم أقل من حده" to "راجع معه حد العائد لكل كم."),
         "outside_schedule" to ("الطلبات تصل خارج أوقات العمل التي حددها" to "راجع معه جدول أوقات العمل."),
-        "trip_unknown" to ("جيني لا يعرض مسافة الرحلة وشرطها مفعّل" to "اطلب منه إيقاف شرطي مسافة ومدة الرحلة لطلبات جيني."),
+        "trip_unknown" to ("نسخة سبّاق قديمة ترفض الطلب لأنها لم تقرأ مسافة الرحلة" to "التحديث يُصلحه: النسخة الحالية بلا شرط مسافة رحلة."),
     )
 
     private val STAGES_AR = mapOf(
@@ -149,12 +149,12 @@ object AdminDiagnostics {
         "price_too_low" to ("Order fares are below the minimum they set" to "Review the minimum fare with them."),
         "price_too_high" to ("Order fares are above the maximum they set" to "Review the maximum fare with them."),
         "price_missing" to ("The fare is not read from the order and the fare condition is on" to "A technical cause in reading the fare; fixed remotely by a screen profile, and meanwhile they can disable the fare condition."),
-        "trip_km_missing" to ("Jeeny does not show the trip distance in some orders and its condition is on" to "If they want to accept these orders, they should turn off the trip-distance condition for Jeeny orders."),
+        "trip_km_missing" to ("An old Sabbaq build refuses the order because it did not read the trip distance" to "Updating fixes it: the current build has no trip-distance condition."),
         "pickup_too_far" to ("The pickup distance to the rider is farther than their limit" to "Review the maximum pickup distance with them."),
         "pickup_too_long" to ("The pickup time to the rider is longer than their limit" to "Review the maximum pickup time with them."),
         "per_km_too_low" to ("The return per km is below their limit" to "Review the return-per-km limit with them."),
         "outside_schedule" to ("Orders arrive outside the working hours they set" to "Review the working-hours schedule with them."),
-        "trip_unknown" to ("Jeeny does not show the trip distance and its condition is on" to "Ask them to turn off the trip distance and duration conditions for Jeeny orders."),
+        "trip_unknown" to ("An old Sabbaq build refuses the order because it did not read the trip distance" to "Updating fixes it: the current build has no trip-distance condition."),
     )
 
     private val STAGES_EN = mapOf(

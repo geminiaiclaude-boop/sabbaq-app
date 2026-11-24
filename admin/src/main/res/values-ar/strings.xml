@@ -303,7 +303,7 @@
     <string name="ad_any_or">أيّها (أو)</string>
     <string name="ad_all_and">كلها (و)</string>
     <string name="ad_does_not_take_offers_without">لا يقبل الطلبات بلا وجهة.</string>
-    <string name="ad_jeeny_often_hides_the_destination">يرفض الطلب كلما لم يقرأ سبّاق وجهته أو لم يحدد مكانها، والوجهة مكتوبة في بطاقة العرض؛ راقب أسباب رفضه.</string>
+    <string name="ad_rejects_when_destination_unread">يرفض الطلب كلما لم يقرأ سبّاق وجهته أو لم يحدد مكانها، والوجهة مكتوبة في بطاقة العرض؛ راقب أسباب رفضه.</string>
     <string name="ad_smart_delay_on">«التأخير الذكي» مفعّل عنده: كل نقرة تنتظر المدة التي اختارها، فبطء نقرته من إعداده لا من المحرك.</string>
     <string name="ad_the_ready_made_zones_are">المناطق الجاهزة مطفأة عنده (الافتراضي)؛ لا تُرفض طلباته بسببها.</string>
     <string name="ad_access_control">التحكم في الاشتراك</string>
@@ -384,7 +384,7 @@
     <string name="ad_add_a_driver_name_or">أضف سائقًا (اسم أو جوال)</string>
     <string name="ad_and_a_share_of_all">ونسبة من كل السائقين</string>
     <string name="ad_minimum_app_version_code_optional">أقل رقم إصدار للتطبيق (اختياري)</string>
-    <string name="ad_jeeny_offer_with_fare_and">عرض جيني فيه السعر وزر القبول بلا رقم دقائق («يبعُد دقائق»)</string>
+    <string name="ad_jeeny_offer_with_fare_and">عرض جيني قبل أن تكتب فيه رقم الدقائق («يبعُد  دقائق»، يأتي الرقم بعد لحظة)</string>
     <string name="ad_built_in_unknown">المدمج (مدة مجهولة)</string>
     <string name="ad_unknown_2">مدة مجهولة</string>
     <string name="ad_not_an_offer_reference">لا يُعدّ عرضًا (كالمرجع)</string>
@@ -394,7 +394,7 @@
     <string name="ad_does_not_block">لا تمنع القبول</string>
     <string name="ad_rejects_reference">ترفض العرض (كالمرجع)</string>
     <string name="ad_phrases_that_mean_minutes_one">عبارات تعني عددًا من الدقائق (سطر لكل عبارة: نص = دقائق)</string>
-    <string name="ad_example_less_than_a_minute">مثال: أقل من دقيقة = 0 · حتى 20 عبارة · تُجرَّب حين لا يظهر رقم</string>
+    <string name="ad_example_less_than_a_minute">مثال: أقل من دقيقة = 0 · حتى 20 عبارة · تُجرَّب حين يكتب العرض الوقت كلمات لا رقمًا</string>
     <string name="ad_tapping">النقر</string>
     <string name="ad_how_many_parents_the_accept">كم عنصرًا فوق الأب المباشر يصعد من نص القبول إلى زر قابل للنقر (0–6)</string>
     <string name="ad_tallest_tap_target_as_a">أطول هدف نقر كنسبة من الشاشة (0.05–1.0)</string>

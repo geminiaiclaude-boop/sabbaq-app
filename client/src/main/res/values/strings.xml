@@ -776,7 +776,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="afe_unit_ms">ms</string>
     <string name="ss_sim_destination">Destination (optional)</string>
     <string name="afe_payment_title">Payment method (Bolt)</string>
-    <string name="afe_payment_sub">Take only cash orders or only card orders. A Bolt offer names its payment; a Jeeny or Petra offer names none, so it is never refused for it.</string>
+    <string name="afe_payment_sub">Take only cash orders or only card orders. It works on Bolt offers; Sabbaq takes Jeeny and Petra offers without looking at the payment.</string>
     <string name="afe_payment_cash">Cash only</string>
     <string name="afe_payment_card">Card only</string>
     <string name="afe_payment_reject_unknown">Reject the order when it mentions payment but the method is unclear</string>
@@ -789,7 +789,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="afe_rating_title">Rider rating (Bolt)</string>
     <string name="afe_rating_sub">Accept riders rated at least this</string>
     <string name="afe_rating_min">Lowest rating</string>
-    <string name="afe_rating_reject_unknown">Reject the order when the rating is not shown</string>
+    <string name="afe_rating_reject_unknown">Reject the order when Sabbaq cannot read the rating</string>
     <string name="afe_waitsave_title">Skip «wait &amp; save» orders (Bolt)</string>
     <string name="afe_waitsave_sub">Bolt economy orders that make you wait are rejected</string>
     <string name="afe_turbo_title">Turbo accept</string>
@@ -1176,7 +1176,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="risk_what_happens">What will happen:</string>
     <string name="risk_confirm_on">Yes, turn it on</string>
     <string name="risk_confirm_off">Yes, turn it off</string>
-    <string name="risk_no_dest_on">Sabbaq will accept offers that show no destination. Destination and zone conditions cannot apply to them, so you may accept a long ride or one to a place you avoid.</string>
+    <string name="risk_no_dest_on">Sabbaq will accept an offer even before it has read its destination. Destination and zone conditions cannot apply then, so you may accept a long ride or one to a place you avoid.</string>
     <string name="risk_no_dest_off">Sabbaq will skip every offer whose destination it did not read, so you may miss some offers.</string>
     <string name="risk_trip_on">After a ride is confirmed in Jeeny or Petra, Sabbaq opens the other app, makes you unavailable there and comes back. You get no offers from it until you turn it back on yourself after the ride.</string>
     <string name="risk_trip_off">You stay available in both apps during a ride, so a new offer may come while you are driving one.</string>
