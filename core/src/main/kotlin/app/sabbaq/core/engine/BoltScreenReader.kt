@@ -19,8 +19,8 @@ class BoltScreenReader(private val config: EngineConfig) {
     private val activeIds = policy.list("bolt.active_ids").toSet()
     private val ignoredIds = policy.list("bolt.ignored_ids").toSet()
     private val activeWords = policy.list("bolt.active_words")
-    private val cardWords = policy.words("bolt.card")
-    private val cashWords = policy.words("bolt.cash")
+    private val cardWords = JeenyLexicon.paymentWords(policy.words("bolt.card"))
+    private val cashWords = JeenyLexicon.paymentWords(policy.words("bolt.cash"))
     private val noise = policy.words("bolt.noise")
     private val acceptWords = policy.list("bolt.accept_words")
     private val acceptLabelWords = acceptWords + JeenyLexicon.STRONG_ACCEPT
@@ -123,8 +123,9 @@ class BoltScreenReader(private val config: EngineConfig) {
 
         val payment = if (config.paymentFilterMode == PaymentMode.ALL) Payment.UNKNOWN else {
             val all = records.joinToString(" ") { it.text }.lowercase()
-            val card = cardWords.any { it in all }
-            val cash = cashWords.any { it in all }
+            // As words (JeenyLexicon.paymentWords): a view name or a longer word holding «card» says nothing of the payment.
+            val card = cardWords.found(all)
+            val cash = cashWords.found(all)
             // Both words on one card say nothing sure: unknown, never a rejection by itself (rule 1.5).
             when {
                 card && cash -> Payment.UNKNOWN

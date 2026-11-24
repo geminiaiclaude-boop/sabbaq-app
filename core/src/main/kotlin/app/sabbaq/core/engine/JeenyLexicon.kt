@@ -50,8 +50,8 @@ class JeenyLexicon(
     val activeRide: Rx = anyOf(policy.list("jeeny.active_ride"))
     /** A distance or time unit right after a number: «م» is in «الإجمالي 25 ريال», «m» in «Exit 5 Mall». */
     val unit: Rx = unitAfterNumber(policy.list("jeeny.unit"))
-    val card: Rx = anyOf(policy.list("jeeny.card"))
-    val cash: Rx = anyOf(policy.list("jeeny.cash"))
+    val card: Rx = paymentWords(policy.list("jeeny.card"))
+    val cash: Rx = paymentWords(policy.list("jeeny.cash"))
     val network: Rx = anyOf(policy.list("jeeny.network"))
 
     /** Index of the accept word in [lower] (privacy-safe telemetry), explicit words first, or -1. */
@@ -206,6 +206,20 @@ class JeenyLexicon(
         }
 
         fun split(csv: String): List<String> = csv.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+
+        /**
+         * Payment words (production 2026-11-24): a Latin word only as a word of its own, never inside a view name or
+         * another word. Jeeny 24.1 labels its offer card «ride_offer_card_earnings»; the published builds found «card» in
+         * it on every offer, and a cash-only driver's offers were all refused as «not cash» (93 in 30 days, 2 drivers).
+         * The reader no longer reads element names as text (1ef9154); this keeps a word inside any other text («discard»,
+         * «cashback») from deciding the payment too. An Arabic word is found anywhere, since Arabic writes «ال» and «ب»
+         * onto it («بالبطاقة»).
+         */
+        fun paymentWords(words: List<String>): Rx = words.filter { it.isNotEmpty() }.let { l ->
+            if (l.isEmpty()) Rx.NOTHING else Rx(l.joinToString("|") { w ->
+                if (w.any { it in 'a'..'z' || it in 'A'..'Z' }) "(?<![A-Za-z0-9_])" + Rx.quote(w) + "(?![A-Za-z0-9_])" else Rx.quote(w)
+            }, true)
+        }
 
         /** Arabic-Indic digits to Latin, the only digit folding the reference engine applies. */
         fun latinDigits(s: String): String {

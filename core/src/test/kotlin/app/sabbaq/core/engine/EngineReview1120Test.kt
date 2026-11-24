@@ -4,6 +4,7 @@ import app.sabbaq.core.Bounds
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -378,6 +379,27 @@ class EngineReview1120Test {
         val jeenyRide = JeenyScreenReader(cash) { 0L }.read(jeeny, 2400)!!
         assertEquals(Payment.UNKNOWN, jeenyRide.payment)
         assertTrue(DecisionEngine.decide(jeenyRide, cash).accept)
+    }
+    // Production 2026-11-24: Jeeny 24.1 describes its offer card «ride_offer_card_earnings»; in the published builds
+    // (before 1ef9154 read element names as names only) «card» inside it made every offer a card payment, and a cash-only
+    // driver's offers were all refused (93 «payment_not_cash» in 30 days, 2 drivers). Kept two ways now: an element name
+    // is no text, and a Latin payment word counts only as a word of its own (the Rx checks below fail on anyOf).
+    @Test fun a_view_name_holding_card_is_no_card_payment() {
+        val cash = EngineConfig(paymentFilterMode = PaymentMode.CASH, priceEnabled = false, timeEnabled = false)
+        val jeeny = jeenyCard().let { root -> FakeNode(className = "android.widget.FrameLayout", rect = Bounds(0, 0, 1080, 2400),
+            children = listOf(FakeNode(description = "ride_offer_card_earnings", rect = Bounds(0, 1500, 1080, 1700))) + root.kids) }
+        val ride = JeenyScreenReader(cash) { 0L }.read(jeeny, 2400)!!
+        assertEquals(Payment.UNKNOWN, ride.payment)
+        assertTrue(DecisionEngine.decide(ride, cash).accept)
+        // A real payment word is still read, in English as a word and in Arabic with its prefixes.
+        for (word in listOf("Card", "Pay by card", "بالبطاقة")) {
+            val withCard = jeenyCard().let { root -> FakeNode(className = "android.widget.FrameLayout", rect = Bounds(0, 0, 1080, 2400),
+                children = listOf(FakeNode(word, rect = Bounds(0, 1700, 500, 1760))) + root.kids) }
+            assertEquals(word, Payment.CARD, JeenyScreenReader(cash) { 0L }.read(withCard, 2400)!!.payment)
+        }
+        val rx = JeenyLexicon.paymentWords(listOf("card", "cash", "نقد"))
+        assertTrue(rx.found("cash") && rx.found("card, visa") && rx.found("نقدًا"))
+        assertFalse(rx.found("ride_offer_card_earnings") || rx.found("discard") || rx.found("cashback_banner"))
     }
     // #19: Bolt's gaps were raw pixels measured on a 2400-px screen; the same card drawn 1.6× larger lost its split fare.
     @Test fun e19_a_denser_screen_reads_the_same_split_fare() {
