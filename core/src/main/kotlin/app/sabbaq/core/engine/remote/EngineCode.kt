@@ -108,6 +108,8 @@ object EngineCode {
                 addressAmbiguous = it.bool("addressAmbiguous"), clickX = it.int("clickX") ?: 0, clickY = it.int("clickY") ?: 0,
                 isActiveRide = it.bool("isActiveRide"), addresses = it.strings("addresses"), pickup = it.str("pickup"),
                 payment = runCatching { Payment.valueOf(it.str("payment") ?: "UNKNOWN") }.getOrDefault(Payment.UNKNOWN),
+                // An older package sends no «paymentSeen»: its unknown payment then never refuses (the safe side).
+                paymentSeen = it.bool("paymentSeen"),
                 rating = it.dbl("rating"), waitAndSave = it.bool("waitAndSave"), acceptViewId = it.str("acceptViewId"),
                 priceViewId = it.str("priceViewId"), timeViewId = it.str("timeViewId"), fromFastIds = it.bool("fromFastIds"),
                 aborted = it.bool("aborted"), nodesVisited = it.int("nodesVisited") ?: 0,
@@ -251,6 +253,7 @@ object EngineCode {
         put("addresses", buildJsonArray { r.addresses.forEach { add(JsonPrimitive(it)) } })
         r.pickup?.let { put("pickup", it) }
         put("payment", r.payment.name)
+        put("paymentSeen", r.paymentSeen)
         r.rating?.let { put("rating", it) }
         put("waitAndSave", r.waitAndSave)
         r.acceptViewId?.let { put("acceptViewId", it) }

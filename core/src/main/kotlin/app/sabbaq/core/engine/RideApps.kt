@@ -175,6 +175,7 @@ object RideApps {
                             pickup = read.pickup ?: built?.pickup,
                             addresses = read.addresses ?: built?.addresses.orEmpty(),
                             payment = read.payment ?: built?.payment ?: Payment.UNKNOWN,
+                            paymentSeen = if (read.payment != null) read.paymentSeen else built?.paymentSeen ?: false,
                             rating = read.rating ?: built?.rating,
                             waitAndSave = read.waitSave ?: built?.waitAndSave ?: false,
                             isActiveRide = false,

@@ -776,10 +776,10 @@ Write your problem or question and our team will reply here during working hours
     <string name="afe_unit_ms">ms</string>
     <string name="ss_sim_destination">Destination (optional)</string>
     <string name="afe_payment_title">Payment method</string>
-    <string name="afe_payment_sub">Take only cash orders or only card orders</string>
+    <string name="afe_payment_sub">Take only cash orders or only card orders. It applies to an offer that names its payment; an offer that names none is never refused for it.</string>
     <string name="afe_payment_cash">Cash only</string>
     <string name="afe_payment_card">Card only</string>
-    <string name="afe_payment_reject_unknown">Reject the order when its payment method is not shown</string>
+    <string name="afe_payment_reject_unknown">Reject the order when it mentions payment but the method is unclear</string>
     <string name="afe_target_title">Ride app</string>
     <string name="afe_target_sub">Which app Sabbaq watches for orders</string>
     <string name="afe_target_jeeny">Jeeny</string>
@@ -1182,7 +1182,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="risk_trip_off">You stay available in both apps during a ride, so a new offer may come while you are driving one.</string>
     <string name="risk_turbo_on">Sabbaq taps «Accept» the moment an offer appears, before reading it, while no condition is on. You will accept any offer whatever its fare or distance.</string>
     <string name="risk_turbo_off">Sabbaq reads the offer again before tapping, a fraction of a second slower.</string>
-    <string name="risk_unknown_on">Sabbaq will reject an offer whenever this detail cannot be read. Jeeny often hides the destination and the payment, so you may miss many offers.</string>
+    <string name="risk_unknown_on">Sabbaq will reject an offer whenever this detail cannot be read, so you may miss many offers.</string>
     <string name="risk_unknown_off">Sabbaq will accept an offer when this detail cannot be read, even if it would break your condition.</string>
     <string name="acc_id_title">Your ID for the administration</string>
     <string name="acc_id_sub">Copy it into your first message to the administration (WhatsApp or support) so they know your account at once.</string>

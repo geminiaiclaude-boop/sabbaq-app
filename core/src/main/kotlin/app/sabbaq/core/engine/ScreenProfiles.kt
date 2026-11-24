@@ -228,6 +228,8 @@ data class ProfileRead(
     val pickup: String? = null,
     val addresses: List<String>? = null,
     val payment: Payment? = null,
+    /** A cash or card selector of the profile matched (ParsedRide.paymentSeen). */
+    val paymentSeen: Boolean = false,
     val rating: Double? = null,
     val waitSave: Boolean? = null,
 )
@@ -331,6 +333,8 @@ object ScreenProfiles {
             pickup = p.pickup?.let { text(it, nodes, height, acceptText) },
             addresses = p.addresses?.let { rule -> rule.find.flatMap { s -> nodes.filter { matches(it, s, height, acceptText) && it.text.isNotBlank() } }
                 .mapNotNull { runCatching { it.node.text ?: it.node.description }.getOrNull()?.trim()?.take(120) }.distinct().take(6) },
+            paymentSeen = (p.cash.isNotEmpty() && p.cash.all { s -> nodes.any { matches(it, s, height, acceptText) } }) ||
+                (p.card.isNotEmpty() && p.card.all { s -> nodes.any { matches(it, s, height, acceptText) } }),
             payment = run {
                 val cash = p.cash.isNotEmpty() && p.cash.all { s -> nodes.any { matches(it, s, height, acceptText) } }
                 val card = p.card.isNotEmpty() && p.card.all { s -> nodes.any { matches(it, s, height, acceptText) } }

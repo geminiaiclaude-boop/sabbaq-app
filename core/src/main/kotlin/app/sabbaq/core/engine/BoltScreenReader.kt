@@ -121,11 +121,13 @@ class BoltScreenReader(private val config: EngineConfig) {
             MINUTES.group(r.text, 1)?.toIntOrNull()?.let { r.top to it }
         }.minByOrNull { it.first }?.second ?: if (policy.switches.splitFare) splitMinutes(records, rows, fareTop, floor, isPickupTime) else null
 
+        var paymentSeen = false
         val payment = if (config.paymentFilterMode == PaymentMode.ALL) Payment.UNKNOWN else {
             val all = records.joinToString(" ") { it.text }.lowercase()
             // As words (JeenyLexicon.paymentWords): a view name or a longer word holding «card» says nothing of the payment.
             val card = cardWords.found(all)
             val cash = cashWords.found(all)
+            paymentSeen = card || cash
             // Both words on one card say nothing sure: unknown, never a rejection by itself (rule 1.5).
             when {
                 card && cash -> Payment.UNKNOWN
@@ -170,7 +172,7 @@ class BoltScreenReader(private val config: EngineConfig) {
         return ParsedRide(
             price = price, minutes = minutes, destination = destination, acceptNode = node,
             addressAmbiguous = ambiguous, clickX = clickX, clickY = clickY, addresses = addresses,
-            pickup = pickup, payment = payment, rating = rating, waitAndSave = waitAndSave, nodesVisited = visited,
+            pickup = pickup, payment = payment, paymentSeen = paymentSeen, rating = rating, waitAndSave = waitAndSave, nodesVisited = visited,
         )
     }
 

@@ -20,6 +20,12 @@ data class ParsedRide(
     val addresses: List<String> = emptyList(),
     val pickup: String? = null,
     val payment: Payment = Payment.UNKNOWN,
+    /**
+     * Whether the offer said anything about its payment (a cash or a card word on it). An offer that says nothing is
+     * not an «unknown» payment to refuse: Jeeny 24.1's offer card and Petra's never name one, so «reject if unknown»
+     * refused every one of a driver's offers (owner 2026-11-24: Sabbaq's fault, not the driver's nor the app's).
+     */
+    val paymentSeen: Boolean = false,
     /** Passenger rating; the reference engine reads it on Bolt only. */
     val rating: Double? = null,
     /** "Wait & save" / economy offer; the reference engine reads it on Bolt only. */
@@ -477,7 +483,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 addressAmbiguous = ambiguous, clickX = clickX, clickY = clickY, addresses = addresses.toList(),
                 pickup = pickup, acceptViewId = acceptViewId,
                 // Both words on one card («نقدًا» and «أضف بطاقة») say nothing sure: unknown, never a rejection by itself (rule 1.5).
-                payment = when { cardSeen && cashSeen -> Payment.UNKNOWN; cardSeen -> Payment.CARD; cashSeen -> Payment.CASH; else -> Payment.UNKNOWN }, priceViewId = priceViewId, timeViewId = timeViewId,
+                payment = when { cardSeen && cashSeen -> Payment.UNKNOWN; cardSeen -> Payment.CARD; cashSeen -> Payment.CASH; else -> Payment.UNKNOWN },
+                paymentSeen = cardSeen || cashSeen, priceViewId = priceViewId, timeViewId = timeViewId,
                 nodesVisited = visited,
                 markers = markers.map { intArrayOf((it shr 32).toInt(), it.toInt()) },
                 acceptWord = acceptWord,

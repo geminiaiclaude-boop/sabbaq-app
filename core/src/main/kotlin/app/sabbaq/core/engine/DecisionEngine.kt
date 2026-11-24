@@ -75,7 +75,7 @@ object DecisionEngine {
         // it did nothing while sniping without a destination was on (the default).
         if (ambiguous && strictInclude) return Decision(false, false, false, false, "include_no_dest_safe_reject", "include_skipped_no_dest")
 
-        paymentReason(ride.payment, config)?.let { return reject(it) }
+        paymentReason(ride.payment, ride.paymentSeen, config)?.let { return reject(it) }
         if (ratingOn) {
             val rating = ride.rating
             if (rating == null) { if (config.ratingRejectOnUnknown) return reject("rating_unknown_reject") }
@@ -125,18 +125,22 @@ object DecisionEngine {
         return combine(checks, config.logicMode, priceOk, timeOk, destinationOk, diagnostic).copy(zoneStage = true)
     }
 
-    /** The reference engine's payment filter: the other method rejects; unknown rejects only when asked to. */
-    private fun paymentReason(payment: Payment, config: EngineConfig): String? = when (config.paymentFilterMode) {
+    /**
+     * The reference engine's payment filter: the other method rejects; unknown rejects only when asked to, and only when
+     * the offer said something about its payment that Sabbaq could not settle ([seen]: both words on one card). An offer
+     * that names no payment at all (Jeeny 24.1, Petra) is never refused for it (rule 1.5; owner 2026-11-24).
+     */
+    private fun paymentReason(payment: Payment, seen: Boolean, config: EngineConfig): String? = when (config.paymentFilterMode) {
         PaymentMode.ALL -> null
         PaymentMode.CASH -> when (payment) {
             Payment.CASH -> null
             Payment.CARD -> "payment_not_cash"
-            Payment.UNKNOWN -> if (config.paymentRejectOnUnknown) "payment_unknown_reject" else null
+            Payment.UNKNOWN -> if (config.paymentRejectOnUnknown && seen) "payment_unknown_reject" else null
         }
         PaymentMode.CARD -> when (payment) {
             Payment.CARD -> null
             Payment.CASH -> "payment_not_card"
-            Payment.UNKNOWN -> if (config.paymentRejectOnUnknown) "payment_unknown_reject" else null
+            Payment.UNKNOWN -> if (config.paymentRejectOnUnknown && seen) "payment_unknown_reject" else null
         }
     }
 
