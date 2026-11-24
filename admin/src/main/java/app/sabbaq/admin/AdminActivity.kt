@@ -1,0 +1,148 @@
+package app.sabbaq.admin
+
+import android.os.Bundle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import app.sabbaq.Settings
+import app.sabbaq.ThemeMode
+import app.sabbaq.network.SupabaseClient
+import app.sabbaq.notifications.NotificationCenter
+import app.sabbaq.ui.LoginFlowModel
+import app.sabbaq.ui.LoginScreen
+import app.sabbaq.ui.SabbaqShell
+import app.sabbaq.ui.SessionRetry
+import app.sabbaq.ui.admin.AdminPanel
+import app.sabbaq.ui.theme.SabbaqTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** Where the administration app is: resuming the saved session, signing in, or in the panel. */
+enum class AdminRoute { RESUMING, RESUME_FAILED, SIGN_IN, PANEL }
+
+/**
+ * The administration app's session (owner, 2026-11-23). The saved session resumes without a licence or device check
+ * (an administrator is not a driver of this phone); whether the account is still an administrator is the panel's own
+ * check (AdminPanel asks the server on entry, and every admin call is refused by the server otherwise). A resume that
+ * failed for the network is tried again by itself, as in the drivers' app (SessionRetry).
+ */
+class AdminSessionModel : ViewModel() {
+    var route by mutableStateOf(AdminRoute.SIGN_IN)
+        private set
+    private var started = false
+    private var job: Job? = null
+    private var failures = 0
+
+    fun start() {
+        if (started) return
+        started = true
+        if (SupabaseClient.hasSavedSession()) resume() else route = AdminRoute.SIGN_IN
+    }
+
+    fun resume() {
+        if (job?.isActive == true) return
+        route = AdminRoute.RESUMING
+        job = viewModelScope.launch {
+            val result = try {
+                SupabaseClient.restoreAdminSession()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            when {
+                result.getOrNull() == true -> { failures = 0; route = AdminRoute.PANEL }
+                // No saved session any more, or the server refused it (signed out elsewhere, blocked, deleted).
+                result.isSuccess || !SupabaseClient.hasSavedSession() -> { failures = 0; route = AdminRoute.SIGN_IN }
+                else -> {
+                    route = AdminRoute.RESUME_FAILED
+                    val wait = SessionRetry.delayMs(failures++)
+                    delay(wait)
+                    if (route == AdminRoute.RESUME_FAILED) { job = null; resume() }
+                }
+            }
+        }
+    }
+
+    fun signedIn() {
+        failures = 0
+        route = AdminRoute.PANEL
+    }
+
+    fun signOut() {
+        job?.cancel()
+        SupabaseClient.clearSession()
+        NotificationCenter.clear()
+        route = AdminRoute.SIGN_IN
+    }
+}
+
+class AdminActivity : AppCompatActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val session = ViewModelProvider(this)[AdminSessionModel::class.java]
+        val loginFlow = ViewModelProvider(this)[LoginFlowModel::class.java]
+        session.start()
+        setContent {
+            var mode by remember { mutableStateOf(Settings.themeMode) }
+            val systemDark = isSystemInDarkTheme()
+            val dark = when (mode) { ThemeMode.SYSTEM -> systemDark; ThemeMode.DARK -> true; ThemeMode.LIGHT -> false }
+            SabbaqTheme(darkTheme = dark) {
+                SabbaqShell(
+                    showHeader = true,
+                    themeMode = mode,
+                    onThemeChange = { mode = it; Settings.themeMode = it },
+                    onLogout = { loginFlow.reset(); session.signOut() },
+                    allowLogout = session.route != AdminRoute.RESUMING,
+                    isAuthenticated = session.route == AdminRoute.PANEL,
+                    isAdmin = true,
+                ) {
+                    when (session.route) {
+                        AdminRoute.RESUMING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                CircularProgressIndicator()
+                                Text(stringResource(R.string.admin_resuming), style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                        AdminRoute.RESUME_FAILED -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(stringResource(R.string.admin_resume_failed), style = MaterialTheme.typography.bodyMedium)
+                                TextButton(onClick = session::resume) { Text(stringResource(R.string.admin_resume_retry)) }
+                            }
+                        }
+                        AdminRoute.SIGN_IN -> LoginScreen(
+                            onLoginSuccess = { loginFlow.reset(); session.signedIn() },
+                            adminSignIn = true,
+                            flow = loginFlow,
+                        )
+                        AdminRoute.PANEL -> AdminPanel()
+                    }
+                }
+            }
+        }
+    }
+}

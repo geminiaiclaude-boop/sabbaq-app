@@ -1,0 +1,175 @@
+package app.sabbaq.fleet
+
+import app.sabbaq.BuildConfig
+import app.sabbaq.core.engine.RideApps
+import android.content.Context
+import android.os.SystemClock
+import app.sabbaq.core.TelemetryStage
+import app.sabbaq.core.engine.EnginePolicy
+import app.sabbaq.network.SupabaseClient
+import app.sabbaq.telemetry.TelemetryRepository
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
+
+/**
+ * The engine policy the administration publishes (0031): fetched with the fleet data and on every
+ * instant push, kept on the device so it applies offline and from the first frame after a restart.
+ *
+ * Safety on the phone: a reply that fails [EnginePolicy.parse] never replaces the policy in use; a
+ * policy under which the reader keeps failing (three failures in ten minutes, counted for that policy only) is
+ * dropped for the built-in one and not taken again on this phone by this build for seven days (a new app version or
+ * the week's end lets the server's fixed policy back in); the server rolls a bad policy back for everyone.
+ */
+object EnginePolicyRepository {
+    private const val PREFS = "sabbaq_engine_policy"
+    private const val KEY_POLICY = "policy_v1"
+    private const val KEY_BLOCKED = "blocked_v1"
+    private const val FAILURE_WINDOW_MS = 10 * 60_000L
+    private const val FAILURE_LIMIT = 3
+
+    @Volatile private var appContext: Context? = null
+    @Volatile private var current: EnginePolicy = EnginePolicy.DEFAULT
+    /** The server's answer [current] was parsed from ("" for the built-in values): the remote engine parses it too. */
+    @Volatile private var currentRaw: String = ""
+    @Volatile private var blockEntries: List<PolicyBlocklist.Entry> = emptyList()
+    private val blocked: Set<Int> get() = PolicyBlocklist.active(blockEntries, BuildConfig.VERSION_CODE, System.currentTimeMillis())
+    private val failures = ReaderFailures(FAILURE_WINDOW_MS, FAILURE_LIMIT)
+
+    /** Called after the policy in use changes (the accessibility service re-applies the ride apps' packages). */
+    @Volatile var onChange: (() -> Unit)? = null
+
+    fun init(context: Context) {
+        val app = context.applicationContext
+        appContext = app
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val savedBlocks = prefs.getStringSet(KEY_BLOCKED, emptySet()).orEmpty()
+        blockEntries = PolicyBlocklist.decode(savedBlocks, BuildConfig.VERSION_CODE, System.currentTimeMillis())
+        // Written back at once: an older build's plain entry gets its week from now only once, and expired ones go.
+        val encoded = PolicyBlocklist.encode(blockEntries)
+        if (encoded != savedBlocks) prefs.edit().putStringSet(KEY_BLOCKED, encoded).apply()
+        prefs.getString(KEY_POLICY, null)?.let(::decode)?.let { o ->
+            EnginePolicy.parse(o).getOrNull()?.takeIf { it.version !in blocked }?.let { current = it; currentRaw = o.toString() }
+        }
+        RideApps.usePolicy(current)
+        // The remote engine's package loads from the phone's own files: it reads offline from the first screen.
+        RemoteEngine.onPolicy(app, current, currentRaw)
+    }
+
+    /** The policy the engine reads with now. */
+    fun policy(): EnginePolicy = current
+
+    /**
+     * Asks the server which policy applies to this phone (the active one, or a candidate it was
+     * chosen for) and switches to it. Version 0 means none: the built-in values.
+     */
+    /** True when the server answered; a policy refused here is an answer too, not a reason to retry. */
+    suspend fun refresh(): Boolean {
+        val o = SupabaseClient.enginePolicy().getOrNull() ?: return false
+        val version = (o["version"] as? JsonPrimitive)?.intOrNull ?: return true
+        val next = if (version == 0) EnginePolicy.DEFAULT else EnginePolicy.parse(o).getOrElse { error ->
+            TelemetryRepository.trace(TelemetryStage.UPDATE_STATE, "policy_refused", detail = "v=$version")
+            return true
+        }
+        // Checked and applied under the one lock readerFailed blocks under: a version blocked in between is never
+        // applied again (audit A4-18).
+        synchronized(this) {
+            if (next.version in blocked) return true
+            apply(next, o)
+        }
+        return true
+    }
+
+    /** The reader threw while reading with a published policy: three times in ten minutes drops it here. */
+    fun readerFailed() {
+        val policy = current
+        if (policy.version == 0) return
+        if (!failures.record(policy.version, SystemClock.elapsedRealtime())) return
+        val now = System.currentTimeMillis()
+        // Readers fail on several threads at once: the list is read and replaced under one lock, so no block is lost
+        // to another thread's write (audit A2-19), and a refresh cannot apply the version between (audit A4-18).
+        synchronized(this) {
+            blockEntries = PolicyBlocklist.add(blockEntries, policy.version, BuildConfig.VERSION_CODE, now)
+            val stillInForce = current.version == policy.version
+            appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()
+                ?.putStringSet(KEY_BLOCKED, PolicyBlocklist.encode(blockEntries))
+                ?.apply { if (stillInForce) remove(KEY_POLICY) }?.apply()
+            if (!stillInForce) return
+            switchTo(EnginePolicy.DEFAULT, "")
+        }
+        TelemetryRepository.trace(TelemetryStage.UPDATE_STATE, "policy_dropped_local", detail = "v=${policy.version}")
+    }
+
+    private fun apply(next: EnginePolicy, raw: JsonObject) {
+        if (next == current) return
+        appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(KEY_POLICY, raw.toString())?.apply()
+        switchTo(next, raw.toString())
+        TelemetryRepository.trace(TelemetryStage.UPDATE_STATE, "policy_applied", detail = "v=${next.version}")
+    }
+
+    private fun switchTo(next: EnginePolicy, raw: String) {
+        // Counters gathered so far are sent now, so few of them carry the new policy's tag.
+        TelemetryRepository.flushNow()
+        // Failures belong to the policy they happened under: the server's fixed version starts from none.
+        failures.reset()
+        current = next
+        currentRaw = if (next.version == 0) "" else raw
+        RideApps.usePolicy(next)
+        TelemetryRepository.packagesChanged()
+        appContext?.let { RemoteEngine.onPolicy(it, next, currentRaw) }
+        runCatching { onChange?.invoke() }
+    }
+
+    private fun decode(text: String): JsonObject? = runCatching { Json.parseToJsonElement(text) as JsonObject }.getOrNull()
+}
+
+/** Reader failures in a sliding window, each tagged with the policy it happened under; only the current one counts. */
+internal class ReaderFailures(private val windowMs: Long, private val limit: Int) {
+    private val times = ArrayDeque<Pair<Int, Long>>()
+
+    /** Records a failure under [version]; true when that policy reached the limit (the record is then emptied). */
+    fun record(version: Int, nowMs: Long): Boolean = synchronized(times) {
+        times.addLast(version to nowMs)
+        times.removeAll { (v, at) -> v != version || nowMs - at > windowMs }
+        val drop = times.size >= limit
+        if (drop) times.clear()
+        drop
+    }
+
+    fun reset() = synchronized(times) { times.clear() }
+}
+
+/**
+ * Policies this phone refused locally. Each entry names the app build that refused it and expires after a week: a
+ * block kept for ever (as before) refused the server's corrected policy on this phone after any later fix, and the
+ * reader failures behind it may belong to the build, not the policy. Entries saved by older builds ("5") are read as
+ * blocked for this build for a week from now.
+ */
+internal object PolicyBlocklist {
+    const val TTL_MS = 7L * 24 * 60 * 60_000L
+
+    data class Entry(val version: Int, val versionCode: Int, val untilMs: Long)
+
+    fun decode(saved: Set<String>, versionCode: Int, nowMs: Long): List<Entry> = saved.mapNotNull { text ->
+        val parts = text.split('@')
+        when (parts.size) {
+            1 -> parts[0].toIntOrNull()?.let { Entry(it, versionCode, nowMs + TTL_MS) }
+            3 -> {
+                val version = parts[0].toIntOrNull()
+                val code = parts[1].toIntOrNull()
+                val until = parts[2].toLongOrNull()
+                if (version == null || code == null || until == null) null else Entry(version, code, until)
+            }
+            else -> null
+        }
+    }.filter { it.untilMs > nowMs }
+
+    fun encode(entries: List<Entry>): Set<String> = entries.map { "${it.version}@${it.versionCode}@${it.untilMs}" }.toSet()
+
+    fun add(entries: List<Entry>, version: Int, versionCode: Int, nowMs: Long): List<Entry> =
+        entries.filter { it.untilMs > nowMs && it.version != version } + Entry(version, versionCode, nowMs + TTL_MS)
+
+    fun active(entries: List<Entry>, versionCode: Int, nowMs: Long): Set<Int> =
+        entries.filter { it.versionCode == versionCode && it.untilMs > nowMs }.map { it.version }.toSet()
+}

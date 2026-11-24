@@ -21,4 +21,4 @@ select pg_temp.expect_ec('code:sig' = any(private.engine_policy_errors(
 select pg_temp.expect_ec('code:mode' = any(private.engine_policy_errors(
     '{"schema":10,"code":{"version":3,"api":1,"url":"https://h/e.js","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","sig":"QUJD","mode":"maybe"}}'::jsonb)), 'shadow or live');
 select pg_temp.expect_ec('code:keys' = any(private.engine_policy_errors('{"schema":10,"code":{"version":3}}'::jsonb)), 'all six keys');
-select pg_temp.expect_ec((private.engine_policy_spec() ->> 'schema')::int = 10, 'the spec is schema 10');
+select pg_temp.expect_ec((private.engine_policy_spec() ->> 'schema')::int >= 10, 'the spec reads schema 10 (or a later one, 0100)');

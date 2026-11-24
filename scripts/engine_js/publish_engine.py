@@ -24,11 +24,17 @@ import tempfile
 
 API = 1
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-BASE_URL = "https://rxioktlmecdpuyokyatl.supabase.co/storage/v1/object/public/engine/"
+def base_url() -> str:
+    # The project's own address, the one the phone pins packages to (RemoteEngineStore.originProblem).
+    for line in (ROOT / "config/public-backend.properties").read_text(encoding="utf-8").splitlines():
+        if line.startswith("SUPABASE_URL="):
+            return line.split("=", 1)[1].strip().rstrip("/") + "/storage/v1/object/public/engine/"
+    sys.exit("SUPABASE_URL is missing from config/public-backend.properties")
 
 
-def message(version: int, api: int, sha: str) -> bytes:
-    return f"sabbaq-engine-code|v={version}|api={api}|sha256={sha}".encode("ascii")
+def message(version: int, api: int, mode: str, sha: str) -> bytes:
+    # The mode is signed too: a package signed for shadow cannot be turned live by editing the policy (audit A2-02).
+    return f"sabbaq-engine-code|v={version}|api={api}|mode={mode}|sha256={sha}".encode("ascii")
 
 
 def public_key() -> str:
@@ -51,10 +57,14 @@ def main() -> None:
     data = pathlib.Path(a.bundle).read_bytes()
     if len(data) > 12 * 1024 * 1024:
         sys.exit("the package is larger than the phone accepts (12 MB)")
+    # An empty or foreign file is never signed (audit A8-13): the bundle exports the bridge the phone calls.
+    missing = [f for f in ("engineApi", "engineConfigure", "engineRead", "engineVerify") if f.encode() not in data]
+    if not data or missing:
+        sys.exit("not an engine bundle (missing: %s)" % (", ".join(missing) or "everything"))
     sha = hashlib.sha256(data).hexdigest()
     with tempfile.TemporaryDirectory() as tmp:
         msg, sig, pub = (os.path.join(tmp, n) for n in ("m.txt", "sig.der", "pub.der"))
-        pathlib.Path(msg).write_bytes(message(a.version, API, sha))
+        pathlib.Path(msg).write_bytes(message(a.version, API, a.mode, sha))
         subprocess.run(["openssl", "dgst", "-sha256", "-sign", a.key, "-out", sig, msg], check=True)
         pathlib.Path(pub).write_bytes(base64.b64decode(public_key()))
         ok = subprocess.run(["openssl", "dgst", "-sha256", "-verify", pub, "-keyform", "DER", "-signature", sig, msg],
@@ -66,7 +76,7 @@ def main() -> None:
     dest = pathlib.Path(a.dest)
     dest.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(a.bundle, dest / name)
-    code = {"version": a.version, "api": API, "url": BASE_URL + name, "sha256": sha, "sig": sig_b64, "mode": a.mode}
+    code = {"version": a.version, "api": API, "url": base_url() + name, "sha256": sha, "sig": sig_b64, "mode": a.mode}
     print(f"file: {dest / name} ({len(data)} bytes)")
     print(json.dumps({"code": code}, ensure_ascii=False))
 

@@ -24,7 +24,7 @@ python scripts/resource_check.py        # يجب: 0 problem(s)
 أخطاء lint التي أسقطت CI سابقًا ولا تكشفها الفحوص المحلية — افحصها يدويًا قبل الدفع:
 - `SuspiciousIndentation`: سطر بعد `if (...) عبارة` بمسافة بادئة أعمق.
 - `ByteOrderMark`: حرف `U+FEFF` حرفيًا داخل ملف؛ اكتبه `"\uFEFF"`.
-- ملفات `app/src/androidTest` لا تُترجم محليًا؛ راجعها بعناية.
+- ملفات `app/src/androidTest` لا تُترجم محليًا؛ راجعها بعناية. وهي في وحدة تطبيق السائق، فلا ترى إلا ما هو عام في الكود المشترك (`client`): رمز `internal` تستعمله يُسقط CI.
 
 ## 2. فحص الأسرار ثم جعل المستودع عامًا
 
@@ -69,6 +69,16 @@ D=<scratchpad>/release-<sha7>; gh run download <main-run-id> -R geminiaiclaude-b
 A=$(find $D -name '*.apk'); ls -l "$A"; sha256sum "$A"
 "$(find ~/.gradle -name 'aapt2*.exe' | head -1)" dump badging "$A" | head -1    # versionCode و versionName
 ```
+
+تطبيق الإدارة (المالك 2026-11-23) يُبنى في الجولة نفسها، ويُنزَّل للمالك وحده؛ **لا يُرفع إلى حاوية `releases` ولا يُنشر من بطاقة الإصدار**. مخرجه يبقى 3 أيام، فيُنزَّل فور نجاح البناء ويُرسل للمالك ملفًا:
+
+```bash
+gh run download <main-run-id> -R geminiaiclaude-boop/sabbaq-app -p 'sabbaq-admin-apk-*' -D $D/admin
+M=$(find $D/admin -name '*.apk'); ls -l "$M"; sha256sum "$M"
+"$(find ~/.gradle -name 'aapt2*.exe' | head -1)" dump badging "$M" | head -1    # package: name='app.sabbaq.admin'
+```
+
+يُثبَّت على جوال المدير فقط (يقبل التثبيت من مصدر غير معروف)، ويدخل بحساب مدير. حساب غير مدير يُخرج فورًا.
 
 ## 5. الرفع إلى مخزن الإصدارات (بلا مفتاح service_role)
 

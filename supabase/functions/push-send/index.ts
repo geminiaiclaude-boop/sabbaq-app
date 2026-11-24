@@ -16,7 +16,11 @@ function base64url(data: ArrayBuffer | string): string {
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+// One token per isolate while it is valid (a new RSA signature and OAuth call on every wake-up was waste).
+let cachedToken: { value: string; until: number } | null = null;
+
 async function accessToken(sa: { client_email: string; private_key: string; token_uri?: string }): Promise<string> {
+  if (cachedToken && cachedToken.until > Date.now()) return cachedToken.value;
   const now = Math.floor(Date.now() / 1000);
   const header = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claim = base64url(JSON.stringify({
@@ -31,50 +35,98 @@ async function accessToken(sa: { client_email: string; private_key: string; toke
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=${header}.${claim}.${base64url(sig)}`,
+    signal: AbortSignal.timeout(8_000),
   });
   const json = await res.json();
   if (!json.access_token) throw new Error("token_failed");
+  // Renewed five minutes before Google's expiry.
+  cachedToken = { value: json.access_token, until: Date.now() + (Math.max(Number(json.expires_in) || 3600, 600) - 300) * 1000 };
   return json.access_token;
 }
 
+type Outcome = "ok" | "gone" | "retry" | "failed";
+
+// One push. Only a token FCM names as unknown is forgotten: a 400 for the message itself (an over-long reason, a
+// reserved key) erased valid tokens of the whole fleet (audit A8-04). Busy, unavailable or unreachable is retried.
+async function sendOne(projectId: string, bearer: string, token: string, reason: string): Promise<Outcome> {
+  try {
+    const res = await fetch(`https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ message: { token, data: { type: "sync", reason }, android: { priority: "high" } } }),
+      signal: AbortSignal.timeout(8_000),
+    });
+    const body = await res.text();
+    if (res.ok) return "ok";
+    if (res.status === 404 || /UNREGISTERED/.test(body)) return "gone";
+    if (res.status === 400 && /registration token/i.test(body)) return "gone";
+    if (res.status === 401) cachedToken = null;
+    if (res.status === 401 || res.status === 429 || res.status >= 500) return "retry";
+    return "failed";
+  } catch {
+    return "retry";
+  }
+}
+
+// At most [limit] pushes in flight: a broadcast sent one after another outlived its two-minute claim and was sent twice.
+async function pool<T, R>(items: T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) { const i = next++; out[i] = await work(items[i]); }
+  }));
+  return out;
+}
+
 Deno.serve(async (req: Request) => {
+  if (req.method !== "POST") return new Response(JSON.stringify({ error: "method" }), { status: 405 });
   const given = req.headers.get("x-sabbaq-push") ?? "";
-  const { data: authorized } = given ? await supabase.rpc("push_send_authorized", { p_secret: given }) : { data: false };
+  const { data: authorized, error: authError } = given
+    ? await supabase.rpc("push_send_authorized", { p_secret: given })
+    : { data: false, error: null };
+  if (authError) return new Response(JSON.stringify({ error: "server" }), { status: 503 });
   if (authorized !== true) return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });
   const raw = Deno.env.get("FCM_SERVICE_ACCOUNT");
   if (!raw) return new Response(JSON.stringify({ sent: 0, reason: "no_service_account" }), { status: 200 });
-  const sa = JSON.parse(raw);
+  let sa: { project_id: string; client_email: string; private_key: string; token_uri?: string };
+  try { sa = JSON.parse(raw); } catch { return new Response(JSON.stringify({ sent: 0, reason: "bad_service_account" }), { status: 200 }); }
   const started = Date.now();
-  let token: string | null = null;
   let sent = 0;
   // A message to a group of drivers (0030) queues one row per driver and wakes this function once:
   // it keeps taking batches until the queue is empty, inside a time budget; the minute job sends the rest.
   while (Date.now() - started < 100_000) {
-    const { data: queue } = await supabase.from("push_queue").select("id, driver_id, reason")
-      .is("sent_at", null).gte("created_at", new Date(Date.now() - 3600_000).toISOString()).order("id").limit(50);
+    // Claimed rows (0114, FOR UPDATE SKIP LOCKED): the database's wake-up and the minute job never send one row twice.
+    const { data: queue, error: claimError } = await supabase.rpc("push_claim", { p_limit: 50 });
+    if (claimError) return new Response(JSON.stringify({ sent, error: "claim_failed" }), { status: 500 });
     if (!queue || queue.length === 0) break;
-    token ??= await accessToken(sa);
-    const results = await Promise.all(queue.map(async (item) => {
-      let q = supabase.from("push_tokens").select("token").limit(2000);
-      if (item.driver_id) q = q.eq("driver_id", item.driver_id);
-      const { data: tokens } = await q;
-      let ok = 0;
-      for (const t of tokens ?? []) {
-        const res = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ message: { token: t.token, data: { type: "sync", reason: item.reason }, android: { priority: "high" } } }),
-        });
-        if (res.ok) ok++;
-        else if (res.status === 404 || res.status === 400) {
-          // An uninstalled app or a stale token: forget it.
-          await supabase.from("push_tokens").delete().eq("token", t.token);
-        }
+    let bearer: string;
+    try { bearer = await accessToken(sa); } catch {
+      // The claimed rows stay unsent and are taken again when their claim ends.
+      return new Response(JSON.stringify({ sent, error: "token_failed" }), { status: 503 });
+    }
+    const results = await Promise.allSettled((queue as { id: number; driver_id: string | null; reason: string }[]).map(async (item) => {
+      // A broadcast reaches every token, a page at a time (a single select stops at the API's row limit).
+      const tokens: { token: string }[] = [];
+      for (let from = 0; ; from += 1000) {
+        let q = supabase.from("push_tokens").select("token").order("token").range(from, from + 999);
+        if (item.driver_id) q = q.eq("driver_id", item.driver_id);
+        const { data: page, error } = await q;
+        // Tokens not read are no push sent: the row stays unsent and is taken again (it was marked sent with 0/0).
+        if (error) return 0;
+        tokens.push(...(page ?? []));
+        if (!page || page.length < 1000) break;
       }
-      await supabase.from("push_queue").update({ sent_at: new Date().toISOString(), result: `ok=${ok}/${(tokens ?? []).length}` }).eq("id", item.id);
+      const outcomes = await pool(tokens, 16, (t) => sendOne(sa.project_id, bearer, t.token, item.reason));
+      const gone = tokens.filter((_, n) => outcomes[n] === "gone").map((t) => t.token);
+      if (gone.length > 0) await supabase.from("push_tokens").delete().in("token", gone);
+      const ok = outcomes.filter((o) => o === "ok").length;
+      const retry = outcomes.filter((o) => o === "retry").length;
+      // One driver's wake-up that only met a busy or unreachable FCM is tried again; a broadcast is never sent twice.
+      if (item.driver_id && ok === 0 && retry > 0) return 0;
+      await supabase.from("push_queue").update({ sent_at: new Date().toISOString(), result: `ok=${ok}/${tokens.length}` }).eq("id", item.id);
       return ok;
     }));
-    sent += results.reduce((a, b) => a + b, 0);
+    sent += results.reduce((a, r) => a + (r.status === "fulfilled" ? r.value : 0), 0);
   }
   return new Response(JSON.stringify({ sent }), { status: 200 });
 });

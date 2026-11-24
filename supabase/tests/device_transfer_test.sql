@@ -231,3 +231,75 @@ reset role;
 
 -- The remote engine package in a policy, schema 10 (0095).
 \ir engine_policy_code_test.sql
+
+-- «حسابي» serves itself: phone, name, password, history (0096).
+\ir account_self_service_test.sql
+
+-- The offer notification path: schema 11 switch and wait, learning from its samples (0100).
+\ir notification_path_test.sql
+
+-- The self-repair watches the offer notification path (0101).
+\ir notification_autoheal_test.sql
+
+-- A healthy full rollout is promoted by itself; a full rollout is judged against the policy before it (0102).
+\ir policy_autopromote_test.sql
+
+-- A card the live screen profile read is no reading miss on the published builds (0104).
+\ir profile_read_miss_test.sql
+
+-- The driver's funnel adds up; the live accept test is no tap (0106).
+\ir driver_funnel_test.sql
+
+-- The waits are measured in the field and tuned remotely (0110).
+\ir timing_autotune_test.sql
+
+-- Schema 12: a wait that cannot change the decision is skipped, switched by the policy (0105).
+\ir engine_policy_schema12_test.sql
+
+-- The audit log is filtered by who did it (0113).
+\ir audit_by_actor_test.sql
+
+-- A job running now is not «stopped» (0116).
+\ir cron_watch_test.sql
+
+-- The verified server review of 2026-11-20: guard by common builds, no single driver, hourly bounds, phones, uploads, pushes (0114).
+\ir server_review_0114_test.sql
+
+-- The administration review of 2026-11-20: exports, stale saves, one notification per client id, IBAN, inbox (0115).
+\ir admin_review_0115_test.sql
+
+-- «Monitoring» needs the accessibility service on and bound (0117).
+\ir live_state_test.sql
+
+-- «رحلة السائق» page: steps, contacts, guidance to one driver or to a step (0118).
+\ir driver_journey_page_test.sql
+
+-- Where phones place destinations and how fast, per city (0119).
+\ir place_lookup_report_test.sql
+
+-- Addresses the phones agree on fill the shared cache (0120).
+\ir geocode_shared_by_phones_test.sql
+
+-- Ready-zones tabs the administration adds (0121).
+\ir ready_zone_tabs_test.sql
+
+-- Administration notes on a driver (0122).
+\ir admin_driver_notes_test.sql
+
+-- Scheduled notifications and announcements, audit export (0123).
+\ir admin_schedule_test.sql
+
+-- Administrators' roles (0124).
+\ir admin_roles_test.sql
+
+-- The batch-12 audit server fixes (0125).
+\ir audit_server_fixes_test.sql
+
+-- Written for 0075-0079 but never chained before the batch-12 audit (A8-08); SqlTestsChainedTest keeps every file chained.
+\ir engine_policy_v7_test.sql
+\ir engine_autoheal_builds_test.sql
+\ir paused_drivers_watch_test.sql
+\ir learning_report_failures_test.sql
+
+-- The batch-12 audit access hardening (0126).
+\ir audit_hardening_0126_test.sql

@@ -120,13 +120,17 @@ object ZoneCacheWarm {
      * Read in one pass over the text without building a JSON tree, so a 3 MB city stays light on the phone;
      * null when the text is not such a file.
      */
-    fun parseCityNames(body: String, polygon: List<DoubleArray>): List<ZoneName>? {
+    fun parseCityNames(body: String, polygon: List<DoubleArray>): List<ZoneName>? =
+        // A cut or foreign file is no names file: null, never a throw into the warm-up (audit A2-18).
+        try { readCityNames(body, polygon) } catch (e: RuntimeException) { null }
+
+    private fun readCityNames(body: String, polygon: List<DoubleArray>): List<ZoneName>? {
         if (polygon.size < 3) return emptyList()
         val lats = DoubleArray(polygon.size) { polygon[it][0] }
         val lngs = DoubleArray(polygon.size) { polygon[it][1] }
         val minLat = lats.min(); val maxLat = lats.max(); val minLng = lngs.min(); val maxLng = lngs.max()
         val r = CityNamesReader(body)
-        if (!r.seek("\"n\":[")) return null
+        if (!r.seekList("n")) return null
         val byName = LinkedHashMap<String, MutableList<DoubleArray>>()
         val labels = ArrayList<String>(4)
         val points = ArrayList<DoubleArray>()
@@ -237,6 +241,13 @@ object ZoneCacheWarm {
         if (out.isEmpty()) {
             val c = doubleArrayOf((minLat + maxLat) / 2, (minLng + maxLng) / 2)
             if (inside(c[0], c[1], polygon)) out += c
+            // An L- or C-shaped zone smaller than a step: the box's middle lies outside it. The middle of a triangle of
+            // its corners that lies inside stands for it (audit A2-18: such a zone had no point at all).
+            else for (i in 1 until polygon.size - 1) {
+                val lat = (polygon[0][0] + polygon[i][0] + polygon[i + 1][0]) / 3
+                val lng = (polygon[0][1] + polygon[i][1] + polygon[i + 1][1]) / 3
+                if (inside(lat, lng, polygon)) { out += doubleArrayOf(lat, lng); break }
+            }
         }
         return out
     }
@@ -288,7 +299,7 @@ object ZoneCacheWarm {
     fun corridorSignature(zonesJson: String, lat: Double, lng: Double): String {
         val y = app.sabbaq.core.Num.round(lat * 110.54 / 2.0)
         val x = app.sabbaq.core.Num.round(lng * 111.32 * kotlin.math.cos(app.sabbaq.core.Num.toRadians(lat)) / 2.0)
-        return "${zonesJson.hashCode()}_${y}_$x"
+        return "${app.sabbaq.core.Num.digest(zonesJson)}_${y}_$x"
     }
 
     /** `ZH.parser`: points [corridorKm] × 2 apart (1 km at least). */
@@ -380,10 +391,10 @@ object ZoneLimit {
 private class CityNamesReader(private val s: String) {
     private var i = 0
 
-    fun seek(token: String): Boolean {
-        val at = s.indexOf(token)
-        if (at < 0) return false
-        i = at + token.length
+    /** To just inside the list under [key], with any spacing JSON allows around the colon. */
+    fun seekList(key: String): Boolean {
+        val m = Regex("\"" + Regex.escape(key) + "\"\\s*:\\s*\\[").find(s) ?: return false
+        i = m.range.last + 1
         return true
     }
 
@@ -411,12 +422,17 @@ private class CityNamesReader(private val s: String) {
         expect('"')
         val out = StringBuilder()
         while (true) {
+            if (i >= s.length) throw IllegalArgumentException("cut string")
             val c = s[i++]
             when {
                 c == '"' -> return out.toString()
                 c != '\\' -> out.append(c)
+                i >= s.length -> throw IllegalArgumentException("cut escape")
                 else -> when (val e = s[i++]) {
-                    'u' -> { out.append(s.substring(i, i + 4).toInt(16).toChar()); i += 4 }
+                    'u' -> {
+                        if (i + 4 > s.length) throw IllegalArgumentException("cut escape")
+                        out.append(s.substring(i, i + 4).toInt(16).toChar()); i += 4
+                    }
                     'n' -> out.append('\n'); 't' -> out.append('\t'); 'r' -> out.append('\r')
                     'b' -> out.append('\b'); 'f' -> out.append('\u000C')
                     else -> out.append(e)

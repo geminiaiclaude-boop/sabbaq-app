@@ -41,7 +41,7 @@ fun main(args: Array<String>) {
             val named = t != null && NAME.matches(t)
             SampleReplay.Node(if (named) null else t, m["c"]?.jsonPrimitive?.contentOrNull, m["v"]?.jsonPrimitive?.contentOrNull?.ifEmpty { null },
                 m["k"]?.jsonPrimitive?.boolean ?: false, m["e"]?.jsonPrimitive?.boolean ?: true, Bounds(b[0], b[1], b[2], b[3]),
-                m["d"]!!.jsonPrimitive.int, if (named) t else null)
+                m["d"]!!.jsonPrimitive.int, if (named) t else null, m["p"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: -1)
         }
         val root = SampleReplay.tree(nodes) ?: continue
         val (tree, wire) = EngineCode.encodeTree(root, 2000)
@@ -77,4 +77,5 @@ fun main(args: Array<String>) {
         if (hostKind == phoneKind) same++ else { differ++; if (differ <= 12) println("DIFFER $label ${o["id"]} ${o["reason"]} phone=$phoneKind host=$hostKind") }
     }
     println("HOST same $same differ $differ taps $taps rejects $rejects")
+    if (differ > 0) kotlin.system.exitProcess(1)
 }

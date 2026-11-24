@@ -131,6 +131,17 @@ class OfferFlow(
         val t = config.policy.timing
         pending?.let { p ->
             val elapsed = now - p.clickedAtMs
+            // The same offer's card still in front a while after the tap: the tap did not take (the card was still
+            // moving in, or its button not ready yet; field samples 2026-11-19). It is tapped again now, while it can
+            // still be taken, a bounded number of times; a taken offer leaves the screen first (retake_after_ms, retakes).
+            if (t.retakeAfterMs > 0 && retakesDone < t.retakes && elapsed >= t.retakeAfterMs &&
+                parsed?.acceptNode != null && !parsed.isActiveRide && clickedOfferIdentity != 0 && parsed.identity == clickedOfferIdentity) {
+                pending = null
+                retakesDone++
+                allowRetake()
+                onPendingOutcome(PendingOutcome.ConfirmationTimeout(p, elapsed))
+                return@let
+            }
             val stillSameOffer = parsed?.acceptNode != null &&
                 (parsed.screenHash == currentRideHash || (config.turboModeEnabled && elapsed < t.turboSameOfferMs)) &&
                 elapsed <= t.postAcceptTimeoutMs
@@ -149,7 +160,14 @@ class OfferFlow(
                     }
                     PostAcceptOutcome.StillOffer -> {
                         val identity = parsed?.identity
-                        if (identity != null && identity != clickedOfferIdentity) {
+                        // Turbo's blind tap read no offer: the first card read after it is the one it tapped. It is held
+                        // back as any tapped offer is, so the same card is not tapped a second time (audit A1-05).
+                        if (identity != null && clickedOfferIdentity == 0) {
+                            clickedOfferIdentity = identity
+                            suppressIdentity = identity
+                            suppressUntilMs = maxOf(suppressUntilMs, p.clickedAtMs + t.postClickSuppressMs)
+                            return FlowAction.Idle("turbo_adopted")
+                        } else if (identity != null && identity != clickedOfferIdentity) {
                             pending = null
                             suppressIdentity = 0
                             onPendingOutcome(PendingOutcome.NewOfferAppeared(p))
@@ -158,7 +176,7 @@ class OfferFlow(
                     PostAcceptOutcome.Inconclusive -> if (elapsed > t.postAcceptTimeoutMs) {
                         if (parsed?.acceptNode != null && parsed.screenHash == currentRideHash) {
                             pending = null
-                            suppressIdentity = 0
+                            allowRetake()
                             onPendingOutcome(PendingOutcome.ConfirmationTimeout(p, elapsed))
                         } else {
                             pending = null
@@ -211,6 +229,7 @@ class OfferFlow(
         lastClickTime = now
         lastHandledRideHash = hash
         lastHandledWasAccepted = true
+        if (parsed.identity != clickedOfferIdentity) retakesDone = 0
         clickedOfferIdentity = parsed.identity
         val delay = smartDelay(config)
         // The saved turbo point stands in only for a button that was not read; a read button is tapped where it is.
@@ -221,7 +240,11 @@ class OfferFlow(
             tapX = if (blind) config.clickX!! else parsed.clickX, tapY = if (blind) config.clickY!! else parsed.clickY,
             provider = parsed.provider,
         )
-        pending?.let { old -> onPendingOutcome(PendingOutcome.Disappeared(old)) }
+        // The tap still waiting gives way to this one: another offer on screen is what the StillOffer branch calls it too;
+        // the same offer (or a blind tap that read none) is the earlier tap's card gone.
+        pending?.let { old ->
+            onPendingOutcome(if (old.identity != 0 && old.identity != parsed.identity) PendingOutcome.NewOfferAppeared(old) else PendingOutcome.Disappeared(old))
+        }
         // Another tap: a trip screen from now on may be this offer's, never the earlier one's.
         disappeared = null
         pending = created
@@ -243,6 +266,8 @@ class OfferFlow(
             repeatHook?.invoke("turbo_cooldown", ParsedRide(provider = provider), since) != true) return null
         lastClickTime = now
         lastHandledWasAccepted = true
+        // A blind tap is no read offer: the identity of the tap before it says nothing about the card it touched.
+        clickedOfferIdentity = 0
         val created = PendingRide(
             price = null, minutes = null, destination = null, identity = 0, detectedAtMs = frameDetectedMs,
             clickedAtMs = now, delayMs = 0L, tapX = config.clickX!!, tapY = config.clickY!!, provider = provider,
@@ -263,15 +288,32 @@ class OfferFlow(
     fun onWatchdog(target: PendingRide, verify: () -> PostAcceptOutcome = { PostAcceptOutcome.Inconclusive }): PendingOutcome? {
         if (pending !== target) return null
         pending = null
-        // Only the trip screen upgrades the result; anything else stays "disappeared", so a tap that
-        // never took is never counted as accepted.
-        return if (verify() is PostAcceptOutcome.Confirmed) {
-            suppressIdentity = 0
-            PendingOutcome.Confirmed(target)
-        } else {
-            markDisappeared(target, nowMs())
-            PendingOutcome.Disappeared(target)
+        // Only the trip screen upgrades the result; a tap that never took is never counted as accepted.
+        return when (verify()) {
+            is PostAcceptOutcome.Confirmed -> {
+                suppressIdentity = 0
+                PendingOutcome.Confirmed(target)
+            }
+            // An offer card is still in front: the tap did not take (2026-11-19, field samples: the card with its
+            // «قبول العرض» on screen when the tap was declared «disappeared», and the offer lost). It is no vanished
+            // offer: the next frame decides it again at once and taps it while it can still be taken.
+            PostAcceptOutcome.StillOffer -> {
+                allowRetake()
+                PendingOutcome.ConfirmationTimeout(target, nowMs() - target.clickedAtMs)
+            }
+            PostAcceptOutcome.Inconclusive -> {
+                markDisappeared(target, nowMs())
+                PendingOutcome.Disappeared(target)
+            }
         }
+    }
+
+    /** The offer a tap did not take is decided again on its next frame, with no same-ride hold. */
+    private fun allowRetake() {
+        suppressIdentity = 0
+        suppressUntilMs = 0L
+        lastHandledRideHash = 0
+        lastHandledWasAccepted = false
     }
 
     /**
@@ -291,6 +333,9 @@ class OfferFlow(
 
     private var blindHoldUntilMs = 0L
 
+    /** Taps sent again to the offer now tapped, because its card stayed in front (at most timing.retakes). */
+    private var retakesDone = 0
+
     /** The last tap declared disappeared and when, while no other tap followed it (late confirmation). */
     private var disappeared: PendingRide? = null
     private var disappearedAtMs = 0L
@@ -298,6 +343,7 @@ class OfferFlow(
     private fun markDisappeared(p: PendingRide, now: Long) { disappeared = p; disappearedAtMs = now }
 
     fun reset() {
+        retakesDone = 0
         pending = null
         disappeared = null
         currentRideHash = 0

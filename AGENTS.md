@@ -14,19 +14,23 @@ The non-negotiable rules, in short:
 4. The accept engine and floating control match the reference app's behaviour; close every
    difference, read the decompiled reference (kept outside the repository) before claiming any.
 5. Missing data never rejects an offer; an unreachable server never stops a paying subscriber.
-6. Never edit `.github/workflows/`; never commit secrets; never run Gradle on the owner's shared
-   host. Check locally with `scripts/core_engine_test.sh`, `scripts/app_compile_check.sh` and
+6. Never edit `.github/workflows/` without the owner's explicit approval for that change (the owner
+   approved the administration app's build on 2026-11-23; pushing it needs a token with the
+   `workflow` scope); never commit secrets; never run Gradle on the owner's shared host. Check locally with `scripts/core_engine_test.sh`, `scripts/app_compile_check.sh` and
    `scripts/resource_check.py`; full builds happen in CI.
 7. New server changes are new numbered migrations in `supabase/migrations/`, with tests.
 8. Fix every defect you find in the same round, and state plainly what was not verified.
-9. No web administration panel. The administration lives only in the app
-   (`app/src/main/java/app/sabbaq/ui/admin/`); every admin feature goes there.
-   Never create HTML/JS admin pages; `admin/` holds only the CI guard test (`NoWebAdminTest`,
-   `admin/tests/admin-static.test.mjs`). The owner removed the old web panel on 2026-11-02.
-10. One version only: the APK under development. No build flavours, no second (store) build and
-    no code branches for one; every requested change goes into this APK. If the owner decides to
+9. No web administration panel. The administration is its own Android app (owner, 2026-11-23):
+   the Gradle module `:admin` in `admin/` (`app.sabbaq.admin`, its code in `admin/src/main/java/`);
+   every admin feature goes there. The drivers' app (`:app`, `app.sabbaq.driver`) ships without it;
+   both build on the shared code (`:client`, `client/`). Never create HTML/JS admin pages
+   (`NoWebAdminTest`, `admin/tests/admin-static.test.mjs`, `DriverWithoutAdminTest`). The owner
+   removed the old web panel on 2026-11-02.
+10. One version only: the drivers' APK under development. No build flavours, no second (store) build
+    and no code branches for one; every requested change goes into this APK. If the owner decides to
     publish on Google Play, the same APK is prepared then, not before (owner, 2026-11-03;
-    `OneVersionTest`).
+    `OneVersionTest`). The administration app is a separate app for the owner only (a CI artifact,
+    never the public releases bucket), not a second version.
 
 11. A ride-app version broke accepting or reading (the admin panel's «إصلاح المحرك الذاتي» card shows a waiting
     request, or the owner sends «إصلاح محرك سبّاق: <app> <version>»): follow `.claude/skills/engine-repair/SKILL.md`.

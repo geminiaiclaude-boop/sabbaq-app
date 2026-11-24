@@ -70,7 +70,8 @@ end $$;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000011';
 create temp table admin_status_audit_count as select count(*) as count from public.audit_log;
 select pg_temp.expect(
-    public.admin_session_status() = '{"is_admin":true}'::jsonb,
+    -- 0124 adds the role (and, for a limited role, what it may call); the published panels read only is_admin.
+    public.admin_session_status() = '{"is_admin":true,"role":"full","functions":null}'::jsonb,
     'admin_session_status returns the explicit success contract'
 );
 select pg_temp.expect(

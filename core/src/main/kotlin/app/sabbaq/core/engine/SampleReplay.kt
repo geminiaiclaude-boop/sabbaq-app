@@ -18,6 +18,8 @@ object SampleReplay {
         private val rect: Bounds,
         val depth: Int,
         override val description: String? = null,
+        /** The parent's index in the sample (audit A1-22), -1 when the sample does not say (samples before it). */
+        val parent: Int = -1,
     ) : UiNode {
         internal var parentNode: Node? = null
         internal val kids = ArrayList<Node>()
@@ -46,6 +48,17 @@ object SampleReplay {
      */
     fun tree(nodes: List<Node>): Node? {
         val root = nodes.firstOrNull()?.takeIf { it.depth == 0 } ?: return null
+        // The sample names each node's parent (audit A1-22): the tree as the phone walked it, not guessed from the bounds,
+        // which a card sliding off the screen or a container of no size made wrong.
+        if (nodes.size > 1 && nodes.drop(1).withIndex().all { (i, n) -> n.parent in 0..i }) {
+            for (i in 1 until nodes.size) {
+                val n = nodes[i]
+                val p = nodes[n.parent]
+                p.kids += n
+                n.parentNode = p
+            }
+            return root
+        }
         val byDepth = nodes.groupBy { it.depth }
         for (d in 1..(byDepth.keys.maxOrNull() ?: 0)) {
             val parents = byDepth[d - 1].orEmpty()
@@ -75,6 +88,18 @@ object SampleReplay {
                 appVersion = appVersion, onProfile = { id, what -> profile = "$id:$what" })
         }.getOrElse { miss = "error"; null }
         return Outcome(ride?.acceptNode != null, ride?.minutes, ride?.price, ride?.isActiveRide == true, miss, profile)
+    }
+
+    /**
+     * Reads a notification sample's lines ([ScreenSampler.captureLines]) as the phone's notification path does
+     * ([JeenyNotificationReader]) with [config]: an offer has no accept control to tap, so [Outcome.accept] means «an
+     * offer the notification path would decide». A trip or online line is [Outcome.trip].
+     */
+    fun readNotification(lines: List<String>, config: EngineConfig): Outcome {
+        val reader = JeenyNotificationReader(config)
+        val ride = runCatching { reader.read(lines) }.getOrNull()
+        val miss = if (ride == null) reader.lastMiss ?: "error" else reader.lastGap
+        return Outcome(ride != null, ride?.minutes, ride?.price, ride == null && reader.lastMiss == "not_offer_screen", miss)
     }
 
     private fun heightOf(root: Node): Int {

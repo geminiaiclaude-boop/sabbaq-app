@@ -2,7 +2,7 @@
 # Compiles the engine (core) to JavaScript for the remote engine's interpreter, with no Gradle (owner's host rule).
 # Usage: scripts/engine_js/compile_js.sh <out-dir> [extra .kt sources…]
 # Needs the Kotlin/JS libraries in C:/Tools/engine-js/klib (Maven Central, sha1-checked).
-set -e
+set -euo pipefail
 cd "$(dirname "$0")/../.."
 C=~/.gradle/caches/modules-2/files-2.1
 J=$(ls ~/Desktop/apk-analysis/tools/jre/*/bin/java.exe | head -1)
@@ -15,8 +15,16 @@ OUT="$1"; shift
 mkdir -p "$OUT"
 SRC=$(find core/src/main/kotlin core/src/js/kotlin -name '*.kt' | tr '\n' ' ')
 LIBARG="$(cygpath -w "$K/kotlin-stdlib-js-2.1.21.klib");$(cygpath -w "$K/kotlinx-serialization-core-js-1.8.1.klib");$(cygpath -w "$K/kotlinx-serialization-json-js-1.8.1.klib")"
-run() { "$J" -Xmx1200m -cp "$(cygpath -wp "$CP_C")" org.jetbrains.kotlin.cli.js.K2JSCompiler "$@" 2>&1 | grep -v "^warning" || true; }
+# The compiler's exit code is the step's (audit A2-17: «|| true» hid a failed build and the old library was published).
+run() {
+    local rc=0 out
+    out=$("$J" -Xmx1200m -cp "$(cygpath -wp "$CP_C")" org.jetbrains.kotlin.cli.js.K2JSCompiler "$@" 2>&1) || rc=$?
+    printf '%s\n' "$out" | grep -v "^warning" || true
+    return $rc
+}
+# A library or script from an earlier build is never taken for this one's.
+rm -f "$OUT/sabbaq_engine.klib"; rm -rf "$OUT/js"
 # 1. The engine's sources to a library (K2 builds JS from a library, not from sources).
 run -Xplugin="$(cygpath -w "$PLUGIN")" -libraries "$LIBARG" -ir-output-dir "$(cygpath -w "$OUT")" -ir-output-name sabbaq_engine   -Xir-produce-klib-file $SRC "$@"
 # 2. The library to one plain script for QuickJS.
-[ -f "$OUT/sabbaq_engine.klib" ] && run -libraries "$LIBARG" -Xinclude="$(cygpath -w "$OUT/sabbaq_engine.klib")"   -ir-output-dir "$(cygpath -w "$OUT/js")" -ir-output-name sabbaq_engine -Xir-produce-js -module-kind plain -target es2015
+run -libraries "$LIBARG" -Xinclude="$(cygpath -w "$OUT/sabbaq_engine.klib")"   -ir-output-dir "$(cygpath -w "$OUT/js")" -ir-output-name sabbaq_engine -Xir-produce-js -module-kind plain -target es2015

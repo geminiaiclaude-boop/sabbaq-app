@@ -1,7 +1,6 @@
 package app.sabbaq.core
 
 import kotlin.jvm.Synchronized
-import java.security.MessageDigest
 
 enum class DiagnosticStage {
     PACKAGE_SEEN, EVENT_RECEIVED, SIGNAL_FOUND, SIGNAL_MISS, FRAME_INCOMPLETE,
@@ -12,13 +11,16 @@ enum class DiagnosticStage {
 
 data class DiagnosticEntry(val stage: DiagnosticStage, val atElapsedMs: Long, val reason: String? = null)
 
+/** Compiled once: the ring is written on every accessibility event (audit A4-25). */
+private val SAFE_REASON = Regex("[A-Za-z0-9_.:-]+")
+
 /** In-memory ring buffer: metadata only, never offer text, addresses, screenshots or payloads. */
 class BoundedDiagnostics(private val capacity: Int = 64) {
     init { require(capacity in 1..256) }
     private val entries = ArrayDeque<DiagnosticEntry>(capacity)
     @Synchronized fun record(stage: DiagnosticStage, nowMs: Long, reason: String? = null) {
         if (entries.size == capacity) entries.removeFirst()
-        val safeReason = reason?.takeIf { it.length <= 48 && it.matches(Regex("[A-Za-z0-9_.:-]+")) }
+        val safeReason = reason?.takeIf { it.length <= 48 && it.matches(SAFE_REASON) }
         entries.addLast(DiagnosticEntry(stage, nowMs, safeReason ?: reason?.let { "redacted" }))
     }
     @Synchronized fun snapshot(): List<DiagnosticEntry> = entries.toList()

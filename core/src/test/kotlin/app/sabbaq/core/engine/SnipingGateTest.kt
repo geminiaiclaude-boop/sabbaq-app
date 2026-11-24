@@ -52,4 +52,32 @@ class SnipingGateTest {
         assertEquals("clock_tampered", back.reason)
         assertTrue(SnipingGate.check(true, true, now + 1000, now + 60_000L, now).allowed)
     }
+    /** Audit A1-01: with the server time anchored, the clock held back offline does not stretch the paid period. */
+    @Test fun a_clock_held_back_little_by_little_does_not_stretch_the_paid_period() {
+        val ends = now + 10 * 60_000L
+        // 30 minutes passed on the monotonic clock since the server said «now»; the wall clock was set back to stay before the end.
+        val trusted = TrustedClock.now(now, 1_000L, 7, 1_000L + 30 * 60_000L, 7)
+        val heldBack = SnipingGate.check(true, true, ends, now, now + 5 * 60_000L, trustedNowMs = trusted)
+        assertEquals("subscription_expired", heldBack.reason)
+        // Without an anchor (another boot) the gate is the wall clock's, as before.
+        assertTrue(SnipingGate.check(true, true, ends, now, now + 5 * 60_000L, trustedNowMs = TrustedClock.now(now, 1_000L, 7, 90_000L, 8)).allowed)
+    }
+
+    /** Audit A1-01: a clock set ahead by mistake and put right does not refuse a paying driver. */
+    @Test fun a_clock_set_ahead_then_put_right_refuses_nothing() {
+        val ends = now + 30L * 86_400_000L
+        val trusted = TrustedClock.now(now, 0L, 3, 60_000L, 3)
+        val ahead = SnipingGate.check(true, true, ends, now, now + 5 * 3_600_000L, trustedNowMs = trusted)
+        assertTrue(ahead.allowed)
+        assertEquals("the newest-seen time moves with the anchored time, not the wrong clock", now + 60_000L, ahead.newestSeenMs)
+        assertTrue(SnipingGate.check(true, true, ends, ahead.newestSeenMs, now + 120_000L, trustedNowMs = trusted).allowed)
+        assertEquals("clock_tampered", SnipingGate.check(true, true, ends, now, 0L).reason)
+    }
+
+    @Test fun no_anchor_without_a_saved_one_or_with_the_monotonic_clock_behind() {
+        assertEquals(null, TrustedClock.now(0L, 0L, 1, 5_000L, 1))
+        assertEquals(null, TrustedClock.now(now, 9_000L, 1, 5_000L, 1))
+        assertEquals(null, TrustedClock.now(now, 0L, -1, 5_000L, -1))
+        assertEquals(now + 5_000L, TrustedClock.now(now, 0L, 1, 5_000L, 1))
+    }
 }

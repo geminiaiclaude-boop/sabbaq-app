@@ -73,8 +73,15 @@ class PoiIndex(private val root: JsonObject) {
         }
         // The same street spelt another way: Jeeny writes Google's «Abdul Rahman Ibn Awf Rd», the city file has
         // «Abdul Rahman Bin Owf St» (2026-11-13: 283 offers rejected as «place unknown» for want of this match).
+        // The skeleton drops every vowel, so «Mahmoud» and «Muhammad» share one: only a spelling close word by word
+        // ([sameSpelling]) is the same name and a firm point; any other skeleton hit is a guess, treated as fuzzy (a
+        // wrong-place guess must never reject, rule 1.5).
         if (hits.isEmpty()) latinSkeleton(key, words)?.let { sk ->
-            bySkeleton(words)[sk]?.forEach { k -> (root[k] as? JsonObject)?.let { hits += Hit("exact", k, it) } }
+            bySkeleton(words)[sk]?.forEach { k ->
+                (root[k] as? JsonObject)?.let { hits += Hit(if (sameSpelling(key, k, words)) "exact" else "fuzzy", k, it) }
+            }
+            // A same-spelt name is the place: the guesses that only share its skeleton are not mixed in (audit A2-04).
+            if (hits.any { it.kind == "exact" }) hits.retainAll { it.kind == "exact" }
         }
         // The word-by-word scan walks every name (12 ms over Riyadh's 41 635 on a desktop, more on a phone, while the
         // offer waits): only when nothing above matched.
@@ -94,10 +101,12 @@ class PoiIndex(private val root: JsonObject) {
         if (hits.isEmpty()) return ResolvedCoords(null, emptyList(), null, 500.0)
         val points = ArrayList<DoubleArray>()
         val precision = ArrayList<Double>()
+        // Each point keeps the kind of the hit it came from: the point chosen says how firm it is (audit A2-04).
+        val kinds = ArrayList<String>()
         for (h in hits) {
             val pts = points(h.value)
             val p = precisionM(pts.size, h.kind, h.key)
-            for (pt in pts) { points += pt; precision += p }
+            for (pt in pts) { points += pt; precision += p; kinds += h.kind }
         }
         if (points.isEmpty()) return ResolvedCoords(null, emptyList(), null, 500.0)
         val driverKnown = !(driverLat == 0.0 && driverLng == 0.0)
@@ -113,7 +122,7 @@ class PoiIndex(private val root: JsonObject) {
         val chosen = if (driverKnown) {
             candidates.minByOrNull { ZoneGeo.haversineKm(driverLat, driverLng, points[it][0], points[it][1]) } ?: candidates.first()
         } else candidates.first()
-        return ResolvedCoords(points[chosen], candidates.map { points[it] }, hits.first().kind, precision[chosen])
+        return ResolvedCoords(points[chosen], candidates.map { points[it] }, kinds[chosen], precision[chosen])
     }
 
     /** `item.callback`: the point stored under a national short address, nearest the driver. */
@@ -129,9 +138,15 @@ class PoiIndex(private val root: JsonObject) {
         private val json = Json { ignoreUnknownKeys = true }
         private val SPLIT = Regex("[\\s,.\\-]+")
         private val NOT_LATIN = Regex("[^a-z0-9]+")
-        private val GENERIC = setOf("street", "road", "ave", "avenue", "blvd", "circle", "square", "building", "tower", "near",
-            "شارع", "طريق", "دوار", "حي", "ميدان", "مبنى", "برج", "عماره")
-        private val CITIES = setOf("amman", "عمان", "riyadh", "الرياض", "jeddah", "جده")
+        // Words as [tokens] gives them: folded, Arabic without its article («الشارع» is «شارع»).
+        private val GENERIC = setOf("street", "road", "ave", "avenue", "blvd", "boulevard", "circle", "square", "building", "tower",
+            "near", "hwy", "highway", "dist", "district", "the",
+            "شارع", "طريق", "دوار", "حي", "ميدان", "مبنى", "برج", "عماره", "مجمع", "مستشفى", "جامعه", "مركز")
+        // The cities of the reference engine's circles ([REGIONS]), in both languages (audit A2-09: three were known).
+        private val CITIES = setOf("amman", "عمان", "riyadh", "رياض", "jeddah", "jedda", "جده", "makkah", "mecca", "مكه",
+            "madinah", "medina", "مدينه", "dammam", "دمام", "khobar", "خبر", "taif", "طايف", "طائف", "buraydah", "بريده",
+            "tabuk", "تبوك", "abha", "ابها", "jazan", "jizan", "جازان", "hail", "حايل", "irbid", "اربد", "zarqa", "زرقاء",
+            "زرقا", "aqaba", "عقبه")
 
         /** The reference engine's 14 city circles (`P20.process`: lat, lng, radius km): Saudi cities, then Jordan. */
         private val REGIONS = arrayOf(
@@ -183,8 +198,33 @@ class PoiIndex(private val root: JsonObject) {
             return sb.takeIf { it.length >= 5 }?.toString()
         }
 
+        /**
+         * Whether two Latin names whose skeletons agree are one name spelt two ways: the words [latinSkeleton] keeps,
+         * «son of» unified, compared word by word (two edits, one for a word of 4 letters or fewer: «Awf»/«Owf»,
+         * «Naqib»/«Naqeeb»), or as one run of letters within two edits when the words were split differently
+         * («Abdulrahman»/«Abdul Rahman»). «Mahmoud»/«Muhammad» is not.
+         */
+        fun sameSpelling(a: String, b: String, words: SkeletonWords = SkeletonWords.BUILT_IN): Boolean {
+            fun kept(text: String) = text.lowercase().split(NOT_LATIN)
+                .filter { it.isNotEmpty() && !it.all(Char::isDigit) && it !in words.drop }
+                .map { if (it in words.son) "bin" else it }
+            val x = kept(a)
+            val y = kept(b)
+            if (x.isEmpty() || y.isEmpty()) return false
+            if (x.size == y.size) return x.indices.all { i -> withinEdits(if (maxOf(x[i].length, y[i].length) <= 4) 1 else 2, x[i], y[i]) }
+            return withinEdits(2, x.joinToString(""), y.joinToString(""))
+        }
+
         /** `item.observer`: words of 3+ characters that are not only digits. */
-        fun tokens(text: String): List<String> = text.split(SPLIT).filter { w -> w.length >= 3 && w.any { !it.isDigit() } }
+        fun tokens(text: String): List<String> =
+            text.split(SPLIT).filter { w -> w.length >= 3 && w.any { !it.isDigit() } }.map(::withoutArticle)
+
+        /**
+         * An Arabic word without its article: one source writes «العليا», another «عليا» (audit A2-09: the first-letter and
+         * word matches never met). Kept when what is left is under three letters («الم»).
+         */
+        fun withoutArticle(w: String): String =
+            if (w.length >= 5 && w.startsWith("ال") && w[2] in '؀'..'ۿ') w.substring(2) else w
 
         /** `item.provider`: the single word that is neither generic nor a city, else null. */
         fun distinctToken(tokens: List<String>): String? {
@@ -288,9 +328,12 @@ class PoiIndex(private val root: JsonObject) {
         }
 
         /** `item.execute`: street-like or multi-point matches are broad. */
+        // Names of a whole street, square or district, not one building (audit A2-09: «دوار», «ميدان» and «avenue» were not).
+        private val BROAD_START = listOf("طريق ", "شارع ", "حي ", "دوار ", "ميدان ", "الطريق ", "الشارع ", "الحي ", "الدوار ", "الميدان ")
+        private val BROAD_END = listOf(" street", " road", " rd", " st", " avenue", " ave", " highway", " hwy", " district")
+
         fun precisionM(pointCount: Int, kind: String, key: String): Double {
-            val broad = key.startsWith("طريق ") || key.startsWith("شارع ") || key.startsWith("حي ") ||
-                key.endsWith(" street") || key.endsWith(" road") || key.endsWith(" rd") || key.endsWith(" st") || pointCount > 1
+            val broad = BROAD_START.any { key.startsWith(it) } || BROAD_END.any { key.endsWith(it) } || pointCount > 1
             return when {
                 kind == "exact" && !broad -> 120.0
                 kind == "exact" -> 1500.0

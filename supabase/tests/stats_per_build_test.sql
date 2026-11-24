@@ -18,6 +18,8 @@ reset role;
 select set_config('request.jwt.claim.sub', '', false);
 select set_config('test.sb_min', (select value::text from public.app_config where key = 'min_version_code'), false);
 update public.app_config set value = '3609444'::jsonb where key = 'min_version_code';
+-- In force for the whole period, as a forced update days ago (0112 keeps each minimum from when it was set).
+update private.min_version_history set effective_at = now() - interval '30 days' where effective_at = (select max(effective_at) from private.min_version_history);
 delete from public.offer_telemetry_events;
 insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
     ('93000000-0000-0000-0000-000000000001', 'sb-admin@example.test', '{}'::jsonb, '{}'::jsonb),
@@ -53,8 +55,8 @@ select set_config('test.sb_ra_new', public.admin_ride_app_stats(7, '2.0.4-202611
 select set_config('test.sb_ra_old', public.admin_ride_app_stats(7, '2.0.3-20261104.1518')::text, false);
 reset role;
 
--- Without a build: the whole fleet, as before.
-select pg_temp.expect_sb((current_setting('test.sb_all')::jsonb #>> '{current,offers}')::int = 105, 'the fleet counts every build');
+-- Without a build: the fleet's builds that run; the stopped build has its own tab (0108).
+select pg_temp.expect_sb((current_setting('test.sb_all')::jsonb #>> '{current,offers}')::int = 100, 'the fleet counts the builds that run');
 select pg_temp.expect_sb(current_setting('test.sb_all')::jsonb -> 'version' = 'null'::jsonb, 'no build asked');
 -- One build: its own numbers, both periods.
 select pg_temp.expect_sb((current_setting('test.sb_new')::jsonb #>> '{current,offers}')::int = 100

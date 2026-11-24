@@ -1,0 +1,29 @@
+package app.sabbaq.admin
+
+import android.app.Application
+import app.sabbaq.LocaleManager
+import app.sabbaq.Settings
+import app.sabbaq.network.SupabaseClient
+import app.sabbaq.notifications.NotificationCenter
+import app.sabbaq.service.zones.ZoneStore
+import app.sabbaq.support.SupportFiles
+
+/**
+ * The administration app (owner, 2026-11-23): only what the admin panel reads is set up. None of the drivers' app's
+ * services, jobs, telemetry or crash reports start here, so an administrator's phone never counts in the fleet's numbers.
+ */
+class AdminApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        LocaleManager.restore(this)
+        Settings.init(this)
+        runCatching { Settings.applyNightMode() }
+        // The zone editor's local stores, the inbox of server messages and the support media cache.
+        ZoneStore.init(this)
+        runCatching { NotificationCenter.init(this) }
+        runCatching { SupportFiles.init(this) }
+        SupabaseClient.init(this)
+        // A new process starts with no session in memory; AdminActivity resumes the saved one.
+        SupabaseClient.clearSession(forget = false)
+    }
+}

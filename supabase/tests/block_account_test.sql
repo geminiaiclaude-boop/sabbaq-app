@@ -183,7 +183,9 @@ reset role;
 select pg_temp.expect_blk(exists (select 1 from private.block_collateral where account_id = 'fd000000-0000-0000-0000-000000000015'), 'the refusal is recorded durably');
 
 -- Every function a driver can call either checks the block or is listed here on purpose: support stays
--- open for an appeal, and the rest reveal nothing of the engine. A new function must choose.
+-- open for an appeal, and the rest reveal nothing of the engine. A new function must choose. 0096's two
+-- reads (my_phone: the account's own number, masked; my_subscription_history: its own transfers and codes)
+-- are like my_referrals; its three writes check the block.
 select pg_temp.expect_blk(missing is null, 'driver functions that neither check the block nor are exempt: ' || coalesce(missing, ''))
 from (select string_agg(p.proname, ', ') missing
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -192,8 +194,11 @@ from (select string_agg(p.proname, ', ') missing
         and has_function_privilege('authenticated', p.oid, 'execute')
         and p.proname not in ('app_update_info', 'current_trial_enabled', 'delete_my_account', 'ensure_driver_profile',
                               'ingest_offer_telemetry', 'is_admin', 'mark_notifications_read', 'my_notifications', 'my_referrals',
+                              'my_phone', 'my_subscription_history',
                               'account_may_delete_files', 'account_not_blocked', 'public_offer', 'register_driver', 'register_push_token',
                               'report_login_failure',
+                              -- 0114: storage policy helpers (the upload count, a receipt a request carries); the policies hold the block.
+                              'storage_upload_ok', 'receipt_in_use',
                               'social_links', 'support_my_thread', 'support_react', 'support_send', 'support_unread')
         and pg_get_functiondef(p.oid) !~ 'account_blocked|account_refused') s;
 

@@ -116,6 +116,13 @@ data class EngineConfig(
     val includeOn: Boolean get() = destHomeMode == DestinationMode.INCLUDE && destCheckEnabled
 
     /**
+     * The include rule actually checks something: include mode with at least one word. The raw switch stayed on and
+     * hidden when an older page flipped the chip to «exclude», or with no words: it added an always-true check, so
+     * under «or» every offer passed, one under the minimum fare included (ui review #25, 2026-11-20).
+     */
+    val includeActive: Boolean get() = includeOn && destKeywords.split(',').any { it.isNotBlank() }
+
+    /**
      * A condition that can turn an offer down is on, so turbo's instant tap (before any read) is off. The reference
      * engine `areAnyFiltersActive` counts the price and time checks, the include rule, the smart destination and
      * offers without a destination refused. Sabbaq counts every condition its decision applies (avoided words, zones,
@@ -139,7 +146,7 @@ data class EngineConfig(
     val needsFullTree: Boolean get() = destCheckEnabled || excludeOn || zoneStageOn || paymentFilterMode != PaymentMode.ALL
 
     /** A rule that needs the offer's destination: keywords, zones or the smart destination. */
-    val destinationMatters: Boolean get() = destCheckEnabled || excludeOn || zoneStageOn
+    val destinationMatters: Boolean get() = includeActive || excludeOn || zoneStageOn
 
     /** Any geographic rule is switched on, so the decision takes the full path (b9 fast-path guard). */
     val zoneStageOn: Boolean get() = smartDestActive || destZonesEnabled || destExcludeZonesEnabled || sharedZonesOn
@@ -154,14 +161,19 @@ data class EngineConfig(
     /** Compiled once per change of the extra words or the policy: a reader is made for every frame. */
     fun lexicon(): JeenyLexicon {
         val key = LexiconCache.Key(acceptKeywordsExtra, timeKeywordsExtra, currencyKeywordsExtra, noiseKeywordsExtra, policy)
-        LexiconCache.last?.let { (k, lex) -> if (k == key) return lex }
+        LexiconCache.entries.firstOrNull { it.first == key }?.let { return it.second }
         return JeenyLexicon(acceptKeywordsExtra, timeKeywordsExtra, currencyKeywordsExtra, noiseKeywordsExtra, policy)
-            .also { LexiconCache.last = key to it }
+            .also { lex -> LexiconCache.entries = (listOf(key to lex) + LexiconCache.entries.filter { it.first != key }).take(LexiconCache.SIZE) }
     }
 }
 
-/** The last compiled lexicon and what it was compiled from. */
+/**
+ * The last compiled lexicons and what they were compiled from, newest first. A few, not one: a shadow check or a warm-up
+ * with other words evicted the live lexicon, and the next offer compiled its patterns again (audit A1-20). The list is
+ * replaced whole, never changed in place, so a reader on another thread sees one list or the next.
+ */
 private object LexiconCache {
+    const val SIZE = 4
     data class Key(val accept: String, val time: String, val currency: String, val noise: String, val policy: EnginePolicy)
-    @app.sabbaq.core.Shared var last: Pair<Key, JeenyLexicon>? = null
+    @app.sabbaq.core.Shared var entries: List<Pair<Key, JeenyLexicon>> = emptyList()
 }

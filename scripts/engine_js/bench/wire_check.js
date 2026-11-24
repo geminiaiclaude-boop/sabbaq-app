@@ -20,3 +20,5 @@ const rounds = 20, t0 = process.hrtime.bigint();
 for (let r = 0; r < rounds; r++) for (const c of parity.cases) api.engineRead("jeeny", c.version, 2400, c.tree, false, true, 60, 0, 0, false);
 const us = Number(process.hrtime.bigint() - t0) / 1000 / (rounds * parity.cases.length);
 console.log(`api ${api.engineApi()} same ${same} differ ${differ} per_read_with_wire_us ${us.toFixed(0)}`);
+// JS that reads otherwise than the JVM fails the check (audit A8-09).
+if (differ > 0 || vdiffer > 0) process.exit(1);

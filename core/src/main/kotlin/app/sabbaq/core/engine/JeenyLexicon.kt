@@ -38,10 +38,9 @@ class JeenyLexicon(
             }
             Rx(parts.joinToString("|").ifEmpty { "(?!)" }, true)
         }
-    val time: Rx = Rx(
-        "(?<!\\d)(\\d+)\\s*(?:" + (policy.list("jeeny.time_words") + split(timeExtra)).joinToString("|") { Rx.quote(it) } + ")",
-        true,
-    )
+    // A Latin time word ends there, a plural «s» or the «t» of «mnt» aside: «20 Mina Street» is an address, not 20
+    // minutes (audit A1-07). An Arabic word keeps matching its beginning («دقائ» for every form of «دقائق»).
+    val time: Rx = timeAfterNumber(policy.list("jeeny.time_words") + split(timeExtra))
     val hasTimeExtra: Boolean = split(timeExtra).isNotEmpty()
     val timeHints: List<String> = policy.list("jeeny.time_hints").map { it.lowercase() }
     val strongAccept: Rx = anyOf(strongWords)
@@ -119,15 +118,30 @@ class JeenyLexicon(
         val CASH_PATTERN: Rx = anyOf(CASH)
 
         private const val CURRENCY_MARKS = "\\$|JOD|SAR|د\\.أ|د\\.ا|د\\.|﷼|ر\\.س|⃁"
+        /** An amount: thousands grouped by commas («1,500», «1,250.50»), else a decimal point or a decimal comma (audit A1-07). */
+        private const val AMOUNT = "\\d{1,3}(?:,\\d{3})+(?:[\\.٫]\\d{1,2})?(?!\\d)|\\d+(?:[\\.٫]\\d+|,\\d{1,2}(?!\\d))?"
         /** Amount next to a currency mark; case-sensitive like the reference engine. */
         val PRICE: Rx = Rx(
-            "(?:$CURRENCY_MARKS)\\s*(\\d+(?:[\\.٫]\\d+|,\\d{1,2}(?!\\d))?)|(\\d+(?:[\\.٫]\\d+|,\\d{1,2}(?!\\d))?)\\s*(?:$CURRENCY_MARKS)",
+            "(?:$CURRENCY_MARKS)\\s*($AMOUNT)|($AMOUNT)\\s*(?:$CURRENCY_MARKS)",
         )
         val NON_NUMBER: Rx = Rx("[^0-9.,٫]")
-        private val FIRST_NUMBER: Rx = Rx("\\d+(?:[.٫]\\d+|,\\d{1,2}(?!\\d))?")
+        private val FIRST_NUMBER: Rx = Rx(AMOUNT)
 
         /** An amount as written, decimal point, Arabic decimal or decimal comma, to a number. */
-        fun amount(raw: String?): Double? = raw?.replace('٫', '.')?.replace(',', '.')?.toDoubleOrNull()
+        fun amount(raw: String?): Double? {
+            raw ?: return null
+            // Thousands commas go; a single comma before one or two digits is the decimal mark.
+            val plain = if (THOUSANDS.matches(raw)) raw.replace(",", "") else raw.replace(',', '.')
+            return plain.replace('٫', '.').toDoubleOrNull()
+        }
+        private val THOUSANDS = Regex("^\\d{1,3}(?:,\\d{3})+(?:[.٫]\\d{1,2})?$")
+
+        /** The decimals written in an amount ([amount]'s reading): «25,50» two, «1,500» none (audit A1-08). */
+        fun decimalsOf(raw: String?): Int {
+            raw ?: return 0
+            val plain = if (THOUSANDS.matches(raw)) raw.replace(",", "") else raw.replace(',', '.')
+            return plain.replace('\u066b', '.').substringAfter('.', "").length
+        }
 
         /** The first number in [norm] with its decimals, never glued to a currency dot («25.50 ر.س»). */
         fun firstNumber(norm: String): String? = FIRST_NUMBER.first(norm)
@@ -145,7 +159,8 @@ class JeenyLexicon(
         )
 
         /** The amount of a dinar price written with three decimals, or null. */
-        fun jodAmount(norm: String): Double? = amount(JOD_PRICE.group(norm, 1, 2))
+        // Its comma is the decimal mark (three decimals), never a thousands comma.
+        fun jodAmount(norm: String): Double? = JOD_PRICE.group(norm, 1, 2)?.replace(',', '.')?.replace('٫', '.')?.toDoubleOrNull()
 
         /** The amount next to a currency mark ([PRICE]), three-decimal dinars first; null when none is written. */
         fun priceAmount(norm: String): Double? = jodAmount(norm) ?: amount(PRICE.groupNotBlank(norm, 1, 2))
@@ -159,14 +174,30 @@ class JeenyLexicon(
          * a Latin one stands alone, plural or not («5 min», «5 mins», «900 m»).
          */
         fun unitAfterNumber(words: List<String>): Rx {
-            val (latin, arabic) = words.map { it.trim() }.filter { it.isNotEmpty() }.partition { w -> w.any { it in 'a'..'z' || it in 'A'..'Z' } }
+            // «كم» was read as «ك» + the unit «م»; with «م» now alone it is a word of its own, kept even when a remote
+            // list leaves it out, or «12 كم» stops being a distance on every phone of that policy.
+            val (latin, arabic) = (words + "كم").map { it.trim() }.filter { it.isNotEmpty() }.distinct().partition { w -> w.any { it in 'a'..'z' || it in 'A'..'Z' } }
             val alt = { l: List<String> -> l.joinToString("|") { Rx.quote(it) } }
+            // A one-letter Arabic unit («م») only on its own: after other letters it is the end of a word, and
+            // «25 مستلام» (a currency word) read as a distance dropped the fare (audit A1-07).
+            val (single, longer) = arabic.partition { it.length == 1 }
             val parts = buildList {
-                if (arabic.isNotEmpty()) add("${Rx.ARABIC}*(?:${alt(arabic)})")
+                if (longer.isNotEmpty()) add("${Rx.ARABIC}*(?:${alt(longer)})")
+                if (single.isNotEmpty()) add("(?:${alt(single)})")
                 if (latin.isNotEmpty()) add("(?:${alt(latin)})s?")
             }
             if (parts.isEmpty()) return Rx.NOTHING
             return Rx("\\d\\s*(?:" + parts.joinToString("|") + ")(?!\\p{L})", true)
+        }
+
+        /** The minutes before a time word ([time]); no words match nothing (an empty list matched every number). */
+        fun timeAfterNumber(words: List<String>): Rx {
+            val l = words.map { it.trim() }.filter { it.isNotEmpty() }
+            if (l.isEmpty()) return Rx.NOTHING
+            val alt = l.joinToString("|") { w ->
+                if (w.any { it in 'a'..'z' || it in 'A'..'Z' }) Rx.quote(w) + "(?:s|t)?(?!\\p{L})" else Rx.quote(w)
+            }
+            return Rx("(?<!\\d)(\\d+)\\s*(?:$alt)", true)
         }
 
         /** Any of [words] anywhere in a text. No words match nothing: an empty pattern matched every text. */

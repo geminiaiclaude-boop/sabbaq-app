@@ -1,6 +1,6 @@
 ---
 name: engine-repair
-description: Repair Sabbaq's accept engine remotely for a ride-app version that broke accepting or reading, by writing and publishing a screen profile in shadow. Use when the owner sends «إصلاح محرك سبّاق: <app> <version>» (copied from the admin panel's «إصلاح المحرك الذاتي» card), or asks to fix the engine for a new Jeeny/Bolt/Petra version without an app update.
+description: Repair Sabbaq's accept engine remotely for a ride-app version that broke accepting or reading, by writing and publishing a screen profile in shadow, or by fixing the offer-notification path's words. Use when the owner sends «إصلاح محرك سبّاق: <app> <version>» or «إصلاح محرك سبّاق (إشعار): jeeny <version>» (copied from the admin panel's «إصلاح المحرك الذاتي» card), or asks to fix the engine for a new Jeeny/Bolt/Petra version without an app update.
 ---
 
 # Engine repair (screen profile) — Claude Code is the writer
@@ -34,8 +34,15 @@ Decide whether the problem is the **tap** (taps not confirmed: target or method)
 
 ```sql
 select id, received_at::text received_at, provider, target_app_version, reason, nodes from public.screen_samples
-where provider = '<app>' and target_app_version in ('<version>', '<previous working version>') order by received_at desc limit 40;
+where provider = '<app>' and target_app_version in ('<version>', '<previous working version>')
+  and reason not like 'notif\_%' order by received_at desc limit 40;
 ```
+
+`notif_*` samples are Jeeny's offer *notification* lines (no node tree, no bounds; handbook item 32): a screen profile
+never applies to them. A notification problem is fixed with words in the policy's lists (`jeeny.time_words`,
+`jeeny.currency`, `jeeny.strong_accept`, `jeeny.reject`, which the notification reader shares), or turned off with the
+schema-11 switch `notification_accept`; check them in the admin panel's «جرّب على عيّنات الشاشات», which reads
+`notif_*` samples with the notification reader.
 
 Results can be large: keep them in a page variable, then add a button that copies it to the clipboard and click it
 (clipboard writes need a user gesture), read it with `Get-Clipboard -Raw` into
@@ -48,7 +55,10 @@ object, no `id`/`app`/`mode`/`versions` (the server sets them). Must have `when`
 that version and on no other screen) and `accept`. For a tap problem set `accept.climb` / `accept.max_share` /
 `accept.point` so the tap lands on the button, not on a tall clickable card; for a read problem add `price` /
 `minutes` / `destination` finders. Selectors only (`id`, `text`, `starts`, `contains`, `cls`, `clickable`, `region`,
-`in: "accept"`); no regular expressions exist. Never use masked text (runs of one letter).
+`in: "accept"`); no regular expressions exist. Never use masked text (runs of one letter). Exact `text` markers are fragile on the published builds (before the
+2026-11-19 matcher fix): samples arrive with whitespace folded, the live screen may keep two spaces where a value is
+empty («يبعُد  دقائق»), so v3/v4's exact marker never matched a phone. Prefer `starts` + `contains`. After publishing,
+check `ACCEPT_LEARNED` `pf:%` events appear within hours: none means the profile never applies.
 
 ## 4. Prove it on the samples
 
@@ -78,3 +88,25 @@ repository: the profile lives in `public.engine_policies`.
 
 What broke, what the profile does, the replay numbers, and that promotion to live and approval are automatic, with
 the notifications they will receive. Close the Chrome tab you opened.
+
+## Notification request («إصلاح محرك سبّاق (إشعار)»)
+
+`private.autoheal_notification_watch` (0101) logged `notif_waiting` for a Jeeny version: its offer notifications are not
+read (`notif_read`) or the accepts sent from them are not confirmed (`notif_accept`). No screen profile applies (the
+notification has no node tree). Steps:
+
+1. Evidence: `select stage, reason_code, sum(event_count), count(distinct ingested_by) from public.offer_telemetry_events
+   where received_at > now() - interval '24 hours' and provider = 'jeeny' and target_app_version = '<version>'
+   and reason_code like 'notif%' group by 1, 2 order by 3 desc;` and the samples
+   `select id, reason, nodes from public.screen_samples where reason like 'notif\_%' and target_app_version = '<version>'
+   order by received_at desc limit 40;` (fetch them as in step 2).
+2. `notif_read`: read the lines. A new time or currency wording goes into the policy's lists (`jeeny.time_words`,
+   `jeeny.time_hints`, `jeeny.currency`); new action titles into `jeeny.strong_accept` / `jeeny.reject`. Prove it with
+   `core` `JeenyNotificationReader` on the sample lines (a small JUnit run, or the admin panel's «جرّب على عيّنات
+   الشاشات», which reads `notif_*` samples with that reader). Learning may already propose the word (0100): approving it
+   in «التعلم» is the same fix.
+3. `notif_accept`: sent accepts not confirmed. Check `notif_accept_failed` (Android refused the action) against
+   `notif_unconfirmed` (sent, no trip seen). If Jeeny changed how its accept action works, the fix is the schema-11
+   switch `notification_accept: false` (window path only) in a draft started from the active policy.
+4. Publish as any policy (draft from the active one, rollout, the guard watches it); never `autoheal_submit`.
+5. Tell the owner in Arabic what broke, the evidence, and the change.

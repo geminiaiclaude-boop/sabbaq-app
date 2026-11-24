@@ -244,9 +244,9 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                     }
                 }
                 val lower = norm.lowercase()
-                if (readPayment && !cardSeen) {
-                    if (lex.card.found(lower)) cardSeen = true
-                    else if (!cashSeen && lex.cash.found(lower)) cashSeen = true
+                if (readPayment) {
+                    if (!cardSeen && lex.card.found(lower)) cardSeen = true
+                    if (!cashSeen && lex.cash.found(lower)) cashSeen = true
                 }
                 val className = node.className.orEmpty()
                 if ("TextureView" in className || "google map" in lower || "map marker" in lower) {
@@ -298,7 +298,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                     val earning = SplitFare.isEarning(lower, earnWords)
                     if (hasDigit && norm.length < 10 && !lex.currency.found(norm) && !earning && !lex.unit.found(norm) &&
                         !JeenyLexicon.LEADING_DISTANCE.found(lower) && !lex.time.found(norm)) {
-                        val value = JeenyLexicon.firstNumber(norm)?.replace(",", ".")?.replace("٫", ".")?.toDoubleOrNull()
+                        val value = JeenyLexicon.amount(JeenyLexicon.firstNumber(norm))
                         val b = node.bounds()
                         if (value != null && value in 0.5..500.0 && b.top > priceFloor) fareNumbers += SplitFare.Spot(b.centerX, b.centerY, value)
                     } else if (!hasDigit && (lex.currency.found(norm) || earning)) {
@@ -310,9 +310,9 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 if (price == null && !isTimeNode && !disabled) {
                     if (!currencySeen && !lex.currency.found(norm) && '$' !in norm) {
                         if (norm.length < 10 && norm.any { it in '0'..'9' }) {
-                            val digits = (JeenyLexicon.firstNumber(norm)?.replace(",", ".")?.replace("٫", ".") ?: "")
-                            val value = digits.toDoubleOrNull()
-                            val decimals = digits.substringAfter('.', "").length
+                            val raw = JeenyLexicon.firstNumber(norm)
+                            val value = JeenyLexicon.amount(raw)
+                            val decimals = JeenyLexicon.decimalsOf(raw)
                             if (value != null && value in 0.5..500.0 &&
                                 !lex.unit.found(norm) &&
                                 !JeenyLexicon.LEADING_DISTANCE.found(lower) &&
@@ -332,8 +332,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                             priceViewId = node.viewIdSafe()
                         }
                         if (price == null) {
-                            val digits = (JeenyLexicon.firstNumber(norm)?.replace(",", ".")?.replace("٫", ".") ?: "")
-                            val value = digits.toDoubleOrNull()
+                            val digits = JeenyLexicon.firstNumber(norm)
+                            val value = JeenyLexicon.amount(digits)
                             if (value != null && value > 0.0 && node.bounds().top > priceFloor) {
                                 val hasCurrency = lex.currency.found(norm)
                                 val unit = lex.unit.found(norm)
@@ -341,7 +341,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                                 if (hasCurrency && !unit && !looksLikeTime && value in 0.1..800.0) {
                                     price = value
                                 } else if (!unit && !looksLikeTime && norm.length < 10 && value in 0.5..500.0) {
-                                    val decimals = digits.substringAfter('.', "").length
+                                    val decimals = JeenyLexicon.decimalsOf(digits)
                                     if (fallbackPrice == null || decimals > fallbackDecimals) {
                                         fallbackDecimals = decimals
                                         fallbackPrice = value
@@ -349,6 +349,15 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                                 }
                             }
                         }
+                    }
+                }
+
+                // A line with the time and the fare together («يبعد 4 دقائق • 25.50 ر.س»): the time was taken above, and a
+                // number next to a currency mark cannot be the minutes, so the fare is taken from it too (audit A1-08).
+                if (price == null && isTimeNode && !disabled) {
+                    JeenyLexicon.priceAmount(norm)?.takeIf { it in 0.1..800.0 && node.bounds().top > priceFloor }?.let {
+                        price = it
+                        priceViewId = node.viewIdSafe()
                     }
                 }
 
@@ -392,8 +401,14 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
 
             enqueueChildren(node, queue, maxNodes)
 
-            val hasPrice = price != null || fallbackPrice != null || acceptLabelFare != null
-            if (hasPrice && minutes != null && acceptFound && (addresses.size >= 2 || !collect)) break
+            // Only a fare next to a currency mark (or in the accept label) ends the walk: a bare number such as the rider's
+            // «4.9» came before the real «35.00 SAR» and stopped the read there (audit A1-08). A driver whose conditions read
+            // the payment or the map markers has the screen walked to its node cap, so a later badge is not missed.
+            val hasPrice = (price != null || acceptLabelFare != null) && !readPayment && !wantMarkers
+            // A bare minutes number (the map's «17 mins» trip label) does not end the walk: the card's «يبعد 5» may still
+            // come, and only nodes visited before the break can replace it (bounded by maxNodes and the deadlines).
+            val minutesFinal = minutes != null && (minutesAnchored || minutesSource != "read")
+            if (hasPrice && minutesFinal && acceptFound && (addresses.size >= 2 || !collect)) break
             if (activeRide && !acceptFound && hasPrice) break
             if (online) break
         }
@@ -432,12 +447,15 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         val collectMode = collect || (addressWhenNoPrice && finalPrice == null)
         val destination: String?
         val ambiguous: Boolean
+        // The lines joined first (a vague line and its city are one address): one address on two lines is the pickup
+        // alone, never a pickup and a destination (audit A1-10).
+        val joined = SplitAddress.join(addresses.toList())
         when {
             dropoffLabelled != null -> { destination = dropoffLabelled; ambiguous = false }
-            addresses.size >= 2 -> { destination = SplitAddress.join(addresses.toList()).last(); ambiguous = false }
+            joined.size >= 2 -> { destination = joined.last(); ambiguous = false }
             else -> { destination = null; ambiguous = true }
         }
-        val pickup = pickupLabelled ?: if (addresses.size >= 2) addresses.first().takeIf { it != destination } else null
+        val pickup = pickupLabelled ?: if (joined.size >= 2) joined.first().takeIf { it != destination } else null
         val priceOptional = !config.priceFilterOn ||
             (ambiguous && (collect || (collectMode && config.snipingNoDest)))
 
@@ -458,7 +476,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 price = finalPrice, minutes = minutes, destination = destination, acceptNode = node, minutesSource = minutesSource,
                 addressAmbiguous = ambiguous, clickX = clickX, clickY = clickY, addresses = addresses.toList(),
                 pickup = pickup, acceptViewId = acceptViewId,
-                payment = when { cardSeen -> Payment.CARD; cashSeen -> Payment.CASH; else -> Payment.UNKNOWN }, priceViewId = priceViewId, timeViewId = timeViewId,
+                // Both words on one card («نقدًا» and «أضف بطاقة») say nothing sure: unknown, never a rejection by itself (rule 1.5).
+                payment = when { cardSeen && cashSeen -> Payment.UNKNOWN; cardSeen -> Payment.CARD; cashSeen -> Payment.CASH; else -> Payment.UNKNOWN }, priceViewId = priceViewId, timeViewId = timeViewId,
                 nodesVisited = visited,
                 markers = markers.map { intArrayOf((it shr 32).toInt(), it.toInt()) },
                 acceptWord = acceptWord,
@@ -584,7 +603,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         /** Whether [node] lies under [ancestor] (a few levels: Jeeny's button sits two under its sheet). */
         private fun within(node: UiNode, ancestor: UiNode): Boolean {
             var p = runCatching { node.parent() }.getOrNull()
-            repeat(8) {
+            // Compose nests more than eight containers between the offer sheet and its button (audit A1-26).
+            repeat(32) {
                 if (p == null) return false
                 if (p == ancestor) return true
                 p = runCatching { p?.parent() }.getOrNull()

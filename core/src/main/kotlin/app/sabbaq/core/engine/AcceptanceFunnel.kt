@@ -100,7 +100,8 @@ class AcceptanceFunnel(private val nowMs: () -> Long) {
         val current = nowMs() / 60_000L
         val total = HashMap<String, Int>()
         for (i in 0 until WINDOW_MINUTES) {
-            if (bucketMinute[i] < 0 || current - bucketMinute[i] >= WINDOW_MINUTES) continue
+            // A bucket ahead of now (the clock was set back) is not counted either (audit A1-19).
+            if (bucketMinute[i] < 0 || current - bucketMinute[i] !in 0 until WINDOW_MINUTES) continue
             for ((k, v) in buckets[i]) total[k] = (total[k] ?: 0) + v
         }
         FunnelSnapshot(total, serviceConnected, lastEventAtMs, lastGateBlockAtMs, lastGateReason, lastTapAtMs, onTripLocked())
@@ -110,7 +111,8 @@ class AcceptanceFunnel(private val nowMs: () -> Long) {
 
     private fun add(key: String) {
         val minute = nowMs() / 60_000L
-        val i = (minute % WINDOW_MINUTES).toInt()
+        // Never a negative index, whatever the clock says (audit A1-19).
+        val i = (((minute % WINDOW_MINUTES) + WINDOW_MINUTES) % WINDOW_MINUTES).toInt()
         if (bucketMinute[i] != minute) { buckets[i].clear(); bucketMinute[i] = minute }
         buckets[i][key] = (buckets[i][key] ?: 0) + 1
     }

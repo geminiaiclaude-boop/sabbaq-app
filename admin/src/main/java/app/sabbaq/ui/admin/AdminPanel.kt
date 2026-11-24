@@ -1,0 +1,427 @@
+package app.sabbaq.ui.admin
+
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import app.sabbaq.ui.SabbaqChip
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.horizontalScroll
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.background
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import app.sabbaq.LocaleManager
+import app.sabbaq.admin.R
+import androidx.compose.ui.res.stringResource
+import app.sabbaq.admin.AdminHome
+import app.sabbaq.admin.AdminRepository
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import app.sabbaq.network.SupabaseClient
+import app.sabbaq.network.SupabaseClient.FeatureFailure
+import app.sabbaq.ui.SabbaqButton
+import app.sabbaq.ui.SabbaqCard
+import app.sabbaq.ui.SabbaqMessage
+import kotlinx.coroutines.delay
+
+/**
+ * Seven sections (owner, 2026-11-03; statistics 2026-11-08): what waits first, the app's statistics, then drivers,
+ * money, messages, diagnosis and settings.
+ */
+enum class AdminSection(val labelRes: Int) {
+    HOME(R.string.adm_sec_home),
+    STATS(R.string.adm_sec_stats),
+    DRIVERS(R.string.adm_sec_drivers),
+    PAYMENTS(R.string.adm_sec_payments),
+    COMMS(R.string.adm_sec_comms),
+    DIAGNOSIS(R.string.adm_sec_telemetry),
+    SETTINGS(R.string.adm_sec_settings),
+}
+
+/** The sub-pages of «المدفوعات». */
+enum class PaymentsPart { REQUESTS, REVENUE, CODES, BANK }
+
+/** The sub-pages of «التواصل». */
+enum class CommsPart { SUPPORT, NOTIFICATIONS, ANNOUNCEMENTS, SOCIAL }
+
+/** The sub-pages of «الإعدادات». */
+enum class SettingsPart { OFFER, ENGINE, REFERRALS, RELEASES, PLACES, LEARNING, PROFILES, ADMINS, AUDIT }
+
+/** What one section asks another to open: a driver's diagnosis, a notification to one driver, a chat. */
+sealed interface AdminRequest {
+    data class DiagnoseDriver(val driverId: String, val name: String) : AdminRequest
+    data class DiagnoseSupportId(val supportId: String) : AdminRequest
+    data class NotifyDriver(val driverId: String, val name: String) : AdminRequest
+    data class MessageDriver(val driverId: String) : AdminRequest
+    data class OpenDriver(val driverId: String) : AdminRequest
+    data class OpenDrivers(val filter: app.sabbaq.admin.DriverFilter, val query: String) : AdminRequest
+    data object NotifyGroup : AdminRequest
+    data object LoginHealth : AdminRequest
+    data class OpenJourney(val scope: String) : AdminRequest
+}
+
+private enum class Access { CHECKING, GRANTED, DENIED, FAILED }
+
+private const val HOME_POLL_MILLIS = 30_000L
+
+/**
+ * The native administration. The account's admin role is confirmed once on entry; after that
+ * every call carries the app's own session and the server's require_admin() checks it, so there
+ * is no second sign-in and no web page in between. Each section loads only when opened.
+ */
+@Composable
+fun AdminPanel() {
+    val session = remember { AdminSession() }
+    var attempt by remember { mutableIntStateOf(0) }
+    var access by remember { mutableStateOf(Access.CHECKING) }
+    var accessFailure by remember { mutableStateOf<FeatureFailure?>(null) }
+    // Once the panel was open, the idle lock and the re-check draw over it instead of replacing it, so every unsaved
+    // draft below survives the 15-minute lock (review admin #27). Only a refused role removes it.
+    var everGranted by remember { mutableStateOf(false) }
+
+    LaunchedEffect(attempt) {
+        access = Access.CHECKING
+        val result = SupabaseClient.adminAccess()
+        accessFailure = result.exceptionOrNull()?.let(SupabaseClient::featureFailureOf)
+        // The role decides what the panel shows (0124); unknown, the server still decides every call.
+        if (result.getOrNull() == true) session.role = AdminRoles.of(app.sabbaq.admin.AdminRepository.myRole().getOrNull())
+        access = when (result.getOrNull()) {
+            true -> Access.GRANTED.also { session.unlock(); everGranted = true }
+            false -> Access.DENIED.also { everGranted = false }
+            null -> if (accessFailure == FeatureFailure.SESSION) Access.DENIED else Access.FAILED
+        }
+    }
+    // Support files of purged conversations are deleted to save storage (0085), at most once a day, in the background.
+    LaunchedEffect(access) {
+        if (access != Access.GRANTED) return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        if (now - app.sabbaq.Settings.supportCleanupAtMs < 24 * 3_600_000L) return@LaunchedEffect
+        // Receipt photos no request names any more go in the same daily sweep (0114); a server before 0114 has no
+        // listing, which fails here without stopping the support sweep.
+        val support = SupabaseClient.adminDeleteSupportOrphans()
+        SupabaseClient.adminDeleteReceiptOrphans()
+        if (support.isSuccess) app.sabbaq.Settings.supportCleanupAtMs = now
+    }
+    // Inactivity locks the panel; the lock is checked again whenever the screen comes back.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner, access) {
+        if (access != Access.GRANTED) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                if (session.idleMillis() >= AdminSession.IDLE_LIMIT_MILLIS) session.lock(if (LocaleManager.isArabic()) "انتهت الجلسة بسبب عدم النشاط." else "The session ended due to inactivity.")
+                delay(30_000)
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize().pointerInput(Unit) {
+        awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); session.touch() } }
+    }) {
+        val covered = access != Access.GRANTED || session.locked != null
+        // Under the cover the panel is out of reach of TalkBack and the back key too, not only of touch (audit A6-03).
+        if (access == Access.GRANTED || (everGranted && access != Access.DENIED)) Box(
+            if (covered) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()
+        ) { AdminWorkspace(session) }
+        BackHandler(enabled = covered && session.locked != null) {}
+        if (covered) AdminCover(opaque = everGranted) {
+            when {
+                access == Access.CHECKING -> {
+                    CircularProgressIndicator()
+                    Text(stringResource(R.string.adm_checking), style = MaterialTheme.typography.bodyMedium)
+                }
+                access == Access.DENIED -> AdminGate(
+                    if (accessFailure == FeatureFailure.SESSION) stringResource(R.string.adm_denied_session)
+                    else stringResource(R.string.adm_denied),
+                    retry = { attempt++ },
+                )
+                access == Access.FAILED -> AdminGate(
+                    if (accessFailure == FeatureFailure.OFFLINE) stringResource(R.string.adm_failed_offline)
+                    else stringResource(R.string.adm_failed),
+                    retry = { attempt++ },
+                )
+                // After the idle lock the phone's own lock confirms who is there before the role is asked again
+                // (audit A6-03: the same tap reopened the panel for anyone holding an unlocked phone).
+                else -> {
+                    val confirm = rememberDeviceConfirm { attempt++ }
+                    AdminGate(session.locked.orEmpty(), retry = confirm, retryText = stringResource(R.string.adm_continue))
+                }
+            }
+        }
+        AdminToastHost(Modifier.align(Alignment.TopCenter))
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { AdminToast.reset() } }
+}
+
+/**
+ * The lock, the access check or its failure drawn over the workspace: opaque so nothing of the panel shows while it is
+ * locked, and it takes every touch so nothing below can be pressed.
+ */
+@Composable
+private fun AdminCover(opaque: Boolean, content: @Composable () -> Unit) {
+    Box(
+        Modifier.fillMaxSize()
+            .then(if (opaque) Modifier.background(MaterialTheme.colorScheme.background) else Modifier)
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent().changes.forEach { it.consume() } } } }
+            .testTag("admin-cover"),
+    ) { AdminCentered(content) }
+}
+
+/**
+ * Asks for the phone's own unlock (PIN, pattern or fingerprint) and then runs [onConfirmed]; a phone with no screen
+ * lock has nothing to ask, so it runs at once.
+ */
+@Composable
+private fun rememberDeviceConfirm(onConfirmed: () -> Unit): () -> Unit {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val latest = androidx.compose.runtime.rememberUpdatedState(onConfirmed)
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result -> if (result.resultCode == android.app.Activity.RESULT_OK) latest.value() }
+    return remember(context) {
+        {
+            val keyguard = context.getSystemService(android.app.KeyguardManager::class.java)
+            @Suppress("DEPRECATION")
+            val intent = if (keyguard?.isDeviceSecure == true) keyguard.createConfirmDeviceCredentialIntent(
+                if (LocaleManager.isArabic()) "لوحة إدارة سبّاق" else "Sabbaq administration",
+                if (LocaleManager.isArabic()) "تأكيد أنك صاحب الجوال" else "Confirm it is you",
+            ) else null
+            if (intent == null) latest.value() else runCatching { launcher.launch(intent) }.onFailure { latest.value() }
+        }
+    }
+}
+
+@Composable
+private fun AdminCentered(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) { content() }
+    }
+}
+
+@Composable
+private fun AdminGate(message: String, retry: () -> Unit, retryText: String = "") {
+    run {
+        Column(Modifier.widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            SabbaqCard(title = stringResource(R.string.adm_panel_title)) {
+                SabbaqMessage(message, isError = true)
+                SabbaqButton(retryText.ifEmpty { stringResource(app.sabbaq.R.string.ss_retry) }, onClick = retry, modifier = Modifier.testTag("admin-retry"))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun AdminWorkspace(session: AdminSession) {
+    val ar = LocaleManager.isArabic()
+    var section by rememberSaveable { mutableStateOf(AdminSection.HOME) }
+    var paymentsPart by rememberSaveable { mutableStateOf(PaymentsPart.REQUESTS) }
+    var commsPart by rememberSaveable { mutableStateOf(CommsPart.SUPPORT) }
+    var settingsPart by rememberSaveable { mutableStateOf(SettingsPart.OFFER) }
+    var request by remember { mutableStateOf<AdminRequest?>(null) }
+    var home by remember { mutableStateOf<AdminHome?>(null) }
+    var homeFailure by remember { mutableStateOf<String?>(null) }
+    var homeLoading by remember { mutableStateOf(false) }
+    var homeReload by remember { mutableIntStateOf(0) }
+    var supportUnread by remember { mutableStateOf<Int?>(null) }
+    val open: (AdminRequest) -> Unit = { next ->
+        request = next
+        when (next) {
+            is AdminRequest.DiagnoseDriver, is AdminRequest.DiagnoseSupportId, AdminRequest.LoginHealth -> section = AdminSection.DIAGNOSIS
+            is AdminRequest.NotifyDriver, AdminRequest.NotifyGroup -> { section = AdminSection.COMMS; commsPart = CommsPart.NOTIFICATIONS }
+            is AdminRequest.MessageDriver -> { section = AdminSection.COMMS; commsPart = CommsPart.SUPPORT }
+            is AdminRequest.OpenDriver, is AdminRequest.OpenDrivers, is AdminRequest.OpenJourney -> section = AdminSection.DRIVERS
+        }
+    }
+    val go: (HomeTarget) -> Unit = { target ->
+        when (target) {
+            is HomeTarget.Drivers -> open(AdminRequest.OpenDrivers(target.filter, target.query))
+            HomeTarget.PaymentRequests -> { section = AdminSection.PAYMENTS; paymentsPart = PaymentsPart.REQUESTS }
+            HomeTarget.Revenue -> { section = AdminSection.PAYMENTS; paymentsPart = PaymentsPart.REVENUE }
+            HomeTarget.Support -> { section = AdminSection.COMMS; commsPart = CommsPart.SUPPORT }
+            HomeTarget.Learning -> { section = AdminSection.SETTINGS; settingsPart = SettingsPart.LEARNING }
+            HomeTarget.GroupMessage -> open(AdminRequest.NotifyGroup)
+            HomeTarget.Engine -> { section = AdminSection.SETTINGS; settingsPart = SettingsPart.ENGINE }
+            HomeTarget.Releases -> { section = AdminSection.SETTINGS; settingsPart = SettingsPart.RELEASES }
+            HomeTarget.LoginProblems -> open(AdminRequest.LoginHealth)
+            HomeTarget.Journey -> open(AdminRequest.OpenJourney(app.sabbaq.admin.DriverJourneys.NEW))
+        }
+    }
+    // Only what the role can use (0124); a section asked for outside it shows the home page.
+    val allowed = AdminRoles.sections(session.role)
+    val shownSection = section.takeIf { it in allowed } ?: AdminSection.HOME
+    BackHandler(enabled = shownSection != AdminSection.HOME) { section = AdminSection.HOME }
+
+    // One poll feeds the home page and every badge, in every section.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    // Nothing is fetched while the panel is locked (audit A6-03: the drivers' data kept coming under the lock).
+    LaunchedEffect(lifecycleOwner, homeReload, session.locked) {
+        if (session.locked != null) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                homeLoading = true
+                AdminRepository.home().fold(
+                    onSuccess = { home = it; homeFailure = null; supportUnread = null },
+                    onFailure = { homeFailure = session.failureOf(it, if (ar) "تعذر تحميل الرئيسية. تحقق من الاتصال." else "Could not load the home page. Check the connection.").text },
+                )
+                homeLoading = false
+                delay(HOME_POLL_MILLIS)
+            }
+        }
+    }
+    val h = home
+    // The support inbox reports its own count as soon as it reads it; the next poll takes over.
+    val badges = mapOf(
+        AdminSection.PAYMENTS to (h?.pendingPayments ?: 0),
+        AdminSection.COMMS to (supportUnread ?: h?.supportUnread ?: 0),
+        AdminSection.SETTINGS to (h?.learningWaiting ?: 0),
+    )
+
+    // Typing (a reply, a field): the panel's title and tabs give their room to what is typed.
+    val typing = WindowInsets.isImeVisible
+    Column(Modifier.fillMaxSize()) {
+        if (!typing) Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
+            Column {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Outlined.AdminPanelSettings, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.adm_panel_title), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.adm_panel_sub),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    allowed.forEach { entry ->
+                        val count = badges[entry] ?: 0
+                        val label = stringResource(entry.labelRes)
+                        val described = stringResource(R.string.adm_section_waiting_cd, label, count)
+                        SabbaqChip(
+                            selected = entry == shownSection,
+                            onClick = { section = entry },
+                            modifier = Modifier.testTag("admin-tab-${entry.name.lowercase()}").semantics {
+                                if (count > 0) contentDescription = described
+                            },
+                            label = {
+                                if (count > 0) {
+                                    BadgedBox(badge = { Badge { Text(if (count > 99) "99+" else count.toString()) } }) { Text(label) }
+                                } else Text(label)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            val consume: () -> AdminRequest? = { request.also { request = null } }
+            // Each section and part keeps its saved drafts while another one is open (review admin #14, #19).
+            val pages = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+            pages.SaveableStateProvider(shownSection.name) { when (shownSection) {
+                AdminSection.HOME -> AdminHomeSection(h, homeFailure, homeLoading, onRefresh = { homeReload++ }, go = go)
+                AdminSection.STATS -> AdminStatsSection(session, go)
+                AdminSection.DRIVERS -> AdminDriversSection(session, consume, open)
+                AdminSection.PAYMENTS -> Column(Modifier.fillMaxSize()) {
+                    val payParts = AdminRoles.paymentsParts(session.role)
+                    if (paymentsPart !in payParts) paymentsPart = payParts.first()
+                    AdminSubTabs(listOf(PaymentsPart.REQUESTS to (stringResource(R.string.ad_transfer_requests)),
+                        PaymentsPart.REVENUE to (stringResource(R.string.ad_revenue)), PaymentsPart.CODES to stringResource(R.string.adm_sec_codes),
+                        PaymentsPart.BANK to (stringResource(R.string.ad_bank_transfer))).filter { it.first in payParts },
+                        paymentsPart, { paymentsPart = it }, tag = { "admin-payments-${it.name.lowercase()}" },
+                        badge = { if (it == PaymentsPart.REQUESTS) h?.pendingPayments ?: 0 else 0 })
+                    Box(Modifier.weight(1f)) {
+                        when (paymentsPart) {
+                            PaymentsPart.REQUESTS -> pages.SaveableStateProvider("payments-requests") { AdminScrollPage { AdminPaymentRequestsCard(session) } }
+                            PaymentsPart.REVENUE -> pages.SaveableStateProvider("payments-revenue") { AdminScrollPage { AdminRevenueCard(session) } }
+                            PaymentsPart.CODES -> pages.SaveableStateProvider("payments-codes") { AdminCodesSection(session) }
+                            PaymentsPart.BANK -> pages.SaveableStateProvider("payments-bank") { AdminScrollPage { AdminPaymentSettingsCard(session) } }
+                        }
+                    }
+                }
+                AdminSection.COMMS -> Column(Modifier.fillMaxSize()) {
+                    val commParts = AdminRoles.commsParts(session.role)
+                    if (commsPart !in commParts) commsPart = commParts.first()
+                    if (!typing && commParts.size > 1) AdminSubTabs(listOf(CommsPart.SUPPORT to stringResource(R.string.adm_sec_support), CommsPart.NOTIFICATIONS to stringResource(R.string.adm_sec_notifications),
+                        CommsPart.ANNOUNCEMENTS to (stringResource(R.string.ad_announcements)), CommsPart.SOCIAL to (stringResource(R.string.ad_sabbaq_accounts))).filter { it.first in commParts },
+                        commsPart, { commsPart = it }, tag = { "admin-comms-${it.name.lowercase()}" },
+                        badge = { if (it == CommsPart.SUPPORT) badges[AdminSection.COMMS] ?: 0 else 0 })
+                    Box(Modifier.weight(1f)) {
+                        pages.SaveableStateProvider("comms-" + commsPart.name) { when (commsPart) {
+                            CommsPart.SUPPORT -> AdminSupportSection(session, consume, open, onUnread = { supportUnread = it })
+                            CommsPart.NOTIFICATIONS -> AdminNotificationsSection(session, consume)
+                            CommsPart.ANNOUNCEMENTS -> AdminAnnouncementsSection(session)
+                            CommsPart.SOCIAL -> AdminSocialLinksSection(session)
+                        } }
+                    }
+                }
+                AdminSection.DIAGNOSIS -> AdminTelemetrySection(session, consume, open)
+                AdminSection.SETTINGS -> Column(Modifier.fillMaxSize()) {
+                    AdminSubTabs(listOf(SettingsPart.OFFER to stringResource(R.string.adm_sec_policy), SettingsPart.ENGINE to (stringResource(R.string.ad_remote_engine)), SettingsPart.REFERRALS to (stringResource(R.string.ad_referrals_2)),
+                        SettingsPart.RELEASES to (stringResource(R.string.ad_releases)), SettingsPart.PLACES to (stringResource(R.string.ad_places)),
+                        SettingsPart.LEARNING to (stringResource(R.string.ad_learning)), SettingsPart.PROFILES to stringResource(R.string.adm_sec_profiles),
+                        SettingsPart.ADMINS to (stringResource(R.string.ad_administrators)), SettingsPart.AUDIT to (stringResource(R.string.ad_audit_log))),
+                        settingsPart, { settingsPart = it }, tag = { "admin-settings-${it.name.lowercase()}" },
+                        badge = { if (it == SettingsPart.LEARNING) h?.learningWaiting ?: 0 else 0 })
+                    Box(Modifier.weight(1f)) {
+                        pages.SaveableStateProvider("settings-" + settingsPart.name) { when (settingsPart) {
+                            SettingsPart.OFFER -> AdminPolicySection(session, PolicyPart.OFFER)
+                            SettingsPart.ENGINE -> AdminEngineSection(session)
+                            SettingsPart.REFERRALS -> AdminPolicySection(session, PolicyPart.REFERRALS)
+                            SettingsPart.RELEASES -> AdminPolicySection(session, PolicyPart.RELEASES)
+                            SettingsPart.PLACES -> AdminPolicySection(session, PolicyPart.PLACES)
+                            SettingsPart.LEARNING -> AdminPolicySection(session, PolicyPart.LEARNING)
+                            SettingsPart.PROFILES -> AdminProfilesSection(session)
+                            SettingsPart.ADMINS -> AdminAdminsCard(session)
+                            SettingsPart.AUDIT -> AdminAuditSection(session)
+                        } }
+                    }
+                }
+            } }
+        }
+    }
+}
+
+/** One card or more on a page that scrolls. */
+@Composable
+private fun AdminScrollPage(content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
+}

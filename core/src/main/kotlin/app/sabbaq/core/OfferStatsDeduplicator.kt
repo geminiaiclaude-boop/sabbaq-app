@@ -10,14 +10,21 @@ class OfferStatsDeduplicator(
         require(evictionBatchSize in 1..maxTrackedFingerprints)
     }
 
-    private val seen = LinkedHashMap<Int, Int>()
-    private val seenAt = HashMap<Int, Long>()
+    // By a 64-bit digest, not a 32-bit hash two offers could share (audit A4-23).
+    private val seen = LinkedHashMap<String, Int>()
+    private val seenAt = HashMap<String, Long>()
     private var currentDate: String? = null
 
+    /** How many offer times are kept (tests): never more than the fingerprints tracked. */
+    internal val trackedTimes: Int get() = seenAt.size
+
+    @Synced
     fun firstVisible(fingerprint: String, date: String, nowMs: Long = app.sabbaq.core.Platform.nowMs()): Boolean = mark(fingerprint, date, VISIBLE, nowMs)
 
+    @Synced
     fun firstRejection(fingerprint: String, date: String, nowMs: Long = app.sabbaq.core.Platform.nowMs()): Boolean = mark(fingerprint, date, REJECTED, nowMs)
 
+    @Synced
     fun reset() {
         currentDate = null
         seen.clear()
@@ -30,7 +37,7 @@ class OfferStatsDeduplicator(
             seen.clear()
             seenAt.clear()
         }
-        val hash = fingerprint.hashCode()
+        val hash = Num.digest(fingerprint)
         val last = seenAt[hash]
         if (last != null && (nowMs < last || nowMs - last > SAME_OFFER_WINDOW_MS)) seen.remove(hash)
         seenAt[hash] = nowMs
@@ -41,7 +48,8 @@ class OfferStatsDeduplicator(
             val iterator = seen.entries.iterator()
             repeat(evictionBatchSize) {
                 if (iterator.hasNext()) {
-                    iterator.next()
+                    // Its time goes with it: kept, the times grew with every distinct offer of the day.
+                    seenAt.remove(iterator.next().key)
                     iterator.remove()
                 }
             }

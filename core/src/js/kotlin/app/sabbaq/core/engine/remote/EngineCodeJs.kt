@@ -6,6 +6,10 @@ package app.sabbaq.core.engine.remote
 @JsExport
 fun engineApi(): Int = EngineCode.API
 
+/** The newest policy schema this package's engine reads; the phone lowers a newer policy's phone-only keys for it. */
+@JsExport
+fun engineSchema(): Int = app.sabbaq.core.engine.EnginePolicy.SCHEMA
+
 @JsExport
 fun engineConfigure(configJson: String, policyJson: String): String = EngineCode.configure(configJson, policyJson)
 

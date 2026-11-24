@@ -53,6 +53,9 @@ object PostClickRetry {
      * minutes cannot be compared, and is tapped as it was read.
      */
     fun afterDelay(tapped: PendingRide, current: PendingRide?, read: ParsedRide?, hadNode: Boolean): AfterDelay = when {
+        // The tap is no longer the one waiting (confirmed, given up, or another offer taken meanwhile): nothing is sent
+        // (audit A1-06: a tap without a button went out after it had been replaced).
+        current !== tapped -> AfterDelay.LEAVE
         !hadNode || (tapped.price == null && tapped.minutes == null) -> AfterDelay.TAP_AS_READ
         sameOffer(tapped, current, read) -> AfterDelay.TAP_READ_AGAIN
         else -> AfterDelay.LEAVE

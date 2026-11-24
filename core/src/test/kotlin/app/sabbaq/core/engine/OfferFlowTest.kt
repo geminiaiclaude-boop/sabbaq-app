@@ -72,9 +72,10 @@ class OfferFlowTest {
         now += OfferFlow.WATCHDOG_MS
         assertTrue(flow.onWatchdog(gone.pending) { PostAcceptOutcome.Inconclusive } is PendingOutcome.Disappeared)
 
+        // Its card still in front: the tap did not take, so it is unconfirmed (and tapped again), never accepted (2026-11-19).
         val stuck = frame(offer()) as FlowAction.Tap
         now += OfferFlow.WATCHDOG_MS
-        assertTrue(flow.onWatchdog(stuck.pending) { PostAcceptOutcome.StillOffer } is PendingOutcome.Disappeared)
+        assertTrue(flow.onWatchdog(stuck.pending) { PostAcceptOutcome.StillOffer } is PendingOutcome.ConfirmationTimeout)
     }
 
     @Test

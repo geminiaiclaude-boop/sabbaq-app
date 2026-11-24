@@ -7,6 +7,8 @@ import app.sabbaq.core.engine.DecisionEngine
 import app.sabbaq.core.engine.EngineConfig
 import app.sabbaq.core.engine.EngineConfigStore
 import app.sabbaq.core.engine.FramePlan
+import app.sabbaq.core.engine.LearnedOfferIds
+import app.sabbaq.core.engine.OfferFlow
 import app.sabbaq.core.engine.EnginePolicy
 import app.sabbaq.core.engine.ParsedRide
 import app.sabbaq.core.engine.PostAcceptOutcome
@@ -176,6 +178,10 @@ object EngineCode {
     // ---- The engine's side.
 
     private var config: EngineConfig = EngineConfig()
+    // The offer's ids learnt from this package's own reads, by OfferFlow's rule, so the fast read works here as on the
+    // phone (audit A2-07: the package always read without them). Forgotten with every new configuration.
+    private var learnedIds: LearnedOfferIds? = null
+    private var fastPathMisses = 0
 
     /** The driver's settings ([EngineConfigStore] JSON) and the engine policy ({"version", "body"}, or empty for none). */
     fun configure(configJson: String, policyJson: String): String {
@@ -183,7 +189,27 @@ object EngineCode {
         val policy = if (policyJson.isBlank()) EnginePolicy.DEFAULT
             else EnginePolicy.parse(json.parseToJsonElement(policyJson).jsonObject).getOrElse { return "bad_policy" }
         config = base.copy(policy = policy)
+        learnedIds = null
+        fastPathMisses = 0
+        // The package's own copy of the ride-app routing: a policy's «apps.*_packages» are known to AcceptHost too
+        // (RideApps.of, trip mode's packages), as the phone's runtime knows them.
+        RideApps.usePolicy(policy)
         return "ok"
+    }
+
+    private fun learn(parsed: ParsedRide?) {
+        val a = parsed?.acceptViewId
+        val p = parsed?.priceViewId
+        val t = parsed?.timeViewId
+        if (!a.isNullOrBlank() && !p.isNullOrBlank() && !t.isNullOrBlank()) {
+            fastPathMisses = 0
+            learnedIds = LearnedOfferIds(a, p, t)
+            return
+        }
+        if (learnedIds != null && parsed?.acceptNode == null && ++fastPathMisses >= OfferFlow.FAST_PATH_MISS_LIMIT) {
+            learnedIds = null
+            fastPathMisses = 0
+        }
     }
 
     /** One screen of [app] read with the configured settings; the answer [decodeRide] takes. */
@@ -196,11 +222,12 @@ object EngineCode {
         val profiles = ArrayList<Pair<String, String>>()
         val rideApp = RideApp.entries.firstOrNull { it.name.equals(app, ignoreCase = true) } ?: RideApp.JEENY
         val ride = nodes.firstOrNull()?.let { root ->
-            RideApps.read(rideApp, root, screenHeight, config, null, { Platform.nowMs() },
+            RideApps.read(rideApp, root, screenHeight, config, learnedIds.takeIf { rideApp == RideApp.JEENY }, { Platform.nowMs() },
                 collectAddresses = collectAddresses, minutesSettled = minutesSettled,
                 onMiss = { r, d -> missReason = r; missDetail = d }, appVersion = appVersion,
                 onProfile = { id, what -> profiles += id to what })
         }
+        if (rideApp == RideApp.JEENY) learn(ride)
         return buildJsonObject {
             put("api", API)
             put("ride", ride?.let { encodeRide(it, index) } ?: JsonNull)

@@ -29,7 +29,7 @@ end $$;
 -- Update channel: nothing published yet, then only an admin may publish, with strict validation.
 select pg_temp.expect((public.app_update_info() ->> 'latest_code')::bigint = 0, 'no release published yet');
 do $$ begin
-    perform public.admin_publish_app_update(3650000, '2.0.4-20261030.0900', 'https://x.supabase.co/storage/v1/object/public/releases/sabbaq-2.0.4.apk', repeat('a', 64), 30000000);
+    perform public.admin_publish_app_update(3650000, '2.0.4-20261209.1720', 'https://x.supabase.co/storage/v1/object/public/releases/sabbaq-2.0.4.apk', repeat('a', 64), 30000000);
     raise exception 'EXPECTATION FAILED: a driver cannot publish';
 exception when insufficient_privilege then null;
 end $$;
@@ -45,13 +45,13 @@ begin
         ('https://x.supabase.co/releases/a.apk', repeat('a', 64), 1000, 3650001)) v(url, sha, size, min_code)
     loop
         begin
-            perform public.admin_publish_app_update(3650000, '2.0.4-20261030.0900', bad.url, bad.sha, bad.size, '', '', bad.min_code);
+            perform public.admin_publish_app_update(3650000, '2.0.4-20261209.1720', bad.url, bad.sha, bad.size, '', '', bad.min_code);
             raise exception 'EXPECTATION FAILED: invalid release accepted (%)', bad.url;
         exception when invalid_parameter_value then null;
         end;
     end loop;
 end $$;
-select pg_temp.expect((public.admin_publish_app_update(3650000, '2.0.4-20261030.0900',
+select pg_temp.expect((public.admin_publish_app_update(3650000, '2.0.4-20261209.1720',
     'https://x.supabase.co/storage/v1/object/public/releases/sabbaq-2.0.4.apk', upper(repeat('ab', 32)), 30000000,
     'إصلاحات', 'Fixes', 3640000) ->> 'apk_sha256') = repeat('ab', 32), 'release published, hash stored lower-case');
 select set_config('request.jwt.claim.sub', 'f1ee0000-0000-0000-0000-000000000002', false);
@@ -75,30 +75,36 @@ set role authenticated;
 select set_config('request.jwt.claim.sub', 'f1ee0000-0000-0000-0000-000000000002', false);
 select pg_temp.expect((public.ingest_offer_telemetry(jsonb_build_array(
     jsonb_build_object('eventId', gen_random_uuid(), 'occurredAtEpochMs', (extract(epoch from now()) * 1000)::bigint,
-        'correlationId', 'c0ffee00c0ffee00c0ffee00c0ffee00', 'appId', 'app.sabbaq', 'appVersion', '2.0.4-20261030.0900',
+        'correlationId', 'c0ffee00c0ffee00c0ffee00c0ffee00', 'appId', 'app.sabbaq', 'appVersion', '2.0.4-20261209.1720',
         'androidApi', 34, 'provider', 'service', 'stage', 'PROCESS_EXIT', 'reasonCode', 'low_memory', 'detail', 'imp=125'),
     jsonb_build_object('eventId', gen_random_uuid(), 'occurredAtEpochMs', (extract(epoch from now()) * 1000)::bigint,
-        'correlationId', 'c0ffee00c0ffee00c0ffee00c0ffee00', 'appId', 'app.sabbaq', 'appVersion', '2.0.4-20261030.0900',
+        'correlationId', 'c0ffee00c0ffee00c0ffee00c0ffee00', 'appId', 'app.sabbaq', 'appVersion', '2.0.4-20261209.1720',
         'androidApi', 34, 'provider', 'service', 'stage', 'DEVICE_INFO', 'reasonCode', 'daily', 'detail', 'mf=xiaomi,bkt=r,hib=1,bat=0'),
     jsonb_build_object('eventId', gen_random_uuid(), 'occurredAtEpochMs', (extract(epoch from now()) * 1000)::bigint,
-        'correlationId', 'c0ffee00c0ffee00c0ffee00c0ffee00', 'appId', 'app.sabbaq', 'appVersion', '2.0.4-20261030.0900',
+        'correlationId', 'c0ffee00c0ffee00c0ffee00c0ffee00', 'appId', 'app.sabbaq', 'appVersion', '2.0.4-20261209.1720',
         'androidApi', 34, 'provider', 'jeeny', 'stage', 'ACCEPT_LEARNED', 'reasonCode', 'confirmed', 'detail', 'aw=9,vid=btnaccept,n=25',
         'targetAppVersion', '5.12.0'),
     jsonb_build_object('eventId', gen_random_uuid(), 'occurredAtEpochMs', (extract(epoch from now()) * 1000)::bigint,
-        'correlationId', 'c0ffee00c0ffee00c0ffee00c0ffee00', 'appId', 'app.sabbaq', 'appVersion', '2.0.4-20261030.0900',
+        'correlationId', 'c0ffee00c0ffee00c0ffee00c0ffee00', 'appId', 'app.sabbaq', 'appVersion', '2.0.4-20261209.1720',
         'androidApi', 34, 'provider', 'service', 'stage', 'UPDATE_STATE', 'reasonCode', 'installed', 'detail', 'from=3640000')
 )) ->> 'accepted')::int = 4, 'new stages ingested');
 
 -- Screen samples: shape-checked, privacy-guarded, once a day per structure, capped per driver.
 create temp table sample(v jsonb);
 grant all on sample to authenticated;
-insert into sample values (jsonb_build_object('provider', 'jeeny', 'target_app_version', '5.12.0', 'app_version', '2.0.4-20261030.0900',
+insert into sample values (jsonb_build_object('provider', 'jeeny', 'target_app_version', '5.12.0', 'app_version', '2.0.4-20261209.1720',
     'reason', 'no_minutes', 'signature', '0123456789abcdef', 'nodes', jsonb_build_array(
         jsonb_build_object('c', 'TextView', 'v', 'tvprice', 'b', jsonb_build_array(0, 10, 100, 40), 'k', false, 'e', true, 't', '25.50 ⃁', 'd', 2),
         jsonb_build_object('c', 'TextView', 'v', '', 'b', jsonb_build_array(0, 50, 100, 80), 'k', false, 'e', true, 't', 'ااااا 4 دقائق', 'd', 2),
         jsonb_build_object('c', 'Button', 'v', 'btngo', 'b', jsonb_build_array(0, 90, 100, 120), 'k', true, 'e', true, 't', 'انطلق الآن', 'd', 2))));
 select pg_temp.expect((public.ingest_screen_sample((select v from sample)) ->> 'stored')::boolean, 'sample stored');
 select pg_temp.expect(public.ingest_screen_sample((select v from sample)) ->> 'reason' = 'duplicate', 'same structure once a day');
+-- 0099: a window caught before the ride app drew anything (no node with a text) is not stored and uses none of the
+-- day's cap; the answer has the shape published builds already handle. A single node with a text is still a sample.
+select pg_temp.expect((select r ->> 'stored' = 'false' and r ->> 'reason' = 'empty'
+    from (select public.ingest_screen_sample(jsonb_set(jsonb_set((select v from sample), '{nodes}',
+          '[{"c":"FrameLayout","b":[0,0,1080,2340],"k":false,"e":true,"d":0},{"c":"View","b":[0,0,1080,2340],"d":1}]'::jsonb),
+          '{signature}', '"0000000000000eee"')) r) x), 'an empty window is not stored');
 do $$
 declare bad jsonb;
 begin
@@ -133,6 +139,7 @@ end $$;
 select set_config('request.jwt.claim.sub', 'f1ee0000-0000-0000-0000-000000000002', false);
 reset role;
 select pg_temp.expect((select count(*) from public.screen_samples where ingested_by = 'f1ee0000-0000-0000-0000-000000000002') = 20, 'daily cap of 20 samples');
+select pg_temp.expect(not exists (select 1 from public.screen_samples where signature = '0000000000000eee'), 'the empty window left no row');
 
 -- Shared lexicon: admins only, validated, versioned; drivers read it.
 set role authenticated;
@@ -161,9 +168,9 @@ select pg_temp.expect(public.admin_mark_screen_sample((select id from first_samp
 select pg_temp.expect(jsonb_array_length(public.admin_screen_samples('learned', 10)) = 1, 'learned samples listed');
 
 -- Reports.
-select pg_temp.expect((public.admin_version_report() -> 'versions') @> '[{"app_version":"2.0.4-20261030.0900","system_kills":1}]', 'low-memory kill counted per version');
+select pg_temp.expect((public.admin_version_report() -> 'versions') @> '[{"app_version":"2.0.4-20261209.1720","system_kills":1}]', 'low-memory kill counted per version');
 select pg_temp.expect((public.admin_version_report() -> 'manufacturers') @> '[{"manufacturer":"xiaomi","at_risk":1}]', 'manufacturer at risk');
-select pg_temp.expect((public.admin_app_update() -> 'adoption') @> '[{"app_version":"2.0.4-20261030.0900","drivers":1}]', 'adoption per version');
+select pg_temp.expect((public.admin_app_update() -> 'adoption') @> '[{"app_version":"2.0.4-20261209.1720","drivers":1}]', 'adoption per version');
 select set_config('request.jwt.claim.sub', 'f1ee0000-0000-0000-0000-000000000003', false);
 select pg_temp.expect((public.shared_lexicon() -> 'accept') @> '["انطلق"]', 'every driver reads the shared lexicon');
 do $$ begin

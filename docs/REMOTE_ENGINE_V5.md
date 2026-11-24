@@ -74,7 +74,7 @@
 
 والصيغة 6 تشمل أيضًا البنود 31–34 أعلاه (الحزم، والمهلات، ومدة الضغطة، والانتظار، وحد الساعة)، فكل مرحلة من دورة القبول صارت تُعالج عن بعد: الاستماع للتطبيق، والبوابة، والقراءة، والقرار، والنقر، والتأكيد.
 
-ما يبقى في الكود عمدًا: (1) **نمط قراءة الرقم** (regex): نمط سيئ من الخادم قد يجمّد القارئ على كل الجوالات معًا؛ والبديل الآمن موجود: كلمات العملة قائمة في السياسة، وملف الشاشة يحدد عقدة الأجرة والدقائق ويأخذ الرقم منها (`take`) بحدود (`range`)، فشاشة بشكل أرقام جديد تُقرأ بملف. (2) **كشف النسخة المعدّلة** (`app_tampered`): إطفاؤه عن بعد يفتح النسخ المقلّدة، وبناء الإصدار يفشل أصلًا إن لم تكن شهادته في القائمة. (3) منطق جديد كليًا.
+ما يبقى في الكود عمدًا: (1) **نمط قراءة الرقم** (regex): نمط سيئ من الخادم قد يجمّد القارئ على كل الجوالات معًا؛ والبديل الآمن موجود: كلمات العملة قائمة في السياسة، وملف الشاشة يحدد عقدة الأجرة والدقائق ويأخذ الرقم منها (`take`) بحدود (`range`)، فشاشة بشكل أرقام جديد تُقرأ بملف. (2) **كشف النسخة المعدّلة** (`app_tampered`): إطفاؤه عن بعد يفتح النسخ المقلّدة، وبناء الإصدار يفشل أصلًا إن لم تكن شهادته في القائمة. (3) منطق جديد كليًا. (4) **مهل البحث في نوافذ الشاشة** (`WINDOW_SEARCH_MS` 40 م.ث، `FOLLOW_UP_POLL_MS` 120 م.ث، `HOST_MAPS` في `EngineHost`): لم يُقس أنها تؤخر شيئًا، والبحث يرتّب النوافذ من الأعلى أصلًا؛ تُضاف مفتاحًا حين يُظهر القياس (`WaitLog`) حاجة.
 
 كل مفتاح غائب = قيمة المحرك المدمجة، فالسياسة 0 هي النسخة كما نُشرت. كل سلوك أضافته مراجعة 2026-11-11 يُرجَع أو يُضبط من هنا بلا تحديث، ويُجرَّب على جوالات قليلة ثم يُعمَّم كأي سياسة، والحارس يتراجع وحده إن هبط القبول. الجوالات بالصيغة 5 وأقل لا تصلها سياسة فيها `decision` (يصلها أحدث ما تفهمه). شروط السائق نفسها (حدوده ومفاتيحه) تبقى قراره على جواله.
 
@@ -153,3 +153,43 @@
 | `turbo_waits_for_every_condition` | `decision` | true | مفتاح | نقرة التيربو الفورية، التي تقع قبل قراءة العرض، لا تقع ما دام أي شرط يطبّقه القرار مفعّلًا: الكلمات المستبعدة، والمناطق، وطريقة الدفع، والتقييم، و«انتظر ووفّر»، إضافة إلى قائمة المرجع (السعر، والوقت، وكلمات الوجهة، والوجهة الذكية، ورفض العرض بلا وجهة). false يعيد قائمة المرجع وحدها (`EngineConfig.anyFilterActive`) |
 
 كانت النقرة العمياء تقبل عرضًا استبعده السائق بشرط لا تعدّه قائمة المرجع. الهواتف بالصيغة 8 وأقدم لا تصلها سياسة بالصيغة 9، والخادم يرفض حفظ المفتاح في سياسة صيغتها أقل (`schema_needs_9`)، ولوحة الإدارة ترسل المسودة التي تطفئه بالصيغة 9.
+
+## Schema 11 — the offer notification path (migration 0100)
+
+Jeeny posts its offer as a notification (title: service type and time to the customer; text: the fare; actions
+«ACCEPT»/«REJECT») when no window can be read. `SabbaqNotificationService` reads its lines with `JeenyNotificationReader`
+(the same lists as the window reader: `jeeny.time_words`, `jeeny.time_hints`, `jeeny.currency`, `jeeny.strong_accept`,
+`jeeny.reject`, `jeeny.active_ride`) and sends the notification's own accept action.
+
+| Key | Where | Built in | Range | Effect |
+|---|---|---|---|---|
+| `notification_accept` | `switches` | true | boolean | false = the whole notification path is off (window path only) |
+| `notif_grace_ms` | `timing` | 700 | 0–3000 | how long an offer read from the notification waits for Jeeny's floating window, which the window path then owns |
+
+A policy using either is schema 11 (`schema_needs_11` otherwise); phones of schema 10 and below never receive it.
+Screen profiles do not apply to notifications (no node tree). The live engine package can hold a notification accept at
+the `action` hook (input `kind: "notif_accept"`, `source: "notif"`; answer `tap: false` holds it).
+
+Engine packages parse the policy with the engine they were built from. A package built before schema 11 has no
+`engineSchema()` and is taken to read 10: the phone leaves the schema-11 keys out of the policy it hands that package
+and lowers the schema (`EnginePolicy.forPackage`). Only keys listed as phone-only are ever left out.
+
+## الصيغة 12: لا انتظار لا يغيّر القرار (ترحيل 0105، المالك 2026-11-19)
+
+| المفتاح | المكان | المدمج | المدى | ما يفعله |
+|---|---|---|---|---|
+| `skip_needless_holds` | `decision` | true | مفتاح | انتظار الأجرة (`price_hold_ms`) والوجهة (`destination_hold_ms`) لا يقع إن لم تغيّر قيمتهما القرار (`NeedlessHold`): الأجرة تُجرَّب بقيم تحت حد السائق وداخله وفوقه وعند سعر تجاوز الوقت، فإن كان القرار واحدًا لا تُنتظر؛ والوجهة لا تُنتظر لعرض رفضته الأجرة أو الوقت أو التقييم تحت «و»، لأن مرحلة المناطق لا تقبل أبدًا. false يعيد الانتظار كما كان |
+
+مدد الانتظار كلها تُضبط من هنا بلا تحديث: `price_hold_ms` و`bolt_price_hold_ms` و`reread_delays_ms` (ومنها استقرار «يبعُد دقائق» = مجموعها) في `timing`، و`destination_hold_ms` و`zone_hold_ms` و`zone_holds` و`max_holds` في `decision`. «التأخير الذكي» إعداد السائق وحده.
+**القياس:** كل `CLICK_RESULT` يحمل بعد كلمات السلّم `ph` انتظار الأجرة، و`dh` الوجهة، و`zh` مكان الوجهة، و`rr` إعادات القراءة، و`rd` زمن القراءة التي قرّرت، و`n` عدد القراءات، و`sd` التأخير الذكي، كلها بالمللي ثانية (`WaitLog`)؛ و`DEVICE_INFO conditions` يحمل `dl=1` لمن شغّل التأخير الذكي. الهواتف بالصيغة 11 وأقدم لا تصلها سياسة بالصيغة 12؛ وحزمة محرك أقدم تأخذها بلا المفتاح فتنتظر كما كانت (`EnginePolicy.forPackage`: مفاتيح الصيغة 12 مما يُحذف لها).
+
+### الصيغة 12: إعادة النقر وقياس الانتظار (ترحيلا 0109 و0110)
+
+| المفتاح | المكان | المدمج | المدى | ما يفعله |
+|---|---|---|---|---|
+| `retake_after_ms` | `timing` | 0 (مطفأ) | 0–6000 | بطاقة العرض نفسه ما زالت ظاهرة بعد هذه المدة من النقر: نقرة لم تأخذ، يُنقر العرض ثانية |
+| `retakes` | `timing` | 2 | 0–3 | أقصى مرات إعادة النقر على العرض نفسه |
+
+النسخ بالصيغة 11 وأقدم لا تصلها؛ وحزمة محرك أقدم تأخذها بلا المفتاحين (`EnginePolicy.forPackage`). مدد الانتظار `price_hold_ms` و`bolt_price_hold_ms` و`destination_hold_ms` يضبطها `private.timing_autotune` يوميًا من قياس الميدان (`pa`، `da` في `CLICK_RESULT`)، ويعرضها `admin_timing_report`.
+
+ملف الشاشة الذي انقطع مشيه (مهلة القراءة الصلبة، أو قراءة أحدث، أو خطأ) يُبلَّغ `pf:cut:<id>` (`f=deadline|abort|error`)؛ ومتى كان لتطبيق الرحلات ونسخته ملف `block` لا يُنقر ذلك الإطار (`profile_incomplete:<id>`).

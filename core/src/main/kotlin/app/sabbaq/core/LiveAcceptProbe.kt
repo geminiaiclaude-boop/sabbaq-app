@@ -48,8 +48,20 @@ object LiveAcceptProbe {
      * What failed and what the driver should do, for the first step that was not reached; null
      * when every step passed.
      */
-    fun diagnosis(reached: Set<Step>, method: Method?): String? {
+    fun diagnosis(reached: Set<Step>, method: Method?, arabic: Boolean = true): String? {
         val missing = Step.entries.firstOrNull { it !in reached } ?: return null
+        // In the app's language (audit A4-24: an English screen showed the Arabic text).
+        if (!arabic) return when (missing) {
+            Step.EVENT -> "Screen events did not reach Sabbaq's service. Check that «order monitoring» is on, turn it off and on in the accessibility settings, and exempt Sabbaq from battery saving."
+            Step.READ -> "The events arrived but the screen could not be read. Restart order monitoring; some phones stop reading after an update."
+            Step.PARSED -> "The screen was read but the fare and distances were not found with Jeeny's current rules. Send the result to support so the reading rules are updated."
+            Step.ACCEPT_FOUND -> "No accept button was found on the screen read. Send the result to support."
+            Step.DISPATCHED -> "Sabbaq found the accept button but the system refused the tap. Restart order monitoring and check the phone does not restrict Sabbaq."
+            Step.CLICK_RECEIVED -> if (method == Method.GESTURE)
+                "A touch was sent on the button but did not land. Close any bubble or app drawing over the screen and test again."
+                else "The tap was sent but the button did not respond. Test again; if it repeats, send the result to support."
+            Step.CONFIRMED -> "The button was tapped but Sabbaq did not see the confirmation screen. Test again; if it repeats, send the result to support."
+        }
         return when (missing) {
             Step.EVENT -> "لم تصل أحداث الشاشة إلى خدمة سبّاق. تأكد أن «إذن متابعة الطلبات» مفعّل، ثم أطفئه وشغّله من إعدادات الإتاحة، واستثنِ سبّاق من توفير البطارية."
             Step.READ -> "وصلت الأحداث لكن تعذرت قراءة الشاشة. أعد تشغيل إذن متابعة الطلبات؛ بعض الجوالات توقف القراءة بعد التحديث."

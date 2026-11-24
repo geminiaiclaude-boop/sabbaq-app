@@ -112,7 +112,7 @@ fun main(args: Array<String>) {
             val named = t != null && NAME.matches(t)
             SampleReplay.Node(if (named) null else t, m["c"]?.jsonPrimitive?.contentOrNull,
                 m["v"]?.jsonPrimitive?.contentOrNull?.ifEmpty { null }, m["k"]?.jsonPrimitive?.boolean ?: false,
-                m["e"]?.jsonPrimitive?.boolean ?: true, Bounds(b[0], b[1], b[2], b[3]), m["d"]!!.jsonPrimitive.int, if (named) t else null)
+                m["e"]?.jsonPrimitive?.boolean ?: true, Bounds(b[0], b[1], b[2], b[3]), m["d"]!!.jsonPrimitive.int, if (named) t else null, m["p"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: -1)
         } ?: return@mapNotNull null
         Row(o["id"]!!.jsonPrimitive.content, o["reason"]?.jsonPrimitive?.contentOrNull ?: "", o["provider"]?.jsonPrimitive?.contentOrNull ?: "jeeny",
             o["target_app_version"]?.jsonPrimitive?.contentOrNull, nodes)
@@ -141,5 +141,7 @@ fun main(args: Array<String>) {
     println("FIELD (reason: screens / read as offer)")
     truth.toSortedMap().forEach { (k, v) -> println("  $k: ${v[0]} / ${v[1]}") }
     println("FAILURES $failures " + failureKinds.toSortedMap())
+    // A failing replay fails its run (audit A8-09: it ended 0 whatever it found).
+    if (failures > 0) kotlin.system.exitProcess(1)
     println("SCREENS ${rows.size} DISTORTIONS ${rows.size * mutations} RENAMED_BUTTONS $renamed")
 }

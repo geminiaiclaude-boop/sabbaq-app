@@ -1,0 +1,85 @@
+package app.sabbaq.admin
+
+import app.sabbaq.LocaleManager
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+
+/** One ride app's waits before a tap, measured on the taps of the builds that run (0110 admin_timing_report). */
+data class TimingApp(
+    val provider: String, val taps: Long, val drivers: Long,
+    val priceWaits: Long, val priceArrivals: Long, val priceP50: Double?, val priceP95: Double?,
+    val destinationWaits: Long, val destinationArrivals: Long, val destinationP50: Double?, val destinationP95: Double?,
+    val zoneWaits: Long, val rereadWaits: Long, val readP50: Double?, val readP90: Double?,
+    val smartDelayTaps: Long, val tapP50: Double?, val tapP90: Double?,
+    val priceHoldMs: Long?, val destinationHoldMs: Long?, val priceHoldTuned: Long?, val destinationHoldTuned: Long?,
+)
+
+data class AdminTimingReport(val days: Int, val apps: List<TimingApp>, val autotune: Boolean)
+
+/**
+ * «مدد الانتظار قبل النقر» (owner 2026-11-19: «الية إحصائيات للقياس وضبط … عن بعد بافضل اعداد»): per ride app how long
+ * each wait before a tap is, when the fare and the destination really show, the value the daily tuning sets, and the
+ * driver's own smart delay. Lines are built here, as AppStats builds its measures, so the card only draws them.
+ */
+object TimingReport {
+    private fun t(ar: String, en: String) = if (LocaleManager.isArabic()) ar else en
+    private fun JsonObject.num(k: String) = (this[k] as? JsonPrimitive)?.doubleOrNull
+    private fun JsonObject.long(k: String) = num(k)?.toLong() ?: 0L
+
+    fun parse(o: JsonObject): AdminTimingReport = AdminTimingReport(
+        days = o.num("days")?.toInt() ?: 7,
+        apps = (o["apps"] as? JsonArray).orEmpty().mapNotNull { e ->
+            val a = e as? JsonObject ?: return@mapNotNull null
+            TimingApp(
+                provider = (a["provider"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null,
+                taps = a.long("taps"), drivers = a.long("drivers"),
+                priceWaits = a.long("price_waits"), priceArrivals = a.long("price_arrivals"), priceP50 = a.num("price_p50"), priceP95 = a.num("price_p95"),
+                destinationWaits = a.long("destination_waits"), destinationArrivals = a.long("destination_arrivals"),
+                destinationP50 = a.num("destination_p50"), destinationP95 = a.num("destination_p95"),
+                zoneWaits = a.long("zone_waits"), rereadWaits = a.long("reread_waits"), readP50 = a.num("read_p50"), readP90 = a.num("read_p90"),
+                smartDelayTaps = a.long("smart_delay_taps"), tapP50 = a.num("tap_p50"), tapP90 = a.num("tap_p90"),
+                priceHoldMs = a.num("price_hold_ms")?.toLong(), destinationHoldMs = a.num("destination_hold_ms")?.toLong(),
+                priceHoldTuned = a.num("price_hold_tuned")?.toLong(), destinationHoldTuned = a.num("destination_hold_tuned")?.toLong(),
+            )
+        },
+        autotune = (o["autotune"] as? JsonPrimitive)?.booleanOrNull ?: true,
+    )
+
+    private fun ms(v: Double?) = v?.let { "${Math.round(it)} " + t("م.ث", "ms") } ?: "—"
+    private fun pct(part: Long, of: Long) = if (of <= 0) "0%" else "${part * 100 / of}%"
+
+    /** The rows of one ride app: a label and its value. */
+    fun rows(a: TimingApp): List<Pair<String, String>> = buildList {
+        add(t("النقرات", "Taps") to t("${a.taps} من ${a.drivers} سائق", "${a.taps} by ${a.drivers} drivers"))
+        add(t("من ظهور العرض إلى النقر", "Offer to tap") to t("الوسيط ${ms(a.tapP50)} · 90% أسرع من ${ms(a.tapP90)}", "median ${ms(a.tapP50)} · 90% under ${ms(a.tapP90)}"))
+        add(t("انتظار الأجرة", "Fare wait") to t("${a.priceWaits} نقرة انتظرت (${pct(a.priceWaits, a.taps)}) · المعمول ${a.priceHoldMs ?: "—"} م.ث",
+            "${a.priceWaits} taps waited (${pct(a.priceWaits, a.taps)}) · in force ${a.priceHoldMs ?: "—"} ms"))
+        if (a.priceArrivals > 0) add(t("متى ظهرت الأجرة", "When the fare showed") to t("الوسيط ${ms(a.priceP50)} · 95% قبل ${ms(a.priceP95)} · المقترح ${a.priceHoldTuned ?: "—"} م.ث",
+            "median ${ms(a.priceP50)} · 95% by ${ms(a.priceP95)} · tuned ${a.priceHoldTuned ?: "—"} ms"))
+        add(t("انتظار الوجهة", "Destination wait") to t("${a.destinationWaits} نقرة انتظرت (${pct(a.destinationWaits, a.taps)}) · المعمول ${a.destinationHoldMs ?: "—"} م.ث",
+            "${a.destinationWaits} taps waited (${pct(a.destinationWaits, a.taps)}) · in force ${a.destinationHoldMs ?: "—"} ms"))
+        if (a.destinationArrivals > 0) add(t("متى ظهرت الوجهة", "When the destination showed") to t("الوسيط ${ms(a.destinationP50)} · 95% قبل ${ms(a.destinationP95)} · المقترح ${a.destinationHoldTuned ?: "—"} م.ث",
+            "median ${ms(a.destinationP50)} · 95% by ${ms(a.destinationP95)} · tuned ${a.destinationHoldTuned ?: "—"} ms"))
+        add(t("انتظار مكان الوجهة وإعادة القراءة", "Place lookups and re-reads") to t("${a.zoneWaits} و${a.rereadWaits} نقرة", "${a.zoneWaits} and ${a.rereadWaits} taps"))
+        add(t("زمن القراءة", "Read time") to t("الوسيط ${ms(a.readP50)} · 90% أسرع من ${ms(a.readP90)}", "median ${ms(a.readP50)} · 90% under ${ms(a.readP90)}"))
+        add(t("التأخير الذكي (إعداد السائق)", "Smart delay (the driver's setting)") to t("${a.smartDelayTaps} نقرة (${pct(a.smartDelayTaps, a.taps)})",
+            "${a.smartDelayTaps} taps (${pct(a.smartDelayTaps, a.taps)})"))
+    }
+
+    fun appName(provider: String) = when (provider) {
+        "jeeny" -> t("جيني", "Jeeny"); "bolt" -> t("بولت", "Bolt"); "petra" -> t("بترا", "Petra"); else -> provider
+    }
+
+    /** What the card says above the apps: how the tuning works, and when nothing is measured yet. */
+    fun note(r: AdminTimingReport): String = when {
+        r.apps.isEmpty() -> t("لا قياسات بعد: ترسلها النسخة الجديدة من سبّاق مع كل نقرة، والنسخ الأقدم لا ترسلها.",
+            "No measurements yet: the new Sabbaq build sends them with every tap; older builds do not.")
+        r.autotune -> t("الضبط التلقائي يعمل: كل يوم تُضبط مدة الانتظار على ما يغطي 95% من الحالات + 20 م.ث، متى بنيت على 50 حالة من 3 سائقين، ويعتمدها الحارس ويراقبها 48 ساعة.",
+            "Tuning is on: every day a wait is set to what covers 95% of the cases + 20 ms, on 50 cases from 3 drivers, and the guard watches it 48 hours.")
+        else -> t("الضبط التلقائي مطفأ: المدد كما في السياسة المعتمدة.", "Tuning is off: the waits are the active policy's.")
+    }
+}

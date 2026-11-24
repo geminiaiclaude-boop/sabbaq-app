@@ -5,6 +5,8 @@ package app.sabbaq.core.engine
  * a currency, a time unit, or an accept/reject label. A policy changes them as "host.offer_signal".
  */
 object OfferSignal {
+    // The new riyal sign, «ر.س», «دينار», and «دقائق»/«دقيقه»/«يبعد» («دقيق» is not in «دقائق»): an event whose text
+    // was only «4 دقائق» or «25.50 ⃁» was not read at all (audit A1-13). More reads, never fewer offers.
     val WORDS = listOf("jod", "sar", "$", "د.أ", "﷼", "ريال", "mins", "min ", "دقيق", "away",
-        "accept", "reject", "قبول", "رفض", "عرض")
+        "accept", "reject", "قبول", "رفض", "عرض", "⃁", "ر.س", "دينار", "دقائق", "دقيقه", "يبعد", "يبعُد")
 }

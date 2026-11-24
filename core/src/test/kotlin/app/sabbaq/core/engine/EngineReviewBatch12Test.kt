@@ -23,9 +23,9 @@ import org.junit.Test
  * set from the administration (E22). Each test fails on the code before its fix.
  */
 class EngineReviewBatch12Test {
-    private val host = repoFile("app/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText().replace("\r\n", "\n")
-    private val service = repoFile("app/src/main/java/app/sabbaq/service/SabbaqA11yService.kt").readText().replace("\r\n", "\n")
-    private val shell = repoFile("app/src/main/java/app/sabbaq/service/engine/RootShell.kt").readText().replace("\r\n", "\n")
+    private val host = repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText().replace("\r\n", "\n")
+    private val service = repoFile("client/src/main/java/app/sabbaq/service/SabbaqA11yService.kt").readText().replace("\r\n", "\n")
+    private val shell = repoFile("client/src/main/java/app/sabbaq/service/engine/RootShell.kt").readText().replace("\r\n", "\n")
     private fun body(source: String, signature: String) = source.substringAfter(signature).substringBefore("\n    }\n")
 
     /** E1: a read that finished is decided; one that a newer booking replaced is dropped, never booked again. */
@@ -44,12 +44,15 @@ class EngineReviewBatch12Test {
     /** E2: every further read of one screen change keeps the waits the others already used. */
     @Test fun e2_a_read_booked_again_keeps_its_waits() {
         val frame = ReadFrame(5L).afterPriceHold().afterZoneHold().afterAbandon().afterReread().afterAbandon()
-        assertEquals(ReadFrame(5L, abandons = 1, rereads = 1, priceHolds = 1, zoneHolds = 1), frame)
+        assertEquals(ReadFrame(5L, abandons = 1, rereads = 1, priceHolds = 1, zoneHolds = 1), frame.copy(waits = WaitLog()))
+        assertEquals("and the reads it took, for the tap's telemetry", 6, frame.waits.reads)
         assertEquals("a wait gives the idle budget back", 0, frame.afterPriceHold().abandons)
         assertEquals(0, frame.afterZoneHold().abandons)
         assertEquals(2, frame.afterAbandon().abandons)
         val finish = body(host, "private fun finishBookedRead")
-        for (step in listOf("frame.afterPriceHold()", "frame.afterZoneHold()", "frame.afterReread()", "bookRootRead(frame.afterAbandon())")) assertTrue(step, step in finish)
+        // Each wait is logged with its length for the tap's telemetry (WaitLog, 2026-11-19).
+        for (step in listOf("frame.afterPriceHold(0L, hold)", "frame.afterPriceHold(hold, 0L)", "frame.afterZoneHold(zoneHold)",
+                "frame.afterReread(delays[frame.rereads])", "bookRootRead(frame.afterAbandon())")) assertTrue(step, step in finish)
         assertFalse("no read starts its waits from zero", "ReadFrame(frame.detectedAtMs" in finish)
     }
 
@@ -304,12 +307,12 @@ class EngineReviewBatch12Test {
     @Test fun e13_a_root_touch_stays_on_the_screen() {
         val r = kotlin.random.Random(7)
         repeat(200) {
-            val c = RootTap.commands("/dev/input/event4", 10, 5, 200, 120, turbo = true, uniform = { r.nextDouble() }, randomInt = { a, b -> r.nextInt(a, b) })
+            val c = RootTap.commands("/dev/input/event4", 10, 5, 200, 120, turbo = true, panel = RootTap.Panel(0, 1079, 0, 2399, 1080, 2400, 0), uniform = { r.nextDouble() }, randomInt = { a, b -> r.nextInt(a, b) })
             val x = c[1].substringAfterLast(' ').toInt()
             val y = c[2].substringAfterLast(' ').toInt()
             assertTrue("$x,$y", x in 0..110 && y in 0..65)
         }
-        val gone = RootTap.commands("/dev/input/event4", -300, -300, 200, 120, turbo = true, uniform = { 0.5 }, randomInt = { a, _ -> a })
+        val gone = RootTap.commands("/dev/input/event4", -300, -300, 200, 120, turbo = true, panel = RootTap.Panel(0, 1079, 0, 2399, 1080, 2400, 0), uniform = { 0.5 }, randomInt = { a, _ -> a })
         assertEquals("a target wholly off the screen", listOf("0", "0"), gone.subList(1, 3).map { it.substringAfterLast(' ') })
     }
 

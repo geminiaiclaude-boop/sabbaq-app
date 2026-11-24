@@ -44,20 +44,29 @@ object ZoneDiagnosis {
      */
     fun diagnose(config: EngineConfig, destination: String, cache: PoiIndex?, livePoint: DoubleArray?, driver: DoubleArray?): Report {
         val includeOn = config.destZonesEnabled && ZoneGeo.hasZones(config.destZonesJson)
-        val globalJson = if (config.sharedZonesOn) config.globalDestExcludeZonesJson else "[]"
-        val excludeOn = (config.destExcludeZonesEnabled && ZoneGeo.hasZones(config.destExcludeZonesJson)) || ZoneGeo.hasZones(globalJson)
         val dLat = driver?.getOrNull(0) ?: 0.0
         val dLng = driver?.getOrNull(1) ?: 0.0
-        val cached = cache?.resolve(destination, dLat, dLng, config.destExcludeProximityMaxKm)?.point
-        val point = cached ?: livePoint
-
+        // The shared zones the engine applies: near the driver only, as ZoneEngine filters them (audit A2-19: the
+        // diagnosis showed a far shared zone as «inside» while the engine did not reject).
+        val driverKnown = !(dLat == 0.0 && dLng == 0.0)
+        val globalJson = if (config.sharedZonesOn && driverKnown) {
+            ZoneGeo.nearDriver(config.globalDestExcludeZonesJson, dLat, dLng, config.globalZoneProximityKm)
+        } else "[]"
+        val excludeOn = (config.destExcludeZonesEnabled && ZoneGeo.hasZones(config.destExcludeZonesJson)) || ZoneGeo.hasZones(globalJson)
         val env = object : ZoneEnvironment {
             override fun driverLocation(): DoubleArray? = driver
             override fun poiIndex(): PoiIndex? = cache
             override fun requestGeocode(text: String) = Unit
             override fun nowMs(): Long = 0L
         }
-        val outcome = ZoneEngine(env).evaluate(ParsedRide(destination = destination), config, accepted = false, diagnostic = null)
+        val engine = ZoneEngine(env)
+        // The point the engine itself uses (the policy's spelling words, Plus Codes, national addresses), so the map
+        // verdict never disagrees with the engine's own about where the destination is.
+        // A guess from a near spelling is no place for the engine (rule 1.5): not for the diagnosis either (A2-19).
+        val located = engine.locate(destination, dLat, dLng, config)
+        val cached = located.point?.takeUnless { located.kind == "text" && located.matchType != "exact" }
+        val point = cached ?: livePoint
+        val outcome = engine.evaluate(ParsedRide(destination = destination), config, accepted = false, diagnostic = null)
         val unplaced = outcome.rejectReason == null && (outcome.diagnostic == "exclude_zone_unknown_fail_open" || (includeOn && cached == null))
 
         if (!includeOn && !excludeOn) return Report(Where.NO_ZONES, null, cached != null, point, outcome.rejectReason, false)

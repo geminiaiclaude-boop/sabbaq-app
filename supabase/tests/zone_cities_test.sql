@@ -20,8 +20,11 @@ select pg_temp.expect_zones(not private.zones_ok(
     '[{"name":"A","city":"Riyadh City","points":[[24.6,46.6],[24.6,46.7],[24.7,46.7]]}]'::jsonb), 'city id must be lowercase without spaces');
 select pg_temp.expect_zones(not private.zones_ok(
     '[{"name":"A","city":"","points":[[24.6,46.6],[24.6,46.7],[24.7,46.7]]}]'::jsonb), 'empty city refused');
+-- Since 0121 a category is any id of that form; one that is no built-in and no tab of the policy is refused on save.
 select pg_temp.expect_zones(not private.zones_ok(
-    '[{"name":"A","category":"mall","points":[[24.6,46.6],[24.6,46.7],[24.7,46.7]]}]'::jsonb), 'unknown category refused');
+    '[{"name":"A","category":"Mall Two","points":[[24.6,46.6],[24.6,46.7],[24.7,46.7]]}]'::jsonb), 'malformed category refused');
+select pg_temp.expect_zones(not private.zone_categories_known(
+    '[{"name":"A","category":"mall","points":[[24.6,46.6],[24.6,46.7],[24.7,46.7]]}]'::jsonb, '[]'::jsonb), 'unknown category refused');
 select pg_temp.expect_zones(not private.zones_ok(
     '[{"name":"A","city":7,"points":[[24.6,46.6],[24.6,46.7],[24.7,46.7]]}]'::jsonb), 'city must be text');
 

@@ -49,4 +49,18 @@ class SharedZonesTest {
         val on = SharedZones.writeOff(setOf(SharedZones.key("riyadh", "سفارة")))
         assertEquals(listOf("سفارة"), names(SharedZones.onlyOn(zones, on)))
     }
+    @Test fun the_administrations_tabs_come_between_the_built_in_ones_and_other() {
+        val custom = SharedZones.customCategories(
+            """[{"id":"malls","ar":"المولات","en":"Malls"},{"id":"airport","ar":"x","en":"x"},{"id":"Bad","ar":"x","en":"x"},""" +
+                """{"id":"malls","ar":"y","en":"y"},{"id":"ports","ar":"","en":"Ports"},{"id":"parks","ar":"الحدائق","en":"Parks"}]""")
+        assertEquals(listOf("malls", "parks"), custom.map { it.id })
+        assertEquals("المولات", custom.first().ar)
+        val order = SharedZones.order(custom)
+        assertEquals(listOf("airport", "hospital", "embassy", "government", "malls", "parks", "other"), order)
+        assertEquals("malls", SharedZones.categoryOf("malls", order))
+        assertEquals("a tab the phone does not know is «other»", "other", SharedZones.categoryOf("stadiums", order))
+        assertEquals("other", SharedZones.categoryOf("", order))
+        assertEquals(custom, SharedZones.customCategories(SharedZones.writeCategories(custom)))
+        assertEquals(emptyList<SharedZones.Category>(), SharedZones.customCategories("not json"))
+    }
 }

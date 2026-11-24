@@ -28,10 +28,21 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
     /** Why the last [read] returned null (see [JeenyScreenReader.lastMiss]). */
     var lastMiss: String? = null
         private set
+    /** What the miss saw, in the Jeeny reader's form (`p=,m=,a=`): a half-drawn card is read again on the timer schedule. */
+    var lastMissDetail: String? = null
+        private set
 
     private class Rec(val text: String, val id: String, val top: Int)
 
+    /**
+     * Row and gap sizes are measured on a 2400-px-tall screen; a denser screen draws the same card with more pixels,
+     * so each gap grows with it (never below its measured size): [gap].
+     */
+    private var density = 1.0
+    private fun gap(px: Int): Int = (px * density).toInt()
+
     fun read(root: UiNode, screenHeight: Int): ParsedRide? {
+        density = (screenHeight / 2400.0).coerceAtLeast(1.0)
         val cap = if (screenHeight <= 1600) 300 else 500
         val records = ArrayList<Rec>(64)
         val queue = ArrayDeque<UiNode>()
@@ -52,7 +63,8 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
                     // A clickable ancestor taller than the policy's share is the whole card: tap the label itself (as Jeeny 24.1.0).
                     val target = (if (node.isClickable) node else clickableAncestor(node))
                         ?.let { if (it !== node && !ScreenProfiles.parentAllowed(it, tapShare, screenHeight)) node else it }
-                    if (target != null) {
+                    // A disabled control is no accept target (audit A1-13).
+                    if (target != null && runCatching { target.isEnabled }.getOrDefault(true)) {
                         val b = target.bounds()
                         accept = target; clickX = b.centerX; clickY = b.centerY
                     }
@@ -79,7 +91,7 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
             // The fare's own view can show the number alone.
             else if (r.id in priceIds && LONE_NUMBER.matches(r.text)) r.text.trim().replace(',', '.').toDoubleOrNull() else null
         } ?: if (splitFare) cardFare(records) else null
-        val floor = priceRec?.let { it.top - 8 } ?: (screenHeight * 0.45).toInt()
+        val floor = priceRec?.let { it.top - gap(8) } ?: (screenHeight * 0.45).toInt()
 
         val dropoffRec = records.firstOrNull { it.id == "drop_off_location_title_label" && it.text.isNotBlank() }
             ?: pointSubtitle(records, dropoffLabels)
@@ -109,10 +121,11 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
 
         val node = accept ?: run {
             lastMiss = if (price == null && minutes == null) "not_offer_screen" else "no_accept"
+            lastMissDetail = PartialFrame.seen(price != null, minutes != null, false)
             return null
         }
         if (!offerCard) { lastMiss = "no_offer_ids"; return null }
-        if (price == null && minutes == null) { lastMiss = "no_data"; return null }
+        if (price == null && minutes == null) { lastMiss = "no_data"; lastMissDetail = PartialFrame.seen(false, false, true); return null }
         return ParsedRide(
             price = price, minutes = minutes, destination = dropoff, acceptNode = node, addressAmbiguous = ambiguous,
             clickX = clickX, clickY = clickY, addresses = addresses.distinct(), pickup = pickup, nodesVisited = visited,
@@ -122,7 +135,7 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
     /** A fare whose number and currency are separate views: the nearest lone number, on the card's rows. */
     private fun cardFare(records: List<Rec>): Double? {
         for (unit in records.filter { CURRENCY.found(it.text) && it.text.none(Char::isDigit) }) {
-            val number = records.filter { it !== unit && kotlin.math.abs(it.top - unit.top) <= NEAR_GAP && LONE_NUMBER.matches(it.text) && it.id !in timeIds }
+            val number = records.filter { it !== unit && kotlin.math.abs(it.top - unit.top) <= gap(NEAR_GAP) && LONE_NUMBER.matches(it.text) && it.id !in timeIds }
                 .minByOrNull { kotlin.math.abs(it.top - unit.top) } ?: continue
             return number.text.trim().replace(',', '.').toDoubleOrNull()
         }

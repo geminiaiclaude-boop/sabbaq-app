@@ -42,9 +42,14 @@ fun main(args: Array<String>) {
             val m = n.jsonObject
             if (m["c"]?.jsonPrimitive?.contentOrNull == "SabbaqRead") return@mapNotNull null
             val b = m["b"]!!.jsonArray.map { it.jsonPrimitive.int }
-            SampleReplay.Node(m["t"]?.jsonPrimitive?.contentOrNull, m["c"]?.jsonPrimitive?.contentOrNull,
+            // A Compose name is the node's description on the phone, as FieldReplay reads it (audit A8-09), and the
+            // parent is the sample's own (A1-22).
+            val t = m["t"]?.jsonPrimitive?.contentOrNull
+            val named = t != null && Regex("^[a-z]+(_[a-z0-9]+)+$").matches(t)
+            SampleReplay.Node(if (named) null else t, m["c"]?.jsonPrimitive?.contentOrNull,
                 m["v"]?.jsonPrimitive?.contentOrNull?.ifEmpty { null }, m["k"]?.jsonPrimitive?.boolean ?: false,
-                m["e"]?.jsonPrimitive?.boolean ?: true, Bounds(b[0], b[1], b[2], b[3]), m["d"]!!.jsonPrimitive.int)
+                m["e"]?.jsonPrimitive?.boolean ?: true, Bounds(b[0], b[1], b[2], b[3]), m["d"]!!.jsonPrimitive.int,
+                if (named) t else null, m["p"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: -1)
         }
         val root = SampleReplay.tree(nodes) ?: continue
         val provider = o["provider"]?.jsonPrimitive?.contentOrNull ?: "jeeny"

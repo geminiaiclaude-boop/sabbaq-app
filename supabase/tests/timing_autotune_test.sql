@@ -1,0 +1,47 @@
+-- 0110: the waits are measured from the taps and tuned remotely. Reuses policy_autopromote_test.sql's two drivers and adds a third.
+\set ON_ERROR_STOP on
+
+create or replace function pg_temp.expect_ta(p_ok boolean, p_what text) returns void language plpgsql as $$
+begin
+    if not coalesce(p_ok, false) then raise exception 'EXPECTATION FAILED: %', p_what; end if;
+end $$;
+
+reset role;
+insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
+    ('7a000000-0000-0000-0000-000000000003', 'ap-driver3@example.test', '{}'::jsonb, '{}'::jsonb) on conflict (id) do nothing;
+insert into public.drivers (id, full_name, status, trial_until) values
+    ('7a000000-0000-0000-0000-000000000003', 'سائق ز', 'active', now() + interval '3 days') on conflict (id) do nothing;
+delete from public.engine_policies where version between 900 and 999;
+insert into public.engine_policies (version, body, status, rollout_pct, promoted_at) values (951, '{"schema":1}', 'active', 100, now() - interval '5 days');
+
+-- 60 taps of three drivers: the fare showed 30-59 ms after the offer each time they waited for it (built-in wait 120 ms).
+insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage,
+    reason_code, detail, latency_ms, event_count, ingested_by, received_at)
+select gen_random_uuid(), now(), 'dadadadadadadada', 'sabbaq', '2.0.6-20261120.1000', 33, 'jeeny', 'CLICK_RESULT', 'semantic',
+       format('a=yes,r=0,ck=12,ph=120,dh=0,zh=0,rr=0,rd=20,n=2,sd=0,pa=%s', 30 + (i % 30)), 150, 1,
+       ('7a000000-0000-0000-0000-00000000000' || (1 + i % 3))::uuid, now()
+from generate_series(0, 59) i;
+
+select pg_temp.expect_ta((select count(*) = 60 and min(pa) = 30 and max(pa) = 59 from private.timing_samples(7) where provider = 'jeeny'), 'the taps are read');
+select pg_temp.expect_ta(private.timing_tuned(array[30, 40, 59], 400) between 70 and 90, '95th percentile + 20 ms, to the next 10');
+select pg_temp.expect_ta(private.timing_autotune() like 'rolled_out:%', 'a wait far from what the field needs is rolled out');
+select pg_temp.expect_ta((select (body #>> '{timing,price_hold_ms}')::int = 80 and note like 'autotune:%' and status = 'rollout' and rollout_pct = 100
+    from public.engine_policies where note like 'autotune:%'), 'the new policy has the tuned fare wait');
+select pg_temp.expect_ta((select cardinality(private.engine_policy_errors(body)) = 0 from public.engine_policies where note like 'autotune:%'), 'and passes the server check');
+select pg_temp.expect_ta(private.timing_autotune() = 'candidate_out', 'never while a candidate is out');
+select pg_temp.expect_ta(private.engine_policy_guard() like 'promoted:%', 'the guard promotes it (it drops nothing) and watches it');
+select pg_temp.expect_ta(private.timing_autotune() in ('recent', 'unchanged'), 'not again within a day');
+
+-- Too few drivers: nothing.
+delete from public.engine_policies where note like 'autotune:%';
+update public.engine_policies set status = 'active', ended_at = null, end_reason = null where version = 951;
+delete from public.offer_telemetry_events where correlation_id = 'dadadadadadadada' and ingested_by <> '7a000000-0000-0000-0000-000000000001';
+select pg_temp.expect_ta(private.timing_autotune() = 'unchanged', 'one driver never tunes the fleet');
+
+update public.app_config set value = 'false'::jsonb where key = 'timing_autotune';
+insert into public.app_config (key, value) select 'timing_autotune', 'false'::jsonb where not exists (select 1 from public.app_config where key = 'timing_autotune');
+select pg_temp.expect_ta(private.timing_autotune() = 'off', 'the switch turns it off');
+delete from public.app_config where key = 'timing_autotune';
+
+delete from public.offer_telemetry_events where correlation_id = 'dadadadadadadada';
+delete from public.engine_policies where version >= 951;

@@ -143,6 +143,8 @@ object ConditionFlags {
         "nd" to c.snipingNoDest, "pay" to (c.paymentFilterMode != PaymentMode.ALL), "or" to (c.logicMode == LogicMode.OR),
         "iu" to c.destIncludeRejectOnUnknown, "eu" to c.destExcludeRejectOnUnknown,
         "zu" to c.destZonesRejectOnUnknown, "zxu" to c.destExcludeZonesRejectOnUnknown, "gzo" to !c.sharedZonesOn,
+        // The driver's own smart delay before every tap: a slow tap that is the driver's choice, not the engine's.
+        "dl" to (c.smartDelayEnabled && c.smartDelayMaxMs > 0),
     ).joinToString(",") { (k, on) -> "$k=${if (on) 1 else 0}" }
 
     /** The switches that turn a missing value into a rejection (the only exception to rule 5). */

@@ -1,0 +1,483 @@
+package app.sabbaq.ui.admin
+
+import androidx.compose.ui.res.stringResource
+import app.sabbaq.admin.R
+import app.sabbaq.ui.SabbaqChip
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.sabbaq.LocaleManager
+import app.sabbaq.admin.AdminAccount
+import app.sabbaq.admin.AdminAuditEntry
+import app.sabbaq.admin.AdminControl
+import app.sabbaq.admin.AdminHome
+import app.sabbaq.admin.AdminRepository
+import app.sabbaq.admin.AdminRevenueMonth
+import app.sabbaq.admin.DriverFilter
+import app.sabbaq.payments.Payments
+import app.sabbaq.ui.SabbaqAnimatedMessage
+import app.sabbaq.ui.SabbaqButton
+import app.sabbaq.ui.SabbaqButtonStyle
+import app.sabbaq.ui.SabbaqCard
+import app.sabbaq.ui.SabbaqTone
+import kotlinx.coroutines.launch
+
+/** Sub-pages of one section as a row of chips; a count badge marks the ones waiting for a decision. */
+@Composable
+internal fun <T> AdminSubTabs(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, tag: (T) -> String, badge: (T) -> Int = { 0 }) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.forEach { (value, label) ->
+            val count = badge(value)
+            SabbaqChip(
+                selected = value == selected, onClick = { onSelect(value) },
+                label = {
+                    if (count > 0) BadgedBox(badge = { Badge { Text(if (count > 99) "99+" else count.toString()) } }) { Text(label, maxLines = 1) }
+                    else Text(label, maxLines = 1)
+                },
+                modifier = Modifier.testTag(tag(value)).semantics { if (count > 0) contentDescription = "$label ($count)" },
+            )
+        }
+    }
+}
+
+/** Where the home page can send the administrator. */
+internal sealed interface HomeTarget {
+    data class Drivers(val filter: DriverFilter, val query: String = "") : HomeTarget
+    data object PaymentRequests : HomeTarget
+    data object Revenue : HomeTarget
+    data object Support : HomeTarget
+    data object Learning : HomeTarget
+    data object GroupMessage : HomeTarget
+    data object Engine : HomeTarget
+    data object Releases : HomeTarget
+    data object LoginProblems : HomeTarget
+    data object Journey : HomeTarget
+}
+
+/**
+ * «الرئيسية»: what needs a decision now, the fleet in numbers (each number opens its list), this
+ * month's income, and a search that finds any driver from here.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun AdminHomeSection(home: AdminHome?, failure: String?, refreshing: Boolean, onRefresh: () -> Unit, go: (HomeTarget) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    LazyColumn(Modifier.fillMaxSize().testTag("admin-home"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "search") {
+            OutlinedTextField(
+                value = query, onValueChange = { query = it.take(40) }, singleLine = true,
+                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                label = { Text(stringResource(R.string.ad_find_a_driver_by_name)) },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { if (query.isNotBlank()) go(HomeTarget.Drivers(DriverFilter.ALL, query.trim())) }),
+                modifier = Modifier.fillMaxWidth().testTag("admin-home-search"),
+            )
+        }
+        failure?.let { item(key = "failure") { SabbaqAnimatedMessage(it, SabbaqTone.Error) } }
+        if (home == null) {
+            item(key = "loading") {
+                Text(if (refreshing) (stringResource(app.sabbaq.R.string.ref_loading)) else "", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            item(key = "retry") { SabbaqButton(stringResource(app.sabbaq.R.string.zp_map_retry), onClick = onRefresh, style = SabbaqButtonStyle.Secondary) }
+            return@LazyColumn
+        }
+        item(key = "waiting") {
+            SabbaqCard(title = stringResource(R.string.ad_waiting_for_you), modifier = Modifier.testTag("admin-home-waiting")) {
+                val rows = buildList {
+                    if (home.pendingPayments > 0) add(Triple(stringResource(R.string.ad_transfers_to_review), home.pendingPayments, HomeTarget.PaymentRequests))
+                    if (home.supportOpen > 0) add(Triple(stringResource(R.string.ad_unread_support_chats_messages, home.supportUnread), home.supportOpen, HomeTarget.Support))
+                    if (home.learningWaiting > 0) add(Triple(stringResource(R.string.ad_words_waiting_for_approval), home.learningWaiting, HomeTarget.Learning))
+                    if (home.expiring3d > 0) add(Triple(stringResource(R.string.ad_access_ending_within_3_days), home.expiring3d, HomeTarget.Drivers(DriverFilter.EXPIRING)))
+                }
+                if (rows.isEmpty()) Text(stringResource(R.string.ad_nothing_waits_for_you_now), style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                rows.forEach { (label, count, target) -> WaitingRow(label, count) { go(target) } }
+            }
+        }
+        item(key = "fleet") {
+            SabbaqCard(title = stringResource(R.string.ad_the_fleet_now)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HomeTile(stringResource(R.string.ad_all_drivers), home.drivers, stringResource(R.string.ad_this_week, home.new7d)) { go(HomeTarget.Drivers(DriverFilter.ALL)) }
+                    HomeTile(stringResource(R.string.ad_new_members_today), home.newToday, stringResource(R.string.ad_in_the_last_24_hours, home.new24h)) { go(HomeTarget.Drivers(DriverFilter.NEW)) }
+                    HomeTile(stringResource(R.string.ad_monitoring_now), home.monitoring, stringResource(R.string.ad_online, home.online)) { go(HomeTarget.Drivers(DriverFilter.MONITORING)) }
+                    HomeTile(stringResource(R.string.ad_subscribers_2), home.subscribed) { go(HomeTarget.Drivers(DriverFilter.SUBSCRIBED)) }
+                    HomeTile(stringResource(R.string.ad_on_trial), home.trial) { go(HomeTarget.Drivers(DriverFilter.TRIAL)) }
+                    HomeTile(stringResource(R.string.ad_ending_in_3_days), home.expiring3d) { go(HomeTarget.Drivers(DriverFilter.EXPIRING)) }
+                    HomeTile(stringResource(R.string.ad_expired_2), home.expired) { go(HomeTarget.Drivers(DriverFilter.EXPIRED)) }
+                    HomeTile(stringResource(R.string.ad_suspended), home.banned) { go(HomeTarget.Drivers(DriverFilter.BANNED)) }
+                }
+            }
+        }
+        item(key = "month") {
+            SabbaqCard(title = stringResource(app.sabbaq.R.string.osc_month)) {
+                if (home.monthRevenue.isEmpty()) AdminFact(stringResource(R.string.ad_income), stringResource(R.string.ad_no_approved_transfers_yet))
+                home.monthRevenue.forEach { (currency, minor) ->
+                    AdminFact(stringResource(R.string.ad_income), Payments.money(minor.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " " + AdminControl.currencyLabel(currency))
+                }
+                AdminFact(stringResource(R.string.ad_approved_transfers), home.monthApproved.toString())
+                AdminFact(stringResource(R.string.ad_codes_redeemed), home.monthCodes.toString())
+                TextButton(onClick = { go(HomeTarget.Revenue) }) { Text(stringResource(R.string.ad_revenue_report)) }
+            }
+        }
+        item(key = "quick") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SabbaqButton(stringResource(R.string.ad_message_a_group), onClick = { go(HomeTarget.GroupMessage) }, style = SabbaqButtonStyle.Secondary,
+                    modifier = Modifier.weight(1f))
+                SabbaqButton(stringResource(app.sabbaq.R.string.sub_refresh), onClick = onRefresh, style = SabbaqButtonStyle.Secondary, busy = refreshing,
+                    busyText = stringResource(R.string.ad_refreshing), modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun WaitingRow(label: String, count: Int, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Badge(containerColor = MaterialTheme.colorScheme.error) { Text(if (count > 99) "99+" else count.toString()) }
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, contentDescription = null)
+    }
+}
+
+@Composable
+private fun HomeTile(label: String, value: Int, note: String? = null, onClick: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.widthIn(min = 120.dp).clickable(onClick = onClick)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(value.toString(), style = MaterialTheme.typography.headlineSmall)
+            Text(label, style = MaterialTheme.typography.labelMedium)
+            note?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
+}
+
+/** «تقرير الإيرادات»: approved transfers per month and currency, by plan length, and codes redeemed. */
+@Composable
+internal fun AdminRevenueCard(session: AdminSession) {
+    val ar = LocaleManager.isArabic()
+    var months by rememberSaveable { mutableIntStateOf(6) }
+    var report by remember { mutableStateOf<List<AdminRevenueMonth>?>(null) }
+    var notice by remember { mutableStateOf<AdminNotice?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(months, reload) {
+        AdminRepository.revenue(months).fold({ report = it; notice = null },
+            { notice = session.failureOf(it, if (ar) "تعذر تحميل تقرير الإيرادات." else "Could not load the revenue report.") })
+    }
+    SabbaqCard(title = stringResource(R.string.ad_revenue_report), modifier = Modifier.testTag("admin-revenue"),
+        subtitle = stringResource(R.string.ad_transfers_the_administration_approved_saudi)) {
+        AdminChoice(stringResource(R.string.ad_period), listOf(3 to (stringResource(R.string.ad_3_months)), 6 to (stringResource(R.string.ad_6_months)),
+            12 to (stringResource(R.string.ad_a_year)), 24 to (stringResource(R.string.ad_two_years))), months, onSelect = { months = it })
+        AdminNoticeLine(notice)
+        val list = report
+        when {
+            list == null -> Text(stringResource(app.sabbaq.R.string.ref_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            list.all { it.transfers.isEmpty() && it.codes == 0 } -> Text(stringResource(R.string.ad_no_income_in_this_period),
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else -> {
+                val totals = list.flatMap { it.transfers }.groupBy { it.currency }.mapValues { (_, l) -> l.sumOf { it.amountMinor } to l.sumOf { it.count } }
+                totals.forEach { (c, t) ->
+                    Text((stringResource(R.string.ad_total_2)) + money(t.first) + " " + AdminControl.currencyLabel(c) + (stringResource(R.string.ad_transfers, t.second)),
+                        style = MaterialTheme.typography.titleSmall)
+                }
+                list.forEach { m ->
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Text(AdminControl.monthLabel(m.month), style = MaterialTheme.typography.labelLarge)
+                    if (m.transfers.isEmpty()) AdminFact(stringResource(R.string.ad_transfers_2), stringResource(R.string.ad_none))
+                    m.transfers.forEach { t ->
+                        AdminFact(money(t.amountMinor) + " " + AdminControl.currencyLabel(t.currency),
+                            stringResource(R.string.ad_revenue_transfers,
+                                t.count, t.month1, t.month3, t.month12) +
+                                (if (t.other > 0) stringResource(R.string.ad_revenue_other, t.other) else ""))
+                    }
+                    if (m.codes > 0) AdminFact(stringResource(R.string.ad_codes_redeemed), m.codes.toString())
+                }
+            }
+        }
+        SabbaqButton(stringResource(app.sabbaq.R.string.sub_refresh), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary)
+    }
+}
+
+private fun money(minor: Long): String = Payments.money(minor.coerceIn(0, Int.MAX_VALUE.toLong()).toInt())
+
+/** «سجل التدقيق»: every change the administration (and the server for it) made, newest first. */
+@Composable
+internal fun AdminAuditSection(session: AdminSession) {
+    val ar = LocaleManager.isArabic()
+    var action by rememberSaveable { mutableStateOf<String?>(null) }
+    var actor by rememberSaveable { mutableStateOf<String?>(null) }
+    var items by remember { mutableStateOf<List<AdminAuditEntry>>(emptyList()) }
+    var actions by remember { mutableStateOf<List<String>>(emptyList()) }
+    var actors by remember { mutableStateOf<List<Pair<String, String?>>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var hasMore by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<AdminNotice?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+
+    // Each load is numbered: an answer for filters no longer on screen is dropped, and a row is never twice in the list
+    // (audit A6-06: a repeated id crashed the list's keys).
+    var generation by remember { mutableIntStateOf(0) }
+    suspend fun load(before: Long?) {
+        val mine = if (before == null) ++generation else generation
+        loading = true
+        AdminRepository.auditLog(before, action, PAGE, actor).fold({ page ->
+            if (mine != generation) return@fold
+            items = if (before == null) page.items else (items + page.items).distinctBy { it.id }
+            if (page.actions.isNotEmpty()) actions = page.actions
+            if (page.actors.isNotEmpty()) actors = page.actors
+            hasMore = page.items.size == PAGE; notice = null
+        }, { notice = session.failureOf(it, if (ar) "تعذر تحميل سجل التدقيق." else "Could not load the audit log.") })
+        loading = false
+    }
+    LaunchedEffect(action, actor, reload) { load(null) }
+    // The log as a file with the filters on screen (0123).
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var exportDays by rememberSaveable { mutableIntStateOf(30) }
+    var exporting by remember { mutableStateOf(false) }
+    var pendingCsv by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    val saveFile = app.sabbaq.ui.rememberLauncherOrNull(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        val export = pendingCsv
+        pendingCsv = null
+        if (uri == null || export == null) return@rememberLauncherOrNull
+        scope.launch {
+            val written = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(export.first.toByteArray(Charsets.UTF_8)) } != null }
+                    .getOrDefault(false)
+            }
+            notice = if (written) success(if (ar) "حُفظ ملف فيه ${export.second} سطرًا من سجل التدقيق." else "Saved a file with ${export.second} audit rows.")
+                else failure(if (ar) "تعذر حفظ الملف في الموقع المختار." else "Could not save the file at the chosen location.")
+        }
+    }
+
+    LazyColumn(Modifier.fillMaxSize().testTag("admin-audit"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item(key = "head") {
+            SabbaqCard(title = stringResource(R.string.ad_audit_log),
+                subtitle = stringResource(R.string.ad_who_changed_what_and_when)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SabbaqChip(selected = action == null, onClick = { action = null }, label = { Text(stringResource(app.sabbaq.R.string.afe_target_all)) })
+                    actions.forEach { a -> SabbaqChip(selected = action == a, onClick = { action = a }, label = { Text(AdminControl.actionLabel(a), maxLines = 1) }) }
+                }
+                // Who did it (0113): every administrator who acted in 90 days, and the server's own changes.
+                if (actors.isNotEmpty()) {
+                    Text(stringResource(R.string.ad_audit_by_label), style = MaterialTheme.typography.labelLarge)
+                    Row(Modifier.horizontalScroll(rememberScrollState()).testTag("admin-audit-actors"), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SabbaqChip(selected = actor == null, onClick = { actor = null }, label = { Text(stringResource(app.sabbaq.R.string.afe_target_all)) })
+                        actors.forEach { (id, label) ->
+                            SabbaqChip(selected = actor == id, onClick = { actor = id }, label = {
+                                Text(if (id == AdminControl.SERVER_ACTOR) stringResource(R.string.ad_audit_server_actor) else label ?: id.take(8), maxLines = 1)
+                            })
+                        }
+                    }
+                }
+                Text(stringResource(R.string.ad_audit_export_days), style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(7, 30, 90, 365).forEach { d ->
+                        SabbaqChip(selected = exportDays == d, onClick = { exportDays = d }, label = { Text(stringResource(R.string.ad_days, d)) })
+                    }
+                }
+                SabbaqButton(stringResource(R.string.ad_audit_export), style = SabbaqButtonStyle.Secondary, busy = exporting,
+                    enabled = !exporting && saveFile != null, modifier = Modifier.testTag("admin-audit-export"), onClick = {
+                        scope.launch {
+                            exporting = true
+                            AdminRepository.exportAudit(exportDays, action, actor).fold(
+                                { csv -> pendingCsv = csv; saveFile?.launch("sabbaq_audit.csv") },
+                                { notice = session.failureOf(it, if (ar) "تعذر تصدير سجل التدقيق." else "Could not export the audit log.") })
+                            exporting = false
+                        }
+                    })
+                AdminNoticeLine(notice)
+            }
+        }
+        if (!loading && items.isEmpty()) item(key = "empty") {
+            Text(stringResource(R.string.ad_no_entries), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        items(items, key = { it.id }) { e ->
+            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(AdminControl.actionLabel(e.action), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Text(formatDateTime(e.at), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(listOfNotNull(e.actor?.let { (stringResource(R.string.ad_by)) + it }, (e.targetName ?: e.target?.take(40))?.let { (stringResource(R.string.ad_on)) + it })
+                    .joinToString(" · ").ifEmpty { stringResource(R.string.ad_server) },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                e.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                HorizontalDivider(Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            }
+        }
+        item(key = "more") {
+            if (hasMore) SabbaqButton(stringResource(R.string.ad_show_older), style = SabbaqButtonStyle.Secondary, busy = loading,
+                busyText = stringResource(app.sabbaq.R.string.ref_loading), onClick = { if (!loading) scope.launch { load(items.lastOrNull()?.id) } })
+            else SabbaqButton(stringResource(app.sabbaq.R.string.sub_refresh), style = SabbaqButtonStyle.Secondary, busy = loading,
+                busyText = stringResource(app.sabbaq.R.string.ref_loading), onClick = { reload++ })
+        }
+    }
+}
+
+private const val PAGE = 50
+
+/** «المدراء»: who can open this panel; add by the e-mail or phone of an account that signed in, remove with a confirmation. */
+@Composable
+internal fun AdminAdminsCard(session: AdminSession) {
+    val ar = LocaleManager.isArabic()
+    val scope = rememberCoroutineScope()
+    var list by remember { mutableStateOf<List<AdminAccount>?>(null) }
+    var identity by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<AdminNotice?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    var confirmAdd by remember { mutableStateOf(false) }
+    var confirmRemove by remember { mutableStateOf<AdminAccount?>(null) }
+    // A failed load said «loading» for ever with no way to try again (review admin #10).
+    var loadFailed by remember { mutableStateOf(false) }
+    LaunchedEffect(reload) {
+        loadFailed = false
+        AdminRepository.admins().fold({ list = it }, {
+            loadFailed = true
+            notice = session.failureOf(it, if (ar) "تعذر تحميل المدراء." else "Could not load the administrators.")
+        })
+    }
+    fun reason(code: String): String = when (code) {
+        "no_account" -> if (ar) "لا يوجد حساب بهذا البريد أو الجوال. يجب أن يسجّل الدخول في سبّاق مرة أولًا." else "No account with this e-mail or phone. They must sign in to Sabbaq once first."
+        "already_admin" -> if (ar) "هذا الحساب مدير بالفعل." else "This account is already an administrator."
+        "ambiguous" -> if (ar) "أكثر من حساب بهذا البريد؛ استخدم الجوال." else "More than one account has this e-mail; use the phone."
+        "bad_identity" -> if (ar) "اكتب الجوال كاملًا: 05XXXXXXXX أو +966… أو +962…" else "Write the full phone: 05XXXXXXXX, +966… or +962…"
+        "self" -> if (ar) "لا يمكنك إزالة نفسك." else "You cannot remove yourself."
+        "last_admin" -> if (ar) "لا يمكن إزالة آخر مدير." else "The last administrator cannot be removed."
+        "last_full_admin" -> if (ar) "يجب أن يبقى مدير واحد على الأقل بصلاحيات كاملة." else "At least one administrator must keep the full role."
+        else -> if (ar) "رفض الخادم العملية." else "The server refused the operation."
+    }
+    LazyColumn(Modifier.fillMaxSize().testTag("admin-admins"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "card") {
+            SabbaqCard(title = stringResource(R.string.ad_administrators),
+                subtitle = stringResource(R.string.ad_every_administrator_has_the_full)) {
+                val l = list
+                if (l == null && loadFailed) {
+                    Text(stringResource(R.string.ad_load_failed_retry), color = MaterialTheme.colorScheme.error)
+                    SabbaqButton(stringResource(app.sabbaq.R.string.ss_retry), style = SabbaqButtonStyle.Secondary, modifier = Modifier.testTag("admin-admins-retry"),
+                        onClick = { reload++ })
+                } else if (l == null) Text(stringResource(app.sabbaq.R.string.ref_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                l?.forEach { a ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(a.label + if (a.me) (stringResource(R.string.ad_you)) else "", style = MaterialTheme.typography.titleSmall)
+                            Text((stringResource(R.string.ad_last_sign_in)) + formatDateTime(a.lastSignIn), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.ad_role_line, AdminRoles.label(a.role), AdminRoles.describe(a.role)),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            // A full administrator changes another's role (0124); one's own stays as it is.
+                            if (!a.me && session.role == AdminRoles.FULL) Row(Modifier.horizontalScroll(rememberScrollState()).testTag("admin-role-${a.userId}"),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                AdminRoles.ALL.forEach { r ->
+                                    SabbaqChip(selected = a.role == r, enabled = !busy, label = { Text(AdminRoles.label(r)) }, onClick = {
+                                        if (r != a.role) scope.launch {
+                                            busy = true
+                                            AdminRepository.setAdminRole(a.userId, r).fold(
+                                                { notice = success(if (ar) "صلاحيات ${a.label}: ${AdminRoles.label(r)}." else "${a.label}: ${AdminRoles.label(r)}."); reload++ },
+                                                { notice = session.failureOf(it, if (ar) "لم تتغير الصلاحيات." else "The role did not change.") })
+                                            busy = false
+                                        }
+                                    })
+                                }
+                            }
+                        }
+                        if (!a.me && l.size > 1) TextButton(onClick = { confirmRemove = a }, enabled = !busy) {
+                            Text(stringResource(R.string.ad_remove), color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+                AdminField(stringResource(R.string.ad_new_administrator_s_e_mail), identity, { identity = it }, maxLength = 120,
+                    ltr = true, enabled = !busy, hint = stringResource(R.string.ad_an_account_that_has_signed),
+                    modifier = Modifier.testTag("admin-add-identity"))
+                SabbaqButton(stringResource(R.string.ad_add_administrator), enabled = !busy, busy = busy, busyText = stringResource(R.string.ad_working),
+                    modifier = Modifier.testTag("admin-add"), onClick = {
+                        if (!AdminControl.identityOk(identity)) notice = failure(if (ar) "أدخل بريدًا صحيحًا أو رقم جوال." else "Enter a valid e-mail or phone number.")
+                        else confirmAdd = true
+                    })
+                AdminNoticeLine(notice)
+            }
+        }
+    }
+    if (confirmAdd) AdminConfirm(
+        title = stringResource(R.string.ad_add_an_administrator),
+        text = stringResource(R.string.ad_will_have_the_full_panel, identity.trim()),
+        confirm = stringResource(R.string.ad_add),
+        onConfirm = {
+            scope.launch {
+                busy = true
+                AdminRepository.addAdmin(identity).fold({ r ->
+                    notice = if (r.error == null) success(if (ar) "أُضيف المدير: ${r.added ?: ""}" else "Administrator added: ${r.added ?: ""}").also { identity = ""; reload++ }
+                        else failure(reason(r.error))
+                }, { notice = session.failureOf(it, if (ar) "تعذرت الإضافة." else "Could not add.") })
+                busy = false
+            }
+        },
+        onDismiss = { confirmAdd = false },
+    )
+    confirmRemove?.let { a ->
+        AdminConfirm(
+            title = stringResource(R.string.ad_remove_an_administrator),
+            text = stringResource(R.string.ad_will_no_longer_be_able, a.label),
+            confirm = stringResource(R.string.ad_remove),
+            onConfirm = {
+                scope.launch {
+                    busy = true
+                    AdminRepository.removeAdmin(a.userId).fold({ err ->
+                        notice = if (err == null) success(if (ar) "أُزيل المدير." else "Administrator removed.").also { reload++ } else failure(reason(err))
+                    }, { notice = session.failureOf(it, if (ar) "تعذرت الإزالة." else "Could not remove.") })
+                    busy = false
+                }
+            },
+            onDismiss = { confirmRemove = null },
+        )
+    }
+}

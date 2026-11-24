@@ -29,7 +29,13 @@ class TelemetryAggregator(
         val key = Key(stage, reason, provider)
         val slot = slots[key]
         if (slot == null) {
-            if (slots.size >= maxKeys) { droppedKeys++; return null }
+            if (slots.size >= maxKeys) {
+                // The longest unseen key with nothing waiting gives way: a full table refused every new key, a first
+                // crash among them, until the process restarted (audit A4-11).
+                val idle = slots.entries.filter { it.value.suppressed == 0 }.minByOrNull { it.value.lastSeenMs }?.key
+                if (idle == null) { droppedKeys++; return null }
+                slots.remove(idle)
+            }
             slots[key] = Slot(nowMs, 0, detail, 1, nowMs)
             return Emission(key, 1, detail)
         }

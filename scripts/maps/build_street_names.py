@@ -230,13 +230,32 @@ def main():
             json.dump({"v": 1, "n": rows}, f, ensure_ascii=False, separators=(",", ":"))
         print(f"{c['id']}: {len(rows)} names, {os.path.getsize(path) / 1024:.0f} KB")
         done.append((c["id"], path))
+    # The manifest names each city's names file by its SHA-256: a phone fetches the file again as soon as it changes,
+    # within the day it rereads the manifest (owner, 2026-11-22). Files first, the manifest last, as for the packs.
+    from build_city_packs import published_manifest, sha256
+    manifest = published_manifest()
+    if manifest is not None:
+        shas = {city: sha256(path) for city, path in done}
+        for p in manifest.get("packs", []):
+            if p.get("id") in shas:
+                p["names_sha256"] = shas[p["id"]]
+        mpath = os.path.join(a.out, "manifest.json")
+        with open(mpath, "w", encoding="utf-8") as f:
+            json.dump(manifest, f, ensure_ascii=False, indent=1)
+        print(f"manifest with the names' SHA: {mpath}")
+    else:
+        print("the published manifest could not be read (SUPABASE_URL): the phones keep the monthly refresh")
     if a.upload:
         from build_city_packs import upload
         for city, path in done:
             upload(path, f"sa/names/{city}.json", "application/json", "max-age=86400")
-        print(f"uploaded {len(done)} cities")
+        if manifest is not None:
+            upload(os.path.join(a.out, "manifest.json"), "sa/manifest.json", "application/json", "max-age=300")
+        print(f"uploaded {len(done)} cities" + (" and the manifest" if manifest is not None else ""))
     if failed:
         print("failed: " + ", ".join(failed))
+        # A city that failed fails the run (audit A8-17); the others are already published.
+        sys.exit(1)
 
 
 if __name__ == "__main__":

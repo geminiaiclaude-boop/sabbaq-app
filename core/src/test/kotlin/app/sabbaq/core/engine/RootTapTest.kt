@@ -7,18 +7,31 @@ import org.junit.Test
 import kotlin.random.Random
 
 class RootTapTest {
+    /** A panel that counts in display pixels, upright: the point is written as drawn. */
+    private val identity = RootTap.Panel(0, 1079, 0, 2399, 1080, 2400, 0)
+
     private val devices = """
         I: Bus=0019 Vendor=0001 Product=0001 Version=0100
         N: Name="gpio-keys"
         H: Handlers=kbd event0
+        B: PROP=0
+        B: EV=3
+        B: KEY=8000 100000 0 0 0
 
         I: Bus=0000 Vendor=0000 Product=0000 Version=0000
         N: Name="touchscreen-buttons"
         H: Handlers=event1
+        B: PROP=0
+        B: EV=3
+        B: KEY=40000800 40 0 0 0
 
         I: Bus=0018 Vendor=0000 Product=0000 Version=0000
         N: Name="fts_ts goodix"
         H: Handlers=event4 cpufreq
+        B: PROP=2
+        B: EV=b
+        B: KEY=400 0 0 0 0 0
+        B: ABS=6618000 0
     """.trimIndent().lines().joinToString("\n") { it.trim() }
 
     @Test fun picksTheTouchPanelNotButtonsOrKeys() {
@@ -41,7 +54,7 @@ class RootTapTest {
         val r = Random(3)
         repeat(300) { i ->
             val turbo = i % 2 == 0
-            val c = RootTap.commands("/dev/input/event4", 500, 1800, 200, 120, turbo,
+            val c = RootTap.commands("/dev/input/event4", 500, 1800, 200, 120, turbo, identity,
                 uniform = { r.nextDouble() }, randomInt = { a, b -> r.nextInt(a, b) })
             assertEquals(16, c.size)
             val codes = c.map { it.removePrefix("sendevent /dev/input/event4 ").substringBeforeLast(' ') }

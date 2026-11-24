@@ -22,6 +22,8 @@ package app.sabbaq.core.engine
  */
 object ScreenSampler {
     const val MAX_NODES = 150
+    /** The most a capture takes: the reader's largest node cap (JeenyScreenReader.nodeCap). */
+    const val MAX_CAPTURE = 600
     const val MAX_TEXT = 40
     /** A verbatim text's length, as the server accepts it since 0087. */
     const val MAX_VERBATIM_TEXT = 120
@@ -36,9 +38,12 @@ object ScreenSampler {
         val enabled: Boolean,
         val text: String?,
         val depth: Int,
+        /** The index of the parent node in the sample, -1 for the root or a notification line; never sent. */
+        val parent: Int = -1,
     )
 
-    class Sample(val nodes: List<Node>, val signature: String)
+    /** [capped]: the screen had more nodes than were captured, so a replay of it may miss the decisive one. */
+    class Sample(val nodes: List<Node>, val signature: String, val capped: Boolean = false)
 
     /** Words the reader knows: the built-in vocabulary plus [extra] (shared lexicon), lowercase. */
     fun vocabulary(extra: Collection<String> = emptyList()): Set<String> =
@@ -49,29 +54,88 @@ object ScreenSampler {
             .filter { it.isNotBlank() }
             .toSet()
 
-    fun capture(root: UiNode, known: Set<String>, offerLabels: Boolean = false, besideNumber: Boolean = false, verbatim: Boolean = false): Sample {
+    /**
+     * [maxNodes] is [MAX_NODES] by default (what the server stores today); a miss sample may ask for the reader's own
+     * cap (JeenyScreenReader.nodeCap) once the server takes it, so a replay sees every node the reader saw.
+     */
+    fun capture(root: UiNode, known: Set<String>, offerLabels: Boolean = false, besideNumber: Boolean = false, verbatim: Boolean = false,
+                maxNodes: Int = MAX_NODES): Sample {
+        val sample = captureOnce(root, known, offerLabels, besideNumber, verbatim, maxNodes)
+        // A rider's chat is never kept word for word (audit A1-02), nor a trip screen: a live tree read later on a slow
+        // thread may show the trip the driver has just taken, with the rider's name (audit A2-06). The same screen again,
+        // redacted.
+        if (verbatim && sample.nodes.any { isChatMark(it.viewId) || isChatMark(it.text) || isTripText(it.text) }) {
+            return captureOnce(root, known, offerLabels, besideNumber, verbatim = false, maxNodes = maxNodes)
+        }
+        return sample
+    }
+
+    private fun isTripText(value: String?): Boolean =
+        value != null && value.length <= 60 && JeenyLexicon.ACTIVE_RIDE.any { value.contains(it, ignoreCase = true) }
+
+    private fun isChatMark(value: String?): Boolean = value != null && CHAT_MARKS.any { value.contains(it, ignoreCase = true) }
+
+    /** A node of a person's name (the readers know these ids): its text is shaped whatever the mode (audit A1-02). */
+    fun isPersonId(viewId: String): Boolean = viewId.isNotEmpty() && PERSON_IDS.any { viewId.contains(it) }
+
+    private fun captureOnce(root: UiNode, known: Set<String>, offerLabels: Boolean, besideNumber: Boolean, verbatim: Boolean,
+                            maxNodes: Int): Sample {
+        val cap = maxNodes.coerceIn(1, MAX_CAPTURE)
+        var capped = false
         val nodes = ArrayList<Node>()
         val area = if (offerLabels) runCatching { root.bounds() }.getOrNull() else null
-        val queue = ArrayDeque<Triple<UiNode, Int, Boolean>>()
-        queue.addLast(Triple(root, 0, false))
-        while (queue.isNotEmpty() && nodes.size < MAX_NODES) {
-            val (node, depth, onButton) = queue.removeFirst()
-            val raw = node.text?.takeIf { it.isNotBlank() } ?: node.description
+        class Item(val node: UiNode, val depth: Int, val onButton: Boolean, val parent: Int)
+        val queue = ArrayDeque<Item>()
+        queue.addLast(Item(root, 0, false, -1))
+        while (queue.isNotEmpty() && nodes.size < cap) {
+            val item = queue.removeFirst()
+            val node = item.node; val depth = item.depth; val onButton = item.onButton
+            // A live node may be recycled under the walk: each read on its own, a failed one read as absent (audit A1-02).
+            val raw = runCatching { node.text?.takeIf { it.isNotBlank() } ?: node.description }.getOrNull()
             val b = runCatching { node.bounds() }.getOrNull()
-            val button = area != null && b != null && isComposeButton(node, b, area)
+            val button = area != null && b != null && runCatching { isComposeButton(node, b, area) }.getOrDefault(false)
+            val className = runCatching { node.className }.getOrNull()
+            val viewId = runCatching { node.viewId }.getOrNull().orEmpty().substringAfter(":id/").lowercase()
+                .filter { it in 'a'..'z' || it in '0'..'9' || it == '_' }.take(64)
+            val clickable = runCatching { node.isClickable }.getOrDefault(false)
             nodes += Node(
-                className = node.className.orEmpty().substringAfterLast('.').filter { it.isLetterOrDigit() && it.code < 128 || it == '.' }.take(40),
-                viewId = node.viewId.orEmpty().substringAfter(":id/").lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '_' }.take(64),
+                className = className.orEmpty().substringAfterLast('.').filter { it.isLetterOrDigit() && it.code < 128 || it == '.' }.take(40),
+                viewId = viewId,
                 bounds = if (b == null) intArrayOf(0, 0, 0, 0) else intArrayOf(b.left, b.top, b.right, b.bottom),
-                clickable = node.isClickable,
-                enabled = node.isEnabled,
-                text = if (verbatim) verbatim(raw) else redact(raw, (node.isClickable && isButtonClass(node.className)) || onButton || button, known, besideNumber),
+                clickable = clickable,
+                enabled = runCatching { node.isEnabled }.getOrDefault(true),
+                text = when {
+                    isPersonId(viewId) -> personText(raw)
+                    verbatim -> verbatim(raw)
+                    else -> redact(raw, (clickable && isButtonClass(className)) || onButton || button, known, besideNumber)
+                },
                 depth = depth,
+                parent = item.parent,
             )
-            for (i in 0 until node.childCount) {
-                if (nodes.size + queue.size >= MAX_NODES) break
-                node.child(i)?.let { queue.addLast(Triple(it, depth + 1, button)) }
+            val self = nodes.lastIndex
+            val children = runCatching { node.childCount }.getOrDefault(0)
+            for (i in 0 until children) {
+                if (nodes.size + queue.size >= cap) { capped = true; break }
+                runCatching { node.child(i) }.getOrNull()?.let { queue.addLast(Item(it, depth + 1, button, self)) }
             }
+        }
+        if (verbatim) maskNamesBeforeRatings(nodes)
+        return Sample(nodes, signature(nodes), capped || queue.isNotEmpty())
+    }
+
+    /**
+     * A sample built from a notification's text lines (JeenyNotificationReader), which have no node tree: one node per
+     * non-blank line, redacted or kept by the same rules as [capture]. [verbatim] keeps the words so the learner reads the
+     * fare word and the ETA unit (the notification carries no rider name); otherwise the lines are redacted. A blank line
+     * is dropped, and a line that redacts to nothing becomes a node with no text, as a tree node with no text does.
+     */
+    fun captureLines(lines: List<String>, known: Set<String>, verbatim: Boolean = false): Sample {
+        val nodes = ArrayList<Node>()
+        for (line in lines) {
+            if (nodes.size >= MAX_NODES) break
+            if (line.isBlank()) continue
+            val text = if (verbatim) verbatim(line) else redact(line, clickable = false, known = known, besideNumber = true)
+            nodes += Node(className = "notif", viewId = "", bounds = intArrayOf(0, 0, 0, 0), clickable = false, enabled = true, text = text, depth = 0)
         }
         if (verbatim) maskNamesBeforeRatings(nodes)
         return Sample(nodes, signature(nodes))
@@ -98,6 +162,17 @@ object ScreenSampler {
      * control (see [isButtonClass]). Seven or more digits in the whole text, separators ignored
      * ("055 123 4567"), mean a phone or ID: every digit is then masked.
      */
+    /** A person's name node: every word shaped, digits masked; null when nothing is left. */
+    private fun personText(raw: String?): String? {
+        val text = JeenyLexicon.latinDigits(raw.orEmpty()).replace(WHITESPACE, " ").trim()
+        if (text.isEmpty()) return null
+        return text.split(' ').joinToString(" ") { w -> shape(w).map { if (it.isDigit()) '#' else it }.joinToString("") }.trim().ifEmpty { null }
+    }
+
+    /** An e-mail, a link or a short link («wa.me/…», «t.me/…», «bit.ly/…»): dropped from every sample (audit A1-02). */
+    fun isAddressWord(word: String): Boolean =
+        '@' in word || word.contains("http", ignoreCase = true) || word.startsWith("www.", ignoreCase = true) || LINK.containsMatchIn(word)
+
     fun redact(raw: String?, clickable: Boolean, known: Set<String>, besideNumber: Boolean = false): String? {
         val text = JeenyLexicon.latinDigits(raw.orEmpty()).replace(WHITESPACE, " ").trim()
         if (text.isEmpty()) return null
@@ -106,7 +181,7 @@ object ScreenSampler {
         val kept = if (besideNumber && text.length <= BUTTON_LABEL_MAX) wordBesideNumber(words, known) else -1
         val out = words.mapIndexedNotNull { index, word ->
             when {
-                '@' in word || word.contains("http", ignoreCase = true) || word.startsWith("www.", ignoreCase = true) -> null
+                isAddressWord(word) -> null
                 label || index == kept || word.lowercase() in known -> word
                 else -> shape(word)
             }
@@ -136,30 +211,60 @@ object ScreenSampler {
     fun verbatim(raw: String?): String? {
         val text = JeenyLexicon.latinDigits(raw.orEmpty()).replace(WHITESPACE, " ").trim()
         if (text.isEmpty()) return null
-        val words = text.split(' ').filterNot { '@' in it || it.contains("http", ignoreCase = true) || it.startsWith("www.", ignoreCase = true) }
-        // The rating is the last word («4.9», «★4.9») or the last two («4.9 ★»); the words before it are the name.
-        val ratingWords = when {
-            words.size in 2..4 && RATING.matches(words.last()) -> 1
-            words.size in 3..5 && RATING.matches(words.takeLast(2).joinToString(" ")) -> 2
-            else -> 0
+        val words = text.split(' ').filterNot(::isAddressWord)
+        // A separator between a name and its rating («أحمد - 5», «Sara • 4.9») is no word of the name or the rating.
+        val named = words.filterNot { it in SEPARATORS }
+        // The rating is the last word («4.9», «★4.9») or the last two («4.9 ★»), or the first («★ 4.9 أحمد محمد»); the
+        // other words are the name, up to seven of them (a full Arabic name: «محمد بن عبدالله بن سعد آل فلان»). A whole number 1–5 after one to three words
+        // is a rating too («أحمد 5»), unless a word is one the reader knows («يبعد 5») or a place word («شارع 5»): those
+        // teach and name no one.
+        val ratingAt = when {
+            named.size in 2..8 && RATING.matches(named.last()) -> RatingAt.END_1
+            named.size in 3..9 && RATING.matches(named.takeLast(2).joinToString(" ")) -> RatingAt.END_2
+            named.size in 2..8 && RATING.matches(named.first()) && named.drop(1).all { w -> w.any { it.isLetter() } && w.none { it.isDigit() } } -> RatingAt.START_1
+            named.size in 3..9 && RATING.matches(named.take(2).joinToString(" ")) && named.drop(2).all { w -> w.any { it.isLetter() } && w.none { it.isDigit() } } -> RatingAt.START_2
+            named.size in 2..4 && WHOLE_RATING.matches(named.last()) && named.dropLast(1).none { w ->
+                val l = w.lowercase()
+                l in builtInWords || l in PLACE_WORDS || l in COUNTED_WORDS || w.any { it.isDigit() } || w.none { it.isLetter() }
+            } -> RatingAt.END_1
+            else -> null
         }
-        val out = words.mapIndexed { i, w -> if (ratingWords > 0 && i < words.size - ratingWords) shape(w) else w }.joinToString(" ")
+        val nameWords = when (ratingAt) {
+            RatingAt.END_1 -> named.dropLast(1).toSet()
+            RatingAt.END_2 -> named.dropLast(2).toSet()
+            RatingAt.START_1 -> named.drop(1).toSet()
+            RatingAt.START_2 -> named.drop(2).toSet()
+            null -> emptySet()
+        }
+        val out = words.joinToString(" ") { w -> if (w in nameWords) shape(w) else w }
         val masked = if (out.count { it.isDigit() } >= MAX_DIGITS) out.map { if (it.isDigit()) '#' else it }.joinToString("") else out
         return masked.take(MAX_VERBATIM_TEXT).trim().ifEmpty { null }
     }
 
     /**
-     * A rating alone on its line («4.9», «★4.95», «(4.8)») names the person on the line before it, at the same depth (its
-     * sibling in breadth-first order): that short line is masked as [verbatim] masks a name written before its rating.
+     * A rating alone on its line («4.9», «★4.95», «(4.8)») names the person on the line before it: the nearest text
+     * before it within its parent's subtree, then its grandparent's (a row of the name and a row of star and rating),
+     * else the line before it at the same depth. That short line is masked as [verbatim] masks a name before its rating.
      */
     private fun maskNamesBeforeRatings(nodes: MutableList<Node>) {
+        fun under(j: Int, ancestor: Int): Boolean {
+            var p = nodes[j].parent
+            var hops = 0
+            while (p >= 0 && hops++ < 64) { if (p == ancestor) return true; p = nodes[p].parent }
+            return false
+        }
         for (i in 1 until nodes.size) {
             if (nodes[i].text?.let(RATING::matches) != true) continue
-            val j = (i - 1 downTo 0).firstOrNull { nodes[it].depth == nodes[i].depth && nodes[it].text != null } ?: continue
+            val parent = nodes[i].parent
+            val grand = if (parent >= 0) nodes[parent].parent else -1
+            val before = (i - 1 downTo 0).filter { nodes[it].text != null }
+            val j = (if (parent >= 0) before.firstOrNull { under(it, parent) } else null)
+                ?: (if (grand >= 0) before.firstOrNull { under(it, grand) } else null)
+                ?: before.firstOrNull { nodes[it].depth == nodes[i].depth } ?: continue
             val name = nodes[j].text ?: continue
-            if (name.split(' ').size <= 3 && name.none { it.isDigit() }) {
+            if (name.split(' ').filterNot { it in SEPARATORS }.size <= 6 && name.none { it.isDigit() }) {
                 val n = nodes[j]
-                nodes[j] = Node(n.className, n.viewId, n.bounds, n.clickable, n.enabled, name.split(' ').joinToString(" ") { shape(it) }, n.depth)
+                nodes[j] = Node(n.className, n.viewId, n.bounds, n.clickable, n.enabled, name.split(' ').joinToString(" ") { shape(it) }, n.depth, n.parent)
             }
         }
     }
@@ -200,6 +305,15 @@ object ScreenSampler {
         return h.toULong().toString(16).padStart(16, '0')
     }
 
+    private enum class RatingAt { END_1, END_2, START_1, START_2 }
+    private val SEPARATORS = setOf("-", "–", "—", "•", "·", "|", "/")
+    /** A short link or a bare domain with a path: «wa.me/9665…», «t.me/x», «bit.ly/x», «example.com/x». */
+    private val LINK = Regex("(?i)\\b(?:[a-z0-9-]+\\.)+(?:me|ly|gl|com|net|org|io|co|sa|jo|link|app)(?:/\\S*)?\\b")
+    /** Marks of a rider chat (Jeeny 24.1.0 names it in the description; ids elsewhere). */
+    private val CHAT_MARKS = listOf("chat_screen_root", "chat_message", "message_text", "messages_list", "chat_input")
+    /** Ids of a person's name the readers know: Petra's rider_name, Bolt's activeOrderClientName and riderInfoText. */
+    private val PERSON_IDS = listOf("rider_name", "ridername", "activeorderclientname", "riderinfotext", "client_name", "clientname",
+        "passenger_name", "passengername", "customer_name", "customername")
     private val WHITESPACE = Regex("\\s+")
     private const val BESIDE_NUMBER_WORDS = 3
     private val NUMBER = Regex("\\d{1,5}([.,٫]\\d{1,2})?")
@@ -208,6 +322,13 @@ object ScreenSampler {
     private val PLACE_WORDS = setOf("شارع", "طريق", "حي", "دوار", "جسر", "مخرج", "بناية", "عمارة", "street", "st", "road", "rd", "exit", "gate", "ave")
     private const val MAX_DIGITS = 7
     /** A rider's rating after the name: «4.9», «5.0», «4,8». */
+    /** A whole-number rating after a name: «أحمد 5». */
+    private val WHOLE_RATING = Regex("\\(?[1-5]\\)?")
+    /** Words a small number follows that are no name: the pickup time mark and numbered places («بوابة 3»). */
+    private val COUNTED_WORDS = setOf("يبعد", "يبعُد", "تبعد", "away", "بوابة", "بوابه", "صالة", "صاله", "طابق", "دور", "رقم",
+        "مخرج", "gate", "terminal", "exit", "floor", "level", "no", "platform", "step", "خطوة", "stop", "محطة")
+    /** The reader's own words, lowercase: never a name. */
+    private val builtInWords: Set<String> by lazy { vocabulary() }
     private val RATING = Regex("\\(?[★⭐]?\\s?[1-5][.,٫][0-9]{1,2}\\s?[★⭐]?\\)?|[★⭐]\\s?[1-5]")
     private const val KEPT_MARKS = ".,:/%+-$€⃁﷼₡()"
 }

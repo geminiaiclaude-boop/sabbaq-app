@@ -105,8 +105,13 @@ jobs:
           node-version: '22'
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
+      # Three Android modules (owner, 2026-11-23): the shared code (:client), the drivers' app (:app) and the
+      # administration's app (:admin). Each one's tests run; :app's lint covers the shared code too; both apps are built.
       - name: Run deterministic Android checks
-        run: ./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+        run: >-
+          ./gradlew --no-daemon :core:test :client:testDebugUnitTest :admin:testDebugUnitTest
+          :app:lintDebug :admin:lintDebug
+          :app:assembleDebug :app:assembleDebugAndroidTest :admin:assembleDebug
       - name: Run admin regression tests
         run: node --test admin/tests/admin-static.test.mjs
       - name: Upload debug APK and validation reports
@@ -118,7 +123,9 @@ jobs:
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/androidTest/debug/*.apk
             app/build/reports/lint-results-*.txt
-            app/build/reports/tests/*/index.html
+            client/build/reports/tests/*/index.html
+            admin/build/reports/lint-results-*.txt
+            admin/build/reports/tests/*/index.html
             core/build/reports/tests/*/index.html
           if-no-files-found: warn
           retention-days: 14
@@ -353,9 +360,9 @@ jobs:
           keytool -list -keystore "$keystore_path" -storepass "$SABBAQ_KEYSTORE_PASSWORD" -alias "$SABBAQ_KEY_ALIAS" >/dev/null
           printf 'SABBAQ_KEYSTORE=%s\n' "$keystore_path" >> "$GITHUB_ENV"
       - name: Run release configuration preflight
-        run: ./gradlew --no-daemon :app:verifyReleaseConfiguration
+        run: ./gradlew --no-daemon :app:verifyReleaseConfiguration :admin:verifyReleaseConfiguration
       - name: Build signed release artifacts
-        run: ./gradlew --no-daemon :app:assembleRelease
+        run: ./gradlew --no-daemon :app:assembleRelease :admin:assembleRelease
       - name: Upload APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -363,3 +370,12 @@ jobs:
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
+      # The administration app goes to the owner only (owner, 2026-11-23): this artifact, never the public releases
+      # bucket. It is kept 3 days, and the repository goes back to private right after the run (docs/RELEASE_RUNBOOK.md).
+      - name: Upload administration APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sabbaq-admin-apk-${{ github.sha }}
+          path: admin/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 3

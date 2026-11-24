@@ -86,6 +86,20 @@ def upload(path, object_name, content_type, cache):
             sys.exit(f"upload {object_name}: HTTP {r.status}")
 
 
+def published_manifest():
+    """The manifest phones read now (public URL, no key), or None when it cannot be read."""
+    base = os.environ.get("SUPABASE_URL", "").rstrip("/")
+    if not base:
+        return None
+    try:
+        req = urllib.request.Request(f"{base}/storage/v1/object/public/maps/sa/manifest.json?t={int(datetime.datetime.now().timestamp())}",
+                                     headers={"User-Agent": "sabbaq-map-builder/1"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.load(r)
+    except Exception:
+        return None
+
+
 def remove_old(keep):
     base = os.environ["SUPABASE_URL"].rstrip("/")
     key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
@@ -112,14 +126,35 @@ def main():
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     cities = json.load(open(os.path.join(HERE, "cities_sa.json"), encoding="utf-8"))["cities"]
+    # The manifest the phones read now: «--only» rebuilds some cities into it and keeps every other one (audit A8-03:
+    # it replaced the manifest with those cities alone and deleted every other city's archive).
+    published = published_manifest()
     if a.only:
-        cities = [c for c in cities if c["id"] in a.only.split(",")]
+        wanted = [x.strip() for x in a.only.split(",") if x.strip()]
+        known = {c["id"] for c in cities}
+        unknown = [x for x in wanted if x not in known]
+        if unknown or not wanted:
+            sys.exit(f"--only names no city of cities_sa.json: {', '.join(unknown) or '(empty)'}; nothing built")
+        if a.upload and published is None:
+            sys.exit("--only --upload needs the published manifest to keep the other cities, and it could not be read")
+        cities = [c for c in cities if c["id"] in wanted]
     build = a.build or newest_build()
     packs = []
     for c in cities:
         p = extract(a.pmtiles, build, c, a.out)
         print(f"{p['id']:10} {p['bytes'] / 1e6:6.1f} MB  {p['file']}")
         packs.append(p)
+    # Each city's names file SHA (build_street_names.py) stays with its pack: without it every phone would fetch its
+    # names file again the day this manifest goes up.
+    names_sha = {q["id"]: q["names_sha256"] for q in ((published or {}).get("packs") or []) if q.get("names_sha256")}
+    for p in packs:
+        if p["id"] in names_sha:
+            p["names_sha256"] = names_sha[p["id"]]
+    if a.only:
+        rebuilt = {p["id"] for p in packs}
+        packs = [q for q in (published or {}).get("packs") or [] if q.get("id") not in rebuilt] + packs
+    if not packs:
+        sys.exit("no city pack was built; the manifest is not replaced")
     manifest = {"schema": SCHEMA, "build": build.split(".")[0],
                 "generated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "attribution": ATTRIBUTION, "packs": packs}
@@ -131,7 +166,10 @@ def main():
         for p in packs:
             upload(os.path.join(a.out, p["file"]), f"sa/{p['file']}", "application/octet-stream", "max-age=31536000")
         upload(mpath, "sa/manifest.json", "application/json", "max-age=300")
-        removed = remove_old({p["file"] for p in packs})
+        # The archives the previous manifest named stay one more run: a phone or a cache holding that manifest for its
+        # five minutes still finds its file. Only what neither manifest names goes.
+        previous = {q["file"] for q in ((published or {}).get("packs") or []) if q.get("file")}
+        removed = remove_old({p["file"] for p in packs} | previous)
         print(f"uploaded {len(packs)} packs and the manifest; removed {len(removed)} old archives")
 
 

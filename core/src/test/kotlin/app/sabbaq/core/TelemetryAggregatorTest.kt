@@ -39,12 +39,17 @@ class TelemetryAggregatorTest {
         assertEquals(2, aggregator.funnel().size)
     }
 
-    @Test fun `key budget overflow is reported instead of growing without bound`() {
+    @Test fun `key budget stays bounded, an idle key gives way and a busy table reports the overflow`() {
         val aggregator = TelemetryAggregator(maxKeys = 8)
         repeat(12) { aggregator.observe(TelemetryStage.TREE_REJECTED, "r$it", "jeeny", null, it.toLong()) }
         assertEquals(8, aggregator.funnel().size)
+        // Audit A4-11: the newest keys are in, the longest unseen idle ones went.
+        assertEquals(setOf("r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11"), aggregator.funnel().map { it.key.reason }.toSet())
+        // Every key holding a suppressed count: nothing can give way, the new key is counted as dropped.
+        repeat(8) { aggregator.observe(TelemetryStage.TREE_REJECTED, "r${it + 4}", "jeeny", null, 20L) }
+        assertEquals(null, aggregator.observe(TelemetryStage.TREE_REJECTED, "new", "jeeny", null, 21L))
         val overflow = aggregator.drain(100).single { it.key.stage == TelemetryStage.QUEUE_DROPPED }
-        assertEquals(4, overflow.count)
+        assertEquals(1, overflow.count)
     }
 
     @Test fun `clock going backwards re-emits instead of suppressing forever`() {

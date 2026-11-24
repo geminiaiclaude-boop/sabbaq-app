@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Adds Saudi airports, embassies and consulates, and named road checkpoints to the ready zones list.
 
-The list the administration publishes (docs/default-zones-sa.json, copied to app/src/main/assets/zones/ for the admin
+The list the administration publishes (docs/default-zones-sa.json, copied to admin/src/main/assets/zones/ for the admin
 panel's «إضافة القائمة الجاهزة»; AdminZoneTextTest keeps the two equal). Zones already in the list stay as they are;
 new ones are added from OpenStreetMap:
   - airports with an IATA code: the airport area from the city's map pack as a convex hull (100 corners at most),
@@ -27,7 +27,7 @@ sys.path.insert(0, HERE)
 from build_districts import overpass  # noqa: E402
 
 DOCS = os.path.join(ROOT, "docs", "default-zones-sa.json")
-ASSET = os.path.join(ROOT, "app", "src", "main", "assets", "zones", "default_zones_sa.json")
+ASSET = os.path.join(ROOT, "admin", "src", "main", "assets", "zones", "default_zones_sa.json")
 SA = 'area["ISO3166-1"="SA"][admin_level=2]->.sa;'
 EMBASSY_HALF = 0.0007    # ~150 m square
 CHECKPOINT_HALF = 0.0045  # ~1 km square

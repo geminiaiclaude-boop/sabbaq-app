@@ -239,30 +239,57 @@ data class ProfileRead(
 object ScreenProfiles {
     private class Seen(val node: UiNode, val text: String, val bounds: app.sabbaq.core.Bounds)
 
-    /** The first profile for [app] at [version] whose screen markers all match, read; null when none applies. */
+    /** The first profile for [app] at [version] whose screen markers all match, read; null when none applies or the walk was cut. */
     fun read(
+        profiles: List<ScreenProfile>, app: RideApp, version: String?, root: UiNode, screenHeight: Int, currency: Rx, tap: TapRules,
+        deadline: Long = 0L,
+        uptimeMs: () -> Long = { 0L },
+        abort: app.sabbaq.core.AbortFlag? = null,
+        maxNodes: Int = ScreenProfile.MAX_NODES,
+    ): ProfileRead? = (resolve(profiles, app, version, root, screenHeight, currency, tap, deadline, uptimeMs, abort, maxNodes) as? Outcome.Applied)?.read
+
+    /**
+     * What the profiles made of one screen. [Outcome.Cut] is a walk that did not finish (the read's deadline, a newer
+     * frame's abort, or an error): no profile could be judged, which is not the same as none applying, because a block
+     * profile may be the one that was not reached.
+     */
+    sealed interface Outcome {
+        data class Applied(val read: ProfileRead) : Outcome
+        data object None : Outcome
+        /** [reason] is "deadline", "abort" or "error". */
+        data class Cut(val reason: String) : Outcome
+    }
+
+    /** As [read], telling a walk that was cut apart from no profile applying. */
+    fun resolve(
         profiles: List<ScreenProfile>, app: RideApp, version: String?, root: UiNode, screenHeight: Int, currency: Rx, tap: TapRules,
         /** Uptime ms after which the walk gives up (0 = none): the read's own deadline, which a profile may not outlast. */
         deadline: Long = 0L,
         uptimeMs: () -> Long = { 0L },
         abort: app.sabbaq.core.AbortFlag? = null,
         maxNodes: Int = ScreenProfile.MAX_NODES,
-    ): ProfileRead? = runCatching {
+    ): Outcome = runCatching {
         val mine = profiles.filter { it.app == app }
-        if (mine.isEmpty()) return null
+        if (mine.isEmpty()) return Outcome.None
         val v = ScreenProfile.version(version)
+        var cut = ""
         val nodes = flatten(root, maxNodes.coerceIn(1, ScreenProfile.MAX_NODES)) {
-            abort?.get() == true || (deadline != 0L && uptimeMs() > deadline)
-        } ?: return null
+            cut = when {
+                abort?.get() == true -> "abort"
+                deadline != 0L && uptimeMs() > deadline -> "deadline"
+                else -> ""
+            }
+            cut.isNotEmpty()
+        } ?: return Outcome.Cut(cut.ifEmpty { "deadline" })
         val height = screenHeight.coerceAtLeast(1)
         for (p in mine) {
             if (!p.covers(v)) continue
             if (!p.whenAll.all { s -> nodes.any { matches(it, s, height, null) } }) continue
             if (p.unless.any { s -> nodes.any { matches(it, s, height, null) } }) continue
-            return readWith(p, nodes, height, currency, tap)
+            return Outcome.Applied(readWith(p, nodes, height, currency, tap))
         }
-        null
-    }.getOrNull()
+        Outcome.None
+    }.getOrElse { Outcome.Cut("error") }
 
     /**
      * True when a live profile's [ScreenProfile.confirm] markers are all on screen after a tap, false for its
@@ -288,7 +315,10 @@ object ScreenProfiles {
         val acceptRule = p.accept
         var accept: UiNode? = null; var label: Seen? = null
         if (acceptRule != null) {
-            label = acceptRule.find.firstNotNullOfOrNull { s -> nodes.firstOrNull { matches(it, s, height, null) } }
+            // A disabled control is no accept target (audit A1-14).
+            label = acceptRule.find.firstNotNullOfOrNull { s ->
+                nodes.firstOrNull { matches(it, s, height, null) && runCatching { it.node.isEnabled }.getOrDefault(true) }
+            }
             if (label != null) accept = target(label.node, acceptRule.climb ?: tap.climbHops, acceptRule.maxShare ?: tap.maxTargetShare, height)
         }
         val acceptText = label?.text
@@ -301,11 +331,17 @@ object ScreenProfiles {
             pickup = p.pickup?.let { text(it, nodes, height, acceptText) },
             addresses = p.addresses?.let { rule -> rule.find.flatMap { s -> nodes.filter { matches(it, s, height, acceptText) && it.text.isNotBlank() } }
                 .mapNotNull { runCatching { it.node.text ?: it.node.description }.getOrNull()?.trim()?.take(120) }.distinct().take(6) },
-            payment = when {
-                p.cash.isNotEmpty() && p.cash.all { s -> nodes.any { matches(it, s, height, acceptText) } } -> Payment.CASH
-                p.card.isNotEmpty() && p.card.all { s -> nodes.any { matches(it, s, height, acceptText) } } -> Payment.CARD
-                p.cash.isNotEmpty() || p.card.isNotEmpty() -> Payment.UNKNOWN
-                else -> null
+            payment = run {
+                val cash = p.cash.isNotEmpty() && p.cash.all { s -> nodes.any { matches(it, s, height, acceptText) } }
+                val card = p.card.isNotEmpty() && p.card.all { s -> nodes.any { matches(it, s, height, acceptText) } }
+                // Both on one card is a payment not known, as the built-in readers say (audit A1-14; rule 1.5).
+                when {
+                    cash && card -> Payment.UNKNOWN
+                    cash -> Payment.CASH
+                    card -> Payment.CARD
+                    p.cash.isNotEmpty() || p.card.isNotEmpty() -> Payment.UNKNOWN
+                    else -> null
+                }
             },
             rating = p.rating?.let { number(it, nodes, height, acceptText, currency) },
             waitSave = if (p.waitSave.isEmpty()) null else p.waitSave.all { s -> nodes.any { matches(it, s, height, acceptText) } },
@@ -317,8 +353,9 @@ object ScreenProfiles {
      * clickable parent within the tap rules), or null while it has not appeared.
      */
     fun followUp(step: ScreenProfile.Step, root: UiNode, screenHeight: Int, tap: TapRules): UiNode? = runCatching {
-        val nodes = flatten(root) ?: return null
         val height = screenHeight.coerceAtLeast(1)
+        // Bounded like a read and confirmState: the reader's node cap for this screen, not the interpreter's 2000.
+        val nodes = flatten(root, JeenyScreenReader.nodeCap(height)) ?: return null
         val found = step.find.firstNotNullOfOrNull { s -> nodes.firstOrNull { matches(it, s, height, null) } } ?: return null
         target(found.node, tap.climbHops, tap.maxTargetShare, height)
     }.getOrNull()
@@ -351,7 +388,8 @@ object ScreenProfiles {
             for (t in ordered) {
                 val value = when (rule.take) {
                     // The currency as a word, by the built-in reader's own pattern: «sar» inside «Al Ansar St 12» is no fare.
-                    ScreenProfile.Take.CURRENCY_NUMBER -> if (currency.found(t)) JeenyLexicon.amount(JeenyLexicon.firstNumber(t)) else null
+                    // The number next to the currency mark first: in «قبول 5 دقائق | 25.50 ر.س» the first number is the minutes (A1-14).
+                    ScreenProfile.Take.CURRENCY_NUMBER -> if (currency.found(t)) JeenyLexicon.priceAmount(t) ?: JeenyLexicon.amount(JeenyLexicon.firstNumber(t)) else null
                     ScreenProfile.Take.NUMBER -> JeenyLexicon.amount(JeenyLexicon.firstNumber(t))
                     ScreenProfile.Take.TEXT -> null
                 }
@@ -370,12 +408,30 @@ object ScreenProfiles {
         return null
     }
 
+    /**
+     * A text as profiles compare it: Latin digits, no direction marks, lower case, and every run of whitespace one space.
+     * Field samples arrive with their whitespace folded, so a profile written from them must match the live screen too:
+     * Jeeny's «يبعُد {الدقائق} دقائق» with an empty value keeps two spaces, and v3/v4's exact «يبعُد دقائق» never matched
+     * on a phone (2026-11-19, no profile report in 7 days).
+     */
+    internal fun fold(raw: String): String {
+        val s = JeenyLexicon.latinDigits(raw.trim()).lowercase()
+        if (s.none { it.isWhitespace() }) return s
+        val out = StringBuilder(s.length)
+        var space = false
+        for (c in s) {
+            if (c.isWhitespace()) { if (!space) out.append(' '); space = true } else { out.append(c); space = false }
+        }
+        return out.toString()
+    }
+
     private fun matches(n: Seen, s: ScreenProfile.Selector, height: Int, acceptText: String?): Boolean {
-        if (s.inAccept) return acceptText != null && n.text == acceptText
+        // «in»: "accept" is one more condition with the others, not instead of them (audit A1-14).
+        if (s.inAccept && (acceptText == null || n.text != acceptText)) return false
         if (s.id != null && runCatching { n.node.viewId }.getOrNull()?.substringAfter(":id/") != s.id) return false
-        if (s.text != null && n.text != s.text.lowercase()) return false
-        if (s.starts != null && !n.text.startsWith(s.starts.lowercase())) return false
-        if (s.contains != null && !n.text.contains(s.contains.lowercase())) return false
+        if (s.text != null && n.text != fold(s.text)) return false
+        if (s.starts != null && !n.text.startsWith(fold(s.starts))) return false
+        if (s.contains != null && !n.text.contains(fold(s.contains))) return false
         if (s.cls != null && runCatching { n.node.className }.getOrNull()?.endsWith(s.cls) != true) return false
         if (s.clickable != null && runCatching { n.node.isClickable }.getOrDefault(false) != s.clickable) return false
         if (s.region != null) {
@@ -394,9 +450,13 @@ object ScreenProfiles {
             val n = queue.removeFirst()
             val raw = runCatching { n.text?.takeIf { it.isNotBlank() } ?: n.description }.getOrNull().orEmpty()
             val b = runCatching { n.bounds() }.getOrNull() ?: app.sabbaq.core.Bounds(0, 0, 0, 0)
-            out += Seen(n, JeenyLexicon.latinDigits(raw.trim()).lowercase(), b)
+            out += Seen(n, fold(raw), b)
             val count = runCatching { n.childCount }.getOrDefault(0)
-            for (i in 0 until count) runCatching { n.child(i) }.getOrNull()?.let(queue::addLast)
+            // The queue holds no more than the walk can take: a wide tree no longer queues thousands it never visits.
+            for (i in 0 until count) {
+                if (out.size + queue.size >= cap) break
+                runCatching { n.child(i) }.getOrNull()?.let(queue::addLast)
+            }
         }
         return out
     }

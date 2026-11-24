@@ -7,6 +7,8 @@ begin
 end;
 $$;
 
+-- Earlier suites in the chain define their own ev with other parameter names.
+drop function if exists pg_temp.ev(text, text, text, integer);
 create or replace function pg_temp.ev(p_app text, p_stage text, p_reason text, p_n integer) returns void language sql as $$
     insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage, reason_code, detail, event_count, ingested_by, received_at, target_app_version, config_version)
     values (gen_random_uuid(), now(), 'd8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8', 'sabbaq', p_app, 34, 'jeeny', p_stage, p_reason, null, p_n, null, now(), '99.9.9', 'ep0')

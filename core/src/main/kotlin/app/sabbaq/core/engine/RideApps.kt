@@ -53,6 +53,16 @@ object RideApps {
     fun isListed(packageName: String?): Boolean =
         packageName != null && ridePackages(TargetApp.BOTH).any { it.equals(packageName, ignoreCase = true) }
 
+    /** Every package of [app], in the order a launch tries them: the built-in ones, then the policy's «apps.*_packages». */
+    fun packagesOf(app: RideApp): List<String> {
+        val builtIn = when (app) {
+            RideApp.JEENY -> listOf(JEENY_PACKAGE)
+            RideApp.PETRA -> listOf("com.PetraRide_Captain", PETRA_PACKAGE)
+            RideApp.BOLT -> listOf(BOLT_PACKAGE)
+        }
+        return builtIn + extra[app].orEmpty().filter { e -> builtIn.none { it.equals(e, ignoreCase = true) } }
+    }
+
     private fun ridePackages(target: TargetApp): Array<String> =
         builtInPackages(target) + extra.filterKeys { watched(it, target) }.values.flatten()
 
@@ -111,11 +121,28 @@ object RideApps {
             builtIn(app, root, screenHeight, config, learnedIds, uptimeMs, hardDeadline, idleDeadline, abort, collectAddresses, minutesSettled, miss)
         }
         if (policy.profiles.isEmpty()) return readBuiltIn(onMiss)
-        // Bounded like the built-in reader: the same node cap, the read's deadlines and its abort (a profile walk on the
-        // main thread may not outlast them); a walk cut short is no profile, and the built-in reader decides.
-        val until = listOf(hardDeadline, idleDeadline).filter { it > 0L }.minOrNull() ?: 0L
-        val read = ScreenProfiles.read(policy.profiles, app, appVersion, root, screenHeight, config.lexicon().currency, policy.tap,
-            deadline = until, uptimeMs = uptimeMs, abort = abort, maxNodes = JeenyScreenReader.nodeCap(screenHeight)) ?: return readBuiltIn(onMiss)
+        // Bounded like the built-in reader: the same node cap, the read's hard deadline and its abort (a profile walk on
+        // the main thread may not outlast them). Not the idle deadline: it only ends a walk that has seen nothing yet, and
+        // a profile walk is judged whole.
+        val read = when (val outcome = ScreenProfiles.resolve(policy.profiles, app, appVersion, root, screenHeight, config.lexicon().currency,
+            policy.tap, deadline = hardDeadline, uptimeMs = uptimeMs, abort = abort, maxNodes = JeenyScreenReader.nodeCap(screenHeight))) {
+            is ScreenProfiles.Outcome.Applied -> outcome.read
+            ScreenProfiles.Outcome.None -> return readBuiltIn(onMiss)
+            is ScreenProfiles.Outcome.Cut -> {
+                // A walk that did not finish could not tell whether a block profile's screen is this one. Bolt, Petra and
+                // the learned-id path read on with no deadline, so falling back would tap the very screen a block profile
+                // was published to stop: this frame is not tapped; the next one is read again.
+                val v = ScreenProfile.version(appVersion)
+                val mine = policy.profiles.filter { it.app == app && it.covers(v) }
+                val block = mine.firstOrNull { it.mode == ScreenProfile.Mode.BLOCK }
+                (block ?: mine.firstOrNull())?.let { onProfile?.invoke(it.id, "cut:${outcome.reason}") }
+                if (block != null) {
+                    onMiss?.invoke("profile_incomplete", "id=${block.id}")
+                    return null
+                }
+                return readBuiltIn(onMiss)
+            }
+        }
         val p = read.profile
         val provider = app.name.lowercase()
         return when (p.mode) {
@@ -180,12 +207,12 @@ object RideApps {
         RideApp.BOLT -> {
             val reader = BoltScreenReader(config)
             reader.read(root, screenHeight)?.copy(provider = "bolt")
-                ?: run { onMiss?.invoke(reader.lastMiss ?: "unknown", null); null }
+                ?: run { onMiss?.invoke(reader.lastMiss ?: "unknown", reader.lastMissDetail); null }
         }
         RideApp.PETRA -> {
             val reader = PetraScreenReader(config.policy)
             reader.read(root, screenHeight)?.copy(provider = "petra")
-                ?: run { onMiss?.invoke(reader.lastMiss ?: "unknown", null); null }
+                ?: run { onMiss?.invoke(reader.lastMiss ?: "unknown", reader.lastMissDetail); null }
         }
         RideApp.JEENY -> {
             val reader = JeenyScreenReader(config, uptimeMs)

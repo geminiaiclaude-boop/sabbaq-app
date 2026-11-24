@@ -16,7 +16,15 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** One polygon of a zones JSON: `[{"name","active","points":[[lat,lng],…]}]` (the reference engine format). */
-class ZonePolygon(val name: String, val lats: DoubleArray, val lngs: DoubleArray)
+class ZonePolygon(val name: String, val lats: DoubleArray, val lngs: DoubleArray) {
+    // Its box, once: a point outside it is outside the zone without walking the edges (audit A2-21).
+    private val minLat = lats.minOrNull() ?: 0.0
+    private val maxLat = lats.maxOrNull() ?: 0.0
+    private val minLng = lngs.minOrNull() ?: 0.0
+    private val maxLng = lngs.maxOrNull() ?: 0.0
+
+    fun mayContain(lat: Double, lng: Double): Boolean = lat in minLat..maxLat && lng in minLng..maxLng
+}
 
 /** Distance from a point to the nearest zone edge, and whether the point lies inside (`Zh.encoder`). */
 data class EdgeDistance(val km: Double, val inside: Boolean)
@@ -92,7 +100,7 @@ object ZoneGeo {
 
     /** `Zh.listener`: the point is inside any zone. */
     fun insideAny(lat: Double, lng: Double, zonesJson: String): Boolean =
-        polygons(zonesJson).any { contains(lat, lng, it.lats, it.lngs) }
+        polygons(zonesJson).any { it.mayContain(lat, lng) && contains(lat, lng, it.lats, it.lngs) }
 
     /** `Zh.encoder`: distance to the nearest edge of any zone, null when there are no zones. */
     fun edgeDistance(lat: Double, lng: Double, zonesJson: String): EdgeDistance? {
@@ -149,7 +157,7 @@ object ZoneGeo {
      */
     fun nearDriver(zonesJson: String, lat: Double, lng: Double, maxKm: Double): String {
         if (zonesJson.isBlank() || zonesJson == "[]" || maxKm <= 0.0) return zonesJson
-        val key = "${zonesJson.hashCode()}|${app.sabbaq.core.Num.round(lat * 50.0) / 50.0}|${app.sabbaq.core.Num.round(lng * 50.0) / 50.0}|$maxKm"
+        val key = "${app.sabbaq.core.Num.digest(zonesJson)}|${app.sabbaq.core.Num.round(lat * 50.0) / 50.0}|${app.sabbaq.core.Num.round(lng * 50.0) / 50.0}|$maxKm"
         nearby[key]?.let { return it }
         val kept = runCatching {
             val all = json.parseToJsonElement(zonesJson).jsonArray
@@ -223,8 +231,9 @@ object ZoneGeo {
         cx <= maxOf(ax, bx) && minOf(ax, bx) <= cx && cy <= maxOf(ay, by) && minOf(ay, by) <= cy
 
     /**
-     * `Zh.handler`: some zone centroid lies within [corridorKm] of the driver→destination line,
-     * no further than [overshootKm] past the destination.
+     * `Zh.handler`: the destination lies on the way to some zone's centroid: within [corridorKm] of the
+     * driver→centroid line, and no further than [overshootKm] past the centroid (the destination is projected on that
+     * line; audit A2-13: this said the reverse).
      */
     fun centroidInCorridor(
         dLat: Double, dLng: Double, tLat: Double, tLng: Double, zonesJson: String, corridorKm: Double, overshootKm: Double,
@@ -277,7 +286,9 @@ object ZoneGeo {
     fun haversineKm(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
         val dLat = app.sabbaq.core.Num.toRadians(lat2 - lat1) / 2.0
         val dLng = app.sabbaq.core.Num.toRadians(lng2 - lng1) / 2.0
-        val a = sin(dLng) * sin(dLng) * cos(app.sabbaq.core.Num.toRadians(lat2)) * cos(app.sabbaq.core.Num.toRadians(lat1)) + sin(dLat) * sin(dLat)
+        // Rounding can carry a just past 1 for two opposite points: sqrt(1 - a) was NaN (audit A2-13).
+        val a = (sin(dLng) * sin(dLng) * cos(app.sabbaq.core.Num.toRadians(lat2)) * cos(app.sabbaq.core.Num.toRadians(lat1)) + sin(dLat) * sin(dLat))
+            .coerceIn(0.0, 1.0)
         return atan2(sqrt(a), sqrt(1.0 - a)) * 12742.0
     }
 
@@ -318,7 +329,10 @@ object ZoneGeo {
         if (zones.isEmpty()) return DirectionVerdict.INCONCLUSIVE
         var anyOutside = false
         for (z in zones) {
-            val b = DoubleArray(z.lats.size) { bearing(driverLat, driverLng, z.lats[it], z.lngs[it]) }.sorted()
+            // A corner on the driver has no bearing (atan2(0, 0) read as north): left out (audit A2-13).
+            val b = z.lats.indices.filter { haversineKm(driverLat, driverLng, z.lats[it], z.lngs[it]) > 0.005 }
+                .map { bearing(driverLat, driverLng, z.lats[it], z.lngs[it]) }.sorted()
+            if (b.size < 3) continue
             var gapStart = b.last()
             var gap = ((b.first() - gapStart) + 360.0) % 360.0
             for (i in 0 until b.size - 1) {

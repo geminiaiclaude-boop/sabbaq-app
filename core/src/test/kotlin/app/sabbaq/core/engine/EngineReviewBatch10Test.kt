@@ -265,9 +265,10 @@ class EngineReviewBatch10Test {
 
     /** E19: no root read on the main thread while a tap waits; the late capture reads on the reader pool. */
     @Test fun e19_no_root_read_on_the_main_thread_after_a_tap() {
-        val host = repoFile("app/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText().replace("\r\n", "\n")
+        val host = repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText().replace("\r\n", "\n")
         val late = host.substringAfter("private fun lateCapture").substringBefore("\n    }\n")
-        assertTrue("the late capture reads on the reader pool", late.indexOf("readerPool.execute") in 0 until late.indexOf("rootInActiveWindow"))
+        // The root read is the active window's or, on the lock screen, the ride app's window in front (activeOrFrontRideRoot).
+        assertTrue("the late capture reads on the reader pool", late.indexOf("readerPool.execute") in 0 until late.indexOf("activeOrFrontRideRoot("))
         val event = host.substringAfter("fun onEvent(event: AccessibilityEvent)").substringBefore("\n    }\n")
         assertTrue("a waiting tap's frames are booked off the main thread", "allowAsyncBook = (contentChange && flow.pending == null) || flow.pending != null" in event)
         val finish = host.substringAfter("private fun finishBookedRead").substringBefore("\n    }\n")

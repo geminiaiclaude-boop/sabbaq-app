@@ -156,6 +156,9 @@ class ZoneEngineTest {
         assertEquals("jima4657", PlusCodes.nationalCode("Near JIMA4657, عبد الخالق البعلبكي, Madain Al Fahd District"))
         assertEquals("jdbb3498", PlusCodes.nationalCode("JDBB3498 Hussain Al Ashary, Jeddah Saudi"))
         assertNull(PlusCodes.nationalCode("RRRD29290"))
+        // Audit A2-16: a word with a number is no code.
+        assertNull(PlusCodes.nationalCode("Exit2030 King Fahd Rd"))
+        assertNull(PlusCodes.nationalCode("Gate1234"))
     }
 
     @Test

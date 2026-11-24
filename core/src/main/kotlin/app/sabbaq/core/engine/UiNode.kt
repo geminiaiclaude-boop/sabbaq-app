@@ -5,7 +5,8 @@ import app.sabbaq.core.Bounds
 /**
  * One live node of a ride app's accessibility tree. The service wraps the platform node and the
  * tests use plain fakes, so the reader, the decision and the flow are pure and unit-testable while
- * the node that gets tapped is the very node that was read (never a re-resolved copy).
+ * the node that gets tapped is the very node that was read (never a re-resolved copy). Two wrappers of the same
+ * platform node are equal: parent() and child() may return new wrappers (LiveNode, audit A1-26).
  */
 interface UiNode {
     val text: String?

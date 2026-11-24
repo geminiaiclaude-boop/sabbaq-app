@@ -4,7 +4,8 @@
 # from pieces so this file does not carry them. Enable once per clone: git config core.hooksPath scripts/hooks
 msg_file="$1"
 words=("qan""nas" "قن""اص" "قن""ّاص" "sni""per")
-lower=$(tr '[:upper:]' '[:lower:]' < "$msg_file")
+# Arabic marks and the stretching stroke are dropped first, so a vowelled or stretched spelling is still the name.
+lower=$( (perl -CSD -pe 's/[\x{064B}-\x{065F}\x{0670}\x{0640}]//g' 2>/dev/null || cat) < "$msg_file" | tr '[:upper:]' '[:lower:]')
 for w in "${words[@]}"; do
     if [[ "$lower" == *"$w"* ]]; then
         echo "commit-msg: the message names the reference app; write «the reference app» instead (handbook rule 3)." >&2

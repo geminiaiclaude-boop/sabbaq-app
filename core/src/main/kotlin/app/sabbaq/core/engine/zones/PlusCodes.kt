@@ -17,7 +17,9 @@ object PlusCodes {
     private val PLUS = Regex(
         "(?<![23456789CFGHJMPQRVWXcfghjmpqrvwx+])([23456789CFGHJMPQRVWXcfghjmpqrvwx]{2,8}\\+[23456789CFGHJMPQRVWXcfghjmpqrvwx]{2,3})(?![23456789CFGHJMPQRVWXcfghjmpqrvwx])",
     )
-    private val NATIONAL = Regex("(?<![A-Za-z0-9])([A-Za-z]{4}[0-9]{4})(?![A-Za-z0-9])")
+    // Capital letters, as the National Address and every map writes the short code («RRRD2929», «JIMA4657»): a word and
+    // a number («Exit2030», «Gate1234») was read as a code and dropped the place found by name (audit A2-16).
+    private val NATIONAL = Regex("(?<![A-Za-z0-9])([A-Z]{4}[0-9]{4})(?![A-Za-z0-9])")
 
     /** The national short address in [text], lower-cased (`ja.connect` regex group 1). */
     fun nationalCode(text: String?): String? =
@@ -106,6 +108,8 @@ object PlusCodes {
         else if (refLat - lat > half && lat + resolution <= 90.0) lat += resolution
         var lng = area.lng
         if (lng - refLng > half) lng -= resolution else if (refLng - lng > half) lng += resolution
+        // Back into −180…180 after the shift across the antimeridian (audit A2-16).
+        if (lng > 180.0) lng -= 360.0 else if (lng < -180.0) lng += 360.0
         return Area(lat, lng, area.latHalf, area.lngHalf)
     }
 

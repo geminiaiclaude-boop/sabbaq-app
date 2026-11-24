@@ -82,6 +82,8 @@ class RiyadhDistrictsTest {
         assertTrue(CityIndex.overpassGaveUp("""{"elements":[],"remark":"runtime error: Query timed out in \"query\" at line 1 after 26 seconds."}"""))
         assertTrue(CityIndex.overpassGaveUp("<html>busy</html>"))
         assertTrue(!CityIndex.overpassGaveUp("""{"elements":[]}"""))
+        // Audit A2-08: JSON without an elements list is no answer.
+        assertTrue(CityIndex.overpassGaveUp("""{"remark":"busy"}"""))
     }
 
     @Test fun stored_districts_round_trip_and_a_point_outside_all_finds_none() {

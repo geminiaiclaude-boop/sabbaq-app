@@ -31,7 +31,12 @@ object DecisionEngine {
         val diagnostic = combined.diagnostic
         val plain = combined.copy(zoneStage = false)
         if (zones == null || !config.zoneStageOn) return plain
-        val zone = runCatching { zones.evaluate(ride, config, plain.accept, diagnostic) }.getOrNull() ?: return plain
+        // A broken zone stage never rejects (an offer is accepted on a damaged list), but it is said: the diagnostic
+        // names the error instead of passing for a clean pass.
+        val zone = runCatching { zones.evaluate(ride, config, plain.accept, diagnostic) }.getOrElse { err ->
+            val name = (err::class.simpleName ?: "error").lowercase().filter { it in 'a'..'z' || it in '0'..'9' }.take(40)
+            return plain.copy(diagnostic = "zone_stage_error:$name")
+        }
         // The zone stage still runs on a rejected offer for its address lookups, but a price or time rejection keeps
         // its own reason: field telemetry blamed «destination unknown» for offers the price had turned down.
         if (!plain.accept && config.policy.decision.keepConditionReason) return plain
@@ -62,7 +67,9 @@ object DecisionEngine {
             return combine(checks, config.logicMode, priceOk, timeOk, true, null)
         }
 
-        val strictInclude = config.includeOn && config.destIncludeRejectOnUnknown
+        // Only an include rule with a word turns an unknown destination down (audit A1-09): include mode with no word
+        // checks nothing, so it rejected every offer whose destination was not read.
+        val strictInclude = config.includeActive && config.destIncludeRejectOnUnknown
         if (ambiguous && !config.snipingNoDest && (price == null || strictInclude)) return reject("no_dest_sniping_disabled")
         // «Reject the order when its destination cannot be read» rejects in include mode as it does in exclude mode;
         // it did nothing while sniping without a destination was on (the default).
@@ -113,7 +120,7 @@ object DecisionEngine {
         val checks = buildList {
             if (config.priceFilterOn) add("price" to priceOk)
             if (timeChecked(minutes, config)) add("time" to timeOk)
-            if (config.destCheckEnabled) add("destination" to destinationOk)
+            if (config.includeActive) add("destination" to destinationOk)
         }
         return combine(checks, config.logicMode, priceOk, timeOk, destinationOk, diagnostic).copy(zoneStage = true)
     }
@@ -233,6 +240,9 @@ object DecisionEngine {
                 c == 'ک' -> sb.append('ك')
                 c == 'ؤ' -> sb.append('و')
                 c in 'ً'..'ٕ' || c == 'ٰ' || c == 'ـ' || c == 'ء' -> Unit
+                // Invisible direction and width marks a ride app writes into addresses (a right-to-left mark before «المطار»): they made a
+                // word the driver typed miss the same address (audit A1-09).
+                c in '\u200b'..'\u200f' || c == '\u061c' || c in '\u202a'..'\u202e' || c in '\u2066'..'\u2069' || c == '\ufeff' -> Unit
                 else -> sb.append(c)
             }
         }

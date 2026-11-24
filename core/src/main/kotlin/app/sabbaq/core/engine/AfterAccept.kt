@@ -5,7 +5,8 @@ object DirectionsButton {
     /** Tries after the accept is confirmed, as the trip screen settles (milliseconds between tries). */
     val DELAYS_MS = longArrayOf(360L, 500L, 850L, 1400L, 2200L)
     private const val MAX_NODES = 500
-    val JEENY = listOf("عرض الاتجاهات", "view directions")
+    /** Jeeny 24.1.0 in English labels the trip's map control «Navigate» (field samples `no_directions`, 2026-11-14..17). */
+    val JEENY = listOf("عرض الاتجاهات", "view directions", "navigate")
     val BOLT_IDS = listOf("externalNavigationButton")
     val PETRA = listOf("التنقل", "navigate")
     val GOOGLE = listOf("جوجل", "google")
@@ -45,7 +46,7 @@ object DirectionsButton {
         var current: UiNode? = node
         var hops = 0
         while (current != null && hops++ < 4) {
-            if (current.isClickable) return current
+            if (current.isClickable && runCatching { current.isEnabled }.getOrDefault(true)) return current
             current = runCatching { current!!.parent() }.getOrNull()
         }
         return node

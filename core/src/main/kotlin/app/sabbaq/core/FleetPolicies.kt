@@ -26,8 +26,16 @@ data class SharedLexicon(
             timeKeywordsExtra = merge(config.timeKeywordsExtra, time),
             currencyKeywordsExtra = merge(config.currencyKeywordsExtra, currency),
             noiseKeywordsExtra = merge(config.noiseKeywordsExtra, noise),
-            acceptViewIdsExtra = acceptIds.filter(::validId).distinct().joinToString(","),
+            // Added to the ids already there, as the words are: a config that already carries the fleet's ids (the
+            // shadow check's base is the effective config) keeps them when one more lexicon is applied.
+            acceptViewIdsExtra = mergeIds(config.acceptViewIdsExtra, acceptIds),
         )
+    }
+
+    private fun mergeIds(own: String, shared: List<String>): String {
+        val mine = own.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val seen = mine.map { it.lowercase() }.toHashSet()
+        return (mine + shared.map { it.trim() }.filter { validId(it) && seen.add(it.lowercase()) }).joinToString(",")
     }
 
     private fun merge(own: String, shared: List<String>): String {

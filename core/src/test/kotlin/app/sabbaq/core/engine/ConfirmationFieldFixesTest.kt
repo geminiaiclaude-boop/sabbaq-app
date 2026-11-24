@@ -19,10 +19,28 @@ class ConfirmationFieldFixesTest {
         assertEquals(RideWindow.ACTIVE, RideWindow.pick(RideApps.JEENY_PACKAGE, emptyList(), ride))
         assertEquals(1, RideWindow.pick("com.whatsapp", listOf("com.android.systemui", RideApps.JEENY_PACKAGE), ride))
         assertNull(RideWindow.pick("com.whatsapp", listOf("com.android.systemui", null, "com.ubercab.driver"), ride))
-        val host = repoFile("app/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText()
+        val host = repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText()
         val verify = host.substringAfter("private fun verifyActiveWindow").substringBefore("\n    }")
         assertTrue("the watchdog's last read looks behind the active window", "rideAppRoot(" in verify)
         assertTrue("so does the read while a tap waits", "if (flow.pending != null) rideAppRoot(cfg)" in host)
+    }
+
+    /**
+     * The lock screen's offer (2026-11-18): Jeeny's floating offer activity above the lock screen or above another app is
+     * in front though not the active window, so it is read and acted on; a ride-app window under another app's is not.
+     */
+    @Test fun the_offer_above_the_lock_screen_is_the_window_in_front() {
+        val ride = { p: String? -> p == RideApps.JEENY_PACKAGE }
+        val self = { p: String? -> p == "app.sabbaq.driver" }
+        val W = RideWindow::Win
+        // Locked: the status bar and the lock screen are system windows; Jeeny's activity is the topmost app.
+        assertEquals(1, RideWindow.front(listOf(W("com.android.systemui", false), W(RideApps.JEENY_PACKAGE, true),
+            W("com.android.systemui", false)), ride, self))
+        // Over WhatsApp, with Sabbaq's floating control above everything.
+        assertEquals(1, RideWindow.front(listOf(W("app.sabbaq.driver", true), W(RideApps.JEENY_PACKAGE, true), W("com.whatsapp", true)), ride, self))
+        assertNull("another app in front", RideWindow.front(listOf(W("com.whatsapp", true), W(RideApps.JEENY_PACKAGE, true)), ride, self))
+        assertNull("an app window that cannot be read may be anyone's", RideWindow.front(listOf(W(null, true), W(RideApps.JEENY_PACKAGE, true)), ride, self))
+        assertNull("no ride app on screen", RideWindow.front(listOf(W("com.android.systemui", false)), ride, self))
     }
 
     /**
@@ -37,7 +55,7 @@ class ConfirmationFieldFixesTest {
         assertTrue(RideWindow.mayTapAt(RideApps.JEENY_PACKAGE, ride))
         assertFalse(RideWindow.mayTapAt("com.whatsapp", ride))
         assertFalse(RideWindow.mayTapAt(null, ride))
-        val host = repoFile("app/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText()
+        val host = repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText()
         assertTrue("the read drops a background offer", "if (!RideWindow.usable(fromBackground, parsed?.isActiveRide == true)) { parsed = null; miss = null }" in host)
         val gesture = host.substringAfter("private fun gestureAt").substringBefore("\n    }")
         assertTrue("every gesture checks the window in front", "if (!rideAppInFront()) return false" in gesture)

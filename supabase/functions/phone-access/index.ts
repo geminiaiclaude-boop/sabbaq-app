@@ -11,13 +11,18 @@ const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPAB
   auth: { persistSession: false },
 });
 
+// A one-time sign-in hash is in some answers: never kept by a cache on the way (audit A8-01).
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  new Response(JSON.stringify(body), { status, headers: {
+    "Content-Type": "application/json", "Cache-Control": "no-store, private", "Pragma": "no-cache", "X-Content-Type-Options": "nosniff",
+  } });
 
 // One sender a day: Cloudflare's own header, else the last X-Forwarded-For hop (the first one is the caller's word).
 async function sender(req: Request): Promise<string> {
   const ip = req.headers.get("cf-connecting-ip") ??
-    (req.headers.get("x-forwarded-for") ?? "").split(",").map((s) => s.trim()).filter(Boolean).pop() ?? "unknown";
+    (req.headers.get("x-forwarded-for") ?? "").split(",").map((s) => s.trim()).filter(Boolean).pop() ?? "";
+  // No address: the database counts the phone instead (audit A8-01), never one shared «unknown».
+  if (!ip) return "";
   const day = new Date().toISOString().slice(0, 10);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${day}:${ip}`));
   return [...new Uint8Array(digest)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -39,6 +44,8 @@ Deno.serve(async (req: Request) => {
   const password = typeof body?.password === "string" ? body.password.slice(0, 200) : null;
   const reset = typeof body?.reset === "string" && /^[0-9]{6}$/.test(body.reset) ? body.reset : null;
   const fullName = typeof body?.full_name === "string" ? body.full_name.trim().slice(0, 80) : "";
+  // Before the decision: a nameless sign-up spent one of the number's hourly tries (audit A8-05).
+  if (action === "register" && fullName.length < 2) return json({ error: "name_required" }, 400);
 
   const { data: decided, error } = await supabase.rpc("phone_access_decide", {
     p_phone: phone, p_device: device, p_fingerprint: fingerprint, p_password: password, p_reset: reset, p_action: action,
@@ -62,7 +69,8 @@ Deno.serve(async (req: Request) => {
     if ((createError as { code?: string } | null)?.code === "email_exists") {
       const { data: squatter } = await supabase.rpc("phone_access_squatter", { p_email: email });
       if (squatter) {
-        await supabase.auth.admin.deleteUser(squatter as string);
+        const { error: squatError } = await supabase.auth.admin.deleteUser(squatter as string);
+        if (squatError) return json({ error: "server", reason: "squatter_delete" }, 500);
         ({ data: created, error: createError } = await create());
       }
     }
@@ -71,16 +79,20 @@ Deno.serve(async (req: Request) => {
       const code = (createError as { code?: string } | null)?.code ?? "unknown";
       return code === "email_exists" ? json({ error: "taken" }, 409) : json({ error: "server", reason: code }, 500);
     }
-    const { data: bound } = await supabase.rpc("phone_access_bind", {
+    const { data: bound, error: bindError } = await supabase.rpc("phone_access_bind", {
       p_phone: decided.phone, p_user: created.user.id, p_device: device, p_fingerprint: fingerprint, p_password: password, p_full_name: fullName,
     });
-    if (bound?.ok !== true) {
-      await supabase.auth.admin.deleteUser(created.user.id);
-      return json({ error: bound?.error ?? "taken" }, 409);
+    if (bindError || bound?.ok !== true) {
+      // The new user is removed (once more if the first try failed) so the number is free to register again at once.
+      const { error: undoError } = await supabase.auth.admin.deleteUser(created.user.id);
+      if (undoError) await supabase.auth.admin.deleteUser(created.user.id);
+      // A failed call is the server's fault, never «this number is registered» (audit A8-05).
+      return bindError ? json({ error: "server" }, 500) : json({ error: bound?.error ?? "taken" }, 409);
     }
     return await session(email);
   }
   const status = decision === "limited" ? 429 : decision === "taken" ? 409
-    : decision === "wrong_password" || decision === "wrong_reset" ? 401 : decision === "not_registered" ? 404 : 400;
+    : decision === "wrong_password" || decision === "wrong_reset" ? 401 : decision === "not_registered" ? 404
+    : decision === "blocked" ? 403 : 400;
   return json({ error: decision }, status);
 });

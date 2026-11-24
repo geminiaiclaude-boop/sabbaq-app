@@ -5,6 +5,7 @@ package app.sabbaq.core.engine
  * reaches the main thread late, the spans just before tell which work held it up.
  */
 class BusyRing(private val capacity: Int = 128) {
+    init { require(capacity > 0) { "capacity" } }
     private val kinds = CharArray(capacity)
     private val starts = LongArray(capacity)
     private val lengths = LongArray(capacity)

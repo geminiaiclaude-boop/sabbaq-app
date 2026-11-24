@@ -36,6 +36,26 @@ class ScreenProfilesTest {
         "price":{"find":[{"in":"accept"}],"take":"currency_number","range":[1,800]},
         "minutes":{"find":[{"contains":"يبعد"}],"take":"number","range":[0,120]}}]}"""
 
+    /**
+     * 2026-11-19: v3/v4's marker «يبعُد دقائق» (written from field samples, whose whitespace is folded) never matched a
+     * phone: Jeeny's empty minutes value leaves two spaces. Whitespace is folded on both sides now.
+     */
+    @Test fun a_marker_matches_the_live_text_whatever_its_spacing() {
+        fun screen(minutesLine: String) = FakeNode(className = "android.widget.FrameLayout", rect = Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode(text = minutesLine, rect = Bounds(60, 1300, 1020, 1360)),
+            FakeNode(text = "قبول العرض", rect = Bounds(100, 2200, 980, 2290)),
+            FakeNode(text = "⃁ 12.73", rect = Bounds(60, 1500, 600, 1560)),
+        ))
+        val p = policy("""{"schema":5,"profiles":[{"id":"no_minutes","app":"jeeny","mode":"live",
+            "when":[{"starts":"قبول العرض"},{"text":"يبعُد  دقائق"}],"accept":{"find":[{"text":"قبول العرض"}]}}]}""").getOrThrow()
+        for (line in listOf("يبعُد دقائق", "يبعُد  دقائق", "يبعُد\nدقائق", "يبعُد ⁨⁩ دقائق")) {
+            val read = ScreenProfiles.read(p.profiles, RideApp.JEENY, "24.1.0", screen(line), 2400, EngineConfig().lexicon().currency, p.tap)
+            assertNotNull("the marker matches «$line»", read)
+            assertNotNull(read!!.accept)
+        }
+        assertNull("still no match for another text", ScreenProfiles.read(p.profiles, RideApp.JEENY, "24.1.0", screen("يبعُد 5 كم"), 2400, EngineConfig().lexicon().currency, p.tap))
+    }
+
     @Test fun the_card_is_never_the_tap_target_and_the_climb_is_the_servers() {
         val root = card()
         val label = (root.child(0)!!.child(2)!!.child(0))!!

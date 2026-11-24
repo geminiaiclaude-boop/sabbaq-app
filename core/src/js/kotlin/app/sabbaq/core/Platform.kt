@@ -16,12 +16,44 @@ object Platform {
     fun fixed(value: Double, digits: Int): String {
         if (value.isNaN()) return "NaN"
         if (value.isInfinite()) return if (value > 0) "Infinity" else "-Infinity"
-        return value.asDynamic().toFixed(digits) as String
+        // As Java rounds: the shortest decimal of the double, half up (audit A2-17: toFixed rounds the binary value, so
+        // 1.005 was «1.00» here and «1.01» on the phone), and −0 keeps its sign.
+        val negative = value < 0.0 || (value == 0.0 && 1.0 / value < 0.0)
+        val shortest = js("String")(kotlin.math.abs(value)) as String
+        if (shortest.contains('e')) return (if (negative) "-" else "") +
+            (kotlin.math.abs(value).asDynamic().toFixed(digits) as String)
+        val point = shortest.indexOf('.')
+        val whole = if (point < 0) shortest else shortest.substring(0, point)
+        val frac = if (point < 0) "" else shortest.substring(point + 1)
+        val digitsOut = StringBuilder(whole + frac.padEnd(digits, '0').take(digits))
+        if (frac.length > digits && frac[digits] >= '5') {
+            var i = digitsOut.length - 1
+            while (i >= 0) {
+                if (digitsOut[i] == '9') { digitsOut[i] = '0'; i-- } else { digitsOut[i] = digitsOut[i] + 1; break }
+            }
+            if (i < 0) digitsOut.insert(0, '1')
+        }
+        val wholeLen = digitsOut.length - digits
+        val text = if (digits == 0) digitsOut.toString() else digitsOut.substring(0, wholeLen) + "." + digitsOut.substring(wholeLen)
+        return if (negative) "-$text" else text
     }
 
-    fun urlEncode(text: String): String =
-        (js("encodeURIComponent")(text) as String).replace("%20", "+").replace("!", "%21").replace("'", "%27")
+    fun urlEncode(text: String): String {
+        // A lone surrogate (an emoji cut in two) made encodeURIComponent throw; Java's encoder writes «?» for it (A2-17).
+        val clean = StringBuilder(text.length)
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            when {
+                c.isHighSurrogate() && i + 1 < text.length && text[i + 1].isLowSurrogate() -> { clean.append(c).append(text[i + 1]); i++ }
+                c.isSurrogate() -> clean.append('?')
+                else -> clean.append(c)
+            }
+            i++
+        }
+        return (js("encodeURIComponent")(clean.toString()) as String).replace("%20", "+").replace("!", "%21").replace("'", "%27")
             .replace("(", "%28").replace(")", "%29").replace("~", "%7E")
+    }
 }
 
 /** A read's «stop now» flag; the interpreter's engine runs on one thread. */

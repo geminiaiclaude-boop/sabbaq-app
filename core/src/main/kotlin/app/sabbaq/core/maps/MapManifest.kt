@@ -18,6 +18,12 @@ data class MapPack(
     val file: String,
     val bytes: Long,
     val sha256: String,
+    /**
+     * The SHA-256 of the city's names file (`names/<id>.json`, scripts/maps/build_street_names.py): a phone downloads
+     * the file again as soon as this changes, not a month later, so a file widened on the server reaches every phone
+     * within the manifest's day (owner, 2026-11-22). Absent from older manifests: then the monthly refresh as before.
+     */
+    val names_sha256: String? = null,
 ) {
     val west get() = bbox[0]
     val south get() = bbox[1]
@@ -59,10 +65,24 @@ object MapPacks {
         if (m.schema != SCHEMA || m.packs.isEmpty()) return null
         val ok = m.packs.all { p ->
             ID.matches(p.id) && FILE.matches(p.file) && SHA.matches(p.sha256) && p.bytes in 1..MAX_BYTES &&
+                (p.names_sha256 == null || SHA.matches(p.names_sha256)) &&
                 p.bbox.size == 4 && p.west < p.east && p.south < p.north &&
                 p.south >= -90 && p.north <= 90 && p.west >= -180 && p.east <= 180
         }
         return if (ok && m.packs.map { it.id }.toSet().size == m.packs.size) m else null
+    }
+
+    /**
+     * Whether the city's names file is downloaded again. With the manifest's [wantedSha]: when the stored copy is
+     * another file, unless that very file was already fetched and did not match it ([refusedSha]: the file not uploaded
+     * yet, so it waits for the next manifest instead of fetching the same file every ten minutes). Without it (an older
+     * manifest): monthly, as before. Another city or nothing stored: always.
+     */
+    fun namesNeedDownload(packId: String, wantedSha: String?, storedCity: String?, storedSha: String?, refusedSha: String?,
+                          storedAtMs: Long?, nowMs: Long): Boolean = when {
+        storedCity != packId || storedAtMs == null -> true
+        wantedSha != null -> wantedSha != storedSha && wantedSha != refusedSha
+        else -> nowMs - storedAtMs >= REFRESH_MS
     }
 
     /** The pack containing the driver (the smallest when several do), else the nearest within [NEAR_KM]. */
@@ -78,7 +98,8 @@ object MapPacks {
     fun needsDownload(wanted: MapPack, storedSha: String?, storedAtMs: Long?, nowMs: Long): Boolean = when {
         storedSha == null || storedAtMs == null -> true
         storedSha == wanted.sha256 -> false
-        else -> nowMs - storedAtMs >= REFRESH_MS
+        // A copy stored «in the future» (the clock was ahead and then corrected) has no real age: refreshed now.
+        else -> storedAtMs > nowMs || nowMs - storedAtMs >= REFRESH_MS
     }
 
     private fun edgeKm(p: MapPack, lat: Double, lng: Double): Double {

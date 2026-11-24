@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <!-- Only debug builds contain this development-only Activity. -->
-        <activity android:name=".ui.DesignPreviewActivity" android:exported="true"
+        <activity android:name="app.sabbaq.ui.DesignPreviewActivity" android:exported="true"
             android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

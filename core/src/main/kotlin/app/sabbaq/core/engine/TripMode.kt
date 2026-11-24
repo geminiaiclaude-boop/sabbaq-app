@@ -100,7 +100,7 @@ object TripMode {
         val b = node.bounds()
         for (i in 0 until parent.childCount) {
             val s = runCatching { parent.child(i) }.getOrNull() ?: continue
-            if (!s.isClickable) continue
+            if (!s.isClickable || !runCatching { s.isEnabled }.getOrDefault(true)) continue
             val o = s.bounds()
             if (b.centerX in o.left..o.right && b.centerY in o.top..o.bottom) return s
         }

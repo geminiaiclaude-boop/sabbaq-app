@@ -208,8 +208,11 @@ object CityIndex {
 
     /** A busy server answers 200 with no elements and a «runtime error … timed out» remark: that is no answer, not "nothing mapped". */
     fun overpassGaveUp(body: String): Boolean = runCatching {
-        val remark = (Json.parseToJsonElement(body) as JsonObject)["remark"]?.primitive?.contentOrNull.orEmpty()
-        remark.contains("error", ignoreCase = true) || remark.contains("timed out", ignoreCase = true)
+        val o = Json.parseToJsonElement(body) as JsonObject
+        val remark = o["remark"]?.primitive?.contentOrNull.orEmpty()
+        // No elements list at all is no answer either (audit A2-08).
+        o["elements"] !is kotlinx.serialization.json.JsonArray ||
+            remark.contains("error", ignoreCase = true) || remark.contains("timed out", ignoreCase = true)
     }.getOrDefault(true)
 
     /** A district boundary of the driver's city: its name, admin level (deeper is smaller) and outline. */
@@ -307,13 +310,22 @@ object CityIndex {
             val ring = left.removeAt(0).toMutableList()
             while (!(ring.size > 2 && same(ring.first(), ring.last()))) {
                 val i = left.indexOfFirst { same(it.first(), ring.last()) || same(it.last(), ring.last()) }
-                if (i < 0) break
-                val next = left.removeAt(i)
-                ring += (if (same(next.first(), ring.last())) next else next.reversed()).drop(1)
+                if (i >= 0) {
+                    val next = left.removeAt(i)
+                    ring += (if (same(next.first(), ring.last())) next else next.reversed()).drop(1)
+                    continue
+                }
+                // Nothing joins the tail: a piece may join the head (audit A2-22: the ring stayed open).
+                val j = left.indexOfFirst { same(it.last(), ring.first()) || same(it.first(), ring.first()) }
+                if (j < 0) break
+                val prev = left.removeAt(j)
+                ring.addAll(0, (if (same(prev.last(), ring.first())) prev else prev.reversed()).dropLast(1))
             }
             rings += ring
         }
-        val best = rings.maxByOrNull { it.size } ?: return emptyList()
+        // A closed ring is the outline; the longest open chain only when none closed (audit A2-22).
+        val best = rings.filter { it.size > 2 && same(it.first(), it.last()) }.maxByOrNull { it.size }
+            ?: rings.maxByOrNull { it.size } ?: return emptyList()
         return if (best.size > 1 && same(best.first(), best.last())) best.dropLast(1) else best
     }
 

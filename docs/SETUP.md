@@ -8,8 +8,8 @@
 
 ```bash
 chmod +x gradlew
-./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:lint
-./gradlew --no-daemon :app:assembleDebug
+./gradlew --no-daemon :core:test :client:testDebugUnitTest :admin:testDebugUnitTest :app:lintDebug :admin:lintDebug
+./gradlew --no-daemon :app:assembleDebug :admin:assembleDebug   # تطبيق السائق، وتطبيق الإدارة المستقل (المالك 2026-11-23)
 ```
 
 ملف `local.properties` محلي فقط. أنشئه بصلاحيات مقيدة عند الحاجة إلى تشغيل التطبيق على خدمة حقيقية، أو مرر القيم نفسها كمتغيرات بيئة؛ لمتغيرات البيئة أسبقية على الملف:

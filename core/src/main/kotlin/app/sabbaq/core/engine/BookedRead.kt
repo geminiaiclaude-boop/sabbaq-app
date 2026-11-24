@@ -40,11 +40,54 @@ data class ReadFrame(
     val rereads: Int = 0,
     val priceHolds: Int = 0,
     val zoneHolds: Int = 0,
+    /** What this change waited for so far, sent with its tap (WaitLog). */
+    val waits: WaitLog = WaitLog(),
 ) {
     /** The read gave up on the idle budget: the next one runs without it. */
-    fun afterAbandon(): ReadFrame = copy(abandons = abandons + 1)
-    /** A half-read offer is read again after its pause, with the idle budget back. */
-    fun afterReread(): ReadFrame = copy(abandons = 0, rereads = rereads + 1)
-    fun afterPriceHold(): ReadFrame = copy(abandons = 0, priceHolds = priceHolds + 1)
-    fun afterZoneHold(): ReadFrame = copy(abandons = 0, zoneHolds = zoneHolds + 1)
+    fun afterAbandon(): ReadFrame = copy(abandons = abandons + 1, waits = waits.read())
+    /** A half-read offer is read again after its pause of [delayMs], with the idle budget back. */
+    fun afterReread(delayMs: Long = 0L): ReadFrame = copy(abandons = 0, rereads = rereads + 1, waits = waits.reread(delayMs))
+    /** A wait of [priceMs] for the fare or [destinationMs] for the destination, whichever was the longer (FramePlan.holdParts). */
+    fun afterPriceHold(priceMs: Long = 0L, destinationMs: Long = 0L): ReadFrame =
+        copy(abandons = 0, priceHolds = priceHolds + 1, waits = waits.hold(priceMs, destinationMs))
+    fun afterZoneHold(ms: Long = 0L): ReadFrame = copy(abandons = 0, zoneHolds = zoneHolds + 1, waits = waits.zone(ms))
+}
+
+/**
+ * Where an offer's time went between its first screen change and its tap, for the tap's telemetry (owner 2026-11-19:
+ * offer to tap took 294 ms at the median and the tap itself 18 ms, with nothing saying what the rest waited for).
+ * `ph` the fare's waits, `dh` the destination's, `zh` the place lookup's, `rr` the half-read offer's pauses, `rd` the
+ * deciding read, `n` the reads, `sd` the driver's own smart delay; every number in milliseconds, capped at 99 999.
+ */
+data class WaitLog(val priceMs: Long = 0L, val destinationMs: Long = 0L, val zoneMs: Long = 0L, val rereadMs: Long = 0L, val reads: Int = 1,
+                   /** When the fare and the destination waited for actually showed, ms after the offer; -1 when never waited for or never shown. */
+                   val priceArrivedMs: Long = -1L, val destinationArrivedMs: Long = -1L) {
+    /**
+     * The decided frame [ride], [elapsedMs] after the offer: a fare or destination this offer waited for and has now is
+     * recorded as arrived then (`pa`, `da`), what the server tunes the waits by (0110). One that never showed stays -1.
+     */
+    fun arrived(ride: ParsedRide?, elapsedMs: Long): WaitLog = copy(
+        priceArrivedMs = if (priceMs > 0 && priceArrivedMs < 0 && ride?.price != null) elapsedMs.coerceAtLeast(0L) else priceArrivedMs,
+        destinationArrivedMs = if (destinationMs > 0 && destinationArrivedMs < 0 && ride != null && !ride.addressAmbiguous && !ride.destination.isNullOrBlank())
+            elapsedMs.coerceAtLeast(0L) else destinationArrivedMs)
+
+    fun read(): WaitLog = copy(reads = reads + 1)
+    fun reread(ms: Long): WaitLog = copy(rereadMs = rereadMs + ms.coerceAtLeast(0L), reads = reads + 1)
+    fun zone(ms: Long): WaitLog = copy(zoneMs = zoneMs + ms.coerceAtLeast(0L), reads = reads + 1)
+    /** The one pause that waited for both is the longer one's; the other part waited nothing more. */
+    fun hold(priceMs: Long, destinationMs: Long): WaitLog =
+        if (priceMs >= destinationMs) copy(priceMs = this.priceMs + priceMs.coerceAtLeast(0L), reads = reads + 1)
+        else copy(destinationMs = this.destinationMs + destinationMs, reads = reads + 1)
+
+    /** The telemetry words, within the server's 96 characters with the tap ladder before them. */
+    fun detail(readMs: Long, smartDelayMs: Long): String =
+        "ph=${c(priceMs)},dh=${c(destinationMs)},zh=${c(zoneMs)},rr=${c(rereadMs)},rd=${c(readMs)},n=${reads.coerceIn(0, 99)},sd=${c(smartDelayMs)}" +
+            (if (priceArrivedMs >= 0) ",pa=${c(priceArrivedMs)}" else "") + (if (destinationArrivedMs >= 0) ",da=${c(destinationArrivedMs)}" else "")
+
+    private fun c(ms: Long) = ms.coerceIn(0L, 99_999L)
+
+    companion object {
+        /** The tap ladder's words ("a=…,r=…,ck=…") and then the waits, or the waits alone. */
+        fun join(ladder: String?, waits: String): String = if (ladder.isNullOrEmpty()) waits else "$ladder,$waits"
+    }
 }

@@ -21,8 +21,8 @@ object PartialFrame {
 
     private val ZONE_UNKNOWN = setOf("dest_exclude_zone_unknown_reject", "dest_zone_unknown_reject")
 
-    /** Delays of the extra reads after a half-read frame, in order. */
-    val REREAD_DELAYS_MS = longArrayOf(50L, 150L, 400L)
+    /** Delays of the extra reads after a half-read frame, in order: the policy's built-in value, one source (FramePlan uses the policy's). */
+    val REREAD_DELAYS_MS: LongArray get() = EnginePolicy.Timing().rereadDelaysMs.toLongArray()
 
     /**
      * Whether a card that shows its accept button and fare but no minutes number («يبعُد دقائق») has waited long enough
@@ -37,7 +37,9 @@ object PartialFrame {
     /** When a card with its accept and fare first showed no minutes: kept while it still does, cleared otherwise. */
     fun minutesMissingSince(previousMs: Long, missReason: String?, missDetail: String?, nowMs: Long): Long {
         val seen = flags(missDetail)
-        val stillMissing = missReason == "no_minutes" && seen["a"] == 1 && seen["t"] != 1
+        // A strong accept word only (the unknown-minutes read needs one too): a screen with a weak word («عرض») left the
+        // clock running, and the real card after it was taken at once with unknown minutes (audit A1-17).
+        val stillMissing = missReason == "no_minutes" && seen["a"] == 1 && seen["as"] == 1 && seen["t"] != 1
         return when {
             !stillMissing -> 0L
             previousMs > 0L -> previousMs
@@ -82,7 +84,8 @@ object PartialFrame {
         val seen = flags(detail)
         if (seen["t"] == 1) return false
         return when (reason) {
-            "no_minutes", "no_price" -> seen["a"] == 1
+            // Bolt's and Petra's «no_data»: their accept control drawn before the fare and the minutes.
+            "no_minutes", "no_price", "no_data" -> seen["a"] == 1
             "no_accept" -> seen["p"] == 1 && seen["m"] == 1
             else -> false
         }
@@ -105,6 +108,10 @@ object PartialFrame {
         }
     }
 
+    /** The `p=,m=,a=` detail a reader gives with its miss (what it saw: the fare, the minutes, the accept control). */
+    fun seen(price: Boolean, minutes: Boolean, accept: Boolean): String =
+        "p=${if (price) 1 else 0},m=${if (minutes) 1 else 0},a=${if (accept) 1 else 0}"
+
     /** The reader's `p=1,m=0,a=1,…` detail as numbers; anything else is ignored. */
     fun flags(detail: String?): Map<String, Int> = detail.orEmpty().split(',').mapNotNull { part ->
         val k = part.substringBefore('=', "")
@@ -124,10 +131,10 @@ object PendingStart {
 
     /** A failed start keeps the wish; an automatic retry that fails again keeps the first one's time. */
     fun remembers(cause: String): Boolean =
-        cause.startsWith("bubble_fail.") || cause == "start_failed" || cause.startsWith("auto_fail.")
+        cause.startsWith("bubble_fail.") || cause.startsWith("tile_fail.") || cause == "start_failed" || cause.startsWith("auto_fail.")
 
     fun forgets(cause: String): Boolean =
-        cause in setOf("driver_stop", "bubble_stop", "notification_stop", "signed_out", "session_refused")
+        cause in setOf("driver_stop", "bubble_stop", "tile_stop", "notification_stop", "signed_out", "session_refused")
 
     fun due(pendingAtMs: Long, nowMs: Long, wanted: Boolean): Boolean =
         !wanted && pendingAtMs > 0 && nowMs >= pendingAtMs && nowMs - pendingAtMs <= TTL_MS
@@ -165,10 +172,15 @@ class MissedOfferWatch(private val windowMs: Long = WINDOW_MS) {
     private var lastMissAt = NEVER
     private var lastMissReason: String? = null
     private var lastMissDetail: String? = null
+    private var lastTripAt = NEVER
+    private var lastFailedAt = NEVER
 
     @app.sabbaq.core.Synced fun offerSeen(now: Long) { onTrip = false; lastOfferAt = now }
     @app.sabbaq.core.Synced fun tapped(now: Long) { lastTapAt = now }
     @app.sabbaq.core.Synced fun rejected(now: Long) { lastRejectAt = now }
+
+    /** A read found no ride-app window to read (`root_unavailable`, `other_app`): an offer shown then was not read. */
+    @app.sabbaq.core.Synced fun failed(now: Long) { lastFailedAt = now }
 
     /** A screen of the ride app that is not a trip: [reason] is the reader's miss, an offer one or not. */
     @app.sabbaq.core.Synced fun screen(now: Long, reason: String, detail: String?) {
@@ -183,7 +195,9 @@ class MissedOfferWatch(private val windowMs: Long = WINDOW_MS) {
     /** The reader saw a trip in progress; returns the missed offer when this trip began without Sabbaq. */
     @app.sabbaq.core.Synced fun tripScreen(now: Long): Missed? {
         val before = onTrip
+        val previousTrip = lastTripAt
         onTrip = true
+        lastTripAt = now
         if (before != false) return null
         fun recent(at: Long) = at != NEVER && now - at in 0..windowMs
         if (recent(lastTapAt)) return null
@@ -191,11 +205,18 @@ class MissedOfferWatch(private val windowMs: Long = WINDOW_MS) {
         if (recent(lastRejectAt) && (!missRecent || lastRejectAt >= lastMissAt)) return null
         if (missRecent) return Missed("manual_accept:" + lastMissReason, lastMissDetail)
         if (recent(lastOfferAt)) return null
+        // Back on a trip Sabbaq saw minutes ago, with no offer since: the driver looked at another screen mid-trip
+        // (field data 2026-11-13..16: a trip screen 2 minutes before every one of these «unseen» accepts).
+        if (previousTrip != NEVER && now - previousTrip in 0..TRIP_GAP_MS) return null
+        // The ride app showed something no read could reach (the lock screen's offer, another app on top): its offer.
+        if (recent(lastFailedAt)) return Missed("manual_accept:no_window", null)
         return Missed("manual_accept:unseen", null)
     }
 
     companion object {
         const val WINDOW_MS = 90_000L
+        /** A trip seen again this soon, with no offer between, is the same trip. */
+        const val TRIP_GAP_MS = 180_000L
         private const val NEVER = Long.MIN_VALUE
         /** Reader results that are not an offer at all. */
         val NOT_OFFERS = setOf("not_offer_screen", "online_screen", "trip_screen")

@@ -30,11 +30,22 @@ class BoltScreenReader(private val config: EngineConfig) {
     /** Why the last [read] returned null (see [JeenyScreenReader.lastMiss]). */
     var lastMiss: String? = null
         private set
+    /** What the miss saw, in the Jeeny reader's form (`p=,m=,a=`): a half-drawn card is read again on the timer schedule. */
+    var lastMissDetail: String? = null
+        private set
 
     private class Rec(val text: String, val id: String, val top: Int, val node: UiNode, val left: Int = 0)
     private class Row(val text: String, val top: Int)
 
+    /**
+     * Row and gap sizes are measured on a 2400-px-tall screen; a denser screen draws the same card with more pixels,
+     * so each gap grows with it (never below its measured size): [gap].
+     */
+    private var density = 1.0
+    private fun gap(px: Int): Int = (px * density).toInt()
+
     fun read(root: UiNode, screenHeight: Int): ParsedRide? {
+        density = (screenHeight / 2400.0).coerceAtLeast(1.0)
         val cap = if (screenHeight <= 1600) 300 else 500
         val records = ArrayList<Rec>(64)
         val queue = ArrayDeque<UiNode>()
@@ -63,7 +74,8 @@ class BoltScreenReader(private val config: EngineConfig) {
                     // A clickable ancestor taller than the policy's share is the whole card: tap the label itself (as Jeeny 24.1.0).
                     val target = (if (node.isClickable) node else clickableAncestor(node, 4))
                         ?.let { if (it !== node && !ScreenProfiles.parentAllowed(it, policy.tap.maxTargetShare, screenHeight)) node else it }
-                    if (target != null) {
+                    // A disabled control is no accept target (audit A1-13).
+                    if (target != null && runCatching { target.isEnabled }.getOrDefault(true)) {
                         val b = target.bounds()
                         val low = b.centerY >= (screenHeight * 0.72).toInt()
                         // The generic id alone made any low button (e.g. «go online») beside an earnings line an offer.
@@ -76,7 +88,7 @@ class BoltScreenReader(private val config: EngineConfig) {
             if (node.isClickable && bottomBar == null && text.isBlank()) {
                 val box = node.bounds()
                 val h = box.bottom - box.top
-                if (box.right - box.left >= screenWidth * 0.55 && h >= 28 && h <= screenHeight * 0.16 && box.centerY >= screenHeight * 0.8) bottomBar = node
+                if (box.right - box.left >= screenWidth * 0.55 && h >= gap(28) && h <= screenHeight * 0.16 && box.centerY >= screenHeight * 0.8) bottomBar = node
             }
             for (i in 0 until node.childCount) {
                 val child = runCatching { node.child(i) }.getOrNull() ?: continue
@@ -94,7 +106,7 @@ class BoltScreenReader(private val config: EngineConfig) {
         var price = priceRec?.let { fare(it.text) }
         var fareTop = if (price != null) priceRec?.top else null
         if (price == null && policy.switches.splitFare) splitFare(records, rows)?.let { (value, top) -> price = value; fareTop = top }
-        val floor = (fareTop ?: priceRec?.top)?.let { it - 8 } ?: (screenHeight * 0.45).toInt()
+        val floor = (fareTop ?: priceRec?.top)?.let { it - gap(8) } ?: (screenHeight * 0.45).toInt()
 
         val addresses = records.filter { r -> r.top >= floor && isAddress(r) }
             .sortedBy { it.top }.map { it.text }.distinct()
@@ -104,16 +116,20 @@ class BoltScreenReader(private val config: EngineConfig) {
             else records.firstOrNull { it.id == "activeOrderDestinationTitle" && isAddress(it) }?.text
 
         val tripLength = rows.filter { hasWord(it.text, tripLengthWords) }.map { it.top }
-        val isPickupTime = { top: Int -> tripLength.none { kotlin.math.abs(it - top) <= ROW_GAP } }
+        val isPickupTime = { top: Int -> tripLength.none { kotlin.math.abs(it - top) <= gap(ROW_GAP) } }
         val minutes = records.filter { it.top >= floor && isPickupTime(it.top) }.mapNotNull { r ->
             MINUTES.group(r.text, 1)?.toIntOrNull()?.let { r.top to it }
         }.minByOrNull { it.first }?.second ?: if (policy.switches.splitFare) splitMinutes(records, rows, fareTop, floor, isPickupTime) else null
 
         val payment = if (config.paymentFilterMode == PaymentMode.ALL) Payment.UNKNOWN else {
             val all = records.joinToString(" ") { it.text }.lowercase()
+            val card = cardWords.any { it in all }
+            val cash = cashWords.any { it in all }
+            // Both words on one card say nothing sure: unknown, never a rejection by itself (rule 1.5).
             when {
-                cardWords.any { it in all } -> Payment.CARD
-                cashWords.any { it in all } -> Payment.CASH
+                card && cash -> Payment.UNKNOWN
+                card -> Payment.CARD
+                cash -> Payment.CASH
                 else -> Payment.UNKNOWN
             }
         }
@@ -136,7 +152,9 @@ class BoltScreenReader(private val config: EngineConfig) {
             val b = generic.bounds()
             accept = generic; clickX = b.centerX; clickY = b.centerY
         }
-        if (accept == null && policy.switches.besideRejectFallback && unlabelledOffer(records, rows, price, minutes, fareTop)) {
+        // Without the screen's width the bar's point would be the screen's left edge: no point then (audit A1-13).
+        if (accept == null && policy.switches.besideRejectFallback && (bottomBar != null || screenWidth > 0) &&
+            unlabelledOffer(records, rows, price, minutes, fareTop)) {
             val target = bottomBar ?: PointTarget(Bounds(screenWidth / 2 - 1, screenBottom - maxOf((screenHeight * 0.058).toInt(), 36) - 1,
                 screenWidth / 2 + 1, screenBottom - maxOf((screenHeight * 0.058).toInt(), 36) + 1))
             val b = target.bounds()
@@ -144,9 +162,10 @@ class BoltScreenReader(private val config: EngineConfig) {
         }
         val node = accept ?: run {
             lastMiss = if (price == null && minutes == null && ambiguous) "not_offer_screen" else "no_accept"
+            lastMissDetail = PartialFrame.seen(price != null, minutes != null, false)
             return null
         }
-        if (price == null && minutes == null && ambiguous) { lastMiss = "no_data"; return null }
+        if (price == null && minutes == null && ambiguous) { lastMiss = "no_data"; lastMissDetail = PartialFrame.seen(false, false, true); return null }
         return ParsedRide(
             price = price, minutes = minutes, destination = destination, acceptNode = node,
             addressAmbiguous = ambiguous, clickX = clickX, clickY = clickY, addresses = addresses,
@@ -161,7 +180,7 @@ class BoltScreenReader(private val config: EngineConfig) {
         var line = ArrayList<Rec>()
         fun flush() { if (line.isNotEmpty()) out += Row(line.sortedBy { it.left }.joinToString(" ") { it.text }, lineTop) }
         for (r in records.filter { it.text.isNotBlank() }.sortedBy { it.top }) {
-            if (line.isEmpty() || r.top - lineTop <= ROW_GAP) { if (line.isEmpty()) lineTop = r.top; line.add(r) }
+            if (line.isEmpty() || r.top - lineTop <= gap(ROW_GAP)) { if (line.isEmpty()) lineTop = r.top; line.add(r) }
             else { flush(); line = arrayListOf(r); lineTop = r.top }
         }
         flush()
@@ -178,7 +197,7 @@ class BoltScreenReader(private val config: EngineConfig) {
     private fun splitFare(records: List<Rec>, rows: List<Row>): Pair<Double, Int>? {
         rows.forEach { row -> if (!DISTANCE.found(row.text)) fare(row.text)?.let { return it to row.top } }
         for (unit in records.filter { CURRENCY_WORD.found(it.text) }) {
-            val number = records.filter { it !== unit && kotlin.math.abs(it.top - unit.top) <= NEAR_GAP && LONE_AMOUNT.matches(it.text) }
+            val number = records.filter { it !== unit && kotlin.math.abs(it.top - unit.top) <= gap(NEAR_GAP) && LONE_AMOUNT.matches(it.text) }
                 .minByOrNull { kotlin.math.abs(it.top - unit.top) } ?: continue
             number.text.trim().toDoubleOrNull()?.let { return it to unit.top }
         }
@@ -187,13 +206,13 @@ class BoltScreenReader(private val config: EngineConfig) {
 
     /** Pickup minutes split over nodes, below the fare: «4» beside «دقيقة». */
     private fun splitMinutes(records: List<Rec>, rows: List<Row>, fareTop: Int?, floor: Int, isPickupTime: (Int) -> Boolean): Int? {
-        val lowest = fareTop?.let { it + BELOW_FARE } ?: floor
+        val lowest = fareTop?.let { it + gap(BELOW_FARE) } ?: floor
         for (row in rows) {
             if (row.top < lowest || !isPickupTime(row.top)) continue
             if (MINUTES.found(row.text)) return MINUTES.group(row.text, 1)?.toIntOrNull()
         }
         for (word in records.filter { it.top >= lowest && isPickupTime(it.top) && MINUTE_WORD.found(it.text) }) {
-            val number = records.filter { it !== word && kotlin.math.abs(it.top - word.top) <= NEAR_GAP && LONE_MINUTES.matches(it.text) }
+            val number = records.filter { it !== word && kotlin.math.abs(it.top - word.top) <= gap(NEAR_GAP) && LONE_MINUTES.matches(it.text) }
                 .minByOrNull { kotlin.math.abs(it.top - word.top) } ?: continue
             return number.text.trim().toIntOrNull()
         }
@@ -205,8 +224,8 @@ class BoltScreenReader(private val config: EngineConfig) {
         if (price == null || minutes == null || fareTop == null) return false
         if (records.none { hasWord(it.text, netWords) }) return false
         if (records.none { hasWord(it.text, evidenceWords) }) return false
-        val times = rows.filter { it.top > fareTop + BELOW_FARE && MINUTES.found(it.text) }.map { it.top }.sorted()
-        return times.zipWithNext().any { (a, b) -> b - a > TIME_LINES_GAP }
+        val times = rows.filter { it.top > fareTop + gap(BELOW_FARE) && MINUTES.found(it.text) }.map { it.top }.sorted()
+        return times.zipWithNext().any { (a, b) -> b - a > gap(TIME_LINES_GAP) }
     }
 
     private fun isAddress(r: Rec): Boolean {

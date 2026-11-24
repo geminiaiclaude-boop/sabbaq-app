@@ -47,7 +47,8 @@ def overpass(q):
                     return body
             except Exception as ex:  # noqa: BLE001 - every server failure means: try the next one
                 print(f"  {url}: {ex}", file=sys.stderr)
-        time.sleep(20 * (attempt + 1))
+        if attempt < 2:
+            time.sleep(20 * (attempt + 1))
     return None
 
 
@@ -62,14 +63,21 @@ def assemble_ring(ways):
         ring = left.pop(0)
         while not (len(ring) > 2 and same(ring[0], ring[-1])):
             i = next((k for k, w in enumerate(left) if same(w[0], ring[-1]) or same(w[-1], ring[-1])), -1)
-            if i < 0:
+            if i >= 0:
+                nxt = left.pop(i)
+                ring += (nxt if same(nxt[0], ring[-1]) else list(reversed(nxt)))[1:]
+                continue
+            # Nothing joins the tail: a piece may join the head (CityIndex.assembleRing, audit A2-22).
+            j = next((k for k, w in enumerate(left) if same(w[-1], ring[0]) or same(w[0], ring[0])), -1)
+            if j < 0:
                 break
-            nxt = left.pop(i)
-            ring += (nxt if same(nxt[0], ring[-1]) else list(reversed(nxt)))[1:]
+            prv = left.pop(j)
+            ring = (prv if same(prv[-1], ring[0]) else list(reversed(prv)))[:-1] + ring
         rings.append(ring)
     if not rings:
         return []
-    best = max(rings, key=len)
+    closed = [r for r in rings if len(r) > 2 and same(r[0], r[-1])]
+    best = max(closed or rings, key=len)
     return best[:-1] if len(best) > 1 and same(best[0], best[-1]) else best
 
 
@@ -139,6 +147,8 @@ def main():
         print(f"uploaded {len(done)} cities")
     if failed:
         print("failed: " + ", ".join(failed))
+        # A city that failed fails the run (audit A8-17); the others are already published.
+        sys.exit(1)
 
 
 if __name__ == "__main__":

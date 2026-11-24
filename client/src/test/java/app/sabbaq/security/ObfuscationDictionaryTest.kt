@@ -1,0 +1,52 @@
+package app.sabbaq.security
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The release build renames classes and members from the look-alike pools in app/class-dictionary.txt
+ * and app/obfuscation-dictionary.txt (reverse-engineering resistance, owner 2026-11-06). R8 reads a
+ * pool once at build time, so a single malformed entry would fail the ~40-minute signed CI build, not
+ * a local check. This test is that local check: the pools stay wired and every entry stays a legal,
+ * unique JVM identifier. It runs with the app module as the working directory (as ReleaseSizeTest does).
+ */
+class ObfuscationDictionaryTest {
+    private val proguard = File("../app/proguard-rules.pro").readText()
+
+    // Java reserved words and literals; a dictionary entry equal to one of these is an illegal name.
+    private val reserved = setOf(
+        "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const",
+        "continue", "default", "do", "double", "else", "enum", "extends", "final", "finally", "float",
+        "for", "goto", "if", "implements", "import", "instanceof", "int", "interface", "long", "native",
+        "new", "package", "private", "protected", "public", "return", "short", "static", "strictfp",
+        "super", "switch", "synchronized", "this", "throw", "throws", "transient", "try", "void",
+        "volatile", "while", "true", "false", "null"
+    )
+
+    @Test
+    fun both_pools_are_wired_into_the_release_build() {
+        assertTrue("keep -classobfuscationdictionary class-dictionary.txt in app/proguard-rules.pro",
+            Regex("""(?m)^-classobfuscationdictionary\s+class-dictionary\.txt\s*$""").containsMatchIn(proguard))
+        assertTrue("keep -obfuscationdictionary obfuscation-dictionary.txt in app/proguard-rules.pro",
+            Regex("""(?m)^-obfuscationdictionary\s+obfuscation-dictionary\.txt\s*$""").containsMatchIn(proguard))
+    }
+
+    @Test
+    fun class_pool_entries_are_legal_unique_identifiers() = assertPoolIsValid("class-dictionary.txt")
+
+    @Test
+    fun member_pool_entries_are_legal_unique_identifiers() = assertPoolIsValid("obfuscation-dictionary.txt")
+
+    private fun assertPoolIsValid(name: String) {
+        val entries = File("../app", name).readLines().filter { it.isNotBlank() }
+        assertTrue("$name must not be empty, or R8 falls back to its own names", entries.isNotEmpty())
+        val identifier = Regex("""^[A-Za-z_$][A-Za-z0-9_$]*$""")
+        for (entry in entries) {
+            assertTrue("$name has an illegal identifier '$entry'", identifier.matches(entry))
+            assertTrue("$name has a reserved word '$entry'", entry !in reserved)
+        }
+        assertEquals("$name has duplicate entries", entries.size, entries.toSet().size)
+    }
+}

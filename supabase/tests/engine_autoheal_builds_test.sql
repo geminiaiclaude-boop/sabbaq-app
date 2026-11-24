@@ -16,6 +16,8 @@ select pg_temp.expect_ab(private.app_code_of('2.0.6-x') is null, 'a name without
 select pg_temp.expect_ab(private.app_code_of('2.0.3-20261399.9999') is null, 'an impossible stamp has no code');
 select pg_temp.expect_ab(private.app_code_of(null) is null, 'no name, no code');
 
+-- Earlier suites in the chain define their own ev with other parameter names.
+drop function if exists pg_temp.ev(text, text, integer);
 create or replace function pg_temp.ev(p_driver text, p_app text, p_n integer) returns void language sql as $$
     insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage, reason_code, detail, event_count, ingested_by, received_at, target_app_version, config_version)
     values (gen_random_uuid(), now(), 'b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6', 'sabbaq', p_app, 34, 'jeeny', 'CLICK_RESULT', 'gesture', null, p_n, p_driver::uuid, now() + interval '1 second', '24.9.0', 'ep0')

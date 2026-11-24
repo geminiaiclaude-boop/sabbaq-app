@@ -97,7 +97,10 @@ select pg_temp.expect_ep((public.admin_engine_policy_promote(current_setting('te
 select set_config('request.jwt.claim.sub', 'fa600000-0000-0000-0000-000000000003', false);
 select pg_temp.expect_ep(public.engine_policy(500) ->> 'role' = 'active', 'active for every phone');
 select set_config('request.jwt.claim.sub', 'fa600000-0000-0000-0000-000000000001', false);
-select pg_temp.expect_ep((public.admin_engine_policy_rollout(current_setting('test.v2')::int, '{}', 100) ->> 'ok')::boolean, 'second candidate');
+-- v2 was built empty: it would drop v1's word, reread delays and root_tap switch, so it cannot go out unconfirmed (0098).
+select pg_temp.expect_ep((select r ->> 'error' = 'drops_live' and r -> 'dropped' ?& array['lists:jeeny.accept:+خذها', 'timing:reread_delays_ms', 'switches:root_tap']
+    from (select public.admin_engine_policy_rollout(current_setting('test.v2')::int, '{}', 100) r) x), 'a draft that drops the live policy is refused');
+select pg_temp.expect_ep((public.admin_engine_policy_rollout(current_setting('test.v2')::int, '{}', 100, null, true) ->> 'ok')::boolean, 'second candidate');
 select pg_temp.expect_ep((public.admin_engine_policy_promote(current_setting('test.v2')::int) ->> 'ok')::boolean, 'second promoted');
 select pg_temp.expect_ep((public.admin_engine_policy_rollback(current_setting('test.v2')::int, 'أبطأ') ->> 'restored')::int
     = current_setting('test.v1')::int, 'rolling back the active one restores the one before');
@@ -109,7 +112,7 @@ select pg_temp.expect_ep(public.admin_engine_policy_rollback(current_setting('te
 -- The guard: a candidate that reads far worse than the fleet is rolled back by itself, and the administrator is told.
 select set_config('test.v3', (public.admin_save_engine_policy('{"lists":{"jeeny.accept":{"remove":["قبول"]}}}'::jsonb) ->> 'version'), false);
 select pg_temp.expect_ep((public.admin_engine_policy_rollout(current_setting('test.v3')::int,
-    array['fa600000-0000-0000-0000-000000000002'::uuid, 'fa600000-0000-0000-0000-000000000003'::uuid], 0) ->> 'ok')::boolean, 'third candidate');
+    array['fa600000-0000-0000-0000-000000000002'::uuid, 'fa600000-0000-0000-0000-000000000003'::uuid], 0, null, true) ->> 'ok')::boolean, 'third candidate');
 reset role;
 select pg_temp.expect_ep(private.engine_policy_guard() = 'too_little', 'no verdict without traffic');
 -- Forged traffic cannot steer the guard: a driver outside the trial, or without access, saying
@@ -162,3 +165,86 @@ select set_config('request.jwt.claim.sub', 'fa600000-0000-0000-0000-000000000001
 select pg_temp.expect_ep((select (n ->> 'offers')::int = 42 and (n ->> 'devices')::int = 2
     from jsonb_array_elements(public.admin_engine_policy_stats(6)) n where n ->> 'tag' = 'ep' || current_setting('test.v1')), 'stats per policy');
 reset role;
+
+-- The guard withdraws a candidate only when its taps prove it worse (0097). v4 is v1 plus one word, so it drops
+-- nothing live and goes out without confirmation.
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'fa600000-0000-0000-0000-000000000001', false);
+select set_config('test.v4', (public.admin_save_engine_policy('{"lists":{"jeeny.accept":{"add":["خذها","وافق"]}},
+    "timing":{"reread_delays_ms":[100,300]},"switches":{"root_tap":false}}'::jsonb, 'v1 وكلمة قبول') ->> 'version'), false);
+select pg_temp.expect_ep((public.admin_save_engine_policy('{"lists":{"jeeny.accept":{"add":["خذها","وافق"]}},
+    "timing":{"reread_delays_ms":[100,300]},"switches":{"root_tap":false}}'::jsonb) -> 'dropped') = '[]'::jsonb, 'a draft built on the active one drops nothing');
+select pg_temp.expect_ep((public.admin_engine_policy_rollout(current_setting('test.v4')::int,
+    array['fa600000-0000-0000-0000-000000000002'::uuid, 'fa600000-0000-0000-0000-000000000003'::uuid], 0) ->> 'ok')::boolean,
+    'an upgrade goes out without confirmation');
+reset role;
+delete from public.offer_telemetry_events where ingested_by in (
+    'fa600000-0000-0000-0000-000000000001', 'fa600000-0000-0000-0000-000000000002',
+    'fa600000-0000-0000-0000-000000000003', 'fa600000-0000-0000-0000-000000000004', 'fa600000-0000-0000-0000-000000000005');
+-- Policy v3's case on 2026-11-17: 3 of 5 taps confirmed (60%) against the fleet's 86%. Five taps cannot show it is
+-- worse (the upper end of its 95% interval is 88%), so it stays; the old guard withdrew it.
+insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage,
+    event_count, config_version, ingested_by)
+select gen_random_uuid(), now(), 'a4a4a4a4a4a4a4a4', 'sabbaq', '2.1', 33, 'jeeny', s.stage, s.n, c.tag, c.driver
+from (values ('ep' || current_setting('test.v4'), 'fa600000-0000-0000-0000-000000000002'::uuid, 20, 2, 1),
+             ('ep' || current_setting('test.v4'), 'fa600000-0000-0000-0000-000000000003'::uuid, 20, 1, 1),
+             ('ep' || current_setting('test.v1'), 'fa600000-0000-0000-0000-000000000001'::uuid, 100, 86, 14),
+             ('ep' || current_setting('test.v1'), 'fa600000-0000-0000-0000-000000000004'::uuid, 100, 86, 14)) c(tag, driver, det, conf, tout)
+cross join lateral (values ('OFFER_DETECTED', c.det), ('CONFIRMATION_CONFIRMED', c.conf), ('CONFIRMATION_TIMEOUT', c.tout)) s(stage, n);
+select pg_temp.expect_ep(private.engine_policy_guard() = 'healthy', 'five taps do not withdraw a policy');
+select pg_temp.expect_ep((select status in ('pilot', 'rollout') from public.engine_policies where version = current_setting('test.v4')::int),
+    'the candidate is still out');
+-- A real regression: 48 of 80 taps (60%) against 86%; the upper end of its interval is 70%, so it is withdrawn.
+delete from public.offer_telemetry_events where correlation_id = 'a4a4a4a4a4a4a4a4';
+insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage,
+    event_count, config_version, ingested_by)
+select gen_random_uuid(), now(), 'a5a5a5a5a5a5a5a5', 'sabbaq', '2.1', 33, 'jeeny', s.stage, s.n, c.tag, c.driver
+from (values ('ep' || current_setting('test.v4'), 'fa600000-0000-0000-0000-000000000002'::uuid, 100, 24, 16),
+             ('ep' || current_setting('test.v4'), 'fa600000-0000-0000-0000-000000000003'::uuid, 100, 24, 16),
+             ('ep' || current_setting('test.v1'), 'fa600000-0000-0000-0000-000000000001'::uuid, 100, 86, 14),
+             ('ep' || current_setting('test.v1'), 'fa600000-0000-0000-0000-000000000004'::uuid, 100, 86, 14)) c(tag, driver, det, conf, tout)
+cross join lateral (values ('OFFER_DETECTED', c.det), ('CONFIRMATION_CONFIRMED', c.conf), ('CONFIRMATION_TIMEOUT', c.tout)) s(stage, n);
+select pg_temp.expect_ep(private.engine_policy_guard() = 'guard:confirmed 60% vs 86%', 'a proven regression is withdrawn');
+select pg_temp.expect_ep((select status = 'rolled_back' from public.engine_policies where version = current_setting('test.v4')::int),
+    'recorded as rolled back');
+select pg_temp.expect_ep((select status from public.engine_policies where version = current_setting('test.v1')::int) = 'active',
+    'the active policy is untouched by the candidate rollback');
+select pg_temp.expect_ep(private.wilson_upper(0, 0) is null and private.wilson_upper(5, 5) <= 1
+    and private.wilson_upper(0, 50) between 0.06 and 0.08, 'the interval is sound at its edges');
+delete from public.offer_telemetry_events where correlation_id = 'a5a5a5a5a5a5a5a5';
+
+-- A new policy upgrades the active one, it never silently replaces it (0098). The draft is stored exactly as built;
+-- what it would drop from the live v1 is listed, and it cannot reach a phone unless that is confirmed on purpose.
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'fa600000-0000-0000-0000-000000000001', false);
+select set_config('test.r5', public.admin_save_engine_policy('{"lists":{"jeeny.accept":{"add":["سجّل"]}}}'::jsonb, 'من الصفر')::text, false);
+select set_config('test.v5', (current_setting('test.r5')::jsonb ->> 'version'), false);
+select pg_temp.expect_ep(current_setting('test.r5')::jsonb -> 'dropped' ?& array['lists:jeeny.accept:+خذها', 'timing:reread_delays_ms',
+    'switches:root_tap'], 'saving lists what an empty draft would drop');
+select pg_temp.expect_ep((select r ->> 'error' = 'drops_live' and r -> 'dropped' ? 'lists:jeeny.accept:+خذها'
+    from (select public.admin_engine_policy_rollout(current_setting('test.v5')::int,
+        array['fa600000-0000-0000-0000-000000000002'::uuid], 0) r) x), 'it cannot go out unconfirmed');
+-- An explicit removal or a changed value is a deliberate upgrade, not a drop.
+select pg_temp.expect_ep((public.admin_save_engine_policy('{"lists":{"jeeny.accept":{"remove":["خذها"]}},
+    "timing":{"reread_delays_ms":[200]},"switches":{"root_tap":false}}'::jsonb) -> 'dropped') = '[]'::jsonb, 'removing a live word on purpose drops nothing');
+-- Saving keeps the schema the draft was written in (0066); 0098's first version forced schema 1.
+select set_config('test.v6', (public.admin_save_engine_policy('{"schema":6,"decision":{"destination_hold_ms":250},
+    "timing":{"reread_delays_ms":[100,300]},"switches":{"root_tap":false},"lists":{"jeeny.accept":{"add":["خذها"]}}}'::jsonb) ->> 'version'), false);
+reset role;
+select pg_temp.expect_ep((select body ->> 'schema' = '6' from public.engine_policies where version = current_setting('test.v6')::int),
+    'a schema-6 draft is stored as schema 6');
+select pg_temp.expect_ep((select body #> '{lists,jeeny.accept,add}' = '["سجّل"]'::jsonb and not body ? 'timing'
+    from public.engine_policies where version = current_setting('test.v5')::int), 'the draft is stored exactly as built');
+select pg_temp.expect_ep(private.engine_policy_dropped('{"profiles":[{"id":"a"},{"id":"b"}],"code":{"version":1}}'::jsonb,
+    '{"profiles":[{"id":"a"}]}'::jsonb) = array['profile:b', 'code'], 'profiles by id and the code package');
+select pg_temp.expect_ep(private.engine_policy_dropped(null, '{}'::jsonb) = '{}'::text[], 'nothing live, nothing dropped');
+-- Confirmed on purpose: it goes out, the confirmation is kept for promotion and in the audit log.
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'fa600000-0000-0000-0000-000000000001', false);
+select pg_temp.expect_ep((public.admin_engine_policy_rollout(current_setting('test.v5')::int,
+    array['fa600000-0000-0000-0000-000000000002'::uuid], 0, null, true) ->> 'ok')::boolean, 'confirmed, it goes out');
+select pg_temp.expect_ep((public.admin_engine_policy_promote(current_setting('test.v5')::int) ->> 'ok')::boolean, 'and is promoted');
+reset role;
+select pg_temp.expect_ep((select drops_ack from public.engine_policies where version = current_setting('test.v5')::int), 'the confirmation is kept');
+select pg_temp.expect_ep(exists (select 1 from public.audit_log where action = 'engine_policy_rollout' and target = current_setting('test.v5')
+    and detail -> 'dropped' ? 'lists:jeeny.accept:+خذها'), 'the audit log names what was dropped');
