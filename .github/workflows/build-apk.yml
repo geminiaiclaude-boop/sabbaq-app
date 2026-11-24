@@ -88,7 +88,8 @@ jobs:
     needs: tested-tree
     if: always() && needs.tested-tree.outputs.verified != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Two apps now: the shared code's and the admin tests, two lints, two debug builds and the admin R8 build.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -112,6 +113,10 @@ jobs:
           ./gradlew --no-daemon :core:test :client:testDebugUnitTest :admin:testDebugUnitTest
           :app:lintDebug :admin:lintDebug
           :app:assembleDebug :app:assembleDebugAndroidTest :admin:assembleDebug
+      # The administration app's R8 full-mode shrink, as its signed release does, before any merge (review 2026-11-24:
+      # it ran for the first time on main otherwise). No signing key is needed for it.
+      - name: Shrink the administration release (R8)
+        run: ./gradlew --no-daemon :admin:minifyReleaseWithR8
       - name: Run admin regression tests
         run: node --test admin/tests/admin-static.test.mjs
       # The built artefact itself, not only its sources: nothing of the administration app is inside the drivers' APK.
@@ -125,6 +130,7 @@ jobs:
           path: |
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/androidTest/debug/*.apk
+            admin/build/outputs/apk/debug/*.apk
             app/build/reports/lint-results-*.txt
             client/build/reports/tests/*/index.html
             admin/build/reports/lint-results-*.txt
@@ -149,6 +155,9 @@ jobs:
         include:
           - suite: screens
             command: python3 scripts/android_ui_smoke.py --apk ci-input/app/build/outputs/apk/debug/app-debug.apk --package app.sabbaq.driver.debug --out ui-screenshots/screens
+          # The administration app starts and draws its sign-in page (review 2026-11-24: launched nowhere before).
+          - suite: admin
+            command: python3 scripts/admin_ui_smoke.py --apk ci-input/admin/build/outputs/apk/debug/admin-debug.apk --package app.sabbaq.admin.debug --out ui-screenshots/admin
           - suite: flows
             command: python3 scripts/android_flow_tests.py --apk ci-input/app/build/outputs/apk/debug/app-debug.apk --test-apk ci-input/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk --out ui-screenshots/flow-tests
     steps:
@@ -369,8 +378,6 @@ jobs:
         run: ./gradlew --no-daemon :app:assembleRelease
       - name: Check the drivers' release carries no administration
         run: python3 scripts/check_driver_apk.py app/build/outputs/apk/release/*.apk
-      - name: Build signed administration release
-        run: ./gradlew --no-daemon :admin:assembleRelease
       - name: Upload APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -378,6 +385,9 @@ jobs:
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
+      # After the drivers' APK is kept: a failure in the administration build never loses the drivers' release.
+      - name: Build signed administration release
+        run: ./gradlew --no-daemon :admin:assembleRelease
       # The administration app goes to the owner only (owner, 2026-11-23): this artifact, never the public releases
       # bucket. It is kept 3 days, and the repository goes back to private right after the run (docs/RELEASE_RUNBOOK.md).
       - name: Upload administration APK

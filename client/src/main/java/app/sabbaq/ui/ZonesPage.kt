@@ -587,6 +587,15 @@ fun ZoneEditorDialog(
     val noOutline = stringResource(R.string.zp_no_outline)
     val squareDrawn = stringResource(R.string.zp_square_drawn)
     val noFix = stringResource(R.string.zp_no_fix)
+    // The location buttons ask for the permission themselves (review 2026-11-24): the administration app has no other
+    // place that asks, so «حيّي الحالي» could never get a fix there. Granted, the driver presses again.
+    val locationPermission = rememberLauncherOrNull(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { }
+    fun locationAllowed(): Boolean {
+        if (app.sabbaq.service.zones.DriverLocationTracker.hasPermission(context)) return true
+        locationPermission?.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+            ?: run { error = noFix }
+        return false
+    }
 
     val map = rememberSabbaqMap()
     val packStatus by MapPackStore.status.collectAsState()
@@ -788,6 +797,7 @@ fun ZoneEditorDialog(
                     TextButton(onClick = { points.clear(); redraw() }, enabled = points.isNotEmpty(),
                         modifier = Modifier.testTag("zone-clear")) { Text(stringResource(R.string.zp_clear)) }
                     TextButton(enabled = !busy, modifier = Modifier.testTag("zone-my-district"), onClick = {
+                        if (!locationAllowed()) return@TextButton
                         busy = true
                         scope.launch {
                             var f: DoubleArray? = null
@@ -810,6 +820,7 @@ fun ZoneEditorDialog(
                         }
                     }) { Text(stringResource(R.string.zp_my_district)) }
                     IconButton(enabled = !busy, modifier = Modifier.testTag("zone-my-location"), onClick = {
+                        if (!locationAllowed()) return@IconButton
                         busy = true
                         scope.launch {
                             val f = try { CityIndexStore.freshLocation(context) }

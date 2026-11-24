@@ -7,6 +7,7 @@ import app.sabbaq.network.SupabaseClient
 import app.sabbaq.notifications.NotificationCenter
 import app.sabbaq.service.zones.ZoneStore
 import app.sabbaq.support.SupportFiles
+import kotlinx.coroutines.launch
 
 /**
  * The administration app (owner, 2026-11-23): only what the admin panel reads is set up. None of the drivers' app's
@@ -31,5 +32,10 @@ class AdminApp : Application() {
         SupabaseClient.init(this)
         // A new process starts with no session in memory; AdminActivity resumes the saved one.
         SupabaseClient.clearSession(forget = false)
+        // The city list, so a driver's page names the city a phone reports from the first open (review 2026-11-24: it
+        // was read only after the zones card had been opened).
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            runCatching { app.sabbaq.service.maps.MapPackStore.cities(this@AdminApp) }
+        }
     }
 }

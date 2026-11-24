@@ -1,13 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The administration app (owner, 2026-11-23): the admin panel only. No accessibility, keeper, floating control,
-     notification listener or update service: those are the drivers' app's, and nothing here reads or taps other apps. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<!-- The administration app (owner, 2026-11-23): the admin panel and its inbox job only. No accessibility, keeper,
+     floating control, notification listener or update service: those are the drivers' app's, and nothing here reads or
+     taps other apps. The shared code's push library adds its own components; they are removed below, since this app
+     registers no push token. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Voice replies in the support inbox (SupportMediaComposer asks on the first press only). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- The administration's inbox on the phone while the app is closed (AdminInboxJob): its alerts, and the job kept
+         across a restart of the phone. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- The push library's own permission (no push in this app; see the removed components below). -->
+    <uses-permission android:name="com.google.android.c2dm.permission.RECEIVE" tools:node="remove" />
     <!-- The zone editor's «حيّي الحالي» and the map's own position, asked when pressed (ZoneConditions); foreground only. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -33,5 +42,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name="app.sabbaq.admin.AdminInboxJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- No push in this app (no token is registered, PushSetup is the drivers' app's): the push library's receiver,
+             service and start-up provider merged from the shared code are not shipped. -->
+        <receiver android:name="com.google.firebase.iid.FirebaseInstanceIdReceiver" tools:node="remove" />
+        <service android:name="com.google.firebase.messaging.FirebaseMessagingService" tools:node="remove" />
+        <provider android:name="com.google.firebase.provider.FirebaseInitProvider" android:authorities="${applicationId}.firebaseinitprovider" tools:node="remove" />
     </application>
 </manifest>

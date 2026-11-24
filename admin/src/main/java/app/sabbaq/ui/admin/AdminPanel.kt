@@ -133,6 +133,9 @@ fun AdminPanel(
             false -> Access.DENIED.also { everGranted = false }
             null -> if (accessFailure == FeatureFailure.SESSION) Access.DENIED else Access.FAILED
         }
+        // The session is gone only when the server refused it (the saved session is wiped then); a renewal that failed
+        // for the network keeps it and is a failure to retry, never a sign-out (review 2026-11-24).
+        if (access == Access.DENIED && accessFailure == FeatureFailure.SESSION && SupabaseClient.hasSavedSession()) access = Access.FAILED
         if (access == Access.DENIED) onDenied?.invoke(accessFailure == FeatureFailure.SESSION)
     }
     // Support files of purged conversations are deleted to save storage (0085), at most once a day, in the background.

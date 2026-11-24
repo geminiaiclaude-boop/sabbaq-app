@@ -103,6 +103,8 @@ class AdminSessionModel : ViewModel() {
         notice = reason
         route = AdminRoute.SIGN_IN
         NotificationCenter.clear()
+        // Drivers' support photos and voice notes cached while reading the inbox do not outlive the session.
+        app.sabbaq.support.SupportFiles.clear()
         viewModelScope.launch { SupabaseClient.revokeSession() }
     }
 
@@ -112,13 +114,47 @@ class AdminSessionModel : ViewModel() {
 }
 
 class AdminActivity : AppCompatActivity() {
+    /** Each tap on an inbox notification (AdminInboxJob): the inbox opens, once the session is back. */
+    private val inboxRequests = androidx.compose.runtime.mutableIntStateOf(0)
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openInboxIfAsked(intent)
+    }
+
+    private fun openInboxIfAsked(intent: android.content.Intent?) {
+        if (intent?.getBooleanExtra(AdminInboxJob.EXTRA_OPEN_INBOX, false) != true) return
+        intent.removeExtra(AdminInboxJob.EXTRA_OPEN_INBOX)
+        inboxRequests.intValue += 1
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val session = ViewModelProvider(this)[AdminSessionModel::class.java]
         val loginFlow = ViewModelProvider(this)[LoginFlowModel::class.java]
         session.start()
+        if (savedInstanceState == null) openInboxIfAsked(intent)
         setContent {
+            // The inbox reaches the phone only while signed in; notifications are asked for once in the panel (Android 13+).
+            val notificationsPermission = app.sabbaq.ui.rememberLauncherOrNull(
+                androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+            var notificationsAsked by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+            androidx.compose.runtime.LaunchedEffect(session.route) {
+                when (session.route) {
+                    AdminRoute.PANEL -> {
+                        AdminInboxJob.schedule(this@AdminActivity)
+                        if (android.os.Build.VERSION.SDK_INT >= 33 && !notificationsAsked &&
+                            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            notificationsAsked = true
+                            notificationsPermission?.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                    AdminRoute.SIGN_IN -> AdminInboxJob.cancel(this@AdminActivity)
+                    else -> Unit
+                }
+            }
             var mode by remember { mutableStateOf(Settings.themeMode) }
             val systemDark = isSystemInDarkTheme()
             val dark = when (mode) { ThemeMode.SYSTEM -> systemDark; ThemeMode.DARK -> true; ThemeMode.LIGHT -> false }
@@ -131,6 +167,7 @@ class AdminActivity : AppCompatActivity() {
                     allowLogout = session.route != AdminRoute.RESUMING,
                     isAuthenticated = session.route == AdminRoute.PANEL,
                     isAdmin = true,
+                    notificationRequests = inboxRequests.intValue,
                 ) {
                     when (session.route) {
                         AdminRoute.RESUMING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

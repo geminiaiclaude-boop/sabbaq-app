@@ -60,9 +60,16 @@ class DriverWithoutAdminTest {
         val admin = File(repo, "admin/src/main/AndroidManifest.xml").readText()
         assertTrue("android:name=\"app.sabbaq.admin.AdminApp\"" in admin)
         assertTrue("android:name=\"app.sabbaq.admin.AdminActivity\"" in admin)
-        // The administration app reads and taps nothing: no service, receiver or provider, no accessibility or overlay.
-        for (word in listOf("<service", "<receiver", "<provider", "BIND_ACCESSIBILITY_SERVICE", "SYSTEM_ALERT_WINDOW",
-                "REQUEST_INSTALL_PACKAGES", "FOREGROUND_SERVICE", "ACCESS_BACKGROUND_LOCATION", "RECEIVE_BOOT_COMPLETED"))
+        // The administration app reads and taps nothing: its one service is the inbox job, and the push library's
+        // merged components are removed; no accessibility, overlay, foreground service or installs.
+        val services = Regex("""<service\s+android:name="([^"]+)"""").findAll(admin).map { it.groupValues[1] }.toList()
+        assertEquals(listOf("app.sabbaq.admin.AdminInboxJob", "com.google.firebase.messaging.FirebaseMessagingService"), services)
+        assertTrue("android.permission.BIND_JOB_SERVICE" in admin)
+        for (removed in listOf("com.google.firebase.iid.FirebaseInstanceIdReceiver", "com.google.firebase.messaging.FirebaseMessagingService",
+                "com.google.firebase.provider.FirebaseInitProvider"))
+            assertTrue(removed, Regex("""android:name="${Regex.escape(removed)}"[^>]*tools:node="remove"""").containsMatchIn(admin))
+        for (word in listOf("BIND_ACCESSIBILITY_SERVICE", "BIND_NOTIFICATION_LISTENER_SERVICE", "SYSTEM_ALERT_WINDOW",
+                "REQUEST_INSTALL_PACKAGES", "FOREGROUND_SERVICE", "ACCESS_BACKGROUND_LOCATION"))
             assertFalse(word, word in admin)
         // The shared code declares nothing of its own: each app's manifest says what it is.
         assertFalse("<application" in File(repo, "client/src/main/AndroidManifest.xml").readText())
