@@ -476,7 +476,7 @@
     <string name="afe_min_fare">أدنى سعر</string>
     <string name="afe_max_fare">أعلى سعر</string>
     <string name="afe_pickup_time_title">وقت الوصول إلى الراكب (دقائق)</string>
-    <string name="afe_pickup_time_sub">كم دقيقة تبعد عن الراكب: أقل وأقصى وقت تقبله</string>
+    <string name="afe_pickup_time_sub">كم دقيقة تبعد عن الراكب: أقل وأقصى وقت تقبله. العرض الذي لا يكتب عدد الدقائق («يبعُد دقائق») لا يُطبَّق عليه هذا الشرط.</string>
     <string name="afe_min_time">أقل وقت</string>
     <string name="afe_max_time">أقصى وقت</string>
     <string name="afe_highfare_title">تجاوز الوقت عند سعر</string>

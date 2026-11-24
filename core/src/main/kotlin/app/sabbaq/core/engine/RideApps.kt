@@ -155,12 +155,26 @@ object RideApps {
                     // What the built-in reader missed is no miss once the profile read the offer: reported, the tapped
                     // offer was also sampled and counted as one that was not read. It stands when the profile finds no button.
                     var missed: Pair<String, String?>? = null
+                    // The built-in reader gives up on a frame for the driver's own conditions (Jeeny not yet showing the
+                    // fare while a price condition is on); the card's addresses and payment then went with it, and the
+                    // profile's offer was decided with no destination though both addresses were on the card (fleet cards
+                    // 250 and 462, 2026-11-24). They are read again without those conditions: what the card shows always
+                    // comes with the offer.
                     val built = readBuiltIn({ reason, detail -> missed = reason to detail })
+                        ?: builtIn(app, root, screenHeight, config.copy(priceEnabled = false, timeEnabled = false), learnedIds, uptimeMs,
+                            hardDeadline, idleDeadline, abort, true, true, null)
                     val accept = read.accept
                     if (accept == null) {
                         onProfile?.invoke(p.id, "differ:accept")
                         missed?.let { onMiss?.invoke(it.first, it.second) }
                         built
+                    } else if (config.priceFilterOn && read.price == null && built?.price == null) {
+                        // The fare is on every Jeeny card, drawn a moment after the button: with a price condition the frame
+                        // waits for it as the built-in reader does («no_price»), never decided without it (fleet cards 250,
+                        // 427, 462, 2026-11-24: accepted under a price condition before the fare was drawn).
+                        onProfile?.invoke(p.id, "live")
+                        onMiss?.invoke("no_price", "id=${p.id}")
+                        null
                     } else {
                         onProfile?.invoke(p.id, "live")
                         (built ?: ParsedRide(provider = provider)).copy(
