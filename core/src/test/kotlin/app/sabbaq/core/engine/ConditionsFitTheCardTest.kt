@@ -32,6 +32,35 @@ class ConditionsFitTheCardTest {
             children = listOf(FakeNode("قبول العرض", className = "android.widget.TextView", rect = Bounds(401, 2167, 680, 2249)))),
     ))
 
+    /** Jeeny 24.1 before and after its route arrives: «يبعُد  دقائق» first, the number a moment later (ride_offer_eta). */
+    private fun card(minutes: String, bonus: Boolean = false) = FakeNode(className = "android.widget.FrameLayout", rect = Bounds(0, 0, 1080, 2400), children = listOfNotNull(
+        FakeNode(minutes, rect = Bounds(210, 1146, 1080, 1281)),
+        FakeNode("ستربح", rect = Bounds(873, 1450, 996, 1523)),
+        FakeNode("⃁ 12.75", rect = Bounds(236, 1559, 912, 1649)),
+        if (bonus) FakeNode("⃁ 5.31 مكافأة", rect = Bounds(236, 1660, 912, 1720)) else null,
+        FakeNode("حي مدائن الفهد - Abbad Ibn Qays, JIMA3211", rect = Bounds(0, 1882, 936, 1955)),
+        FakeNode("Suleiman Ibn Sard JBSA2696", rect = Bounds(182, 2015, 936, 2088)),
+        FakeNode(className = "android.view.View", isClickable = true, rect = Bounds(60, 2136, 1020, 2280),
+            children = listOf(FakeNode("قبول العرض", className = "android.widget.TextView", rect = Bounds(401, 2167, 680, 2249)))),
+    ))
+
+    @Test fun a_time_condition_is_decided_on_the_number_jeeny_writes_a_moment_later() {
+        val cfg = EngineConfig(policy = live, timeEnabled = true, maxTime = 5)
+        var why: String? = null
+        assertNull(read(card("يبعُد  دقائق"), cfg) { _, d -> why = d })
+        assertEquals("wait=number", why)
+        assertEquals(4, read(card("يبعُد 4 دقائق"), cfg)!!.minutes)
+        // Without a time condition the first frame is decided at once: nothing waits.
+        assertNotNull(read(card("يبعُد  دقائق"), EngineConfig(policy = live)))
+    }
+
+    @Test fun the_bonus_is_added_to_the_earnings() {
+        // Owner 2026-11-24: the bonus is paid on top (fleet cards 411/412: «⃁ 12.75» and «⃁ 5.31 مكافأة»).
+        assertEquals(18.06, read(card("يبعُد 4 دقائق", bonus = true), EngineConfig())!!.price!!, 1e-9)
+        assertEquals(18.06, read(card("يبعُد 4 دقائق", bonus = true), EngineConfig(policy = live))!!.price!!, 1e-9)
+        assertEquals(12.75, read(card("يبعُد 4 دقائق"), EngineConfig(policy = live))!!.price!!, 1e-9)
+    }
+
     private fun read(card: FakeNode, cfg: EngineConfig, miss: ((String, String?) -> Unit)? = null) =
         RideApps.read(RideApp.JEENY, card, 2400, cfg, null, { 0L }, collectAddresses = true, minutesSettled = true, onMiss = miss, appVersion = "24.1.0")
 

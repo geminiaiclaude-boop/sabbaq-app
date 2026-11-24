@@ -26,6 +26,8 @@ data class ParsedRide(
      * refused every one of a driver's offers (owner 2026-11-24: Sabbaq's fault, not the driver's nor the app's).
      */
     val paymentSeen: Boolean = false,
+    /** The bonus Jeeny shows beside the earnings («⃁ 5.31 مكافأة»), already added into [price]; null with none. */
+    val bonus: Double? = null,
     /** Passenger rating; the reference engine reads it on Bolt only. */
     val rating: Double? = null,
     /** "Wait & save" / economy offer; the reference engine reads it on Bolt only. */
@@ -154,6 +156,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         val addressWhenNoPrice = config.snipingNoDest && config.priceFilterOn
         val readPayment = config.paymentFilterMode != PaymentMode.ALL
         var cardSeen = false
+        var bonus: Double? = null
         var cashSeen = false
 
         val queue = ArrayDeque<UiNode>()
@@ -299,7 +302,11 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
 
                 if (!currencySeen && lex.currency.found(norm)) currencySeen = true
 
-                if (price == null && !isTimeNode && !disabled && norm.length < 24) {
+                // A bonus line («⃁ 5.31 مكافأة») is added to the earnings, never taken as them (owner 2026-11-24: the bonus
+            // is paid on top of the fare; fleet cards 411/412 showed «ستربح ⃁ 12.75» with «⃁ 5.31 مكافأة»).
+            val isBonus = !disabled && BONUS.containsMatchIn(norm)
+            if (isBonus && bonus == null) JeenyLexicon.priceAmount(norm)?.takeIf { it in 0.1..800.0 }?.let { bonus = it }
+            if (price == null && !isTimeNode && !disabled && !isBonus && norm.length < 24) {
                     val hasDigit = norm.any { it in '0'..'9' }
                     val earning = SplitFare.isEarning(lower, earnWords)
                     if (hasDigit && norm.length < 10 && !lex.currency.found(norm) && !earning && !lex.unit.found(norm) &&
@@ -313,7 +320,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                     }
                 }
 
-                if (price == null && !isTimeNode && !disabled) {
+                if (price == null && !isTimeNode && !disabled && !isBonus) {
                     if (!currencySeen && !lex.currency.found(norm) && '$' !in norm) {
                         if (norm.length < 10 && norm.any { it in '0'..'9' }) {
                             val raw = JeenyLexicon.firstNumber(norm)
@@ -449,7 +456,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         if (activeRide && (accept == null || !acceptStrong)) return ParsedRide(isActiveRide = true, nodesVisited = visited)
 
         val splitPrice = if (price != null || !switches.splitFare) null else SplitFare.nearest(fareNumbers.filter { it.value != minutes?.toDouble() }, fareUnits, fareEarnings, screenHeight)
-        val finalPrice = price ?: splitPrice ?: fallbackPrice ?: if (currencySeen) currencyLessPrice else null
+        val finalPrice = (price ?: splitPrice ?: fallbackPrice ?: if (currencySeen) currencyLessPrice else null)?.let { it + (bonus ?: 0.0) }
         val collectMode = collect || (addressWhenNoPrice && finalPrice == null)
         val destination: String?
         val ambiguous: Boolean
@@ -484,7 +491,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 pickup = pickup, acceptViewId = acceptViewId,
                 // Both words on one card («نقدًا» and «أضف بطاقة») say nothing sure: unknown, never a rejection by itself (rule 1.5).
                 payment = when { cardSeen && cashSeen -> Payment.UNKNOWN; cardSeen -> Payment.CARD; cashSeen -> Payment.CASH; else -> Payment.UNKNOWN },
-                paymentSeen = cardSeen || cashSeen, priceViewId = priceViewId, timeViewId = timeViewId,
+                paymentSeen = cardSeen || cashSeen, bonus = bonus, priceViewId = priceViewId, timeViewId = timeViewId,
                 nodesVisited = visited,
                 markers = markers.map { intArrayOf((it shr 32).toInt(), it.toInt()) },
                 acceptWord = acceptWord,
@@ -603,6 +610,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         const val MARKED_ACCEPT = -3
         /** Jeeny's element names for its screens (24.1.0): what [read] recognises a screen by before its words. */
         private val SCREEN_MARK = Regex("^[a-z]+(_[a-z0-9]+)+$")
+        /** Jeeny's bonus line beside the earnings («⃁ 5.31 مكافأة», «Bonus»). */
+        private val BONUS = Regex("مكافأة|مكافاة|\\bbonus\\b", RegexOption.IGNORE_CASE)
         const val OFFER_SCREEN = "ride_offer_screen_root"
         const val OFFER_ACCEPT = "ride_offer_btn_accept"
         const val CHAT_SCREEN = "chat_screen_root"

@@ -102,6 +102,14 @@ object RideApps {
             minutesSettled, onMiss, appVersion, onProfile)
         val accept = ride?.acceptNode ?: return ride
         if (ride.isActiveRide) return ride
+        // Jeeny writes the minutes from its route to the rider: the card is drawn first with «يبعُد  دقائق» and the
+        // number a moment later (Jeeny 24.1: ride_offer_eta is filled when the route arrives). With a time condition the
+        // frame without the number is not decided: Jeeny's redraw with the number is read at once, so no wait is added,
+        // and a driver without a time condition is decided on the first frame as before (owner 2026-11-24).
+        if (config.timeFilterOn && ride.minutes == null) {
+            onMiss?.invoke("no_minutes", "wait=number")
+            return null
+        }
         // A saved touch point (turbo, gesture) lies on the button's visible part. A button with no visible part is still an
         // offer: Jeeny 23.18.6 reports whole windows at x −1079 (fleet samples 2026-11-05), and the accessibility click
         // needs no coordinates; the tap ladder sends no touch off the screen (TapLadder.OFF_SCREEN).
@@ -180,7 +188,7 @@ object RideApps {
                         (built ?: ParsedRide(provider = provider)).copy(
                             acceptNode = accept, clickX = read.clickX, clickY = read.clickY,
                             acceptViewId = runCatching { accept.viewId }.getOrNull(),
-                            price = read.price ?: built?.price,
+                            price = read.price?.let { it + (built?.bonus ?: 0.0) } ?: built?.price,
                             priceSource = if (read.price != null) "profile" else built?.priceSource.orEmpty(),
                             minutes = read.minutes ?: built?.minutes,
                             destination = read.destination ?: built?.destination,
