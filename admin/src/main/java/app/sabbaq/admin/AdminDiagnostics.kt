@@ -76,7 +76,7 @@ object AdminDiagnostics {
         "failed_price_time" to ("الأجرة ووقت الوصول خارج شروطه معًا" to "القراءة سليمة والرفض من شرطيه؛ راجع معه حدي السعر والوقت إن أراد طلبات أكثر."),
         "dest_exclude_zone_unknown_reject" to ("الوجهة غير معروفة وهو يرفض ما لا تُعرف وجهته" to "اطلب منه إيقاف رفض الوجهة غير المعروفة في المناطق المستثناة إن أراد هذه الطلبات."),
         "no_filters" to ("لم يحدد المستخدم أي شرط، والقبول دون شروط غير مفعّل" to "اطلب منه اختيار شروط من «الشروط» أو تفعيل «قبول الطلبات دون شروط»."),
-        "destination_missing" to ("الطلبات لا تعرض الوجهة والمستخدم يشترط وجودها" to "جيني يخفي الوجهة غالبًا قبل القبول؛ اطلب منه تفعيل «قبول الطلبات بلا وجهة»."),
+        "destination_missing" to ("لم يقرأ سبّاق وجهة الطلب والمستخدم يشترطها" to "الوجهة مكتوبة في بطاقة العرض؛ سبّاق لم يقرأها قبل القرار، وهذا يُعالَج في القراءة (انتظار الوجهة أو ملف شاشة عن بعد)."),
         "fare_too_low" to ("أجرة الطلبات أقل من الحد الأدنى الذي حدده" to "راجع معه الحد الأدنى للأجرة."),
         "fare_missing" to ("الأجرة لا تُقرأ من الطلب وشرط الأجرة مفعّل" to "سبب تقني في قراءة الأجرة؛ يُصلح عن بعد بملف شاشة، ومؤقتًا يمكنه تعطيل شرط الأجرة."),
         // Fare reasons travel as price_*: "fare" is refused in telemetry reason codes.
@@ -143,7 +143,7 @@ object AdminDiagnostics {
         "failed_price_time" to ("Both the fare and the pickup time are outside their conditions" to "The reading is sound and their conditions refused it; review both limits with them if they want more orders."),
         "dest_exclude_zone_unknown_reject" to ("The destination is unknown and they refuse unknown destinations" to "Ask them to turn off refusing unknown destinations for excluded zones if they want these orders."),
         "no_filters" to ("The user set no condition, and accept-without-conditions is off" to "Ask them to choose conditions in \"Conditions\" or enable \"Accept orders without conditions\"."),
-        "destination_missing" to ("Orders do not show the destination and the user requires it" to "Jeeny often hides the destination before acceptance; ask them to enable \"Accept orders with no destination\"."),
+        "destination_missing" to ("Sabbaq did not read the order's destination and the user requires it" to "The destination is written on the offer card; Sabbaq did not read it before deciding, which is fixed in reading (the destination wait or a remote screen profile)."),
         "fare_too_low" to ("Order fares are below the minimum they set" to "Review the minimum fare with them."),
         "fare_missing" to ("The fare is not read from the order and the fare condition is on" to "A technical cause in reading the fare; fixed remotely by a screen profile, and meanwhile they can disable the fare condition."),
         "price_too_low" to ("Order fares are below the minimum they set" to "Review the minimum fare with them."),

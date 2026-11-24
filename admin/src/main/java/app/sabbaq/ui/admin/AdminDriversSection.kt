@@ -782,7 +782,7 @@ private fun DriverConditions(c: Map<String, String>, ar: Boolean) {
             style = MaterialTheme.typography.bodySmall)
         if (!on("nd")) Text(stringResource(R.string.ad_does_not_take_offers_without), style = MaterialTheme.typography.bodySmall)
         unknown.filterKeys(::on).values.forEach {
-            // Jeeny often hides the destination: these switches can refuse most offers.
+            // These switches refuse an offer whenever Sabbaq has not read or placed its destination.
             Text("⚠ $it — " + (stringResource(R.string.ad_jeeny_often_hides_the_destination)),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }

@@ -472,7 +472,7 @@
     <string name="afe_combo_all">كل الشروط (AND)</string>
     <string name="afe_combo_any">أي شرط (OR)</string>
     <string name="afe_fare_range">نطاق السعر</string>
-    <string name="afe_fare_range_sub">أدنى وأعلى أجرة للطلب</string>
+    <string name="afe_fare_range_sub">أدنى وأعلى مبلغ تربحه كما يظهر في العرض («ستربح» في جيني)</string>
     <string name="afe_min_fare">أدنى سعر</string>
     <string name="afe_max_fare">أعلى سعر</string>
     <string name="afe_pickup_time_title">وقت الوصول إلى الراكب (دقائق)</string>
@@ -486,7 +486,7 @@
     <string name="afe_highfare_body">حين يظهر سعر الطلب ويبلغ هذا المبلغ، يتجاهل سبّاق حد وقت الوصول للراكب فقط. حدود السعر وكلمات الوجهة تبقى سارية.</string>
     <string name="afe_understood">فهمت</string>
     <string name="afe_no_dest_title">قنص الطلبات بدون وجهة</string>
-    <string name="afe_no_dest_on">مفعّل من البداية: الطلب الذي لا تظهر وجهته لا يُرفض لهذا السبب، وبقية شروطك تبقى سارية. أطفئه لترفض كل طلب بلا وجهة</string>
+    <string name="afe_no_dest_on">مفعّل من البداية: الطلب الذي لم يقرأ سبّاق وجهته بعد لا يُرفض لهذا السبب، وبقية شروطك تبقى سارية. أطفئه لترفض كل طلب لم تُقرأ وجهته</string>
     <string name="afe_group_selected">المحدد: %1$s</string>
     <string name="afe_hide_options">إخفاء الخيارات</string>
     <string name="afe_show_options">عرض الخيارات</string>
@@ -980,7 +980,7 @@
     <string name="zp_shared_meta_km">%1$d نقطة في المضلّع · بُعد ~%2$d كم</string>
     <string name="zp_unknown_reject">رفض فوري</string>
     <string name="zp_unknown_accept">قبول</string>
-    <string name="zp_unknown_reject_b">موصى به: يقتصر القبول على الطلبات التي تنتهي داخل مناطقك.</string>
+    <string name="zp_unknown_reject_b">يُرفض الطلب إن لم يتمكن سبّاق من تحديد مكان الوجهة المكتوبة في العرض، فقد تفوتك طلبات وجهتها داخل مناطقك.</string>
     <string name="zp_unknown_accept_b">يحافظ على أسرع قبول، لكن قد تُقبل طلبات وجهتها خارج المناطق التي حددتها.</string>
     <string name="zp_new_zone">منطقة جديدة</string>
     <string name="zp_edit_zone">تعديل المنطقة</string>
@@ -1184,7 +1184,7 @@
     <string name="risk_confirm_on">نعم، شغّله</string>
     <string name="risk_confirm_off">نعم، أوقفه</string>
     <string name="risk_no_dest_on">سيقبل سبّاق الطلبات التي لا تظهر وجهتها. شروط الوجهة والمناطق لا تُطبَّق على طلب بلا وجهة، فقد تقبل مشوارًا طويلًا أو إلى مكان لا تريده.</string>
-    <string name="risk_no_dest_off">سيتجاهل سبّاق كل طلب لا تظهر وجهته. جيني يُخفي الوجهة في كثير من الطلبات، فقد يفوتك عدد كبير منها.</string>
+    <string name="risk_no_dest_off">سيتجاهل سبّاق كل طلب لم يقرأ وجهته، فقد يفوتك عدد من الطلبات.</string>
     <string name="risk_trip_on">بعد تأكيد رحلة في جيني أو بترا، يفتح سبّاق التطبيق الآخر ويجعلك غير متاح فيه ثم يعود. لن تصلك طلبات منه حتى تعيد تشغيله بنفسك بعد الرحلة.</string>
     <string name="risk_trip_off">ستبقى متاحًا في التطبيقين أثناء الرحلة، فقد يصلك طلب جديد وأنت في رحلة.</string>
     <string name="risk_turbo_on">يضغط سبّاق «قبول» لحظة ظهور الطلب قبل قراءته، ما دام لا شرط مفعّل. ستقبل أي طلب مهما كان سعره أو بعده.</string>

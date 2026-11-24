@@ -465,7 +465,7 @@
     <string name="afe_combo_all">All conditions (AND)</string>
     <string name="afe_combo_any">Any condition (OR)</string>
     <string name="afe_fare_range">Price range</string>
-    <string name="afe_fare_range_sub">Lowest and highest fare for the order</string>
+    <string name="afe_fare_range_sub">Lowest and highest amount you earn as the offer shows it («You will earn» on Jeeny)</string>
     <string name="afe_min_fare">Min price</string>
     <string name="afe_max_fare">Max price</string>
     <string name="afe_pickup_time_title">Time to reach the rider (minutes)</string>
@@ -479,7 +479,7 @@
     <string name="afe_highfare_body">When the order price is shown and reaches this amount, Sabbaq ignores only the time-to-rider limit. The price limits and the destination words still apply.</string>
     <string name="afe_understood">Got it</string>
     <string name="afe_no_dest_title">Snipe orders with no destination</string>
-    <string name="afe_no_dest_on">On from the start: an order with no visible destination is not refused for that, and your other conditions still apply. Switch it off to refuse every order without a destination</string>
+    <string name="afe_no_dest_on">On from the start: an order whose destination Sabbaq has not read yet is not refused for that, and your other conditions still apply. Switch it off to refuse every order whose destination was not read</string>
     <string name="afe_group_selected">Selected: %1$s</string>
     <string name="afe_hide_options">Hide the options</string>
     <string name="afe_show_options">Show the options</string>
@@ -973,7 +973,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="zp_shared_meta_km">%1$d corners · ~%2$d km away</string>
     <string name="zp_unknown_reject">Reject at once</string>
     <string name="zp_unknown_accept">Accept</string>
-    <string name="zp_unknown_reject_b">Recommended: only orders ending inside your zones are accepted.</string>
+    <string name="zp_unknown_reject_b">The order is refused when Sabbaq cannot place the destination written on the offer, so you may miss orders ending inside your zones.</string>
     <string name="zp_unknown_accept_b">Keeps the fastest accept, but may accept orders ending outside your zones.</string>
     <string name="zp_new_zone">New zone</string>
     <string name="zp_edit_zone">Edit the zone</string>
@@ -1177,7 +1177,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="risk_confirm_on">Yes, turn it on</string>
     <string name="risk_confirm_off">Yes, turn it off</string>
     <string name="risk_no_dest_on">Sabbaq will accept offers that show no destination. Destination and zone conditions cannot apply to them, so you may accept a long ride or one to a place you avoid.</string>
-    <string name="risk_no_dest_off">Sabbaq will skip every offer that shows no destination. Jeeny hides it on many offers, so you may miss a lot of them.</string>
+    <string name="risk_no_dest_off">Sabbaq will skip every offer whose destination it did not read, so you may miss some offers.</string>
     <string name="risk_trip_on">After a ride is confirmed in Jeeny or Petra, Sabbaq opens the other app, makes you unavailable there and comes back. You get no offers from it until you turn it back on yourself after the ride.</string>
     <string name="risk_trip_off">You stay available in both apps during a ride, so a new offer may come while you are driving one.</string>
     <string name="risk_turbo_on">Sabbaq taps «Accept» the moment an offer appears, before reading it, while no condition is on. You will accept any offer whatever its fare or distance.</string>
