@@ -782,8 +782,8 @@
     <string name="afe_delay_max">أطول انتظار</string>
     <string name="afe_unit_ms">م.ث</string>
     <string name="ss_sim_destination">الوجهة (اختياري)</string>
-    <string name="afe_payment_title">طريقة الدفع</string>
-    <string name="afe_payment_sub">اقبل طلبات الدفع النقدي فقط أو طلبات البطاقة فقط. يُطبَّق على العرض الذي يذكر طريقة الدفع؛ العرض الذي لا يذكرها لا يُرفض بهذا الشرط.</string>
+    <string name="afe_payment_title">طريقة الدفع (بولت)</string>
+    <string name="afe_payment_sub">اقبل طلبات الدفع النقدي فقط أو طلبات البطاقة فقط. عرض بولت يذكر طريقة الدفع؛ عرض جيني وبترا لا يذكرها، فلا يُرفض بهذا الشرط.</string>
     <string name="afe_payment_cash">نقدًا فقط</string>
     <string name="afe_payment_card">بطاقة فقط</string>
     <string name="afe_payment_reject_unknown">ارفض الطلب حين يذكر الدفع ولا تتضح طريقته</string>

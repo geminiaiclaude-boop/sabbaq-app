@@ -775,8 +775,8 @@ Write your problem or question and our team will reply here during working hours
     <string name="afe_delay_max">Longest wait</string>
     <string name="afe_unit_ms">ms</string>
     <string name="ss_sim_destination">Destination (optional)</string>
-    <string name="afe_payment_title">Payment method</string>
-    <string name="afe_payment_sub">Take only cash orders or only card orders. It applies to an offer that names its payment; an offer that names none is never refused for it.</string>
+    <string name="afe_payment_title">Payment method (Bolt)</string>
+    <string name="afe_payment_sub">Take only cash orders or only card orders. A Bolt offer names its payment; a Jeeny or Petra offer names none, so it is never refused for it.</string>
     <string name="afe_payment_cash">Cash only</string>
     <string name="afe_payment_card">Card only</string>
     <string name="afe_payment_reject_unknown">Reject the order when it mentions payment but the method is unclear</string>
