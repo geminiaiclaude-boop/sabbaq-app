@@ -13,6 +13,12 @@ import app.sabbaq.support.SupportFiles
  * services, jobs, telemetry or crash reports start here, so an administrator's phone never counts in the fleet's numbers.
  */
 class AdminApp : Application() {
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // The per-app language set from the system's settings arrives as a configuration change (audit A3-21).
+        LocaleManager.invalidate()
+    }
+
     override fun onCreate() {
         super.onCreate()
         LocaleManager.restore(this)

@@ -3,6 +3,8 @@
     <string name="admin_app_name">Sabbaq Admin</string>
     <string name="admin_resuming">Resuming your session…</string>
     <string name="admin_resume_failed">Could not reach the server to resume your session.</string>
+    <string name="admin_signed_out_not_admin">This account is no longer an administrator, so it was signed out.</string>
+    <string name="admin_signed_out_session">Your session ended. Sign in again.</string>
     <string name="admin_resume_retry">Try again</string>
     <string name="adm_sec_drivers">Drivers</string>
     <string name="adm_sec_support">Support</string>

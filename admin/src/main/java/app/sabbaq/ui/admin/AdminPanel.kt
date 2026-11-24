@@ -107,7 +107,13 @@ private const val HOME_POLL_MILLIS = 30_000L
  * is no second sign-in and no web page in between. Each section loads only when opened.
  */
 @Composable
-fun AdminPanel() {
+fun AdminPanel(
+    /**
+     * The administration app signs a refused account out (review 2026-11-24): no longer an administrator, or its session
+     * gone ([Boolean] true). Without it the panel shows the refusal with «retry», as it did inside the drivers' app.
+     */
+    onDenied: ((sessionLost: Boolean) -> Unit)? = null,
+) {
     val session = remember { AdminSession() }
     var attempt by remember { mutableIntStateOf(0) }
     var access by remember { mutableStateOf(Access.CHECKING) }
@@ -127,6 +133,7 @@ fun AdminPanel() {
             false -> Access.DENIED.also { everGranted = false }
             null -> if (accessFailure == FeatureFailure.SESSION) Access.DENIED else Access.FAILED
         }
+        if (access == Access.DENIED) onDenied?.invoke(accessFailure == FeatureFailure.SESSION)
     }
     // Support files of purged conversations are deleted to save storage (0085), at most once a day, in the background.
     LaunchedEffect(access) {

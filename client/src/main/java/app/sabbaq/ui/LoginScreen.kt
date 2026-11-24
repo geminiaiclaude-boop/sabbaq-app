@@ -314,7 +314,9 @@ fun LoginScreen(
                     }
                     adminResult.getOrThrow() -> completeAdminLogin()
                     else -> {
-                        SupabaseClient.clearSession()
+                        // Google sign-in made a server session (and a driver profile) for this account: the session
+                        // ends on the server too; the profile stays, as for any account that signed in once.
+                        SupabaseClient.revokeSession()
                         errorMessage = context.getString(R.string.login_err_not_admin)
                     }
                 }

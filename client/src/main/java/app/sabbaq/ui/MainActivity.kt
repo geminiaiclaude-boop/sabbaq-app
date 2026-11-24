@@ -776,8 +776,8 @@ fun SabbaqShell(
         onDismiss = { showNotifications = false },
         onAction = { action ->
             showNotifications = false
-            // The driver pages are not the administrator's: their inbox only closes, the update still runs.
-            if (isAdmin && action != NotificationAction.UPDATE_APP) return@NotificationsSheet
+            // The driver pages and the in-app update are the drivers' app's: the administration app's inbox only closes.
+            if (isAdmin) return@NotificationsSheet
             when (action) {
                 NotificationAction.OPEN_ACCOUNT -> onOpenDriverDestination(DriverDestination.Account)
                 NotificationAction.OPEN_SETUP -> onOpenDriverDestination(DriverDestination.Setup)

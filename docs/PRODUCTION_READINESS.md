@@ -55,7 +55,8 @@
 ## 2. التحقق الآلي
 
 ```bash
-./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:lint :app:assembleDebug
+./gradlew --no-daemon :core:test :client:testDebugUnitTest :admin:testDebugUnitTest :app:lintDebug :admin:lintDebug :app:assembleDebug :admin:assembleDebug
+python3 scripts/check_driver_apk.py app/build/outputs/apk/debug/*.apk   # لا شيء من الإدارة في حزمة السائق
 node --test admin/tests/admin-static.test.mjs
 ```
 

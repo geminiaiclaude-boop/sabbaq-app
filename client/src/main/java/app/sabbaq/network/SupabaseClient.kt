@@ -803,6 +803,24 @@ object SupabaseClient {
         if (forget) vault.clear()
     }
 
+    /**
+     * Signs the current session out on the auth server too (its refresh token stops working), then here. The
+     * administration app uses it for an account that is not an administrator and for «تسجيل الخروج» (review
+     * 2026-11-24: the phone forgot the session while the server kept it alive). A failed call still clears it here.
+     */
+    suspend fun revokeSession() {
+        // Cleared here first, synchronously: a sign-in made while the server call is on the wire is never wiped by it.
+        val token = sessions.snapshot()?.token
+        clearSession()
+        if (token != null) runCatching {
+            networkCall {
+                val url = endpoint("auth/v1/logout").newBuilder().addQueryParameter("scope", "local").build()
+                execute(requestBuilder(url).header("Authorization", "Bearer $token").post("{}".toRequestBody(jsonMediaType)).build())
+                Result.success(Unit)
+            }
+        }
+    }
+
     /** True when a saved session exists that [restoreSession] can try to resume. */
     fun hasSavedSession(): Boolean = appContext?.let(SessionVault::exists) == true
 

@@ -114,6 +114,9 @@ jobs:
           :app:assembleDebug :app:assembleDebugAndroidTest :admin:assembleDebug
       - name: Run admin regression tests
         run: node --test admin/tests/admin-static.test.mjs
+      # The built artefact itself, not only its sources: nothing of the administration app is inside the drivers' APK.
+      - name: Check the drivers' APK carries no administration
+        run: python3 scripts/check_driver_apk.py app/build/outputs/apk/debug/*.apk
       - name: Upload debug APK and validation reports
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
@@ -361,8 +364,13 @@ jobs:
           printf 'SABBAQ_KEYSTORE=%s\n' "$keystore_path" >> "$GITHUB_ENV"
       - name: Run release configuration preflight
         run: ./gradlew --no-daemon :app:verifyReleaseConfiguration :admin:verifyReleaseConfiguration
-      - name: Build signed release artifacts
-        run: ./gradlew --no-daemon :app:assembleRelease :admin:assembleRelease
+      # One app per step: two R8 full-mode builds in one daemon is the memory peak of the whole workflow.
+      - name: Build signed drivers' release
+        run: ./gradlew --no-daemon :app:assembleRelease
+      - name: Check the drivers' release carries no administration
+        run: python3 scripts/check_driver_apk.py app/build/outputs/apk/release/*.apk
+      - name: Build signed administration release
+        run: ./gradlew --no-daemon :admin:assembleRelease
       - name: Upload APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

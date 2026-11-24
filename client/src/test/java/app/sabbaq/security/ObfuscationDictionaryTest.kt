@@ -26,6 +26,16 @@ class ObfuscationDictionaryTest {
     )
 
     @Test
+    fun the_administration_app_uses_the_same_hardening_and_pools() {
+        val admin = File("../admin/proguard-rules.pro").readText()
+        assertTrue(Regex("""(?m)^-classobfuscationdictionary\s+\.\./app/class-dictionary\.txt\s*$""").containsMatchIn(admin))
+        assertTrue(Regex("""(?m)^-obfuscationdictionary\s+\.\./app/obfuscation-dictionary\.txt\s*$""").containsMatchIn(admin))
+        // Every other rule of the drivers' app is in the administration's, so neither ships weaker than the other.
+        val rules = { t: String -> t.lines().map { it.trim() }.filter { it.startsWith("-") && "dictionary" !in it }.toSet() }
+        assertEquals(rules(proguard), rules(admin))
+    }
+
+    @Test
     fun both_pools_are_wired_into_the_release_build() {
         assertTrue("keep -classobfuscationdictionary class-dictionary.txt in app/proguard-rules.pro",
             Regex("""(?m)^-classobfuscationdictionary\s+class-dictionary\.txt\s*$""").containsMatchIn(proguard))

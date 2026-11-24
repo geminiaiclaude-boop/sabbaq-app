@@ -52,6 +52,9 @@ enum class AdminRoute { RESUMING, RESUME_FAILED, SIGN_IN, PANEL }
 class AdminSessionModel : ViewModel() {
     var route by mutableStateOf(AdminRoute.SIGN_IN)
         private set
+    /** Why the sign-in page is shown again (a refused role or a lost session), for the page to say. */
+    var notice by mutableStateOf<Int?>(null)
+        private set
     private var started = false
     private var job: Job? = null
     private var failures = 0
@@ -63,7 +66,9 @@ class AdminSessionModel : ViewModel() {
     }
 
     fun resume() {
-        if (job?.isActive == true) return
+        // A resume already on the wire is kept; a pending automatic retry gives way to the one asked for now.
+        if (route == AdminRoute.RESUMING && job?.isActive == true) return
+        job?.cancel()
         route = AdminRoute.RESUMING
         job = viewModelScope.launch {
             val result = try {
@@ -89,15 +94,21 @@ class AdminSessionModel : ViewModel() {
 
     fun signedIn() {
         failures = 0
+        notice = null
         route = AdminRoute.PANEL
     }
 
-    fun signOut() {
+    fun signOut(reason: Int? = null) {
         job?.cancel()
-        SupabaseClient.clearSession()
-        NotificationCenter.clear()
+        notice = reason
         route = AdminRoute.SIGN_IN
+        NotificationCenter.clear()
+        viewModelScope.launch { SupabaseClient.revokeSession() }
     }
+
+    /** The server refused the panel: no longer an administrator, or the session is gone. Signed out, with the reason. */
+    fun denied(sessionLost: Boolean) =
+        signOut(if (sessionLost) R.string.admin_signed_out_session else R.string.admin_signed_out_not_admin)
 }
 
 class AdminActivity : AppCompatActivity() {
@@ -137,9 +148,10 @@ class AdminActivity : AppCompatActivity() {
                         AdminRoute.SIGN_IN -> LoginScreen(
                             onLoginSuccess = { loginFlow.reset(); session.signedIn() },
                             adminSignIn = true,
+                            initialInfo = session.notice?.let { stringResource(it) },
                             flow = loginFlow,
                         )
-                        AdminRoute.PANEL -> AdminPanel()
+                        AdminRoute.PANEL -> AdminPanel(onDenied = { lost -> loginFlow.reset(); session.denied(lost) })
                     }
                 }
             }

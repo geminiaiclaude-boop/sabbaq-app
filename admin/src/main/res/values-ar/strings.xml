@@ -3,6 +3,8 @@
     <string name="admin_app_name">إدارة سبّاق</string>
     <string name="admin_resuming">جارٍ استئناف جلستك…</string>
     <string name="admin_resume_failed">تعذر الوصول إلى الخادم لاستئناف جلستك.</string>
+    <string name="admin_signed_out_not_admin">لم يعد هذا الحساب من حسابات الإدارة، فسُجّل خروجه.</string>
+    <string name="admin_signed_out_session">انتهت جلستك. سجّل الدخول من جديد.</string>
     <string name="admin_resume_retry">أعد المحاولة</string>
     <string name="adm_sec_drivers">السائقون</string>
     <string name="adm_sec_support">الدعم</string>
