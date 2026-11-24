@@ -469,7 +469,7 @@
     <string name="afe_min_fare">Min price</string>
     <string name="afe_max_fare">Max price</string>
     <string name="afe_pickup_time_title">Time to reach the rider (minutes)</string>
-    <string name="afe_pickup_time_sub">How many minutes you are from the rider: the shortest and longest you accept. An offer that writes no minutes number («يبعُد دقائق») is not held to this condition.</string>
+    <string name="afe_pickup_time_sub">How many minutes you are from the rider: the shortest and longest you accept</string>
     <string name="afe_min_time">Min time</string>
     <string name="afe_max_time">Max time</string>
     <string name="afe_highfare_title">Override time at a price</string>
