@@ -1636,8 +1636,9 @@ begin
         insert into public.redeem_failures (driver_id) values (v_uid);
         return jsonb_build_object('ok', false, 'error', 'invalid_code');
     end if;
-    -- A code a limited administrator generated is not theirs to redeem (the same rule as admin_grant_days).
-    if v_c.created_by = v_uid and coalesce(public.admin_role(), 'full') <> 'full' then
+    -- A limited administrator redeems no code: the payments role sees and exports every code, so «not one they made»
+    -- stopped nothing (security review of 0129). The same rule as admin_grant_days; a full administrator gives them days.
+    if public.admin_role() is not null and public.admin_role() <> 'full' then
         return jsonb_build_object('ok', false, 'error', 'invalid_code');
     end if;
 
