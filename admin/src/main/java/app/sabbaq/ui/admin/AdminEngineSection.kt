@@ -11,13 +11,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -48,11 +46,9 @@ import app.sabbaq.admin.EngineStats
 import app.sabbaq.admin.ReplayDiff
 import app.sabbaq.core.engine.EnginePolicy
 import app.sabbaq.network.SupabaseClient
-import app.sabbaq.ui.SabbaqAnimatedMessage
 import app.sabbaq.ui.SabbaqButton
 import app.sabbaq.ui.SabbaqButtonStyle
 import app.sabbaq.ui.SabbaqCard
-import app.sabbaq.ui.SabbaqTone
 import kotlinx.coroutines.launch
 
 /** Timing keys that count times, not milliseconds (audit A6-07: «retakes» was labelled in ms). */
@@ -203,12 +199,12 @@ internal fun AdminEngineSection(session: AdminSession) {
                         EnginePolicy.TIMING_BOUNDS.forEach { (key, range) ->
                             val builtIn = EnginePolicy.DEFAULT.timing.value(key)
                             AdminField(AdminEngine.timingLabel(key) + (if (key in COUNT_KEYS) "" else stringResource(R.string.ad_ms)), draft.timing[key].orEmpty(),
-                                { v -> draft = draft.copy(timing = draft.timing + (key to v.filter(Char::isDigit))) }, keyboard = KeyboardType.Number, ltr = true,
+                                { v -> draft = draft.copy(timing = draft.timing + (key to app.sabbaq.admin.AdminInputs.digits(v))) }, keyboard = KeyboardType.Number, ltr = true,
                                 hint = (stringResource(R.string.ad_built_in_allowed, builtIn, range.first, range.last)))
                         }
                     }
-                    DraftPart.READING -> ReadingDraft(draft, ar) { draft = it }
-                    DraftPart.SCREENS -> ScreensDraft(draft, ar) { draft = it }
+                    DraftPart.READING -> ReadingDraft(draft) { draft = it }
+                    DraftPart.SCREENS -> ScreensDraft(draft) { draft = it }
                     DraftPart.DECISION -> DecisionDraft(draft) { draft = it }
                     DraftPart.SWITCHES -> EnginePolicy.SWITCHES.forEach { key ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -262,7 +258,8 @@ internal fun AdminEngineSection(session: AdminSession) {
         item(key = "history") {
             SabbaqCard(title = stringResource(R.string.ad_drafts_and_history)) {
                 val list = policies
-                if (list == null) Text(stringResource(app.sabbaq.R.string.ref_loading))
+                if (list == null && notice != null) SabbaqButton(stringResource(app.sabbaq.R.string.ss_retry), onClick = { reload++ }, fillWidth = false)
+                else if (list == null) Text(stringResource(app.sabbaq.R.string.ref_loading))
                 else if (list.isEmpty()) Text(stringResource(R.string.ad_no_policies_yet))
                 list?.forEach { p ->
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -426,7 +423,7 @@ private fun RolloutDialog(session: AdminSession, p: EnginePolicyRow, onDone: (Li
                 if (pct >= 100) Text(stringResource(R.string.ad_widen_ask_all, p.version), color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall)
                 AdminField(stringResource(R.string.ad_minimum_app_version_code_optional), minApp,
-                    { minApp = it.filter(Char::isDigit).take(10) }, keyboard = KeyboardType.Number, ltr = true)
+                    { minApp = app.sabbaq.admin.AdminInputs.digits(it).take(10) }, keyboard = KeyboardType.Number, ltr = true)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
@@ -445,7 +442,7 @@ private fun RolloutDialog(session: AdminSession, p: EnginePolicyRow, onDone: (Li
  * minutes meet a time condition, and the phrases that stand for minutes. Empty means built-in.
  */
 @Composable
-private fun ReadingDraft(draft: EngineDraft, ar: Boolean, onChange: (EngineDraft) -> Unit) {
+private fun ReadingDraft(draft: EngineDraft, onChange: (EngineDraft) -> Unit) {
     val fixed = draft.missingMinutes.trim().toIntOrNull() != null
     Text(stringResource(R.string.ad_jeeny_offer_with_fare_and),
         style = MaterialTheme.typography.titleSmall)
@@ -459,7 +456,7 @@ private fun ReadingDraft(draft: EngineDraft, ar: Boolean, onChange: (EngineDraft
         }
     }
     AdminField(stringResource(R.string.ad_or_treat_it_as_this),
-        if (fixed) draft.missingMinutes.trim() else "", { v -> onChange(draft.copy(missingMinutes = v.filter(Char::isDigit).take(2))) },
+        if (fixed) draft.missingMinutes.trim() else "", { v -> onChange(draft.copy(missingMinutes = app.sabbaq.admin.AdminInputs.digits(v).take(2))) },
         keyboard = KeyboardType.Number, ltr = true)
     Text(stringResource(R.string.ad_unknown_minutes_and_a_time), style = MaterialTheme.typography.titleSmall)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -485,19 +482,19 @@ private fun DecisionDraft(draft: EngineDraft, onChange: (EngineDraft) -> Unit) {
     val d = EnginePolicy.DEFAULT.decision
     Text(stringResource(R.string.ad_decision_intro), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     AdminField(stringResource(R.string.ad_destination_hold), draft.destinationHold,
-        { v -> onChange(draft.copy(destinationHold = v.filter(Char::isDigit).take(3))) }, keyboard = KeyboardType.Number, ltr = true,
+        { v -> onChange(draft.copy(destinationHold = app.sabbaq.admin.AdminInputs.digits(v).take(3))) }, keyboard = KeyboardType.Number, ltr = true,
         hint = stringResource(R.string.ad_built_in_2) + d.destinationHoldMs)
     AdminField(stringResource(R.string.ad_max_holds), draft.maxHolds,
-        { v -> onChange(draft.copy(maxHolds = v.filter(Char::isDigit).take(1))) }, keyboard = KeyboardType.Number, ltr = true,
+        { v -> onChange(draft.copy(maxHolds = app.sabbaq.admin.AdminInputs.digits(v).take(1))) }, keyboard = KeyboardType.Number, ltr = true,
         hint = stringResource(R.string.ad_built_in_2) + d.maxHolds)
     AdminField(stringResource(R.string.ad_zone_hold), draft.zoneHold,
-        { v -> onChange(draft.copy(zoneHold = v.filter(Char::isDigit).take(3))) }, keyboard = KeyboardType.Number, ltr = true,
+        { v -> onChange(draft.copy(zoneHold = app.sabbaq.admin.AdminInputs.digits(v).take(3))) }, keyboard = KeyboardType.Number, ltr = true,
         hint = stringResource(R.string.ad_built_in_2) + d.zoneHoldMs)
     AdminField(stringResource(R.string.ad_zone_holds), draft.zoneHolds,
-        { v -> onChange(draft.copy(zoneHolds = v.filter(Char::isDigit).take(1))) }, keyboard = KeyboardType.Number, ltr = true,
+        { v -> onChange(draft.copy(zoneHolds = app.sabbaq.admin.AdminInputs.digits(v).take(1))) }, keyboard = KeyboardType.Number, ltr = true,
         hint = stringResource(R.string.ad_built_in_2) + d.zoneHolds)
     AdminField(stringResource(R.string.ad_clock_tamper_hours), draft.clockTamperHours,
-        { v -> onChange(draft.copy(clockTamperHours = v.filter(Char::isDigit).take(2))) }, keyboard = KeyboardType.Number, ltr = true,
+        { v -> onChange(draft.copy(clockTamperHours = app.sabbaq.admin.AdminInputs.digits(v).take(2))) }, keyboard = KeyboardType.Number, ltr = true,
         hint = stringResource(R.string.ad_built_in_2) + d.clockTamperHours)
     EnginePolicy.DecisionRules.FLAGS.keys.forEach { key ->
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -515,14 +512,14 @@ private fun DecisionDraft(draft: EngineDraft, onChange: (EngineDraft) -> Unit) {
  * profiles are checked as typed with the phones' own parser, and a new profile should go out as «shadow» first.
  */
 @Composable
-private fun ScreensDraft(draft: EngineDraft, ar: Boolean, onChange: (EngineDraft) -> Unit) {
+private fun ScreensDraft(draft: EngineDraft, onChange: (EngineDraft) -> Unit) {
     val tap = EnginePolicy.DEFAULT.tap
     Text(stringResource(R.string.ad_tapping), style = MaterialTheme.typography.titleSmall)
     AdminField(stringResource(R.string.ad_how_many_parents_the_accept),
-        draft.tapClimb, { v -> onChange(draft.copy(tapClimb = v.filter(Char::isDigit).take(1))) }, keyboard = KeyboardType.Number, ltr = true,
+        draft.tapClimb, { v -> onChange(draft.copy(tapClimb = app.sabbaq.admin.AdminInputs.digits(v).take(1))) }, keyboard = KeyboardType.Number, ltr = true,
         hint = (stringResource(R.string.ad_built_in_2)) + tap.climbHops)
     AdminField(stringResource(R.string.ad_tallest_tap_target_as_a),
-        draft.tapShare, { v -> onChange(draft.copy(tapShare = v.filter { it.isDigit() || it == '.' }.take(4))) }, keyboard = KeyboardType.Decimal, ltr = true,
+        draft.tapShare, { v -> onChange(draft.copy(tapShare = app.sabbaq.admin.AdminInputs.normalizeDigits(v).filter { it in '0'..'9' || it == '.' }.take(4))) }, keyboard = KeyboardType.Decimal, ltr = true,
         hint = (stringResource(R.string.ad_built_in_anything_taller_is, tap.maxTargetShare)))
     AdminField(stringResource(R.string.ad_tap_method_order), draft.tapMethods, { onChange(draft.copy(tapMethods = it)) }, ltr = true,
         hint = (stringResource(R.string.ad_built_in_2)) + tap.methods.joinToString(", ") + (stringResource(R.string.ad_semantic_the_node_parent_its)))

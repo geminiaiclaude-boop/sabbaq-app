@@ -28,6 +28,7 @@ class AdminApp : Application() {
         // The zone editor's local stores, the inbox of server messages and the support media cache.
         ZoneStore.init(this)
         runCatching { NotificationCenter.init(this) }
+        NotificationCenter.accountRules = false
         runCatching { SupportFiles.init(this) }
         SupabaseClient.init(this)
         // A new process starts with no session in memory; AdminActivity resumes the saved one.

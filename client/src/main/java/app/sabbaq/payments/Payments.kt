@@ -130,6 +130,13 @@ object Payments {
     fun cleanCliq(raw: String): String? = raw.trim().takeIf { Regex("^[A-Za-z0-9._-]{3,40}$").matches(it) }
 
     /** 18.75 for 1875; whole amounts without decimals. Latin digits whatever the phone's language. */
+    /** The same writing for a total past Int (audit 05 N-05: revenue was cut at 21 474 836.47). */
+    fun money(minor: Long): String {
+        val sign = if (minor < 0) "-" else ""
+        val m = kotlin.math.abs(minor)
+        return sign + if (m % 100 == 0L) (m / 100).toString() else String.format(Locale.US, "%d.%02d", m / 100, m % 100)
+    }
+
     fun money(minor: Int): String {
         // The sign once, in front: «-1.-50» was written for -150 (audit A4-14).
         val sign = if (minor < 0) "-" else ""

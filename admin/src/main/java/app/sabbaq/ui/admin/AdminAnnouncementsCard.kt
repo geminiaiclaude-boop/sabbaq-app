@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,11 +39,9 @@ import app.sabbaq.notifications.Announcement
 import app.sabbaq.notifications.AnnouncementButton
 import app.sabbaq.notifications.Announcements
 import app.sabbaq.ui.AnnouncementCard
-import app.sabbaq.ui.SabbaqAnimatedMessage
 import app.sabbaq.ui.SabbaqButton
 import app.sabbaq.ui.SabbaqButtonStyle
 import app.sabbaq.ui.SabbaqCard
-import app.sabbaq.ui.SabbaqTone
 import app.sabbaq.ui.announcementIcon
 import app.sabbaq.ui.openAnnouncementLink
 import kotlinx.coroutines.launch

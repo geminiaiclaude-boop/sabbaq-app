@@ -38,10 +38,8 @@
 # last update). The engine's classes keep their names for the same reason; the engine itself is published as readable
 # JavaScript (docs/REMOTE_ENGINE_CODE.md), so renaming it here would hide nothing.
 -keepattributes SourceFile,LineNumberTable
+# The readers run here only in the sample replay; the drivers' service and its remote engine do not run in this app.
 -keepnames class app.sabbaq.core.engine.** { *; }
--keepnames class app.sabbaq.service.engine.** { *; }
--keepnames class app.sabbaq.service.SabbaqA11yService { *; }
--keepnames class app.sabbaq.fleet.RemoteEngine* { *; }
 
 # Drop every android.util.Log call from the release: no log statements survive to narrate the code,
 # and nothing the app logs can leak on a shipped build. These methods have no side effects to keep.

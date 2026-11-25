@@ -78,9 +78,15 @@ object NotificationCenter {
      * receipts. Failures keep the local inbox as it is; the next refresh retries, so receipts are
      * never lost.
      */
+    /**
+     * The drivers' own account rules (subscription changes, update needed, yesterday's summary). The administration app
+     * turns them off: its inbox is the server's notices only (audit 05 H-07).
+     */
+    @Volatile var accountRules: Boolean = true
+
     suspend fun refresh(): Boolean = syncMutex.withLock {
         val key = SupabaseClient.accountKey() ?: return@withLock false
-        addAccountItems(key)
+        if (accountRules) addAccountItems(key)
         val result = SupabaseClient.fetchNotifications()
         val fetched = result.getOrNull() ?: run {
             _lastFailure.value = SupabaseClient.featureFailureOf(result.exceptionOrNull())
@@ -105,7 +111,7 @@ object NotificationCenter {
      */
     suspend fun applyAccountRules(): Boolean = syncMutex.withLock {
         val key = SupabaseClient.accountKey() ?: return@withLock false
-        addAccountItems(key)
+        if (accountRules) addAccountItems(key)
         true
     }
 

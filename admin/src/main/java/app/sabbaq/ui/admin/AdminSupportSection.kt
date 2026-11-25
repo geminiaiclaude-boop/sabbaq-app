@@ -12,7 +12,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,12 +26,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Badge
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -70,8 +65,6 @@ import app.sabbaq.support.SupportFiles
 import app.sabbaq.support.SupportMessage
 import app.sabbaq.ui.ReactionMenu
 import app.sabbaq.ui.ReactionPills
-import app.sabbaq.ui.SabbaqAnimatedMessage
-import app.sabbaq.ui.SabbaqTone
 import app.sabbaq.ui.SupportMediaComposer
 import app.sabbaq.ui.SupportMessageContent
 import app.sabbaq.ui.SupportVoicePlayback
@@ -167,6 +160,8 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             var quiet = false
             while (true) {
+                // Back after the idle limit: locked before anything is read (audit 05 M-04).
+                if (session.lockIfIdle()) break
                 loadList(quiet)
                 selected?.let { loadConversation(it, quiet) }
                 quiet = true
@@ -274,10 +269,12 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                     val reaction = SupportConversation.toggled(message.adminReaction, emoji)
                     fun with(value: String?) = loaded.copy(thread = loaded.thread.copy(messages = loaded.messages.map { if (it.id == id) it.copy(adminReaction = value) else it }))
                     conversation = with(reaction)
-                    val ok = AdminRepository.react(id, reaction).getOrNull() == true
-                    if (!ok) {
+                    // Through failureOf (audit 05 M-03): a lost session locks the panel and the server's reason is shown.
+                    val result = AdminRepository.react(id, reaction)
+                    if (result.getOrNull() != true) {
                         conversation = with(message.adminReaction)
-                        notice = failure(if (LocaleManager.isArabic()) "لم يُحفظ التفاعل. أعد المحاولة." else "The reaction was not saved. Try again.")
+                        notice = session.failureOf(result.exceptionOrNull(),
+                            if (LocaleManager.isArabic()) "لم يُحفظ التفاعل. أعد المحاولة." else "The reaction was not saved. Try again.")
                     }
                 }
             },
@@ -324,7 +321,9 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
             (!unreadOnly || t.unread > 0) && (search.isBlank() || t.name.contains(search.trim(), ignoreCase = true))
         }
         when {
-            list == null -> item(key = "loading") { Text((if (LocaleManager.isArabic()) "جارٍ تحميل المحادثات…" else "Loading conversations…"), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            // The refresh button above retries; after a failure the line says so, not «loading» (audit 05 M-03).
+            list == null -> item(key = "loading") { Text(if (!loadingList && notice != null) stringResource(R.string.ad_load_failed_retry)
+                else (if (LocaleManager.isArabic()) "جارٍ تحميل المحادثات…" else "Loading conversations…"), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             list.isEmpty() -> item(key = "empty") { Text((if (LocaleManager.isArabic()) "لا توجد محادثات في هذا العرض." else "No conversations in this view."), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             else -> items(list, key = { it.driverId }) { thread ->
                 ThreadRow(thread, onClick = { notice = null; reply = ""; pendingClientId = null; conversation = null; older = emptyList(); olderMore = true; selected = thread.driverId })
@@ -423,7 +422,8 @@ private fun ConversationView(
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when {
-                conversation == null -> item { Text((if (LocaleManager.isArabic()) "جارٍ فتح المحادثة…" else "Opening the conversation…"), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                conversation == null -> item { Text(if (notice != null) stringResource(R.string.ad_load_failed_retry)
+                    else (if (LocaleManager.isArabic()) "جارٍ فتح المحادثة…" else "Opening the conversation…"), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 conversation.messages.isEmpty() -> item { Text((if (LocaleManager.isArabic()) "لا رسائل بعد. يمكنك بدء المحادثة مع السائق." else "No messages yet. You can start the conversation with the driver."), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 else -> {
                     if (onOlder != null) item(key = "older") {

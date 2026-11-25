@@ -62,8 +62,8 @@ internal fun AdminReferralCard(session: AdminSession) {
             Text(stringResource(R.string.ad_accept_new_referrals), modifier = Modifier.weight(1f))
             Switch(checked = enabled, onCheckedChange = { enabled = it }, enabled = state != null && !busy, modifier = Modifier.testTag("admin-ref-enabled"))
         }
-        AdminField(stringResource(R.string.ad_reward_days_per_paid_referral), days, { days = it.filter(Char::isDigit) }, enabled = state != null && !busy)
-        AdminField(stringResource(R.string.ad_days_after_sign_up_to), window, { window = it.filter(Char::isDigit) }, enabled = state != null && !busy)
+        AdminField(stringResource(R.string.ad_reward_days_per_paid_referral), days, { days = app.sabbaq.admin.AdminInputs.digits(it) }, enabled = state != null && !busy)
+        AdminField(stringResource(R.string.ad_days_after_sign_up_to), window, { window = app.sabbaq.admin.AdminInputs.digits(it) }, enabled = state != null && !busy)
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         SabbaqButton(stringResource(R.string.ad_save_referral_settings), enabled = state != null && !busy, busy = busy,
             modifier = Modifier.testTag("admin-ref-save"), onClick = {

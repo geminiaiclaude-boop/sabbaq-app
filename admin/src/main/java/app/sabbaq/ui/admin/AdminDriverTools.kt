@@ -50,7 +50,11 @@ internal fun DriverJourneyCard(session: AdminSession, driverId: String, name: St
     var failed by remember(driverId) { mutableStateOf(false) }
     var again by remember { mutableIntStateOf(0) }
     LaunchedEffect(driverId, reload, again) {
-        AdminRepository.driverJourney(driverId).fold({ journey = it; failed = false }, { failed = journey == null })
+        AdminRepository.driverJourney(driverId).fold({ journey = it; failed = false }, {
+            // A lost session locks the panel (audit 05 M-03); an older journey on screen stays, its refresh failed.
+            session.failureOf(it, "")
+            failed = journey == null
+        })
     }
     SabbaqCard(title = stringResource(R.string.ad_journey_title), modifier = Modifier.testTag("admin-driver-journey")) {
         val j = journey
@@ -161,7 +165,7 @@ internal fun RenewExpiredDialog(session: AdminSession, onRenewed: (AdminNotice) 
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("7", "30", "90").forEach { v -> SabbaqChip(selected = days == v, onClick = { days = v }, label = { Text(v) }, enabled = !busy) }
                 }
-                AdminField(stringResource(R.string.ad_renew_expired_days), days, { days = it.filter(Char::isDigit).take(3) },
+                AdminField(stringResource(R.string.ad_renew_expired_days), days, { days = app.sabbaq.admin.AdminInputs.digits(it).take(3) },
                     keyboard = KeyboardType.Number, enabled = !busy, error = if (n == null) stringResource(R.string.ad_renew_expired_days_bad) else null)
                 Text(stringResource(R.string.ad_renew_expired_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

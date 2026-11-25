@@ -26,7 +26,6 @@ import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -108,7 +107,9 @@ internal sealed interface HomeTarget {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AdminHomeSection(home: AdminHome?, failure: String?, refreshing: Boolean, onRefresh: () -> Unit, go: (HomeTarget) -> Unit) {
+internal fun AdminHomeSection(home: AdminHome?, failure: String?, refreshing: Boolean, onRefresh: () -> Unit, go: (HomeTarget) -> Unit,
+                               role: String = AdminRoles.FULL) {
+    fun reaches(target: HomeTarget) = AdminRoles.reaches(role, target)
     var query by rememberSaveable { mutableStateOf("") }
     LazyColumn(Modifier.fillMaxSize().testTag("admin-home"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "search") {
@@ -139,7 +140,7 @@ internal fun AdminHomeSection(home: AdminHome?, failure: String?, refreshing: Bo
                 }
                 if (rows.isEmpty()) Text(stringResource(R.string.ad_nothing_waits_for_you_now), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                rows.forEach { (label, count, target) -> WaitingRow(label, count) { go(target) } }
+                rows.filter { reaches(it.third) }.forEach { (label, count, target) -> WaitingRow(label, count) { go(target) } }
             }
         }
         item(key = "fleet") {
@@ -156,11 +157,11 @@ internal fun AdminHomeSection(home: AdminHome?, failure: String?, refreshing: Bo
                 }
             }
         }
-        item(key = "month") {
+        if (reaches(HomeTarget.Revenue)) item(key = "month") {
             SabbaqCard(title = stringResource(app.sabbaq.R.string.osc_month)) {
                 if (home.monthRevenue.isEmpty()) AdminFact(stringResource(R.string.ad_income), stringResource(R.string.ad_no_approved_transfers_yet))
                 home.monthRevenue.forEach { (currency, minor) ->
-                    AdminFact(stringResource(R.string.ad_income), Payments.money(minor.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " " + AdminControl.currencyLabel(currency))
+                    AdminFact(stringResource(R.string.ad_income), Payments.money(minor) + " " + AdminControl.currencyLabel(currency))
                 }
                 AdminFact(stringResource(R.string.ad_approved_transfers), home.monthApproved.toString())
                 AdminFact(stringResource(R.string.ad_codes_redeemed), home.monthCodes.toString())
@@ -169,8 +170,8 @@ internal fun AdminHomeSection(home: AdminHome?, failure: String?, refreshing: Bo
         }
         item(key = "quick") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SabbaqButton(stringResource(R.string.ad_message_a_group), onClick = { go(HomeTarget.GroupMessage) }, style = SabbaqButtonStyle.Secondary,
-                    modifier = Modifier.weight(1f))
+                if (reaches(HomeTarget.GroupMessage)) SabbaqButton(stringResource(R.string.ad_message_a_group), onClick = { go(HomeTarget.GroupMessage) },
+                    style = SabbaqButtonStyle.Secondary, modifier = Modifier.weight(1f))
                 SabbaqButton(stringResource(app.sabbaq.R.string.sub_refresh), onClick = onRefresh, style = SabbaqButtonStyle.Secondary, busy = refreshing,
                     busyText = stringResource(R.string.ad_refreshing), modifier = Modifier.weight(1f))
             }
@@ -219,6 +220,8 @@ internal fun AdminRevenueCard(session: AdminSession) {
         AdminNoticeLine(notice)
         val list = report
         when {
+            // A failed load says so with a retry; «loading…» stayed under the failure before (audit 05 M-03).
+            list == null && notice != null -> SabbaqButton(stringResource(app.sabbaq.R.string.ss_retry), onClick = { reload++ }, fillWidth = false)
             list == null -> Text(stringResource(app.sabbaq.R.string.ref_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
             list.all { it.transfers.isEmpty() && it.codes == 0 } -> Text(stringResource(R.string.ad_no_income_in_this_period),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -246,7 +249,7 @@ internal fun AdminRevenueCard(session: AdminSession) {
     }
 }
 
-private fun money(minor: Long): String = Payments.money(minor.coerceIn(0, Int.MAX_VALUE.toLong()).toInt())
+private fun money(minor: Long): String = Payments.money(minor.coerceAtLeast(0))
 
 /** «سجل التدقيق»: every change the administration (and the server for it) made, newest first. */
 @Composable

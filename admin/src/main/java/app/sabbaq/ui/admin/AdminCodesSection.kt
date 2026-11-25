@@ -50,11 +50,9 @@ import app.sabbaq.LocaleManager
 import app.sabbaq.admin.AdminCode
 import app.sabbaq.admin.AdminRepository
 import app.sabbaq.admin.AdminRepository.ExportResult
-import app.sabbaq.ui.SabbaqAnimatedMessage
 import app.sabbaq.ui.SabbaqButton
 import app.sabbaq.ui.SabbaqButtonStyle
 import app.sabbaq.ui.SabbaqCard
-import app.sabbaq.ui.SabbaqTone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -134,7 +132,7 @@ internal fun AdminCodesSection(session: AdminSession) {
         }
         item(key = "generate") {
             SabbaqCard(title = (if (LocaleManager.isArabic()) "توليد أكواد جديدة" else "Generate new codes"), subtitle = (if (LocaleManager.isArabic()) "حدّد الدفعة ومدة الاشتراك قبل الإنشاء." else "Set the batch and subscription duration before creating.")) {
-                AdminField((if (LocaleManager.isArabic()) "عدد الأكواد" else "Number of codes"), count, { count = it.filter { c -> c.isDigit() } }, maxLength = 3, keyboard = KeyboardType.Number,
+                AdminField((if (LocaleManager.isArabic()) "عدد الأكواد" else "Number of codes"), count, { count = app.sabbaq.admin.AdminInputs.digits(it) }, maxLength = 3, keyboard = KeyboardType.Number,
                     hint = (if (LocaleManager.isArabic()) "من 1 إلى 500." else "From 1 to 500."), modifier = Modifier.testTag("admin-code-count"))
                 AdminChoice((if (LocaleManager.isArabic()) "مدة الاشتراك" else "Subscription duration"), listOf(7 to (if (LocaleManager.isArabic()) "7 أيام (أسبوع)" else "7 days (a week)"), 30 to (if (LocaleManager.isArabic()) "30 يومًا (شهر)" else "30 days (a month)"), 90 to (if (LocaleManager.isArabic()) "90 يومًا (3 أشهر)" else "90 days (3 months)"), 365 to (if (LocaleManager.isArabic()) "365 يومًا (سنة)" else "365 days (a year)")),
                     days, onSelect = { days = it })

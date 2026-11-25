@@ -29,7 +29,6 @@ import app.sabbaq.admin.VersionReportView
 import app.sabbaq.ui.SabbaqButton
 import app.sabbaq.ui.SabbaqButtonStyle
 import app.sabbaq.ui.SabbaqCard
-import app.sabbaq.ui.SabbaqAnimatedMessage
 import app.sabbaq.ui.SabbaqTone
 import kotlinx.coroutines.launch
 
@@ -353,15 +352,15 @@ internal fun AdminReleaseCard(session: AdminSession) {
                 c.adoption.take(8).forEach { Text("${it.version}: ${it.drivers}", style = MaterialTheme.typography.bodySmall) }
             }
         }
-        AdminField(stringResource(R.string.ad_version_code), code, { code = it.filter(Char::isDigit) }, enabled = !busy, keyboard = KeyboardType.Number, ltr = true)
+        AdminField(stringResource(R.string.ad_version_code), code, { code = app.sabbaq.admin.AdminInputs.digits(it) }, enabled = !busy, keyboard = KeyboardType.Number, ltr = true)
         AdminField(stringResource(R.string.ad_version_name), name, { name = it.trim() }, enabled = !busy, ltr = true, maxLength = 32)
         AdminField(stringResource(R.string.ad_apk_link_https), url, { url = it.trim() }, enabled = !busy, ltr = true, maxLength = 300)
         AdminField("SHA-256", sha, { sha = it.trim().lowercase() }, enabled = !busy, ltr = true, maxLength = 64)
-        AdminField(stringResource(R.string.ad_size_in_bytes), size, { size = it.filter(Char::isDigit) }, enabled = !busy, keyboard = KeyboardType.Number, ltr = true)
+        AdminField(stringResource(R.string.ad_size_in_bytes), size, { size = app.sabbaq.admin.AdminInputs.digits(it) }, enabled = !busy, keyboard = KeyboardType.Number, ltr = true)
         AdminField(stringResource(R.string.ad_what_s_new_arabic), notesAr, { notesAr = it }, enabled = !busy, maxLength = 1000, singleLine = false, minLines = 2)
         AdminField(stringResource(R.string.ad_what_s_new_english), notesEn, { notesEn = it }, enabled = !busy, maxLength = 1000, singleLine = false, minLines = 2)
         AdminField(stringResource(R.string.ad_minimum_allowed_optional_below_it),
-            minCode, { minCode = it.filter(Char::isDigit) }, enabled = !busy, keyboard = KeyboardType.Number, ltr = true)
+            minCode, { minCode = app.sabbaq.admin.AdminInputs.digits(it) }, enabled = !busy, keyboard = KeyboardType.Number, ltr = true)
         AdminNoticeLine(message)
         SabbaqButton(stringResource(R.string.ad_publish_the_update), enabled = !busy, busy = busy,
             modifier = Modifier.fillMaxWidth().testTag("admin-release-publish"), onClick = {
@@ -430,6 +429,7 @@ internal fun AdminSamplesCard(session: AdminSession) {
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         val list = samples
         if (list != null && list.isEmpty()) Text(stringResource(R.string.ad_no_samples), style = MaterialTheme.typography.bodySmall)
+        list?.let { AdminCapNote(it.size, AdminFleet.SAMPLES_CAP) }
         list.orEmpty().forEach { smp ->
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(reasonText(smp.reason), style = MaterialTheme.typography.titleSmall)

@@ -503,7 +503,11 @@ fun LoginScreen(
                     val message = result.exceptionOrNull()?.message.orEmpty()
                     // The number changed hands between the check and now: show the page that fits it.
                     if ("[P-TAKEN]" in message) phoneStage = PhoneStage.SignIn
-                    if ("[P-NOT-REGISTERED]" in message) phoneStage = PhoneStage.SignUp
+                    if ("[P-NOT-REGISTERED]" in message) {
+                        // The administration app never offers a driver's sign-up (audit 05 M-09).
+                        if (adminSignIn) { errorMessage = context.getString(R.string.login_err_not_admin); return@launch }
+                        phoneStage = PhoneStage.SignUp
+                    }
                     errorMessage = codedMessage(result.exceptionOrNull()) ?: SupabaseClient.phoneAccessMessage("server")
                     return@launch
                 }

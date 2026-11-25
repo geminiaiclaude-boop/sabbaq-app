@@ -158,19 +158,19 @@ object AppStats {
             },
             byVersion = (o["by_version"] as? JsonArray).orEmpty().mapNotNull { e ->
                 val r = e as? JsonObject ?: return@mapNotNull null
-                VersionEfficiency(r.str("app_version") ?: return@mapNotNull null, r["running"]?.toString() != "false", r.l("devices"),
+                VersionEfficiency(r.str("app_version") ?: return@mapNotNull null, r.bool("running") != false, r.l("devices"),
                     r.l("offers"), r.l("read_misses"), r.l("taps"), r.l("confirmed"), r.int("tap_p50")?.toLong())
             },
             version = o.str("version"),
             builds = (o["builds"] as? JsonArray).orEmpty().mapNotNull { e ->
                 val r = e as? JsonObject ?: return@mapNotNull null
-                StatsBuild(r.str("app_version") ?: return@mapNotNull null, r["running"]?.toString() != "false", r.l("devices"))
+                StatsBuild(r.str("app_version") ?: return@mapNotNull null, r.bool("running") != false, r.l("devices"))
             },
             hasPrevious = o["previous"] is JsonObject,
         )
     }
 
-    private fun JsonObject?.l(key: String): Long = this?.int(key)?.toLong() ?: 0L
+    private fun JsonObject?.l(key: String): Long = this?.long(key) ?: 0L
 
     private fun pct(part: Long, whole: Long): Int? = if (whole <= 0) null else ((part * 100.0) / whole).toInt()
 

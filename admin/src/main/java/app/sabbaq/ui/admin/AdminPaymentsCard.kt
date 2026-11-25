@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -41,8 +40,6 @@ import app.sabbaq.admin.AdminPayments
 import app.sabbaq.ui.SabbaqButton
 import app.sabbaq.ui.SabbaqButtonStyle
 import app.sabbaq.ui.SabbaqCard
-import app.sabbaq.ui.SabbaqAnimatedMessage
-import app.sabbaq.ui.SabbaqTone
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
@@ -142,6 +139,7 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
             }
         }
         if (rows.isEmpty() && !busy) Text(stringResource(R.string.ad_no_requests), style = MaterialTheme.typography.bodySmall)
+        AdminCapNote(rows.size, AdminPayments.REQUESTS_CAP)
         rows.forEach { r ->
             HorizontalDivider()
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -255,7 +253,7 @@ internal fun AdminPaymentSettingsCard(session: AdminSession) {
             Switch(checked = enabled, onCheckedChange = { enabled = it }, enabled = on)
         }
         @Composable fun field(key: String, label: String, max: Int, digits: Boolean = false) =
-            AdminField(label, f[key].orEmpty(), { f[key] = (if (digits) it.filter(Char::isDigit) else it).take(max) }, enabled = on)
+            AdminField(label, f[key].orEmpty(), { f[key] = (if (digits) app.sabbaq.admin.AdminInputs.digits(it) else it).take(max) }, enabled = on)
         field("price_month", stringResource(R.string.ad_month_price, cur), 10)
         field("price_quarter", stringResource(R.string.ad_3_month_price_empty_3, cur), 10)
         field("price_year", stringResource(R.string.ad_year_price_empty_12_month, cur), 10)
@@ -286,10 +284,16 @@ internal fun AdminPaymentSettingsCard(session: AdminSession) {
                     for (k in listOf("discount_month", "discount_quarter", "discount_year", "promo_pct")) put(k, f[k].orEmpty().toIntOrNull() ?: 0)
                     put("promo_message", f["promo_message"].orEmpty())
                     f["promo_days"].orEmpty().toIntOrNull()?.let { days ->
-                        // The server counts the days from its own clock (0115, review admin #41); the end from this
-                        // phone's clock is kept only for a server before 0115, which ignores «promo_days».
-                        put("promo_days", days)
-                        put("promo_ends_at", java.time.Instant.now().plus(java.time.Duration.ofDays(days.toLong())).toString())
+                        if (days == 0) {
+                            // «0 = end it» (audit 05 M-02: refused before): no end date is no promotion, on every server.
+                            put("promo_days", JsonNull)
+                            put("promo_ends_at", JsonNull)
+                        } else {
+                            // The server counts the days from its own clock (0115, review admin #41); the end from this
+                            // phone's clock is kept only for a server before 0115, which ignores «promo_days».
+                            put("promo_days", days)
+                            put("promo_ends_at", java.time.Instant.now().plus(java.time.Duration.ofDays(days.toLong())).toString())
+                        }
                     }
                     put("iban", f["iban"].orEmpty().filterNot(Char::isWhitespace).uppercase())
                     if (country == "JO") put("cliq", f["cliq"].orEmpty())
@@ -351,7 +355,7 @@ internal fun validate(country: String, f: Map<String, String>, enabled: Boolean,
         return if (ar) "الآيبان غير صحيح: رقم التحقق لا يطابق. راجع الأرقام." else "The IBAN is wrong: its check digits do not match. Check the digits."
     }
     val promoDays = f["promo_days"].orEmpty()
-    if (promoDays.isNotBlank() && (promoDays.toIntOrNull() ?: 0) !in 1..365) return if (ar) "مدة العرض من 1 إلى 365 يومًا." else "The promotion lasts 1–365 days."
+    if (promoDays.isNotBlank() && (promoDays.toIntOrNull() ?: -1) !in 0..365) return if (ar) "مدة العرض من 1 إلى 365 يومًا، أو 0 لإنهائه." else "The promotion lasts 1–365 days, or 0 to end it."
     val cliq = f["cliq"].orEmpty()
     if (country == "JO" && cliq.isNotBlank() && Payments.cleanCliq(cliq) == null) return if (ar) "اسم CliQ: 3–40 حرفًا لاتينيًا أو رقمًا." else "CliQ alias: 3–40 Latin letters or digits."
     val wa = f["whatsapp"].orEmpty()

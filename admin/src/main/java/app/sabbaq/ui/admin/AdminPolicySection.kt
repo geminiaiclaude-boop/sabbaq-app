@@ -1,8 +1,5 @@
 package app.sabbaq.ui.admin
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material3.FilterChip
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,12 +29,10 @@ import app.sabbaq.admin.AdminPolicy
 import app.sabbaq.admin.AdminRepository
 import app.sabbaq.network.SupabaseClient
 import app.sabbaq.network.SupabaseClient.FeatureFailure
-import app.sabbaq.ui.SabbaqAnimatedMessage
 import app.sabbaq.ui.SabbaqButton
 import app.sabbaq.ui.SabbaqButtonStyle
 import app.sabbaq.ui.SabbaqCard
 import app.sabbaq.ui.SabbaqSectionTitle
-import app.sabbaq.ui.SabbaqTone
 import kotlinx.coroutines.launch
 
 private data class PolicyErrors(
@@ -198,7 +193,8 @@ internal fun AdminPolicySection(session: AdminSession, part: PolicyPart) {
                 )
                 scope.launch {
                     saving = true
-                    notice = info((if (LocaleManager.isArabic()) "يجري حفظ السياسة كاملة في عملية واحدة…" else "Saving the full policy in one operation…"))
+                    // Two server calls, the policy then the WhatsApp number; a second that fails is said so (audit 05 N-07).
+                    notice = info((if (LocaleManager.isArabic()) "يجري حفظ السياسة ثم رقم واتساب…" else "Saving the policy, then the WhatsApp number…"))
                     val result = AdminRepository.savePolicy(next)
                     saving = false
                     result.fold(
@@ -222,14 +218,6 @@ internal enum class PolicyPart {
 
     /** Only the offer part shows the offer policy: the others loaded it (and said so) for nothing. */
     val loadsOfferPolicy: Boolean get() = this == OFFER
-
-    fun label(): String = when (this) {
-        OFFER -> if (LocaleManager.isArabic()) "العرض والاشتراك" else "Offer"
-        REFERRALS -> if (LocaleManager.isArabic()) "الإحالات" else "Referrals"
-        RELEASES -> if (LocaleManager.isArabic()) "الإصدارات" else "Releases"
-        PLACES -> if (LocaleManager.isArabic()) "المناطق والمواقع" else "Places"
-        LEARNING -> if (LocaleManager.isArabic()) "التعلم" else "Learning"
-    }
 }
 
 /** One sentence of the offer as typed, so the administrator sees the result before saving. */

@@ -33,7 +33,6 @@ import app.sabbaq.admin.LoginHealth
 import app.sabbaq.admin.AdminRepository
 import app.sabbaq.admin.FleetOverview
 import androidx.compose.foundation.layout.fillMaxWidth
-import app.sabbaq.ui.SabbaqAnimatedMessage
 import app.sabbaq.ui.SabbaqButton
 import app.sabbaq.ui.SabbaqButtonStyle
 import app.sabbaq.ui.SabbaqCard
@@ -171,7 +170,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.diagnosisItems(result
             }
         }
     }
-    item(key = "timeline-head") { Text((if (LocaleManager.isArabic()) "آخر الأحداث (${result.eventCount})" else "Latest events (${result.eventCount})"), style = MaterialTheme.typography.titleMedium) }
+    item(key = "timeline-head") {
+        Text((if (LocaleManager.isArabic()) "آخر الأحداث (${result.eventCount})" else "Latest events (${result.eventCount})"), style = MaterialTheme.typography.titleMedium)
+        // The count is every event; the list is the newest of them (audit 05 M-08).
+        if (result.eventCount > result.events.size) AdminCapNote(result.events.size, result.events.size)
+    }
     itemsIndexed(result.events, key = { index, _ -> "e$index" }) { index, event ->
         Text(buildString {
             append("${index + 1}. "); append(formatDateTime(event.at)); append(" · "); append(AdminDiagnostics.stageLabel(event.stage))

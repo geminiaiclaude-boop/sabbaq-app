@@ -174,6 +174,9 @@ object AdminDiagnostics {
     private fun health() = if (ar) HEALTH_AR else HEALTH_EN
     private fun keeper() = if (ar) KEEPER_AR else KEEPER_EN
     private fun rejection() = if (ar) REJECTION_AR else REJECTION_EN
+
+    /** Rejection reasons that are a reading failure of Sabbaq's, fixed remotely, not a condition of the driver's. */
+    internal val READING_FAILURES = setOf("fare_missing", "price_missing")
     private fun stages() = if (ar) STAGES_AR else STAGES_EN
 
     fun stageLabel(stage: String): String = stages()[stage] ?: stage
@@ -391,7 +394,8 @@ object AdminDiagnostics {
         }
         val gate = events.firstOrNull { it.stage == "GATE_BLOCKED" }
         val progress = events.firstOrNull { it.stage in setOf("PACKAGE_SEEN", "SIGNAL_FOUND", "SIGNAL_MISS", "OFFER_DETECTED", "CLICK_RESULT") }
-        if (gate != null && (progress == null || gate.atRaw >= progress.atRaw)) when (gate.reason) {
+        // By time like the rest (audit 05 N-03): the text order broke on «Z» against «+00:00».
+        if (gate != null && (progress == null || !after(progress, gate))) when (gate.reason) {
             "disclosure_required" -> return Verdict((if (ar) "لم يوافق على إفصاح إمكانية الوصول" else "They did not accept the accessibility disclosure"), AdminAction.USER, (if (ar) "اطلب منه فتح سبّاق والموافقة على الإفصاح ثم تشغيل المتابعة." else "Ask them to open Sabbaq, accept the disclosure, then start monitoring."))
             "service_paused" -> return Verdict((if (ar) "المتابعة متوقفة في سبّاق" else "Monitoring is stopped in Sabbaq"), AdminAction.USER, (if (ar) "اطلب منه الضغط على «تشغيل المتابعة» في لوحة التحكم." else "Ask them to press \u00ab Start monitoring \u00bb on the dashboard."))
             "subscription_expired" -> return Verdict((if (ar) "انتهى اشتراكه فتوقف القبول" else "The subscription ended, so accepting stopped"), AdminAction.USER, (if (ar) "جدّد الاشتراك أو مدّده من صفحة السائق." else "Renew or extend the subscription from the driver's page."))
@@ -421,11 +425,13 @@ object AdminDiagnostics {
             val top = rows.filter { it.stage == "REJECTED" }.maxByOrNull { it.count }
             // A reason carries its detail after a dot (failed_price.p-lo-50-cur).
             // A fare that was not read, or read without a currency, is no proof the reading was sound.
-            rejection()[top?.reason?.takeUnless { "-none" in it || "-bare" in it }?.substringBefore('.')]?.let { (cause, advice) ->
-                // A fare the reader cannot read is a reading failure: remote, with the driver's interim step kept.
-                return Verdict(cause, if (advice.startsWith("سبب تقني") || advice.startsWith("A technical cause")) AdminAction.REMOTE else AdminAction.USER,
-                    if (advice.startsWith("سبب تقني") || advice.startsWith("A technical cause"))
-                        advice + (if (ar) " أرسل إلى Claude Code «${repairRequest(provider, version)}»." else " Send Claude Code «${repairRequest(provider, version)}».") else advice)
+            val key = top?.reason?.takeUnless { "-none" in it || "-bare" in it }?.substringBefore('.')
+            rejection()[key]?.let { (cause, advice) ->
+                // A fare the reader cannot read is a reading failure: remote, with the driver's interim step kept. Known
+                // by its reason, not by the advice's first words (audit 05 N-04: rewording the text changed the action).
+                val reading = key in READING_FAILURES
+                return Verdict(cause, if (reading) AdminAction.REMOTE else AdminAction.USER,
+                    if (reading) advice + (if (ar) " أرسل إلى Claude Code «${repairRequest(provider, version)}»." else " Send Claude Code «${repairRequest(provider, version)}».") else advice)
             }
             return Verdict((if (ar) "الطلبات تُرى وكلها ترفضها شروط المستخدم" else "Orders are seen and all are rejected by the user's conditions"), AdminAction.USER, (if (ar) "راجع معه الشروط؛ أكثر سبب رفض: ${top?.reason ?: "غير محدد"}." else "Review the conditions with them; top rejection reason: ${top?.reason ?: "unspecified"}."))
         }

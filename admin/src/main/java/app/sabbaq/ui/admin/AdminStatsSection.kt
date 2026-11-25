@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -120,7 +119,12 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
         // The answer on screen is always the tab's own: never a build's numbers under another tab.
         val s = stats?.takeIf { it.version == asked }
         if (s == null) {
-            item(key = "loading") { Text(if (busy) (stringResource(app.sabbaq.R.string.ref_loading)) else "", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item(key = "loading") {
+                // A failed first load ends in a retry, not an empty page (audit 05 M-03: the refresh button is below this).
+                if (busy) Text(stringResource(app.sabbaq.R.string.ref_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else if (failure != null) SabbaqButton(stringResource(app.sabbaq.R.string.ss_retry), onClick = { reload++ }, fillWidth = false,
+                    modifier = Modifier.testTag("admin-stats-retry"))
+            }
             return@LazyColumn
         }
         val fleetTab = s.version == null && s.builds.isNotEmpty()
@@ -148,7 +152,7 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
                 SabbaqCard(title = AppStats.areaLabel(area)) {
                     inArea.forEachIndexed { i, m ->
                         if (i > 0) HorizontalDivider()
-                        MeasureRow(m, ar) { target -> go(target) }
+                        MeasureRow(m) { target -> go(target) }
                     }
                 }
             }
@@ -227,7 +231,7 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
                 SabbaqCard(title = stringResource(R.string.ad_server_and_database)) {
                     app.sabbaq.admin.ServerHealth.measures(sv).forEachIndexed { i, m ->
                         if (i > 0) HorizontalDivider()
-                        MeasureRow(m, ar) { target -> go(target) }
+                        MeasureRow(m) { target -> go(target) }
                     }
                     HorizontalDivider()
                     Text(stringResource(R.string.ad_largest_tables), style = MaterialTheme.typography.titleSmall)
@@ -329,7 +333,7 @@ private val GoodGreen = androidx.compose.ui.graphics.Color(0xFF1E9E5A)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MeasureRow(m: AppStats.Measure, ar: Boolean, go: (HomeTarget) -> Unit) {
+private fun MeasureRow(m: AppStats.Measure, go: (HomeTarget) -> Unit) {
     val color = when (m.health) {
         AppStats.Health.GOOD -> GoodGreen
         AppStats.Health.WATCH -> MaterialTheme.colorScheme.tertiary

@@ -23,7 +23,7 @@ object FleetOverview {
     enum class Tone { GOOD, WATCH, BAD, NONE }
 
     private fun t(ar: String, en: String) = if (LocaleManager.isArabic()) ar else en
-    private fun JsonObject?.l(key: String): Long = this?.int(key)?.toLong() ?: 0L
+    private fun JsonObject?.l(key: String): Long = this?.long(key) ?: 0L
 
     fun states(o: JsonObject?): OverviewStates? = o?.let {
         OverviewStates(it.l("devices"), it.l("monitoring"), it.l("online"), it.l("offline"), it.l("a11y_off"))

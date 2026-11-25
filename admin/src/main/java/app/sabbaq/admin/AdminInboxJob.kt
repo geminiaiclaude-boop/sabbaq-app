@@ -18,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
@@ -32,9 +33,12 @@ class AdminInboxJob : JobService() {
     private var work: Job? = null
 
     override fun onStartJob(params: JobParameters?): Boolean {
+        // One run at a time (audit 05 H-07): a new start replaced the old run's handle and left it running.
+        work?.cancel()
         work = scope.launch {
-            runCatching { sync(applicationContext) }
-            jobFinished(params, false)
+            // A run lost to the network is retried with the scheduler's backoff, not only at the next period.
+            val retry = runCatching { sync(applicationContext) }.getOrDefault(Outcome.RETRY) == Outcome.RETRY
+            jobFinished(params, retry)
         }
         return true
     }
@@ -44,6 +48,13 @@ class AdminInboxJob : JobService() {
         return true
     }
 
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    enum class Outcome { DONE, RETRY, SIGNED_OUT }
+
     companion object {
         private const val JOB_ID = 61_001
         private const val PERIOD_MS = 30 * 60_000L
@@ -52,6 +63,7 @@ class AdminInboxJob : JobService() {
         private const val KEY_ALERTED = "alerted"
         private const val BASE_ID = 30_000
         private const val MAX_AGE_MS = 24L * 60 * 60 * 1000
+        private const val MAX_PER_RUN = 10
         const val EXTRA_OPEN_INBOX = "app.sabbaq.admin.extra.OPEN_INBOX"
 
         fun schedule(context: Context) {
@@ -70,27 +82,53 @@ class AdminInboxJob : JobService() {
             runCatching { context.getSystemService(JobScheduler::class.java)?.cancel(JOB_ID) }
         }
 
-        suspend fun sync(context: Context) {
-            if (!SupabaseClient.hasSavedSession()) return
-            if (SupabaseClient.restoreAdminSession().getOrNull() != true) return
-            if (!NotificationCenter.refresh()) return
+        /**
+         * Signing out takes the shown notices with it (they can name a driver or an amount) and forgets which were shown,
+         * so another administrator on this phone is told of them again (audit 05 H-07).
+         */
+        fun signedOut(context: Context) {
+            cancel(context)
+            val manager = context.getSystemService(NotificationManager::class.java)
+            runCatching { manager?.activeNotifications?.filter { it.notification.channelId == CHANNEL_ID }?.forEach { manager.cancel(it.tag, it.id) } }
+            runCatching { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply() }
+        }
+
+        suspend fun sync(context: Context): Outcome {
+            // No session left (refused, or signed out): the job stops waking the phone (audit 05 H-07: it ran forever).
+            if (!SupabaseClient.hasSavedSession()) { cancel(context); return Outcome.SIGNED_OUT }
+            val restored = SupabaseClient.restoreAdminSession()
+            if (restored.getOrNull() != true) {
+                if (!SupabaseClient.hasSavedSession()) { cancel(context); return Outcome.SIGNED_OUT }
+                return Outcome.RETRY
+            }
+            // No longer an administrator: nothing of the inbox is raised, and the job ends.
+            when (SupabaseClient.adminAccess().getOrNull()) {
+                false -> { cancel(context); return Outcome.SIGNED_OUT }
+                null -> return Outcome.RETRY
+                true -> Unit
+            }
+            if (!NotificationCenter.refresh()) return Outcome.RETRY
             raiseNew(context)
+            return Outcome.DONE
         }
 
         private fun raiseNew(context: Context) {
+            // Notices the system would drop (notifications off) are not marked shown: they come once allowed (audit 05 H-07).
+            if (!androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) return
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val alerted = prefs.getString(KEY_ALERTED, null)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty()
             val seen = alerted.toHashSet()
             val recent = System.currentTimeMillis() - MAX_AGE_MS
             val fresh = NotificationCenter.state.value.items
                 .filter { !it.read && it.fromServer && it.id !in seen && it.createdAtEpochMs >= recent }
-                .take(3)
+                .take(MAX_PER_RUN)
             if (fresh.isEmpty()) return
-            fresh.forEach { post(context, BASE_ID + (it.id.hashCode() and 0xFFF), it.title, it.body) }
+            // Tagged by the notice's own id: two notices never replace each other (a 12-bit hash of the id could).
+            fresh.forEach { post(context, it.id, it.title, it.body) }
             prefs.edit().putString(KEY_ALERTED, (alerted + fresh.map { it.id }).distinct().takeLast(200).joinToString("\n")).apply()
         }
 
-        private fun post(context: Context, id: Int, title: String, body: String) {
+        private fun post(context: Context, tag: String, title: String, body: String) {
             val ctx = context.applicationContext
             val manager = ctx.getSystemService(NotificationManager::class.java) ?: return
             val ar = LocaleManager.isArabic()
@@ -98,7 +136,7 @@ class AdminInboxJob : JobService() {
                 if (ar) "رسائل الإدارة" else "Administration messages", NotificationManager.IMPORTANCE_HIGH))
             val intent = Intent(ctx, AdminActivity::class.java).putExtra(EXTRA_OPEN_INBOX, true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            val open = PendingIntent.getActivity(ctx, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val open = PendingIntent.getActivity(ctx, BASE_ID, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             // An administration notice can name a driver or an amount: on a locked screen only a generic line shows, the
             // text after the phone is unlocked (security review 2026-11-24).
             val generic = NotificationCompat.Builder(ctx, CHANNEL_ID)
@@ -116,7 +154,7 @@ class AdminInboxJob : JobService() {
                 .setAutoCancel(true)
                 .setContentIntent(open)
                 .build()
-            runCatching { manager.notify(id, n) }
+            runCatching { manager.notify(tag, BASE_ID, n) }
         }
     }
 }

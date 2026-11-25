@@ -113,12 +113,12 @@ object DriverJourneys {
      */
     fun filter(drivers: List<JourneyDriver>, stage: String?, query: String): List<JourneyDriver> {
         val q = query.trim().lowercase()
-        val digits = q.filter(Char::isDigit)
+        val digits = AdminInputs.digits(q)
         return drivers.filter { if (stage == null) stoppedBefore(it) != null else stoppedBefore(it) == stage }
             .filter { d ->
                 q.isEmpty() || d.name.lowercase().contains(q) ||
                     // Leading zeros dropped first, three digits still needed: «000» matched every number (audit A6-13).
-                    digits.trimStart('0').let { needle -> needle.length >= 3 && d.phone?.filter(Char::isDigit)?.contains(needle) == true }
+                    digits.trimStart('0').let { needle -> needle.length >= 3 && d.phone?.let(AdminInputs::digits)?.contains(needle) == true }
             }
             .sortedByDescending { it.createdAt ?: Instant.MIN }
     }

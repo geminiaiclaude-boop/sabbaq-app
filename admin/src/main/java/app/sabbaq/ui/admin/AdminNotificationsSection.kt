@@ -36,15 +36,12 @@ import app.sabbaq.admin.AdminNotification
 import app.sabbaq.admin.DriverSegment
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
 import app.sabbaq.admin.AdminRepository
 import app.sabbaq.network.SupabaseClient
 import app.sabbaq.network.SupabaseClient.FeatureFailure
-import app.sabbaq.ui.SabbaqAnimatedMessage
 import app.sabbaq.ui.SabbaqButton
 import app.sabbaq.ui.SabbaqButtonStyle
 import app.sabbaq.ui.SabbaqCard
-import app.sabbaq.ui.SabbaqTone
 import kotlinx.coroutines.launch
 
 /**
@@ -94,7 +91,9 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
     var scheduledReload by remember { mutableIntStateOf(0) }
     var cancelling by remember { mutableStateOf<AdminRepository.ScheduledNotification?>(null) }
     LaunchedEffect(scheduledReload) {
-        AdminRepository.scheduledNotifications().fold({ scheduled = it }, { session.failureOf(it, "") })
+        AdminRepository.scheduledNotifications().fold({ scheduled = it }, {
+            notice = session.failureOf(it, if (LocaleManager.isArabic()) "تعذر تحميل الإشعارات المجدولة." else "Could not load the scheduled notifications.")
+        })
     }
     fun laterAt(): java.time.Instant? = if (later) SendTime.at(day, time) else null
     fun schedule(target: String, driver: String?, s: DriverSegment?, at: java.time.Instant) {
@@ -258,6 +257,7 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
             }
         }
         val list = sent
+        if (list != null && !listFailed) item(key = "capped") { AdminCapNote(list.size, app.sabbaq.admin.AdminRepository.NOTIFICATIONS_CAP) }
         when {
             listFailed -> item(key = "failed") { Text((if (LocaleManager.isArabic()) "تعذر تحميل الإشعارات المرسلة." else "Could not load the sent notifications."), color = MaterialTheme.colorScheme.error) }
             list == null -> item(key = "loading") { Text((if (LocaleManager.isArabic()) "جارٍ التحميل…" else "Loading…"), color = MaterialTheme.colorScheme.onSurfaceVariant) }

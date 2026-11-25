@@ -421,7 +421,13 @@ object SupabaseClient {
                     HttpResponse(599, "")
                 }
             } ?: return Result.failure(FeatureException(FeatureFailure.OFFLINE))
-            if (response.code == 401 && attempt == 0 && refreshToken != null && renewAccessToken()) return@repeat
+            if (response.code == 401 && attempt == 0 && refreshToken != null) {
+                if (renewAccessToken()) return@repeat
+                // A renewal the server refused ends the session (renewLocked clears it); one that failed for the network
+                // keeps it, and is a failure to retry, not «signed out» (audit 05 H-05: both were SESSION, so the panel
+                // guessed from the saved session instead).
+                if (sessions.snapshot() != null) return Result.failure(FeatureException(FeatureFailure.OFFLINE))
+            }
             return if (response.code == 401) Result.failure(FeatureException(FeatureFailure.SESSION)) else handle(response)
         }
         return Result.failure(FeatureException(FeatureFailure.SESSION))

@@ -17,6 +17,11 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- The push library's own permission (no push in this app; see the removed components below). -->
     <uses-permission android:name="com.google.android.c2dm.permission.RECEIVE" tools:node="remove" />
+    <!-- The push library keeps the phone awake for a push; with no push here it is not asked for (audit 05 M-01). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" tools:node="remove" />
+    <!-- The map library declares Vulkan required; the map is one optional page here (the zone editor), so a phone
+         without it must not be refused the app by a store's filter (audit 05 M-01). -->
+    <uses-feature android:name="android.hardware.vulkan.version" android:required="false" tools:replace="android:required" />
     <!-- The zone editor's «حيّي الحالي» and the map's own position, asked when pressed (ZoneConditions); foreground only. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -53,5 +58,7 @@
         <receiver android:name="com.google.firebase.iid.FirebaseInstanceIdReceiver" tools:node="remove" />
         <service android:name="com.google.firebase.messaging.FirebaseMessagingService" tools:node="remove" />
         <provider android:name="com.google.firebase.provider.FirebaseInitProvider" android:authorities="${applicationId}.firebaseinitprovider" tools:node="remove" />
+        <!-- Firebase's component registry: nothing of Firebase starts here, so nothing reads it (audit 05 M-01). -->
+        <service android:name="com.google.firebase.components.ComponentDiscoveryService" tools:node="remove" />
     </application>
 </manifest>

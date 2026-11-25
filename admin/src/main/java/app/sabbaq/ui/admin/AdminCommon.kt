@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -51,6 +50,17 @@ internal fun failure(text: String) = AdminNotice(text, SabbaqTone.Error)
  * locks, and inactivity locks it after 15 minutes like the web panel.
  */
 @Stable
+/**
+ * Says a list stopped at its server limit (audit 05 M-08): the newest [cap] are shown and the rest are not, which looked
+ * like the whole list before.
+ */
+@androidx.compose.runtime.Composable
+internal fun AdminCapNote(shown: Int, cap: Int) {
+    if (shown >= cap) androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.ad_list_capped, cap),
+        style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
 class AdminSession {
     var locked by mutableStateOf<String?>(null)
         private set
@@ -61,6 +71,16 @@ class AdminSession {
     fun idleMillis(): Long = SystemClock.elapsedRealtime() - lastActivity
 
     fun lock(reason: String) { if (locked == null) locked = reason }
+
+    /**
+     * Locks now if the panel sat idle past the limit, and says whether it is locked. Every loader that wakes when the
+     * screen returns asks it first (audit 05 M-04): they woke in the same frame as the idle check and read a support
+     * conversation before the lock fell.
+     */
+    fun lockIfIdle(): Boolean {
+        if (idleMillis() >= IDLE_LIMIT_MILLIS) lock(if (LocaleManager.isArabic()) "انتهت الجلسة بسبب عدم النشاط." else "The session ended due to inactivity.")
+        return locked != null
+    }
 
     fun unlock() { locked = null; touch() }
 

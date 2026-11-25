@@ -189,7 +189,7 @@ internal fun AdminJourneyPage(session: AdminSession, initialScope: String, onOpe
                     SabbaqMessage(stringResource(R.string.jr_in_the_way, StuckDrivers.stepLabel(d.step)), tone = SabbaqTone.Error)
                     Text(StuckDrivers.advice(d.step), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                AdminFact(stringResource(R.string.ad_stuck_phone), d.phone?.let { "+" + it.filter(Char::isDigit) } ?: stringResource(R.string.ad_stuck_no_phone), ltr = true)
+                AdminFact(stringResource(R.string.ad_stuck_phone), d.phone?.let { "+" + app.sabbaq.admin.AdminInputs.digits(it) } ?: stringResource(R.string.ad_stuck_no_phone), ltr = true)
                 AdminFact(stringResource(R.string.jr_plan), AdminConsole.planLabel(AdminConsole.plan(d.plan)) +
                     if (d.status == "banned" || d.status == "rejected") " · " + driverStatusLabel(d.status.orEmpty()) else "")
                 AdminFact(stringResource(R.string.ad_stuck_joined), formatDateTime(d.createdAt) + " · " + DriverJourneys.ago(d.createdAt))
@@ -230,6 +230,9 @@ private fun GuideDialog(session: AdminSession, g: GuideDraft, noName: String, on
     val groups = remember(g) { DriverJourneys.guideGroups(g.drivers) }
     // One id per step's send, kept with the dialog: a retry after a lost answer never sends twice.
     val clientIds = remember(g) { groups.associate { it.first to UUID.randomUUID().toString() } }
+    // The groups already sent and how many each reached: a retry after a failure sends only the rest, and counts each
+    // driver once (audit 05 N-07: the first group was counted again, and its title could not change any more).
+    val sentGroups = remember(g) { androidx.compose.runtime.mutableStateMapOf<String, Int>() }
     val single = g.single
     var title by remember(g) { mutableStateOf(DriverJourneys.guideTitle()) }
     var body by remember(g) { mutableStateOf(single?.let { StuckDrivers.guidance(it.step) }.orEmpty()) }
@@ -261,17 +264,18 @@ private fun GuideDialog(session: AdminSession, g: GuideDraft, noName: String, on
             TextButton(enabled = !busy && textOk && total > 0, modifier = Modifier.testTag("admin-journey-guide-send"), onClick = {
                 scope.launch {
                     busy = true
-                    var sent = 0
                     var failedText: String? = null
                     for ((step, list) in groups) {
+                        if (step in sentGroups) continue
                         val text = if (single != null) body else StuckDrivers.guidance(step)
                         AdminRepository.journeyGuide(list.map { it.id }, step, title, text, DriverJourneys.guideAction(step), clientIds.getValue(step)).fold(
-                            { res -> if (res.error == null) sent += res.count else failedText = guideError(res.error, ar) },
+                            { res -> if (res.error == null) sentGroups[step] = res.count else failedText = guideError(res.error, ar) },
                             { failedText = session.failureOf(it, if (ar) "تعذر إرسال الإرشاد." else "Could not send the guidance.").text },
                         )
                         if (failedText != null) break
                     }
                     busy = false
+                    val sent = sentGroups.values.sum()
                     if (failedText == null) {
                         AdminToast.show(success(if (ar) "أُرسل الإرشاد إلى $sent؛ يصل إشعارًا على الجوال." else "Guidance sent to $sent; it arrives as a notification."))
                         onSent()

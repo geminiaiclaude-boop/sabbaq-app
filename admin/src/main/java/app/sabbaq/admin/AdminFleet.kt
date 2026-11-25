@@ -68,9 +68,11 @@ object AdminFleet {
      * confirm, offers taken by hand after a miss, and one rejected offer a day with what Sabbaq read
      * (`check_price`/`check_time`, node SabbaqRead). Nothing here waits on a driver reporting it.
      */
+    const val SAMPLES_CAP = 40
+
     suspend fun samples(status: String?): Result<List<ScreenSample>> = SupabaseClient.adminRpc("admin_screen_samples", buildJsonObject {
         put("p_status", status)
-        put("p_limit", 40)
+        put("p_limit", SAMPLES_CAP)
     }).mapCatching { body ->
         (json.parseToJsonElement(body) as? JsonArray ?: throw FeatureException(FeatureFailure.UNAVAILABLE)).mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null

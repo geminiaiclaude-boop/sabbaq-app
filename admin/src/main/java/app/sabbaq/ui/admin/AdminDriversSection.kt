@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,6 +59,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sabbaq.LocaleManager
+import androidx.lifecycle.repeatOnLifecycle
 import app.sabbaq.admin.AdminConsole
 import app.sabbaq.admin.AdminDriverDetail
 import app.sabbaq.admin.AdminDriverList
@@ -68,7 +68,6 @@ import app.sabbaq.admin.AdminRepository
 import app.sabbaq.admin.DriverFilter
 import app.sabbaq.admin.LiveState
 import app.sabbaq.admin.PlanState
-import app.sabbaq.ui.SabbaqAnimatedMessage
 import app.sabbaq.ui.SabbaqButton
 import app.sabbaq.ui.SabbaqButtonStyle
 import app.sabbaq.ui.SabbaqCard
@@ -210,7 +209,9 @@ private fun DriversTable(session: AdminSession, state: DriversTableState, flash:
                 runCatching { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(export.first.toByteArray(Charsets.UTF_8)) } != null }
                     .getOrDefault(false)
             }
-            notice = if (written) success(if (ar) "حُفظ ملف فيه ${export.second} سائقًا. فيه أرقام جوالات: احفظه في مكان آمن." else "Saved a file with ${export.second} drivers. It holds phone numbers: keep it safe.")
+            notice = if (written) success((if (ar) "حُفظ ملف فيه ${export.second} سائقًا. فيه أرقام جوالات: احفظه في مكان آمن." else "Saved a file with ${export.second} drivers. It holds phone numbers: keep it safe.") +
+                // At the server's limit the file is not every driver (audit 05 M-08).
+                (if (export.second >= AdminRepository.EXPORT_DRIVERS_CAP) " " + context.getString(R.string.ad_export_capped, AdminRepository.EXPORT_DRIVERS_CAP) else ""))
                 else failure(if (ar) "تعذر حفظ الملف في الموقع المختار." else "Could not save the file at the chosen location.")
         }
     }
@@ -225,9 +226,15 @@ private fun DriversTable(session: AdminSession, state: DriversTableState, flash:
         )
         loading = false
     }
-    // The live column ages on its own: refresh every minute while the table is open.
-    // Not under the idle lock, nor in the background (audit A6-03).
-    LaunchedEffect(session.locked) { if (session.locked == null) while (true) { delay(60_000L); reload++ } }
+    // The live column ages on its own: refresh every minute while the table is on screen.
+    // Not under the idle lock, nor in the background (audit A6-03; audit 05 M-04: it ran in the background).
+    val tableLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(session.locked, tableLifecycle) {
+        if (session.locked != null) return@LaunchedEffect
+        tableLifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) { delay(60_000L); if (session.lockIfIdle()) break; reload++ }
+        }
+    }
 
     LazyColumn(Modifier.fillMaxSize().testTag("admin-drivers"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
         item(key = "head") {
@@ -251,7 +258,7 @@ private fun DriversTable(session: AdminSession, state: DriversTableState, flash:
                 }
                 val message = notice ?: flash
                 AdminNoticeLine(message)
-                OutlinedButton(enabled = !exporting && saveFile != null, modifier = Modifier.testTag("admin-drivers-export"), onClick = {
+                if (AdminRoles.can(session.role, AdminRoles.Ability.EXPORT_DRIVERS)) OutlinedButton(enabled = !exporting && saveFile != null, modifier = Modifier.testTag("admin-drivers-export"), onClick = {
                     scope.launch {
                         exporting = true
                         AdminRepository.exportDrivers().fold(
@@ -261,7 +268,7 @@ private fun DriversTable(session: AdminSession, state: DriversTableState, flash:
                         exporting = false
                     }
                 }) { Text(if (exporting) (stringResource(R.string.ad_exporting)) else (stringResource(R.string.ad_export_every_driver_csv))) }
-                OutlinedButton(onClick = { renewing = true }, modifier = Modifier.testTag("admin-renew-expired")) {
+                if (AdminRoles.can(session.role, AdminRoles.Ability.RENEW_EXPIRED)) OutlinedButton(onClick = { renewing = true }, modifier = Modifier.testTag("admin-renew-expired")) {
                     Text(stringResource(R.string.ad_renew_expired))
                 }
                 if (renewing) RenewExpiredDialog(session, onRenewed = { done -> notice = done; reload++ }, onDismiss = { renewing = false })
@@ -391,12 +398,8 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
         loading = false
     }
 
-    // The result of an action shows where the administrator is looking (owner, 2026-11-04): a
-    // message at the top of a long page went unseen and the action was repeated. It floats at the
-    // bottom over the page; a success fades after a few seconds, a failure stays until tapped.
-    LaunchedEffect(notice) {
-        if (notice?.tone == SabbaqTone.Success) { delay(6_000); notice = null }
-    }
+    // The result of an action floats at the top of the panel (AdminToast), which times a success out itself; this page
+    // kept a second, longer timer of its own (audit 05 N-08).
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize().testTag("admin-driver-page"), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val d = detail
@@ -427,7 +430,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 }
             }
         }
-        item(key = "journey") { DriverJourneyCard(session, driverId, r.name, r.phone, reload) }
+        if (AdminRoles.can(session.role, AdminRoles.Ability.JOURNEY)) item(key = "journey") { DriverJourneyCard(session, driverId, r.name, r.phone, reload) }
         item(key = "notes") { DriverNotesCard(session, driverId, reload) }
         item(key = "live") {
             SabbaqCard(title = stringResource(R.string.ad_the_app_now)) {
@@ -485,7 +488,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 }
             }
         }
-        if (d.conditions.isNotEmpty()) item(key = "conditions") { DriverConditions(d.conditions, ar) }
+        if (d.conditions.isNotEmpty()) item(key = "conditions") { DriverConditions(d.conditions) }
         item(key = "activity") {
             SabbaqCard(title = stringResource(R.string.ad_activity)) {
                 Text(stringResource(R.string.ad_last_24_hours), style = MaterialTheme.typography.labelLarge)
@@ -518,7 +521,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 if (d.rejectReasons.isEmpty()) Text(stringResource(R.string.ad_no_offer_was_rejected_in_2),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 d.rejectReasons.forEach { AdminFact(AdminConsole.reasonLabel(it.code), it.count.toString()) }
-                RejectionVerdict(d.rejectInsight, ar)
+                RejectionVerdict(d.rejectInsight)
             }
         }
         item(key = "complaints") { ComplaintAssistantCard(d, ar) }
@@ -550,7 +553,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                         else (stringResource(R.string.ad_unverified_registered_without_a_code)))
                     pa.resetUntil?.let { AdminFact(stringResource(R.string.ad_password_code_valid_until), formatDateTime(it)) }
                     pa.lastLoginAt?.let { AdminFact(stringResource(R.string.ad_last_phone_sign_in), formatDateTime(it)) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (AdminRoles.can(session.role, AdminRoles.Ability.PHONE)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(modifier = Modifier.testTag("admin-verify-phone"), onClick = { phoneAsk = if (pa.verifiedAt == null) "verify" else "unverify" }) {
                             Text(if (pa.verifiedAt == null) (stringResource(R.string.ad_confirm_the_number)) else (stringResource(R.string.ad_withdraw)))
                         }
@@ -572,7 +575,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                         val message = stringResource(R.string.ad_sabbaq_code_to_set_a, code)
                         // In international form: a local «05…» number made a wa.me link that opens nothing (audit A6-18).
                         val digits = (app.sabbaq.admin.AdminInputs.whatsapp(pa.phone) as? app.sabbaq.admin.AdminInputs.Whatsapp.Valid)?.digits
-                            ?: app.sabbaq.admin.AdminInputs.normalizeDigits(pa.phone).filter(Char::isDigit)
+                            ?: app.sabbaq.admin.AdminInputs.digits(pa.phone)
                         val context = androidx.compose.ui.platform.LocalContext.current
                         app.sabbaq.ui.SabbaqMessage(stringResource(R.string.ad_code_30_minutes_five_tries, code, pa.phone), tone = SabbaqTone.Info)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -593,7 +596,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 d.deviceBoundAt?.let { AdminFact(stringResource(R.string.ad_linked_on), formatDate(it)) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { AdminFact(stringResource(app.sabbaq.R.string.ref_code), d.referralCode ?: (stringResource(R.string.ad_none_3)), ltr = d.referralCode != null) }
-                    TextButton(onClick = { editCode = true }) { Text(stringResource(app.sabbaq.R.string.zp_edit)) }
+                    if (AdminRoles.can(session.role, AdminRoles.Ability.REFERRAL_CODE)) TextButton(onClick = { editCode = true }) { Text(stringResource(app.sabbaq.R.string.zp_edit)) }
                 }
                 d.referredByName?.let { AdminFact(stringResource(R.string.ad_invited_by), it) }
                 AdminFact(stringResource(R.string.ad_invites), stringResource(R.string.ad_rewarded, d.invited, d.rewarded))
@@ -611,19 +614,20 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
         item(key = "actions") {
             SabbaqCard(title = stringResource(R.string.ad_actions)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    OutlinedButton(onClick = { open(AdminRequest.DiagnoseDriver(r.id, r.name)) }) { Text(stringResource(R.string.ad_diagnose_complaint)) }
-                    OutlinedButton(onClick = { open(AdminRequest.MessageDriver(r.id)) }) { Text(stringResource(R.string.ad_message)) }
-                    OutlinedButton(onClick = { open(AdminRequest.NotifyDriver(r.id, r.name)) }) { Text(stringResource(R.string.ad_send_notification)) }
-                    OutlinedButton(onClick = { zoneLimit = true }) { Text(stringResource(R.string.ad_zone_limit)) }
+                    val role = session.role
+                    if (AdminRoles.diagnoses(role)) OutlinedButton(onClick = { open(AdminRequest.DiagnoseDriver(r.id, r.name)) }) { Text(stringResource(R.string.ad_diagnose_complaint)) }
+                    if (AdminRoles.messages(role)) OutlinedButton(onClick = { open(AdminRequest.MessageDriver(r.id)) }) { Text(stringResource(R.string.ad_message)) }
+                    if (AdminRoles.notifies(role)) OutlinedButton(onClick = { open(AdminRequest.NotifyDriver(r.id, r.name)) }) { Text(stringResource(R.string.ad_send_notification)) }
+                    if (AdminRoles.can(role, AdminRoles.Ability.ZONE_LIMIT)) OutlinedButton(onClick = { zoneLimit = true }) { Text(stringResource(R.string.ad_zone_limit)) }
                     OutlinedButton(onClick = { reload++ }) { Text(stringResource(app.sabbaq.R.string.sub_refresh)) }
                 }
-                if (d.deviceId != null) {
+                if (d.deviceId != null && AdminRoles.can(session.role, AdminRoles.Ability.RESET_DEVICE)) {
                     SabbaqButton(stringResource(R.string.ad_unlink_the_device), onClick = { confirmReset = true }, style = SabbaqButtonStyle.Destructive,
                         busy = resetting, busyText = stringResource(R.string.ad_unlinking))
                 }
             }
         }
-        item(key = "access") {
+        if (AdminRoles.can(session.role, AdminRoles.Ability.GRANT_DAYS) || AdminRoles.can(session.role, AdminRoles.Ability.ACCOUNT)) item(key = "access") {
             AdminDriverAccessCard(session, d.row.id, d.row.name, d.row.status, d.row.trialUntil, d.row.proUntil, onChanged = { reload++ }, onDeleted = onDeleted)
         }
     }
@@ -711,10 +715,10 @@ private fun ComplaintAssistantCard(d: app.sabbaq.admin.AdminDriverDetail, ar: Bo
         val shown = problems.filter { it.level == app.sabbaq.admin.ComplaintAssistant.Level.PROBLEM }
         val risks = problems.filter { it.level == app.sabbaq.admin.ComplaintAssistant.Level.RISK }
         if (shown.isEmpty()) Text(stringResource(R.string.ad_no_visible_problem_in_their), style = MaterialTheme.typography.bodyMedium)
-        else shown.forEach { FindingLine(it, ar) }
+        else shown.forEach { FindingLine(it) }
         if (risks.isNotEmpty()) {
             Text(stringResource(R.string.ad_complaint_risks), style = MaterialTheme.typography.labelLarge)
-            risks.forEach { FindingLine(it, ar) }
+            risks.forEach { FindingLine(it) }
         }
         HorizontalDivider()
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -727,13 +731,13 @@ private fun ComplaintAssistantCard(d: app.sabbaq.admin.AdminDriverDetail, ar: Bo
         if (complaint != null) {
             val answer = remember(d, complaint) { app.sabbaq.admin.ComplaintAssistant.answer(complaint, d, now) }
             Text(answer.summary, style = MaterialTheme.typography.titleSmall)
-            answer.findings.forEach { FindingLine(it, ar) }
+            answer.findings.forEach { FindingLine(it) }
         }
     }
 }
 
 @Composable
-private fun FindingLine(f: app.sabbaq.admin.ComplaintAssistant.Finding, ar: Boolean) {
+private fun FindingLine(f: app.sabbaq.admin.ComplaintAssistant.Finding) {
     val color = when (f.level) {
         app.sabbaq.admin.ComplaintAssistant.Level.PROBLEM -> MaterialTheme.colorScheme.error
         app.sabbaq.admin.ComplaintAssistant.Level.RISK -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -751,7 +755,7 @@ private fun FindingLine(f: app.sabbaq.admin.ComplaintAssistant.Finding, ar: Bool
  * what that means, and what to do.
  */
 @Composable
-private fun RejectionVerdict(insight: List<app.sabbaq.admin.AdminReason>, ar: Boolean) {
+private fun RejectionVerdict(insight: List<app.sabbaq.admin.AdminReason>) {
     val text = app.sabbaq.admin.RejectionExplain.of(insight)
     Text(text.title, style = MaterialTheme.typography.labelLarge)
     text.lines.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
@@ -760,7 +764,7 @@ private fun RejectionVerdict(insight: List<app.sabbaq.admin.AdminReason>, ar: Bo
 
 /** The driver's conditions as the phone reports them (no values), and the switches that reject on a missing value. */
 @Composable
-private fun DriverConditions(c: Map<String, String>, ar: Boolean) {
+private fun DriverConditions(c: Map<String, String>) {
     fun on(k: String) = c[k] == "1"
     val names = linkedMapOf(
         "pr" to (stringResource(R.string.ad_fare_condition)), "tm" to (stringResource(R.string.ad_pickup_time_condition)),
@@ -838,27 +842,28 @@ private fun AdminDriverAccessCard(
                 SabbaqChip(selected = days == v, onClick = { days = v }, label = { Text(v) })
             }
         }
-        AdminField(stringResource(R.string.ad_days_to_add_1_3650), days, { days = it.filter(Char::isDigit).take(4) }, enabled = !busy)
+        AdminField(stringResource(R.string.ad_days_to_add_1_3650), days, { days = app.sabbaq.admin.AdminInputs.digits(it).take(4) }, enabled = !busy)
         SabbaqButton(if (running == "extend") working else stringResource(R.string.ad_extend_the_subscription), enabled = !busy, modifier = Modifier.testTag("admin-extend"), onClick = {
             val n = app.sabbaq.admin.AdminInputs.normalizeDigits(days).trim().toIntOrNull()
             if (n == null || n !in 1..3650) { onFailed(AdminNotice(if (ar) "أيام التمديد بين 1 و3650." else "Days must be 1–3650.", app.sabbaq.ui.SabbaqTone.Error)); return@SabbaqButton }
             confirm = "extend"
         })
-        AdminField(stringResource(R.string.ad_reason_for_the_driver_when),
+        val account = AdminRoles.can(session.role, AdminRoles.Ability.ACCOUNT)
+        if (account) AdminField(stringResource(R.string.ad_reason_for_the_driver_when),
             note, { note = it.take(200) }, enabled = !busy)
-        SabbaqButton(if (running == "end") working else stringResource(R.string.ad_end_the_subscription_now), style = SabbaqButtonStyle.Destructive, enabled = !busy,
+        if (account) SabbaqButton(if (running == "end") working else stringResource(R.string.ad_end_the_subscription_now), style = SabbaqButtonStyle.Destructive, enabled = !busy,
             onClick = { confirm = "end" })
-        if (DriverAccessButtons.reactivate(status)) SabbaqButton(if (running == "active") working else stringResource(R.string.ad_reactivate_the_account), enabled = !busy, style = SabbaqButtonStyle.Secondary,
+        if (account && DriverAccessButtons.reactivate(status)) SabbaqButton(if (running == "active") working else stringResource(R.string.ad_reactivate_the_account), enabled = !busy, style = SabbaqButtonStyle.Secondary,
             modifier = Modifier.testTag("admin-reactivate"), onClick = { confirm = "active" })
-        if (DriverAccessButtons.suspend(status)) SabbaqButton(if (running == "ban") working else stringResource(R.string.ad_suspend_the_account), style = SabbaqButtonStyle.Destructive, enabled = !busy,
+        if (account && DriverAccessButtons.suspend(status)) SabbaqButton(if (running == "ban") working else stringResource(R.string.ad_suspend_the_account), style = SabbaqButtonStyle.Destructive, enabled = !busy,
             onClick = { confirm = "ban" })
         // Blocks the person behind the account, not only this one account: a competitor who opens a
         // new Google account on the same phone is refused too. Reversible with «رفع الحظر».
-        SabbaqButton(if (running == "block") working else stringResource(R.string.ad_block_the_person_and_device), style = SabbaqButtonStyle.Destructive, enabled = !busy,
+        if (account) SabbaqButton(if (running == "block") working else stringResource(R.string.ad_block_the_person_and_device), style = SabbaqButtonStyle.Destructive, enabled = !busy,
             modifier = Modifier.testTag("admin-block"), onClick = { confirm = "block" })
-        SabbaqButton(if (running == "unblock") working else stringResource(R.string.ad_lift_the_block), style = SabbaqButtonStyle.Secondary, enabled = !busy,
+        if (account) SabbaqButton(if (running == "unblock") working else stringResource(R.string.ad_lift_the_block), style = SabbaqButtonStyle.Secondary, enabled = !busy,
             modifier = Modifier.testTag("admin-unblock"), onClick = { confirm = "unblock" })
-        SabbaqButton(if (running == "delete") working else stringResource(R.string.ad_delete_the_account_permanently), style = SabbaqButtonStyle.Destructive, enabled = !busy,
+        if (account) SabbaqButton(if (running == "delete") working else stringResource(R.string.ad_delete_the_account_permanently), style = SabbaqButtonStyle.Destructive, enabled = !busy,
             modifier = Modifier.testTag("admin-delete-account"), onClick = {
                 scope.launch {
                     busy = true; running = "delete"; result = null

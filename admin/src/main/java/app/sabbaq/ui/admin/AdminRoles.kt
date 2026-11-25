@@ -15,6 +15,68 @@ object AdminRoles {
 
     fun of(wire: String?): String = wire?.takeIf { it in ALL } ?: FULL
 
+    /**
+     * What a limited role may call: the server's private.admin_role_functions (0124, 0128), the same names
+     * (AuditReport05Test compares them with the migrations). A button is shown only if its role may call it
+     * (audit 05 H-06: buttons the server refused with 403, in the drivers' page above all).
+     */
+    val FUNCTIONS: Map<String, Set<String>> = mapOf(
+        SUPPORT to setOf(
+            "is_admin", "admin_session_status", "admin_home", "admin_driver_list", "admin_driver_detail", "admin_driver_journey",
+            "admin_driver_journeys", "admin_journey_contact", "admin_journey_guide", "admin_stuck_drivers", "admin_driver_notes",
+            "admin_add_driver_note", "admin_delete_driver_note", "admin_support_inbox", "admin_support_older", "admin_support_react",
+            "admin_support_reply", "admin_support_set_status", "admin_support_thread", "admin_support_threads",
+            "admin_offer_telemetry_for_driver", "admin_driver_versions", "admin_login_health", "admin_announce_to_driver",
+            "admin_driver_zone_limit", "admin_offer_telemetry", "admin_offer_telemetry_overview", "admin_clear_file",
+        ),
+        PAYMENTS to setOf(
+            "is_admin", "admin_session_status", "admin_home", "admin_driver_list", "admin_driver_detail", "admin_driver_notes",
+            "admin_add_driver_note", "admin_delete_driver_note", "admin_payment_requests", "admin_review_payment",
+            "admin_revenue_report", "admin_code_stats", "admin_generate_codes", "admin_export_codes", "admin_revoke_code",
+            "admin_grant_days", "admin_clear_file", "admin_list_codes",
+        ),
+    )
+
+    /** One thing a button does, by the server functions it needs. */
+    enum class Ability(vararg val functions: String) {
+        EXPORT_DRIVERS("admin_export_drivers"),
+        RENEW_EXPIRED("admin_renew_expired"),
+        PHONE("admin_verify_phone", "admin_password_reset_code"),
+        REFERRAL_CODE("admin_set_referral_code"),
+        ZONE_LIMIT("admin_driver_zone_limit", "admin_set_driver_zone_limit"),
+        RESET_DEVICE("admin_reset_device"),
+        GRANT_DAYS("admin_grant_days"),
+        ACCOUNT("admin_set_status", "admin_end_access", "admin_block_account", "admin_unblock_account",
+            "admin_account_deletion_check", "admin_delete_account"),
+        JOURNEY("admin_driver_journey"),
+        ANNOUNCE_DRIVER("admin_announce_to_driver"),
+        REVENUE("admin_revenue_report"),
+        FILE_CLEANUP("admin_support_orphans", "admin_receipt_orphans"),
+    }
+
+    fun can(role: String, ability: Ability): Boolean =
+        role == FULL || FUNCTIONS[role].orEmpty().containsAll(ability.functions.toList())
+
+    /** Whether a home-page line or tile leads somewhere this role can open (it bounced back to the home page before). */
+    fun reaches(role: String, target: HomeTarget): Boolean {
+        val sections = sections(role)
+        return when (target) {
+            is HomeTarget.Drivers -> AdminSection.DRIVERS in sections
+            HomeTarget.PaymentRequests -> AdminSection.PAYMENTS in sections && PaymentsPart.REQUESTS in paymentsParts(role)
+            HomeTarget.Revenue -> AdminSection.PAYMENTS in sections && PaymentsPart.REVENUE in paymentsParts(role)
+            HomeTarget.Support -> AdminSection.COMMS in sections && CommsPart.SUPPORT in commsParts(role)
+            HomeTarget.GroupMessage -> AdminSection.COMMS in sections && CommsPart.NOTIFICATIONS in commsParts(role)
+            HomeTarget.Learning, HomeTarget.Engine, HomeTarget.Releases -> AdminSection.SETTINGS in sections
+            HomeTarget.LoginProblems -> AdminSection.DIAGNOSIS in sections
+            HomeTarget.Journey -> AdminSection.STATS in sections || AdminSection.DRIVERS in sections && can(role, Ability.JOURNEY)
+        }
+    }
+
+    /** A driver's diagnosis, chat or notification opens only in a section this role has. */
+    fun diagnoses(role: String) = AdminSection.DIAGNOSIS in sections(role)
+    fun messages(role: String) = AdminSection.COMMS in sections(role) && CommsPart.SUPPORT in commsParts(role)
+    fun notifies(role: String) = AdminSection.COMMS in sections(role) && CommsPart.NOTIFICATIONS in commsParts(role)
+
     fun sections(role: String): List<AdminSection> = when (role) {
         SUPPORT -> listOf(AdminSection.HOME, AdminSection.DRIVERS, AdminSection.COMMS, AdminSection.DIAGNOSIS)
         PAYMENTS -> listOf(AdminSection.HOME, AdminSection.DRIVERS, AdminSection.PAYMENTS)

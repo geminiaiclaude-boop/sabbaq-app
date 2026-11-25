@@ -37,6 +37,9 @@ object AdminPayments {
     )
     data class Settings(val countries: Map<String, CountrySettings>, val pending: Int)
 
+    /** The server's newest-first limit (admin_payment_requests). */
+    const val REQUESTS_CAP = 200
+
     suspend fun adminRequests(status: String?): Result<List<AdminRequest>> {
         if (status != null && status !in setOf("pending", "approved", "rejected")) return Result.failure(FeatureException(FeatureFailure.REJECTED))
         return SupabaseClient.adminRpc("admin_payment_requests", buildJsonObject { put("p_status", status) }).mapCatching { parseAdminRequests(it) }
@@ -70,7 +73,8 @@ object AdminPayments {
     }
 
     fun parseAdminRequests(body: String): List<AdminRequest> =
-        (json.parseToJsonElement(body) as? JsonArray).orEmpty().map { it.jsonObject }.map {
+        // A malformed row is skipped, not the whole list (audit 05 N-02), as every other admin list reads.
+        (json.parseToJsonElement(body) as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.map {
             AdminRequest(it.long("id") ?: 0, it.str("driver_id").orEmpty(), it.str("name"), it.str("phone"), it.str("country") ?: "SA",
                 it.int("months") ?: 0, it.int("amount_minor") ?: 0, it.str("currency") ?: "SAR", it.int("discount_pct") ?: 0,
                 it.str("reference").orEmpty(), it.str("receipt"), it.str("status") ?: "pending", it.str("note"), it.str("created_at").orEmpty())
@@ -78,13 +82,15 @@ object AdminPayments {
 
     fun parseSettings(body: String): Settings {
         val o = json.parseToJsonElement(body).jsonObject
-        val countries = (o["countries"] as? JsonObject).orEmpty().mapValues { (key, value) ->
-            val c = value.jsonObject
+        val countries = (o["countries"] as? JsonObject).orEmpty().mapNotNull { (key, value) ->
+            val c = value as? JsonObject ?: return@mapNotNull null
+            key to run {
             CountrySettings(key, c.str("currency") ?: (if (key == "JO") "JOD" else "SAR"), c.bool("enabled") == true,
                 c.int("price_month") ?: 0, c.int("price_quarter"), c.int("price_year"), c.int("discount_month") ?: 0,
                 c.int("discount_quarter") ?: 0, c.int("discount_year") ?: 0, c.int("promo_pct") ?: 0, c.str("promo_ends_at"),
                 c.str("promo_message"), c.str("iban"), c.str("cliq"), c.str("account_name"), c.str("bank_name"), c.str("note"), c.str("whatsapp"))
-        }
+            }
+        }.toMap()
         return Settings(countries, o.int("pending") ?: 0)
     }
 

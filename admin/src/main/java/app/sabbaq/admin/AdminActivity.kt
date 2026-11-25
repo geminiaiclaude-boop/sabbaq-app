@@ -138,23 +138,35 @@ class AdminActivity : AppCompatActivity() {
         if (savedInstanceState == null) openInboxIfAsked(intent)
         setContent {
             // The inbox reaches the phone only while signed in; notifications are asked for once in the panel (Android 13+).
+            // Granted: the notices waiting now are raised at once, not at the next half hour.
+            val inboxScope = androidx.compose.runtime.rememberCoroutineScope()
             val notificationsPermission = app.sabbaq.ui.rememberLauncherOrNull(
-                androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
-            var notificationsAsked by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
+                if (granted) inboxScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { AdminInboxJob.sync(this@AdminActivity) } }
+            }
+            // Asked once per install (audit 05 M-07: kept in memory only, a refusal was asked again at every cold start).
+            val askedPrefs = remember { getSharedPreferences("sabbaq_admin_app", android.content.Context.MODE_PRIVATE) }
+            var notificationsAsked by remember { mutableStateOf(askedPrefs.getBoolean("notifications_asked", false)) }
             androidx.compose.runtime.LaunchedEffect(session.route) {
                 when (session.route) {
                     AdminRoute.PANEL -> {
-                        AdminInboxJob.schedule(this@AdminActivity)
                         if (android.os.Build.VERSION.SDK_INT >= 33 && !notificationsAsked &&
                             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                             notificationsAsked = true
+                            askedPrefs.edit().putBoolean("notifications_asked", true).apply()
                             notificationsPermission?.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                         }
                     }
-                    AdminRoute.SIGN_IN -> AdminInboxJob.cancel(this@AdminActivity)
+                    AdminRoute.SIGN_IN -> AdminInboxJob.signedOut(this@AdminActivity)
                     else -> Unit
                 }
             }
+            // The panel's own confirmation and idle lock (audit 05 H-01): the bell and a tapped notification's inbox draw
+            // outside the panel's cover, so they wait for it to be open; a pending tap opens the inbox once unlocked.
+            var panelOpen by remember { mutableStateOf(false) }
+            androidx.compose.runtime.LaunchedEffect(session.route) { if (session.route != AdminRoute.PANEL) panelOpen = false }
+            // Scheduled only after the server confirmed the administrator (audit 05 H-07: it was scheduled before the check).
+            androidx.compose.runtime.LaunchedEffect(panelOpen) { if (panelOpen) AdminInboxJob.schedule(this@AdminActivity) }
             var mode by remember { mutableStateOf(Settings.themeMode) }
             val systemDark = isSystemInDarkTheme()
             val dark = when (mode) { ThemeMode.SYSTEM -> systemDark; ThemeMode.DARK -> true; ThemeMode.LIGHT -> false }
@@ -165,7 +177,7 @@ class AdminActivity : AppCompatActivity() {
                     onThemeChange = { mode = it; Settings.themeMode = it },
                     onLogout = { loginFlow.reset(); session.signOut() },
                     allowLogout = session.route != AdminRoute.RESUMING,
-                    isAuthenticated = session.route == AdminRoute.PANEL,
+                    isAuthenticated = session.route == AdminRoute.PANEL && panelOpen,
                     isAdmin = true,
                     notificationRequests = inboxRequests.intValue,
                 ) {
@@ -188,7 +200,10 @@ class AdminActivity : AppCompatActivity() {
                             initialInfo = session.notice?.let { stringResource(it) },
                             flow = loginFlow,
                         )
-                        AdminRoute.PANEL -> AdminPanel(onDenied = { lost -> loginFlow.reset(); session.denied(lost) })
+                        AdminRoute.PANEL -> AdminPanel(
+                            onDenied = { lost -> loginFlow.reset(); session.denied(lost) },
+                            onOpenChange = { panelOpen = it },
+                        )
                     }
                 }
             }

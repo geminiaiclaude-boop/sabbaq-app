@@ -88,8 +88,8 @@ internal fun AdminGeocodeCard(session: AdminSession) {
         }
         AdminField(stringResource(R.string.ad_google_geocoding_key_write_only), key, { key = it.trim() },
             hint = stringResource(R.string.ad_leave_empty_to_keep_the), enabled = state != null && !busy)
-        AdminField(stringResource(R.string.ad_monthly_request_cap), monthly, { monthly = it.filter(Char::isDigit) }, enabled = state != null && !busy)
-        AdminField(stringResource(R.string.ad_daily_cap_per_driver), daily, { daily = it.filter(Char::isDigit) }, enabled = state != null && !busy)
+        AdminField(stringResource(R.string.ad_monthly_request_cap), monthly, { monthly = app.sabbaq.admin.AdminInputs.digits(it) }, enabled = state != null && !busy)
+        AdminField(stringResource(R.string.ad_daily_cap_per_driver), daily, { daily = app.sabbaq.admin.AdminInputs.digits(it) }, enabled = state != null && !busy)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 stringResource(R.string.ad_places_names) +

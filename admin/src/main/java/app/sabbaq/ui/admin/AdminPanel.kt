@@ -23,9 +23,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -113,6 +111,11 @@ fun AdminPanel(
      * gone ([Boolean] true). Without it the panel shows the refusal with «retry», as it did inside the drivers' app.
      */
     onDenied: ((sessionLost: Boolean) -> Unit)? = null,
+    /**
+     * Whether the panel is open right now: confirmed and not locked (audit 05 H-01). The shell's bell and the inbox a
+     * tapped notification asks for wait on it, since they draw outside this panel's cover.
+     */
+    onOpenChange: (Boolean) -> Unit = {},
 ) {
     val session = remember { AdminSession() }
     var attempt by remember { mutableIntStateOf(0) }
@@ -126,21 +129,26 @@ fun AdminPanel(
         access = Access.CHECKING
         val result = SupabaseClient.adminAccess()
         accessFailure = result.exceptionOrNull()?.let(SupabaseClient::featureFailureOf)
-        // The role decides what the panel shows (0124); unknown, the server still decides every call.
-        if (result.getOrNull() == true) session.role = AdminRoles.of(app.sabbaq.admin.AdminRepository.myRole().getOrNull())
-        access = when (result.getOrNull()) {
-            true -> Access.GRANTED.also { session.unlock(); everGranted = true }
-            false -> Access.DENIED.also { everGranted = false }
-            null -> if (accessFailure == FeatureFailure.SESSION) Access.DENIED else Access.FAILED
+        // The role decides what the panel shows (0124). A server before 0124 answers without one (full); a role that
+        // could not be read is a failed check to retry (audit 05 H-04: read as full, a support administrator saw every
+        // section, and the first refusal then locked the panel as a lost session).
+        val role = if (result.getOrNull() == true) app.sabbaq.admin.AdminRepository.myRole() else null
+        if (role?.isFailure == true) accessFailure = SupabaseClient.featureFailureOf(role.exceptionOrNull())
+        access = when {
+            role?.isFailure == true -> if (accessFailure == FeatureFailure.SESSION) Access.DENIED else Access.FAILED
+            result.getOrNull() == true -> Access.GRANTED.also {
+                session.role = AdminRoles.of(role?.getOrNull())
+                session.unlock(); everGranted = true
+            }
+            result.getOrNull() == false -> Access.DENIED.also { everGranted = false }
+            // SESSION is now only a refusal (a renewal lost to the network is OFFLINE, audit 05 H-05).
+            else -> if (accessFailure == FeatureFailure.SESSION) Access.DENIED else Access.FAILED
         }
-        // The session is gone only when the server refused it (the saved session is wiped then); a renewal that failed
-        // for the network keeps it and is a failure to retry, never a sign-out (review 2026-11-24).
-        if (access == Access.DENIED && accessFailure == FeatureFailure.SESSION && SupabaseClient.hasSavedSession()) access = Access.FAILED
         if (access == Access.DENIED) onDenied?.invoke(accessFailure == FeatureFailure.SESSION)
     }
     // Support files of purged conversations are deleted to save storage (0085), at most once a day, in the background.
     LaunchedEffect(access) {
-        if (access != Access.GRANTED) return@LaunchedEffect
+        if (access != Access.GRANTED || !AdminRoles.can(session.role, AdminRoles.Ability.FILE_CLEANUP)) return@LaunchedEffect
         val now = System.currentTimeMillis()
         if (now - app.sabbaq.Settings.supportCleanupAtMs < 24 * 3_600_000L) return@LaunchedEffect
         // Receipt photos no request names any more go in the same daily sweep (0114); a server before 0114 has no
@@ -155,7 +163,7 @@ fun AdminPanel(
         if (access != Access.GRANTED) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                if (session.idleMillis() >= AdminSession.IDLE_LIMIT_MILLIS) session.lock(if (LocaleManager.isArabic()) "انتهت الجلسة بسبب عدم النشاط." else "The session ended due to inactivity.")
+                session.lockIfIdle()
                 delay(30_000)
             }
         }
@@ -165,6 +173,7 @@ fun AdminPanel(
         awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); session.touch() } }
     }) {
         val covered = access != Access.GRANTED || session.locked != null
+        LaunchedEffect(covered) { onOpenChange(!covered) }
         // Under the cover the panel is out of reach of TalkBack and the back key too, not only of touch (audit A6-03).
         if (access == Access.GRANTED || (everGranted && access != Access.DENIED)) Box(
             if (covered) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()
@@ -189,14 +198,19 @@ fun AdminPanel(
                 // After the idle lock the phone's own lock confirms who is there before the role is asked again
                 // (audit A6-03: the same tap reopened the panel for anyone holding an unlocked phone).
                 else -> {
-                    val confirm = rememberDeviceConfirm { attempt++ }
-                    AdminGate(session.locked.orEmpty(), retry = confirm, retryText = stringResource(R.string.adm_continue))
+                    var unavailable by remember { mutableStateOf(false) }
+                    val confirm = rememberDeviceConfirm(onUnavailable = { unavailable = true }) { attempt++ }
+                    AdminGate(
+                        if (unavailable) stringResource(R.string.adm_lock_unavailable) else session.locked.orEmpty(),
+                        retry = { unavailable = false; confirm() },
+                        retryText = stringResource(R.string.adm_continue),
+                    )
                 }
             }
         }
         AdminToastHost(Modifier.align(Alignment.TopCenter))
     }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { AdminToast.reset() } }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { AdminToast.reset(); onOpenChange(false) } }
 }
 
 /**
@@ -215,24 +229,30 @@ private fun AdminCover(opaque: Boolean, content: @Composable () -> Unit) {
 
 /**
  * Asks for the phone's own unlock (PIN, pattern or fingerprint) and then runs [onConfirmed]; a phone with no screen
- * lock has nothing to ask, so it runs at once.
+ * lock has nothing to ask, so it runs at once. A phone with a lock whose confirmation cannot be shown stays locked
+ * ([onUnavailable], audit 05 H-02: any failure opened the panel without a check).
  */
 @Composable
-private fun rememberDeviceConfirm(onConfirmed: () -> Unit): () -> Unit {
+private fun rememberDeviceConfirm(onUnavailable: () -> Unit, onConfirmed: () -> Unit): () -> Unit {
     val context = androidx.compose.ui.platform.LocalContext.current
     val latest = androidx.compose.runtime.rememberUpdatedState(onConfirmed)
+    val latestUnavailable = androidx.compose.runtime.rememberUpdatedState(onUnavailable)
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
     ) { result -> if (result.resultCode == android.app.Activity.RESULT_OK) latest.value() }
     return remember(context) {
         {
             val keyguard = context.getSystemService(android.app.KeyguardManager::class.java)
-            @Suppress("DEPRECATION")
-            val intent = if (keyguard?.isDeviceSecure == true) keyguard.createConfirmDeviceCredentialIntent(
-                if (LocaleManager.isArabic()) "لوحة إدارة سبّاق" else "Sabbaq administration",
-                if (LocaleManager.isArabic()) "تأكيد أنك صاحب الجوال" else "Confirm it is you",
-            ) else null
-            if (intent == null) latest.value() else runCatching { launcher.launch(intent) }.onFailure { latest.value() }
+            if (keyguard?.isDeviceSecure != true) latest.value()
+            else {
+                @Suppress("DEPRECATION")
+                val intent = keyguard.createConfirmDeviceCredentialIntent(
+                    if (LocaleManager.isArabic()) "لوحة إدارة سبّاق" else "Sabbaq administration",
+                    if (LocaleManager.isArabic()) "تأكيد أنك صاحب الجوال" else "Confirm it is you",
+                )
+                if (intent == null) latestUnavailable.value()
+                else runCatching { launcher.launch(intent) }.onFailure { latestUnavailable.value() }
+            }
         }
     }
 }
@@ -367,7 +387,7 @@ private fun AdminWorkspace(session: AdminSession) {
             // Each section and part keeps its saved drafts while another one is open (review admin #14, #19).
             val pages = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
             pages.SaveableStateProvider(shownSection.name) { when (shownSection) {
-                AdminSection.HOME -> AdminHomeSection(h, homeFailure, homeLoading, onRefresh = { homeReload++ }, go = go)
+                AdminSection.HOME -> AdminHomeSection(h, homeFailure, homeLoading, onRefresh = { homeReload++ }, go = go, role = session.role)
                 AdminSection.STATS -> AdminStatsSection(session, go)
                 AdminSection.DRIVERS -> AdminDriversSection(session, consume, open)
                 AdminSection.PAYMENTS -> Column(Modifier.fillMaxSize()) {

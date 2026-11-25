@@ -406,7 +406,7 @@ object AdminRepository {
             },
             byVersion = (root["by_version"] as? JsonArray).orEmpty().mapNotNull { element ->
                 val row = element as? JsonObject ?: return@mapNotNull null
-                AdminBuildResponse(row.str("app_version") ?: return@mapNotNull null, row["running"]?.toString() != "false", row.int("devices") ?: 0,
+                AdminBuildResponse(row.str("app_version") ?: return@mapNotNull null, row.bool("running") != false, row.int("devices") ?: 0,
                     (row["p50"] as? JsonPrimitive)?.doubleOrNull?.let { Math.round(it) },
                     (row["p90"] as? JsonPrimitive)?.doubleOrNull?.let { Math.round(it) }, row.int("samples") ?: 0)
             },
@@ -567,10 +567,12 @@ object AdminRepository {
 
     // ---- Activation codes
 
+    // A function, not a table read (audit 05 H-03): a limited role passes is_admin() only inside its own functions
+    // (0124), so the read always came back empty for «payments». One more row than the page says whether more follow.
     suspend fun codes(offset: Int): Result<AdminPageOf<AdminCode>> =
-        SupabaseClient.adminRead("activation_codes", "code,days,batch,redeemed_by,redeemed_at,revoked,created_at", "created_at.desc", PAGE_SIZE + 1, offset)
-            .mapCatching { page ->
-                val list = rows(page.body).mapNotNull { row ->
+        SupabaseClient.adminRpc("admin_list_codes", buildJsonObject { put("p_limit", PAGE_SIZE + 1); put("p_offset", offset.coerceAtLeast(0)) })
+            .mapCatching { body ->
+                val list = rows(body).mapNotNull { row ->
                     AdminCode(row.str("code") ?: return@mapNotNull null, row.int("days"), row.str("batch"),
                         row.str("redeemed_by"), row.bool("revoked") == true, row.instant("created_at"), row.instant("redeemed_at"))
                 }
@@ -798,8 +800,12 @@ object AdminRepository {
     fun notificationExpiry() = if (adminAr) linkedMapOf(0 to "لا ينتهي (يُحذف بعد 90 يومًا)", 1 to "يوم", 3 to "3 أيام", 7 to "أسبوع", 30 to "30 يومًا")
         else linkedMapOf(0 to "Does not expire (deleted after 90 days)", 1 to "A day", 3 to "3 days", 7 to "A week", 30 to "30 days")
 
+    const val NOTIFICATIONS_CAP = 100
+    /** The server's limit of one drivers' export (admin_export_drivers, 0030). */
+    const val EXPORT_DRIVERS_CAP = 20_000
+
     suspend fun notifications(): Result<List<AdminNotification>> =
-        SupabaseClient.adminRpc("admin_list_notifications", buildJsonObject { put("p_limit", 100) }).mapCatching { body ->
+        SupabaseClient.adminRpc("admin_list_notifications", buildJsonObject { put("p_limit", NOTIFICATIONS_CAP) }).mapCatching { body ->
             rows(body).mapNotNull { row ->
                 val id = row.str("id") ?: return@mapNotNull null
                 AdminNotification(id, row.str("driver_id") == null, row.str("driver_name"), row.str("title").orEmpty(),
@@ -1010,6 +1016,10 @@ object AdminRepository {
 internal fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
 internal fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.let { it.intOrNull ?: it.doubleOrNull?.takeIf { d -> d % 1.0 == 0.0 && d in Int.MIN_VALUE.toDouble()..Int.MAX_VALUE.toDouble() }?.toInt() }
 internal fun JsonObject.bool(key: String): Boolean? = (this[key] as? JsonPrimitive)?.booleanOrNull
+/** A count or an amount past Int (audit 05 N-05: read through int() it became 0). */
+internal fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.let {
+    it.longOrNull ?: it.doubleOrNull?.takeIf { d -> d % 1.0 == 0.0 && d in Long.MIN_VALUE.toDouble()..Long.MAX_VALUE.toDouble() }?.toLong()
+}
 internal fun JsonObject.instant(key: String): Instant? = str(key)?.let { raw ->
     runCatching { Instant.parse(raw) }.getOrNull() ?: runCatching { java.time.OffsetDateTime.parse(raw).toInstant() }.getOrNull()
 }

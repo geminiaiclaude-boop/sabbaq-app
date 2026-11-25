@@ -62,7 +62,7 @@ internal fun SendTimePicker(later: Boolean, onLater: (Boolean) -> Unit, day: Int
             })
         }
     }
-    AdminField(stringResource(R.string.ad_send_clock), time, { v -> onTime(v.filter { it.isDigit() || it == ':' }.take(5)) }, ltr = true,
+    AdminField(stringResource(R.string.ad_send_clock), time, { v -> onTime(app.sabbaq.admin.AdminInputs.normalizeDigits(v).filter { it in '0'..'9' || it == ':' }.take(5)) }, ltr = true,
         hint = "21:30", enabled = enabled, modifier = Modifier.testTag("admin-send-clock"))
     val at = SendTime.at(day, time)
     val problem = SendTime.problem(at)

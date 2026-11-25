@@ -15,6 +15,12 @@ object AdminInputs {
     private const val MAX_CONTACT_URL_BYTES = 2048
     val WHATSAPP = Regex("^[1-9]\\d{7,14}$")
 
+    /**
+     * The digits of what was typed, Arabic-Indic and Persian ones read as Latin (audit 05 N-01: isDigit kept «٢٠» on
+     * screen, then toIntOrNull read it as nothing and a discount became 0).
+     */
+    fun digits(value: String): String = normalizeDigits(value).filter { it in '0'..'9' }
+
     fun normalizeDigits(value: String): String = buildString(value.length) {
         for (char in value) append(
             when (char) {
@@ -76,8 +82,10 @@ object AdminInputs {
         "https://wa.me/$digits?text=" + java.net.URLEncoder.encode(text, "UTF-8").replace("+", "%20")
 
     // A real https address: a host, no user part to disguise it, no control marks (audit A6-18: «https://» alone passed).
+    // The server's limit, in bytes (0004: octet_length <= 2048; audit 05 M-06: 300 characters here refused a longer
+    // valid link, and a stored one made the whole offer policy unreadable).
     fun isHttpsContact(value: String): Boolean =
-        value.length <= 300 && value.none { it.isWhitespace() || it.isISOControl() || it in '\u200b'..'\u200f' || it in '\u202a'..'\u202e' } &&
+        value.toByteArray(Charsets.UTF_8).size <= MAX_CONTACT_URL_BYTES && value.none { it.isWhitespace() || it.isISOControl() || it in '\u200b'..'\u200f' || it in '\u202a'..'\u202e' } &&
             runCatching { java.net.URI(value) }.getOrNull()?.let { it.scheme == "https" && it.rawUserInfo == null && !it.host.isNullOrBlank() } == true
 
     /**

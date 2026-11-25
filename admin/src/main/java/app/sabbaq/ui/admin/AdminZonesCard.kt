@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -255,9 +254,13 @@ internal fun AdminZonesCard(session: AdminSession) {
         Text(stringResource(R.string.ad_zone_tabs), style = MaterialTheme.typography.titleSmall)
         Text(stringResource(R.string.ad_zone_tabs_help), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Every country's saved places parsed once per policy, not per tab on every keystroke (audit 05 N-06).
+        val savedByTab = androidx.compose.runtime.remember(policy) {
+            policy?.countries?.values.orEmpty().flatMap { co -> ZoneJson.parse(co.zonesJson) }.groupingBy { it.category }.eachCount()
+        }
         custom.forEach { c ->
             // Places of the tab in every country as saved, and in the list being edited here.
-            val saved = policy?.countries?.values?.sumOf { co -> ZoneJson.parse(co.zonesJson).count { it.category == c.id } } ?: 0
+            val saved = savedByTab[c.id] ?: 0
             val inUse = saved > 0 || zones.any { it.category == c.id }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("admin-zone-tab-${c.id}")) {
                 Column(Modifier.weight(1f)) {
@@ -276,9 +279,9 @@ internal fun AdminZonesCard(session: AdminSession) {
 
         Text(stringResource(R.string.ad_zone_limits), style = MaterialTheme.typography.titleSmall)
         AdminField(stringResource(R.string.ad_zones_a_driver_may_have), maxZones,
-            { maxZones = it.filter(Char::isDigit).take(3) }, enabled = policy != null && !busy)
+            { maxZones = app.sabbaq.admin.AdminInputs.digits(it).take(3) }, enabled = policy != null && !busy)
         AdminField(stringResource(R.string.ad_the_engine_ignores_default_zones), proximity,
-            { proximity = it.filter { c -> c.isDigit() || c == '.' }.take(6) }, enabled = policy != null && !busy)
+            { proximity = app.sabbaq.admin.AdminInputs.normalizeDigits(it).filter { c -> c in '0'..'9' || c == '.' }.take(6) }, enabled = policy != null && !busy)
         SabbaqButton(stringResource(R.string.ad_save_zone_limits), enabled = policy != null && !busy, style = SabbaqButtonStyle.Secondary,
             modifier = Modifier.testTag("admin-zones-limits-save"), onClick = {
                 val m = app.sabbaq.admin.AdminInputs.normalizeDigits(maxZones).trim().toIntOrNull()
@@ -450,7 +453,7 @@ internal fun AdminDriverZoneLimitDialog(session: AdminSession, driverId: String,
                     Text(stringResource(R.string.ad_default_limit_0_no_limit, it.default), style = MaterialTheme.typography.bodySmall)
                 }
                 AdminField(stringResource(R.string.ad_this_driver_s_limit_empty), value,
-                    { value = it.filter(Char::isDigit).take(3) }, enabled = !busy)
+                    { value = app.sabbaq.admin.AdminInputs.digits(it).take(3) }, enabled = !busy)
                 message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }
         },

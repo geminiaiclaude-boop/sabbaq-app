@@ -220,7 +220,7 @@ object AdminControl {
         if (t.length !in 5..120) return false
         if (EMAIL.matches(t)) return true
         if (!PHONE.matches(t)) return false
-        val digits = t.filter(Char::isDigit).removePrefix("00")
+        val digits = AdminInputs.digits(t).removePrefix("00")
         // The server takes a Saudi 05XXXXXXXX or a full Saudi or Jordanian number, nothing partial.
         return Regex("^05[0-9]{8}$").matches(digits) || Regex("^(966|962)[0-9]{8,9}$").matches(digits)
     }

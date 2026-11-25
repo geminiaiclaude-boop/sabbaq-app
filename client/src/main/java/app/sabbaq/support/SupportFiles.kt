@@ -4,6 +4,7 @@ import android.content.Context
 import app.sabbaq.network.SupabaseClient
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -61,9 +62,16 @@ object SupportFiles {
         if (!local.renameTo(file)) runCatching { local.copyTo(file, overwrite = true); local.delete() }
     }
 
+    private val sweeper = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * Forgets every cached file. The generation moves at once, so a download still on the wire is never written; the
+     * files go under the write lock, off the main thread (audit 05 M-05: a write that had passed the generation check
+     * could rename its file in just after the deletion, and the deletion ran on the main thread).
+     */
     fun clear() {
         generation.incrementAndGet()
-        runCatching { dir?.listFiles()?.forEach { it.delete() } }
+        sweeper.launch { mutex.withLock { runCatching { dir?.listFiles()?.forEach { it.delete() } } } }
     }
 
     private fun trim() {

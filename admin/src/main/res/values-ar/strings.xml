@@ -24,6 +24,7 @@
     <string name="adm_failed_offline">لا يوجد اتصال بالشبكة؛ تعذر التحقق من صلاحية الإدارة.</string>
     <string name="adm_failed">تعذر التحقق من صلاحية الإدارة الآن. أعد المحاولة بعد قليل.</string>
     <string name="adm_continue">متابعة</string>
+    <string name="adm_lock_unavailable">تعذّر عرض قفل الجوال للتأكيد، فتبقى اللوحة مقفلة. حاول مجددًا أو سجّل الخروج.</string>
     <string name="adm_panel_title">لوحة الإدارة</string>
     <string name="adm_panel_sub">راجع الحالة قبل تنفيذ أي إجراء. تُقفل اللوحة بعد 15 دقيقة من عدم النشاط.</string>
     <string name="adm_section_waiting_cd">%1$s، %2$d بانتظارك</string>
@@ -832,4 +833,6 @@
     <string name="ad_audit_export_days">تصدير السجل (بالتصفية أعلاه)</string>
     <string name="ad_audit_export">تصدير سجل التدقيق (CSV)</string>
     <string name="ad_role_line">الصلاحيات: %1$s · %2$s</string>
+    <string name="ad_list_capped">تُعرض أحدث %1$d فقط؛ الأقدم ليست في هذه القائمة.</string>
+    <string name="ad_export_capped">الملف فيه أول %1$d سائق فقط: الخادم لا يصدّر أكثر دفعة واحدة.</string>
 </resources>
