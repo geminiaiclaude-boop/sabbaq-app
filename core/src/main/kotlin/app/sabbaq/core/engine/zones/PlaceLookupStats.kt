@@ -46,7 +46,8 @@ class PlaceLookupStats(private val remember: Int = 500) {
         /** The outcome of [ZoneEngine.locate]. */
         fun outcomeOf(located: ZoneEngine.Located): Outcome = when {
             located.point == null -> Outcome.NONE
-            located.kind == "plus_code" || located.kind == "natl_code" -> Outcome.CODE
+            // A district is placed by the address's own words, as a code is: counted with them, not as a name found.
+            located.kind == "plus_code" || located.kind == "natl_code" || located.kind == "district" -> Outcome.CODE
             located.matchType == "exact" -> Outcome.EXACT
             else -> Outcome.FUZZY
         }

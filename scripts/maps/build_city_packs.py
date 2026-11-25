@@ -146,10 +146,11 @@ def main():
         packs.append(p)
     # Each city's names file SHA (build_street_names.py) stays with its pack: without it every phone would fetch its
     # names file again the day this manifest goes up.
-    names_sha = {q["id"]: q["names_sha256"] for q in ((published or {}).get("packs") or []) if q.get("names_sha256")}
-    for p in packs:
-        if p["id"] in names_sha:
-            p["names_sha256"] = names_sha[p["id"]]
+    for key in ("names_sha256", "districts_sha256"):
+        kept = {q["id"]: q[key] for q in ((published or {}).get("packs") or []) if q.get(key)}
+        for p in packs:
+            if p["id"] in kept:
+                p[key] = kept[p["id"]]
     if a.only:
         rebuilt = {p["id"] for p in packs}
         packs = [q for q in (published or {}).get("packs") or [] if q.get("id") not in rebuilt] + packs

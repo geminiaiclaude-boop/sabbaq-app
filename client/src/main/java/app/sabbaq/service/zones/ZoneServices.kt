@@ -104,6 +104,8 @@ object ZoneStore : ZoneEnvironment {
             } finally {
                 loaded.countDown()
             }
+            // The district outlines the zone stage places an address by when its name is not in the cache.
+            runCatching { CityIndexStore.loadDistricts(app) }
         }, "sabbaq-zone-cache").apply { isDaemon = true }.start()
     }
 
@@ -145,6 +147,8 @@ object ZoneStore : ZoneEnvironment {
     }
 
     override fun poiIndex(): PoiIndex? = index
+
+    override fun districts(): List<app.sabbaq.core.engine.zones.CityIndex.District> = CityIndexStore.loadedDistricts()
 
     override fun nowMs(): Long = System.currentTimeMillis()
 

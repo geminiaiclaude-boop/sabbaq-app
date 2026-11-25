@@ -186,10 +186,12 @@ object MapPackStore {
      * The city's district boundaries built with the monthly maps (scripts/maps/build_districts.py),
      * in CityIndex.encodeDistricts' format; null when not published yet or unreachable.
      */
-    fun districts(packId: String): String? {
+    fun districts(packId: String, version: String? = null): String? {
         if (!Regex("^[a-z0-9_-]{1,40}$").matches(packId)) return null
+        // `?v=` the manifest's SHA: a cached copy of the older file is never served for the new one.
+        val url = base() + "districts/$packId.json" + (version?.takeIf { Regex("^[0-9a-f]{64}$").matches(it) }?.let { "?v=$it" } ?: "")
         return runCatching {
-            http.newCall(Request.Builder().url(base() + "districts/$packId.json").build()).execute().use { r -> FileWrites.boundedText(r, 4L * 1024 * 1024) }
+            http.newCall(Request.Builder().url(url).build()).execute().use { r -> FileWrites.boundedText(r, 4L * 1024 * 1024) }
         }.getOrNull()
     }
 

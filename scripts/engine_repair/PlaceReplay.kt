@@ -4,6 +4,8 @@ import app.sabbaq.core.engine.EnginePolicy
 import app.sabbaq.core.engine.RideApp
 import app.sabbaq.core.engine.RideApps
 import app.sabbaq.core.engine.SampleReplay
+import app.sabbaq.core.engine.zones.CityIndex
+import app.sabbaq.core.engine.zones.DistrictMatch
 import app.sabbaq.core.engine.zones.PlusCodes
 import app.sabbaq.core.engine.zones.PoiIndex
 import app.sabbaq.core.engine.zones.ZoneCacheWarm
@@ -30,7 +32,7 @@ import kotlinx.serialization.json.jsonPrimitive
  */
 val NAMED = Regex("^[a-z]+(_[a-z0-9]+)+$")
 
-class City(val id: String, val lat: Double, val lng: Double, val index: PoiIndex, val size: Int)
+class City(val id: String, val lat: Double, val lng: Double, val index: PoiIndex, val size: Int, val districts: List<CityIndex.District>)
 
 fun main(args: Array<String>) {
     val policy = EnginePolicy.parse(Json.parseToJsonElement(File(args[1]).readText(Charsets.UTF_8)) as JsonObject).getOrThrow()
@@ -46,9 +48,14 @@ fun main(args: Array<String>) {
         val root = JsonObject(entries.mapValues { (_, n) ->
             JsonObject(mapOf("points" to JsonArray(n.points.map { p -> JsonObject(mapOf("lat" to JsonPrimitive(p[0]), "lng" to JsonPrimitive(p[1]))) })))
         })
-        City(id, (b[1] + b[3]) / 2, (b[0] + b[2]) / 2, PoiIndex(root), entries.size)
+        // The city's district outlines as the phone keeps them (CityIndexStore, maps/sa/districts/<city>.json).
+        val ds = File(File(args[2]).parentFile, "districts/$id.json").takeIf { it.isFile }
+            ?.let { CityIndex.decodeDistricts(it.readText(Charsets.UTF_8))?.third }.orEmpty()
+        City(id, (b[1] + b[3]) / 2, (b[0] + b[2]) / 2, PoiIndex(root), entries.size, ds)
     }
-    println("cities ${cities.size}: " + cities.joinToString { "${it.id}=${it.size}" })
+    println("cities ${cities.size}: " + cities.joinToString { "${it.id}=${it.size}/${it.districts.size}d" })
+    var districtNanos = 0L
+    var districtCalls = 0
     val samples = Json.parseToJsonElement(File(args[0]).readText(Charsets.UTF_8)).jsonArray
     val outcome = LinkedHashMap<String, Int>()
     val byCity = LinkedHashMap<String, Int>()
@@ -87,19 +94,36 @@ fun main(args: Array<String>) {
         }
         val plus = cities.firstNotNullOfOrNull { c -> PlusCodes.resolve(c.lat, c.lng, dest) }
         val code = PlusCodes.nationalCode(dest)
+        val district = if (plus == null && best?.second != "exact") {
+            val t0 = System.nanoTime()
+            val d = cities.firstNotNullOfOrNull { c -> DistrictMatch.find(dest, c.districts)?.let { c to it } }
+            districtNanos += System.nanoTime() - t0; districtCalls++
+            d
+        } else null
         val kind = when {
             plus != null -> "plus_code"
             best?.second == "exact" -> "exact"
+            district != null -> "district"
             code != null -> "national_code"
             best != null -> best.second
             else -> "not_found"
         }
+        if (district != null) best = district.first to "district"
         outcome.merge(kind, 1, Int::plus)
         best?.let { byCity.merge(it.first.id, 1, Int::plus) }
-        if (kind != "exact" && kind != "plus_code") notExact += "$kind | ${best?.first?.id ?: "-"} | $dest"
+        if (kind != "exact" && kind != "plus_code") notExact += "$kind | ${best?.first?.id ?: "-"} | $dest" +
+            (district?.let { " => ${it.second.name}" } ?: "")
     }
     println("destinations (distinct) " + seen.size)
     println("OUTCOME " + outcome.entries.joinToString { "${it.key}=${it.value}" })
     println("CITY " + byCity.entries.joinToString { "${it.key}=${it.value}" })
+    // The phone holds one city: the cost an offer waits is one search over that city's districts, keys already built.
+    cities.maxByOrNull { it.districts.size }?.let { c ->
+        val probe = "Bosna Grill بوسنا جريل, As Salamah"
+        repeat(2000) { DistrictMatch.find(probe, c.districts) }
+        val t0 = System.nanoTime()
+        repeat(10000) { DistrictMatch.find(probe, c.districts) }
+        println("district search on ${c.id} (${c.districts.size} districts): ${(System.nanoTime() - t0) / 10000 / 1000.0} us per offer")
+    }
     notExact.sorted().forEach { println("   $it") }
 }

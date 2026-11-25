@@ -216,13 +216,18 @@ object CityIndex {
     }.getOrDefault(true)
 
     /** A district boundary of the driver's city: its name, admin level (deeper is smaller) and outline. */
-    class District(val name: String, val level: Int, val ring: List<DoubleArray>)
+    class District(val name: String, val level: Int, val ring: List<DoubleArray>,
+                   /** Its other names, the Latin one first when the map has it («As Salamah» for «السلامة»). */
+                   val alt: List<String> = emptyList())
 
     /**
      * Every district boundary in the city's box, downloaded once with the city (a few hundred KB):
      * «استخدم حدود …» and «حيّي الحالي» then answer at once and offline, without the public map
      * servers that took 22-40 s or nothing at all (2026-10-31).
      */
+    private val ALT_NAME_TAGS = listOf("name", "name:en", "name:ar", "alt_name", "alt_name:en", "alt_name:ar",
+        "official_name", "official_name:en", "old_name")
+
     fun districtsQuery(box: GeoBox): String =
         "[out:json][timeout:90];rel[boundary=administrative][admin_level~\"^(9|10|11)$\"](${box.south},${box.west},${box.north},${box.east});out geom;"
 
@@ -234,6 +239,8 @@ object CityIndex {
                 tags?.get(k)?.primitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
             } ?: return@mapNotNull null
             val level = tags?.get("admin_level")?.primitive?.contentOrNull?.toIntOrNull() ?: 0
+            val alt = ALT_NAME_TAGS.flatMap { k -> tags?.get(k)?.primitive?.contentOrNull.orEmpty().split(';') }
+                .map { it.trim() }.filter { it.isNotEmpty() && it != name }.distinct().take(6)
             val ways = (rel["members"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
                 .filter { it["type"]?.primitive?.contentOrNull == "way" && it["role"]?.primitive?.contentOrNull != "inner" }
                 .map { m ->
@@ -246,7 +253,7 @@ object CityIndex {
                 }
                 .filter { it.size >= 2 }
             val ring = assembleRing(ways)
-            if (ring.size >= 3) District(name, level, simplify(ring, max)) else null
+            if (ring.size >= 3) District(name, level, simplify(ring, max), alt) else null
         }
     }
 
@@ -264,6 +271,7 @@ object CityIndex {
             districts.forEach { d ->
                 add(buildJsonObject {
                     put("n", d.name); put("l", d.level)
+                    if (d.alt.isNotEmpty()) put("a", buildJsonArray { d.alt.forEach { add(JsonPrimitive(it)) } })
                     put("p", buildJsonArray { d.ring.forEach { add(buildJsonArray { add(JsonPrimitive(it[0])); add(JsonPrimitive(it[1])) }) } })
                 })
             }
@@ -279,7 +287,8 @@ object CityIndex {
             val d = e as? JsonObject ?: return@mapNotNull null
             val ring = ZoneCacheWarm.corners(d["p"] as? JsonArray ?: return@mapNotNull null)
             if (ring.size < 3) null
-            else District(d["n"]?.primitive?.contentOrNull ?: return@mapNotNull null, d["l"]?.primitive?.contentOrNull?.toIntOrNull() ?: 0, ring)
+            else District(d["n"]?.primitive?.contentOrNull ?: return@mapNotNull null, d["l"]?.primitive?.contentOrNull?.toIntOrNull() ?: 0, ring,
+                (d["a"] as? JsonArray).orEmpty().mapNotNull { it.primitive?.contentOrNull?.trim()?.takeIf(String::isNotEmpty) })
         }
         Triple(city, at, list)
     }.getOrNull()

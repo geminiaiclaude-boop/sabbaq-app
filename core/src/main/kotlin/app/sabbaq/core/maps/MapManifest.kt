@@ -24,6 +24,12 @@ data class MapPack(
      * within the manifest's day (owner, 2026-11-22). Absent from older manifests: then the monthly refresh as before.
      */
     val names_sha256: String? = null,
+    /**
+     * The SHA-256 of the city's district outlines (`districts/<id>.json`, scripts/maps/build_districts.py), read the
+     * same way: the phone places an address by its district's names (DistrictMatch), so a file given the districts'
+     * Latin names reaches every phone within the day (owner, 2026-11-24). Absent: the monthly refresh as before.
+     */
+    val districts_sha256: String? = null,
 ) {
     val west get() = bbox[0]
     val south get() = bbox[1]
@@ -66,6 +72,7 @@ object MapPacks {
         val ok = m.packs.all { p ->
             ID.matches(p.id) && FILE.matches(p.file) && SHA.matches(p.sha256) && p.bytes in 1..MAX_BYTES &&
                 (p.names_sha256 == null || SHA.matches(p.names_sha256)) &&
+                (p.districts_sha256 == null || SHA.matches(p.districts_sha256)) &&
                 p.bbox.size == 4 && p.west < p.east && p.south < p.north &&
                 p.south >= -90 && p.north <= 90 && p.west >= -180 && p.east <= 180
         }

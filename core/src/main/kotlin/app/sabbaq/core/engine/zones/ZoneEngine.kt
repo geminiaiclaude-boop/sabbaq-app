@@ -12,6 +12,8 @@ interface ZoneEnvironment {
     /** Queue an address (or a national short address) for geocoding into the place cache. */
     fun requestGeocode(text: String)
     fun nowMs(): Long
+    /** The city's district outlines on the phone, already in memory (never read from disk while an offer waits). */
+    fun districts(): List<CityIndex.District> = emptyList()
 }
 
 /** `aI`: where the destination was placed and why it was excluded. */
@@ -109,9 +111,11 @@ class ZoneEngine(
         }
 
         if (includeOn && !ZoneAliases.matches(dest, config.destZonesJson, rules)) {
-            val c = firm
+            val area = located?.area
+            val areaIn = area?.let { DistrictMatch.relation(it, config.destZonesJson) }
+            val c = firm?.takeUnless { areaIn == -1 }
             if (c != null) {
-                val inside = ZoneGeo.insideAny(c[0], c[1], config.destZonesJson)
+                val inside = if (areaIn != null) areaIn == 1 else ZoneGeo.insideAny(c[0], c[1], config.destZonesJson)
                 var onTheWay = false
                 if (!inside && config.destZonesOnTheWayEnabled && driverKnown) {
                     // The straight line to the destination: no route service is wired, so a route budget never turned the
@@ -155,7 +159,8 @@ class ZoneEngine(
         var distanceM: Double? = null
         var conclusive = true
         if (userExclude) {
-            val r = classify(coords, pointKind, matchType, precision, config.destExcludeZonesJson)
+            val r = located?.area?.let { DistrictMatch.relation(it, config.destExcludeZonesJson) to null }
+                ?: classify(coords, pointKind, matchType, precision, config.destExcludeZonesJson)
             when (r.first) {
                 -1 -> conclusive = false
                 1 -> { reason = "dest_excluded_zone"; source = "user"; distanceM = r.second }
@@ -163,7 +168,8 @@ class ZoneEngine(
             if (r.first == -1) queueOnce(dest!!)
         }
         if (reason == null && globalOn) {
-            val r = classify(coords, pointKind, matchType, precision, globalJson)
+            val r = located?.area?.let { DistrictMatch.relation(it, globalJson) to null }
+                ?: classify(coords, pointKind, matchType, precision, globalJson)
             when (r.first) {
                 -1 -> { conclusive = false; queueOnce(dest!!) }
                 1 -> { reason = "dest_global_excluded_zone"; source = "global"; distanceM = r.second }
@@ -223,7 +229,9 @@ class ZoneEngine(
      * cache. [pendingCode] is a national address the cache does not hold yet (the caller asks for it); with no exact text
      * match its point is unknown until then. One source for [evaluate] and the zone diagnosis.
      */
-    class Located(val point: DoubleArray?, val kind: String, val matchType: String?, val precisionM: Double, val pendingCode: String?)
+    class Located(val point: DoubleArray?, val kind: String, val matchType: String?, val precisionM: Double, val pendingCode: String?,
+                  /** The district outline when the destination was placed by the district its address names. */
+                  val area: List<DoubleArray>? = null)
 
     fun locate(dest: String, dLat: Double, dLng: Double, config: EngineConfig): Located {
         var coords: DoubleArray? = null
@@ -235,11 +243,23 @@ class ZoneEngine(
         }
         val plus = PlusCodes.resolve(dLat, dLng, dest)
         if (plus != null) return Located(doubleArrayOf(plus.lat, plus.lng), "plus_code", matchType, plus.precisionM, null)
-        val code = PlusCodes.nationalCode(dest) ?: return Located(coords, "text", matchType, precision, null)
+        val code = PlusCodes.nationalCode(dest) ?: return byDistrict(dest, null) ?: Located(coords, "text", matchType, precision, null)
         val hit = env.poiIndex()?.nationalCode(code, dLat, dLng)
         if (hit != null) return Located(hit, "natl_code", matchType, 40.0, null)
-        return if (matchType != "exact") Located(null, "natl_code_pending", matchType, precision, code)
+        return if (matchType != "exact") byDistrict(dest, code) ?: Located(null, "natl_code_pending", matchType, precision, code)
             else Located(coords, "text", matchType, precision, code)
+    }
+
+    /**
+     * The name found no place: the district the address names («Bosna Grill, As Salamah», «…، حي المروة، جدة») from the
+     * outlines on the phone, an area that decides a zone only when it lies wholly inside or outside it. Only after an
+     * exact name failed, over the city's ~150 districts in memory: the offer waits under a millisecond for it.
+     */
+    private fun byDistrict(dest: String, code: String?): Located? {
+        if (lastResolved?.coords?.matchType == "exact" && lastResolved?.text == dest) return null
+        val d = DistrictMatch.find(dest, env.districts()) ?: return null
+        val (centre, radiusM) = DistrictMatch.centre(d.ring)
+        return Located(centre, "district", "exact", radiusM, code, d.ring)
     }
 
     private fun resolve(index: PoiIndex, text: String, dLat: Double, dLng: Double, maxKm: Double, words: SkeletonWords): ResolvedCoords {

@@ -110,8 +110,19 @@ def parse(body):
         ways = [[(g["lat"], g["lon"]) for g in m.get("geometry", []) if "lat" in g and "lon" in g]
                 for m in rel.get("members", []) if m.get("type") == "way" and m.get("role") != "inner"]
         ring = assemble_ring([w for w in ways if len(w) >= 2])
+        # Every other name the district goes by («As Salamah» beside «السلامة»): offers write it in either script and
+        # the phone places an address by its district's name (DistrictMatch).
+        alt = []
+        for k in ("name", "name:en", "name:ar", "alt_name", "alt_name:en", "alt_name:ar", "official_name", "official_name:en", "old_name"):
+            for v in tags.get(k, "").split(";"):
+                v = v.strip()
+                if v and v != name and v not in alt:
+                    alt.append(v)
         if len(ring) >= 3:
-            out.append({"n": name, "l": level, "p": [[round(p[0], 6), round(p[1], 6)] for p in simplify(ring, MAX_CORNERS)]})
+            d = {"n": name, "l": level, "p": [[round(p[0], 6), round(p[1], 6)] for p in simplify(ring, MAX_CORNERS)]}
+            if alt:
+                d["a"] = alt[:6]
+            out.append(d)
     return out
 
 
@@ -141,10 +152,25 @@ def main():
         print(f"{c['id']}: {len(districts)} districts, {os.path.getsize(path) / 1024:.0f} KB")
         done.append((c["id"], path))
         time.sleep(5)  # the public servers ask for pauses between heavy queries
+    # The manifest names each city's districts file by its SHA-256: a phone fetches it again within the day it rereads
+    # the manifest (owner, 2026-11-24), as the names files. Files first, the manifest last.
+    from build_city_packs import published_manifest, sha256
+    manifest = published_manifest()
+    if manifest is not None:
+        shas = {city: sha256(path) for city, path in done}
+        for p in manifest.get("packs", []):
+            if p.get("id") in shas:
+                p["districts_sha256"] = shas[p["id"]]
+        mpath = os.path.join(a.out, "manifest.json")
+        with open(mpath, "w", encoding="utf-8") as f:
+            json.dump(manifest, f, ensure_ascii=False, indent=1)
+        print(f"manifest with the districts' SHA: {mpath}")
     if a.upload:
         for city, path in done:
             upload(path, f"sa/districts/{city}.json", "application/json", "max-age=86400")
         print(f"uploaded {len(done)} cities")
+        if manifest is not None:
+            upload(mpath, "sa/manifest.json", "application/json", "max-age=3600")
     if failed:
         print("failed: " + ", ".join(failed))
         # A city that failed fails the run (audit A8-17); the others are already published.

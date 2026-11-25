@@ -51,6 +51,9 @@ class LoadOnce<T : Any> {
     }
 
     fun set(next: T?) = synchronized(this) { value = next; done = true }
+
+    /** The value when it is loaded already, without loading it. */
+    fun peek(): T? = if (done) value else null
 }
 
 /**
@@ -68,6 +71,7 @@ object CityIndexStore {
     private const val NAMES_FILE = "city_names.json"
     private const val NAMES_STATE_FILE = "city_names.sha"
     private const val MONTH_MS = 30L * 24 * 3600 * 1000
+    private const val DISTRICTS_STATE_FILE = "city_districts.sha"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
     private val json = Json { ignoreUnknownKeys = true }
@@ -99,6 +103,12 @@ object CityIndexStore {
         namesCount = Triple(stored.first, stored.second, n)
         return n
     }
+
+    /** The outlines in memory for the zone stage (empty until [loadDistricts] read them): an offer never reads the disk. */
+    fun loadedDistricts(): List<CityIndex.District> = districts.peek()?.third.orEmpty()
+
+    /** Reads the outlines into memory, off the offer's path (the zone store's start). */
+    fun loadDistricts(context: Context) { storedDistricts(context) }
 
     /** District outlines on the phone (RegionReport). */
     fun districtCount(context: Context): Int = storedDistricts(context)?.third?.size ?: 0
@@ -170,14 +180,41 @@ object CityIndexStore {
     private fun sha256(text: String): String =
         java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
-    /** Downloads the city's district boundaries once a month (or for a new city); false when not reached (retried in the background). */
+    /** The stored districts file's SHA-256 and the newest manifest SHA its fetch did not match (`districts_sha256`). */
+    private fun districtsStateFile(context: Context) = File(context.applicationContext.filesDir, DISTRICTS_STATE_FILE)
+
+    private fun districtsState(context: Context): Pair<String?, String?> = runCatching {
+        val lines = districtsStateFile(context).takeIf { it.exists() }?.readLines().orEmpty()
+        lines.getOrNull(0)?.takeIf { it.isNotBlank() } to lines.getOrNull(1)?.takeIf { it.isNotBlank() }
+    }.getOrDefault(null to null)
+
+    private fun saveDistrictsState(context: Context, sha: String?, refused: String?) {
+        runCatching { app.sabbaq.service.maps.FileWrites.writeAtomic(districtsStateFile(context), "${sha.orEmpty()}\n${refused.orEmpty()}") }
+    }
+
+    /**
+     * Downloads the city's district boundaries when the manifest names another file than the stored one (within the
+     * day, as the names file), monthly for a manifest without its SHA, and for a new city; false when not reached
+     * (retried in the background).
+     */
     private suspend fun ensureDistricts(context: Context, city: String, box: GeoBox): Boolean {
         val stored = storedDistricts(context)
-        if (stored != null && stored.first == city && System.currentTimeMillis() - stored.second < MONTH_MS && stored.third.isNotEmpty()) return true
+        val pack = MapPackStore.currentCity(context)?.takeIf { it.id == city }
+        val (storedSha, refusedSha) = districtsState(context)
+        val wanted = pack?.districts_sha256
+        val fresh = stored != null && stored.first == city && stored.third.isNotEmpty() &&
+            !app.sabbaq.core.maps.MapPacks.namesNeedDownload(city, wanted, stored.first, storedSha, refusedSha, stored.second, System.currentTimeMillis())
+        if (fresh) return true
         // Sabbaq's storage first: the city's prebuilt file arrives in seconds; the public map servers
         // (22-40 s, often nothing) stay the fallback for a city without one.
-        val list = MapPackStore.currentCity(context)?.id?.let(MapPackStore::districts)
-            ?.let(CityIndex::decodeDistricts)?.third.orEmpty()
+        val body = pack?.let { MapPackStore.districts(it.id, wanted) }
+        val bodySha = body?.let(::sha256)
+        if (wanted != null && bodySha != null && bodySha != wanted && stored?.first == city && stored.third.isNotEmpty()) {
+            // The manifest names a file the storage does not serve yet: keep the stored one until the next manifest.
+            saveDistrictsState(context, storedSha, wanted)
+            return true
+        }
+        val list = body?.let(CityIndex::decodeDistricts)?.third.orEmpty()
             .ifEmpty {
                 val body = ZoneWarmer.overpassBody(CityIndex.districtsQuery(box), readTimeoutMs = 90_000) ?: return false
                 if (CityIndex.overpassGaveUp(body)) return false
@@ -188,6 +225,7 @@ object CityIndexStore {
         val now = System.currentTimeMillis()
         runCatching { app.sabbaq.service.maps.FileWrites.writeAtomic(districtsFile(context), CityIndex.encodeDistricts(city, now, list)) }
         districts.set(Triple(city, now, list))
+        saveDistrictsState(context, bodySha, if (wanted != null && bodySha != wanted) wanted else null)
         TelemetryRepository.regionSoon()
         return true
     }
