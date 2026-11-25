@@ -104,29 +104,48 @@ Deno.serve(async (req: Request) => {
       // The claimed rows stay unsent and are taken again when their claim ends.
       return new Response(JSON.stringify({ sent, error: "token_failed" }), { status: 503 });
     }
-    const results = await Promise.allSettled((queue as { id: number; driver_id: string | null; reason: string }[]).map(async (item) => {
-      // A broadcast reaches every token, a page at a time (a single select stops at the API's row limit).
+    // Four rows at a time, 16 pushes each: at most 64 connections in flight (audit 06 H-06: 50 × 16 = 800).
+    // One row's failure never loses the others' results (they were settled one by one before).
+    const results = await pool(queue as { id: number; driver_id: string | null; reason: string }[], 4, (item) => (async () => {
+      // A broadcast reaches every token, a page at a time by key (a single select stops at the API's row limit, and an
+      // offset skipped tokens when another row deleted dead ones meanwhile).
       const tokens: { token: string }[] = [];
-      for (let from = 0; ; from += 1000) {
-        let q = supabase.from("push_tokens").select("token").order("token").range(from, from + 999);
+      for (let last = ""; ;) {
+        let q = supabase.from("push_tokens").select("token").order("token").gt("token", last).limit(1000);
         if (item.driver_id) q = q.eq("driver_id", item.driver_id);
         const { data: page, error } = await q;
         // Tokens not read are no push sent: the row stays unsent and is taken again (it was marked sent with 0/0).
         if (error) return 0;
         tokens.push(...(page ?? []));
         if (!page || page.length < 1000) break;
+        last = page[page.length - 1].token;
       }
       const outcomes = await pool(tokens, 16, (t) => sendOne(sa.project_id, bearer, t.token, item.reason));
+      // A 401 dropped the cached token: the pushes it refused are sent once more with a fresh one (a broadcast was
+      // marked sent with them lost).
+      const again = outcomes.map((o, n) => o === "retry" ? n : -1).filter((n) => n >= 0);
+      if (again.length > 0 && cachedToken === null) {
+        try {
+          const fresh = await accessToken(sa);
+          const second = await pool(again, 16, (n) => sendOne(sa.project_id, fresh, tokens[n].token, item.reason));
+          again.forEach((n, i) => { outcomes[n] = second[i]; });
+        } catch { /* the row's own rule below decides */ }
+      }
+      // Dead tokens forgotten 25 at a time: the filter travels in the address, and a few hundred tokens of 160
+      // characters passed the URL limit, so none was ever deleted (audit 06 H-06).
       const gone = tokens.filter((_, n) => outcomes[n] === "gone").map((t) => t.token);
-      if (gone.length > 0) await supabase.from("push_tokens").delete().in("token", gone);
+      for (let i = 0; i < gone.length; i += 25) {
+        const { error } = await supabase.from("push_tokens").delete().in("token", gone.slice(i, i + 25));
+        if (error) break;
+      }
       const ok = outcomes.filter((o) => o === "ok").length;
       const retry = outcomes.filter((o) => o === "retry").length;
       // One driver's wake-up that only met a busy or unreachable FCM is tried again; a broadcast is never sent twice.
       if (item.driver_id && ok === 0 && retry > 0) return 0;
       await supabase.from("push_queue").update({ sent_at: new Date().toISOString(), result: `ok=${ok}/${tokens.length}` }).eq("id", item.id);
       return ok;
-    }));
-    sent += results.reduce((a, r) => a + (r.status === "fulfilled" ? r.value : 0), 0);
+    })().catch(() => 0));
+    sent += results.reduce((a, r) => a + r, 0);
   }
   return new Response(JSON.stringify({ sent }), { status: 200 });
 });

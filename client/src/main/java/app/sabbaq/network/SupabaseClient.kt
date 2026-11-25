@@ -281,7 +281,7 @@ object SupabaseClient {
              * Refusals raised with errcode 42501 (HTTP 403) that are about the request, not the session: they must not
              * lock the administration panel (0114 admin_set_status «admin_account»).
              */
-            private val NOT_SESSION = setOf("admin_account")
+            private val NOT_SESSION = setOf("admin_account", "role_scope")
 
             fun fromStatus(code: Int, serverCode: String? = null): FeatureException {
                 val named = serverCode?.trim()?.takeIf { CODE.matches(it) }
@@ -1106,7 +1106,7 @@ object SupabaseClient {
 
     private suspend fun phoneSignInCall(phone: String, password: String, deviceId: String?, fullName: String?, resetCode: String?): Result<String> {
         val safePhone = NetworkInputValidator.mobileE164(phone) ?: return invalidInput(phoneFormatMessage())
-        if (password.length !in 6..72 || password.trim() != password) return invalidInput(phoneAccessMessage("weak_password"))
+        if (!app.sabbaq.ui.SaudiLoginInput.isUsablePassword(password)) return invalidInput(phoneAccessMessage("weak_password"))
         val attempt = sessions.beginAuthentication()
         val fingerprint = DeviceFingerprint.current()
         return networkCall {
@@ -1152,7 +1152,7 @@ object SupabaseClient {
         return when (code) {
             "wrong_password" -> if (ar) "كلمة المرور غير صحيحة. إن نسيتها اطلب رمزًا من الإدارة. [P-PASSWORD]" else "Wrong password. If you forgot it, ask the administration for a code. [P-PASSWORD]"
             "wrong_reset" -> if (ar) "رمز الإدارة غير صحيح أو انتهت مدته (30 دقيقة). اطلب رمزًا جديدًا. [P-RESET]" else "The administration's code is wrong or expired (30 minutes). Ask for a new one. [P-RESET]"
-            "weak_password" -> if (ar) "كلمة المرور من 6 أحرف على الأقل، بلا مسافة في أولها أو آخرها. [P-WEAK]" else "The password needs at least 6 characters, with no space at its start or end. [P-WEAK]"
+            "weak_password" -> if (ar) "كلمة المرور من 6 أحرف على الأقل، بلا مسافة في أولها أو آخرها، وليست أطول من 72 حرفًا لاتينيًا أو 36 حرفًا عربيًا. [P-WEAK]" else "The password needs at least 6 characters, no space at its start or end, and at most 72 Latin or 36 Arabic letters. [P-WEAK]"
             "not_registered" -> if (ar) "هذا الرقم غير مسجّل. أنشئ حسابًا جديدًا. [P-NOT-REGISTERED]" else "This number is not registered. Create a new account. [P-NOT-REGISTERED]"
             "taken" -> if (ar) "هذا الرقم مسجّل الآن. اختر «تسجيل الدخول». [P-TAKEN]" else "This number is registered now. Choose «Sign in». [P-TAKEN]"
             "limited" -> if (ar) "محاولات كثيرة. حاول مجددًا بعد ساعة. [P-LIMITED]" else "Too many tries. Try again in an hour. [P-LIMITED]"

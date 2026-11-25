@@ -39,6 +39,8 @@ do $$ begin
     perform set_config('request.headers', json_build_object('cf-connecting-ip', '10.0.9.9')::text, true);
     perform public.report_login_failure('google', 'flood_y', 500, null, 'the real one', null, '2.0.7', 'x', 33);
 end $$;
+-- The bounds are kept by the 15-minute trim since 0129 (audit 06 F-03).
+select private.login_failures_trim();
 select pg_temp.expect_af((select count(*) <= 300 from private.login_failures where code = 'flood_y'), 'the bound per cause holds');
 select pg_temp.expect_af(exists (select 1 from private.login_failures where code = 'flood_y' and detail = 'the real one'),
     'the newest report gets in after a flood');

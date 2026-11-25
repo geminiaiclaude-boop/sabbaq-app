@@ -34,8 +34,6 @@ except "when" and "accept"; never "id", "app", "mode" or "versions", which Sabba
 - "payment": {"cash": [selectors], "card": [selectors]}; "wait_save": [selectors].
 - "confirm": selectors all present once the offer was accepted (the trip screen); "still_offer": selectors that mean
   the offer is still showing after a tap.
-- "after_accept": up to 3 {"find": [selectors], "within_ms": 100-5000} taps after the accept tap, only if the
-  samples show a second confirmation dialog.
 
 A selector is an object whose conditions must all hold: "id" (view id after ":id/", letters/digits/_), "text"
 (equals), "starts" (starts with), "contains", "cls" (end of the class name, e.g. "Button"), "clickable" (true/false),
@@ -82,26 +80,36 @@ function firstJsonObject(text: string): Record<string, unknown> | null {
   return null;
 }
 
+// Every answer is JSON and says what kind of failure it is, never the database's own words (audit 06 M-04).
+const reply = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
 Deno.serve(async (req: Request) => {
+  if (req.method !== "POST") return reply({ error: "method" }, 405);
   const given = req.headers.get("x-sabbaq-autoheal") ?? "";
-  const { data: authorized } = given ? await supabase.rpc("autoheal_authorized", { p_secret: given }) : { data: false };
-  if (authorized !== true) return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });
+  const { data: authorized, error: authError } = given
+    ? await supabase.rpc("autoheal_authorized", { p_secret: given })
+    : { data: false, error: null };
+  // A database that did not answer is not a wrong secret (push-send answers the same).
+  if (authError) return reply({ error: "server" }, 503);
+  if (authorized !== true) return reply({ error: "unauthorized" }, 401);
   const { provider, version } = await req.json().catch(() => ({}));
-  if (typeof provider !== "string" || typeof version !== "string") return new Response(JSON.stringify({ error: "bad_request" }), { status: 400 });
+  // Checked before anything is noted or read: a wrong target reached the log and the samples before (audit 06 M-04).
+  if (typeof provider !== "string" || typeof version !== "string"
+      || !/^(jeeny|bolt|petra)$/.test(provider) || !/^[0-9]{1,4}(\.[0-9]{1,5}){0,3}$/.test(version)) {
+    return reply({ error: "bad_request" }, 400);
+  }
   const note = (stage: string, detail?: string) =>
     supabase.rpc("autoheal_note", { p_secret: given, p_provider: provider, p_version: version, p_stage: stage, p_detail: detail ?? null });
 
   const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
-  if (!apiKey) { await note("no_key"); return new Response(JSON.stringify({ ok: false, reason: "no_key" })); }
+  if (!apiKey) { await note("no_key"); return reply({ ok: false, reason: "no_key" }); }
 
   // The broken version's screens, from drivers with an active trial or subscription only, at most 3 each, and only
   // when two drivers or more sent them (autoheal_samples): one modified phone cannot write what the model learns from.
   const { data: broken } = await supabase.rpc("autoheal_samples", { p_secret: given, p_provider: provider, p_version: version });
-  if (!Array.isArray(broken) || broken.length === 0) { await note("no_samples"); return new Response(JSON.stringify({ ok: false, reason: "no_samples" })); }
+  if (!Array.isArray(broken) || broken.length === 0) { await note("no_samples"); return reply({ ok: false, reason: "no_samples" }); }
 
-  if (!/^(jeeny|bolt|petra)$/.test(provider) || !/^[0-9]{1,4}(\.[0-9]{1,5}){0,3}$/.test(version)) {
-    return new Response(JSON.stringify({ error: "bad_request" }), { status: 400 });
-  }
   // A nonce the samples cannot guess closes each one, so no screen text can end its sample and speak as the request.
   const nonce = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
   const parts = [
@@ -124,18 +132,18 @@ Deno.serve(async (req: Request) => {
       system: SYSTEM,
       messages: [{ role: "user", content: parts.join("\n\n") }],
     } as never) as unknown as { stop_reason: string; content: Array<{ type: string; text?: string }> };
-    if (response.stop_reason === "refusal") { await note("model_failed", "refusal"); return new Response(JSON.stringify({ ok: false, reason: "refusal" })); }
+    if (response.stop_reason === "refusal") { await note("model_failed", "refusal"); return reply({ ok: false, reason: "refusal" }); }
     const text = response.content.filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
     profile = firstJsonObject(text);
-    if (!profile) { await note("model_failed", "no_json"); return new Response(JSON.stringify({ ok: false, reason: "no_json" })); }
+    if (!profile) { await note("model_failed", "no_json"); return reply({ ok: false, reason: "no_json" }); }
     // Taps after the accept are a person's to write, never the model's (audit A8-02).
     delete profile.after_accept;
   } catch (e) {
     await note("model_failed", String(e).slice(0, 400));
-    return new Response(JSON.stringify({ ok: false, reason: "model_error" }));
+    return reply({ ok: false, reason: "model_error" });
   }
 
   const { data: result, error } = await supabase.rpc("autoheal_submit",
     { p_secret: given, p_provider: provider, p_version: version, p_profile: profile, p_model: MODEL });
-  return new Response(JSON.stringify(error ? { ok: false, reason: error.message } : result));
+  return reply(error ? { ok: false, reason: "submit_failed" } : result);
 });

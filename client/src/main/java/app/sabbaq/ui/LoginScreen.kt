@@ -1175,7 +1175,10 @@ internal object SaudiLoginInput {
     }
 
     /** 6 to 72 characters, no space at either end: the server's rule for a phone sign-in password (0060). */
-    fun isUsablePassword(value: String): Boolean = value.length in 6..72 && value.trim() == value
+    // The server's own rule (0060 phone_password_ok): 6 to 72 characters and at most 72 bytes, the limit of its hash;
+    // 40 Arabic letters passed here and were refused there as «weak» (audit 06 F-06).
+    fun isUsablePassword(value: String): Boolean =
+        value.length in 6..72 && value.toByteArray(Charsets.UTF_8).size <= 72 && value.trim() == value
 
     fun otpDigits(value: String): String = normalizeDigits(value).filter(Char::isDigit)
 

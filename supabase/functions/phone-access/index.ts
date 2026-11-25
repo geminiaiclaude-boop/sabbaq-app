@@ -41,7 +41,8 @@ Deno.serve(async (req: Request) => {
   const phone = typeof body?.phone === "string" ? body.phone.slice(0, 32) : "";
   const device = typeof body?.device_id === "string" ? body.device_id.slice(0, 64) : "";
   const fingerprint = typeof body?.fingerprint === "string" ? body.fingerprint.slice(0, 64) : null;
-  const password = typeof body?.password === "string" ? body.password.slice(0, 200) : null;
+  // Not cut: a cut password would be checked as another one. The decision refuses one past the server's 72 bytes.
+  const password = typeof body?.password === "string" && body.password.length <= 200 ? body.password : null;
   const reset = typeof body?.reset === "string" && /^[0-9]{6}$/.test(body.reset) ? body.reset : null;
   const fullName = typeof body?.full_name === "string" ? body.full_name.trim().slice(0, 80) : "";
   // Before the decision: a nameless sign-up spent one of the number's hourly tries (audit A8-05).
