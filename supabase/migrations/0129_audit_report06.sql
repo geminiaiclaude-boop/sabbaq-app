@@ -239,12 +239,21 @@ begin
         return jsonb_build_object('ok', true, 'shared', false);
     end if;
     -- The votes near each place; the place more people agree on is the shared one.
-    select count(*) into v_new_votes from private.geocode_contributions c where c.key = v_cell
-      and sqrt(power((c.lat - v_mid_lat) * 110540.0, 2) + power((c.lng - v_mid_lng) * 111320.0 * cos(radians(v_mid_lat)), 2)) <= v_agree;
-    select count(*) into v_old_votes from private.geocode_contributions c where c.key = v_cell
-      and sqrt(power((c.lat - (v_existing.points -> 0 ->> 'lat')::double precision) * 110540.0, 2)
-             + power((c.lng - (v_existing.points -> 0 ->> 'lng')::double precision) * 111320.0
-                     * cos(radians((v_existing.points -> 0 ->> 'lat')::double precision)), 2)) <= v_agree;
+    -- People, not accounts: a vote counts only if no earlier voter of the same group is the same person.
+    with near as (
+        select c.driver_id, c.created_at from private.geocode_contributions c where c.key = v_cell
+          and sqrt(power((c.lat - v_mid_lat) * 110540.0, 2) + power((c.lng - v_mid_lng) * 111320.0 * cos(radians(v_mid_lat)), 2)) <= v_agree)
+    select count(*) into v_new_votes from near n
+    where not exists (select 1 from near m where (m.created_at, m.driver_id) < (n.created_at, n.driver_id)
+                      and private.referral_same_person(m.driver_id, n.driver_id) is not null);
+    with near as (
+        select c.driver_id, c.created_at from private.geocode_contributions c where c.key = v_cell
+          and sqrt(power((c.lat - (v_existing.points -> 0 ->> 'lat')::double precision) * 110540.0, 2)
+                 + power((c.lng - (v_existing.points -> 0 ->> 'lng')::double precision) * 111320.0
+                         * cos(radians((v_existing.points -> 0 ->> 'lat')::double precision)), 2)) <= v_agree)
+    select count(*) into v_old_votes from near n
+    where not exists (select 1 from near m where (m.created_at, m.driver_id) < (n.created_at, n.driver_id)
+                      and private.referral_same_person(m.driver_id, n.driver_id) is not null);
     if v_new_votes > v_old_votes then
         update public.geocode_cache set points = jsonb_build_array(jsonb_build_object('lat', v_mid_lat, 'lng', v_mid_lng)),
                                         created_at = now()
@@ -1519,3 +1528,128 @@ begin
     );
 end;
 $$;
+
+-- H-07, on the two other paths that add days (security review of this migration): approving a transfer and
+-- redeeming a code.
+create or replace function public.admin_review_payment(p_id bigint, p_approve boolean, p_note text default null) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare r public.payment_requests; v_until timestamptz; v_note text := nullif(btrim(coalesce(p_note, '')), '');
+begin
+    perform public.require_admin();
+    if p_approve is null or (v_note is not null and char_length(v_note) > 200) then
+        raise exception 'bad_review' using errcode = '22023';
+    end if;
+    select * into r from public.payment_requests where id = p_id for update;
+    if not found then raise exception 'no_request' using errcode = '22023'; end if;
+    if r.status <> 'pending' then return jsonb_build_object('ok', false, 'error', 'already_' || r.status); end if;
+    -- A limited administrator does not approve their own transfer (the same rule as admin_grant_days).
+    if p_approve and r.driver_id = auth.uid() and coalesce(public.admin_role(), 'full') <> 'full' then
+        raise exception 'self_grant' using errcode = '22023';
+    end if;
+    if p_approve and (private.account_blocked(r.driver_id)
+                      or exists (select 1 from public.drivers d where d.id = r.driver_id and d.status = 'rejected')) then
+        return jsonb_build_object('ok', false, 'error', 'driver_blocked');
+    end if;
+    update public.payment_requests set status = case when p_approve then 'approved' else 'rejected' end,
+        admin_note = v_note, reviewed_at = now(), reviewed_by = auth.uid() where id = p_id;
+    if p_approve then
+        update public.drivers
+        set pro_until = greatest(now(), coalesce(pro_until, now()), coalesce(trial_until, now())) + make_interval(months => r.months),
+            status = case when status in ('rejected', 'banned') then status else 'active' end
+        where id = r.driver_id
+        returning pro_until into v_until;
+        insert into public.driver_notifications (driver_id, title, body, kind, action, created_by)
+        values (r.driver_id, 'تمت الموافقة على طلبك ✅',
+            'تم تفعيل اشتراكك لمدة ' || r.months || ' شهر حتى ' || to_char(v_until at time zone 'Asia/Riyadh', 'YYYY-MM-DD')
+                || '. Your subscription is active.',
+            'success', 'open_account', auth.uid());
+    else
+        insert into public.driver_notifications (driver_id, title, body, kind, action, created_by)
+        values (r.driver_id, 'تم رفض طلبك',
+            coalesce(v_note, 'تم رفض طلبك من قبل الإدارة. يمكنك التواصل مع الدعم للمساعدة.') || ' Your request was not accepted.',
+            'warning', 'open_account', auth.uid());
+    end if;
+    insert into public.audit_log (actor, action, target, detail)
+    values (auth.uid(), case when p_approve then 'payment_approved' else 'payment_rejected' end, r.driver_id::text,
+        jsonb_build_object('request', r.id, 'months', r.months, 'amount_minor', r.amount_minor, 'currency', r.currency));
+    return jsonb_build_object('ok', true, 'pro_until', v_until);
+end $$;
+
+create or replace function public.redeem_code(p_code text, p_device_id text) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare
+    v_uid    uuid := auth.uid();
+    v_device text;
+    v_d      public.drivers%rowtype;
+    v_c      public.activation_codes%rowtype;
+    v_code   text;
+    v_base   timestamptz;
+    v_fails  integer;
+begin
+    if v_uid is null then
+        raise exception 'not_authenticated' using errcode = '42501';
+    end if;
+    if p_device_id is null or octet_length(p_device_id) not between 16 and 256 then
+        raise exception 'bad_device' using errcode = '22023';
+    end if;
+    v_device := btrim(p_device_id);
+    if octet_length(v_device) not between 16 and 256 then
+        raise exception 'bad_device' using errcode = '22023';
+    end if;
+
+    select * into v_d from public.drivers where id = v_uid for update;
+    if not found then
+        return jsonb_build_object('ok', false, 'error', 'unregistered');
+    end if;
+    if private.account_refused(v_uid, v_device) then return jsonb_build_object('ok', false, 'error', 'banned'); end if;
+    if v_d.status in ('rejected', 'banned') then
+        return jsonb_build_object('ok', false, 'error', v_d.status::text);
+    end if;
+
+    if v_d.device_id is not null and v_d.device_id <> v_device then
+        return jsonb_build_object('ok', false, 'error', 'device_mismatch');
+    end if;
+
+    select count(*) into v_fails
+    from public.redeem_failures
+    where driver_id = v_uid and at > now() - interval '1 hour';
+    if v_fails >= public.config_int('redeem_failures_per_hour') then
+        return jsonb_build_object('ok', false, 'error', 'rate_limited');
+    end if;
+
+    -- Avoid regex work on oversized untrusted input while preserving the normal
+    -- invalid-code response and rate-limit accounting.
+    if p_code is null or octet_length(p_code) > 128 then
+        insert into public.redeem_failures (driver_id) values (v_uid);
+        return jsonb_build_object('ok', false, 'error', 'invalid_code');
+    end if;
+    v_code := upper(regexp_replace(p_code, '[[:space:]-]', '', 'g'));
+    if v_code !~ '^[0-9A-HJKMNP-TV-Z]{16}$' then
+        insert into public.redeem_failures (driver_id) values (v_uid);
+        return jsonb_build_object('ok', false, 'error', 'invalid_code');
+    end if;
+    v_code := substr(v_code, 1, 4) || '-' || substr(v_code, 5, 4) || '-'
+           || substr(v_code, 9, 4) || '-' || substr(v_code, 13, 4);
+
+    select * into v_c from public.activation_codes where code = v_code for update;
+    if not found or v_c.revoked or v_c.redeemed_by is not null or v_c.redeemed_at is not null then
+        insert into public.redeem_failures (driver_id) values (v_uid);
+        return jsonb_build_object('ok', false, 'error', 'invalid_code');
+    end if;
+    -- A code a limited administrator generated is not theirs to redeem (the same rule as admin_grant_days).
+    if v_c.created_by = v_uid and coalesce(public.admin_role(), 'full') <> 'full' then
+        return jsonb_build_object('ok', false, 'error', 'invalid_code');
+    end if;
+
+    v_base := greatest(now(), coalesce(v_d.pro_until, now()), coalesce(v_d.trial_until, now()));
+    update public.activation_codes set redeemed_by = v_uid, redeemed_at = now() where code = v_code;
+    update public.drivers
+    set pro_until = v_base + make_interval(days => v_c.days),
+        status = 'active',
+        device_id = coalesce(device_id, v_device),
+        device_bound_at = coalesce(device_bound_at, now())
+    where id = v_uid;
+    insert into public.audit_log (actor, action, target, detail)
+    values (v_uid, 'redeem', v_code, jsonb_build_object('days', v_c.days));
+    return jsonb_build_object('ok', true, 'pro_until', v_base + make_interval(days => v_c.days));
+end $$;
