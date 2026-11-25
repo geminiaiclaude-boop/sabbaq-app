@@ -36,9 +36,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material3.FilterChip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import app.sabbaq.ui.theme.LocalSabbaqBrand
@@ -55,7 +52,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -92,7 +88,6 @@ import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
-import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Badge
@@ -102,12 +97,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -136,20 +125,17 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import app.sabbaq.BuildConfig
 import app.sabbaq.R
 import app.sabbaq.core.engine.Decision
 import app.sabbaq.core.engine.DecisionEngine
 import app.sabbaq.core.engine.EngineConfig
 import app.sabbaq.core.engine.ParsedRide
-import app.sabbaq.LocaleManager
 import androidx.compose.ui.res.stringResource
 import app.sabbaq.Settings
 import app.sabbaq.ThemeMode
@@ -158,7 +144,6 @@ import app.sabbaq.network.SubscriptionSnapshot
 import app.sabbaq.network.SupabaseClient
 import app.sabbaq.service.SabbaqA11yService
 import java.math.BigDecimal
-import java.util.Calendar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -269,8 +254,6 @@ fun SettingsScreen(
     var subscriptionSnapshot by remember { mutableStateOf(SupabaseClient.subscriptionSnapshot()) }
     var checkingActivation by remember { mutableStateOf(false) }
     var showActivationConsent by remember { mutableStateOf(false) }
-    var showAccessibilityRequired by remember { mutableStateOf(false) }
-    var showNotificationRequired by remember { mutableStateOf(false) }
     var showMissingPermissions by remember { mutableStateOf(false) }
     var showResetFilters by remember { mutableStateOf(false) }
     var returnToSetupAfterAction by rememberSaveable { mutableStateOf(false) }
@@ -582,23 +565,6 @@ fun SettingsScreen(
     }
     BackHandler(enabled = destination != DriverDestination.Dashboard) { goBack() }
 
-    if (showAccessibilityRequired) {
-        AlertDialog(
-            onDismissRequest = { showAccessibilityRequired = false },
-            title = { Text(stringResource(R.string.ss_dlg_a11y_title)) },
-            text = { Text(stringResource(R.string.ss_dlg_a11y_text)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showAccessibilityRequired = false
-                    if (onOpenA11y().isFailure) {
-                        runtimeMessage = DriverStatus(context.getString(R.string.ss_a11y_open_failed), true)
-                    }
-                }) { Text(stringResource(R.string.ss_open_device_settings)) }
-            },
-            dismissButton = { TextButton(onClick = { showAccessibilityRequired = false }) { Text(stringResource(R.string.ss_cancel)) } },
-        )
-    }
-
     if (showMissingPermissions) {
         AlertDialog(
             onDismissRequest = { showMissingPermissions = false },
@@ -627,21 +593,6 @@ fun SettingsScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showMissingPermissions = false }) { Text(stringResource(R.string.ss_done)) } },
-        )
-    }
-
-    if (showNotificationRequired) {
-        AlertDialog(
-            onDismissRequest = { showNotificationRequired = false },
-            title = { Text(stringResource(R.string.ss_dlg_notif_title)) },
-            text = { Text(stringResource(R.string.ss_dlg_notif_text)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showNotificationRequired = false
-                    onRequestNotificationPermission()
-                }) { Text(stringResource(R.string.ss_allow_notifications)) }
-            },
-            dismissButton = { TextButton(onClick = { showNotificationRequired = false }) { Text(stringResource(R.string.ss_cancel)) } },
         )
     }
 
@@ -760,7 +711,6 @@ fun SettingsScreen(
                             icon = Icons.Outlined.VerifiedUser,
                             title = stringResource(R.string.ss_setup_sub_title),
                             why = stringResource(R.string.ss_setup_sub_why),
-                            doneText = stringResource(R.string.ss_setup_sub_done),
                             actionLabel = stringResource(R.string.ss_setup_open_account),
                             done = hasAccess,
                             onAction = { navigateFromSetup(DriverDestination.Account) },
@@ -769,7 +719,6 @@ fun SettingsScreen(
                             icon = Icons.Outlined.AccessibilityNew,
                             title = stringResource(R.string.ss_setup_a11y_title),
                             why = stringResource(R.string.ss_setup_a11y_why),
-                            doneText = stringResource(R.string.ss_setup_a11y_done),
                             actionLabel = stringResource(R.string.ss_setup_a11y_action),
                             done = accessibilityEnabled,
                             onAction = {
@@ -782,7 +731,6 @@ fun SettingsScreen(
                             icon = Icons.Outlined.Notifications,
                             title = stringResource(R.string.ss_setup_notif_title),
                             why = stringResource(R.string.ss_setup_notif_why),
-                            doneText = stringResource(R.string.ss_setup_notif_done),
                             actionLabel = stringResource(R.string.ss_allow_notifications),
                             done = notificationsEnabled,
                             onAction = onRequestNotificationPermission,
@@ -791,7 +739,6 @@ fun SettingsScreen(
                             icon = Icons.Outlined.BatteryChargingFull,
                             title = stringResource(R.string.ss_setup_batt_title),
                             why = stringResource(R.string.ss_setup_batt_why),
-                            doneText = stringResource(R.string.ss_setup_batt_done),
                             actionLabel = stringResource(R.string.ss_allow),
                             done = batteryUnrestricted,
                             onAction = {
@@ -803,7 +750,6 @@ fun SettingsScreen(
                             icon = Icons.Outlined.RestartAlt,
                             title = stringResource(R.string.ss_setup_autostart_title),
                             why = stringResource(R.string.ss_setup_autostart_why),
-                            doneText = stringResource(R.string.ss_setup_autostart_done),
                             actionLabel = stringResource(R.string.ss_setup_open_setting),
                             done = autostartDone,
                             onAction = {
@@ -1045,7 +991,6 @@ private fun ActiveSubscriptionStatusCard(
     onOpenAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val brand = LocalSabbaqBrand.current
     val colors = MaterialTheme.colorScheme
     val state = snapshot?.state
     val isPro = state == LicenseState.ACTIVE
@@ -1058,9 +1003,11 @@ private fun ActiveSubscriptionStatusCard(
     val now = java.time.Instant.now()
     val remaining = until?.let { java.time.Duration.between(now, it).coerceAtLeast(java.time.Duration.ZERO) }
     val remainingDays = remaining?.toDays()
-    val endDate = until?.let {
-        java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", sabbaqDateLocale())
-            .withZone(java.time.ZoneId.systemDefault()).format(it)
+    val endDate = remember(until) {
+        until?.let {
+            java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", sabbaqDateLocale())
+                .withZone(java.time.ZoneId.systemDefault()).format(it)
+        }
     }
     val title = when (state) {
         LicenseState.ACTIVE -> stringResource(R.string.ss_sub_pro)
@@ -1231,7 +1178,6 @@ private fun DashboardPage(
         SessionRestoreNotice(isRestoring = isRestoringSession, onRetry = onRetrySessionRestore)
     }
     // The reference app's «انتهى اشتراكك»: without access the work page is this page, not the engine.
-    val accessState = subscriptionSnapshot?.state
     if (!isRestoringSession && SubscriptionGate.blocks(subscriptionSnapshot, System.currentTimeMillis())) {
         SubscriptionRequiredPage(snapshot = subscriptionSnapshot, onOpenAccount = onOpenAccount, onOpenSupport = onOpenSupport,
             onAccessChecked = onAccessChecked)
@@ -1391,7 +1337,7 @@ private fun ActiveConditionsCockpit(
     ) {
         QuickConditionsPanel(draft, errors, onDraftChange)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        ZoneConditions(draft, errors, onDraftChange, onOpenZone, framed = false)
+        ZoneConditions(draft, errors, onDraftChange, onOpenZone)
         SabbaqAnimatedMessage(saveMessage?.message, saveMessage?.tone ?: SabbaqTone.Info)
         // A link, plainly one (owner 2026-11-16): brand-coloured underlined words with an arrow; the whole row is the target.
         Row(
@@ -1680,7 +1626,9 @@ internal fun ReadinessRow(item: ReadinessItem) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.small)
-            .clickable(onClickLabel = item.actionLabel, role = Role.Button, onClick = item.onAction)
+            // A row with nothing to do is not announced as a button (audit 04 7.8).
+            .then(if (item.actionLabel.isEmpty()) Modifier
+                else Modifier.clickable(onClickLabel = item.actionLabel, role = Role.Button, onClick = item.onAction))
             .heightIn(min = 56.dp)
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

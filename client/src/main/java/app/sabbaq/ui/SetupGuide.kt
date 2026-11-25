@@ -58,11 +58,9 @@ internal data class SetupStep(
     val icon: ImageVector,
     val title: String,
     val why: String,
-    val doneText: String,
     val actionLabel: String,
     val done: Boolean,
     val onAction: () -> Unit,
-    val extra: (@Composable () -> Unit)? = null,
 )
 
 /** Walks the driver through setup with one focused, priority-ordered action at a time. */
@@ -149,7 +147,6 @@ internal fun SetupGuidePage(
             Text(stringResource(R.string.sg_priority), style = MaterialTheme.typography.labelLarge, color = colors.secondary)
             Spacer(Modifier.size(4.dp))
             Text(step.why, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            step.extra?.invoke()
             SabbaqButton(step.actionLabel, onClick = step.onAction)
         }
         Text(

@@ -140,13 +140,21 @@ internal fun SubscriptionRequiredPage(snapshot: SubscriptionSnapshot?, onOpenAcc
     }
     val whatsapp = offer?.validWhatsapp
     val pending = offer?.pending
-    val openWhatsapp: () -> Unit = {
+    // One chat at a time (audit 04 4.16: quick taps opened WhatsApp several times).
+    var openingWhatsapp by remember { mutableStateOf(false) }
+    val openWhatsapp: () -> Unit = openWhatsapp@{
+        if (openingWhatsapp) return@openWhatsapp
+        openingWhatsapp = true
         scope.launch {
-            val number = whatsapp ?: AdminContact.whatsapp()
+            try {
+            val number = AdminContact.pick(whatsapp, null) ?: AdminContact.whatsapp()
             if (number == null) { toast(context, missing); return@launch }
             val url = "https://wa.me/$number?text=" + java.net.URLEncoder.encode(waText, "UTF-8").replace("+", "%20")
             if (runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }.isFailure) {
                 toast(context, failed)
+            }
+            } finally {
+                openingWhatsapp = false
             }
         }
     }
@@ -223,7 +231,7 @@ internal fun SubscriptionRequiredPage(snapshot: SubscriptionSnapshot?, onOpenAcc
             GapStep(3, stringResource(R.string.pay_gap_step3))
             SabbaqButton(stringResource(if (gap == AccessGap.NEVER) R.string.ac_subscribe_now else R.string.pay_renew), onClick = onOpenAccount, modifier = Modifier.fillMaxWidth().testTag("expired-renew"))
             SabbaqButton(stringResource(if (gap == AccessGap.NEVER) R.string.pay_whatsapp_subscribe else R.string.pay_whatsapp_renew), style = SabbaqButtonStyle.Secondary, onClick = openWhatsapp, modifier = Modifier.fillMaxWidth(),
-                enabled = offer == null || whatsapp != null)
+                enabled = !openingWhatsapp)
             SabbaqButton(stringResource(R.string.pay_gap_have_code), style = SabbaqButtonStyle.Secondary, icon = Icons.Outlined.Key, onClick = onOpenAccount,
                 modifier = Modifier.fillMaxWidth())
         }

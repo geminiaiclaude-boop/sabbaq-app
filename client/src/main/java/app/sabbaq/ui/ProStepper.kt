@@ -100,7 +100,11 @@ internal fun ProConditionCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                inputs(!enabled)
+                // The inputs take the width before the switch, so the switch ends the row on every card (audit 04 5.7: a
+                // card with no inputs put its switch at the start).
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    inputs(!enabled)
+                }
                 val switchModifier = Modifier
                     .testTag("filter-switch-$testKey")
                     .semantics {
@@ -193,6 +197,8 @@ internal fun CompactStepperValue(
     dimmed: Boolean = false,
     /** The largest value the field takes (a rating's 5): «+» stops there and the editor refuses more (audit A5-14). */
     max: BigDecimal = MAX_FIELD,
+    /** The smallest value the field takes (a search radius' 5 km): «−» stops there (audit 04 5.5: it went to 0, refused). */
+    min: BigDecimal = BigDecimal.ZERO,
 ) {
     var showEditor by rememberSaveable(testKey) { mutableStateOf(false) }
     var editorValue by rememberSaveable(testKey) { mutableStateOf(value) }
@@ -209,7 +215,7 @@ internal fun CompactStepperValue(
     ) {
         Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
             CompactStepButton(stringResource(R.string.ps_decrease, label), Icons.Outlined.Remove, "filter-stepper-$testKey-decrement") {
-                onValueChange(stepValue(value, step, keyboardType, direction = -1, max = max))
+                onValueChange(stepValue(value, step, keyboardType, direction = -1, max = max, min = min))
             }
             Column(
                 modifier = Modifier
@@ -249,7 +255,7 @@ internal fun CompactStepperValue(
 
 @Composable
 private fun CompactStepButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, testTag: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(36.dp).testTag(testTag).semantics { contentDescription = label }) {
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp).testTag(testTag).semantics { contentDescription = label }) {
         Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
     }
 }
@@ -268,16 +274,17 @@ private fun isValidNumber(value: String, keyboardType: KeyboardType, max: BigDec
     }
 }
 
-private fun stepValue(value: String, step: String, keyboardType: KeyboardType, direction: Int, max: BigDecimal = MAX_FIELD): String {
+internal fun stepValue(value: String, step: String, keyboardType: KeyboardType, direction: Int, max: BigDecimal = MAX_FIELD,
+                       min: BigDecimal = BigDecimal.ZERO): String {
     return if (keyboardType == KeyboardType.Number) {
         val current = CoreText.normalize(value).toIntOrNull() ?: 0
         val increment = step.toIntOrNull() ?: 1
         val result = current.toLong() + increment.toLong() * direction
-        result.coerceIn(0L, max.toLong()).toString()
+        result.coerceIn(min.setScale(0, java.math.RoundingMode.CEILING).toLong(), max.toLong()).toString()
     } else {
         val current = CoreText.parseNumber(CoreText.normalize(value)) ?: BigDecimal.ZERO
         val increment = CoreText.parseNumber(step) ?: BigDecimal.ONE
-        current.add(increment.multiply(BigDecimal(direction))).max(BigDecimal.ZERO).min(max)
+        current.add(increment.multiply(BigDecimal(direction))).max(min).min(max)
             .stripTrailingZeros().toPlainString()
     }
 }

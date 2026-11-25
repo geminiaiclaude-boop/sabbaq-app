@@ -13,10 +13,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -79,34 +75,6 @@ fun Modifier.tilt3D(
         rotationX = restX + tiltX.value + if (idle) sin(p) * 1.8f else 0f
         rotationY = restY + tiltY.value + if (idle) cos(p) * 2.6f else 0f
         cameraDistance = SabbaqMotion.CAMERA_DISTANCE * density
-    }
-}
-
-/**
- * A slow band of light that sweeps across a surface every few seconds, like a reflection
- * on glass. Purely decorative and drawn over the content, so it never changes layout.
- */
-fun Modifier.glint(enabled: Boolean = true, color: Color = Color.White.copy(alpha = 0.28f), periodMillis: Int = 3_800): Modifier = composed {
-    val reduced = LocalReducedMotion.current
-    if (!enabled || reduced) return@composed this
-    val sweep = rememberInfiniteTransition(label = "glint").animateFloat(
-        initialValue = -0.6f,
-        targetValue = 1.8f,
-        animationSpec = infiniteRepeatable(tween(periodMillis, easing = LinearEasing)),
-        label = "glint-sweep",
-    )
-    drawWithContent {
-        drawContent()
-        val x = sweep.value * size.width
-        if (x > -size.width * 0.4f && x < size.width * 1.4f) {
-            drawRect(
-                Brush.linearGradient(
-                    listOf(Color.Transparent, color, Color.Transparent),
-                    start = Offset(x - size.width * 0.25f, 0f),
-                    end = Offset(x + size.width * 0.25f, size.height),
-                ),
-            )
-        }
     }
 }
 

@@ -150,4 +150,197 @@ class AuditReport04Test {
         assertTrue("var editingName by androidx.compose.runtime.saveable.rememberSaveable" in s)
         assertTrue("?: run { failed = true; return@fold }" in s)
     }
+
+    /** 4.13: the map style is parsed once, and the map view is never used after it is destroyed. */
+    @Test fun r4_13_map_lifecycle() {
+        val m = src("app/sabbaq/ui/map/SabbaqMap.kt")
+        assertTrue("layers.getOrPut(arabic)" in m)
+        assertTrue("if (destroyed) return@getMapAsync" in m)
+        assertTrue("DisposableEffect(state) { onDispose { state.destroy() } }" in m)
+    }
+
+    /** 4.14: the voice readiness is asked again when the driver comes back from the speech settings. */
+    @Test fun r4_14_voice_readiness_on_return() {
+        assertTrue("Lifecycle.Event.ON_RESUME) { VoiceAnnouncer.probe() }" in src("app/sabbaq/ui/VoiceAlertsCard.kt"))
+    }
+
+    /** 4.15: the how-it-works cards fit a 360 dp phone. */
+    @Test fun r4_15_how_it_works_fits_small_phones() {
+        val s = src("app/sabbaq/ui/SabbaqScenes.kt")
+        assertFalse(".width(98.dp)" in s)
+    }
+
+    /** 4.16: the administration's number is cleaned for wa.me, and the button opens one chat at a time. */
+    @Test fun r4_16_whatsapp_contact() {
+        org.junit.Assert.assertEquals("966501234567", AdminContact.pick("+966 50 123 4567", null))
+        org.junit.Assert.assertEquals("962790000000", AdminContact.pick(" ", "+962 79 000 0000"))
+        org.junit.Assert.assertNull(AdminContact.pick(null, "abc"))
+        val s = src("app/sabbaq/ui/SubscriptionRequired.kt")
+        assertTrue("if (openingWhatsapp) return@openWhatsapp" in s)
+        assertFalse("enabled = offer == null || whatsapp != null" in s)
+    }
+
+    /** 4.17: the live test's system bars follow Sabbaq's theme. */
+    @Test fun r4_17_live_test_bars_follow_the_theme() {
+        assertTrue("enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)" in src("app/sabbaq/ui/LiveAcceptTestActivity.kt"))
+    }
+
+    /**
+     * 5.1: every network sentence a screen matches to pick its own words is a sentence the client still produces. The
+     * screens match the network layer's text (a reworded sentence there fell silently to the generic message, hiding an
+     * update or a block); this keeps the two in step without the layer's every text becoming a code.
+     */
+    @Test fun r5_1_matched_error_sentences_exist() {
+        val producers = File("src/main/java/app/sabbaq").walkTopDown()
+            .filter { it.isFile && it.extension == "kt" && "/ui/" !in it.invariantSeparatorsPath }
+            .joinToString("\n") { it.readText() }
+        val screens = listOf(
+            src("app/sabbaq/ui/LoginScreen.kt").let { s ->
+                listOf("private fun licenseErrorMessage(", "private fun activationErrorMessage(", "internal object TrialError").joinToString("\n") { s.substringAfter(it).substringBefore("\n}\n") }
+            },
+            src("app/sabbaq/ui/SubscriptionScreen.kt").let { s ->
+                listOf("fun subscriptionRequestError(", "fun directCodeError(").joinToString("\n") { s.substringAfter(it, "").substringBefore("\n}\n") }
+            },
+        ).joinToString("\n")
+        val matched = Regex("\"([^\"\\n]*[\\u0600-\\u06FF][^\"\\n]*)\"(?=\\s*(,|->|\\)))").findAll(screens).map { it.groupValues[1] }.toSet()
+        assertTrue("found the matched sentences", matched.size >= 8)
+        val missing = matched.filter { it !in producers }
+        assertTrue("sentences no code produces any more: $missing", missing.isEmpty())
+    }
+
+    /** 5.2: the ceremony's motion is read in its drawing, and the page background does not animate. */
+    @Test fun r5_2_no_endless_recomposition() {
+        val c = src("app/sabbaq/ui/Celebration.kt")
+        assertFalse("label = \"confetti\").value" in c)
+        assertTrue("val fall = fallState?.value ?: 0f" in c)
+        assertFalse("label = \"ambient\"" in src("app/sabbaq/ui/SabbaqScenes.kt"))
+    }
+
+    /** 5.3: the drawer's subscription loop does not run signed out. */
+    @Test fun r5_3_drawer_loop_only_signed_in() {
+        assertTrue("if (!isAuthenticated) { value = null; return@produceState }" in src("app/sabbaq/ui/MainActivity.kt"))
+    }
+
+    /** 5.4: the network probe connects to the backend's own port. */
+    @Test fun r5_4_probe_uses_the_backend_port() {
+        assertTrue("InetSocketAddress(host, port)" in src("app/sabbaq/ui/Connectivity.kt"))
+    }
+
+    /** 5.5: «−» stops at a field's smallest value, and a rating of 0 is no condition. */
+    @Test fun r5_5_stepper_minimum_and_rating() {
+        org.junit.Assert.assertEquals("5", stepValue("5", "5", androidx.compose.ui.text.input.KeyboardType.Number, -1, min = java.math.BigDecimal("5")))
+        org.junit.Assert.assertEquals("0.5", stepValue("0.5", "0.5", androidx.compose.ui.text.input.KeyboardType.Decimal, -1, min = java.math.BigDecimal("0.5")))
+        assertTrue("boltWatched && ratingEnabled && positive(minRating)," in src("app/sabbaq/ui/FilterDraft.kt"))
+    }
+
+    /** 5.7: a condition card's switch ends its row whether or not the card has inputs. */
+    @Test fun r5_7_switch_ends_the_row() {
+        assertTrue("Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n                    inputs(!enabled)" in src("app/sabbaq/ui/ProStepper.kt"))
+    }
+
+    /** 5.8: the new password follows the sign-in rule, and both fields can be shown. */
+    @Test fun r5_8_password_dialog() {
+        val s = src("app/sabbaq/ui/SubscriptionScreen.kt").substringAfter("private fun PasswordDialog(").substringBefore("private fun SubscriptionHistoryCard(")
+        assertTrue("SaudiLoginInput.isUsablePassword(next)" in s)
+        assertTrue("trailingIcon = toggle" in s)
+    }
+
+    /** 5.9: the voice spinner always ends, and the composer uses its newest attachment and callback. */
+    @Test fun r5_9_support_media_state() {
+        val s = src("app/sabbaq/ui/SupportMedia.kt")
+        assertTrue("} finally {\n                    loading = false\n                }" in s)
+        assertTrue("latestStaged.value?.file?.delete(); notice = null; latestOnStage.value(photo)" in s)
+    }
+
+    /** 5.10: a link or a share no app opens says so, and wa.me gets ASCII digits. */
+    @Test fun r5_10_failed_opens_are_told() {
+        assertTrue(".isSuccess.also { if (!it) cannotOpen(context) }" in src("app/sabbaq/ui/LegalLinks.kt"))
+        val r = src("app/sabbaq/ui/ReferralsScreen.kt")
+        assertTrue("phone?.filter { it in '0'..'9' }" in r)
+        assertTrue(".onFailure { PublicLinks.cannotOpen(context) }" in r)
+    }
+
+    /** Section 6: the dead code removed stays removed (no second copy grows back beside the living one). */
+    @Test fun r6_dead_code_stays_gone() {
+        assertFalse(File("src/main/java/app/sabbaq/ui/RuntimeLabels.kt").exists())
+        assertFalse("fun AccessChoiceCard(" in src("app/sabbaq/ui/AccessChoice.kt"))
+        val settings = src("app/sabbaq/ui/SettingsScreen.kt")
+        assertFalse("showAccessibilityRequired" in settings)
+        assertFalse("doneText" in settings)
+        assertFalse("fun Modifier.glint(" in src("app/sabbaq/ui/theme/Depth.kt"))
+        assertFalse("fun loginError(" in src("app/sabbaq/ui/UiFormValidation.kt"))
+        assertFalse("fun isSixDigitOtp(" in src("app/sabbaq/ui/LoginScreen.kt"))
+        assertFalse("actionAvailable" in src("app/sabbaq/ui/NotificationsPanel.kt"))
+        assertTrue("context.getString(R.string.sub_crash_chooser)" in src("app/sabbaq/ui/SubscriptionScreen.kt"))
+    }
+
+    /** 7.2: the dashboard card reads the installed ride apps once and hands them to its row. */
+    @Test fun r7_2_one_presence_scan() {
+        val s = src("app/sabbaq/ui/SupportedPlatforms.kt")
+        assertTrue("SupportedPlatformsRow(detectInstalled = true, known = presence)" in s)
+        assertTrue("val presence = known ?: rememberPresence(detectInstalled)" in s)
+    }
+
+    /** 7.3: the theme's type and shapes are built once, and the window bars follow their inputs only. */
+    @Test fun r7_3_theme_built_once() {
+        val t = src("app/sabbaq/ui/theme/Theme.kt")
+        assertTrue("typography = if (arabic) SabbaqTypographyAr else SabbaqTypographyEn" in t)
+        assertTrue("shapes = SabbaqShapes," in t)
+        assertTrue("LaunchedEffect(dark, showHeader) {" in src("app/sabbaq/ui/MainActivity.kt"))
+    }
+
+    /** 7.4: parsing and formatters are kept across recompositions. */
+    @Test fun r7_4_remembered_work() {
+        val z = src("app/sabbaq/ui/ZoneTools.kt")
+        assertTrue("val config = remember(draft) {" in z)
+        assertTrue("if (remember(zonesJson) { ZoneJson.parse(zonesJson).isEmpty() }) return" in z)
+        assertTrue("val numbers = remember { NumberFormat.getIntegerInstance(SabbaqLocale) }" in src("app/sabbaq/ui/OfferStatsCard.kt"))
+    }
+
+    /** 7.5: the decision log draws once per change. */
+    @Test fun r7_5_log_single_state() {
+        val s = src("app/sabbaq/ui/OfferDecisionLogScreen.kt")
+        assertTrue("val rows = remember(liveRows) { OfferDecisionLogStore.snapshot() }" in s)
+        assertFalse("rows = emptyList()" in s)
+    }
+
+    /** 7.7: the floating control's card follows the choice as it changes and the permission on return, with no polling. */
+    @Test fun r7_7_no_floating_poll() {
+        val s = src("app/sabbaq/ui/FleetBanners.kt").substringAfter("fun FloatingControlButton(").substringBefore("val brand =")
+        assertFalse("delay(1_000L)" in s)
+        assertTrue("Settings.floatingShown.collectAsState()" in s)
+        assertTrue("if (key == null || key == KEY_FLOATING_SHOWN) floatingShownFlow.value = floatingBubble" in src("app/sabbaq/Settings.kt"))
+    }
+
+    /** 7.8: touch targets of 48dp, the floating card's state is read, and a row with no action is not a button. */
+    @Test fun r7_8_accessibility() {
+        assertFalse("Modifier.size(28.dp)) {" in src("app/sabbaq/ui/AdvancedFiltersEditor.kt"))
+        assertTrue("IconButton(onClick = onClick, modifier = Modifier.size(48.dp)" in src("app/sabbaq/ui/ProStepper.kt"))
+        assertFalse("semantics { contentDescription = name }" in src("app/sabbaq/ui/FleetBanners.kt"))
+        assertTrue("if (item.actionLabel.isEmpty()) Modifier" in src("app/sabbaq/ui/SettingsScreen.kt"))
+    }
+
+    /** 7.9: one amount format everywhere, and no size animation on the notifications list. */
+    @Test fun r7_9_one_money_format() {
+        assertTrue("return \"\${Money.format(minor)} \$currencyLabel\"" in src("app/sabbaq/ui/LoginScreen.kt"))
+        assertTrue("Column(Modifier.animateItem())" in src("app/sabbaq/ui/NotificationsPanel.kt"))
+        assertFalse("formatServerPrice" in src("app/sabbaq/ui/SubscriptionScreen.kt"))
+        assertTrue("val price = Money.format(priceMinor)" in src("app/sabbaq/ui/OnboardingModels.kt"))
+        assertFalse("weight(1f).animateContentSize())" in src("app/sabbaq/ui/NotificationsPanel.kt"))
+    }
+
+    /** 7.10: the driver's entries survive a rotation, and each banner slides in. */
+    @Test fun r7_10_saved_across_rotation() {
+        assertTrue("rememberSaveable(stateSaver = GeoPointSaver)" in src("app/sabbaq/ui/ZoneConditions.kt"))
+        assertTrue("var selectedSignals by androidx.compose.runtime.saveable.rememberSaveable(" in src("app/sabbaq/ui/OnboardingScreen.kt"))
+        assertTrue("var phone by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(\"\") }" in src("app/sabbaq/ui/SubscriptionScreen.kt"))
+        assertTrue("val slide = remember(moment) {" in src("app/sabbaq/ui/Celebration.kt"))
+    }
+
+    /** 7.11: the map uses the lifecycle owner the rest of the app uses. */
+    @Test fun r7_11_current_lifecycle_owner() {
+        val s = src("app/sabbaq/ui/map/SabbaqMap.kt")
+        assertTrue("import androidx.lifecycle.compose.LocalLifecycleOwner" in s)
+        assertFalse("import androidx.compose.ui.platform.LocalLifecycleOwner" in s)
+    }
 }

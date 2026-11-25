@@ -156,6 +156,13 @@ val LocalSabbaqBrand = staticCompositionLocalOf { SabbaqLightBrand }
  * ([LocaleManager.isArabic]): right-to-left with Tajawal in Arabic, left-to-right with the
  * system sans-serif in English.
  */
+private val SabbaqTypographyAr by lazy { sabbaqTypography(true) }
+private val SabbaqTypographyEn by lazy { sabbaqTypography(false) }
+
+/** Cards 18, buttons and tabs 16, bars and dialogs 28: the design lab's corners. */
+private val SabbaqShapes = Shapes(extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(18.dp), extraLarge = RoundedCornerShape(28.dp))
+
 @Composable
 fun SabbaqTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val arabic = LocaleManager.isArabic()
@@ -166,10 +173,9 @@ fun SabbaqTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable
     ) {
         MaterialTheme(
             colorScheme = if (darkTheme) SabbaqDarkColors else SabbaqLightColors,
-            typography = sabbaqTypography(arabic),
-            // Cards 18, buttons and tabs 16, bars and dialogs 28: the design lab's corners.
-            shapes = Shapes(extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp),
-                medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(18.dp), extraLarge = RoundedCornerShape(28.dp)),
+            // Built once per language, not on every recomposition of the app root (audit 04 7.3).
+            typography = if (arabic) SabbaqTypographyAr else SabbaqTypographyEn,
+            shapes = SabbaqShapes,
             content = content
         )
     }

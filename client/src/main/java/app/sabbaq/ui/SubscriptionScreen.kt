@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Share
@@ -62,14 +61,11 @@ import app.sabbaq.network.LicenseState
 import app.sabbaq.network.PublicOffer
 import app.sabbaq.network.SubscriptionSnapshot
 import app.sabbaq.network.SupabaseClient
-import app.sabbaq.telemetry.TelemetryRepository
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
@@ -648,7 +644,7 @@ private fun CrashReportCard() {
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_SUBJECT, (if (LocaleManager.isArabic()) "تقرير عطل سبّاق" else "Sabbaq crash report"))
                     .putExtra(Intent.EXTRA_TEXT, text)
-                runCatching { context.startActivity(Intent.createChooser(send, (if (LocaleManager.isArabic()) "مشاركة التقرير" else "Share the report"))) }
+                runCatching { context.startActivity(Intent.createChooser(send, context.getString(R.string.sub_crash_chooser))) }
             },
             style = SabbaqButtonStyle.Secondary,
             icon = Icons.Outlined.Share,
@@ -893,7 +889,14 @@ private fun PasswordDialog(onDismiss: () -> Unit, onSave: (String, String, (Stri
     var next by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val hidden = androidx.compose.ui.text.input.PasswordVisualTransformation()
+    // «Show», as on the sign-in page (audit 04 5.8): a typo in a hidden password was refused with no way to see it.
+    var shown by remember { mutableStateOf(false) }
+    val hidden = if (shown) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation()
+    val toggle: @Composable () -> Unit = {
+        TextButton(onClick = { shown = !shown }) {
+            Text(stringResource(if (shown) R.string.login_phone_password_hide else R.string.login_phone_password_show))
+        }
+    }
     val keys = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password)
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
@@ -901,13 +904,14 @@ private fun PasswordDialog(onDismiss: () -> Unit, onSave: (String, String, (Stri
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(current, { current = it.take(72); error = null }, singleLine = true, enabled = !busy, visualTransformation = hidden,
-                    keyboardOptions = keys, label = { Text(stringResource(R.string.sub_password_current)) }, modifier = Modifier.fillMaxWidth())
+                    keyboardOptions = keys, label = { Text(stringResource(R.string.sub_password_current)) }, trailingIcon = toggle, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(next, { next = it.take(72); error = null }, singleLine = true, enabled = !busy, visualTransformation = hidden,
-                    keyboardOptions = keys, isError = error != null, label = { Text(stringResource(R.string.sub_password_new)) },
+                    keyboardOptions = keys, isError = error != null, label = { Text(stringResource(R.string.sub_password_new)) }, trailingIcon = toggle,
                     supportingText = { Text(error ?: stringResource(R.string.sub_password_hint)) }, modifier = Modifier.fillMaxWidth())
             }
         },
-        confirmButton = { TextButton(enabled = !busy && current.isNotEmpty() && next.length >= 6,
+        // The sign-in's own rule (6 to 72, no space at either end), which the server applies too.
+        confirmButton = { TextButton(enabled = !busy && current.isNotEmpty() && SaudiLoginInput.isUsablePassword(next),
             onClick = { busy = true; onSave(current, next) { e -> busy = false; error = e } }) { Text(stringResource(R.string.sub_save)) } },
         dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(stringResource(R.string.ss_cancel)) } },
     )
@@ -992,7 +996,7 @@ private fun AddPhoneCard(onMessage: (String?, Boolean) -> Unit, framed: Boolean 
     // A failed read showed the add-phone field to a driver who has a number; saving then answered has_phone.
     var readFailed by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
-    var phone by remember { mutableStateOf("") }
+    var phone by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val ar = LocaleManager.isArabic()
@@ -1134,9 +1138,9 @@ internal object CustomerCommerceCopy {
     fun offerSummary(offer: PublicOffer): String {
         val currencyLabel = Money.label(offer.currency)
         return if (LocaleManager.isArabic())
-            "${formatServerPrice(offer.priceMinor)} $currencyLabel لمدة ${ArabicCount.days(offer.subscriptionDays)}"
+            "${Money.format(offer.priceMinor)} $currencyLabel لمدة ${ArabicCount.days(offer.subscriptionDays)}"
         else
-            "${formatServerPrice(offer.priceMinor)} $currencyLabel for ${ArabicCount.days(offer.subscriptionDays)}"
+            "${Money.format(offer.priceMinor)} $currencyLabel for ${ArabicCount.days(offer.subscriptionDays)}"
     }
 
     fun trialPresentation(snapshot: SubscriptionSnapshot?): CustomerTrialPresentation = when {
@@ -1187,13 +1191,6 @@ private fun licenseStatePresentation(state: LicenseState): LicenseStatePresentat
         LicenseState.REJECTED -> LicenseStatePresentation(if (ar) "لا يمكن استخدام الحساب حاليًا" else "The account cannot be used currently", false)
         LicenseState.UNREGISTERED -> LicenseStatePresentation(if (ar) "أكمل بيانات حسابك" else "Complete your account details", false)
     }
-}
-
-/** يحول هللات الخادم فقط إلى عرض SAR؛ لا توجد قيمة افتراضية في العميل. */
-private fun formatServerPrice(priceMinor: Int): String {
-    val whole = priceMinor / 100
-    val fraction = priceMinor % 100
-    return String.format(Locale.ROOT, "%d.%02d", whole, fraction)
 }
 
 private fun subscriptionRequestError(error: Throwable?): String {

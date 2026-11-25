@@ -178,7 +178,8 @@ data class FilterDraft(
         destExcludeEnabled && excludeMode && destExcludeKeywords.isNotBlank(),
         bypassTimeEnabled,
         boltWatched && paymentMode != PaymentMode.ALL,
-        boltWatched && ratingEnabled && minRating.isNotBlank(),
+        // «0» is no rating floor, as for the fare and the time (audit 04 5.5).
+        boltWatched && ratingEnabled && positive(minRating),
         boltWatched && excludeWaitSave,
         zonesEnabled,
         excludeZonesEnabled,

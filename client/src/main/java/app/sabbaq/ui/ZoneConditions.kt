@@ -36,7 +36,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -268,7 +267,6 @@ internal fun ZoneConditions(
     errors: Map<String, String>,
     onDraftChange: (FilterDraft) -> Unit,
     onOpenZone: (ZoneKind) -> Unit,
-    framed: Boolean = true,
 ) {
     // The location card lives on the zone pages, not on «شروط القيادة» (owner, 2026-11-11).
     // A zone or smart-destination error stays visible here, where the save was refused.
@@ -343,23 +341,23 @@ internal fun ZoneFineSettings(draft: FilterDraft, errors: Map<String, String>, o
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CompactStepperValue(stringResource(R.string.zone_adv_bearing_margin), draft.zonesBearingMargin, "°", "5", KeyboardType.Number,
-                onValueChange = { onDraftChange(draft.copy(zonesBearingMargin = it)) }, testKey = "zone-adv-bearing-margin",
+                onValueChange = { onDraftChange(draft.copy(zonesBearingMargin = it)) }, testKey = "zone-adv-bearing-margin", min = java.math.BigDecimal("5"),
                 modifier = Modifier.weight(1f), error = errors["zonesBearingMargin"], dimmed = !draft.zonesBearingEnabled)
             CompactStepperValue(stringResource(R.string.zone_adv_search_radius), draft.excludeProximityKm, stringResource(R.string.unit_km), "5", KeyboardType.Number,
-                onValueChange = { onDraftChange(draft.copy(excludeProximityKm = it)) }, testKey = "zone-adv-search-radius",
+                onValueChange = { onDraftChange(draft.copy(excludeProximityKm = it)) }, testKey = "zone-adv-search-radius", min = java.math.BigDecimal("5"),
                 modifier = Modifier.weight(1f), error = errors["excludeProximityKm"])
         }
         if (draft.zonesOnTheWay) {
             Text(stringResource(R.string.zone_adv_on_the_way), style = MaterialTheme.typography.labelMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CompactStepperValue(stringResource(R.string.zone_adv_angle), draft.travelAngleTol, "°", "5", KeyboardType.Number,
-                    onValueChange = { onDraftChange(draft.copy(travelAngleTol = it)) }, testKey = "zone-adv-angle",
+                    onValueChange = { onDraftChange(draft.copy(travelAngleTol = it)) }, testKey = "zone-adv-angle", min = java.math.BigDecimal("5"),
                     modifier = Modifier.weight(1f), error = errors["travelAngleTol"])
                 CompactStepperValue(stringResource(R.string.zone_adv_overshoot), draft.travelOvershootKm, stringResource(R.string.unit_km), "0.5", KeyboardType.Decimal,
-                    onValueChange = { onDraftChange(draft.copy(travelOvershootKm = it)) }, testKey = "zone-adv-overshoot",
+                    onValueChange = { onDraftChange(draft.copy(travelOvershootKm = it)) }, testKey = "zone-adv-overshoot", min = java.math.BigDecimal("0.5"),
                     modifier = Modifier.weight(1f), error = errors["travelOvershootKm"])
                 CompactStepperValue(stringResource(R.string.zone_adv_corridor), draft.corridorHalfWidthKm, stringResource(R.string.unit_km), "0.5", KeyboardType.Decimal,
-                    onValueChange = { onDraftChange(draft.copy(corridorHalfWidthKm = it)) }, testKey = "zone-adv-corridor",
+                    onValueChange = { onDraftChange(draft.copy(corridorHalfWidthKm = it)) }, testKey = "zone-adv-corridor", min = java.math.BigDecimal("0.2"),
                     modifier = Modifier.weight(1f), error = errors["corridorHalfWidthKm"])
             }
         }
@@ -384,6 +382,12 @@ internal fun SwitchLine(label: String, checked: Boolean, tag: String, onChange: 
  * Full-screen map where a tap sets the smart destination's point. Only this use was ever reached; the zone-drawing
  * branches (and the name shared with ZoneTools' read-only ZoneMapDialog) are gone.
  */
+/** A nullable point in a saved state bundle: two doubles, or none. */
+private val GeoPointSaver = androidx.compose.runtime.saveable.Saver<GeoPoint?, DoubleArray>(
+    save = { p -> p?.let { doubleArrayOf(it.latitude, it.longitude) } ?: DoubleArray(0) },
+    restore = { a -> if (a.size == 2) GeoPoint(a[0], a[1]) else null },
+)
+
 @Composable
 internal fun HomePointDialog(
     home: GeoPoint?,
@@ -391,7 +395,8 @@ internal fun HomePointDialog(
     onSave: (home: GeoPoint?) -> Unit,
 ) {
     val context = LocalContext.current
-    var homePoint by remember { mutableStateOf(home) }
+    // Kept across a rotation (audit 04 7.10): turning the phone lost the point just placed.
+    var homePoint by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = GeoPointSaver) { mutableStateOf(home) }
     val map = rememberSabbaqMap()
     val packStatus by MapPackStore.status.collectAsState()
 

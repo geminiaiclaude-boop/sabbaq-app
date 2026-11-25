@@ -1,11 +1,9 @@
 package app.sabbaq.ui
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.testTag
@@ -60,7 +58,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import app.sabbaq.BuildConfig
 import app.sabbaq.LocaleManager
 import app.sabbaq.R
 import androidx.compose.ui.res.stringResource
@@ -196,7 +193,8 @@ internal fun NotificationsSheet(onDismiss: () -> Unit, onAction: (NotificationAc
                 } else {
                     val today = LocalDate.now()
                     val groups = shown.groupBy { dayLabel(it.createdAtEpochMs, today) }
-                    LazyColumn(Modifier.fillMaxWidth().weight(1f).animateContentSize()) {
+                    // Items animate themselves (animateItem); the size animation on the list made it jump when one was removed.
+                    LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
                         groups.forEach { (label, group) ->
                             item(key = "h:$label") {
                                 Text(
@@ -207,11 +205,13 @@ internal fun NotificationsSheet(onDismiss: () -> Unit, onAction: (NotificationAc
                                 )
                             }
                             items(group, key = { it.id }) { notification ->
-                                NotificationRow(notification, onAction = { action ->
-                                    NotificationCenter.markRead(listOf(notification.id))
-                                    onAction(action)
-                                })
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 72.dp))
+                                Column(Modifier.animateItem()) {
+                                    NotificationRow(notification, onAction = { action ->
+                                        NotificationCenter.markRead(listOf(notification.id))
+                                        onAction(action)
+                                    })
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 72.dp))
+                                }
                             }
                         }
                     }
@@ -262,7 +262,7 @@ private fun NotificationRow(notification: AppNotification, onAction: (Notificati
             if (notification.fromServer) {
                 Text(stringResource(R.string.np_from_admin), style = MaterialTheme.typography.labelSmall, color = colors.primary)
             }
-            notification.action?.takeIf(::actionAvailable)?.let { action ->
+            notification.action?.let { action ->
                 SabbaqButton(actionLabel(action), onClick = { onAction(action) }, style = SabbaqButtonStyle.Secondary, fillWidth = false,
                     modifier = Modifier.padding(top = 4.dp))
             }
@@ -316,10 +316,6 @@ internal fun featureFailureText(failure: app.sabbaq.network.SupabaseClient.Featu
         else -> if (ar) "خدمة $what غير متاحة مؤقتًا من الخادم، والإنترنت لديك يعمل. نعيد المحاولة تلقائيًا." else "The $what service is temporarily unavailable from the server, while your internet works. We retry automatically."
     }
 }
-
-/** Every action has a target: the update opens the in-app update. */
-@Suppress("UNUSED_PARAMETER")
-internal fun actionAvailable(action: NotificationAction): Boolean = true
 
 internal fun actionLabel(action: NotificationAction): String = (when (action) {
     NotificationAction.OPEN_ACCOUNT -> "فتح حسابي" to "Open My Account"

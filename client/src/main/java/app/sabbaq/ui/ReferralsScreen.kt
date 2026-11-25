@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.Icon
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -132,7 +130,7 @@ internal fun ReferralsPage() {
 @Composable
 private fun ReferredRow(r: ReferredDriver, index: Int) {
     val context = LocalContext.current
-    val date = r.claimedAt?.let { DateTimeFormatter.ofPattern("yyyy/MM/dd").withZone(ZoneId.systemDefault()).format(it) }.orEmpty()
+    val date = remember(r.claimedAt) { r.claimedAt?.let { DateTimeFormatter.ofPattern("yyyy/MM/dd").withZone(ZoneId.systemDefault()).format(it) }.orEmpty() }
     Column(Modifier.fillMaxWidth().testTag("ref-row-$index"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(r.name.ifBlank { "—" }, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
@@ -168,14 +166,16 @@ private fun shareApp(context: Context, text: String) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
     runCatching {
         context.startActivity(Intent.createChooser(send, context.getString(R.string.ref_share_app_chooser)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
+    }.onFailure { PublicLinks.cannotOpen(context) }
 }
 
 /** WhatsApp chat with [phone] (or the share picker inside WhatsApp when null) with [text]. */
 private fun openWhatsApp(context: Context, phone: String?, text: String) {
-    val digits = phone?.filter(Char::isDigit).orEmpty()
+    // ASCII digits only (audit 04 5.10): isDigit kept Arabic-Indic ones, which wa.me does not read.
+    val digits = phone?.filter { it in '0'..'9' }.orEmpty()
     val url = "https://wa.me/$digits?text=" + URLEncoder.encode(text, "UTF-8").replace("+", "%20")
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        .onFailure { PublicLinks.cannotOpen(context) }
 }
 
 @Composable

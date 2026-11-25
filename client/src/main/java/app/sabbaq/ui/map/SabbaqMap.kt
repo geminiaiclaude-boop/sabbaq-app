@@ -11,7 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -40,7 +40,7 @@ import org.maplibre.android.style.sources.GeoJsonSource
 import java.io.File
 
 /** A filled zone on the map; colours as `#rrggbb`. */
-data class MapArea(val points: List<GeoPoint>, val fill: String, val line: String, val opacity: Double = 0.28, val dashed: Boolean = false)
+data class MapArea(val points: List<GeoPoint>, val fill: String, val line: String, val opacity: Double = 0.28)
 
 /**
  * The map style: the driver's offline city (a PMTiles archive, Protomaps' OpenStreetMap layers,
@@ -49,6 +49,7 @@ data class MapArea(val points: List<GeoPoint>, val fill: String, val line: Strin
  */
 object MapStyles {
     const val ATTRIBUTION = "© OpenStreetMap contributors"
+    private val layers = java.util.concurrent.ConcurrentHashMap<Boolean, JsonArray>()
 
     fun build(context: Context, pack: File?, arabic: Boolean): String {
         val base: JsonArray
@@ -66,8 +67,12 @@ object MapStyles {
             for (id in listOf(ZONES, DRAFT, CORNERS, PINS)) putJsonObject(id) { put("type", "geojson"); put("data", EMPTY) }
         }
         base = if (pack != null) {
-            val text = context.assets.open(if (arabic) "map/layers_ar.json" else "map/layers_en.json").bufferedReader().use { it.readText() }
-            kotlinx.serialization.json.Json.parseToJsonElement(text) as JsonArray
+            // Read and parsed once per language for the process (audit 04 4.13: every map opened read the asset and parsed
+            // it again on the main thread).
+            layers.getOrPut(arabic) {
+                val text = context.assets.open(if (arabic) "map/layers_ar.json" else "map/layers_en.json").bufferedReader().use { it.readText() }
+                kotlinx.serialization.json.Json.parseToJsonElement(text) as JsonArray
+            }
         } else buildJsonArray {
             add(buildJsonObject { put("id", "osm"); put("type", "raster"); put("source", "osm") })
         }
@@ -186,6 +191,8 @@ class SabbaqMapState(context: Context) {
     init {
         view.onCreate(null)
         view.getMapAsync { m ->
+            // The editor closed before the map was ready (audit 04 4.13): nothing is set on a destroyed view.
+            if (destroyed) return@getMapAsync
             map = m
             m.uiSettings.isRotateGesturesEnabled = false
             m.uiSettings.isTiltGesturesEnabled = false
@@ -201,6 +208,7 @@ class SabbaqMapState(context: Context) {
     /** (Re)loads the style when the stored city archive changed (a download just finished). */
     /** [force]: «إعادة المحاولة» after a failed load, which loads the same style again (audit A5-05: it did nothing). */
     fun loadStyle(context: Context, force: Boolean = false) {
+        if (destroyed) return
         val m = map ?: return
         val pack = MapPackStore.stored(context)?.second
         if (!force && styleReady && pack?.absolutePath == loadedPack) return
@@ -317,7 +325,14 @@ class SabbaqMapState(context: Context) {
         return kotlin.math.hypot(s.x - x, s.y - y)
     }
 
-    fun destroy() { view.onDestroy() }
+    @Volatile private var destroyed = false
+
+    /** Once; a call after it does nothing (the view is gone for good). */
+    fun destroy() {
+        if (destroyed) return
+        destroyed = true
+        view.onDestroy()
+    }
 }
 
 @Composable
@@ -345,9 +360,12 @@ fun SabbaqMap(state: SabbaqMapState, modifier: Modifier = Modifier) {
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
-            state.view.onPause(); state.view.onStop(); state.destroy()
+            state.view.onPause(); state.view.onStop()
         }
     }
+    // Destroyed only when the map itself leaves (audit 04 4.13): with the lifecycle in the same key, a new lifecycle
+    // destroyed a view the remembered state still used.
+    DisposableEffect(state) { onDispose { state.destroy() } }
     AndroidView(factory = { state.view }, modifier = modifier.onSizeChanged { state.repaint() })
 }
 

@@ -40,7 +40,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.horizontalScroll
@@ -66,7 +65,6 @@ import app.sabbaq.core.engine.zones.SharedZones
 import app.sabbaq.core.engine.zones.ZoneCacheWarm
 import app.sabbaq.LocaleManager
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material3.Switch
 import kotlinx.serialization.json.JsonArray
@@ -208,7 +206,8 @@ internal fun ZoneDiagnosisDialog(draft: FilterDraft, onDismiss: () -> Unit) {
     var report by remember { mutableStateOf<ZoneDiagnosis.Report?>(null) }
     var liveAsked by remember { mutableStateOf(false) }
     var warmNote by remember { mutableStateOf<String?>(null) }
-    val config = FleetRepository.effectiveConfig(draft.validate(Settings.engineConfig).config ?: Settings.engineConfig)
+    // Once per draft, not on every keystroke in the diagnosis field (audit 04 7.4).
+    val config = remember(draft) { FleetRepository.effectiveConfig(draft.validate(Settings.engineConfig).config ?: Settings.engineConfig) }
     val noneText = stringResource(R.string.zp_diag_warm_none)
 
     fun check() {
@@ -349,8 +348,7 @@ internal fun rememberDriverCityState(attempt: Int = 0): DriverCity {
 @Composable
 internal fun SharedZonesCard(zonesJson: String, draft: FilterDraft, onDraftChange: (FilterDraft) -> Unit, startOpen: Boolean = false,
                              categoriesJson: String = "[]", onShowMap: (EditableZone) -> Unit) {
-    if (ZoneJson.parse(zonesJson).isEmpty()) return
-    val context = LocalContext.current
+    if (remember(zonesJson) { ZoneJson.parse(zonesJson).isEmpty() }) return
     // The driver's city decides the list: its own places and the country-wide ones (owner, 2026-11-02).
     var cityAttempt by remember { mutableIntStateOf(0) }
     val cityState = rememberDriverCityState(cityAttempt)

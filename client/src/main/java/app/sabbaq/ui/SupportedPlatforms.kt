@@ -84,14 +84,19 @@ internal object SupportedPlatforms {
 
 /**
  * «يعمل مع»: one raised tile per platform with its initial on a coloured coin. With
- * [detectInstalled] each tile also says whether that app is on this phone.
+ * [detectInstalled] each tile also says whether that app is on this phone; a caller that has already read it passes
+ * [known] (audit 04 7.2: the dashboard card scanned the installed apps twice on every return).
  */
 @Composable
-internal fun SupportedPlatformsRow(modifier: Modifier = Modifier, detectInstalled: Boolean = false, onHero: Boolean = false) {
-    val context = LocalContext.current
+internal fun SupportedPlatformsRow(
+    modifier: Modifier = Modifier,
+    detectInstalled: Boolean = false,
+    onHero: Boolean = false,
+    known: Map<String, SupportedPlatforms.Presence>? = null,
+) {
     val platforms = SupportedPlatforms.all
     if (platforms.isEmpty()) return
-    val presence = rememberPresence(detectInstalled)
+    val presence = known ?: rememberPresence(detectInstalled)
     val colors = MaterialTheme.colorScheme
         val worksWithDesc = stringResource(R.string.platforms_works_with_desc, platforms.joinToString(stringResource(R.string.list_separator)) { it.brand })
     Row(
@@ -159,7 +164,6 @@ private fun rememberPresence(detect: Boolean): Map<String, SupportedPlatforms.Pr
 /** A card for the dashboard: what is supported, what is installed, and what to do if none is. */
 @Composable
 internal fun SupportedPlatformsCard(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
     val presence = rememberPresence(true)
     val conj = stringResource(R.string.list_conjunction)
     fun brands(state: SupportedPlatforms.Presence) =
@@ -173,7 +177,7 @@ internal fun SupportedPlatformsCard(modifier: Modifier = Modifier) {
             else stringResource(R.string.platforms_card_none),
         modifier = modifier,
     ) {
-        SupportedPlatformsRow(detectInstalled = true)
+        SupportedPlatformsRow(detectInstalled = true, known = presence)
         if (otherProfile.isNotEmpty()) SabbaqMessage(
             stringResource(R.string.platforms_other_profile, otherProfile),
 

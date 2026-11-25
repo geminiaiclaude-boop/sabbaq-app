@@ -9,8 +9,11 @@ import app.sabbaq.payments.Payments
  * the support page already fell back to the public number.
  */
 internal object AdminContact {
+    /** The digits wa.me takes (audit 04 4.16: a «+» or spaces in the setting made the link fail); null for no number. */
     fun pick(paymentNumber: String?, publicNumber: String?): String? =
-        paymentNumber?.takeIf { it.isNotBlank() } ?: publicNumber?.takeIf { it.isNotBlank() }
+        digits(paymentNumber) ?: digits(publicNumber)
+
+    private fun digits(raw: String?): String? = raw?.filter { it in '0'..'9' }?.takeIf { it.length in 8..15 }
 
     suspend fun whatsapp(): String? {
         val fromPayments = runCatching { Payments.offer().getOrNull()?.validWhatsapp }.getOrNull()

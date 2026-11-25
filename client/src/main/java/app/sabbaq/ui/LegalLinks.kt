@@ -27,10 +27,21 @@ internal object PublicLinks {
     /** The permanent download page sent to drivers (owner, 2026-10-30). */
     const val DOWNLOAD = "https://yahooyahoo99.github.io/download/"
 
-    /** Opens [url] in the browser; false when no app can handle it, so the caller can say so. */
+    /**
+     * Opens [url] in the browser; false when no app can handle it. It says so itself (audit 04 5.10: every caller ignored
+     * the answer, and the tap did nothing at all on a phone with no browser).
+     */
     fun open(context: Context, url: String): Boolean = runCatching {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }.isSuccess
+    }.isSuccess.also { if (!it) cannotOpen(context) }
+
+    /** One short line when no app on the phone opens a link or a share; shown on the main thread. */
+    fun cannotOpen(context: Context) {
+        val app = context.applicationContext
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            runCatching { android.widget.Toast.makeText(app, app.getString(app.sabbaq.R.string.link_open_failed), android.widget.Toast.LENGTH_SHORT).show() }
+        }
+    }
 }
 
 /** Compact privacy / deletion links; reused on sign-in, the account page and the disclosure. */

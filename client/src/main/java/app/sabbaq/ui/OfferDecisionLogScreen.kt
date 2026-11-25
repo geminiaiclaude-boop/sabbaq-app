@@ -1,11 +1,9 @@
 package app.sabbaq.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -20,7 +18,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,12 +26,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.sabbaq.LocaleManager
 import app.sabbaq.R
@@ -56,8 +50,9 @@ import java.time.format.DateTimeFormatter
 internal fun OfferDecisionLogScreen(onDiagnosisAction: (DiagnosisAction) -> Unit = {}) {
     val context = LocalContext.current
     val liveRows by OfferDecisionLogStore.rows.collectAsState()
-    var rows by remember { mutableStateOf(OfferDecisionLogStore.snapshot()) }
-    LaunchedEffect(liveRows) { rows = OfferDecisionLogStore.snapshot() }
+    // One composition per change (audit 04 7.5: copied into a second state, every decision drew the page twice);
+    // the snapshot still drops the entries that aged out since the last decision. Clearing publishes an empty list.
+    val rows = remember(liveRows) { OfferDecisionLogStore.snapshot() }
     var askClear by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<SabbaqStatus?>(null) }
 
@@ -112,7 +107,6 @@ internal fun OfferDecisionLogScreen(onDiagnosisAction: (DiagnosisAction) -> Unit
             TextButton(onClick = {
                 askClear = false
                 message = if (OfferDecisionLogStore.clear(context)) {
-                    rows = emptyList()
                     SabbaqStatus((if (LocaleManager.isArabic()) "تم مسح سجل القرارات من هذا الجهاز." else "The decision log was cleared from this device."), SabbaqTone.Success)
                 } else {
                     SabbaqStatus((if (LocaleManager.isArabic()) "تعذر مسح السجل؛ أعد المحاولة أو احذف بيانات التطبيق من إعدادات الجهاز." else "Could not clear the log; try again or delete the app data from the device settings."), SabbaqTone.Error)

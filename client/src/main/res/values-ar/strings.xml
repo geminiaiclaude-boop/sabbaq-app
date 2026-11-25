@@ -13,7 +13,6 @@
     <string name="language_english">English</string>
     <string name="language_arabic_short">ع</string>
     <string name="language_english_short">EN</string>
-    <string name="language_choose">اختر اللغة</string>
 
     <!-- Onboarding -->
     <string name="onboarding_skip">تخطي الجولة</string>
@@ -47,7 +46,6 @@
     <string name="onboarding_next">التالي</string>
     <string name="onboarding_how">كيف يعمل؟</string>
     <string name="onboarding_page_of">الصفحة %1$d من %2$d</string>
-    <string name="onboarding_step_of">خطوة %1$d من %2$d</string>
 
     <!-- Onboarding offer copy and decision preview -->
     <string name="onboarding_cta_start">ابدأ تجربتك</string>
@@ -91,15 +89,11 @@
     <string name="login_err_transfer_generic">تعذر نقل الحساب الآن. حاول مجددًا بعد قليل.</string>
     <string name="login_err_transfer_retry">تعذر نقل الحساب الآن. تحقق من الاتصال ثم أعد المحاولة.</string>
     <string name="login_err_google_runtime">تعذر إتمام الدخول باستخدام Google. تحقق من الاتصال ثم أعد المحاولة. [G-RUNTIME-EX]</string>
-    <string name="login_info_otp_sent">أرسلنا رمزًا من 6 أرقام إلى جوالك.</string>
     <string name="login_err_otp_send">تعذر إرسال رمز التحقق. تحقق من الاتصال ثم أعد المحاولة.</string>
-    <string name="login_err_otp_confirm">تعذر تأكيد الرمز. اطلب رمزًا جديدًا ثم أعد المحاولة.</string>
     <string name="login_err_trial_start">تعذر بدء التجربة الآن. تحقق من الاتصال ثم أعد المحاولة.</string>
     <string name="login_err_code_confirm">تعذر تأكيد رمز التفعيل. تحقق من الاتصال ثم أعد المحاولة.</string>
     <string name="login_err_phone_format">أدخل رقم جوال سعودي بصيغة 05XXXXXXXX أو +9665XXXXXXXX، أو أردني بصيغة 07XXXXXXXX أو +9627XXXXXXXX.</string>
-    <string name="login_err_otp_format">أدخل رمز التحقق المكوّن من 6 أرقام.</string>
     <string name="login_err_open_contact">تعذر فتح قناة التواصل. أعد المحاولة أو تواصل مع الإدارة.</string>
-    <string name="login_works_with">يعمل مع</string>
     <string name="login_title_trial">أنشئ حسابك وابدأ تجربتك</string>
     <string name="login_title_subscribe">سجّل الدخول أو أنشئ حسابك</string>
     <string name="login_title_signin">تسجيل الدخول</string>
@@ -112,16 +106,6 @@
     <string name="login_or">أو</string>
     <string name="login_card_subtitle">حساب واحد للدخول والتسجيل: إن لم يكن لديك حساب يُنشأ تلقائيًا عند أول دخول.</string>
     <string name="login_continue_google">المتابعة باستخدام Google</string>
-    <string name="login_saudi_mobile">رقم الجوال السعودي</string>
-    <string name="login_otp_prompt_entered">أدخل الرمز المكوّن من 6 أرقام الذي وصلك.</string>
-    <string name="login_otp_prompt">نرسل رمزًا لمرة واحدة إلى جوالك. رقم الجوال محفوظ بأمان في حسابك لتأكيد هويتك والوصول إليك عند الحاجة.</string>
-    <string name="login_otp_label">رمز التحقق</string>
-    <string name="login_otp_desc">رمز تحقق من 6 أرقام</string>
-    <string name="login_verify_continue">تحقق وتابع</string>
-    <string name="login_resend_in">يمكن طلب رمز جديد بعد %1$d ث</string>
-    <string name="login_resend">إرسال رمز جديد</string>
-    <string name="login_send_otp">إرسال رمز التحقق</string>
-    <string name="login_sending_otp">جارٍ إرسال الرمز…</string>
     <string name="login_transfer_title">حسابك مفعّل على جهاز آخر</string>
     <string name="login_transfer_subtitle">يحدث هذا عند تغيير الجوال أو إعادة ضبطه أو تثبيت نسخة أخرى من سبّاق.</string>
     <string name="login_transfer_body">يمكنك نقل حسابك إلى هذا الجهاز الآن. سيتوقف سبّاق على الجهاز الآخر، وتبقى مدة اشتراكك كما هي. يمكن النقل مرتين كل 30 يومًا.</string>
@@ -149,12 +133,6 @@
     <string name="login_subscription_price">السعر %1$s لمدة %2$s.</string>
     <string name="login_subscription_no_price">لا نستطيع عرض السعر أو المدة الآن. أعد المحاولة قبل اتخاذ قرار الاشتراك.</string>
     <string name="login_err_google_unknown">تعذر إتمام الدخول باستخدام Google. حاول مجددًا بعد قليل. [G-UNKNOWN]</string>
-    <string name="login_err_otp_rate">تم تجاوز حد طلب الرموز. انتظر ثم أعد المحاولة.</string>
-    <string name="login_err_phone_invalid">أدخل رقم جوال سعودي صالحًا.</string>
-    <string name="login_err_otp_six">أدخل رمز التحقق المكوّن من 6 أرقام.</string>
-    <string name="login_err_otp_request_first">اطلب رمز تحقق جديدًا أولًا.</string>
-    <string name="login_err_otp_rate_new">تم تجاوز حد المحاولات. انتظر ثم اطلب رمزًا جديدًا.</string>
-    <string name="login_err_otp_verify">تعذر التحقق من الرمز. تأكد من الرمز أو اطلب رمزًا جديدًا.</string>
     <string name="login_err_license_generic">تعذر تأكيد حالة الاشتراك. تحقق من الاتصال ثم أعد المحاولة.</string>
     <string name="login_err_trial_cannot">لا يمكن بدء التجربة لحسابك الآن.</string>
     <string name="login_err_trial_relogin">سجّل الدخول مجددًا ثم أعد محاولة بدء التجربة.</string>
@@ -268,9 +246,6 @@
     <string name="ss_monitoring_started">متابعة الطلبات تعمل وفق شروطك المحفوظة وأوقات عملك. يمكنك إيقافها في أي وقت.</string>
     <string name="ss_a11y_open_failed">لم نتمكن من فتح إعدادات إمكانية الوصول. افتحها يدويًا من إعدادات الجهاز.</string>
     <string name="ss_a11y_open_failed2">تعذر فتح إعدادات إمكانية الوصول. افتحها يدويًا من إعدادات الجهاز.</string>
-    <string name="ss_dlg_a11y_title">فعّل إذن متابعة الطلبات</string>
-    <string name="ss_dlg_a11y_text">يحتاج سبّاق إلى إذن إمكانية الوصول لمتابعة تفاصيل الطلبات الظاهرة والنقر على الطلب المطابق لشروطك. فعّله من إعدادات الجهاز، ويمكنك إيقاف المتابعة في أي وقت.</string>
-    <string name="ss_open_device_settings">فتح إعدادات الجهاز</string>
     <string name="ss_cancel">إلغاء</string>
     <string name="ss_dlg_perms_title">قبل البدء: أذونات مطلوبة</string>
     <string name="ss_dlg_perms_text">يحتاج سبّاق إلى هذه الأذونات ليعمل. امنحها من هنا، ثم اضغط «ابدأ» مجددًا.</string>
@@ -283,8 +258,6 @@
     <string name="ss_perm_batt_title">العمل دون قيود البطارية</string>
     <string name="ss_perm_batt_why">حتى لا يوقفه أندرويد عند قفل الشاشة (موصى به)</string>
     <string name="ss_done">تم</string>
-    <string name="ss_dlg_notif_title">يلزم إذن الإشعارات</string>
-    <string name="ss_dlg_notif_text">يحتاج سبّاق إلى الإشعارات ليُظهر لك بوضوح أن متابعة الطلبات تعمل.</string>
     <string name="ss_allow_notifications">السماح بالإشعارات</string>
     <string name="ss_dlg_start_title">بدء متابعة الطلبات</string>
     <string name="ss_dlg_start_text">عند البدء، يقرأ سبّاق تفاصيل الطلبات الظاهرة وفق شروطك المحفوظة، ويمكنه النقر تلقائيًا على طلب يطابقها. يمكنك إيقاف المتابعة في أي وقت.</string>
@@ -294,15 +267,12 @@
     <string name="ss_reset">إعادة الضبط</string>
     <string name="ss_setup_sub_title">تأكد من اشتراكك</string>
     <string name="ss_setup_sub_why">ابدأ تجربتك أو فعّل اشتراكك من صفحة حسابي.</string>
-    <string name="ss_setup_sub_done">اشتراكك جاهز للعمل</string>
     <string name="ss_setup_open_account">فتح حسابي</string>
     <string name="ss_setup_a11y_title">اسمح لسبّاق بمتابعة الطلبات</string>
     <string name="ss_setup_a11y_why">يقرأ سبّاق شاشة الطلب في التطبيقات المدعومة فقط ليقارنها بشروطك، ويعالجها على جهازك. سنشرح لك التفاصيل قبل فتح الإعدادات.</string>
-    <string name="ss_setup_a11y_done">الإذن مفعّل</string>
     <string name="ss_setup_a11y_action">تفعيل الإذن</string>
     <string name="ss_setup_notif_title">فعّل تنبيهات حالة العمل</string>
     <string name="ss_setup_notif_why">تنبيه ثابت يُظهر لك أن المتابعة تعمل، فتعرف دائمًا متى يعمل سبّاق ومتى يتوقف.</string>
-    <string name="ss_setup_notif_done">التنبيهات مفعّلة</string>
     <string name="ss_setup_batt_title">اسمح له بالعمل دون قيود البطارية</string>
     <string name="ss_setup_batt_why">بدون هذا قد يوقف أندرويد سبّاق عند قفل الشاشة أو بعد فترة. يستهلك سبّاق القليل من البطارية لأنه ينتظر فقط ظهور الطلبات.</string>
     <string name="ss_setup_batt_done">لن يوقفه توفير الطاقة</string>
@@ -318,7 +288,6 @@
     <string name="ss_ready_sub_title">حالة الاشتراك</string>
     <string name="ss_ready_sub_ready">جاهز للعمل</string>
     <string name="ss_ready_sub_why">ابدأ تجربتك أو فعّل اشتراكك</string>
-    <string name="ss_ready_batt_ready">لن يوقفه توفير الطاقة</string>
     <string name="ss_ready_batt_why">قد يوقفه أندرويد عند قفل الشاشة</string>
     <string name="ss_ready_autostart_title">التشغيل التلقائي في جوالك</string>
     <string name="ss_ready_autostart_why">ليعود بعد إعادة تشغيل الجوال؛ فعّل «التشغيل التلقائي»</string>
@@ -603,7 +572,6 @@
     <string name="np_title">الإشعارات</string>
     <string name="np_all_read">كل الإشعارات مقروءة</string>
     <string name="np_mark_all_read">تحديد الكل كمقروء</string>
-    <string name="np_clear_read">مسح المقروءة</string>
     <string name="np_admin_messages">رسائل الإدارة</string>
     <string name="np_shown_saved"> المعروض محفوظ على جوالك.</string>
     <string name="np_from_admin">من إدارة سبّاق</string>
@@ -639,18 +607,7 @@
     <string name="vac_volume_cd">مستوى صوت التنبيهات</string>
     <string name="vac_percent">%1$d٪</string>
     <string name="vac_test">جرّب الصوت</string>
-    <string name="ac_welcome_back">مرحبًا بعودتك</string>
-    <string name="ac_how_start">كيف تريد أن تبدأ؟</string>
-    <string name="ac_welcome_back_sub">سجّل الدخول وتابع اشتراكك من حيث توقفت.</string>
-    <string name="ac_how_start_sub">اختر ما يناسبك، ثم سجّل الدخول.</string>
-    <string name="ac_try_free">جرّب مجانًا</string>
-    <string name="ac_trial_detail_days">تجربة كاملة لمدة %1$s دون دفع، للحسابات المؤهلة.</string>
-    <string name="ac_trial_detail_nodays">جرّب سبّاق دون دفع، للحسابات المؤهلة.</string>
     <string name="ac_subscribe_now">اشترك الآن</string>
-    <string name="ac_subscribe_suffix">، بكل المزايا.</string>
-    <string name="ac_subscribe_detail_full">اشتراك كامل بكل المزايا.</string>
-    <string name="ac_have_sub">لدي اشتراك</string>
-    <string name="ac_have_sub_detail">سجّل الدخول بالحساب الذي اشتركت به.</string>
     <string name="ac_code_hint">إذا استلمت رمز تفعيل من الإدارة، الصقه أدناه واضغط «تفعيل الوصول».</string>
     <string name="ac_step_wa1">اضغط «اشترك عبر واتساب»؛ تُفتح محادثة مع الإدارة برسالة جاهزة.</string>
     <string name="ac_step_wa2">أكمل الدفع كما توضح لك الإدارة، ويصلك رمز التفعيل في المحادثة.</string>
@@ -739,7 +696,6 @@
     <string name="login_err_device_other">الحساب مرتبط بجهاز آخر.</string>
     <string name="login_err_banned">تم حظر أو رفض الحساب.</string>
     <string name="login_err_incomplete_relogin">حساب السائق غير مكتمل؛ أعد تسجيل الدخول أو تواصل مع الإدارة.</string>
-    <string name="login_err_incomplete_admin">حساب السائق غير مكتمل؛ تواصل مع الإدارة.</string>
     <string name="login_err_update_required">يلزم تحديث التطبيق قبل استخدام الخدمة.</string>
     <string name="login_err_update_required_v">يلزم تحديث سبّاق قبل استخدام الخدمة. نسختك: %1$s.</string>
     <string name="login_err_update_required_vv">يلزم تحديث سبّاق قبل استخدام الخدمة. نسختك: %1$s، والأحدث: %2$s.</string>
@@ -827,7 +783,6 @@
     <string name="zone_location_none">لا يعرف سبّاق موقعك بعد؛ أبقِ التطبيق مفتوحًا لحظة لتعمل المناطق.</string>
     <string name="zone_location_old">آخر موقع محفوظ لك قبل %1$d دقيقة؛ افتح سبّاق بين حين وآخر لتعمل المناطق على موقعك الحالي.</string>
     <string name="diag_card_title">هل سبّاق يعمل؟</string>
-    <string name="diag_counts">آخر ساعة: %1$d شاشة · %2$d طلب مقروء · %3$d مرفوض · %4$d ضغطة · %5$d مؤكد</string>
     <string name="diag_action_a11y">افتح إعدادات إمكانية الوصول</string>
     <string name="diag_action_account">افتح اشتراكي</string>
     <string name="diag_action_conditions">راجع شروطي</string>
@@ -947,12 +902,10 @@
     <string name="ss_ready_notif_access_done">الوصول إلى الإشعارات مفعّل: يقبل سبّاق عروض جيني والشاشة مطفأة أو مقفلة</string>
     <string name="ss_ready_notif_access_why">فعّل «الوصول إلى الإشعارات» لسبّاق. والشاشة مطفأة أو مقفلة تعرض جيني العرض إشعارًا، فيقبله سبّاق منه. يتجاهل سبّاق كل إشعار ليس عرضًا من تطبيقات الرحلات.</string>
     <string name="ss_ready_notif_access_failed">تعذر فتح الإعداد. افتح الإعدادات ← الإشعارات ← الوصول إلى الإشعارات، وفعّل سبّاق.</string>
-    <string name="keep_open">فتح الإعداد</string>
     <string name="keep_bubble_t">زر سبّاق العائم</string>
     <string name="keep_bubble_b">زر تحكم عائم فوق التطبيقات: شغّل سبّاق أو أوقفه وافتحه دون مغادرة تطبيق الرحلات. ومع هذا الإذن يعامل أندرويد سبّاق كتطبيق ظاهر فلا يوقفه.</string>
     <string name="keep_bubble_done">الزر العائم مسموح</string>
     <string name="float_button">الزر العائم</string>
-    <string name="float_needs_permission">يرجى منح إذن «الظهور فوق التطبيقات»، ثم حاول مجدداً.</string>
     <string name="float_pick_sabbaq">اختر «سبّاق» من القائمة ثم فعّل «الظهور فوق التطبيقات».</string>
     <string name="float_state_on">ظاهر فوق التطبيقات</string>
     <string name="float_state_off">مخفي — شغّله ليظهر</string>
@@ -1000,6 +953,7 @@
     <string name="zp_square_drawn">رُسمت منطقة مربعة حول «%1$s»؛ اسحب نقاطها لتعديلها إن أردت، ثم احفظ.</string>
     <string name="zp_no_fix">تعذر تحديد موقعك. اسمح بالوصول إلى الموقع وشغّل GPS.</string>
     <string name="zp_location_denied">إذن الموقع مرفوض. اسمح به لسبّاق من إعدادات الجوال ثم حاول مجددًا.</string>
+    <string name="link_open_failed">لا يوجد تطبيق على الجوال يفتح هذا. ثبّت متصفحًا أو واتساب ثم حاول مجددًا.</string>
     <string name="zp_city_map">خريطة %1$s</string>
     <string name="zp_whole_map">كل الخريطة</string>
     <string name="zp_searching">جارٍ البحث…</string>
@@ -1121,7 +1075,6 @@
     <string name="pay_load_failed">تعذّر تحميل خطط الاشتراك.</string>
     <string name="pay_retry">إعادة المحاولة</string>
     <string name="pay_expired_title">انتهى اشتراكك</string>
-    <string name="pay_expired_body">يجب عليك الاشتراك لاستخدام المحرك. للمتابعة في استخدام سبّاق، جدّد الاشتراك.</string>
     <string name="pay_renew">تجديد الاشتراك</string>
     <string name="pay_required_title">يجب عليك الاشتراك لاستخدام المحرك</string>
     <string name="pay_closed_title">حسابك موقوف</string>
@@ -1208,14 +1161,9 @@
     <string name="zk_card_avoid">يرفض سبّاق الطلبات المتجهة إلى الأماكن التي ترسمها.</string>
     <string name="zk_card_gov">مطارات ومستشفيات وسفارات ونقاط تفتيش في مدينتك. كل مكان متوقف حتى تشغّله.</string>
     <string name="zk_open">عرض</string>
-    <string name="zk_added_counts">%1$d منطقة · %2$d مفعّلة · اضغط للعرض والتعديل</string>
-    <string name="zk_added_open">فتح المناطق المضافة</string>
     <string name="zk_gov_on">مفعّلة</string>
     <string name="zk_gov_off">مطفأة</string>
-    <string name="zk_gov_places">الأماكن الجاهزة في %1$s</string>
-    <string name="zk_gov_no_city">مدينتك</string>
     <string name="acc_id_support_code">رمز التشخيص: %1$s</string>
-    <string name="zk_map_open">عرض الخريطة كاملة</string>
     <!-- Screen texts moved from inline Arabic/English pairs (2026-11-10). -->
     <string name="ui_join_sabbaq_drivers_and_follow">انضم إلى سائقي سبّاق وتابع الجديد والنصائح.</string>
     <string name="ui_ask_sabbaq_drivers_in_the">اسأل سائقي سبّاق في مجموعة واتساب</string>

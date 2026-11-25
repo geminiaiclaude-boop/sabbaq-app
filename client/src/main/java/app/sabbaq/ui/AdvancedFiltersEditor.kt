@@ -21,12 +21,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -206,7 +204,8 @@ internal fun HighFareOverrideCondition(
         testKey = keyPrefix + "high-fare-override",
         framed = framed,
         headerAction = {
-            IconButton(onClick = { showHelp = true }, modifier = Modifier.size(28.dp)) {
+            // The standard 48dp target (audit 04 7.8): 28 was hard to hit with one hand while driving.
+            IconButton(onClick = { showHelp = true }) {
                 Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.afe_highfare_help_cd), modifier = Modifier.size(16.dp))
             }
         },

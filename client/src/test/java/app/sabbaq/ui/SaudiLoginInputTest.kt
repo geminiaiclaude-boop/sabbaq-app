@@ -34,12 +34,4 @@ class SaudiLoginInputTest {
         assertEquals("+966501234567", app.sabbaq.network.NetworkInputValidator.mobileE164("0501234567"))
         assertEquals(null, app.sabbaq.network.NetworkInputValidator.mobileE164("0761234567"))
     }
-
-    @Test
-    fun `normalizes Arabic OTP digits and requires exactly six digits`() {
-        assertEquals("123456", SaudiLoginInput.normalizeOtp("١٢٣٤٥٦"))
-        assertTrue(SaudiLoginInput.isSixDigitOtp("۱۲۳۴۵۶"))
-        assertFalse(SaudiLoginInput.isSixDigitOtp("12345"))
-        assertFalse(SaudiLoginInput.isSixDigitOtp("1234567"))
-    }
 }

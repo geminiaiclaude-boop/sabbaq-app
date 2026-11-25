@@ -3,14 +3,10 @@ package app.sabbaq.ui
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import android.net.Uri
-import android.os.SystemClock
 import android.provider.Settings as AndroidSettings
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -29,8 +25,6 @@ import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.PhonelinkSetup
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -55,8 +49,6 @@ import androidx.compose.ui.res.stringResource
 import app.sabbaq.R
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDirection
@@ -75,7 +67,6 @@ import app.sabbaq.ui.theme.sabbaqEntrance
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.HorizontalDivider
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** مراحل محلية للعرض فقط؛ الجلسة والـ lease يظلان حصرًا داخل SupabaseClient. */
@@ -695,18 +686,9 @@ fun LoginScreen(
                         target = choosing,
                         order = { if (it) 0 else 1 },
                         label = "access-step",
-                    ) { onChoicePage ->
-                    if (onChoicePage) Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                        AccessChoiceCard(
-                            offer = offer,
-                            knownSubscriber = knownSubscriber,
-                            selected = accessIntent,
-                            onSelect = { accessIntent = it },
-                        )
-                        Text(stringResource(R.string.login_works_with), style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        SupportedPlatformsRow()
-                    } else Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    ) { _ ->
+                    // The choice page is gone (owner, 2026-11-03: sign-in straight after the welcome; audit 04 6.2).
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         if (!adminSignIn) AccessIntentBanner(accessIntent, offer)
                         AuthenticationCard(
                             title = when {
@@ -1199,18 +1181,6 @@ internal object SaudiLoginInput {
      */
     fun resetCode(value: String): String = otpDigits(value).take(6)
 
-    fun normalizeOtp(value: String): String = otpDigits(value)
-
-    fun isSixDigitOtp(value: String): Boolean {
-        val trimmed = value.trim()
-        if (trimmed.isEmpty() || trimmed.any { character ->
-                character !in '0'..'9' && character !in '\u0660'..'\u0669' && character !in '\u06f0'..'\u06f9'
-            }) {
-            return false
-        }
-        return Regex("^\\d{6}$").matches(normalizeOtp(trimmed))
-    }
-
     private fun normalizeDigits(value: String): String = buildString {
         value.forEach { character ->
             when (character) {
@@ -1229,11 +1199,10 @@ private fun canStartTrial(snapshot: app.sabbaq.network.SubscriptionSnapshot?, of
         offer?.trialEnabled == true &&
         offer.trialDays > 0
 
+// The amount as every other screen writes it (audit 04 7.9: «15.00» here, «15» on the account page).
 private fun formatOfferPrice(minor: Int, currency: String, sarLabel: String): String {
-    val riyals = minor / 100
-    val halalas = (minor % 100).toString().padStart(2, '0')
     val currencyLabel = if (currency.equals("SAR", ignoreCase = true)) sarLabel else Money.label(currency)
-    return "$riyals.$halalas $currencyLabel"
+    return "${Money.format(minor)} $currencyLabel"
 }
 
 private fun googleErrorMessage(context: Context, error: Throwable?): String {
@@ -1272,7 +1241,6 @@ private fun licenseErrorMessage(context: Context, error: Throwable?): String = w
     "الحساب مرتبط بجهاز آخر" -> context.getString(R.string.login_err_device_other)
     "تم حظر أو رفض الحساب" -> context.getString(R.string.login_err_banned)
     "حساب السائق غير مكتمل؛ أعد تسجيل الدخول أو تواصل مع الإدارة" -> context.getString(R.string.login_err_incomplete_relogin)
-    "حساب السائق غير مكتمل؛ تواصل مع الإدارة" -> context.getString(R.string.login_err_incomplete_admin)
     "يلزم تحديث التطبيق قبل استخدام الخدمة" -> updateRequiredMessage(context)
     else -> codedMessage(error) ?: context.getString(R.string.login_err_license_generic)
 }
@@ -1288,7 +1256,6 @@ internal object TrialError {
     private val SESSION = setOf(
         "انتهت الجلسة؛ سجّل الدخول من جديد",
         "أعد تسجيل الدخول قبل بدء تجربتك.",
-        "تحقق من الترخيص والجهاز قبل بدء التجربة",
     )
 
     fun kind(message: String?): Kind {

@@ -1,10 +1,5 @@
 package app.sabbaq.ui
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,12 +13,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
-import androidx.compose.material.icons.automirrored.outlined.Login
-import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.RadioButtonChecked
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,11 +24,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,96 +37,12 @@ import androidx.compose.ui.unit.dp
 import app.sabbaq.R
 import androidx.compose.ui.res.stringResource
 import app.sabbaq.network.PublicOffer
-import app.sabbaq.ui.theme.SabbaqMotion
-import app.sabbaq.ui.theme.sabbaqEntrance
-import app.sabbaq.ui.theme.tilt3D
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.shape.CircleShape
 import app.sabbaq.ui.theme.LocalSabbaqBrand
 
 /** What the driver came for, chosen before signing in; it only orders what we show after. */
 enum class AccessIntent { None, Trial, Subscribe, SignIn }
-
-/**
- * The first decision on the sign-in screen: try free, subscribe, or continue an existing
- * subscription. A device that has already held a paid subscription is not offered the
- * trial again.
- */
-@Composable
-internal fun AccessChoiceCard(
-    offer: PublicOffer?,
-    knownSubscriber: Boolean,
-    selected: AccessIntent,
-    onSelect: (AccessIntent) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val showTrial = !knownSubscriber && offer?.trialEnabled != false
-    val showSubscribe = !knownSubscriber
-    SabbaqCard(
-        title = if (knownSubscriber) stringResource(R.string.ac_welcome_back) else stringResource(R.string.ac_how_start),
-        subtitle = if (knownSubscriber) stringResource(R.string.ac_welcome_back_sub) else stringResource(R.string.ac_how_start_sub),
-        modifier = modifier,
-    ) {
-        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (showTrial) ChoiceTile(
-                icon = Icons.Outlined.CardGiftcard,
-                title = stringResource(R.string.ac_try_free),
-                detail = offer?.takeIf { it.trialDays > 0 }?.let { stringResource(R.string.ac_trial_detail_days, ArabicCount.days(it.trialDays)) }
-                    ?: stringResource(R.string.ac_trial_detail_nodays),
-                selected = selected == AccessIntent.Trial,
-                onClick = { onSelect(AccessIntent.Trial) },
-                index = 0,
-            )
-            if (showSubscribe) ChoiceTile(
-                icon = Icons.Outlined.WorkspacePremium,
-                title = stringResource(R.string.ac_subscribe_now),
-                detail = offer?.let { CustomerCommerceCopy.offerSummary(it) + stringResource(R.string.ac_subscribe_suffix) } ?: stringResource(R.string.ac_subscribe_detail_full),
-                selected = selected == AccessIntent.Subscribe,
-                onClick = { onSelect(AccessIntent.Subscribe) },
-                index = 1,
-            )
-            ChoiceTile(
-                icon = Icons.AutoMirrored.Outlined.Login,
-                title = stringResource(R.string.ac_have_sub),
-                detail = stringResource(R.string.ac_have_sub_detail),
-                selected = selected == AccessIntent.SignIn || (knownSubscriber && selected == AccessIntent.None),
-                onClick = { onSelect(AccessIntent.SignIn) },
-                index = 2,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ChoiceTile(icon: ImageVector, title: String, detail: String, selected: Boolean, onClick: () -> Unit, index: Int) {
-    val colors = MaterialTheme.colorScheme
-    val border by animateColorAsState(if (selected) colors.primary else colors.outlineVariant, tween(SabbaqMotion.MEDIUM), label = "choice-border")
-    val lift by animateDpAsState(if (selected) 14.dp else 3.dp, tween(SabbaqMotion.MEDIUM), label = "choice-lift")
-    val scale by animateFloatAsState(if (selected) 1.02f else 1f, tween(SabbaqMotion.MEDIUM, easing = SabbaqMotion.Emphasized), label = "choice-scale")
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = if (selected) colors.primaryContainer.copy(alpha = 0.45f) else colors.surface,
-        border = BorderStroke(if (selected) 2.dp else 1.dp, border),
-        shadowElevation = lift,
-        modifier = Modifier
-            .fillMaxWidth()
-            .sabbaqEntrance(index)
-            .tilt3D(maxDegrees = 7f, idle = false)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
-    ) {
-        Row(Modifier.padding(16.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            SabbaqIconBadge(icon)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            }
-            Icon(if (selected) Icons.Outlined.RadioButtonChecked else Icons.Outlined.RadioButtonUnchecked, contentDescription = null,
-                tint = if (selected) colors.primary else colors.outline)
-        }
-    }
-}
 
 /**
  * How buying works, in three short steps, so the driver never wonders what comes next.

@@ -1,7 +1,5 @@
 package app.sabbaq.ui
 
-import androidx.lifecycle.repeatOnLifecycle
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -13,14 +11,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.sabbaq.BuildConfig
 import app.sabbaq.LocaleManager
@@ -29,7 +27,6 @@ import app.sabbaq.core.UpdateState
 import app.sabbaq.fleet.ApkUpdater
 import app.sabbaq.fleet.FleetRepository
 import app.sabbaq.fleet.FloatingBubble
-import kotlinx.coroutines.launch
 
 /** The updater's internal failure codes (ApkUpdater), in the driver's words; never the code itself. */
 internal object UpdateFailure {
@@ -103,20 +100,21 @@ internal fun UpdateBanner(modifier: Modifier = Modifier) {
 @Composable
 internal fun FloatingControlButton(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    // Shown, hidden or waiting for the overlay permission, re-read while the page is on screen: the
-    // control's own close button and the system permission page both change it outside this screen.
-    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    val state by androidx.compose.runtime.produceState(floatingState(context), context, lifecycle) {
-        // On screen only (audit A5-11): the permission check is a system call, every second in the background before.
-        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
-            while (true) {
-                val now = floatingState(context)
-                // The permission was just granted in the system settings: the control appears at once.
-                if (now == FloatingState.SHOWN && value != FloatingState.SHOWN) FloatingBubble.attach(context)
-                value = now
-                kotlinx.coroutines.delay(1_000L)
-            }
-        }
+    // Shown, hidden or waiting for the overlay permission. The control's own close button changes the choice outside
+    // this screen (followed as it changes); the permission changes only in the system settings, so it is read again
+    // on every return (audit 04 7.7: a system call every second before).
+    val wanted by app.sabbaq.Settings.floatingShown.collectAsState()
+    var permitted by remember { mutableStateOf(FloatingBubble.permitted(context)) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        val now = FloatingBubble.permitted(context)
+        // The permission was just granted in the system settings: the control appears at once.
+        if (now && !permitted && app.sabbaq.Settings.floatingBubble) FloatingBubble.attach(context)
+        permitted = now
+    }
+    val state = when {
+        !permitted -> FloatingState.NEEDS_PERMISSION
+        wanted -> FloatingState.SHOWN
+        else -> FloatingState.HIDDEN
     }
     // One button in one look, the design lab's «تسجيل المواطن والمقيم» tab (owner, 2026-11-11): navy, white text, a faint
     // white rim and the navy shadow, in every state. The switch says on or off; the line under the name says shown,
@@ -137,7 +135,8 @@ internal fun FloatingControlButton(modifier: Modifier = Modifier) {
         contentColor = brand.onCardHeader,
         border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
         shadowElevation = 6.dp,
-        modifier = modifier.fillMaxWidth().testTag("floating-control-card").semantics { contentDescription = name },
+        // Its texts are read (the name and shown, hidden or needs permission); a description hid the state (audit 04 7.8).
+        modifier = modifier.fillMaxWidth().testTag("floating-control-card"),
     ) {
         androidx.compose.foundation.layout.Row(
             Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
@@ -172,10 +171,4 @@ internal fun FloatingControlButton(modifier: Modifier = Modifier) {
 }
 
 private enum class FloatingState { SHOWN, HIDDEN, NEEDS_PERMISSION }
-
-private fun floatingState(context: android.content.Context): FloatingState = when {
-    !FloatingBubble.permitted(context) -> FloatingState.NEEDS_PERMISSION
-    app.sabbaq.Settings.floatingBubble -> FloatingState.SHOWN
-    else -> FloatingState.HIDDEN
-}
 

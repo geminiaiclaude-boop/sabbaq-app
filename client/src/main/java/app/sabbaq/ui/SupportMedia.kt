@@ -265,8 +265,12 @@ internal fun SupportVoice(path: String?, localFile: String?, durationMs: Int?, m
             if (loading) return@IconButton
             scope.launch {
                 failed = false
-                val file = localFile?.let(::File)?.takeIf { it.isFile } ?: path?.let { loading = true; SupportFiles.fetch(it) }
-                loading = false
+                // The spinner ends whatever the download does (audit 04 5.9).
+                val file = try {
+                    localFile?.let(::File)?.takeIf { it.isFile } ?: path?.let { loading = true; SupportFiles.fetch(it) }
+                } finally {
+                    loading = false
+                }
                 if (file == null) failed = true else SupportVoicePlayback.toggle(key, file)
             }
         }, modifier = Modifier.size(40.dp).semantics { contentDescription = playCd }) {
@@ -423,6 +427,10 @@ fun SupportMediaComposer(
     }
 
     val latestFinish = androidx.compose.runtime.rememberUpdatedState { finishRecording() }
+    // The newest attachment and callback when a later event uses them (audit 04 5.9: the picker's answer and the page
+    // leaving read the ones of the composition that created them, and an old staged file was left in the cache).
+    val latestStaged = androidx.compose.runtime.rememberUpdatedState(staged)
+    val latestOnStage = androidx.compose.runtime.rememberUpdatedState(onStage)
 
     fun startRecording() {
         val target = SupportRepository.newOutboxFile(audio = true)
@@ -442,7 +450,7 @@ fun SupportMediaComposer(
         scope.launch {
             val bytes = withContext(Dispatchers.IO) { ReceiptImage.jpeg(context, uri) }
             val photo = bytes?.let { SupportRepository.stageImage(it) }
-            if (photo == null) notice = attachFailed else { staged?.file?.delete(); notice = null; onStage(photo) }
+            if (photo == null) notice = attachFailed else { latestStaged.value?.file?.delete(); notice = null; latestOnStage.value(photo) }
         }
     }
     // Leaving the page, or the app going to the background (where Android silences the microphone),
@@ -458,7 +466,7 @@ fun SupportMediaComposer(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            if (recorder.active) recorder.stop()?.let(onStage)
+            if (recorder.active) recorder.stop()?.let { recorded -> latestStaged.value?.file?.delete(); latestOnStage.value(recorded) }
         }
     }
     LaunchedEffect(recording) {

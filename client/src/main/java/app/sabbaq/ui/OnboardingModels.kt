@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.sabbaq.R
-import java.text.NumberFormat
 
 /** Stable destinations for the onboarding flow; callers must not depend on page numbers. */
 enum class OnboardingPage {
@@ -72,10 +71,7 @@ internal fun OnboardingOfferCopy.headline(): String = stringResource(headlineRes
 internal fun OnboardingOfferCopy.detail(): String = when (kind) {
     OnboardingOfferKind.DISCOVER -> stringResource(R.string.onboarding_offer_discover_detail)
     else -> {
-        val price = NumberFormat.getNumberInstance(SabbaqLocale).apply {
-            minimumFractionDigits = 2
-            maximumFractionDigits = 2
-        }.format(priceMinor / 100.0)
+        val price = Money.format(priceMinor)
         val trial = if (kind == OnboardingOfferKind.TRIAL) {
             stringResource(R.string.onboarding_offer_trial_line, pluralStringResource(R.plurals.days_count, trialDays, trialDays))
         } else {

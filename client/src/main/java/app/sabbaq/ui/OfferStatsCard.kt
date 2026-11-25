@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -47,10 +48,11 @@ internal fun OfferStatsCard(modifier: Modifier = Modifier) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val snapshot by OfferStatsStore.snapshots.collectAsState()
-    val numberFormat = NumberFormat.getIntegerInstance(SabbaqLocale)
-    val displayDate = runCatching {
-        LocalDate.parse(snapshot.date).format(DateTimeFormatter.ofPattern("d MMMM yyyy", sabbaqDateLocale()))
-    }.getOrDefault(snapshot.date)
+    val numberFormat = remember { NumberFormat.getIntegerInstance(SabbaqLocale) }
+    val displayDate = remember(snapshot.date) {
+        runCatching { LocalDate.parse(snapshot.date).format(DateTimeFormatter.ofPattern("d MMMM yyyy", sabbaqDateLocale())) }
+            .getOrDefault(snapshot.date)
+    }
 
     SabbaqCard(
         title = stringResource(R.string.osc_title),
@@ -134,7 +136,7 @@ internal fun TodayStatsStrip(onOpen: () -> Unit, modifier: Modifier = Modifier) 
     }
     val today by OfferStatsStore.snapshots.collectAsState()
     val t = today.today
-    val numbers = NumberFormat.getIntegerInstance(SabbaqLocale)
+    val numbers = remember { NumberFormat.getIntegerInstance(SabbaqLocale) }
     val tiles = listOf(
         Triple(stringResource(R.string.ui_seen), t.visibleOffers, MaterialTheme.colorScheme.primary),
         // Counted by the ledger when an offer matched (ui review #38): «seen − turned down» also counted undecided offers.

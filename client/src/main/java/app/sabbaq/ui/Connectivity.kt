@@ -121,13 +121,16 @@ internal fun rememberIsNetworkWeak(online: Boolean): Boolean {
     WhileOnScreen(online) {
         weak = false
         if (!online) return@WhileOnScreen
-        val host = runCatching { java.net.URI(app.sabbaq.BuildConfig.SUPABASE_URL).host }.getOrNull() ?: return@WhileOnScreen
+        val address = runCatching { java.net.URI(app.sabbaq.BuildConfig.SUPABASE_URL) }.getOrNull() ?: return@WhileOnScreen
+        val host = address.host ?: return@WhileOnScreen
+        // The backend's own port when its address names one (audit 04 5.4), else https's.
+        val port = address.port.takeIf { it > 0 } ?: 443
         var poor = 0
         while (true) {
             val latency = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching {
                     val started = android.os.SystemClock.elapsedRealtime()
-                    java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, 443), app.sabbaq.core.engine.NetworkQuality.TIMEOUT_MS) }
+                    java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, port), app.sabbaq.core.engine.NetworkQuality.TIMEOUT_MS) }
                     android.os.SystemClock.elapsedRealtime() - started
                 }.getOrNull()
             }

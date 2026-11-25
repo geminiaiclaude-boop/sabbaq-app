@@ -70,6 +70,7 @@ object AdminDiagnostics {
         "watchdog_start_refused" to ("المتابعة مطلوبة ومتوقفة، ورفض أندرويد إعادتها من الخلفية" to "اطلب منه فتح سبّاق مرة ورفع قيود البطارية عنه من «جاهزية الجهاز»؛ يصله تنبيه بذلك مرة في اليوم."),
         "boot_start_refused" to ("لم يبدأ سبّاق بعد إعادة تشغيل الجوال ووصله تنبيه «اضغط لتشغيل»" to "اطلب منه الضغط على التنبيه أو فتح سبّاق؛ ورفع قيود البطارية يمنع تكراره."),
         "keeper_restart_refused_kept" to ("رفض أندرويد طلب تشغيل ثانيًا والمتابعة تعمل فبقيت تعمل" to "لا شيء."),
+        "destroyed_replaced" to ("أُغلقت نسخة قديمة من خدمة الوصول بعد اتصال الجديدة" to "لا شيء."),
         "kill_nudge_blocked" to ("أوقف أندرويد سبّاق في الخلفية ولم يصله التنبيه لأن إشعارات سبّاق مطفأة" to "اطلب منه تفعيل إشعارات سبّاق ثم إكمال «جاهزية الجهاز»."),
     )
 
@@ -140,6 +141,7 @@ object AdminDiagnostics {
         "watchdog_start_refused" to ("Monitoring is wanted and stopped, and Android refused to restart it from the background" to "Ask them to open Sabbaq once and lift its battery limits in «Device readiness»; they get a notice about it once a day."),
         "boot_start_refused" to ("Sabbaq did not start after the phone restarted and they got a «Tap to start» notice" to "Ask them to tap the notice or open Sabbaq; lifting the battery limits stops it repeating."),
         "keeper_restart_refused_kept" to ("Android refused a second start while monitoring ran, so it kept running" to "Nothing."),
+        "destroyed_replaced" to ("An old copy of the accessibility service ended after the new one connected" to "Nothing."),
         "kill_nudge_blocked" to ("Android stopped Sabbaq in the background and the notice never reached them: Sabbaq's notifications are off" to "Ask them to turn Sabbaq's notifications on, then finish «Device readiness»."),
     )
 

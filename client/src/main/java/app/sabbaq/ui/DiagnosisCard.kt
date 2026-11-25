@@ -6,7 +6,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -23,10 +22,10 @@ internal enum class DiagnosisAction { ACCESSIBILITY, ACCOUNT, CONDITIONS, UPDATE
 
 /**
  * "Why are no orders accepted?": the step where offers stopped in the last hour, in the
- * driver's words, with the one action that fixes it. [detailed] adds the hour's counts.
+ * driver's words, with the one action that fixes it.
  */
 @Composable
-internal fun DiagnosisCard(onAction: (DiagnosisAction) -> Unit, modifier: Modifier = Modifier, detailed: Boolean = false) {
+internal fun DiagnosisCard(onAction: (DiagnosisAction) -> Unit, modifier: Modifier = Modifier) {
     val state by DiagnosisRepository.state.collectAsState()
     WhileOnScreen {
         while (true) { DiagnosisRepository.refresh(force = true); delay(5_000L) }
@@ -37,14 +36,6 @@ internal fun DiagnosisCard(onAction: (DiagnosisAction) -> Unit, modifier: Modifi
     SabbaqCard(style = SabbaqCardStyle.Muted, title = stringResource(R.string.diag_card_title), subtitle = title, modifier = modifier.testTag("diagnosis-card")) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("diagnosis-${verdict.code}"))
-            if (detailed) {
-                val s = state.snapshot
-                Text(
-                    stringResource(R.string.diag_counts, s.events, s.offers, s.rejected, s.taps, s.confirmed),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
             if (action != DiagnosisAction.NONE) {
                 TextButton(onClick = { onAction(action) }, modifier = Modifier.testTag("diagnosis-action")) {
                     Text(stringResource(when (action) {

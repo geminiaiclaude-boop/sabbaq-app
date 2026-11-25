@@ -428,7 +428,8 @@ class MainActivity : AppCompatActivity() {
                     navigation.startSessionRestore(this@MainActivity)
             }
             val showHeader = navigation.route != AppState.WELCOME && !showVideoOpening && !showIntro
-            SideEffect {
+            // Only when the theme or the header changes (audit 04 7.3: every recomposition re-applied the window bars).
+            androidx.compose.runtime.LaunchedEffect(dark, showHeader) {
                 val style = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
                     else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.argb(210, 31, 42, 55))
                 // The brand header is navy in both themes, so its status bar icons are light.
@@ -890,8 +891,10 @@ private fun SabbaqDrawerSheet(
 ) {
     val brand = LocalSabbaqBrand.current
     val snapshot by androidx.compose.runtime.produceState(if (isAuthenticated) SupabaseClient.subscriptionSnapshot() else null, isAuthenticated) {
+        // Signed out there is nothing to follow (audit 04 5.3: the loop woke every 15 s on the welcome and sign-in pages).
+        if (!isAuthenticated) { value = null; return@produceState }
         while (true) {
-            value = if (isAuthenticated) SupabaseClient.subscriptionSnapshot() else null
+            value = SupabaseClient.subscriptionSnapshot()
             kotlinx.coroutines.delay(15_000L)
         }
     }

@@ -84,17 +84,11 @@ import kotlin.math.sin
 internal fun SabbaqAmbientBackground(modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val brand = LocalSabbaqBrand.current
-    val reduced = LocalReducedMotion.current
-    val drift = if (reduced) null else rememberInfiniteTransition(label = "ambient").animateFloat(
-        initialValue = 0f,
-        targetValue = (2 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(26_000, easing = LinearEasing)),
-        label = "ambient-drift",
-    )
-    // The design lab's page is flat cool grey (owner, 2026-11-10): the drifting glows are faint enough
-    // to read as light on paper, never as colour.
+    // The design lab's page is flat cool grey (owner, 2026-11-10): the glows are faint enough to read as light on paper,
+    // never as colour. Still, not drifting (audit 04 5.2): at 3–4 % opacity the motion could not be seen, and behind
+    // every screen it redrew the whole page every frame for as long as the app was open.
     Canvas(modifier.clipToBounds()) {
-        val p = drift?.value ?: 0.9f
+        val p = 0.9f
         val r = size.maxDimension
         glow(Offset(size.width * (0.86f + 0.08f * cos(p)), size.height * (0.06f + 0.05f * sin(p))), r * 0.55f, colors.primary.copy(alpha = 0.04f))
         glow(Offset(size.width * (0.08f + 0.07f * sin(p * 1.3f)), size.height * (0.52f + 0.06f * cos(p))), r * 0.48f, brand.heroAccent.copy(alpha = 0.03f))
@@ -510,7 +504,9 @@ internal fun SabbaqHowItWorksScene(modifier: Modifier = Modifier) {
                 radius = 22f * density, center = Offset(x, y))
             drawCircle(brand.heroAccent, radius = 4f * density, center = Offset(x, y))
         }
-        Row(Modifier.matchParentSize(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        // The three cards share the width there is (audit 04 4.15: three fixed 98 dp cards were 294 dp on a 268 dp row of
+        // a 360 dp phone, and were cut).
+        Row(Modifier.matchParentSize().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             stages.forEachIndexed { index, stage ->
                 val focus = clock?.let { (1f - kotlin.math.abs(it.value - (index + 0.5f))).coerceIn(0f, 1f) } ?: if (index == 2) 1f else 0f
                 Surface(
@@ -519,7 +515,7 @@ internal fun SabbaqHowItWorksScene(modifier: Modifier = Modifier) {
                     contentColor = if (focus > 0.5f) brand.heroStart else brand.onHero,
                     shadowElevation = (4f + 14f * focus).dp,
                     modifier = Modifier
-                        .width(98.dp)
+                        .weight(1f)
                         .graphicsLayer {
                             // Each card turns slightly toward the middle and rises as the light reaches it.
                             rotationY = (1 - index) * -14f

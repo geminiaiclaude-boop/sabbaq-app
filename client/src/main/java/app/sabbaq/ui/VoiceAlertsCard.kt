@@ -18,7 +18,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,7 +48,9 @@ internal fun VoiceAlertsCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var prefs by remember { mutableStateOf(Settings.voicePreferences) }
     val readiness by VoiceAnnouncer.readiness.collectAsState()
-    LaunchedEffect(Unit) { VoiceAnnouncer.probe() }
+    // Asked again on every return (audit 04 4.14): back from installing the Arabic voice, the red notice stayed until the
+    // page was opened again. ON_RESUME also covers the first showing.
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { VoiceAnnouncer.probe() }
     fun update(next: VoicePreferences) {
         prefs = next
         Settings.voicePreferences = next

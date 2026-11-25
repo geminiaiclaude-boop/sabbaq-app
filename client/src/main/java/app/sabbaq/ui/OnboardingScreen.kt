@@ -2,8 +2,6 @@ package app.sabbaq.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
@@ -11,7 +9,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
@@ -28,8 +25,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,10 +50,7 @@ import app.sabbaq.LocaleManager
 import app.sabbaq.R
 import app.sabbaq.network.SupabaseClient
 import kotlinx.coroutines.launch
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import app.sabbaq.ui.theme.SabbaqDepthContent
-import app.sabbaq.ui.theme.SabbaqMotion
 import app.sabbaq.ui.theme.LocalSabbaqBrand
 import app.sabbaq.ui.theme.sabbaqEntrance
 import androidx.compose.material.icons.Icons
@@ -80,7 +72,13 @@ fun OnboardingScreen(
 ) {
     var pageIndex by rememberSaveable { mutableIntStateOf(initialPage.ordinal) }
     val page = OnboardingPage.entries[pageIndex.coerceIn(0, ONBOARDING_PAGES - 1)]
-    var selectedSignals by remember { mutableStateOf(DecisionSignal.entries.toSet()) }
+    // Kept across a rotation (audit 04 7.10), as the names of the chosen signals.
+    var selectedSignals by androidx.compose.runtime.saveable.rememberSaveable(
+        stateSaver = androidx.compose.runtime.saveable.Saver<Set<DecisionSignal>, ArrayList<String>>(
+            save = { set -> ArrayList(set.map { it.name }) },
+            restore = { names -> names.mapNotNull { n -> DecisionSignal.entries.firstOrNull { it.name == n } }.toSet() },
+        ),
+    ) { mutableStateOf(DecisionSignal.entries.toSet()) }
     var offer by remember { mutableStateOf<OnboardingOffer?>(null) }
     var loadingOffer by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
@@ -121,7 +119,6 @@ fun OnboardingScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             OnboardingTopBar(
-                page = page,
                 onSkip = onContinue,
                 modifier = Modifier.widthIn(max = 620.dp).padding(horizontal = 16.dp, vertical = 8.dp),
             )
@@ -149,11 +146,7 @@ fun OnboardingScreen(
                     SabbaqDepthContent(target = page, order = { it.ordinal }, label = "onboarding-page") { shown ->
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     when (shown) {
-                        OnboardingPage.INTRODUCTION -> WelcomePage(
-                            loadingOffer = loadingOffer,
-                            offerCopy = offerCopy,
-                            onRetryOffer = { scope.launch { loadPublicOffer() } }
-                        )
+                        OnboardingPage.INTRODUCTION -> WelcomePage()
                         OnboardingPage.FEATURES -> FeaturesSubscriptionPage(
                             loadingOffer = loadingOffer,
                             offerCopy = offerCopy,
@@ -192,7 +185,7 @@ fun OnboardingScreen(
 }
 
 @Composable
-private fun OnboardingTopBar(page: OnboardingPage, onSkip: () -> Unit, modifier: Modifier = Modifier) {
+private fun OnboardingTopBar(onSkip: () -> Unit, modifier: Modifier = Modifier) {
     val brand = LocalSabbaqBrand.current
     Surface(
         shape = RoundedCornerShape(22.dp),
@@ -259,11 +252,7 @@ internal fun onboardingBarLayout(width: Int, brand: Int, language: Int, skip: In
 }
 
 @Composable
-private fun WelcomePage(
-    loadingOffer: Boolean,
-    offerCopy: OnboardingOfferCopy,
-    onRetryOffer: () -> Unit
-) {
+private fun WelcomePage() {
     val brand = LocalSabbaqBrand.current
     SabbaqHeroSurface(Modifier.sabbaqEntrance(0), scene = false) {
         Text(stringResource(R.string.onboarding_eyebrow), style = MaterialTheme.typography.labelLarge, color = brand.heroAccent)

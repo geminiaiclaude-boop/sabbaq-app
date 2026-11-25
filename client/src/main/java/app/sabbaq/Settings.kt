@@ -46,7 +46,15 @@ object Settings {
     // Held in a field: SharedPreferences keeps listeners weakly.
     private val gateInputsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == null || key in GATE_KEYS) gateInputsCounter.incrementAndGet()
+        if (key == null || key == KEY_FLOATING_SHOWN) floatingShownFlow.value = floatingBubble
     }
+
+    /**
+     * The floating control's show or hide choice as it changes, from the control's own close button too (audit 04 7.7:
+     * the dashboard asked the system for it every second instead).
+     */
+    private val floatingShownFlow = kotlinx.coroutines.flow.MutableStateFlow(true)
+    val floatingShown: kotlinx.coroutines.flow.StateFlow<Boolean> get() = floatingShownFlow.also { it.value = floatingBubble }
 
     /**
      * Clears the in-process «active» flag only. Monitoring itself survives a process death: the session is kept
@@ -285,9 +293,11 @@ object Settings {
      * over other apps" is allowed, its only condition (owner, 2026-10-31). «إغلاق» on the control or
      * the dashboard switch turns it off; the switch turns it on again.
      */
+    private const val KEY_FLOATING_SHOWN = "floating_control_shown"
+
     var floatingBubble: Boolean
-        get() = runCatching { prefs().getBoolean("floating_control_shown", true) }.getOrDefault(true)
-        set(value) { runCatching { prefs().edit().putBoolean("floating_control_shown", value).apply() } }
+        get() = runCatching { prefs().getBoolean(KEY_FLOATING_SHOWN, true) }.getOrDefault(true)
+        set(value) { runCatching { prefs().edit().putBoolean(KEY_FLOATING_SHOWN, value).apply() } }
 
     var floatingBubbleX: Int
         get() = runCatching { prefs().getInt("floating_bubble_x", 0) }.getOrDefault(0)

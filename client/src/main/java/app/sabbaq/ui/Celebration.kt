@@ -225,12 +225,13 @@ internal fun ActivationCelebration(moment: CelebrationMoment, onDone: () -> Unit
     }
     LaunchedEffect(moment) { if (!reduced) reveal.animateTo(1f, tween(900)) }
     // «Reduce motion»: no endless motion at all, the confetti still and the glow full (audit A5-04).
-    val fall: Float
-    val glow: Float
-    if (reduced) { fall = 0f; glow = 1f } else {
+    // Read only where they are drawn (audit 04 4/5.2): read here, the whole ceremony was composed again 60 times a second.
+    val fallState: androidx.compose.runtime.State<Float>?
+    val glowState: androidx.compose.runtime.State<Float>?
+    if (reduced) { fallState = null; glowState = null } else {
         val loop = rememberInfiniteTransition(label = "celebration")
-        fall = loop.animateFloat(0f, 1f, infiniteRepeatable(tween(4_200, easing = LinearEasing)), label = "confetti").value
-        glow = loop.animateFloat(0.55f, 1f, infiniteRepeatable(tween(1_400), RepeatMode.Reverse), label = "glow").value
+        fallState = loop.animateFloat(0f, 1f, infiniteRepeatable(tween(4_200, easing = LinearEasing)), label = "confetti")
+        glowState = loop.animateFloat(0.55f, 1f, infiniteRepeatable(tween(1_400), RepeatMode.Reverse), label = "glow")
     }
     val confetti = remember(moment.occasion) {
         val random = Random(moment.occasion.ordinal + 7)
@@ -251,6 +252,7 @@ internal fun ActivationCelebration(moment: CelebrationMoment, onDone: () -> Unit
     ) {
         if (!reduced) {
             Canvas(Modifier.fillMaxSize()) {
+                val fall = fallState?.value ?: 0f
                 confetti.forEach { c ->
                     val t = ((fall * c.speed + c.delay) % 1f)
                     val y = -20f * density + t * (size.height + 40f * density)
@@ -273,6 +275,7 @@ internal fun ActivationCelebration(moment: CelebrationMoment, onDone: () -> Unit
             Spacer(Modifier.height(12.dp))
             Box(contentAlignment = Alignment.Center, modifier = Modifier.size(196.dp)) {
                 Canvas(Modifier.size(196.dp)) {
+                    val glow = glowState?.value ?: 1f
                     drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.45f * glow), Color.Transparent)), radius = size.minDimension / 2f)
                 }
                 Box(
@@ -341,7 +344,8 @@ private fun CelebrationBanner(moment: CelebrationMoment, onDone: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     val reduced = LocalReducedMotion.current
     val accent = CelebrationTheme.accent(moment.occasion)
-    val slide = remember { Animatable(if (reduced) 1f else 0f) }
+    // A new moment slides in again (audit 04 7.10: the second of two banners in a row appeared already in place).
+    val slide = remember(moment) { Animatable(if (reduced) 1f else 0f) }
     LaunchedEffect(moment) {
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         if (!reduced) slide.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))

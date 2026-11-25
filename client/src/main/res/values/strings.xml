@@ -14,7 +14,6 @@
     <string name="language_english">English</string>
     <string name="language_arabic_short">ع</string>
     <string name="language_english_short">EN</string>
-    <string name="language_choose">Choose language</string>
 
     <!-- Onboarding -->
     <string name="onboarding_skip">Skip tour</string>
@@ -48,7 +47,6 @@
     <string name="onboarding_next">Next</string>
     <string name="onboarding_how">How does it work?</string>
     <string name="onboarding_page_of">Page %1$d of %2$d</string>
-    <string name="onboarding_step_of">Step %1$d of %2$d</string>
 
     <!-- Onboarding offer copy and decision preview -->
     <string name="onboarding_cta_start">Start your trial</string>
@@ -88,15 +86,11 @@
     <string name="login_err_transfer_generic">Could not move the account now. Try again shortly.</string>
     <string name="login_err_transfer_retry">Could not move the account now. Check your connection, then try again.</string>
     <string name="login_err_google_runtime">Could not complete Google sign-in. Check your connection, then try again. [G-RUNTIME-EX]</string>
-    <string name="login_info_otp_sent">We sent a 6-digit code to your phone.</string>
     <string name="login_err_otp_send">Could not send the verification code. Check your connection, then try again.</string>
-    <string name="login_err_otp_confirm">Could not confirm the code. Request a new code, then try again.</string>
     <string name="login_err_trial_start">Could not start the trial now. Check your connection, then try again.</string>
     <string name="login_err_code_confirm">Could not confirm the activation code. Check your connection, then try again.</string>
     <string name="login_err_phone_format">Enter a Saudi mobile as 05XXXXXXXX or +9665XXXXXXXX, or a Jordanian one as 07XXXXXXXX or +9627XXXXXXXX.</string>
-    <string name="login_err_otp_format">Enter the 6-digit verification code.</string>
     <string name="login_err_open_contact">Could not open the contact channel. Try again or contact the administration.</string>
-    <string name="login_works_with">Works with</string>
     <string name="login_title_trial">Create your account and start your trial</string>
     <string name="login_title_subscribe">Sign in or create your account</string>
     <string name="login_title_signin">Sign in</string>
@@ -109,16 +103,6 @@
     <string name="login_or">or</string>
     <string name="login_card_subtitle">One account for sign-in and sign-up: if you have no account, one is created automatically on first sign-in.</string>
     <string name="login_continue_google">Continue with Google</string>
-    <string name="login_saudi_mobile">Saudi mobile number</string>
-    <string name="login_otp_prompt_entered">Enter the 6-digit code you received.</string>
-    <string name="login_otp_prompt">We send a one-time code to your phone. Your number is stored securely in your account to confirm your identity and reach you when needed.</string>
-    <string name="login_otp_label">Verification code</string>
-    <string name="login_otp_desc">A 6-digit verification code</string>
-    <string name="login_verify_continue">Verify and continue</string>
-    <string name="login_resend_in">A new code can be requested in %1$d s</string>
-    <string name="login_resend">Send a new code</string>
-    <string name="login_send_otp">Send verification code</string>
-    <string name="login_sending_otp">Sending the code…</string>
     <string name="login_transfer_title">Your account is active on another device</string>
     <string name="login_transfer_subtitle">This happens when you change or reset your phone, or install another copy of Sabbaq.</string>
     <string name="login_transfer_body">You can move your account to this device now. Sabbaq will stop on the other device, and your subscription period stays the same. It can be moved twice every 30 days.</string>
@@ -146,12 +130,6 @@
     <string name="login_subscription_price">The price is %1$s for %2$s.</string>
     <string name="login_subscription_no_price">We cannot show the price or period now. Try again before deciding to subscribe.</string>
     <string name="login_err_google_unknown">Could not complete Google sign-in. Try again shortly. [G-UNKNOWN]</string>
-    <string name="login_err_otp_rate">The code request limit was exceeded. Wait, then try again.</string>
-    <string name="login_err_phone_invalid">Enter a valid Saudi mobile number.</string>
-    <string name="login_err_otp_six">Enter the 6-digit verification code.</string>
-    <string name="login_err_otp_request_first">Request a new verification code first.</string>
-    <string name="login_err_otp_rate_new">The attempt limit was exceeded. Wait, then request a new code.</string>
-    <string name="login_err_otp_verify">Could not verify the code. Check the code or request a new one.</string>
     <string name="login_err_license_generic">Could not confirm the subscription state. Check your connection, then try again.</string>
     <string name="login_err_trial_cannot">The trial cannot be started for your account now.</string>
     <string name="login_err_trial_relogin">Sign in again, then retry starting the trial.</string>
@@ -261,9 +239,6 @@
     <string name="ss_monitoring_started">Order monitoring is running according to your saved conditions and working hours. You can stop it anytime.</string>
     <string name="ss_a11y_open_failed">We could not open the accessibility settings. Open them manually from the device settings.</string>
     <string name="ss_a11y_open_failed2">Could not open the accessibility settings. Open them manually from the device settings.</string>
-    <string name="ss_dlg_a11y_title">Enable the order-monitoring permission</string>
-    <string name="ss_dlg_a11y_text">Sabbaq needs the accessibility permission to read the order details shown and tap the order matching your conditions. Enable it from the device settings; you can stop monitoring anytime.</string>
-    <string name="ss_open_device_settings">Open device settings</string>
     <string name="ss_cancel">Cancel</string>
     <string name="ss_dlg_perms_title">Before you start: permissions required</string>
     <string name="ss_dlg_perms_text">Sabbaq needs these permissions to work. Grant them here, then press \"Start\" again.</string>
@@ -276,8 +251,6 @@
     <string name="ss_perm_batt_title">Run without battery restrictions</string>
     <string name="ss_perm_batt_why">So Android does not stop it when the screen locks (recommended)</string>
     <string name="ss_done">Done</string>
-    <string name="ss_dlg_notif_title">Notifications permission required</string>
-    <string name="ss_dlg_notif_text">Sabbaq needs notifications to clearly show you that order monitoring is running.</string>
     <string name="ss_allow_notifications">Allow notifications</string>
     <string name="ss_dlg_start_title">Start order monitoring</string>
     <string name="ss_dlg_start_text">When you start, Sabbaq reads the order details shown according to your saved conditions, and can tap automatically on an order that matches them. You can stop monitoring anytime.</string>
@@ -287,15 +260,12 @@
     <string name="ss_reset">Reset</string>
     <string name="ss_setup_sub_title">Confirm your subscription</string>
     <string name="ss_setup_sub_why">Start your trial or activate your subscription from the My Account page.</string>
-    <string name="ss_setup_sub_done">Your subscription is ready</string>
     <string name="ss_setup_open_account">Open My Account</string>
     <string name="ss_setup_a11y_title">Let Sabbaq monitor orders</string>
     <string name="ss_setup_a11y_why">Sabbaq reads the order screen in supported apps only to compare it with your conditions, and processes it on your device. We will explain the details before opening the settings.</string>
-    <string name="ss_setup_a11y_done">The permission is enabled</string>
     <string name="ss_setup_a11y_action">Enable the permission</string>
     <string name="ss_setup_notif_title">Enable work-status notifications</string>
     <string name="ss_setup_notif_why">A persistent notification shows you that monitoring is running, so you always know when Sabbaq is working and when it stops.</string>
-    <string name="ss_setup_notif_done">Notifications are enabled</string>
     <string name="ss_setup_batt_title">Let it run without battery restrictions</string>
     <string name="ss_setup_batt_why">Without this, Android may stop Sabbaq when the screen locks or after a while. Sabbaq uses little battery because it only waits for orders to appear.</string>
     <string name="ss_setup_batt_done">Power saving will not stop it</string>
@@ -311,7 +281,6 @@
     <string name="ss_ready_sub_title">Subscription status</string>
     <string name="ss_ready_sub_ready">Ready to work</string>
     <string name="ss_ready_sub_why">Start your trial or activate your subscription</string>
-    <string name="ss_ready_batt_ready">Power saving will not stop it</string>
     <string name="ss_ready_batt_why">Android may stop it when the screen locks</string>
     <string name="ss_ready_autostart_title">Auto-start on your phone</string>
     <string name="ss_ready_autostart_why">So it returns after the phone restarts; enable \"auto-start\"</string>
@@ -596,7 +565,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="np_title">Notifications</string>
     <string name="np_all_read">All notifications are read</string>
     <string name="np_mark_all_read">Mark all as read</string>
-    <string name="np_clear_read">Clear read</string>
     <string name="np_admin_messages">the administration messages</string>
     <string name="np_shown_saved"> The shown content is saved on your phone.</string>
     <string name="np_from_admin">From Sabbaq administration</string>
@@ -632,18 +600,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="vac_volume_cd">Alerts volume</string>
     <string name="vac_percent">%1$d%%</string>
     <string name="vac_test">Try the voice</string>
-    <string name="ac_welcome_back">Welcome back</string>
-    <string name="ac_how_start">How would you like to start?</string>
-    <string name="ac_welcome_back_sub">Sign in and continue your subscription from where you left off.</string>
-    <string name="ac_how_start_sub">Choose what suits you, then sign in.</string>
-    <string name="ac_try_free">Try free</string>
-    <string name="ac_trial_detail_days">A full %1$s trial with no payment, for eligible accounts.</string>
-    <string name="ac_trial_detail_nodays">Try Sabbaq with no payment, for eligible accounts.</string>
     <string name="ac_subscribe_now">Subscribe now</string>
-    <string name="ac_subscribe_suffix">, with all features.</string>
-    <string name="ac_subscribe_detail_full">A full subscription with all features.</string>
-    <string name="ac_have_sub">I have a subscription</string>
-    <string name="ac_have_sub_detail">Sign in with the account you subscribed with.</string>
     <string name="ac_code_hint">If you received an activation code from the administration, paste it below and press \"Activate access\".</string>
     <string name="ac_step_wa1">Press \"Subscribe via WhatsApp\"; a chat with the administration opens with a ready message.</string>
     <string name="ac_step_wa2">Complete the payment as the administration explains, and the activation code reaches you in the chat.</string>
@@ -732,7 +689,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="login_err_device_other">The account is linked to another device.</string>
     <string name="login_err_banned">The account has been banned or rejected.</string>
     <string name="login_err_incomplete_relogin">The driver account is incomplete; sign in again or contact the administration.</string>
-    <string name="login_err_incomplete_admin">The driver account is incomplete; contact the administration.</string>
     <string name="login_err_update_required">The app must be updated before using the service.</string>
     <string name="login_err_update_required_v">Sabbaq must be updated before using the service. Your version: %1$s.</string>
     <string name="login_err_update_required_vv">Sabbaq must be updated before using the service. Your version: %1$s; newest: %2$s.</string>
@@ -820,7 +776,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="zone_location_none">Sabbaq has no position yet; keep the app open a moment so zones can work.</string>
     <string name="zone_location_old">Your last position is %1$d minutes old; open Sabbaq now and then so zones use where you are.</string>
     <string name="diag_card_title">Is Sabbaq working?</string>
-    <string name="diag_counts">Last hour: %1$d screens · %2$d orders read · %3$d rejected · %4$d taps · %5$d confirmed</string>
     <string name="diag_action_a11y">Open accessibility settings</string>
     <string name="diag_action_account">Open my subscription</string>
     <string name="diag_action_conditions">Review my conditions</string>
@@ -940,12 +895,10 @@ Write your problem or question and our team will reply here during working hours
     <string name="ss_ready_notif_access_done">Notification access is on: Sabbaq accepts Jeeny offers with the screen off or locked</string>
     <string name="ss_ready_notif_access_why">Turn on «Notification access» for Sabbaq. With the screen off or locked, Jeeny shows its offer as a notification, and Sabbaq accepts it from there. Sabbaq ignores every notification that is not a ride app’s offer.</string>
     <string name="ss_ready_notif_access_failed">Could not open the setting. Open Settings → Notifications → Notification access, and turn on Sabbaq.</string>
-    <string name="keep_open">Open the setting</string>
     <string name="keep_bubble_t">Floating Sabbaq button</string>
     <string name="keep_bubble_b">A floating control over other apps: start or stop Sabbaq and open it without leaving the ride app. With this permission Android also treats Sabbaq as visible and does not stop it.</string>
     <string name="keep_bubble_done">The floating button is allowed</string>
     <string name="float_button">Floating button</string>
-    <string name="float_needs_permission">Please allow “Display over other apps”, then try again.</string>
     <string name="float_pick_sabbaq">Pick «Sabbaq» in the list, then turn on “display over other apps”.</string>
     <string name="float_state_on">Shown over other apps</string>
     <string name="float_state_off">Hidden — switch it on</string>
@@ -993,6 +946,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="zp_square_drawn">A square was drawn around «%1$s»; drag its corners to adjust it if you like, then save.</string>
     <string name="zp_no_fix">Your location is not available. Allow location access and turn on GPS.</string>
     <string name="zp_location_denied">Location permission is off. Allow it for Sabbaq in the phone settings, then try again.</string>
+    <string name="link_open_failed">No app on this phone can open this. Install a browser or WhatsApp, then try again.</string>
     <string name="zp_city_map">%1$s map</string>
     <string name="zp_whole_map">Whole map</string>
     <string name="zp_searching">Searching…</string>
@@ -1114,7 +1068,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="pay_load_failed">Could not load the subscription plans.</string>
     <string name="pay_retry">Retry</string>
     <string name="pay_expired_title">Your subscription has ended</string>
-    <string name="pay_expired_body">You must subscribe to use the engine. To keep using Sabbaq, renew the subscription.</string>
     <string name="pay_renew">Renew the subscription</string>
     <string name="pay_required_title">You must subscribe to use the engine</string>
     <string name="pay_closed_title">Your account is suspended</string>
@@ -1201,14 +1154,9 @@ Write your problem or question and our team will reply here during working hours
     <string name="zk_card_avoid">Sabbaq rejects offers heading into the places you draw.</string>
     <string name="zk_card_gov">Airports, hospitals, embassies and checkpoints in your city. Each is off until you switch it on.</string>
     <string name="zk_open">Open</string>
-    <string name="zk_added_counts">%1$d zones · %2$d on · tap to view and edit</string>
-    <string name="zk_added_open">Open the added zones</string>
     <string name="zk_gov_on">On</string>
     <string name="zk_gov_off">Off</string>
-    <string name="zk_gov_places">Ready-made places in %1$s</string>
-    <string name="zk_gov_no_city">your city</string>
     <string name="acc_id_support_code">Diagnosis code: %1$s</string>
-    <string name="zk_map_open">Open the full map</string>
     <!-- Screen texts moved from inline Arabic/English pairs (2026-11-10). -->
     <string name="ui_join_sabbaq_drivers_and_follow">Join Sabbaq drivers and follow the news and tips.</string>
     <string name="ui_ask_sabbaq_drivers_in_the">Ask Sabbaq drivers in the WhatsApp group</string>
