@@ -13,6 +13,29 @@ import java.io.File
  * and a trip page counted as a missed offer (C3). Each test fails on the code before its fix.
  */
 class ConfirmationFieldFixesTest {
+    /** Audit H-1 (2026-11-24): Bolt's tap is closed by a new offer at once, and turbo's blind tap adopts its card. */
+    @Test fun h1_bolt_and_petra_offers_after_a_tap_are_still_offers() {
+        var now = 1_000_000L
+        val accept = FakeNode(text = "Accept", isClickable = true, rect = Bounds(60, 2150, 1020, 2300))
+        fun offer(price: Double) = ParsedRide(price = price, minutes = 4, acceptNode = accept, addressAmbiguous = true, clickX = 540, clickY = 2200, provider = "bolt")
+        val flow = OfferFlow({ now })
+        val outcomes = ArrayList<PendingOutcome>()
+        assertTrue(flow.onFrame(offer(25.0), EngineConfig(), true, false, 5, now, { PostAcceptOutcome.Inconclusive }, isBolt = true) { outcomes += it } is FlowAction.Tap)
+        now += 1_000
+        // Another offer, refused by the driver's price limit: the first tap is over, not left pending six seconds.
+        flow.onFrame(offer(5.0), EngineConfig(priceEnabled = true, minPrice = 10.0), true, false, 5, now, { PostAcceptOutcome.StillOffer }, isBolt = true) { outcomes += it }
+        assertTrue(outcomes.toString(), outcomes.singleOrNull() is PendingOutcome.NewOfferAppeared)
+
+        val turbo = EngineConfig(turboModeEnabled = true, clickX = 540, clickY = 2200)
+        val flow2 = OfferFlow({ now })
+        val got = ArrayList<PendingOutcome>()
+        val blind = flow2.onTurboSignal(turbo, now, "bolt")!!
+        now += 400
+        val adopted = flow2.onFrame(offer(30.0), turbo, true, false, 5, now, { PostAcceptOutcome.StillOffer }, isBolt = true) { got += it }
+        assertEquals("the blind tap's card is adopted, not tapped again", "turbo_adopted", (adopted as? FlowAction.Idle)?.reason)
+        assertTrue(got.none { it.pending === blind })
+    }
+
     /** C1: the confirmation is read on the ride app's window even when another app's window is the active one. */
     @Test fun c1_the_confirmation_reads_the_ride_app_window() {
         val ride = { p: String? -> p == RideApps.JEENY_PACKAGE }

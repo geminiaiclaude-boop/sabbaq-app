@@ -43,9 +43,11 @@ object SnipingGate {
         if (!monitoringWanted) return Result(false, "service_paused", newestSeenMs)
         if (updateRequired) return Result(false, "update_required", newestSeenMs)
         if (nowMs <= 0L) return Result(false, "clock_tampered", newestSeenMs)
-        val behind = newestSeenMs - nowMs
-        if (behind > clockTamperMs) return Result(false, "clock_tampered", newestSeenMs)
-        val newest = maxOf(newestSeenMs, trustedNowMs ?: nowMs)
+        // With the server's time the clock is judged by it alone, and the newest-seen time is the server's: a clock set
+        // ahead offline and put right no longer refused a paying driver until real time caught up (audit M-7, rule 1.6).
+        val behind = if (trustedNowMs != null) trustedNowMs - nowMs else newestSeenMs - nowMs
+        if (behind > clockTamperMs) return Result(false, "clock_tampered", trustedNowMs ?: newestSeenMs)
+        val newest = trustedNowMs ?: maxOf(newestSeenMs, nowMs)
         val effectiveNow = if (trustedNowMs != null) maxOf(nowMs, trustedNowMs) else nowMs
         if (subscriptionEndsAtMs <= 0L) return Result(false, "subscription_unknown", newest)
         if (effectiveNow > subscriptionEndsAtMs) return Result(false, "subscription_expired", newest)

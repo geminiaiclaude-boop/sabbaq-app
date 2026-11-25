@@ -60,6 +60,8 @@ class JeenyNotificationReader(private val config: EngineConfig) {
         var currencyLessPrice: Double? = null
         var currencyLessDecimals = -1
         var currencySeen = false
+        // The number on Jeeny's earnings line («ستربح 25.50»): the fare itself, with or without a currency (audit M-4).
+        var earnedPrice: Double? = null
         var activeRide = false
         var online = false
 
@@ -102,6 +104,7 @@ class JeenyNotificationReader(private val config: EngineConfig) {
                             val value = JeenyLexicon.amount(digits)
                             val decimals = JeenyLexicon.decimalsOf(digits)
                             val earning = SplitFare.isEarning(lower, earnWords)
+                            if (earning && earnedPrice == null && value != null && value in 0.5..500.0) earnedPrice = value
                             if (value != null && value in 0.5..500.0 && (minutes == null || value != minutes!!.toDouble()) &&
                                 (earning || currencyLessPrice == null || decimals > currencyLessDecimals)
                             ) {
@@ -120,7 +123,7 @@ class JeenyNotificationReader(private val config: EngineConfig) {
             return null
         }
 
-        val finalPrice = price ?: if (currencySeen) currencyLessPrice else null
+        val finalPrice = price ?: earnedPrice ?: if (currencySeen) currencyLessPrice else null
         val finalSource = when {
             price != null -> priceSource
             finalPrice != null -> "bare"

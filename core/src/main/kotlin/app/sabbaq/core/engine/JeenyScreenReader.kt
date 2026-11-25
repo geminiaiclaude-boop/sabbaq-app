@@ -237,6 +237,9 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                     OFFER_ACCEPT -> if (markedAccept == null && node.isEnabledSafe() && offerRoot?.let { within(node, it) } == true) {
                         markedLabel = node
                         markedAccept = ScreenProfiles.target(node, config.policy.tap.climbHops, config.policy.tap.maxTargetShare, screenHeight)
+                        // The named button is the offer's accept control, whatever word it shows: the walk may end on it
+                        // as on a known word (audit H-5).
+                        acceptFound = true
                     }
                 }
                 // An element's name is no text: it is never read as a word, a fare or an address.
@@ -304,9 +307,11 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
 
                 // A bonus line («⃁ 5.31 مكافأة») is added to the earnings, never taken as them (owner 2026-11-24: the bonus
             // is paid on top of the fare; fleet cards 411/412 showed «ستربح ⃁ 12.75» with «⃁ 5.31 مكافأة»).
-            val isBonus = !disabled && BONUS.containsMatchIn(norm)
+            val isBonus = !disabled && BONUS.found(norm)
             if (isBonus && bonus == null) JeenyLexicon.priceAmount(norm)?.takeIf { it in 0.1..800.0 }?.let { bonus = it }
-            if (price == null && !isTimeNode && !disabled && !isBonus && norm.length < 24) {
+            // A rating («4.95 ★») or a percentage («20%») is never a fare: with two decimals it beat a whole «25» (audit M-3).
+            val badge = norm.any { it in BADGE_MARKS }
+            if (price == null && !isTimeNode && !disabled && !isBonus && !badge && norm.length < 24) {
                     val hasDigit = norm.any { it in '0'..'9' }
                     val earning = SplitFare.isEarning(lower, earnWords)
                     if (hasDigit && norm.length < 10 && !lex.currency.found(norm) && !earning && !lex.unit.found(norm) &&
@@ -320,7 +325,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                     }
                 }
 
-                if (price == null && !isTimeNode && !disabled && !isBonus) {
+                if (price == null && !isTimeNode && !disabled && !isBonus && !badge) {
                     if (!currencySeen && !lex.currency.found(norm) && '$' !in norm) {
                         if (norm.length < 10 && norm.any { it in '0'..'9' }) {
                             val raw = JeenyLexicon.firstNumber(norm)
@@ -422,7 +427,9 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
             // come, and only nodes visited before the break can replace it (bounded by maxNodes and the deadlines).
             val minutesFinal = minutes != null && (minutesAnchored || minutesSource != "read")
             if (hasPrice && minutesFinal && acceptFound && (addresses.size >= 2 || !collect)) break
-            if (activeRide && !acceptFound && hasPrice) break
+            // A trip's words under Jeeny's named offer sheet are the trip it floats over: the sheet is read to its button
+            // (audit H-5, 2026-11-24: the walk ended on the fare, before a button word not known yet, and lost the offer).
+            if (activeRide && !acceptFound && hasPrice && !offerScreen) break
             if (online) break
         }
 
@@ -441,7 +448,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         }
         if (online) { lastMiss = "online_screen"; lastMissDetail = "n=$visited"; return null }
 
-        val hasAnyPrice = price != null || fallbackPrice != null
+        // As the final fare reads it: a currency-less number counts once a currency was seen (audit M-3).
+        val hasAnyPrice = price != null || fallbackPrice != null || (currencySeen && currencyLessPrice != null)
         if (accept == null && hasAnyPrice && minutes != null) learnedAccept?.let { node ->
             val b = node.bounds()
             accept = node; clickX = b.centerX; clickY = b.centerY
@@ -610,8 +618,9 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         const val MARKED_ACCEPT = -3
         /** Jeeny's element names for its screens (24.1.0): what [read] recognises a screen by before its words. */
         private val SCREEN_MARK = Regex("^[a-z]+(_[a-z0-9]+)+$")
+        private const val BADGE_MARKS = "★☆⭐%٪"
         /** Jeeny's bonus line beside the earnings («⃁ 5.31 مكافأة», «Bonus»). */
-        private val BONUS = Regex("مكافأة|مكافاة|\\bbonus\\b", RegexOption.IGNORE_CASE)
+        private val BONUS = Rx("مكافأة|مكافاة|${Rx.WORD_START}bonus${Rx.WORD_END}", true)
         const val OFFER_SCREEN = "ride_offer_screen_root"
         const val OFFER_ACCEPT = "ride_offer_btn_accept"
         const val CHAT_SCREEN = "chat_screen_root"

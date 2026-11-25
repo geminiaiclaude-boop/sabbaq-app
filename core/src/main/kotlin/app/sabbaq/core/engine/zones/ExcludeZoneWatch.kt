@@ -42,11 +42,11 @@ class ExcludeZoneWatch(private val nowMs: () -> Long) {
 
     /** The accepted destinations still inside the two-hour window, to keep across a restart of the process. */
     @app.sabbaq.core.Synced
-    fun exportAccepted(): Map<String, Long> = accepted.filterValues { nowMs() - it <= ACCEPT_WINDOW_MS }
+    fun exportAccepted(): Map<String, Long> = accepted.filterValues { nowMs() - it in 0..ACCEPT_WINDOW_MS }
 
     @app.sabbaq.core.Synced
     fun restoreAccepted(saved: Map<String, Long>) {
-        saved.entries.filter { nowMs() - it.value <= ACCEPT_WINDOW_MS }.sortedBy { it.value }.forEach { (k, at) ->
+        saved.entries.filter { nowMs() - it.value in 0..ACCEPT_WINDOW_MS }.sortedBy { it.value }.forEach { (k, at) ->
             if (k !in accepted) accepted[k] = at
         }
         while (accepted.size > MAX_ENTRIES) accepted.remove(accepted.keys.first())
@@ -56,7 +56,7 @@ class ExcludeZoneWatch(private val nowMs: () -> Long) {
     @app.sabbaq.core.Synced
     fun acceptedRecently(destination: String): Boolean {
         val at = accepted[DecisionEngine.fold(destination)] ?: return false
-        return nowMs() - at <= ACCEPT_WINDOW_MS
+        return nowMs() - at in 0..ACCEPT_WINDOW_MS
     }
 
     /** `Mb.observer`: true the first time an address warns in 30 minutes, and records it. */
@@ -65,7 +65,7 @@ class ExcludeZoneWatch(private val nowMs: () -> Long) {
         val key = DecisionEngine.fold(destination)
         if (key.isEmpty()) return false
         val now = nowMs()
-        warned[key]?.let { if (now - it < WARN_DEDUPE_MS) return false }
+        warned[key]?.let { if (now - it in 0 until WARN_DEDUPE_MS) return false }
         if (warned.size >= MAX_ENTRIES) warned.minByOrNull { it.value }?.let { warned.remove(it.key) }
         warned[key] = now
         return true

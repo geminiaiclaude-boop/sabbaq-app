@@ -147,7 +147,19 @@ class OfferFlow(
                 elapsed <= t.postAcceptTimeoutMs
             if (!stillSameOffer) {
                 val outcome = when {
-                    !isJeeny -> if (parsed?.isActiveRide == true) PostAcceptOutcome.Confirmed(parsed.destination) else PostAcceptOutcome.Inconclusive
+                    // Bolt and Petra: the root's verdict (their own reader and the live screen profile's confirm and
+                    // still-offer signals, PostAcceptVerifier) as Jeeny's, and the frame's own reading besides; their
+                    // offer still shown is StillOffer, so a turbo tap adopts its card and a new offer closes the old
+                    // tap at once (audit H-1, 2026-11-24: only a trip screen was ever an answer for them).
+                    !isJeeny -> {
+                        val v = if (fromRoot) verify() else PostAcceptOutcome.Inconclusive
+                        when {
+                            v is PostAcceptOutcome.Confirmed || parsed?.isActiveRide == true ->
+                                PostAcceptOutcome.Confirmed(parsed?.destination?.takeIf { parsed.isActiveRide })
+                            v == PostAcceptOutcome.StillOffer || parsed?.acceptNode != null -> PostAcceptOutcome.StillOffer
+                            else -> PostAcceptOutcome.Inconclusive
+                        }
+                    }
                     fromRoot -> verify()
                     else -> PostAcceptOutcome.Inconclusive
                 }

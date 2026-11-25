@@ -130,7 +130,9 @@ data class EngineConfig(
      * `turboWaitsForEveryCondition = false` is the reference's list.
      */
     val anyFilterActive: Boolean get() {
-        val reference = priceFilterOn || timeFilterOn || destCheckEnabled || !snipingNoDest || (smartDestActive && smartDestLat != 0.0)
+        // The include rule when it checks something (includeActive): a hidden or wordless switch turned turbo's instant
+        // tap and the fast read off for nothing (audit M-8).
+        val reference = priceFilterOn || timeFilterOn || includeActive || !snipingNoDest || (smartDestActive && smartDestLat != 0.0)
         if (reference || !policy.decision.turboWaitsForEveryCondition) return reference
         return excludeOn || zoneStageOn || paymentFilterMode != PaymentMode.ALL ||
             (ratingFilterEnabled && minRating > 0.0) || waitSaveFilterMode == WaitSaveMode.EXCLUDE
@@ -143,7 +145,7 @@ data class EngineConfig(
     val instantTurbo: Boolean get() = hasBlindCoords && !anyFilterActive
 
     /** `Pk.execute(config)`: destination rules need the whole tree, never the subtree or view-id shortcut. */
-    val needsFullTree: Boolean get() = destCheckEnabled || excludeOn || zoneStageOn || paymentFilterMode != PaymentMode.ALL
+    val needsFullTree: Boolean get() = includeActive || excludeOn || zoneStageOn || paymentFilterMode != PaymentMode.ALL
 
     /** A rule that needs the offer's destination: keywords, zones or the smart destination. */
     val destinationMatters: Boolean get() = includeActive || excludeOn || zoneStageOn

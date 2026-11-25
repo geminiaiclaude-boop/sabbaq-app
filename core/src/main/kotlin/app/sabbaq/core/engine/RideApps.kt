@@ -191,6 +191,9 @@ object RideApps {
                             price = read.price?.let { it + (built?.bonus ?: 0.0) } ?: built?.price,
                             priceSource = if (read.price != null) "profile" else built?.priceSource.orEmpty(),
                             minutes = read.minutes ?: built?.minutes,
+                            // Minutes the profile read are known minutes: the built-in reader's «unknown» made the
+                            // decision treat them as an offer without a number (audit M-6).
+                            minutesSource = if (read.minutes != null) "profile" else built?.minutesSource.orEmpty(),
                             destination = read.destination ?: built?.destination,
                             // A destination the profile read settles what the built-in reader left ambiguous.
                             addressAmbiguous = (read.destination ?: built?.destination).isNullOrBlank() && (built?.addressAmbiguous ?: true),
@@ -215,7 +218,9 @@ object RideApps {
             if ((read.accept != null) != (built?.acceptNode != null)) add("accept")
             if (read.profile.price != null && !same(read.price, built?.price)) add("price")
             if (read.profile.minutes != null && read.minutes != built?.minutes) add("minutes")
-            if (read.profile.destination != null && read.destination != null && built?.destination != null && read.destination != built.destination) add("dest")
+            // A destination rule that found nothing where the built-in reader found one differs too (audit M-6: it said
+            // «agree», and a shadow profile with a dead destination rule could be promoted).
+            if (read.profile.destination != null && read.destination != built?.destination) add("dest")
         }
         return if (differ.isEmpty()) "agree" else "differ:" + differ.joinToString("-")
     }

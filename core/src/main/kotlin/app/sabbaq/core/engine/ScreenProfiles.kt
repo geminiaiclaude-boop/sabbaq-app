@@ -387,7 +387,11 @@ object ScreenProfiles {
 
     private fun number(rule: ScreenProfile.FieldRule, nodes: List<Seen>, height: Int, acceptText: String?, currency: Rx): Double? {
         for (s in rule.find) {
-            val texts = if (s.inAccept) listOfNotNull(acceptText) else nodes.filter { matches(it, s, height, acceptText) }.map { it.text }
+            // «in»: "accept" with other conditions passes them all (audit H-6: the accept label was taken whatever they
+            // said, so a profile's «contains: ر.س» read the minutes in «قبول 5 دقائق»); alone, it is the label itself.
+            val alone = s.inAccept && s.id == null && s.text == null && s.starts == null && s.contains == null &&
+                s.cls == null && s.clickable == null && s.region == null
+            val texts = if (alone) listOfNotNull(acceptText) else nodes.filter { matches(it, s, height, acceptText) }.map { it.text }
             val ordered = if (rule.last) texts.reversed() else texts
             for (t in ordered) {
                 val value = when (rule.take) {

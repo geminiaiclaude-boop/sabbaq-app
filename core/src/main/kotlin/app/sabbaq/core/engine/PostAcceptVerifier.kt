@@ -123,7 +123,7 @@ object PostAcceptVerifier {
             visited++
             val label = (n.text?.takeIf { it.isNotBlank() } ?: n.description.orEmpty()).trim().lowercase()
             if (label.isNotEmpty()) out += label
-            for (i in 0 until n.childCount) runCatching { n.child(i) }.getOrNull()?.let(queue::addLast)
+            for (i in 0 until n.childCount) { if (visited + queue.size >= cap) break; runCatching { n.child(i) }.getOrNull()?.let(queue::addLast) }
         }
         return out
     }

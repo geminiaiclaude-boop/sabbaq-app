@@ -416,5 +416,5 @@ object CityIndex {
 
     /** Downloaded again after 30 days, or when the driver is outside the stored city. */
     fun stale(saved: Saved?, lat: Double, lng: Double, now: Long): Boolean =
-        saved == null || now - saved.savedAt > MAX_AGE_MS || !saved.box.contains(lat, lng)
+        saved == null || saved.savedAt > now || now - saved.savedAt > MAX_AGE_MS || !saved.box.contains(lat, lng)
 }

@@ -42,7 +42,9 @@ object PostClickRetry {
 
     /** The prefix of every ladder outcome that sent no tap (TapLadder). */
     const val NOT_DISPATCHED = "not_dispatched"
-    private val MOVED = setOf(TapLadder.STALE, "not_dispatched:empty_bounds", "not_dispatched:gesture_refused")
+    // A card sliding in shows its button off the screen a moment (TapLadder.OFF_SCREEN): it is read and tapped again at
+    // once, as a moved button is, not given up for the same-ride cool-down (audit H-2, 2026-11-24).
+    private val MOVED = setOf(TapLadder.STALE, TapLadder.OFF_SCREEN, "not_dispatched:empty_bounds", "not_dispatched:gesture_refused")
 
     /** What the decided tap does once the smart delay passed: the offer read again, the one read before, or nothing. */
     enum class AfterDelay { TAP_READ_AGAIN, TAP_AS_READ, LEAVE }

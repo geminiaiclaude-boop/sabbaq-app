@@ -54,6 +54,25 @@ class ConditionsFitTheCardTest {
         assertNotNull(read(card("يبعُد  دقائق"), EngineConfig(policy = live)))
     }
 
+    /** Audit M-6: the minutes a live profile reads are known minutes, not the built-in reader's «unknown». */
+    @Test fun minutes_the_profile_reads_are_known_minutes() {
+        // The built-in reader calls the card's «يبعُد  دقائق» unknown minutes (policy reading); the profile reads 7 elsewhere.
+        val p = EnginePolicy.parse(Json.parseToJsonElement("""{"version":7,"body":{"schema":5,"reading":{"jeeny_missing_minutes":"unknown"},
+            "profiles":[{"id":"eta","app":"jeeny","mode":"live","when":[{"starts":"قبول العرض"}],
+            "accept":{"find":[{"cls":"TextView","text":"قبول العرض"}],"climb":2,"point":"label","max_share":0.25},
+            "minutes":{"find":[{"starts":"ETA"}],"take":"number","range":[0,120]}}]}}""") as JsonObject).getOrThrow()
+        val screen = FakeNode(className = "android.widget.FrameLayout", rect = Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode("يبعُد  دقائق", rect = Bounds(210, 1146, 1080, 1281)),
+            FakeNode("ETA 7", rect = Bounds(210, 1290, 1080, 1340)),
+            FakeNode("⃁ 12.75", rect = Bounds(236, 1559, 912, 1649)),
+            FakeNode(className = "android.view.View", isClickable = true, rect = Bounds(60, 2136, 1020, 2280),
+                children = listOf(FakeNode("قبول العرض", className = "android.widget.TextView", rect = Bounds(401, 2167, 680, 2249)))),
+        ))
+        val ride = read(screen, EngineConfig(policy = p))!!
+        assertEquals(7, ride.minutes)
+        assertEquals("known minutes are never decided as unknown", false, ride.minutesSource == "unknown")
+    }
+
     @Test fun the_bonus_is_added_to_the_earnings() {
         // Owner 2026-11-24: the bonus is paid on top (fleet cards 411/412: «⃁ 12.75» and «⃁ 5.31 مكافأة»).
         assertEquals(18.06, read(card("يبعُد 4 دقائق", bonus = true), EngineConfig())!!.price!!, 1e-9)

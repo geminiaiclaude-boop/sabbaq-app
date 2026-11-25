@@ -142,7 +142,7 @@ class BoltScreenReader(private val config: EngineConfig) {
             ?: records.firstOrNull { '★' in it.text || '☆' in it.text }
         val rating = ratingRec?.let { r ->
             val t = clean(r.text)
-            val raw = STAR.group(t, 1)
+            val raw = STAR.groupNotBlank(t, 1, 2)
                 ?: DASH_RATING.group(t, 1)
                 ?: if (r.id == "clientRating") LONE_RATING.group(t, 1) else null
             raw?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it in 0.0..5.0 }
@@ -269,7 +269,8 @@ class BoltScreenReader(private val config: EngineConfig) {
     companion object {
         /** Patterns the reference engine builds with `Xw(pattern, flags)` compile CASE_INSENSITIVE | UNICODE_CASE (0x42). */
         private val BIDI: Rx = Rx("[\\u200E\\u200F\\u061C\\u202A-\\u202E\\u2066-\\u2069]")
-        val MINUTES: Rx = Rx("(?<!\\d)(\\d+)\\s*(?:دقيقة|دقائق|دقيقه|دقائ|mins|min)", true)
+        // «min»/«mins» as a whole word: «20 Mina Street» is an address, not 20 minutes (audit H-4; as JeenyLexicon A1-07).
+        val MINUTES: Rx = Rx("(?<!\\d)(\\d+)\\s*(?:دقيقة|دقائق|دقيقه|دقائ|(?:mins|min)${Rx.WORD_END})", true)
         private const val CURRENCY_MARK = "ر\\.?\\s?س|﷼|⃁|sar|${Rx.WORD_START}sr${Rx.WORD_END}|ريال"
         val PRICE: Rx = Rx("(\\d+(?:[.,]\\d+)?)\\s*(?:$CURRENCY_MARK)|(?:$CURRENCY_MARK)\\s*(\\d+(?:[.,]\\d+)?)", true)
         private const val NET = "صافي(?:\\s+الأرباح)?|net(?:\\s+earnings)?"
@@ -304,9 +305,10 @@ class BoltScreenReader(private val config: EngineConfig) {
         val DISTANCE: Rx = Rx("\\d+(?:[.,]\\d+)?\\s*(?:km|كم|متر)", true)
         val CITY: Rx = Rx("جدة|الرياض|مكة|المكرمة|المدينة|الدمام|الخبر|الطائف|تبوك|بريدة|خميس|أبها|الجبيل|ينبع|نجران|جازان|حائل|القطيف|الأحساء|عرعر|سكاكا")
         val POSTCODE: Rx = Rx("\\d{4,5}")
-        val STAR: Rx = Rx("(\\d(?:[.,]\\d)?)\\s*[★☆]")
-        val DASH_RATING: Rx = Rx("[-–—]\\s*(\\d(?:[.,]\\d)?)\\s*$")
-        val LONE_RATING: Rx = Rx("^\\s*(\\d(?:[.,]\\d)?)\\s*$")
+        // A whole rating, one or two decimals, before or after its star: «4.95 ★» was read 5 and «4.82 ★» 2 (audit H-3).
+        val STAR: Rx = Rx("(?<![\\d.,])(\\d(?:[.,]\\d{1,2})?)\\s*[★☆]|[★☆]\\s*(\\d(?:[.,]\\d{1,2})?)(?![\\d.,])")
+        val DASH_RATING: Rx = Rx("[-–—]\\s*(\\d(?:[.,]\\d{1,2})?)\\s*$")
+        val LONE_RATING: Rx = Rx("^\\s*(\\d(?:[.,]\\d{1,2})?)\\s*$")
         const val WAIT_SAVE_AR = "ووفر"
         val NOISE = listOf("خارج نطاق", "لن يؤثر", "معدل القبول", "طلب مرتفع", "البطاقة", "البطا", "النقد فقط", "صافي", "الإبلاغ", "قبول", "رفض", "bolt", "التطبيق")
         val CARD_WORDS = listOf("بطاقة", "البطاقة", "البطا", "card", "visa", "mada", "mastercard", "ائتمان", "فيزا", "wallet", "محفظة")

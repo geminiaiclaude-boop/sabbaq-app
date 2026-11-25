@@ -89,7 +89,8 @@ object MapPacks {
                           storedAtMs: Long?, nowMs: Long): Boolean = when {
         storedCity != packId || storedAtMs == null -> true
         wantedSha != null -> wantedSha != storedSha && wantedSha != refusedSha
-        else -> nowMs - storedAtMs >= REFRESH_MS
+        // A copy stored «in the future» (the clock was set back) is refreshed too, as needsDownload does (audit M-7).
+        else -> storedAtMs > nowMs || nowMs - storedAtMs >= REFRESH_MS
     }
 
     /** The pack containing the driver (the smallest when several do), else the nearest within [NEAR_KM]. */

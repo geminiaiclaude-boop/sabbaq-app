@@ -56,6 +56,19 @@ class ScreenProfilesTest {
         assertNull("still no match for another text", ScreenProfiles.read(p.profiles, RideApp.JEENY, "24.1.0", screen("يبعُد 5 كم"), 2400, EngineConfig().lexicon().currency, p.tap))
     }
 
+    /** Audit H-6 (2026-11-24): «in»: "accept" with another condition passes that condition too. */
+    @Test fun in_accept_with_other_conditions_meets_them_all() {
+        val screen = FakeNode(className = "android.widget.FrameLayout", rect = Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode(text = "⃁ 25.50", rect = Bounds(60, 1500, 600, 1560)),
+            FakeNode(text = "قبول 5 دقائق", rect = Bounds(100, 2200, 980, 2290)),
+        ))
+        val p = policy("""{"schema":5,"profiles":[{"id":"x","app":"jeeny","mode":"live","when":[{"starts":"قبول"}],
+            "accept":{"find":[{"starts":"قبول"}]},
+            "price":{"find":[{"in":"accept","contains":"ر.س"},{"contains":"⃁"}],"take":"number","range":[1,800]}}]}""").getOrThrow()
+        val read = ScreenProfiles.read(p.profiles, RideApp.JEENY, "24.1.0", screen, 2400, EngineConfig().lexicon().currency, p.tap)
+        assertEquals("the label holds no «ر.س»: the fare is the card's, not the label's 5", 25.50, read!!.price!!, 1e-9)
+    }
+
     @Test fun the_card_is_never_the_tap_target_and_the_climb_is_the_servers() {
         val root = card()
         val label = (root.child(0)!!.child(2)!!.child(0))!!

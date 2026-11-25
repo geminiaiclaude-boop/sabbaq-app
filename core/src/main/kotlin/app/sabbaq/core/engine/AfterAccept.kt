@@ -31,7 +31,7 @@ object DirectionsButton {
                     if (petraWord == null && petra.any { it in lower }) petraWord = node
                 }
             }
-            for (i in 0 until node.childCount) runCatching { node.child(i) }.getOrNull()?.let { queue.addLast(it) }
+            for (i in 0 until node.childCount) { if (visited + queue.size >= MAX_NODES) break; runCatching { node.child(i) }.getOrNull()?.let { queue.addLast(it) } }
         }
         return if (googleSeen) petraWord?.let(::target) else null
     }

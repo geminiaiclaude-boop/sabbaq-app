@@ -39,6 +39,13 @@ class DistrictMatchTest {
         assertEquals(0, DistrictMatch.relation(salamah.ring, away))
     }
 
+    /** Audit H-7: the generic and city words meet the folded address («مستشفى» is «مستشفي» once folded). */
+    @Test fun generic_and_city_words_are_folded_as_addresses_are() {
+        assertEquals(PoiIndex.GENERIC, PoiIndex.GENERIC.map { app.sabbaq.core.engine.DecisionEngine.fold(it) }.toSet())
+        assertEquals(PoiIndex.CITIES, PoiIndex.CITIES.map { app.sabbaq.core.engine.DecisionEngine.fold(it) }.toSet())
+        assertEquals(true, app.sabbaq.core.engine.DecisionEngine.fold("مستشفى") in PoiIndex.GENERIC)
+    }
+
     @Test fun the_district_names_survive_the_phone_file() {
         val text = CityIndex.encodeDistricts("jeddah", 1L, city)
         val back = CityIndex.decodeDistricts(text)!!.third

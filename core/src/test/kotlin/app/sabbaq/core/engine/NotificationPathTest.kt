@@ -32,6 +32,12 @@ class NotificationPathTest {
         assertEquals(18.75, ar.price!!, 0.001)
     }
 
+    /** Audit M-4 (2026-11-24): the earnings line's number is the fare without a currency mark. */
+    @Test fun the_earnings_line_without_a_currency_is_the_fare() {
+        val (_, ar) = read("مشوار داخل المدينة • يبعد 4 دقائق", "ستربح 25.50")
+        assertEquals(25.5, ar!!.price!!, 0.001)
+    }
+
     @Test fun a_trip_line_is_no_offer_and_an_unread_offer_is_a_sample() {
         val (trip, none) = read("Cancel ride", "ر.س 25.50")
         assertNull(none)

@@ -117,7 +117,9 @@ class JeenyLexicon(
         val CARD_PATTERN: Rx = anyOf(CARD)
         val CASH_PATTERN: Rx = anyOf(CASH)
 
-        private const val CURRENCY_MARKS = "\\$|JOD|SAR|د\\.أ|د\\.ا|د\\.|﷼|ر\\.س|⃁"
+        // SAR/JOD in any case but never inside a word («Al Ansar 12» is no fare), and the currency written as a word
+        // («25.50 ريال», «2.750 دينار»): the time-and-fare line and the notification read them too (audit M-3).
+        private const val CURRENCY_MARKS = "\\$|(?<!\\p{L})(?:[Jj][Oo][Dd]|[Ss][Aa][Rr])(?!\\p{L})|د\\.أ|د\\.ا|د\\.|﷼|ر\\.س|⃁|ريال|دينار"
         /** An amount: thousands grouped by commas («1,500», «1,250.50»), else a decimal point or a decimal comma (audit A1-07). */
         private const val AMOUNT = "\\d{1,3}(?:,\\d{3})+(?:[\\.٫]\\d{1,2})?(?!\\d)|\\d+(?:[\\.٫]\\d+|,\\d{1,2}(?!\\d))?"
         /** Amount next to a currency mark; case-sensitive like the reference engine. */

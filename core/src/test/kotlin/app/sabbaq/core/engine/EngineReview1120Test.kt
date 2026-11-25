@@ -346,6 +346,71 @@ class EngineReview1120Test {
         flow2.onFrame(offer(30.0), turbo, true, true, 5, now, { PostAcceptOutcome.StillOffer }) { got += it }
         assertTrue(got.toString(), got.none { it is PendingOutcome.NewOfferAppeared && it.pending === blind })
     }
+    // Audit H-5 (2026-11-24): an offer sheet over a trip, its button's word not known yet, is still the offer.
+    @Test fun audit_h5_the_named_sheet_over_a_trip_is_read_to_its_button() {
+        val sheet = FakeNode(description = JeenyScreenReader.OFFER_SCREEN, rect = Bounds(0, 1100, 1080, 2400), children = listOf(
+            FakeNode(text = "⃁ 25.50", rect = Bounds(236, 1559, 912, 1649)),
+            FakeNode(text = "يبعد 4 دقائق", rect = Bounds(210, 1146, 1080, 1281)),
+            FakeNode(description = JeenyScreenReader.OFFER_ACCEPT, isClickable = true, rect = Bounds(60, 2136, 1020, 2280),
+                children = listOf(FakeNode(text = "Grab it", rect = Bounds(401, 2167, 680, 2249)))),
+        ))
+        val root = FakeNode(rect = Bounds(0, 0, 1080, 2400), children = listOf(FakeNode(text = "إنهاء المشوار", rect = Bounds(0, 100, 1080, 200)), sheet))
+        val ride = JeenyScreenReader(EngineConfig()) { 0L }.read(root, 2400)
+        assertNotNull("the offer, not the trip under it", ride?.acceptNode)
+        assertFalse(ride!!.isActiveRide)
+        assertEquals(25.50, ride.price!!, 1e-9)
+    }
+
+    // Audit M-1 (2026-11-24): the core's patterns build in the remote engine's JavaScript too: no inline flag, no «\b».
+    @Test fun audit_m1_no_pattern_the_javascript_engine_refuses() {
+        val src = repoFile("core/src/main/kotlin").walk().filter { it.extension == "kt" }
+        val bad = src.flatMap { f -> f.readLines().mapIndexedNotNull { i, l ->
+            if (("Regex(\"(?i)" in l) || (l.contains("Regex(") && "\\\\b" in l && "RootTap" !in f.name)) "${f.name}:${i + 1}" else null } }.toList()
+        assertTrue(bad.toString(), bad.isEmpty())
+    }
+
+    // Audit M-3 (2026-11-24): the currency as a word is a currency, never inside a word, and a rating is no fare.
+    @Test fun audit_m3_fares_read_right() {
+        assertEquals(25.50, JeenyLexicon.priceAmount("يبعد 4 دقائق • 25.50 ريال")!!, 1e-9)
+        assertEquals(25.50, JeenyLexicon.priceAmount("4 mins • 25.50 sar")!!, 1e-9)
+        assertEquals(25.50, JeenyLexicon.priceAmount("SAR 25.50")!!, 1e-9)
+        assertNull("«Ansar» holds no currency", JeenyLexicon.priceAmount("Al Ansar 12"))
+        assertNull(JeenyLexicon.priceAmount("ANSAR 12"))
+        var top = 1200
+        fun line(t: String) = FakeNode(text = t, rect = Bounds(60, top, 1020, top + 60).also { top += 80 })
+        val root = FakeNode(rect = Bounds(0, 0, 1080, 2400), children = listOf(line("يبعد 4 دقائق"), line("ر.س"), line("4.95 ★"),
+            line("حي النرجس"), line("حي الملقا"), line("25"), FakeNode(text = "قبول", isClickable = true, rect = Bounds(60, 2136, 1020, 2280))))
+        assertEquals("the fare, not the rating", 25.0, JeenyScreenReader(EngineConfig()) { 0L }.read(root, 2400)!!.price!!, 1e-9)
+    }
+
+    // Audit M-8: an include switch that checks nothing (no words, or exclude mode) turns no fast path off.
+    @Test fun audit_m8_a_wordless_include_switch_is_no_condition() {
+        val turbo = EngineConfig(turboModeEnabled = true, clickX = 540, clickY = 2200)
+        assertTrue(turbo.copy(destCheckEnabled = true, destKeywords = "").instantTurbo)
+        assertFalse(turbo.copy(destCheckEnabled = true, destKeywords = "").needsFullTree)
+        assertFalse(turbo.copy(destCheckEnabled = true, destKeywords = "مطار").instantTurbo)
+        assertTrue(EngineConfig(destCheckEnabled = true, destKeywords = "مطار").needsFullTree)
+    }
+
+    // Audit H-2/H-3/H-4 (2026-11-24).
+    @Test fun audit_h2_an_off_screen_button_is_tapped_again_at_once() {
+        val pending = PendingRide(price = 20.0, minutes = 4, destination = null, identity = 1, detectedAtMs = 0, clickedAtMs = 0, delayMs = 0, tapX = 0, tapY = 0)
+        assertEquals(PostClickRetry.AfterTap.RETRY_NOW, PostClickRetry.afterTap(TapLadder.OFF_SCREEN, pending, hadNode = true, clickHeld = false, retries = true))
+    }
+
+    @Test fun audit_h3_h4_bolt_ratings_and_minutes_are_read_whole() {
+        fun star(t: String) = BoltScreenReader.STAR.groupNotBlank(t, 1, 2)
+        assertEquals("4.95", star("4.95 ★"))
+        assertEquals("4.82", star("4.82★"))
+        assertEquals("4.9", star("★ 4.9"))
+        assertEquals("5", star("5 ★"))
+        assertEquals("4.95", BoltScreenReader.LONE_RATING.group("4.95", 1))
+        assertNull("an address with «Mina» holds no minutes", BoltScreenReader.MINUTES.group("20 Mina Street", 1))
+        assertEquals("7", BoltScreenReader.MINUTES.group("7 min", 1))
+        assertEquals("12", BoltScreenReader.MINUTES.group("12 mins away", 1))
+        assertEquals("5", BoltScreenReader.MINUTES.group("5 دقائق", 1))
+    }
+
     // #17: Bolt and Petra gave no detail with a miss, so a half-drawn card was never read again on the timer schedule.
     @Test fun e17_a_half_drawn_bolt_or_petra_card_is_read_again() {
         val accept = FakeNode(text = "قبول", viewId = "ee.mtakso.driver:id/acceptButton", isClickable = true, rect = Bounds(60, 2150, 1020, 2300))

@@ -62,7 +62,7 @@ object EngineCode {
             val (n, parent) = queue.removeFirst()
             val index = nodes.size
             nodes += n; parents += parent
-            for (i in 0 until n.childCount) n.child(i)?.let { queue.addLast(it to index) }
+            for (i in 0 until n.childCount) { if (nodes.size + queue.size >= maxNodes) break; n.child(i)?.let { queue.addLast(it to index) } }
         }
         val wire = buildJsonArray {
             nodes.forEachIndexed { i, n ->

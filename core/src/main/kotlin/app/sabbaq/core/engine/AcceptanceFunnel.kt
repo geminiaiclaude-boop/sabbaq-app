@@ -107,7 +107,7 @@ class AcceptanceFunnel(private val nowMs: () -> Long) {
         FunnelSnapshot(total, serviceConnected, lastEventAtMs, lastGateBlockAtMs, lastGateReason, lastTapAtMs, onTripLocked())
     }
 
-    private fun onTripLocked(): Boolean = tripSinceMs != 0L && nowMs() - tripSinceMs < TRIP_MAX_MS
+    private fun onTripLocked(): Boolean = tripSinceMs != 0L && nowMs() - tripSinceMs in 0 until TRIP_MAX_MS
 
     private fun add(key: String) {
         val minute = nowMs() / 60_000L
@@ -132,7 +132,7 @@ class AcceptanceFunnel(private val nowMs: () -> Long) {
          */
         fun diagnose(s: FunnelSnapshot, nowMs: Long): FunnelVerdict {
             if (!s.serviceConnected) return FunnelVerdict("service_off", FunnelStep.SERVICE)
-            if (s.lastGateBlockAtMs > 0 && nowMs - s.lastGateBlockAtMs < GATE_RECENT_MS && s.lastGateBlockAtMs >= s.lastTapAtMs) {
+            if (s.lastGateBlockAtMs > 0 && nowMs - s.lastGateBlockAtMs in 0 until GATE_RECENT_MS && s.lastGateBlockAtMs >= s.lastTapAtMs) {
                 return FunnelVerdict("gate_" + (s.lastGateReason ?: "blocked"), FunnelStep.GATE, s.lastGateReason)
             }
             if (s.onTrip) return FunnelVerdict("on_trip", FunnelStep.WORKING)

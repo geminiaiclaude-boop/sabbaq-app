@@ -67,6 +67,17 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         /** The offer as the zone stage is asked about it, and how many times it waited for its destination's place. */
         var zonesRide: kotlinx.serialization.json.JsonElement? = null
         var zoneHolds = 0
+        // The ids of this tap's requests and timers: an answer or a timer of an offer this one replaced is not its own
+        // (audit C-1, 2026-11-24: a late zone answer tapped the next offer unchecked, an old watchdog judged a new tap).
+        var zoneId: String? = null; var zoneHoldId: String? = null; var delayId: String? = null
+        var watchdogId: String? = null; var lookId: String? = null; var retryId: String? = null
+        val tapIds = HashSet<String>()
+
+        fun idsFrom(o: Planned): Planned {
+            zoneId = o.zoneId; zoneHoldId = o.zoneHoldId; delayId = o.delayId; watchdogId = o.watchdogId; lookId = o.lookId
+            retryId = o.retryId; tapIds += o.tapIds; zoneHolds = o.zoneHolds; zonesRide = o.zonesRide
+            return this
+        }
     }
     private var planned: Planned? = null
     private var retries = 0
@@ -143,7 +154,13 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         val height = root.bounds().bottom.coerceAtLeast(1)
         lastHeight = height
         readNodes[id] = nodes
-        while (readNodes.size > 8) readNodes.remove(readNodes.keys.first())
+        // The read a planned tap will click is never the one dropped (audit C-2: confirmation reads during the zone
+        // wait or the smart delay pushed it out, and the tap went out as «no_method»).
+        while (readNodes.size > 8) {
+            val drop = readNodes.keys.firstOrNull { it != planned?.read } ?: break
+            readNodes.remove(drop)
+            cmd("forget") { put("read", drop) }
+        }
         val version = r.s("ver")
         val verify = { PostAcceptVerifier.verify(root, cfg.policy, app, version) }
         when (read.purpose) {
@@ -204,6 +221,12 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
                 } else sendTap(p, cfg)
             }
         }
+        // A confirmation read that planned no tap is done with: freed here and on the phone, whose reads are kept
+        // eight at a time too (EngineHost.HOST_READS), so the planned tap's read stays on both sides.
+        if (read.purpose == Purpose.CONFIRM && planned?.read != id) {
+            readNodes.remove(id)
+            cmd("forget") { put("read", id) }
+        }
         if (reread && read.purpose == Purpose.FRAME) {
             frame.rereads++
             frame.waits = frame.waits.reread(delays[frame.rereads - 1])
@@ -239,24 +262,29 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
                 if (flow.pending == null && frame != null) { frameReading = true; read(Purpose.FRAME, "active", frame) }
             }
             // The smart delay passed: the card may have moved or become another offer (the phone's afterSmartDelay).
-            id.startsWith("delay") -> planned?.let { p ->
+            id.startsWith("delay") -> planned?.takeIf { it.delayId == id }?.let { p ->
                 if (PostClickRetry.afterDelay(p.pending, flow.pending, null, p.node >= 0) == PostClickRetry.AfterDelay.TAP_AS_READ) sendTapNow(p)
                 else read(Purpose.DELAY, "ride")
             }
-            id.startsWith("zh") -> planned?.let { p -> if (flow.pending === p.pending) askZones(p) }
-            id.startsWith("wd") -> if (flow.pending != null) read(Purpose.WATCHDOG, "ride")
-            id.startsWith("look") -> if (flow.pending != null && !frameReading) { frameReading = true; read(Purpose.FRAME, "active", Frame(now())) }
-            id.startsWith("retry") -> if (flow.pending != null && planned != null) read(Purpose.RETRY, "ride")
+            id.startsWith("zh") -> planned?.takeIf { it.zoneHoldId == id }?.let { p -> if (flow.pending === p.pending) askZones(p) }
+            id.startsWith("wd") -> if (flow.pending != null && planned?.watchdogId == id) read(Purpose.WATCHDOG, "ride")
+            id.startsWith("look") -> if (flow.pending != null && planned?.lookId == id && !frameReading) { frameReading = true; read(Purpose.FRAME, "active", Frame(now())) }
+            id.startsWith("retry") -> if (flow.pending != null && planned?.retryId == id) read(Purpose.RETRY, "ride")
             id.startsWith("after") -> if (after != null) read(Purpose.AFTER, "active")
         }
     }
 
     private fun JsonArrayBuilder.askZones(p: Planned) {
-        cmd("zones") { put("id", nextId("z")); put("read", p.read); p.zonesRide?.let { put("ride", it) }; put("accepted", true) }
+        val id = nextId("z")
+        p.zoneId = id
+        cmd("zones") { put("id", id); put("read", p.read); p.zonesRide?.let { put("ride", it) }; put("accepted", true) }
     }
 
     private fun JsonArrayBuilder.onZones(z: JsonObject) {
         val p = planned ?: return
+        // The answer to this tap's own question only: a late one for the offer it replaced decides nothing here.
+        if (z.s("id") != p.zoneId) return
+        p.zoneId = null
         val reject = z.s("reject")
         if (reject == null) { sendTap(p, config()); return }
         // A destination whose place is still being looked up waits for it rather than meeting «reject when unknown», as
@@ -265,7 +293,9 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         val hold = PartialFrame.zoneHoldMs(reject, p.zoneHolds, rules.zoneHoldMs, rules.zoneHolds)
         if (hold > 0L) {
             p.zoneHolds++
-            cmd("timer") { put("id", nextId("zh")); put("ms", hold) }
+            val id = nextId("zh")
+            p.zoneHoldId = id
+            cmd("timer") { put("id", id); put("ms", hold) }
             return
         }
         planned = null
@@ -279,12 +309,22 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
     }
 
     private fun JsonArrayBuilder.sendTap(p: Planned, cfg: EngineConfig) {
-        cmd("timer") { put("id", nextId("wd")); put("ms", cfg.policy.timing.watchdogMs + p.pending.delayMs) }
+        val wd = nextId("wd")
+        p.watchdogId = wd
+        cmd("timer") { put("id", wd); put("ms", cfg.policy.timing.watchdogMs + p.pending.delayMs) }
         // A card that may not change after a tap that did not take sends no event: it is read when a retake is due.
         val retake = cfg.policy.timing.retakeAfterMs
-        if (retake > 0L) cmd("timer") { put("id", nextId("look")); put("ms", retake + p.pending.delayMs + 10L) }
+        if (retake > 0L) {
+            val look = nextId("look")
+            p.lookId = look
+            cmd("timer") { put("id", look); put("ms", retake + p.pending.delayMs + 10L) }
+        }
         retries = 0
-        if (p.pending.delayMs > 0L) cmd("timer") { put("id", nextId("delay")); put("ms", p.pending.delayMs) } else sendTapNow(p)
+        if (p.pending.delayMs > 0L) {
+            val delay = nextId("delay")
+            p.delayId = delay
+            cmd("timer") { put("id", delay); put("ms", p.pending.delayMs) }
+        } else sendTapNow(p)
     }
 
     private fun JsonArrayBuilder.sendTapNow(p: Planned) {
@@ -292,13 +332,16 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         ladder.clear()
         if (p.node < 0) {
             // Turbo's saved point: no node to click, a gesture there.
-            cmd("tap") { put("id", nextId("t")); offer(p); put("method", "gesture"); put("x", p.pending.tapX); put("y", p.pending.tapY) }
+            cmd("tap") { put("id", tapId(p)); offer(p); put("method", "gesture"); put("x", p.pending.tapX); put("y", p.pending.tapY) }
             return
         }
         ladder += config().policy.tap.methods
         // No step could go (the read's nodes are gone): the tap is closed as sent nothing, never left waiting (A2-07).
         if (!nextStep(p)) notDispatched(p, "not_dispatched:no_method")
     }
+
+    /** A tap id of [p]'s own: [onTapped] answers only these. */
+    private fun tapId(p: Planned): String = nextId("t").also { p.tapIds += it }
 
     /** The offer a tap is for: the phone aims a coordinate touch at it (EngineHost.aimOfferTouch, audit A3-06). */
     private fun kotlinx.serialization.json.JsonObjectBuilder.offer(p: Planned) {
@@ -312,16 +355,16 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         val node = nodes.getOrNull(p.node) ?: return false
         while (ladder.isNotEmpty()) {
             when (ladder.removeAt(0)) {
-                "semantic" -> { cmd("tap") { put("id", nextId("t")); offer(p); put("read", p.read); put("node", p.node); put("method", "semantic") }; return true }
+                "semantic" -> { cmd("tap") { put("id", tapId(p)); offer(p); put("read", p.read); put("node", p.node); put("method", "semantic") }; return true }
                 "parent" -> {
                     val parent = runCatching { node.parent() }.getOrNull()
                     val at = parent?.let { nodes.indexOf(it) } ?: -1
                     if (at >= 0 && ScreenProfiles.parentAllowed(parent, config().policy.tap.maxTargetShare, lastHeight)) {
-                        cmd("tap") { put("id", nextId("t")); offer(p); put("read", p.read); put("node", at); put("method", "semantic") }
+                        cmd("tap") { put("id", tapId(p)); offer(p); put("read", p.read); put("node", at); put("method", "semantic") }
                         return true
                     }
                 }
-                "gesture" -> { cmd("tap") { put("id", nextId("t")); offer(p); put("read", p.read); put("node", p.node); put("method", "gesture") }; return true }
+                "gesture" -> { cmd("tap") { put("id", tapId(p)); offer(p); put("read", p.read); put("node", p.node); put("method", "gesture") }; return true }
             }
         }
         return false
@@ -332,6 +375,8 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         // The directions button's and trip mode's taps («d», «m») answer here too: they are not the offer's (audit A2-07).
         val tapId = t.s("id")
         if (tapId != null && !tapId.startsWith("t")) return
+        // A tap of the offer this one replaced answers late: not this tap's (audit C-1).
+        if (tapId != null && tapId !in p.tapIds) return
         val method = t.s("method").orEmpty()
         // A step of the ladder that sent nothing: the next one (semantic, parent, gesture), before any report.
         if (retries == 0 && method.startsWith(PostClickRetry.NOT_DISPATCHED) && ladder.isNotEmpty() && nextStep(p)) return
@@ -348,8 +393,11 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         }
         // The same offer still shown: tapped again within the policy's window (PostClickRetry).
         val window = if (p.pending.provider == "bolt") cfg.policy.timing.boltClickRetryWindowMs else cfg.policy.timing.clickRetryWindowMs
-        if (cfg.policy.switches.postClickRetry && now() - firstTapAtMs < window)
-            cmd("timer") { put("id", nextId("retry")); put("ms", cfg.policy.timing.clickRetryGapMs) }
+        if (cfg.policy.switches.postClickRetry && now() - firstTapAtMs < window) {
+            val retry = nextId("retry")
+            p.retryId = retry
+            cmd("timer") { put("id", retry); put("ms", cfg.policy.timing.clickRetryGapMs) }
+        }
     }
 
     /** The read after the smart delay: the same offer is tapped at its button as read now; anything else is left. */
@@ -358,7 +406,7 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         val ride = runCatching { RideApps.read(app, nodes.first(), height, cfg, flow.learnedIds, now, minutesSettled = true, appVersion = version) }.getOrNull()
         val node = ride?.acceptNode?.let { nodes.indexOf(it) } ?: -1
         if (node >= 0 && PostClickRetry.afterDelay(p.pending, flow.pending, ride, true) == PostClickRetry.AfterDelay.TAP_READ_AGAIN) {
-            val again = Planned(p.ride, p.decision, p.pending, id, node, p.waits)
+            val again = Planned(p.ride, p.decision, p.pending, id, node, p.waits).idsFrom(p)
             planned = again
             sendTapNow(again)
         } else {
@@ -384,7 +432,7 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         val method = if (PostClickRetry.usesGesture(retries)) "gesture" else "ladder"
         retries++
         cmd("tap") {
-            put("id", nextId("t")); offer(p); put("read", id); put("node", nodes.indexOf(node))
+            put("id", tapId(p)); offer(p); put("read", id); put("node", nodes.indexOf(node))
             put("method", method)
         }
     }

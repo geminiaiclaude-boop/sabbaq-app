@@ -75,7 +75,8 @@ object TripMode {
         while (queue.isNotEmpty() && out.size < NODE_BUDGET) {
             val n = queue.removeFirst()
             out += n
-            for (i in 0 until n.childCount) runCatching { n.child(i) }.getOrNull()?.let { queue.addLast(it) }
+            // Children past the budget are never read: not fetched either (each is a call to the system, audit M-2).
+            for (i in 0 until n.childCount) { if (out.size + queue.size >= NODE_BUDGET) break; runCatching { n.child(i) }.getOrNull()?.let { queue.addLast(it) } }
         }
         return out
     }

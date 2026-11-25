@@ -287,6 +287,7 @@ object DeviceSetup {
                     }
                     for (i in 0 until n.childCount) {
                         if (queue.size >= NODE_BUDGET) break
+                        if (visited + queue.size >= NODE_BUDGET) break
                         runCatching { n.child(i) }.getOrNull()?.let { queue.addLast(it) }
                     }
                 }

@@ -171,7 +171,7 @@ object ScreenSampler {
 
     /** An e-mail, a link or a short link («wa.me/…», «t.me/…», «bit.ly/…»): dropped from every sample (audit A1-02). */
     fun isAddressWord(word: String): Boolean =
-        '@' in word || word.contains("http", ignoreCase = true) || word.startsWith("www.", ignoreCase = true) || LINK.containsMatchIn(word)
+        '@' in word || word.contains("http", ignoreCase = true) || word.startsWith("www.", ignoreCase = true) || LINK.found(word)
 
     fun redact(raw: String?, clickable: Boolean, known: Set<String>, besideNumber: Boolean = false): String? {
         val text = JeenyLexicon.latinDigits(raw.orEmpty()).replace(WHITESPACE, " ").trim()
@@ -308,7 +308,9 @@ object ScreenSampler {
     private enum class RatingAt { END_1, END_2, START_1, START_2 }
     private val SEPARATORS = setOf("-", "–", "—", "•", "·", "|", "/")
     /** A short link or a bare domain with a path: «wa.me/9665…», «t.me/x», «bit.ly/x», «example.com/x». */
-    private val LINK = Regex("(?i)\\b(?:[a-z0-9-]+\\.)+(?:me|ly|gl|com|net|org|io|co|sa|jo|link|app)(?:/\\S*)?\\b")
+    // Rx, not Regex: an inline «(?i)» is a syntax error in the remote engine's JavaScript, and «\\b» means another thing
+    // there (audit M-1, 2026-11-24).
+    private val LINK = Rx("${Rx.WORD_START}(?:[a-z0-9-]+\\.)+(?:me|ly|gl|com|net|org|io|co|sa|jo|link|app)(?:/\\S*)?${Rx.WORD_END}", true)
     /** Marks of a rider chat (Jeeny 24.1.0 names it in the description; ids elsewhere). */
     private val CHAT_MARKS = listOf("chat_screen_root", "chat_message", "message_text", "messages_list", "chat_input")
     /** Ids of a person's name the readers know: Petra's rider_name, Bolt's activeOrderClientName and riderInfoText. */

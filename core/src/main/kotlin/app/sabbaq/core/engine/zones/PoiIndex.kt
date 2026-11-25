@@ -149,15 +149,16 @@ class PoiIndex(private val root: JsonObject) {
         private val json = Json { ignoreUnknownKeys = true }
         private val SPLIT = Regex("[\\s,.\\-]+")
         private val NOT_LATIN = Regex("[^a-z0-9]+")
-        // Words as [tokens] gives them: folded, Arabic without its article («الشارع» is «شارع»).
-        private val GENERIC = setOf("street", "road", "ave", "avenue", "blvd", "boulevard", "circle", "square", "building", "tower",
+        // Words as [tokens] gives them: folded, Arabic without its article («الشارع» is «شارع»). Both sets are folded
+        // once here, so a word written as people write it («مستشفى») meets the folded address («مستشفي»; audit H-7).
+        internal val GENERIC = setOf("street", "road", "ave", "avenue", "blvd", "boulevard", "circle", "square", "building", "tower",
             "near", "hwy", "highway", "dist", "district", "the",
-            "شارع", "طريق", "دوار", "حي", "ميدان", "مبنى", "برج", "عماره", "مجمع", "مستشفى", "جامعه", "مركز")
+            "شارع", "طريق", "دوار", "حي", "ميدان", "مبنى", "برج", "عماره", "مجمع", "مستشفى", "جامعه", "مركز").map(DecisionEngine::fold).toSet()
         // The cities of the reference engine's circles ([REGIONS]), in both languages (audit A2-09: three were known).
-        private val CITIES = setOf("amman", "عمان", "riyadh", "رياض", "jeddah", "jedda", "جده", "makkah", "mecca", "مكه",
+        internal val CITIES = setOf("amman", "عمان", "riyadh", "رياض", "jeddah", "jedda", "جده", "makkah", "mecca", "مكه",
             "madinah", "medina", "مدينه", "dammam", "دمام", "khobar", "خبر", "taif", "طايف", "طائف", "buraydah", "بريده",
             "tabuk", "تبوك", "abha", "ابها", "jazan", "jizan", "جازان", "hail", "حايل", "irbid", "اربد", "zarqa", "زرقاء",
-            "زرقا", "aqaba", "عقبه")
+            "زرقا", "aqaba", "عقبه").map(DecisionEngine::fold).toSet()
 
         /** The reference engine's 14 city circles (`P20.process`: lat, lng, radius km): Saudi cities, then Jordan. */
         private val REGIONS = arrayOf(
