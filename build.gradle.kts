@@ -40,7 +40,10 @@ val versionCodeEpochSeconds = 1_577_836_800L // 2020-01-01T00:00:00Z
 val versionCodeFloor = 14 // one above the last hand-numbered build (13); never regress below it
 val versionCodeCeiling = 2_100_000_000L // Android's hard limit on versionCode
 
-val buildEpochMs: Long = setting("SABBAQ_BUILD_EPOCH_MS")?.toLongOrNull() ?: System.currentTimeMillis()
+// A set value that is not a number fails the build (audit 07 M-05: it fell back to the clock without a word).
+val buildEpochMs: Long = setting("SABBAQ_BUILD_EPOCH_MS")?.let { raw ->
+    requireNotNull(raw.toLongOrNull()) { "SABBAQ_BUILD_EPOCH_MS=$raw ليس رقمًا بالمللي ثانية" }
+} ?: System.currentTimeMillis()
 
 // Whole minutes since 2020: strictly increasing as the clock advances (so a later build always
 // outranks an earlier one), unique per build, far above the last hand-numbered code (13), and
@@ -73,9 +76,14 @@ fun buildConfigString(value: String): String = buildString {
 val versionNameBase = "2.0.4"
 
 // Explicit setting wins (manual release control); otherwise the build stamps its own.
-val configuredVersionCode = (setting("SABBAQ_VERSION_CODE")?.toIntOrNull() ?: buildVersionCode())
+val configuredVersionCode = setting("SABBAQ_VERSION_CODE")?.let { raw ->
+    requireNotNull(raw.toIntOrNull()) { "SABBAQ_VERSION_CODE=$raw ليس رقمًا صحيحًا" }
+} ?: buildVersionCode()
 require(configuredVersionCode >= versionCodeFloor) {
     "versionCode $configuredVersionCode أقل من الحد الأدنى $versionCodeFloor؛ قد يرفض أندرويد التحديث"
+}
+require(configuredVersionCode <= versionCodeCeiling) {
+    "versionCode $configuredVersionCode فوق حد أندرويد $versionCodeCeiling"
 }
 // versionName carries the build stamp so every installed build is identifiable in telemetry and
 // support. Kept within the 32-char, [A-Za-z0-9._-] shape the telemetry and admin layers validate.

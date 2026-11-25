@@ -8,7 +8,6 @@
     <string name="live_accept_test_title">اختبار القبول الحي</string>
 
     <!-- Language -->
-    <string name="language">اللغة</string>
     <string name="language_arabic">العربية</string>
     <string name="language_english">English</string>
     <string name="language_arabic_short">ع</string>
@@ -92,7 +91,6 @@
     <string name="login_err_otp_send">تعذر إرسال رمز التحقق. تحقق من الاتصال ثم أعد المحاولة.</string>
     <string name="login_err_trial_start">تعذر بدء التجربة الآن. تحقق من الاتصال ثم أعد المحاولة.</string>
     <string name="login_err_code_confirm">تعذر تأكيد رمز التفعيل. تحقق من الاتصال ثم أعد المحاولة.</string>
-    <string name="login_err_phone_format">أدخل رقم جوال سعودي بصيغة 05XXXXXXXX أو +9665XXXXXXXX، أو أردني بصيغة 07XXXXXXXX أو +9627XXXXXXXX.</string>
     <string name="login_err_open_contact">تعذر فتح قناة التواصل. أعد المحاولة أو تواصل مع الإدارة.</string>
     <string name="login_title_trial">أنشئ حسابك وابدأ تجربتك</string>
     <string name="login_title_subscribe">سجّل الدخول أو أنشئ حسابك</string>
@@ -696,7 +694,6 @@
     <string name="login_err_device_other">الحساب مرتبط بجهاز آخر.</string>
     <string name="login_err_banned">تم حظر أو رفض الحساب.</string>
     <string name="login_err_incomplete_relogin">حساب السائق غير مكتمل؛ أعد تسجيل الدخول أو تواصل مع الإدارة.</string>
-    <string name="login_err_update_required">يلزم تحديث التطبيق قبل استخدام الخدمة.</string>
     <string name="login_err_update_required_v">يلزم تحديث سبّاق قبل استخدام الخدمة. نسختك: %1$s.</string>
     <string name="login_err_update_required_vv">يلزم تحديث سبّاق قبل استخدام الخدمة. نسختك: %1$s، والأحدث: %2$s.</string>
     <string name="login_update_now">تحديث الآن</string>

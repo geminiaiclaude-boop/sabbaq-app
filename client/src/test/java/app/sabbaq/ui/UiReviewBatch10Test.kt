@@ -66,7 +66,6 @@ class UiReviewBatch10Test {
         for (dir in listOf("values", "values-ar")) {
             val xml = File("src/main/res/$dir/strings.xml").readText()
             assertTrue(dir, Regex("""name="login_phone_placeholder">[^<]*07XXXXXXXX""").containsMatchIn(xml))
-            assertTrue(dir, Regex("""name="login_err_phone_format">[^<]*07XXXXXXXX""").containsMatchIn(xml))
         }
         assertFalse("placeholder = { Text(\"05XXXXXXXX\") }" in src("ui/LoginScreen.kt"))
     }

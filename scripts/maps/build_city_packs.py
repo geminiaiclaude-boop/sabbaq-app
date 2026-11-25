@@ -151,6 +151,9 @@ def main():
         for p in packs:
             if p["id"] in kept:
                 p[key] = kept[p["id"]]
+    # What this run built: only these files are in a.out to upload (audit 07 H-01: with --only, the other cities came from
+    # the published manifest and their files were read from a.out, where they are not).
+    built = list(packs)
     if a.only:
         rebuilt = {p["id"] for p in packs}
         packs = [q for q in (published or {}).get("packs") or [] if q.get("id") not in rebuilt] + packs
@@ -164,14 +167,14 @@ def main():
         json.dump(manifest, f, ensure_ascii=False, indent=1)
     print(f"total {sum(p['bytes'] for p in packs) / 1e6:.1f} MB in {len(packs)} packs; manifest {mpath}")
     if a.upload:
-        for p in packs:
+        for p in built:
             upload(os.path.join(a.out, p["file"]), f"sa/{p['file']}", "application/octet-stream", "max-age=31536000")
         upload(mpath, "sa/manifest.json", "application/json", "max-age=300")
         # The archives the previous manifest named stay one more run: a phone or a cache holding that manifest for its
         # five minutes still finds its file. Only what neither manifest names goes.
         previous = {q["file"] for q in ((published or {}).get("packs") or []) if q.get("file")}
         removed = remove_old({p["file"] for p in packs} | previous)
-        print(f"uploaded {len(packs)} packs and the manifest; removed {len(removed)} old archives")
+        print(f"uploaded {len(built)} packs and the manifest of {len(packs)}; removed {len(removed)} old archives")
 
 
 if __name__ == "__main__":

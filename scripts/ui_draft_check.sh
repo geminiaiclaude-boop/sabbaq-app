@@ -8,7 +8,7 @@ CP_C="$(jar org.jetbrains.kotlin/kotlin-compiler-embeddable/2.1.21 '*.jar'):$(ja
 PLUGIN="$(jar org.jetbrains.kotlin/kotlin-serialization-compiler-plugin-embeddable/2.1.21 '*.jar')"
 LIBS="$(jar org.jetbrains.kotlin/kotlin-stdlib/2.1.21 '*.jar'):$(jar org.jetbrains.kotlinx 'kotlinx-serialization-core-jvm-1.8.1.jar'):$(jar org.jetbrains.kotlinx 'kotlinx-serialization-json-jvm-1.8.1.jar'):$(jar junit/junit/4.13.2 '*.jar'):$(jar org.hamcrest/hamcrest-core/1.3 '*.jar')"
 OUT=$(mktemp -d); STUB=$(mktemp -d)
-trap 'rm -rf "$OUT" "$STUB"' EXIT
+trap 'rm -rf "$OUT" "$STUB" "$OUT.log"' EXIT
 printf 'package app.sabbaq\nobject LocaleManager { fun isArabic(): Boolean = true }\n' > $STUB/LocaleManager.kt
 cd "$(dirname "$0")/.."
 "$J" -Xmx800m -cp "$(cygpath -wp "$CP_C")" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 17 -Xplugin="$(cygpath -w "$PLUGIN")" \

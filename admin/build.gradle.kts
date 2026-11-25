@@ -87,6 +87,5 @@ apply(from = rootProject.file("gradle/sabbaq-release.gradle.kts"))
 
 dependencies {
     implementation(project(":client"))
-    debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.junit)
 }

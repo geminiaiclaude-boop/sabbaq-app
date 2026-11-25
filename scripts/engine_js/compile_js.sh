@@ -10,7 +10,6 @@ jar() { find $C/$1 -name "$2" | grep -v sources | head -1; }
 CP_C="$(jar org.jetbrains.kotlin/kotlin-compiler-embeddable/2.1.21 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-stdlib/2.1.21 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-script-runtime/2.1.21 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-reflect/1.6.10 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-daemon-embeddable/2.1.21 '*.jar'):$(jar org.jetbrains.kotlinx 'kotlinx-coroutines-core-jvm-1.10.2.jar'):$(jar org.jetbrains.intellij.deps 'trove4j*.jar'):$(jar org.jetbrains/annotations/13.0 '*.jar')"
 PLUGIN="$(jar org.jetbrains.kotlin/kotlin-serialization-compiler-plugin-embeddable/2.1.21 '*.jar')"
 K=/c/Tools/engine-js/klib
-LIBS="$K/kotlin-stdlib-js-2.1.21.klib;$K/kotlinx-serialization-core-js-1.8.1.klib;$K/kotlinx-serialization-json-js-1.8.1.klib"
 OUT="$1"; shift
 mkdir -p "$OUT"
 SRC=$(find core/src/main/kotlin core/src/js/kotlin -name '*.kt' | tr '\n' ' ')

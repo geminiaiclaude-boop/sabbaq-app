@@ -25,17 +25,31 @@ def sources(*dirs):
     return text
 
 
+# The «admin_…» words the shared code may carry, each for a reason (audit 07 H-04: subtracting whatever the shared code
+# held hid any function that moved there). Settings and fields the drivers' app reads, and the three server functions of
+# the administration's file cleanup that still live in SupabaseClient.
+SHARED_ADMIN_WORDS = {
+    "admin_account", "admin_level", "admin_reaction", "admin_read_at", "admin_whatsapp", "admin_support_cleanup_at",
+    "admin_clear_file", "admin_support_orphans", "admin_receipt_orphans",
+}
+
+
 def admin_only_functions():
     admin = set(re.findall(r'"(admin_[a-z0-9_]+)"', sources("admin/src/main/java")))
     shared = set(re.findall(r'"(admin_[a-z0-9_]+)"', sources("client/src/main/java", "core/src")))
-    return sorted(admin - shared)
+    unexpected = sorted(shared - SHARED_ADMIN_WORDS)
+    if unexpected:
+        sys.exit("the shared code names administration words no one allowed: " + ", ".join(unexpected))
+    return sorted(admin - SHARED_ADMIN_WORDS)
 
 
 def admin_strings():
     xml = open(os.path.join(ROOT, "admin", "src", "main", "res", "values", "strings.xml"), encoding="utf-8").read()
-    names = re.findall(r'<(?:string|plurals) name="((?:ad|adm)_[a-z0-9_]+)"', xml)
+    # Every resource of the administration app (audit 07 H-04: only ad_/adm_ were read, so admin_*, jr_* and pl_* passed);
+    # resource_check.py keeps the two modules' names apart, so none of these is a drivers' resource.
+    names = [n for n in re.findall(r'<(?:string|plurals) name="([a-z0-9_]+)"', xml) if len(n) >= 4]
     # Long English texts only: short ones («Save», «Drivers») are words the drivers' app has too.
-    texts = [t for t in re.findall(r'<string name="(?:ad|adm)_[a-z0-9_]+">([^<]{40,})</string>', xml) if "%" not in t and "\\" not in t]
+    texts = [t for t in re.findall(r'<string name="[a-z0-9_]+">([^<]{40,})</string>', xml) if "%" not in t and "\\" not in t]
     return names, texts
 
 
@@ -44,6 +58,8 @@ def check(apk, functions, names, texts):
     with zipfile.ZipFile(apk) as z:
         dex = b"".join(z.read(n) for n in z.namelist() if re.match(r"classes\d*\.dex$", n))
         arsc = z.read("resources.arsc") if "resources.arsc" in z.namelist() else b""
+        # The administration's ready-made zone list is its asset only.
+        hits.extend("admin asset %s" % n for n in z.namelist() if n.startswith("assets/zones/"))
     if not dex:
         return ["no classes.dex in the APK"]
     for marker in (b"Lapp/sabbaq/admin/", b"Lapp/sabbaq/ui/admin/"):
@@ -53,7 +69,8 @@ def check(apk, functions, names, texts):
         if f.encode() in dex:
             hits.append("admin server function %s" % f)
     for n in names:
-        if n.encode() in arsc:
+        # A whole key of the resource table, not a piece of a longer one.
+        if re.search(rb"(?<![a-z0-9_])" + re.escape(n.encode()) + rb"(?![a-z0-9_])", arsc):
             hits.append("admin string resource %s" % n)
     for t in texts:
         if t.encode("utf-8") in arsc or t.encode("utf-16-le") in arsc:

@@ -204,7 +204,8 @@ def reachable_by_scrolling(text, visible):
         if any(text in (n.get('text', '') + n.get('content-desc', '')) for n in scrolled):
             return True
     # Preserve enough evidence to distinguish layout regression from a test gesture issue.
-    safe_name = re.sub(r'[^A-Za-z0-9_-]+', '-', text).strip('-')[:60] or 'missing-section'
+    # The Arabic titles left nothing after the filter, so every failure wrote over the last one (audit 07 M-08).
+    safe_name = (re.sub(r'[^A-Za-z0-9_-]+', '-', text).strip('-')[:40] or 'section') + '-' + hashlib.sha1(text.encode('utf-8')).hexdigest()[:8]
     (out / f'failed-scroll-{safe_name}.xml').write_text(scrolled_xml)
     try:
         (out / f'failed-scroll-{safe_name}.png').write_bytes(screencap())
@@ -424,7 +425,8 @@ for name, screen, dark, font_scale, env in cases:
         history_screenshot = screencap()
         if history_screenshot.startswith(b'\x89PNG\r\n\x1a\n'):
             (out / 'decision-log-after-navigation.png').write_bytes(history_screenshot)
-        print(f'decision-log post-tap package-visible={args.package in history_visible}; text={history_visible[:1000]!r}', flush=True)
+        app_on_screen = any(node.get('package') == args.package for node in history_nodes)
+        print(f'decision-log post-tap package-visible={app_on_screen}; text={history_visible[:1000]!r}', flush=True)
         assert_decision_history(history_visible, f'after navigation: {name}')
         assert 'FATAL EXCEPTION' not in history_runtime, f'App crashed after opening decision history:\n{history_runtime}'
         assert history_screenshot.startswith(b'\x89PNG\r\n\x1a\n'), f'Invalid decision history screenshot: {name}'
@@ -467,8 +469,8 @@ for name, screen, dark, font_scale, env in cases:
         for label, capture_name in checkpoints:
             assert reachable_by_scrolling(label, current_visible), f'Dashboard stats section missing: {label}: {name}'
             time.sleep(0.5)
-            adb('shell', 'uiautomator', 'dump', '/sdcard/sabbaq-ui.xml', timeout=60)
-            checkpoint_xml = adb('shell', 'cat', '/sdcard/sabbaq-ui.xml')
+            # Through ui_xml and its retries (audit 07 M-08: a direct dump here failed on a busy uiautomator).
+            checkpoint_xml = ui_xml()
             checkpoint_nodes = ET.fromstring(checkpoint_xml).findall('.//node')
             current_visible = ' '.join(
                 node.get('text', '') + ' ' + node.get('content-desc', '')
@@ -501,8 +503,7 @@ for name, screen, dark, font_scale, env in cases:
             # A drag on a slow emulator can land as a tap on a link (privacy page, WhatsApp)
             # and bring a browser to the front. Go back to the app and dump again.
             for _ in range(3):
-                adb('shell', 'uiautomator', 'dump', '/sdcard/sabbaq-ui.xml', timeout=60)
-                dumped = adb('shell', 'cat', '/sdcard/sabbaq-ui.xml')
+                dumped = ui_xml()
                 found = ET.fromstring(dumped).findall('.//node')
                 if found and found[0].get('package') == args.package:
                     return dumped, found
@@ -554,6 +555,9 @@ def content_digest(raw):
     width = int.from_bytes(raw[0:4], 'little')
     height = int.from_bytes(raw[4:8], 'little')
     header = len(raw) - width * height * 4
+    # A short or non-RGBA capture is no frame to compare (audit 07 M-08: a negative header read the wrong bytes).
+    if len(raw) < 12 or width <= 0 or height <= 0 or header < 12:
+        return hashlib.sha256(raw).hexdigest()
     top, bottom = int(height * 0.08), int(height * 0.92)
     return hashlib.sha256(raw[header + top * width * 4: header + bottom * width * 4]).hexdigest()
 

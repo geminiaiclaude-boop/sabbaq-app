@@ -92,7 +92,9 @@ def check_xml(files, available):
             continue
         text = open(f, encoding="utf-8").read()
         for kind, name in re.findall(r"@(string|drawable|mipmap|font|xml|color|style|raw|plurals|dimen)/([A-Za-z0-9_.]+)", text):
-            if kind == "style" or "android" in name:
+            # «@android:string/…» never matches the pattern (the colon); a name of ours with «android» in it is checked
+            # like any other (audit 07 M-01: it was skipped).
+            if kind == "style":
                 continue
             if name.replace(".", "_") not in available.get(kind, set()):
                 problems.append(f"missing @{kind}/{name} referenced in {os.path.relpath(f, ROOT)}")
@@ -117,6 +119,13 @@ def check_languages(res, label):
         b = sorted(m.group(0) for m in fmt.finditer(ar[k]))
         if a != b:
             problems.append(f"{label}: string {k}: placeholders differ en={a} ar={b}")
+    # A plural's placeholders, over all its quantities (audit 07 M-01: plurals were not compared; one Arabic quantity
+    # may leave the number out, «يوم واحد», so the set of every quantity is what must match).
+    for p in en_pl & ar_pl:
+        a = sorted({m.group(0) for k, v in en.items() if k.startswith(p + ":") for m in fmt.finditer(v)})
+        b = sorted({m.group(0) for k, v in ar.items() if k.startswith(p + ":") for m in fmt.finditer(v)})
+        if a != b:
+            problems.append(f"{label}: plural {p}: placeholders differ en={a} ar={b}")
     return len(en), len(ar)
 
 
@@ -141,7 +150,10 @@ if os.path.exists(lp):
     for line in open(lp, encoding="utf-8"):
         if line.startswith("sdk.dir="):
             sdk = line.split("=", 1)[1].strip().replace("\\:", ":").replace("\\\\", "\\")
-aapt2 = sorted(glob.glob(os.path.join(sdk or "", "build-tools", "*", "aapt2.exe")))
+# The SDK from local.properties, else the environment, and aapt2 with or without .exe (audit 07 M-01: Windows only).
+sdk = sdk or os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
+aapt2 = sorted(glob.glob(os.path.join(sdk or "", "build-tools", "*", "aapt2.exe")) +
+               glob.glob(os.path.join(sdk or "", "build-tools", "*", "aapt2")))
 if not aapt2:
     problems.append("aapt2 not found; resource syntax not compiled")
 else:

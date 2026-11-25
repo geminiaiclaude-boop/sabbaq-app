@@ -214,7 +214,12 @@ def main():
     a = ap.parse_args()
     cities = json.load(open(os.path.join(HERE, "cities_sa.json"), encoding="utf-8"))["cities"]
     if a.only:
-        cities = [c for c in cities if c["id"] in a.only.split(",")]
+        # Each name checked, spaces allowed (audit 07 M-06: «--only ryadh» or «riyadh, jeddah» built nothing and exited 0).
+        wanted = [x.strip() for x in a.only.split(",") if x.strip()]
+        unknown = [x for x in wanted if x not in {c["id"] for c in cities}]
+        if unknown or not wanted:
+            sys.exit(f"--only names no city of cities_sa.json: {', '.join(unknown) or '(empty)'}; nothing built")
+        cities = [c for c in cities if c["id"] in wanted]
     folder = os.path.join(a.out, "names")
     os.makedirs(folder, exist_ok=True)
     done, failed = [], []
@@ -249,7 +254,8 @@ def main():
         from build_city_packs import upload
         for city, path in done:
             upload(path, f"sa/names/{city}.json", "application/json", "max-age=86400")
-        if manifest is not None:
+        # The manifest only when a city's names changed: with none done it would send the phones the same manifest.
+        if manifest is not None and done:
             upload(os.path.join(a.out, "manifest.json"), "sa/manifest.json", "application/json", "max-age=300")
         print(f"uploaded {len(done)} cities" + (" and the manifest" if manifest is not None else ""))
     if failed:

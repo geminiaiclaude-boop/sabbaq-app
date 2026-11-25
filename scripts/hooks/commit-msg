@@ -5,7 +5,9 @@
 msg_file="$1"
 words=("qan""nas" "قن""اص" "قن""ّاص" "sni""per")
 # Arabic marks and the stretching stroke are dropped first, so a vowelled or stretched spelling is still the name.
-lower=$( (perl -CSD -pe 's/[\x{064B}-\x{065F}\x{0670}\x{0640}]//g' 2>/dev/null || cat) < "$msg_file" | tr '[:upper:]' '[:lower:]')
+# Only the message Git keeps: its «#» lines and everything under the «>8» scissors line (git commit -v) go first.
+message=$(sed -e '/^# -* >8 -*$/,$d' -e '/^#/d' "$msg_file")
+lower=$( (perl -CSD -pe 's/[\x{064B}-\x{065F}\x{0670}\x{0640}]//g' 2>/dev/null || cat) <<< "$message" | tr '[:upper:]' '[:lower:]')
 for w in "${words[@]}"; do
     if [[ "$lower" == *"$w"* ]]; then
         echo "commit-msg: the message names the reference app; write «the reference app» instead (handbook rule 3)." >&2

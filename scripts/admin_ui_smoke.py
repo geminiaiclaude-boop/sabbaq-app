@@ -42,12 +42,34 @@ adb('logcat', '-c')
 adb('shell', 'am', 'start', '-W', '-n', f'{args.package}/app.sabbaq.admin.AdminActivity', timeout=90)
 
 signin = ('الدخول إلى الإدارة', 'Sign in to the administration')
+
+
+def drawn_by_app(xml):
+    """The sign-in words in a node of the app itself, not anywhere in the dump (audit 07 M-02)."""
+    try:
+        import xml.etree.ElementTree as ET
+        root = ET.fromstring(xml)
+    except Exception:
+        return False
+    for node in root.iter('node'):
+        if node.get('package') != args.package:
+            continue
+        words = (node.get('text') or '') + ' ' + (node.get('content-desc') or '')
+        if any(s in words for s in signin):
+            return True
+    return False
+
+
 seen = ''
 for _ in range(30):
     time.sleep(2)
-    adb('shell', 'uiautomator', 'dump', '/sdcard/admin-ui.xml', timeout=60)
-    seen = adb('shell', 'cat', '/sdcard/admin-ui.xml')
-    if any(s in seen for s in signin):
+    # A dump that fails once (uiautomator busy) is tried again on the next round, not the end of the run.
+    try:
+        adb('shell', 'uiautomator', 'dump', '/sdcard/admin-ui.xml', timeout=60)
+        seen = adb('shell', 'cat', '/sdcard/admin-ui.xml')
+    except subprocess.CalledProcessError:
+        continue
+    if drawn_by_app(seen):
         break
 with open(os.path.join(args.out, 'admin-ui.xml'), 'w', encoding='utf-8') as f:
     f.write(seen)
@@ -57,8 +79,11 @@ with open(os.path.join(args.out, 'admin-start.png'), 'wb') as f:
 log = adb('logcat', '-d', '-v', 'time')
 with open(os.path.join(args.out, 'logcat.txt'), 'w', encoding='utf-8') as f:
     f.write(log)
-crash = [l for l in log.splitlines() if ('FATAL EXCEPTION' in l or 'AndroidRuntime' in l) and 'E/' in l]
-if crash and args.package in log:
+# Only this app's crash: «Process: <package>» in an AndroidRuntime block (audit 07 M-02: the package's name is in the
+# start lines anyway, so any system process's crash failed the run).
+lines = log.splitlines()
+crash = [l for l in lines if 'AndroidRuntime' in l and 'E/' in l and f'Process: {args.package}' in l]
+if crash:
     fail('a crash was logged: ' + crash[0])
 try:
     alive = adb('shell', 'pidof', args.package, retries=0).strip()
@@ -66,6 +91,6 @@ except subprocess.CalledProcessError:
     alive = ''
 if not alive:
     fail('the process is not running after the start')
-if not any(s in seen for s in signin):
+if not drawn_by_app(seen):
     fail('the sign-in page was not drawn')
 print('admin app started and drew its sign-in page', flush=True)

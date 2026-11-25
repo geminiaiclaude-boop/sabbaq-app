@@ -61,6 +61,14 @@ def main() -> None:
     missing = [f for f in ("engineApi", "engineConfigure", "engineRead", "engineVerify") if f.encode() not in data]
     if not data or missing:
         sys.exit("not an engine bundle (missing: %s)" % (", ".join(missing) or "everything"))
+    # Its syntax checked by node when node is here (audit 07 N-02: a cut file still held the four names).
+    node = shutil.which("node")
+    if node:
+        r = subprocess.run([node, "--check", a.bundle], capture_output=True, text=True)
+        if r.returncode != 0:
+            sys.exit("the bundle is not valid JavaScript: " + (r.stderr or r.stdout).strip()[:400])
+    else:
+        print("node not found: the bundle's syntax was not checked", file=sys.stderr)
     sha = hashlib.sha256(data).hexdigest()
     with tempfile.TemporaryDirectory() as tmp:
         msg, sig, pub = (os.path.join(tmp, n) for n in ("m.txt", "sig.der", "pub.der"))

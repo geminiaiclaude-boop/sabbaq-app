@@ -94,7 +94,6 @@ apply(from = rootProject.file("gradle/sabbaq-release.gradle.kts"))
 dependencies {
     implementation(project(":client"))
     implementation(libs.androidx.profileinstaller)
-    debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)

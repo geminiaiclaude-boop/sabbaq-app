@@ -4,8 +4,10 @@
 # client/src/debug/java), then the administration app (admin/src/main/java), then any Kotlin of the drivers' app
 # (app/src/main/java; today its manifest only). R and BuildConfig are generated from the names the code uses, one R per
 # module as with android.nonTransitiveRClass, so a missing resource is NOT caught here (aapt does that in CI).
-# Prints compiler errors, then the number of classes produced per module.
+# Prints compiler errors, then the number of classes produced per module; exits 1 if any module failed to compile
+# (audit 07 H-06: it always exited 0).
 set +e
+FAILED=0
 C=~/.gradle/caches/modules-2/files-2.1
 J=$(ls ~/Desktop/apk-analysis/tools/jre/*/bin/java.exe | head -1)
 jar() { find $C/$1 -name "$2" | grep -v sources | head -1; }
@@ -51,7 +53,7 @@ r_object() {
 # The administration app's own R (app.sabbaq.admin.R): every name its code reaches without the shared prefix.
 {
   echo 'package app.sabbaq.admin'
-  grep -hoE "[^.a-zA-Z_]R\.[a-z]+\.[A-Za-z_0-9]+" -r admin/src/main/java | sed 's/^.R\.//; s/\./ /' | r_object
+  grep -hoE "(^|[^.a-zA-Z_])R\.[a-z]+\.[A-Za-z_0-9]+" -r admin/src/main/java | sed 's/^[^R]*R\.//; s/\./ /' | r_object
 } > "$T/admin-stub/Generated.kt"
 echo "libs: ${#LIBS[@]}" >&2; CPW=""
 for l in "${LIBS[@]}"; do CPW="$CPW;$(cygpath -m "$l")"; done
@@ -70,7 +72,8 @@ compile() {
     echo "-d"; echo "$(cygpath -m "$out")"
     for f in "$@"; do cygpath -m "$f"; done
   } > "$args"
-  "$J" -Xmx1200m -cp "$(cygpath -wp "$CP_C")" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler "@$(cygpath -m "$args")" 2>&1 | grep -v "^warning" || true
+  "$J" -Xmx1200m -cp "$(cygpath -wp "$CP_C")" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler "@$(cygpath -m "$args")" > "$T/$module.log" 2>&1 || FAILED=1
+  grep -v "^warning" "$T/$module.log"
   echo "$module: $(find "$out" -name '*.class' | wc -l) classes"
 }
 mapfile -t CORE_SRC < <(find core/src/main/kotlin core/src/jvm/kotlin -name '*.kt')
@@ -82,5 +85,6 @@ compile admin "$ADMIN_OUT" "$(cygpath -m "$CLIENT_OUT");$(cygpath -m "$CORE_OUT"
 mapfile -t APP_SRC < <(find app/src/main/java -name '*.kt' 2>/dev/null)
 [ ${#APP_SRC[@]} -gt 0 ] && compile app "$APP_OUT" "$(cygpath -m "$CLIENT_OUT");$(cygpath -m "$CORE_OUT")${CPW}" 1 "${APP_SRC[@]}"
 # For scripts/app_unit_test.sh: where the classes went and the library classpath.
-[ -n "${EMIT_PATHS:-}" ] && printf "%s\n%s\n%s\n%s\n" "$(cygpath -m "$CORE_OUT")" "$(cygpath -m "$CLIENT_OUT")" "${CPW:1}" "$(cygpath -m "$ADMIN_OUT")" > "$EMIT_PATHS"
-exit 0
+# Lines 5 and 6 are the work folders it leaves for the caller to delete.
+[ -n "${EMIT_PATHS:-}" ] && printf "%s\n%s\n%s\n%s\n%s\n%s\n" "$(cygpath -m "$CORE_OUT")" "$(cygpath -m "$CLIENT_OUT")" "${CPW:1}" "$(cygpath -m "$ADMIN_OUT")" "$T" "$APP_OUT" > "$EMIT_PATHS"
+exit $FAILED

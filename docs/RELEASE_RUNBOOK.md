@@ -15,7 +15,7 @@
 
 ```bash
 bash scripts/core_engine_test.sh        # يجب: OK (N tests)
-bash scripts/app_compile_check.sh       # يجب: صفر سطور "error:" (رمز الخروج 1 في النهاية طبيعي)
+bash scripts/app_compile_check.sh       # يجب: صفر سطور "error:" ورمز الخروج 0 (1 = فشلت ترجمة وحدة)
 bash scripts/app_unit_test.sh           # يجب: OK (N tests)
 python scripts/resource_check.py        # يجب: 0 problem(s)
 # إن لُمس supabase/: اختبارات قاعدة البيانات (MAINTAINERS_HANDBOOK §6) يجب: DB TESTS OK

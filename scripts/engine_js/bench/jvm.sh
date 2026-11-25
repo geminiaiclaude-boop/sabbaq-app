@@ -8,10 +8,11 @@ jar() { find $C/$1 -name "$2" | grep -v sources | head -1; }
 CP_C="$(jar org.jetbrains.kotlin/kotlin-compiler-embeddable/2.1.21 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-stdlib/2.1.21 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-script-runtime/2.1.21 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-reflect/1.6.10 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-daemon-embeddable/2.1.21 '*.jar'):$(jar org.jetbrains.kotlinx 'kotlinx-coroutines-core-jvm-1.10.2.jar'):$(jar org.jetbrains.intellij.deps 'trove4j*.jar'):$(jar org.jetbrains/annotations/13.0 '*.jar')"
 PLUGIN="$(jar org.jetbrains.kotlin/kotlin-serialization-compiler-plugin-embeddable/2.1.21 '*.jar')"
 LIBS="$(jar org.jetbrains.kotlin/kotlin-stdlib/2.1.21 '*.jar'):$(jar org.jetbrains.kotlinx 'kotlinx-serialization-core-jvm-1.8.1.jar'):$(jar org.jetbrains.kotlinx 'kotlinx-serialization-json-jvm-1.8.1.jar')"
-OUT=/c/Tools/engine-js/bjvm
-mkdir -p $OUT
+OUT=$(mktemp -d)
+trap 'rm -rf "$OUT" "$OUT.log"' EXIT
 SRC=$(find core/src/main/kotlin core/src/jvm/kotlin -name '*.kt' | tr '\n' ' ')
 "$J" -Xmx900m -cp "$(cygpath -wp "$CP_C")" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 17 \
   -Xplugin="$(cygpath -w "$PLUGIN")" -cp "$(cygpath -wp "$LIBS")" -d "$(cygpath -w "$OUT")" $SRC \
-  /c/Tools/engine-js/bench/BenchCore.kt /c/Tools/engine-js/bench/BenchJvm.kt 2>&1 | grep -v "^warning" || true
+  scripts/engine_js/bench/BenchCore.kt scripts/engine_js/bench/BenchJvm.kt > "$OUT.log" 2>&1 || { grep -v "^warning" "$OUT.log"; echo "compile failed" >&2; exit 1; }
+grep -v "^warning" "$OUT.log" || true
 "$J" -Xmx400m -Dfile.encoding=UTF-8 -cp "$(cygpath -wp "$OUT:$LIBS")" BenchJvmKt "$1" "$2" "$3"

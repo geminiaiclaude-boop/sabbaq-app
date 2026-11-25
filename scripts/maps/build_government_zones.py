@@ -56,8 +56,13 @@ def load_raw(fetch):
             if body is None:
                 sys.exit(f"{key}: no map server answered; the previous gov_raw.json stays")
             raw[key] = body["elements"]
-        json.dump(raw, open(RAW, "w", encoding="utf-8"), ensure_ascii=False)
-    return json.load(open(RAW, encoding="utf-8"))
+        # Its folder made and the file closed before it is read back (audit 07 M-06).
+        os.makedirs(os.path.dirname(RAW) or ".", exist_ok=True)
+        with open(RAW, "w", encoding="utf-8") as f:
+            json.dump(raw, f, ensure_ascii=False)
+        return raw
+    with open(RAW, encoding="utf-8") as f:
+        return json.load(f)
 
 
 def airport_outline(lat, lon):
