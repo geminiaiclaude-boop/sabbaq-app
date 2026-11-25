@@ -7,9 +7,7 @@ import app.sabbaq.fleet.FleetRepository
 import app.sabbaq.fleet.KeepAlive
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Service
-import android.content.ComponentName
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -22,7 +20,6 @@ import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
-import android.view.accessibility.AccessibilityManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import app.sabbaq.LocaleManager
@@ -54,6 +51,8 @@ class KeeperService : Service() {
     private var licenseMonitor: Job? = null
     private var screenReceiver: BroadcastReceiver? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    /** The network came back while the session restore waited: it tries again now, not at the end of its backoff. */
+    private val restoreWake = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     private var offlineAlert: Job? = null
     private var offlineAnnounced = false
     private var monitoringLive = false
@@ -93,6 +92,24 @@ class KeeperService : Service() {
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, base)
     }
 
+    /**
+     * A start Android refused. On a keeper already running in the foreground (a later start from the settings or the
+     * bubble, refused from the background on Android 14) the running monitoring is kept as it is (audit M-02: it was
+     * stopped by the refusal of a start it did not need).
+     */
+    private fun refusedStart(startId: Int, why: String): Int {
+        if (isRunning) {
+            // Not a pause: monitoring runs on. DEVICE_INFO keeps it out of every count of stops.
+            TelemetryRepository.trace(TelemetryStage.DEVICE_INFO, "keeper_restart_refused_kept:$why")
+            return START_STICKY
+        }
+        TelemetryRepository.trace(TelemetryStage.PAUSED, "keeper_start_refused:$why")
+        Settings.isActive = false
+        stoppingOnPurpose = true
+        stopSelf(startId)
+        return START_NOT_STICKY
+    }
+
     /** Android kills the app if a service started in the foreground exits without startForeground. */
     private fun enterForegroundBeforeExit() {
         if (isRunning) return
@@ -112,13 +129,12 @@ class KeeperService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (!Settings.monitoringWanted || !Settings.a11yDisclosureAccepted || !ServicesSafetyPolicy.canRunForegroundService(isExplicitlyEnabled = true)) {
+        // Monitoring on and the disclosure accepted are all a start needs: without the notification permission (Android
+        // 13+) the foreground service still runs and still protects monitoring (owner, 2026-11-12). The former
+        // ServicesSafetyPolicy said only that, with four functions no code called (audit D-02).
+        if (!Settings.monitoringWanted || !Settings.a11yDisclosureAccepted) {
             Log.w(TAG, "تم رفض تشغيل خدمة أمامية غير مفعلة")
-            TelemetryRepository.trace(TelemetryStage.PAUSED, when {
-                !Settings.monitoringWanted -> "keeper_start_not_wanted"
-                !Settings.a11yDisclosureAccepted -> "keeper_start_no_disclosure"
-                else -> "keeper_start_policy_refused"
-            })
+            TelemetryRepository.trace(TelemetryStage.PAUSED, if (!Settings.monitoringWanted) "keeper_start_not_wanted" else "keeper_start_no_disclosure")
             enterForegroundBeforeExit()
             Settings.isActive = false
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -135,8 +151,10 @@ class KeeperService : Service() {
             if (licenseMonitor?.isActive != true) {
                 licenseMonitor = serviceScope.launch { monitor() }
             }
+            if (!isRunning) Settings.lastMonitoringStartedAtMs = System.currentTimeMillis()
+            running = java.lang.ref.WeakReference(this)
             isRunning = true
-            KeeperGap.started(this, intent?.action)
+            KeeperGap.started(intent?.action)
             BootStartAlert.cancel(this)
             KeepAlive.startedOk(this)
             KeepAlive.schedule(this)
@@ -146,18 +164,10 @@ class KeeperService : Service() {
             START_STICKY
         } catch (e: SecurityException) {
             Log.e(TAG, "رفض النظام تشغيل الخدمة الأمامية")
-            TelemetryRepository.trace(TelemetryStage.PAUSED, "keeper_start_refused:security")
-            Settings.isActive = false
-            stoppingOnPurpose = true
-            stopSelf(startId)
-            START_NOT_STICKY
+            refusedStart(startId, "security")
         } catch (e: IllegalStateException) {
             Log.e(TAG, "لم تعد حالة التطبيق تسمح بخدمة أمامية")
-            TelemetryRepository.trace(TelemetryStage.PAUSED, "keeper_start_refused:background")
-            Settings.isActive = false
-            stoppingOnPurpose = true
-            stopSelf(startId)
-            START_NOT_STICKY
+            refusedStart(startId, "background")
         }
     }
 
@@ -165,13 +175,22 @@ class KeeperService : Service() {
         // After a restart the license lease is empty: resume the saved session first.
         val resuming = !SupabaseClient.hasValidLicense()
         if (resuming) {
+            // The restore may wait up to 20 minutes for the network (audit H-06): what does not need the licence runs now,
+            // the network's return wakes the restore at once, and with the saved paid period running (the gate already
+            // taps, rule 6) the state the driver sees says running, not stopped.
+            KeeperLoop.step(::loopError) { registerNetworkCallback(); true }
+            KeeperLoop.step(::loopError) { checkAccessibility(); true }
+            if (KeeperLicense.unconfirmed(null, Settings.subscriptionEndsAtMs, EngineGate.licenceNow()) == KeeperLicense.Action.RUN) {
+                Settings.isActive = true
+                updateNotification()
+            }
             val restored = restoreWithRetry()
             // The driver stopped it while the session was being restored: no alert for a stop they chose.
             if (!Settings.monitoringWanted) { shutDown(); return }
             // Rule 6, the same answer as every later minute: only the server's refusal stops a subscriber; unreachable
             // past the saved paid period waits for the network with the engine gated. Stopping here told the driver
             // Sabbaq had stopped, and the watchdog restarted it into the same stop every 15 minutes without coverage.
-            when (KeeperLicense.unconfirmed(restored, Settings.subscriptionEndsAtMs, System.currentTimeMillis())) {
+            when (KeeperLicense.unconfirmed(restored, Settings.subscriptionEndsAtMs, EngineGate.licenceNow())) {
                 KeeperLicense.Action.STOP -> { stoppedOnItsOwn(); shutDown(); return }
                 KeeperLicense.Action.PAUSE -> pauseForOutage()
                 KeeperLicense.Action.RUN -> Unit
@@ -264,14 +283,25 @@ class KeeperService : Service() {
                 return null
             }
             TelemetryRepository.trace(TelemetryStage.PAUSED, "keeper_restore_retry")
-            delay(backoff)
+            withTimeoutOrNull(backoff) { restoreWake.receive() }
             backoff = (backoff * 2).coerceAtMost(RESTORE_MAX_RETRY_MILLIS)
         }
         return false
     }
 
+    // One licence check at a time (audit M-01): the minute loop, the screen turning on and the network's return each asked
+    // the server at once. The session renewal was already one at a time and the stop alert once (monitoringLive, all on the
+    // main thread); the second check only repeated the request. It waits for nothing: the running one decides.
+    private var checkInFlight = false
+
     /** One license check; false when monitoring must stop. Network hiccups ride on the lease's grace. */
     private suspend fun checkStillAllowed(): Boolean {
+        if (checkInFlight) return true
+        checkInFlight = true
+        return try { checkLicenceOnce() } finally { checkInFlight = false }
+    }
+
+    private suspend fun checkLicenceOnce(): Boolean {
         val revalidation = try {
             SupabaseClient.revalidateLicense()
         } catch (cancelled: CancellationException) {
@@ -314,7 +344,7 @@ class KeeperService : Service() {
         }
         // Unreachable within the saved paid period: monitoring stays on (the tap gate reads the same period) and the
         // next minute tries again; only the end of the paid period pauses it.
-        return when (KeeperLicense.unconfirmed(answer, Settings.subscriptionEndsAtMs, System.currentTimeMillis())) {
+        return when (KeeperLicense.unconfirmed(answer, Settings.subscriptionEndsAtMs, EngineGate.licenceNow())) {
             KeeperLicense.Action.RUN -> { resumeAfterOutage(); true }
             KeeperLicense.Action.STOP -> stopForLicense()
             KeeperLicense.Action.PAUSE -> { pauseForOutage(); true }
@@ -469,6 +499,7 @@ class KeeperService : Service() {
 
     private fun onConnectivity(online: Boolean) {
         if (online) {
+            restoreWake.trySend(Unit)
             offlineAlert?.cancel()
             offlineAlert = null
             // Paused for the outage: the licence is confirmed now, not at the next minute's check (same debounce as unlock).
@@ -494,11 +525,7 @@ class KeeperService : Service() {
         }
     }
 
-    private fun isAccessibilityEnabled(): Boolean {
-        val expectedId = ComponentName(this, SabbaqA11yService::class.java).flattenToString()
-        val manager = getSystemService(AccessibilityManager::class.java) ?: return true
-        return manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK).any { it.id == expectedId }
-    }
+    private fun isAccessibilityEnabled(): Boolean = app.sabbaq.telemetry.DeviceHealthProbe.accessibilityEnabled(this)
 
     private fun shutDown() {
         stoppingOnPurpose = true
@@ -630,6 +657,7 @@ class KeeperService : Service() {
     override fun onDestroy() {
         val wasRunning = isRunning
         isRunning = false
+        if (running?.get() === this) running = null
         releaseWakeLock()
         FloatingBubble.refresh()
         // Running and not stopped on purpose: Android or a cleaner ended it, come back with backoff.
@@ -705,6 +733,19 @@ class KeeperService : Service() {
         }
 
         /** True between a successful foreground start and onDestroy (the watchdog reads it). */
+        @Volatile private var running: java.lang.ref.WeakReference<KeeperService>? = null
+
+        /**
+         * The app's language changed (LocaleManager.set): the ongoing notification and the channels' names are written
+         * again in it now (audit F-06: they kept the old language until the service restarted).
+         */
+        fun languageChanged() {
+            val service = running?.get() ?: return
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                runCatching { if (isRunning) { service.createChannel(); service.updateNotification() } }
+            }
+        }
+
         @Volatile var isRunning: Boolean = false
             private set
 

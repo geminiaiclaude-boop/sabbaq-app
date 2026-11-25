@@ -14,7 +14,9 @@ class WatchdogReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION) return
         when (KeepAlive.watchdogStep(KeeperService.isRunning)) {
-            KeepAlive.WatchdogStep.RESTART -> KeeperService.resumeIfWanted(context)
+            KeepAlive.WatchdogStep.RESTART -> KeeperService.resumeOrWhy(context)?.let { why ->
+                if (why != "not_wanted") runCatching { app.sabbaq.service.BootStartAlert.showForWatchdog(context, why) }
+            }
             KeepAlive.WatchdogStep.RESET_RETRIES -> KeepAlive.startedOk(context)
         }
         KeepAlive.schedule(context)

@@ -34,8 +34,6 @@ object EngineGate {
         return result
     }
 
-    fun allowed(context: Context): Boolean = check(context).allowed
-
     /**
      * Whether monitoring may be started now, by the gate's own rules but for the switch it is about to turn on (audit
      * A4-02): every way of starting (the dashboard, the floating button, the tile, a pending start) asks this, so none
@@ -63,6 +61,13 @@ object EngineGate {
         }
     }
 
+    /**
+     * The time the paid period is judged by, as the gate judges it (audit M-12): the server's time for this boot, or
+     * without it never earlier than the newest time Sabbaq has seen. The keeper read the wall clock alone, so a clock set
+     * back showed «running» over a shut gate.
+     */
+    fun licenceNow(): Long = trustedNow() ?: maxOf(System.currentTimeMillis(), Settings.newestSeenMs)
+
     /** Anchor of the server time for the current boot, cached; read from Settings once per process or anchor. */
     @Volatile private var anchor: LongArray? = null
 
@@ -76,9 +81,7 @@ object EngineGate {
     fun anchorServerTime(serverMs: Long) {
         val elapsed = android.os.SystemClock.elapsedRealtime()
         val boot = Settings.bootCount()
-        Settings.clockAnchorWallMs = serverMs
-        Settings.clockAnchorElapsedMs = elapsed
-        Settings.clockAnchorBoot = boot
+        Settings.setClockAnchor(serverMs, elapsed, boot)
         anchor = longArrayOf(serverMs, elapsed, boot.toLong(), boot.toLong())
         window = null
     }

@@ -1,17 +1,14 @@
 package app.sabbaq.service
 
 import app.sabbaq.notifications.NotificationAccent
-import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Handler
 import android.os.Looper
-import android.view.accessibility.AccessibilityManager
 import androidx.core.app.NotificationCompat
 import app.sabbaq.LocaleManager
 
@@ -102,11 +99,7 @@ object A11yLostAlert {
         runCatching { context.applicationContext.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID) }
     }
 
-    fun accessibilityEnabled(context: Context): Boolean {
-        val expectedId = ComponentName(context, SabbaqA11yService::class.java).flattenToString()
-        val manager = context.getSystemService(AccessibilityManager::class.java) ?: return true
-        return manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK).any { it.id == expectedId }
-    }
+    fun accessibilityEnabled(context: Context): Boolean = app.sabbaq.telemetry.DeviceHealthProbe.accessibilityEnabled(context)
 
     /** The alarm sounds again only after [TONE_MIN_GAP_MS]; a clock set back counts as due. */
     internal fun toneDue(lastAtMs: Long, nowMs: Long): Boolean = lastAtMs == 0L || nowMs < lastAtMs || nowMs - lastAtMs >= TONE_MIN_GAP_MS

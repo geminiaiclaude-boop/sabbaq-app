@@ -7,8 +7,6 @@ import app.sabbaq.voice.VoicePreferences
 import app.sabbaq.voice.VoiceRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 
 /** إعدادات غير حساسة فقط؛ رموز الجلسات ومعرّفات الأجهزة لا تُخزَّن هنا. */
 object Settings {
@@ -18,7 +16,6 @@ object Settings {
     @Volatile private var cachedConfig: EngineConfig? = null
 
     /** Saved settings may carry fields a later release removed; they must not reset the rest. */
-    private val storedJson = Json { ignoreUnknownKeys = true }
 
     @Volatile
     private var appContext: Context? = null
@@ -57,7 +54,9 @@ object Settings {
     }
 
     /** The driver's acceptance settings, the reference engine's field set and defaults (engine notes). */
-    var engineConfig: EngineConfig
+    // Read-only (audit F-08 / D-03): every write goes through saveEngineConfig under its lock; a setter under another
+    // lock, unused, could have raced it.
+    val engineConfig: EngineConfig
         get() = cachedConfig ?: synchronized(this) {
             cachedConfig ?: run {
                 val stored = prefs().getString(KEY_ENGINE_CONFIG, null)
@@ -65,14 +64,6 @@ object Settings {
                 val value = stored?.let { app.sabbaq.core.engine.EngineConfigStore.decode(it) } ?: EngineConfig()
                 cachedConfig = value
                 value
-            }
-        }
-        set(value) {
-            synchronized(this) {
-                val encoded = app.sabbaq.core.engine.EngineConfigStore.encode(value)
-                prefs().edit().putString(KEY_ENGINE_CONFIG, encoded).apply()
-                // The saved settings as the next read decodes them, at once: no read decodes them again (audit A3-12).
-                cachedConfig = app.sabbaq.core.engine.EngineConfigStore.decode(encoded)
             }
         }
 
@@ -103,7 +94,8 @@ object Settings {
             if (changed) runCatching { app.sabbaq.telemetry.TelemetryRepository.heartbeatNow() }
             // The quick-settings tile shows the new state even when the change came from the app or the bubble.
             if (changed) appContext?.let { app.sabbaq.service.MonitoringTileService.requestRefresh(it) }
-            if (changed && value) lastMonitoringStartedAtMs = System.currentTimeMillis()
+            // The start time is written by the keeper once it really runs (audit F-04: a start Android refused counted
+            // as the driver's first start, and the setup reminders took it for one).
         }
 
     /** The secret of the reminder's «شغّل سبّاق» now shown; empty = none (PausedOfferReminder.takeStartToken). */
@@ -150,16 +142,10 @@ object Settings {
      * yet. With [newestSeenMs] it is all the tap gate needs (the reference engine's isSnipingAllowedNow).
      */
     var subscriptionEndsAtMs: Long
-        get() {
-            val value = runCatching { prefs().getLong(KEY_SUBSCRIPTION_ENDS_AT, 0L) }.getOrDefault(0L)
-            // A paid period whose seal does not match was written outside Sabbaq: not known (audit A3-03).
-            return if (gateSealHolds()) value else 0L
-        }
+        // A paid period whose seal does not match was written outside Sabbaq: not known (audit A3-03).
+        get() = synchronized(gateSealLock) { if (gateSealHoldsLocked()) sealedStored().ends else 0L }
         set(value) {
-            synchronized(gateSealLock) {
-                runCatching { prefs().edit().putLong(KEY_SUBSCRIPTION_ENDS_AT, value).apply() }
-                writeGateSeal()
-            }
+            sealedWrite { it.copy(ends = value) }
             gateInputsCounter.incrementAndGet()
         }
 
@@ -185,15 +171,15 @@ object Settings {
      * The last licence answer's server time with the monotonic clock and the boot it was read in (TrustedClock, audit
      * A1-01). Not a gate input of its own: EngineGate reads it on each check, and a new anchor drops its window.
      */
-    var clockAnchorWallMs: Long
-        get() = runCatching { prefs().getLong("clock_anchor_wall", 0L) }.getOrDefault(0L)
-        set(value) { runCatching { prefs().edit().putLong("clock_anchor_wall", value).apply() } }
-    var clockAnchorElapsedMs: Long
-        get() = runCatching { prefs().getLong("clock_anchor_elapsed", -1L) }.getOrDefault(-1L)
-        set(value) { runCatching { prefs().edit().putLong("clock_anchor_elapsed", value).apply() } }
-    var clockAnchorBoot: Int
-        get() = runCatching { prefs().getInt("clock_anchor_boot", -1) }.getOrDefault(-1)
-        set(value) { runCatching { prefs().edit().putInt("clock_anchor_boot", value).apply() } }
+    // Sealed with the paid period (audit C-01): the server's time decides the clock (SnipingGate), so an anchor edited
+    // on a rooted phone with the clock set back would stretch the period. A broken seal reads as no anchor.
+    val clockAnchorWallMs: Long get() = synchronized(gateSealLock) { if (gateSealHoldsLocked()) sealedStored().anchorWall else 0L }
+    val clockAnchorElapsedMs: Long get() = synchronized(gateSealLock) { if (gateSealHoldsLocked()) sealedStored().anchorElapsed else -1L }
+    val clockAnchorBoot: Int get() = synchronized(gateSealLock) { if (gateSealHoldsLocked()) sealedStored().anchorBoot else -1 }
+
+    /** The three parts of the server-time anchor, written and sealed together. */
+    fun setClockAnchor(wallMs: Long, elapsedMs: Long, boot: Int) =
+        sealedWrite { it.copy(anchorWall = wallMs, anchorElapsed = elapsedMs, anchorBoot = boot) }
 
     /** The phone's boot count (Android 7+), -1 when it does not give one. */
     fun bootCount(): Int = appContext?.let { c ->
@@ -204,10 +190,7 @@ object Settings {
     var newestSeenMs: Long
         get() = runCatching { prefs().getLong(KEY_NEWEST_SEEN, 0L) }.getOrDefault(0L)
         set(value) {
-            synchronized(gateSealLock) {
-                runCatching { prefs().edit().putLong(KEY_NEWEST_SEEN, value).apply() }
-                writeGateSeal()
-            }
+            sealedWrite { it.copy(newest = value) }
             gateInputsCounter.incrementAndGet()
         }
 
@@ -221,34 +204,77 @@ object Settings {
     @Volatile private var gateSealChecked: String? = null
     @Volatile private var gateSealReported: String? = null
 
-    private fun gateSealText(): String =
-        "${runCatching { prefs().getLong(KEY_SUBSCRIPTION_ENDS_AT, 0L) }.getOrDefault(0L)}|${runCatching { prefs().getLong(KEY_NEWEST_SEEN, 0L) }.getOrDefault(0L)}"
-
-    private fun writeGateSeal() {
-        val text = gateSealText()
-        val mac = GateSeal.mac(text) ?: return
-        runCatching { prefs().edit().putString(KEY_GATE_SEAL, mac).putBoolean(KEY_GATE_SEALED, true).apply() }
-        gateSealChecked = text
+    /** The sealed gate inputs as stored: the paid period, the newest time seen and the server-time anchor (seal v2). */
+    private data class SealedInputs(val ends: Long, val newest: Long, val anchorWall: Long, val anchorElapsed: Long, val anchorBoot: Int) {
+        val text: String get() = "v2|$ends|$newest|$anchorWall|$anchorElapsed|$anchorBoot"
+        /** What the first seal (v1, before the anchor was sealed) covered. */
+        val legacyText: String get() = "$ends|$newest"
     }
 
-    private fun gateSealHolds(): Boolean {
-        val text = gateSealText()
-        if (gateSealChecked == text) return true
-        synchronized(gateSealLock) {
-            val saved = runCatching { prefs().getString(KEY_GATE_SEAL, null) }.getOrNull()
-            if (saved == null && runCatching { prefs().getBoolean(KEY_GATE_SEALED, false) }.getOrDefault(false).not()) {
-                writeGateSeal()
-                return true
-            }
-            val mac = GateSeal.mac(text) ?: return true
-            val ok = saved != null && java.security.MessageDigest.isEqual(mac.toByteArray(), saved.toByteArray())
-            // Reported once per broken value, and marked before the report so nothing it reads can report again.
-            if (ok) gateSealChecked = text else if (gateSealReported != text) {
-                gateSealReported = text
-                runCatching { app.sabbaq.telemetry.TelemetryRepository.trace(app.sabbaq.core.TelemetryStage.GATE_BLOCKED, "gate_seal_broken") }
-            }
-            return ok
+    private fun sealedStored(): SealedInputs = runCatching {
+        val p = prefs()
+        SealedInputs(p.getLong(KEY_SUBSCRIPTION_ENDS_AT, 0L), p.getLong(KEY_NEWEST_SEEN, 0L), p.getLong(KEY_ANCHOR_WALL, 0L),
+            p.getLong(KEY_ANCHOR_ELAPSED, -1L), p.getInt(KEY_ANCHOR_BOOT, -1))
+    }.getOrDefault(SealedInputs(0L, 0L, 0L, -1L, -1))
+
+    /**
+     * Writes the sealed inputs and their seal in one edit (audit H-01: two edits, and a process killed between them left a
+     * value with the old seal). Over a broken seal the other inputs are not carried into the new seal as they stand (they
+     * were written outside Sabbaq): the paid period and the anchor start unknown, so a later honest write cannot seal a
+     * forged period (audit C-01).
+     */
+    private fun sealedWrite(change: (SealedInputs) -> SealedInputs) = synchronized(gateSealLock) {
+        val stored = sealedStored()
+        val base = if (gateSealHoldsLocked()) stored else SealedInputs(0L, stored.newest, 0L, -1L, -1)
+        val next = change(base)
+        val mac = GateSeal.mac(next.text)
+        runCatching {
+            val e = prefs().edit().putLong(KEY_SUBSCRIPTION_ENDS_AT, next.ends).putLong(KEY_NEWEST_SEEN, next.newest)
+                .putLong(KEY_ANCHOR_WALL, next.anchorWall).putLong(KEY_ANCHOR_ELAPSED, next.anchorElapsed).putInt(KEY_ANCHOR_BOOT, next.anchorBoot)
+            if (mac != null) e.putString(KEY_GATE_SEAL2, mac).putBoolean(KEY_GATE_SEALED, true)
+            e.apply()
         }
+        if (mac != null) gateSealChecked = next.text
+    }
+
+    /**
+     * Whether the stored inputs are Sabbaq's own, read and checked under [gateSealLock] (audit H-01: the text was read
+     * outside it, so a write between read the new seal against the old text and closed a paid driver's gate). A first
+     * seal (v1) that holds is carried to v2; with no seal at all the first run after the seal arrived seals what is
+     * stored, unless this phone's key already existed or a seal was ever written: then the seal was removed by hand
+     * (audit C-01: deleting both seal lines had any period sealed as genuine). A phone whose keystore gives no key keeps
+     * the old behaviour.
+     */
+    private fun gateSealHoldsLocked(): Boolean {
+        val s = sealedStored()
+        val text = s.text
+        if (gateSealChecked == text) return true
+        val p = runCatching { prefs() }.getOrNull() ?: return true
+        val saved = runCatching { p.getString(KEY_GATE_SEAL2, null) }.getOrNull()
+        val ok = if (saved != null) {
+            val mac = GateSeal.mac(text) ?: return true
+            java.security.MessageDigest.isEqual(mac.toByteArray(), saved.toByteArray())
+        } else {
+            val legacy = runCatching { p.getString(KEY_GATE_SEAL, null) }.getOrNull()
+            val legacyMac = GateSeal.mac(s.legacyText) ?: return true
+            when {
+                legacy != null -> java.security.MessageDigest.isEqual(legacyMac.toByteArray(), legacy.toByteArray())
+                runCatching { p.getBoolean(KEY_GATE_SEALED, false) }.getOrDefault(false) || GateSeal.keyExisted -> false
+                else -> true
+            }.also { good -> if (good) sealNow(s) }
+        }
+        // Reported once per broken value, and marked before the report so nothing it reads can report again.
+        if (ok) gateSealChecked = text else if (gateSealReported != text) {
+            gateSealReported = text
+            runCatching { app.sabbaq.telemetry.TelemetryRepository.trace(app.sabbaq.core.TelemetryStage.GATE_BLOCKED, "gate_seal_broken") }
+        }
+        return ok
+    }
+
+    private fun sealNow(s: SealedInputs) {
+        val mac = GateSeal.mac(s.text) ?: return
+        runCatching { prefs().edit().putString(KEY_GATE_SEAL2, mac).putBoolean(KEY_GATE_SEALED, true).apply() }
+        gateSealChecked = s.text
     }
 
     /**
@@ -326,14 +352,14 @@ object Settings {
             val cleared = runCatching {
                 prefs().edit()
                     .remove(KEY_ENGINE_CONFIG)
+                    // Keys of older versions no code writes any more (audit D-09): removed for a phone that upgraded.
                     .remove(KEY_OLD_FILTERS)
                     .putBoolean(KEY_IS_ACTIVE, false)
                     .remove(KEY_A11Y_DISCLOSURE_VERSION)
                     .remove(KEY_KNOWN_SUBSCRIBER)
                     .remove(KEY_MONITORING_WANTED)
                     .remove("referral_prompt_done")
-                    // C-06: the next account on this phone inherits no paid period and no admin flag.
-                    .putLong(KEY_SUBSCRIPTION_ENDS_AT, 1L)
+                    // C-06: the next account on this phone inherits no admin flag (its paid period: below, sealed).
                     .remove("last_signed_in_admin")
                     // Nothing of the last account reaches the next (audit A3-12): turbo's saved point, the referral
                     // in flight, the start wish and the start tokens.
@@ -343,7 +369,8 @@ object Settings {
                     .remove("reminder_start_token")
                     .commit()
             }.getOrDefault(false)
-            if (cleared) synchronized(gateSealLock) { writeGateSeal() }
+            // C-06: the next account on this phone inherits no paid period, written with its seal in one edit.
+            if (cleared) sealedWrite { it.copy(ends = 1L) }
             if (cleared) cachedConfig = null
             cleared
         }
@@ -430,7 +457,11 @@ object Settings {
     private const val KEY_SUBSCRIPTION_ENDS_AT = "subscription_ends_at"
     private const val KEY_NEWEST_SEEN = "newest_seen_ms"
     private const val KEY_GATE_SEAL = "gate_seal_v1"
+    private const val KEY_GATE_SEAL2 = "gate_seal_v2"
     private const val KEY_GATE_SEALED = "gate_sealed_v1"
+    private const val KEY_ANCHOR_WALL = "clock_anchor_wall"
+    private const val KEY_ANCHOR_ELAPSED = "clock_anchor_elapsed"
+    private const val KEY_ANCHOR_BOOT = "clock_anchor_boot"
     private const val KEY_ROOT_GRANTED = "root_granted"
     private const val KEY_KEEPER_ALIVE = "keeper_alive_at"
     private const val A11Y_DISCLOSURE_VERSION = 1
@@ -443,9 +474,14 @@ internal object GateSeal {
     private const val ALIAS = "sabbaq_gate_seal_v1"
     @Volatile private var key: javax.crypto.SecretKey? = null
 
+    /** The key was already in the keystore when this process first asked for it: a seal was made on this phone before. */
+    @Volatile var keyExisted: Boolean = false
+        private set
+
     private fun key(): javax.crypto.SecretKey? = key ?: synchronized(this) {
         key ?: runCatching {
             val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            keyExisted = runCatching { store.containsAlias(ALIAS) }.getOrDefault(false)
             (store.getKey(ALIAS, null) as? javax.crypto.SecretKey) ?: javax.crypto.KeyGenerator
                 .getInstance(android.security.keystore.KeyProperties.KEY_ALGORITHM_HMAC_SHA256, "AndroidKeyStore")
                 .apply { init(android.security.keystore.KeyGenParameterSpec.Builder(ALIAS, android.security.keystore.KeyProperties.PURPOSE_SIGN).build()) }

@@ -67,6 +67,9 @@ object AdminDiagnostics {
         "a11y_root_restore_failed" to ("لم يستطع سبّاق إعادة إمكانية الوصول بصلاحية root" to "تأكد أن صلاحية root ما زالت ممنوحة لسبّاق."),
         "keeper_gap" to ("كانت المتابعة مطلوبة وسبّاق متوقف كليًا (m = الدقائق، via = ما أعاده)" to "إن تكرر: أكمل معه السماح بالتشغيل التلقائي ورفع قيود البطارية، أو قفل سبّاق في التطبيقات الأخيرة."),
         "kill_nudge" to ("أوقف أندرويد سبّاق في الخلفية فأُرسل له تنبيه لإكمال إعدادات جواله" to "تابع معه إكمال «جاهزية الجهاز» أو قفل سبّاق في التطبيقات الأخيرة."),
+        "watchdog_start_refused" to ("المتابعة مطلوبة ومتوقفة، ورفض أندرويد إعادتها من الخلفية" to "اطلب منه فتح سبّاق مرة ورفع قيود البطارية عنه من «جاهزية الجهاز»؛ يصله تنبيه بذلك مرة في اليوم."),
+        "boot_start_refused" to ("لم يبدأ سبّاق بعد إعادة تشغيل الجوال ووصله تنبيه «اضغط لتشغيل»" to "اطلب منه الضغط على التنبيه أو فتح سبّاق؛ ورفع قيود البطارية يمنع تكراره."),
+        "keeper_restart_refused_kept" to ("رفض أندرويد طلب تشغيل ثانيًا والمتابعة تعمل فبقيت تعمل" to "لا شيء."),
         "kill_nudge_blocked" to ("أوقف أندرويد سبّاق في الخلفية ولم يصله التنبيه لأن إشعارات سبّاق مطفأة" to "اطلب منه تفعيل إشعارات سبّاق ثم إكمال «جاهزية الجهاز»."),
     )
 
@@ -134,6 +137,9 @@ object AdminDiagnostics {
         "a11y_root_restore_failed" to ("Sabbaq could not switch accessibility back on with root" to "Check that root is still granted to Sabbaq."),
         "keeper_gap" to ("Monitoring was wanted but Sabbaq was not running at all (m = minutes, via = what brought it back)" to "If it repeats: allow autostart and lift the battery limits with them, or lock Sabbaq in recent apps."),
         "kill_nudge" to ("Android stopped Sabbaq in the background and they were told to finish the phone settings" to "Help them finish «Device readiness» or lock Sabbaq in recent apps."),
+        "watchdog_start_refused" to ("Monitoring is wanted and stopped, and Android refused to restart it from the background" to "Ask them to open Sabbaq once and lift its battery limits in «Device readiness»; they get a notice about it once a day."),
+        "boot_start_refused" to ("Sabbaq did not start after the phone restarted and they got a «Tap to start» notice" to "Ask them to tap the notice or open Sabbaq; lifting the battery limits stops it repeating."),
+        "keeper_restart_refused_kept" to ("Android refused a second start while monitoring ran, so it kept running" to "Nothing."),
         "kill_nudge_blocked" to ("Android stopped Sabbaq in the background and the notice never reached them: Sabbaq's notifications are off" to "Ask them to turn Sabbaq's notifications on, then finish «Device readiness»."),
     )
 

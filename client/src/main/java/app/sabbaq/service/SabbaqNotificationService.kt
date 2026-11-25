@@ -72,6 +72,8 @@ class SabbaqNotificationService : NotificationListenerService() {
      */
     override fun onListenerDisconnected() {
         main.removeCallbacksAndMessages(null)
+        // The waits just taken off the queue leave the map too (audit M-07), each holding its accept PendingIntent.
+        main.post { waitingDecisions.clear() }
         connected = false
         lost = true
         TelemetryRepository.trace(TelemetryStage.DEVICE_INFO, "notif_listener_lost", provider = "jeeny")
@@ -89,6 +91,9 @@ class SabbaqNotificationService : NotificationListenerService() {
 
     /** The decisions waiting their grace, by notification key (main thread). */
     private val waitingDecisions = HashMap<String, Runnable>()
+    // The zone stage as the window's decision runs it: a notification names no destination, and a driver who chose to
+    // refuse offers whose destination is unknown near their zones is refused here too (audit H-03).
+    private val zones = app.sabbaq.core.engine.zones.ZoneEngine(app.sabbaq.service.zones.ZoneStore)
 
     private fun handle(sbn: StatusBarNotification) {
         val pkg = sbn.packageName ?: return
@@ -138,8 +143,14 @@ class SabbaqNotificationService : NotificationListenerService() {
         reader.lastGap?.let { gap -> ScreenSamples.captureNotification("jeeny", pkg, "notif_$gap", lines) }
         val key = sbn.key
         val r = Runnable { waitingDecisions.remove(key); runCatching { decide(key, acceptAction.actionIntent, ride) } }
-        main.post { waitingDecisions.remove(key)?.let(main::removeCallbacks); waitingDecisions[key] = r }
-        main.postDelayed(r, cfg.policy.timing.notifGraceMs)
+        // Registered and scheduled in one step on the main thread (audit M-07): the wait is never on the queue unregistered,
+        // where a removal of the notification could not reach it.
+        val graceMs = cfg.policy.timing.notifGraceMs
+        main.post {
+            waitingDecisions.remove(key)?.let(main::removeCallbacks)
+            waitingDecisions[key] = r
+            main.postDelayed(r, graceMs)
+        }
     }
 
     /** After the grace for the window: leave the offer to the window pipeline, or decide it here and send the accept. */
@@ -164,7 +175,7 @@ class SabbaqNotificationService : NotificationListenerService() {
         SabbaqA11yService.noteNotificationOffer(now)
         TelemetryRepository.trace(TelemetryStage.ACCEPT_LEARNED, "notif_offer",
             detail = "p=${if (ride.price != null) 1 else 0},m=${if (ride.minutes != null) 1 else 0},src=notif", provider = "jeeny")
-        val decision = DecisionEngine.decide(ride, cfg)
+        val decision = DecisionEngine.decide(ride, cfg, false, zones)
         if (!decision.accept) {
             val reason = decision.reason.orEmpty().filter { it in 'a'..'z' || it in '0'..'9' || it == '_' || it == '.' || it == ':' }
                 .ifEmpty { "rejected" }

@@ -32,22 +32,37 @@ import java.net.URLEncoder
 import kotlin.coroutines.resume
 
 /**
- * A value read once on first use, every caller waiting for that one read; [set] replaces it (a new download). A load
- * that fails counts as read (null), as before.
+ * A value read once on first use, every caller waiting for that one read; [set] replaces it (a new download).
  */
 class LoadOnce<T : Any> {
     @Volatile private var done = false
     @Volatile private var value: T? = null
+    @Volatile private var failedAtMs = 0L
 
+    /**
+     * A load that returned null (no file, or a file that does not parse) is the answer for the process. A load that
+     * threw (an I/O error) is tried again, at most every [RETRY_MS] (audit F-09: one passing read error left the city's
+     * names or districts missing until a restart).
+     */
     fun get(load: () -> T?): T? {
         if (done) return value
         synchronized(this) {
             if (!done) {
-                value = runCatching(load).getOrNull()
-                done = true
+                val now = System.nanoTime() / 1_000_000
+                if (failedAtMs != 0L && now - failedAtMs in 0 until RETRY_MS) return null
+                try {
+                    value = load()
+                    done = true
+                } catch (e: Exception) {
+                    failedAtMs = now
+                }
             }
         }
         return value
+    }
+
+    private companion object {
+        const val RETRY_MS = 60_000L
     }
 
     fun set(next: T?) = synchronized(this) { value = next; done = true }
@@ -169,9 +184,12 @@ object CityIndexStore {
             saveNamesState(context, storedSha, pack.names_sha256)
             return true
         }
-        runCatching { app.sabbaq.service.maps.FileWrites.writeAtomic(namesFile(context), ZoneCacheWarm.encodeCityNames(pack.id, now, body)) }
+        val written = runCatching { app.sabbaq.service.maps.FileWrites.writeAtomic(namesFile(context), ZoneCacheWarm.encodeCityNames(pack.id, now, body)) }.getOrDefault(false)
         names.set(Triple(pack.id, now, body))
-        saveNamesState(context, sha, if (pack.names_sha256 != null && sha != pack.names_sha256) pack.names_sha256 else null)
+        // The new SHA is recorded only with its file on disk (audit M-09): a failed write (storage full) recorded it
+        // anyway, and after a restart the old file passed for the new one, never downloaded again. Unwritten, the file
+        // serves from memory now and is fetched again at the next check.
+        if (written) saveNamesState(context, sha, if (pack.names_sha256 != null && sha != pack.names_sha256) pack.names_sha256 else null)
         ZoneWarmer.refillFromCityNames()
         TelemetryRepository.regionSoon()
         return true
@@ -223,9 +241,10 @@ object CityIndexStore {
         if (list.isEmpty()) return false
         // Saved under the city's name and the download time, so a stored file is kept a month whatever its build date.
         val now = System.currentTimeMillis()
-        runCatching { app.sabbaq.service.maps.FileWrites.writeAtomic(districtsFile(context), CityIndex.encodeDistricts(city, now, list)) }
+        val written = runCatching { app.sabbaq.service.maps.FileWrites.writeAtomic(districtsFile(context), CityIndex.encodeDistricts(city, now, list)) }.getOrDefault(false)
         districts.set(Triple(city, now, list))
-        saveDistrictsState(context, bodySha, if (wanted != null && bodySha != wanted) wanted else null)
+        // As the names file: the SHA only with its file on disk (audit M-09).
+        if (written) saveDistrictsState(context, bodySha, if (wanted != null && bodySha != wanted) wanted else null)
         TelemetryRepository.regionSoon()
         return true
     }
@@ -251,8 +270,9 @@ object CityIndexStore {
     fun ensure(context: Context) {
         val app = context.applicationContext
         appContext = app
-        val now = System.currentTimeMillis()
-        if (loaded && now - lastCheck < 10 * 60_000L) return
+        // The elapsed clock, as MapPackStore.ensure (audit F-02: a wall clock set back held the check for as long).
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (loaded && !app.sabbaq.service.ElapsedGate.due(lastCheck, now, 10 * 60_000L)) return
         lastCheck = now
         // The city's names, districts or index not reached: asked again in the background (owner, 2026-11-11).
         scope.launch {

@@ -18,6 +18,7 @@ import java.util.concurrent.TimeUnit
 object RootShell {
     private const val TAP_TIMEOUT_MS = 2_000L
     private const val MARK = "__sabbaq_done_"
+    private const val MAX_OUTPUT_CHARS = 256 * 1024
     /** Only a touch device node goes into a root command (RootTap builds it from digits; checked again here). */
     private val DEVICE = Regex("^/dev/input/event[0-9]{1,3}$")
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "sabbaq-root").apply { isDaemon = true } }
@@ -64,7 +65,10 @@ object RootShell {
             if (ok && losses > 0) {
                 losses = 0
                 TelemetryRepository.trace(TelemetryStage.DEVICE_INFO, "root_shell_back")
-            } else if (!ok && losses > 0) {
+            } else if (!ok && (losses > 0 || app.sabbaq.Settings.rootGranted)) {
+                // A first open that failed on a phone that granted root before (the root prompt answered late, a slow
+                // shell) is a loss too, tried again on the backoff, not root off for the process (audit H-05). A phone
+                // that never granted root is not asked again.
                 // The reopen failed (root revoked, the shell gone): the next try waits the next step of the backoff.
                 losses++
                 lostAtMs = SystemClock.elapsedRealtime()
@@ -91,8 +95,9 @@ object RootShell {
         if (panelText == null || panelFor != dev) readPanel(dev, TAP_TIMEOUT_MS)
         // No panel axes read: no root touch (the ladder taps), never display pixels on a panel counting in other units.
         val panel = panelText?.let { RootTap.panel(it, display.width, display.height, display.rotation) } ?: return false
-        val random = java.util.Random()
-        val script = RootTap.commands(dev, x, y, width, height, turbo, panel, uniform = { Math.random() },
+        // The thread's own generator (audit I-05): no new Random for every tap.
+        val random = java.util.concurrent.ThreadLocalRandom.current()
+        val script = RootTap.commands(dev, x, y, width, height, turbo, panel, uniform = { random.nextDouble() },
             randomInt = { from, until -> from + random.nextInt(until - from) })
         if (script.isEmpty()) return false
         return run(script.joinToString("\n"), TAP_TIMEOUT_MS)?.first == 0
@@ -161,6 +166,8 @@ object RootShell {
         var line = r.readLine()
         while (line != null) {
             if (line.startsWith(mark)) return (line.removePrefix(mark).trim().toIntOrNull() ?: 1) to text.toString()
+            // The device list and a panel's axes are a few KB: an answer past this is no answer of ours (audit H-05).
+            if (text.length + line.length > MAX_OUTPUT_CHARS) return null
             text.append(line).append('\n')
             line = r.readLine()
         }
@@ -168,10 +175,11 @@ object RootShell {
     }
 
     private fun close() {
-        runCatching { input?.write("exit\n"); input?.flush() }
+        // The process first: writing «exit» to a hung shell whose input pipe is full blocked the shell's only thread for
+        // good (audit H-05). Its pipes close with it, and the reader blocked on them returns.
+        runCatching { process?.destroyForcibly() }
         runCatching { input?.close() }
         runCatching { output?.close() }
-        runCatching { process?.destroyForcibly() }
         process = null; input = null; output = null
         // The old reader may still be blocked in the dead shell's read: it goes with it.
         val old = reader

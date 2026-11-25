@@ -107,7 +107,7 @@ class ReviewWiringTest {
         assertTrue(g.gapDetail(1_000L, 1_000L + g.GAP_MS - 1, null) == null)
         assertTrue(g.gapDetail(0L + 1, 1 + 61 * 60_000L, "app.sabbaq.action.WATCHDOG") == "m=61,via=watchdog")
         val keeper = src("service/KeeperService.kt")
-        assertTrue(keeper.contains("KeeperGap.started(this, intent?.action)") && keeper.contains("KeeperGap.alive()"))
+        assertTrue(keeper.contains("KeeperGap.started(intent?.action)") && keeper.contains("KeeperGap.alive()"))
     }
 
     @Test fun keeper_regains_location_from_the_foreground() =

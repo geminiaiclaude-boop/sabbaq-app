@@ -71,11 +71,23 @@ internal object DeviceHealthProbe {
         )
     }
 
-    /** Sabbaq's accessibility service is switched on in the system settings; the engine reads nothing without it. */
+    /**
+     * Sabbaq's accessibility service is switched on in the system settings; the engine reads nothing without it. The one
+     * check for the whole app (audit M-13: three copies disagreed): the system's list of enabled services, which follows
+     * the master switch; without the manager, the settings line and the master switch both.
+     */
     fun accessibilityEnabled(context: Context): Boolean {
+        val component = ComponentName(context, SabbaqA11yService::class.java)
+        context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.let { manager ->
+            runCatching {
+                manager.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+                    .any { it.id == component.flattenToString() || it.id == component.flattenToShortString() }
+            }.getOrNull()?.let { return it }
+        }
+        val master = runCatching { AndroidSettings.Secure.getInt(context.contentResolver, AndroidSettings.Secure.ACCESSIBILITY_ENABLED, 0) }.getOrDefault(0)
+        if (master != 1) return false
         val enabled = AndroidSettings.Secure.getString(context.contentResolver, AndroidSettings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
             ?: return false
-        val component = ComponentName(context, SabbaqA11yService::class.java)
         val names = setOf(component.flattenToString(), component.flattenToShortString())
         return enabled.split(':').any { it.trim() in names }
     }

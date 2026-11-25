@@ -99,7 +99,6 @@ class TelemetryQueue private constructor(private val prefs: SharedPreferences) {
         prefs.edit().remove(KEY).remove(RETRY_KEY).remove(DROPPED_KEY).commit()
     }
 
-    @Synchronized fun nextRetryAt(): Long = readRetry().nextAt
 
     private fun read(): List<OfferTelemetryEvent> = runCatching {
         json.decodeFromString<List<OfferTelemetryEvent>>(prefs.getString(KEY, "[]") ?: "[]")

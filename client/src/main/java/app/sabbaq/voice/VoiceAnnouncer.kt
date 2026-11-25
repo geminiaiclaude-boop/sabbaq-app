@@ -44,6 +44,13 @@ object VoiceAnnouncer {
     /** Sentences said while the voice starts: a few, and only fresh ones (audit A3-11). */
     private val waiting = ArrayList<Triple<String, Float, Long>>()
     private val speaking = HashSet<String>()
+    private val cutoffs = HashMap<String, Runnable>()
+    /**
+     * The language (Arabic or not) found with no voice on this phone: sentences in it start no engine until the settings
+     * screen asks again ([probe], [test]) or the language changes (audit M-14: every sentence bound the system's speech
+     * service again only to find the same voice missing; the tone still plays).
+     */
+    private var voiceMissingFor: Boolean? = null
     private var nextId = 0L
     private var focus: AudioFocusRequest? = null
     private val releaseWhenIdle = Runnable { releaseEngine() }
@@ -59,17 +66,40 @@ object VoiceAnnouncer {
 
     /** Speaks [text] if the driver's choices and the phone's state allow it. */
     fun announce(kind: VoiceKind, text: String) {
-        main.post { speak(kind, text, test = false) }
+        main.post { spoken { speak(kind, text, test = false) } }
     }
 
     /** The «جرّب الصوت» button: ignores the repeat window and silent mode, never a call. */
     fun test() {
-        main.post { speak(VoiceKind.Status, VoiceLines.TEST, test = true) }
+        main.post { spoken { speak(VoiceKind.Status, VoiceLines.TEST, test = true) } }
+    }
+
+    /**
+     * The system's speech service answers over IPC and throws when its engine died (audit H-07): on the main thread the
+     * throw ended Sabbaq's process, the accessibility service and the keeper with it. A failed sentence drops the engine,
+     * and the next sentence starts a new one.
+     */
+    private inline fun spoken(block: () -> Unit) {
+        try {
+            block()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "text-to-speech failed", e)
+            speaking.clear()
+            cutoffs.values.forEach(main::removeCallbacks)
+            cutoffs.clear()
+            waiting.clear()
+            abandonFocus()
+            runCatching { engine?.shutdown() }
+            engine = null
+            engineReady = false
+            readinessState.value = Readiness.Unavailable
+        }
     }
 
     /** Starts the engine without speaking, so settings can show whether an Arabic voice exists. */
     fun probe() {
-        main.post {
+        main.post { spoken {
+            voiceMissingFor = null
             if (engine == null) {
                 startEngine()
                 scheduleRelease()
@@ -77,7 +107,7 @@ object VoiceAnnouncer {
                 // The settings screen asks after a language switch: say now whether that language has a voice.
                 engine?.let { selectLanguage(it) }
             }
-        }
+        } }
     }
 
     private fun speak(kind: VoiceKind, text: String, test: Boolean) {
@@ -92,6 +122,7 @@ object VoiceAnnouncer {
             val tts = engine
             if (tts == null || !selectLanguage(tts)) return
         }
+        if (!test && !engineReady && voiceMissingFor == app.sabbaq.LocaleManager.isArabic()) return
         if (engineReady) say(text, prefs.volume) else {
             waiting += Triple(text, prefs.volume, SystemClock.elapsedRealtime())
             while (waiting.size > MAX_WAITING) waiting.removeAt(0)
@@ -104,7 +135,7 @@ object VoiceAnnouncer {
         main.removeCallbacks(releaseWhenIdle)
         readinessState.value = Readiness.Preparing
         engine = try {
-            TextToSpeech(context) { status -> main.post { onEngineStarted(status) } }
+            TextToSpeech(context) { status -> main.post { spoken { onEngineStarted(status) } } }
         } catch (e: RuntimeException) {
             Log.w(TAG, "text-to-speech unavailable", e)
             readinessState.value = Readiness.Unavailable
@@ -128,7 +159,9 @@ object VoiceAnnouncer {
         }
         tts.setAudioAttributes(attributes)
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) = Unit
+            // The longest time of a sentence counts from when it starts, not from when it was queued (audit M-14: a second
+            // sentence queued behind a long one was cut while speaking, and the navigation voice came back over it).
+            override fun onStart(utteranceId: String?) { main.post { spoken { utteranceId?.let { armCutoff(it, UTTERANCE_MAX_MS) } } } }
             override fun onDone(utteranceId: String?) { main.post { finished(utteranceId) } }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) { main.post { finished(utteranceId) } }
@@ -157,8 +190,10 @@ object VoiceAnnouncer {
         if (locale == null || runCatching { tts.setLanguage(locale) }.getOrDefault(TextToSpeech.ERROR) < TextToSpeech.LANG_AVAILABLE) {
             readinessState.value = if (arabic) Readiness.NoArabicVoice else Readiness.NoVoiceForLanguage
             engineArabic = null
+            voiceMissingFor = arabic
             return false
         }
+        voiceMissingFor = null
         engineArabic = arabic
         if (engineReady) readinessState.value = Readiness.Ready
         return true
@@ -172,15 +207,25 @@ object VoiceAnnouncer {
         speaking += id
         // An engine that never answers for a sentence would hold the focus (the navigation voice ducked) and the engine
         // for ever: the sentence ends here after its longest time (audit A3-11).
-        main.postDelayed({ if (id in speaking) finished(id) }, UTTERANCE_MAX_MS)
+        // Until it starts, the sentences queued before it may each take their longest time.
+        armCutoff(id, UTTERANCE_MAX_MS * speaking.size)
         // A short pause lets the tone finish before the voice starts.
         tts.playSilentUtterance(TONE_MILLIS + 120L, TextToSpeech.QUEUE_ADD, null)
         val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, VoiceRules.clampVolume(volume)) }
         if (tts.speak(text, TextToSpeech.QUEUE_ADD, params, id) == TextToSpeech.ERROR) finished(id)
     }
 
+    /** Sentence [id] ends here after [ms] if the engine never said it ended (main thread). */
+    private fun armCutoff(id: String, ms: Long) {
+        if (id !in speaking) return
+        cutoffs.remove(id)?.let(main::removeCallbacks)
+        val r = Runnable { spoken { cutoffs.remove(id); if (id in speaking) finished(id) } }
+        cutoffs[id] = r
+        main.postDelayed(r, ms)
+    }
+
     private fun finished(id: String?) {
-        if (id != null) speaking -= id
+        if (id != null) { speaking -= id; cutoffs.remove(id)?.let(main::removeCallbacks) }
         if (speaking.isEmpty()) {
             abandonFocus()
             scheduleRelease()

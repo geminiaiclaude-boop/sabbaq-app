@@ -23,7 +23,9 @@ object NotificationProof {
 
     /** A trip notification posted at [postTimeWall] proves the accept sent at [sentWall]. */
     fun byNotification(title: String?, postTimeWall: Long, sentWall: Long, tripBefore: Boolean, titles: List<String>): Boolean =
-        !tripBefore && sentWall > 0L && postTimeWall > sentWall && isTripTitle(title, titles)
+        // At or after the send (audit F-02: within the same millisecond the proof failed); no trip shown before it is
+        // what tells this ride from an older one.
+        !tripBefore && sentWall > 0L && postTimeWall >= sentWall && isTripTitle(title, titles)
 
     /** The trip screen of [app] proves the accept: Jeeny's only, and only a trip that was not on screen before. */
     fun byTripScreen(app: RideApp?, tripBefore: Boolean): Boolean = !tripBefore && app == RideApp.JEENY

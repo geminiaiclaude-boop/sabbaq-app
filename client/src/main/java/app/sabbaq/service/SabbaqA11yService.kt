@@ -8,16 +8,10 @@ import app.sabbaq.fleet.ShadowTester
 import app.sabbaq.core.engine.UiNode
 import android.accessibilityservice.AccessibilityService
 import android.os.SystemClock
-import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import app.sabbaq.Settings
-import app.sabbaq.core.BoundedDiagnostics
-import app.sabbaq.core.DecisionReport
-import app.sabbaq.core.DiagnosticEntry
 import app.sabbaq.core.DiagnosticStage
 import app.sabbaq.core.LiveAcceptProbe
-import app.sabbaq.core.LivenessSnapshot
-import app.sabbaq.core.LivenessState
 import app.sabbaq.core.TelemetryStage
 import app.sabbaq.core.engine.Decision
 import app.sabbaq.core.engine.JeenyScreenReader
@@ -50,9 +44,6 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     private lateinit var host: EngineHost
     /** Ride app of the offer being reported ("jeeny", "bolt", "petra"). */
     private var provider = "jeeny"
-    private val diagnostics = BoundedDiagnostics()
-    private val liveness = LivenessState()
-    private val runtimeStatus = RuntimeStatusRepository
     /** Offers the driver accepted by hand after Sabbaq missed or never saw them. */
     private val missedOffers = MissedOfferWatch()
     /** One count per offer for seen, matched and turned down, so the three always add up (OfferLedger). */
@@ -60,8 +51,6 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        liveness.pause(null)
-        runtimeStatus.lifecycle(Settings.isActive, null)
         runCatching { OfferStatsStore.init(applicationContext) }
         runCatching { OfferDecisionLogStore.init(applicationContext) }
         app.sabbaq.security.TamperInspector.warmUp(this)
@@ -96,16 +85,18 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         val now = SystemClock.elapsedRealtime()
-        liveness.accessibilityEvent(now)
-        runtimeStatus.event(now)
         val packageName = event.packageName?.toString() ?: return
-        // A settings screen or the other ride app, watched only for the driver's check or trip mode.
-        if (packageName in setupPackages && RideApps.of(packageName, Settings.engineConfig.targetApp) == null) return
         if (packageName == applicationContext.packageName) {
             if (LiveAcceptTest.isArmed(now)) handleLiveAcceptTest(now)
             return
         }
-        if (RideApps.of(packageName, Settings.engineConfig.targetApp) == null) return
+        if (RideApps.of(packageName, Settings.engineConfig.targetApp) == null) {
+            // A settings screen or the other ride app, watched only for the driver's check or trip mode (the separate
+            // settings-package check above was this one twice, audit D-09). The other ride app the package watches for
+            // trip mode reaches the package alone (audit H-08).
+            if (packageName in tripPackages && ::host.isInitialized && EngineGate.open(this)) runCatching { host.onWatchedEvent(event) }
+            return
+        }
         record(DiagnosticStage.EVENT_RECEIVED, now)
         DiagnosisRepository.funnel.event()
         // The precomputed window answers an open gate; only a shut one is worked out again, for its reason.
@@ -113,8 +104,6 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         if (gate != null) {
             DiagnosisRepository.funnel.gateBlocked(gate.reason)
             DiagnosisRepository.refresh()
-            liveness.pause(gate.reason)
-            runtimeStatus.lifecycle(false, gate.reason)
             record(DiagnosticStage.GATE_BLOCKED, now, gate.reason)
             if (gate.reason == "service_paused" && app.sabbaq.fleet.EnginePolicyRepository.policy().switches.pausedReminder) {
                 runCatching { PausedOfferReminder.onBlockedEvent(this, event.source) { sampleRoot() } }
@@ -122,8 +111,6 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
             return
         }
         PausedOfferReminder.monitoringRunning()
-        runtimeStatus.lifecycle(true, null)
-        liveness.targetEvent(now)
         if (::host.isInitialized) runCatching { host.onEvent(event) }.onFailure {
             record(DiagnosticStage.TREE_REJECTED, now, it.javaClass.simpleName.lowercase().take(40), detail = app.sabbaq.ErrorWhere.of(it))
         }
@@ -193,8 +180,6 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     override fun onOffer(ride: ParsedRide, source: String) {
         val now = SystemClock.elapsedRealtime()
         provider = ride.provider
-        liveness.offerDetected(now)
-        runtimeStatus.offer(now)
         // Offers whose minutes did not come from a number on screen are counted apart (policy "reading").
         val minutesTag = when (ride.minutesSource) { "unknown", "fixed", "phrase" -> ",min=" + ride.minutesSource; else -> "" }
         record(DiagnosticStage.OFFER_DETECTED, now, if (ride.price == null) "price_missing" else "complete",
@@ -223,10 +208,9 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         DiagnosisRepository.funnel.rejected(decision.reason ?: "rejected")
         DiagnosisRepository.refresh()
         val now = SystemClock.elapsedRealtime()
-        liveness.decision(now)
-        runtimeStatus.decision(now, report(ride, decision))
         val reason = decision.reason.orEmpty()
-        val config = Settings.engineConfig
+        // The config the decision was made with (audit F-05): the driver's merged with the fleet's policy and zones.
+        val config = FleetRepository.effectiveConfig(Settings.engineConfig)
         // The server gets the side and distance from the limit and the fare's source, never a value (RejectionInsight).
         // Counted when the offer closes without a match (OfferLedger); the diagnosis sees it now.
         record(DiagnosticStage.REJECTED, now, decision.reason?.take(40), telemetry = false)
@@ -249,8 +233,6 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     override fun onTap(ride: ParsedRide, decision: Decision, pending: PendingRide, method: String, latencyMs: Long, ladder: String?) {
         val now = SystemClock.elapsedRealtime()
         missedOffers.tapped(now)
-        liveness.decision(now)
-        runtimeStatus.decision(now, report(ride, decision))
         provider = ride.provider
         if (method.startsWith("not_dispatched")) {
             DiagnosisRepository.funnel.notDispatched(method.substringAfter(':', "unknown"))
@@ -282,8 +264,6 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     /** A tap reached the ride app: only then does the funnel count a tap and the status show a click. */
     private fun tapSent(now: Long) {
         lastA11yTapAt = now
-        liveness.click(now)
-        runtimeStatus.click(now)
         DiagnosisRepository.funnel.tapped()
     }
 
@@ -384,7 +364,6 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     private fun sampleRoot(confirmation: Boolean = false): android.view.accessibility.AccessibilityNodeInfo? =
         if (::host.isInitialized) host.sampleRoot(confirmation) else runCatching { rootInActiveWindow }.getOrNull()
 
-    private fun playAcceptFeedback() { if (::host.isInitialized) host.acceptFeedback() }
 
     /** How the last tapped offer was found; reported once Android confirms the accept. */
     private var lastTapSignature: String? = null
@@ -489,32 +468,12 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     private fun fingerprint(ride: ParsedRide): String =
         "${ride.price}|${ride.minutes}|${ride.destination.orEmpty()}|${ride.clickX},${ride.clickY}"
 
-    private fun report(ride: ParsedRide, decision: Decision): DecisionReport = DecisionReport(
-        score = (if (ride.price != null) 50 else 0) + (if (ride.minutes != null) 30 else 0) + (if (ride.destination != null) 20 else 0),
-        availableSignals = listOfNotNull("fare".takeIf { ride.price != null }, "time".takeIf { ride.minutes != null },
-            "destination".takeIf { ride.destination != null }),
-        reasons = emptyList(),
-    ).also { if (!decision.accept) Log.i(TAG, "rejected: ${decision.reason}") }
-
     override fun onInterrupt() {
-        liveness.pause("interrupted")
-        runtimeStatus.lifecycle(false, "interrupted")
         TelemetryRepository.trace(TelemetryStage.SERVICE_INTERRUPTED, "interrupted")
     }
 
-    /** Privacy-safe metadata for a UI or local log; no screen content is included. */
-    fun livenessSnapshot(nowMs: Long = SystemClock.elapsedRealtime()): LivenessSnapshot = liveness.snapshot(nowMs).also {
-        if (it.stale) runtimeStatus.lifecycle(false, "stale")
-    }
-
-    fun diagnosticSnapshot(): List<DiagnosticEntry> = diagnostics.snapshot()
-
     private fun record(stage: DiagnosticStage, nowMs: Long, reason: String? = null, detail: String? = null, latencyMs: Long? = null,
                        telemetryReason: String? = reason, telemetry: Boolean = true) {
-        if (stage != DiagnosticStage.EVENT_RECEIVED) {
-            diagnostics.record(stage, nowMs, reason)
-            runtimeStatus.diagnostic(DiagnosticEntry(stage, nowMs, reason))
-        }
         val telemetryStage = when (stage) {
             DiagnosticStage.EVENT_RECEIVED -> TelemetryStage.EVENT_RECEIVED
             DiagnosticStage.PACKAGE_SEEN -> TelemetryStage.PACKAGE_SEEN
@@ -610,22 +569,25 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         warningHandler.removeCallbacksAndMessages(null)
         // The warning's own hold ends with its timers; an accept tone playing now keeps its own.
         AlarmBoost.releaseAll(this, "zone_warning")
-        // The policy's listener held this service after it ended (audit A3-16); the next service sets its own.
-        app.sabbaq.fleet.EnginePolicyRepository.onChange = null
         runCatching { toneGenerator?.release() }
         toneGenerator = null
-        LiveAcceptTest.onArmChanged = null
-        TelemetryRepository.serviceConnected = false
-        DiagnosisRepository.funnel.serviceConnected(false)
-        DiagnosisRepository.refresh()
-        TelemetryRepository.trace(TelemetryStage.SERVICE_DESTROYED, "destroyed")
+        // The shared state is this service's only while it is the current one (audit M-08): a new instance bound before
+        // this one's end has set its own listeners and is connected, and no «service lost» alert is due.
+        val current = instance === this
+        if (current) {
+            // The policy's listener held this service after it ended (audit A3-16); the next service sets its own.
+            app.sabbaq.fleet.EnginePolicyRepository.onChange = null
+            LiveAcceptTest.onArmChanged = null
+            TelemetryRepository.serviceConnected = false
+            DiagnosisRepository.funnel.serviceConnected(false)
+            DiagnosisRepository.refresh()
+        }
+        TelemetryRepository.trace(TelemetryStage.SERVICE_DESTROYED, if (current) "destroyed" else "destroyed_replaced")
         // The reference sends ACTION_A11Y_LOST here: alert and alarm at once while monitoring is on.
-        if (Settings.monitoringWanted) runCatching { A11yLostAlert.show(this) }
+        if (current && Settings.monitoringWanted) runCatching { A11yLostAlert.show(this) }
         TelemetryRepository.flushNow()
         if (instance === this) instance = null
         if (::host.isInitialized) host.onDestroy()
-        liveness.pause("service_destroyed")
-        runtimeStatus.reset()
         super.onDestroy()
     }
 
@@ -649,9 +611,6 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         /** This pipeline sent a tap in the last 10 s: the notification path does not accept the same offer again. */
         fun tappedRecently(nowMs: Long): Boolean = instance?.lastA11yTapAt?.let { it > 0L && nowMs - it in 0..10_000L } == true
 
-        /** The accept tone and buzz for an accept the notification path confirmed; main thread. */
-        fun acceptFeedback() { instance?.playAcceptFeedback() }
-        private const val TAG = "SabbaqA11y"
         /** A Jeeny trip screen read this recently is a trip already on when a notification accept goes out. */
         private const val TRIP_RECENT_MS = 30_000L
         /** The reference's tone id for the exclude-zone warning (ToneGenerator value 92). */

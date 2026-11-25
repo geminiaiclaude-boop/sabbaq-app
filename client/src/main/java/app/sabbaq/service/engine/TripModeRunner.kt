@@ -21,6 +21,9 @@ internal class TripModeRunner(
     private val main: Handler,
     private val onPackages: (Set<String>) -> Unit,
     private val onFinished: (RideApp, Boolean, UiNode?) -> Unit,
+    // The tap gate, asked again before each act (audit H-08): monitoring stopped or the licence refused after the accept
+    // opens no app and taps nothing more; the back keys that leave the other app it opened still run.
+    private val allowed: () -> Boolean = { true },
 ) {
     @Volatile var busy = false
         private set
@@ -62,6 +65,7 @@ internal class TripModeRunner(
         val front = frontPackage()
         // A navigation app, not any app that is neither a ride app nor the system (MapApps, audit A3-15).
         val mapInFront = front != null && RideApps.of(front, app.sabbaq.core.engine.TargetApp.BOTH) == null && MapApps.isMap(service, front)
+        if (!allowed()) { finish(run, other, false); return }
         if ((mapInFront && elapsed >= TripMode.MAP_MIN_MS) || elapsed >= TripMode.MAP_MAX_MS) {
             if (mapInFront) savedMap = front
             if (runCatching { service.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)) }.isFailure) {
@@ -77,6 +81,7 @@ internal class TripModeRunner(
 
     private fun scan(run: Int, other: RideApp) {
         if (run != generation) return
+        if (!allowed()) { comeBack(run, other, false, 0); return }
         val now = SystemClock.uptimeMillis()
         val root = runCatching { service.rootInActiveWindow }.getOrNull()
         val here = root?.packageName?.toString()

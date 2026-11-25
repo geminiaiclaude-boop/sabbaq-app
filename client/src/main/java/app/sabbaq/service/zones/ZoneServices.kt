@@ -76,6 +76,14 @@ object ZoneStore : ZoneEnvironment {
     @Volatile private var appContext: Context? = null
     /** Addresses already queued this session: the decision asks again on every frame of the same offer. */
     private val recentRequests = LinkedHashSet<String>()
+    /**
+     * Addresses that failed every try, by when (elapsed clock): asked again only after [GAVE_UP_MS], the background
+     * retry's own longest step (audit M-10: dropped from the queue and from [recentRequests], the next frame showing the
+     * address queued it again, three more lookups every time it was on screen).
+     */
+    private val gaveUp = LinkedHashMap<String, Long>()
+    private const val GAVE_UP_MS = 30 * 60_000L
+    private const val GAVE_UP_MAX = 200
     private val loaded = java.util.concurrent.CountDownLatch(1)
 
     /** Writers merge into the loaded cache, never into the empty one the app starts with. */
@@ -169,6 +177,10 @@ object ZoneStore : ZoneEnvironment {
     private fun enqueue(clean: String) {
         val p = prefs ?: return
         synchronized(lock) {
+            gaveUp[clean]?.let { at ->
+                if (android.os.SystemClock.elapsedRealtime() - at < GAVE_UP_MS) return
+                gaveUp.remove(clean)
+            }
             if (!recentRequests.add(clean)) return
             if (recentRequests.size > MAX_PENDING * 2) recentRequests.remove(recentRequests.first())
             val list = pending(p)
@@ -183,11 +195,14 @@ object ZoneStore : ZoneEnvironment {
         appContext?.let { GeocodeWorker.kick(it) }
     }
 
-    fun pendingCount(): Int = prefs?.let { synchronized(lock) { pending(it).size } } ?: 0
-
-    fun cachedCount(): Int = cacheRoot.size
-
     internal fun takeNext(): String? = prefs?.let { synchronized(lock) { pending(it).firstOrNull() } }
+
+    /** [text] is remembered as existing nowhere and not yet due to be asked again (NotFoundAge). */
+    internal fun knownNotFound(text: String): Boolean {
+        val o = cacheRoot[cacheKey(text)] as? JsonObject ?: return false
+        val points = o["points"] as? JsonArray ?: return false
+        return points.isEmpty() && !o.containsKey("name") && !NotFoundAge.expired(o, System.currentTimeMillis())
+    }
 
     /** The address exists nowhere (Sabbaq's server asked Google): remembered as empty, asked again after 30 days (NotFoundAge). */
     internal fun finishNotFound(text: String) {
@@ -216,7 +231,11 @@ object ZoneStore : ZoneEnvironment {
             if (points.isEmpty()) {
                 recentRequests.remove(text)
                 val n = (fails[text]?.jsonPrimitive?.content?.toIntOrNull() ?: 0) + 1
-                if (n < MAX_FAILS) { list += text; fails[text] = JsonPrimitive(n) } else fails.remove(text)
+                if (n < MAX_FAILS) { list += text; fails[text] = JsonPrimitive(n) } else {
+                    fails.remove(text)
+                    gaveUp[text] = android.os.SystemClock.elapsedRealtime()
+                    while (gaveUp.size > GAVE_UP_MAX) gaveUp.remove(gaveUp.keys.first())
+                }
             } else {
                 fails.remove(text)
                 store(text, points)
@@ -486,10 +505,16 @@ object GeocodeWorker {
      * Sabbaq's server, then OpenStreetMap, then the phone's geocoder; the answer is cached.
      */
     suspend fun resolveNow(context: Context, text: String): DoubleArray? = withContext(Dispatchers.IO) {
+        if (ZoneStore.knownNotFound(text)) return@withContext null
         val near = ZoneStore.driverLocation()
-        val points = lookup(context.applicationContext, text, near).points
+        val answer = lookup(context.applicationContext, text, near)
+        // «Exists nowhere» remembered as the queue remembers it, so the watch's next try does not ask the network again;
+        // and the point nearest the driver, as ZoneStore.finish and the zone stage take it (audit M-10).
+        if (answer.serverSaidNone) { ZoneStore.finishNotFound(text); return@withContext null }
+        val points = answer.points
         ZoneStore.remember(text, points)
-        points.firstOrNull()
+        if (near == null) points.firstOrNull()
+        else points.minByOrNull { app.sabbaq.core.engine.zones.ZoneGeo.haversineKm(near[0], near[1], it[0], it[1]) }
     }
 
     private fun nominatim(text: String, near: DoubleArray?): List<DoubleArray> =
@@ -582,8 +607,12 @@ class DriverLocationTracker(private val context: Context) : LocationListener {
     private val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
     @Volatile private var running = false
 
-    fun update(config: EngineConfig) {
-        if (config.zoneStageOn && hasPermission(context)) start() else stop()
+    /**
+     * Watches while a geographic rule is on and the engine may tap ([engineOn]: monitoring on, the gate open); off with
+     * monitoring off (audit M-05: GPS and network ran all day while the accessibility service stayed bound).
+     */
+    fun update(config: EngineConfig, engineOn: Boolean) {
+        if (config.zoneStageOn && engineOn && hasPermission(context)) start() else stop()
     }
 
     @SuppressLint("MissingPermission")

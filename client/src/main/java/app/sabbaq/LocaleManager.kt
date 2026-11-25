@@ -60,6 +60,9 @@ object LocaleManager {
         cached = Cached(language)
         // The floating button is no activity, so nothing recreates it: it is rebuilt in the new language.
         runCatching { app.sabbaq.fleet.FloatingBubble.refresh() }
+        // Nor the services' ongoing notifications (audit F-06).
+        runCatching { app.sabbaq.service.KeeperService.languageChanged() }
+        runCatching { app.sabbaq.service.FloatingControlService.languageChanged() }
     }
 
     /**

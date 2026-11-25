@@ -116,12 +116,17 @@ object ZoneWarmer {
         if (polygon.size < 3) return@withContext Result(false, 0, 0)
         // One warming at a time; a second waits up to 90 s as the reference's tryLock does.
         zonesWaiting.incrementAndGet()
-        val locked = try {
-            withTimeoutOrNull(WAIT_MS) { lock.lock(); true }
-        } finally {
-            zonesWaiting.decrementAndGet()
-        } ?: return@withContext Result(false, 0, 0)
+        // Acquired as a flag set inside the wait, released in a finally that covers the wait itself: a timeout that fires
+        // after lock() returned dropped the block's result and left the lock held for the process (audit H-02; the
+        // coroutines guide's «asynchronous timeout and resources»).
+        var locked = false
         try {
+            try {
+                withTimeoutOrNull(WAIT_MS) { lock.lock(); locked = true }
+            } finally {
+                zonesWaiting.decrementAndGet()
+            }
+            if (!locked) return@withContext Result(false, 0, 0)
             // The city's own names file first: instant and offline (owner, 2026-11-11: preparing a zone was slow and
             // failed when the public map servers did not answer). The servers stay the fallback outside a city's file.
             val local = CityIndexStore.localNames(polygon)
@@ -249,14 +254,18 @@ object ZoneWarmer {
         val body = "data=" + URLEncoder.encode(query, "UTF-8")
         val answers = kotlinx.coroutines.channels.Channel<String?>(ZoneCacheWarm.OVERPASS_URLS.size)
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        // A blocking read ignores the coroutine's cancel: the servers that lost are disconnected, so their reads end now
+        // and do not download on until their timeout (audit F-01).
+        val open = java.util.concurrent.ConcurrentHashMap.newKeySet<HttpURLConnection>()
         try {
             ZoneCacheWarm.OVERPASS_URLS.forEach { url ->
-                scope.launch { answers.send(runCatching { post(url, body, budgetMs.toInt()) }.getOrNull()?.takeIf { it.trimStart().startsWith("{") && !CityIndex.overpassGaveUp(it) }) }
+                scope.launch { answers.send(runCatching { post(url, body, budgetMs.toInt(), open) }.getOrNull()?.takeIf { it.trimStart().startsWith("{") && !CityIndex.overpassGaveUp(it) }) }
             }
             repeat(ZoneCacheWarm.OVERPASS_URLS.size) { answers.receive()?.let { return@withTimeoutOrNull it } }
             null
         } finally {
             scope.coroutineContext[Job]?.cancel()
+            open.forEach { runCatching { it.disconnect() } }
         }
     }
 
@@ -267,8 +276,9 @@ object ZoneWarmer {
         return listOfNotNull(address["road"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() })
     }
 
-    private fun post(url: String, body: String, readTimeoutMs: Int): String? {
+    private fun post(url: String, body: String, readTimeoutMs: Int, open: MutableSet<HttpURLConnection>? = null): String? {
         val conn = URL(url).openConnection() as HttpURLConnection
+        open?.add(conn)
         return try {
             conn.requestMethod = "POST"
             conn.doOutput = true
@@ -280,6 +290,7 @@ object ZoneWarmer {
             if (conn.responseCode != 200) null else bounded(conn, POST_MAX_BYTES)
         } finally {
             conn.disconnect()
+            open?.remove(conn)
         }
     }
 

@@ -19,7 +19,9 @@ object ErrorWhere {
             ?: error.stackTrace.firstOrNull()
         val at = frame?.let { "${it.fileName ?: "unknown"}:${it.lineNumber}" } ?: "unknown"
         val method = frame?.methodName ?: "unknown"
-        return clean("at=$at,m=$method,e=${error.javaClass.simpleName}")
+        // An anonymous class has no simple name (audit I-06: «e=» after R8): its binary name's last part instead.
+        val type = error.javaClass.simpleName.ifEmpty { error.javaClass.name.substringAfterLast('.') }
+        return clean("at=$at,m=$method,e=$type")
     }
 
     internal fun clean(s: String): String = s.lowercase().map { c -> if (c in 'a'..'z' || c in '0'..'9' || c in "_.:=,-") c else '_' }

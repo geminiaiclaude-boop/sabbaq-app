@@ -47,7 +47,8 @@ object OfferDecisionLogStore {
                     .orEmpty()
             }
                 .getOrDefault(emptyList())
-                .filter { it.timestampEpochMs <= System.currentTimeMillis() &&
+                // The same minute of the future pruneLocked keeps (audit M-12): the start dropped what pruning kept.
+                .filter { it.timestampEpochMs <= System.currentTimeMillis() + CLOCK_SLACK_MS &&
                     System.currentTimeMillis() - it.timestampEpochMs <= MAX_AGE_MS }
                 .takeLast(MAX_ENTRIES)
             persistLocked()
@@ -83,6 +84,7 @@ object OfferDecisionLogStore {
 
     fun clear(context: Context): Boolean = synchronized(lock) {
         val target = prefs ?: context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).also { prefs = it }
+        writer.cancel()
         val ok = runCatching { target.edit().remove(KEY).commit() }.getOrDefault(false)
         if (ok) { entries = emptyList(); observedFingerprintHashes.clear(); publishLocked() }
         ok
@@ -106,19 +108,31 @@ object OfferDecisionLogStore {
         if (kept.size != entries.size) { entries = kept; persistLocked() }
     }
 
+    private val writer = LatestWrite("sabbaq-decision-log")
+
     private fun persistLocked() {
-        // The newest entries that fit the bound are written: past it the save was skipped, every later decision with
-        // it, until a restart lost them all (audit A4-08).
-        var kept = entries.takeLast(MAX_ENTRIES)
+        val snapshot = entries.takeLast(MAX_ENTRIES)
+        var fit = snapshot.size
+        writer.submit(lock, encode = { fitting(snapshot) { n -> fit = n } }) { text ->
+            runCatching { if (text != null) prefs?.edit()?.putString(KEY, text)?.apply() else prefs?.edit()?.remove(KEY)?.apply() }
+            // Memory keeps what was stored (audit M-12): the trimmed entries were trimmed again on every decision. Applied
+            // only with no newer state since (LatestWrite), so [entries] is still the snapshot's list here.
+            if (text != null && fit < entries.size) { entries = entries.takeLast(fit); publishLocked() }
+        }
+    }
+
+    /**
+     * The newest entries that fit the bound, or null when none does: past it the save was skipped, every later
+     * decision with it, until a restart lost them all (audit A4-08). An entry that cannot be encoded throws: no write.
+     */
+    private fun fitting(snapshot: List<OfferDecisionLogEntry>, onKept: (Int) -> Unit): String? {
+        var kept = snapshot
         while (kept.isNotEmpty()) {
-            val serialized = runCatching { json.encodeToString(kept) }.getOrNull() ?: return
-            if (serialized.length <= MAX_CHARS) {
-                runCatching { prefs?.edit()?.putString(KEY, serialized)?.apply() }
-                return
-            }
+            val serialized = json.encodeToString(kept)
+            if (serialized.length <= MAX_CHARS) { onKept(kept.size); return serialized }
             kept = kept.drop(maxOf(1, kept.size / 10))
         }
-        runCatching { prefs?.edit()?.remove(KEY)?.apply() }
+        return null
     }
 
     private fun safeProfile(profileId: String) = profileId.filter { it.isLetterOrDigit() || it in "._-" }.take(48)

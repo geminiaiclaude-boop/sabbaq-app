@@ -57,14 +57,6 @@ object TelemetryRepository {
 
     enum class UploadState { IDLE, UPLOADED, WAITING_FOR_SESSION, RETRYING, BATCH_DROPPED }
 
-    data class Status(
-        val correlationId: String?,
-        val pending: Int,
-        val lastUploadEpochMs: Long?,
-        val state: UploadState,
-        val funnel: List<TelemetryAggregator.FunnelRow>,
-    )
-
     @OptIn(ExperimentalCoroutinesApi::class)
     private val worker = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val aggregator = TelemetryAggregator()
@@ -73,7 +65,6 @@ object TelemetryRepository {
     @Volatile private var appContext: Context? = null
     @Volatile private var loop: Job? = null
     @Volatile private var pending = 0
-    @Volatile private var lastUploadEpochMs: Long? = null
     @Volatile private var uploadState = UploadState.IDLE
     @Volatile var serviceConnected: Boolean = false
     @Volatile private var lastRegion: String? = null
@@ -101,7 +92,7 @@ object TelemetryRepository {
         worker.launch {
             runCatching {
                 val id = correlation ?: return@runCatching
-                crashEventOnce(id, app, System.currentTimeMillis())?.let { enqueue(listOf(it)) }
+                crashEventOnce(id, app, System.currentTimeMillis())?.let { enqueue(listOf(it)); commitCrashMarker(app) }
             }
         }
     }
@@ -120,23 +111,32 @@ object TelemetryRepository {
             aggregator.observe(stage, reasonCode?.lowercase(), provider, detail, SystemClock.elapsedRealtime())
         }.getOrNull() ?: return
         val observedAt = System.currentTimeMillis()
-        outgoing.add(toEvent(id, emission, score, latencyMs, observedAt))
+        // The ride app's version is read on the worker (audit M-04: a stale cache asked PackageManager over IPC on the
+        // caller's thread, the accessibility service's main thread); the policy and profile tags are taken here.
+        outgoing.add(toEvent(id, emission, score, latencyMs, observedAt, withTargetVersion = false))
         // A burst of events is written in one go: each write rewrites the whole queue (audit A4-08).
-        worker.launch { drainOutgoing() }
+        // One drain waiting at a time (audit I-01: a coroutine per event in a burst); cleared before it drains, so an
+        // event added meanwhile schedules the next.
+        if (drainScheduled.compareAndSet(false, true)) worker.launch { drainScheduled.set(false); drainOutgoing() }
     }
 
     private val outgoing = java.util.concurrent.ConcurrentLinkedQueue<OfferTelemetryEvent>()
+    private val drainScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private fun drainOutgoing() {
         val batch = ArrayList<OfferTelemetryEvent>()
-        while (true) batch += outgoing.poll() ?: break
+        // An event of the id before an account deletion (a trace that raced the deletion) is not kept (audit M-11).
+        val id = correlation
+        while (true) {
+            val next = outgoing.poll() ?: break
+            if (next.correlationId == id) batch += next.copy(targetAppVersion = installedVersion(next.provider))
+        }
         if (batch.isNotEmpty()) enqueue(batch)
     }
 
     /** Support-safe identifier only; does not expose queued events or telemetry payloads. */
     fun currentCorrelationId(): String? = correlation
 
-    fun status(): Status = Status(correlation, pending, lastUploadEpochMs, uploadState, aggregator.funnel())
 
     /**
      * Account deletion: nothing tied to the account may stay on the device. Drops the queue and
@@ -149,12 +149,14 @@ object TelemetryRepository {
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(INSTALLATION, newInstallation).remove(CRASH_MARKER).remove(QUEUE_OWNER).apply()
         correlation = OfferTelemetryContract.correlationId(newInstallation)
-        worker.launch { runCatching { queue?.clearAll(); pending = 0 } }
+        // Events still in memory go with the queue (audit M-11): they carry the deleted account's id.
+        outgoing.clear()
+        worker.launch { runCatching { outgoing.clear(); queue?.clearAll(); pending = 0 } }
     }
 
     /** Drains counters and uploads now, e.g. when the service stops or the driver asks for it. */
     fun flushNow() {
-        worker.launch { runCatching { drainCounters(); flush() } }
+        worker.launch { runCatching { drainOutgoing(); drainCounters(); flush() } }
     }
 
     /**
@@ -235,6 +237,8 @@ object TelemetryRepository {
      */
     suspend fun sendNow(): SendResult = worker.async {
         runCatching {
+            // The traces still in memory go with the send the driver asked for (audit M-11).
+            drainOutgoing()
             drainCounters()
             heartbeat()
             val before = pending
@@ -302,6 +306,7 @@ object TelemetryRepository {
             TelemetryAggregator.Key(TelemetryStage.HEARTBEAT, health.primaryIssue(), target.provider), 1, health.flags()),
             null, null, now)
         enqueue(listOfNotNull(event, crashEventOnce(id, app, now)) + discoveryEvents(id, scan, now))
+        commitCrashMarker(app)
     }
 
     /** Whether any supported ride app can be read, and the provider the heartbeat is tagged with. */
@@ -346,13 +351,25 @@ object TelemetryRepository {
      * Reports the stored crash record once: exception type plus the first Sabbaq frame, which is
      * enough to locate the fault. Messages are never read (CrashLog does not keep them).
      */
+    /** The crash record's digest whose event was made and not yet queued (worker thread only). */
+    private var crashMarkerToCommit: String? = null
+
+    private fun commitCrashMarker(app: Context) {
+        val marker = crashMarkerToCommit ?: return
+        if (queue == null) return
+        crashMarkerToCommit = null
+        runCatching { app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(CRASH_MARKER, marker).apply() }
+    }
+
     private fun crashEventOnce(id: String, app: Context, now: Long): OfferTelemetryEvent? {
         val text = CrashLog.read(app) ?: return null
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         // A 64-bit digest of the record (audit A4-25: two crashes could share a 32-bit hash and the second was never sent).
         val marker = Num.digest(text)
         if (prefs.getString(CRASH_MARKER, null) == marker) return null
-        prefs.edit().putString(CRASH_MARKER, marker).apply()
+        // Marked once the event is in the queue (commitCrashMarker, audit F-07): marked here, a failed enqueue or a kill
+        // before it lost the crash for good.
+        crashMarkerToCommit = marker
         val lines = text.lines()
         val type = lines.getOrNull(2)?.substringAfterLast('.')?.lowercase()?.filter { it.isLetterOrDigit() || it == '_' }
         val frame = CrashLog.firstOwnFrame(lines)
@@ -407,7 +424,6 @@ object TelemetryRepository {
             when (SupabaseClient.uploadOfferTelemetry(batch.events)) {
                 TelemetryUploadPolicy.Outcome.ACCEPTED -> {
                     target.acknowledge(ids)
-                    lastUploadEpochMs = System.currentTimeMillis()
                     uploadState = UploadState.UPLOADED
                 }
                 TelemetryUploadPolicy.Outcome.NO_SESSION -> {
@@ -446,6 +462,7 @@ object TelemetryRepository {
         score: Int?,
         latencyMs: Long?,
         nowEpochMs: Long,
+        withTargetVersion: Boolean = true,
     ) = OfferTelemetryEvent(
         eventId = OfferTelemetryContract.newId(),
         occurredAtEpochMs = nowEpochMs,
@@ -466,7 +483,7 @@ object TelemetryRepository {
         profileVersion = runCatching { ProfileRepository.versionOf(emission.key.provider) }.getOrNull()?.let { "v$it" },
         // Which engine policy (0031) the phone read with: the server's guard compares versions by it.
         configVersion = runCatching { app.sabbaq.fleet.EnginePolicyRepository.policy().tag }.getOrNull(),
-        targetAppVersion = installedVersion(emission.key.provider),
+        targetAppVersion = if (withTargetVersion) installedVersion(emission.key.provider) else null,
     )
 
     /**

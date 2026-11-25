@@ -21,13 +21,14 @@ object CrashLog {
         val appContext = context.applicationContext
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            runCatching {
+            // One writer at a time (audit F-07): two threads crashing together shared the one temporary file.
+            synchronized(this) { runCatching {
                 // Written beside and moved in place: a second crash or a kill mid-write leaves the last whole record.
                 val target = file(appContext)
                 val tmp = File(target.parentFile, "$FILE_NAME.tmp")
                 tmp.writeText(format(error, Instant.now(), BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, thread.name))
                 if (!tmp.renameTo(target)) { target.delete(); tmp.renameTo(target) }
-            }
+            } }
             previous?.uncaughtException(thread, error)
         }
     }

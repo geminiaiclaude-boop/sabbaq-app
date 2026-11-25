@@ -28,13 +28,16 @@ import java.util.concurrent.TimeUnit
 class KeyedMemo<K, V> {
     private class Entry<K, V>(val key: K, val value: V)
     @Volatile private var entry: Entry<K, V>? = null
+    private val generation = java.util.concurrent.atomic.AtomicLong()
 
     fun get(key: K, compute: () -> V): V {
         entry?.let { if (it.key == key) return it.value }
-        return compute().also { entry = Entry(key, it) }
+        // A value computed across a [clear] (from the list it replaced) is returned but not remembered (audit F-08).
+        val g = generation.get()
+        return compute().also { if (generation.get() == g) entry = Entry(key, it) }
     }
 
-    fun clear() { entry = null }
+    fun clear() { generation.incrementAndGet(); entry = null }
 }
 
 /**
@@ -136,7 +139,8 @@ object MapPackStore {
     private fun manifest(context: Context): MapManifest? {
         val p = prefs(context)
         val file = File(dir(context), "manifest.json")
-        if (file.isFile && System.currentTimeMillis() - p.getLong(KEY_MANIFEST_AT, 0L) < MapPacks.MANIFEST_TTL_MS) {
+        // A clock set back is no fresher list (audit F-02): an age below zero is due.
+        if (file.isFile && System.currentTimeMillis() - p.getLong(KEY_MANIFEST_AT, 0L) in 0 until MapPacks.MANIFEST_TTL_MS) {
             MapPacks.parse(file.readText())?.let { return it }
         }
         val fresh = runCatching {
@@ -145,9 +149,9 @@ object MapPackStore {
         val parsed = fresh?.let(MapPacks::parse)
         if (parsed != null) {
             // The stored list is replaced whole or kept (audit A2-10: a failed rename went unseen), and read afresh.
-            runCatching { FileWrites.writeAtomic(file, fresh) }
+            // The day's wait starts only with the list on disk (audit M-09); unwritten, the next ask fetches it again.
+            if (runCatching { FileWrites.writeAtomic(file, fresh) }.getOrDefault(false)) p.edit().putLong(KEY_MANIFEST_AT, System.currentTimeMillis()).apply()
             manifestMemo = null
-            p.edit().putLong(KEY_MANIFEST_AT, System.currentTimeMillis()).apply()
             cityMemo.clear()
             return parsed
         }
@@ -227,8 +231,9 @@ object MapPackStore {
                 val req = Request.Builder().url(base() + pack.file).apply { if (from > 0) header("Range", "bytes=$from-") }.build()
                 http.newCall(req).execute().use { r ->
                     // A resumed part is the server's file from where it stopped, of the manifest's length (audit A2-10).
+                    // A 206 without Content-Range proves no range (audit M-09): the part starts again.
                     val append = from > 0 && r.code == 206 &&
-                        r.header("Content-Range")?.let { it.startsWith("bytes $from-") && it.endsWith("/${pack.bytes}") } != false
+                        r.header("Content-Range")?.let { it.startsWith("bytes $from-") && it.endsWith("/${pack.bytes}") } == true
                     if (from > 0 && r.code == 206 && !append) { part.delete(); return@use false }
                     if (!r.isSuccessful) return@use false
                     val body = r.body ?: return@use false
@@ -259,6 +264,9 @@ object MapPackStore {
                     _status.value = Status.Failed("checksum"); return null
                 }
                 val file = File(d, pack.file)
+                // rename(2) replaces the old map in one step; it is deleted first only where the rename cannot replace
+                // it (audit M-09: deleted first, a failed rename or a kill between left the driver with no map).
+                if (part.renameTo(file)) return file
                 file.delete()
                 return if (part.renameTo(file)) file else null
             }

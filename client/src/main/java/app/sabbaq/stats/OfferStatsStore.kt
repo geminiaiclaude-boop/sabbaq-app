@@ -36,6 +36,7 @@ object OfferStatsStore {
     private val isoDate = DateTimeFormatter.ISO_LOCAL_DATE
     private var preferences: SharedPreferences? = null
     private var daily = emptyMap<LocalDate, OfferStatsDay>()
+    private val writer = LatestWrite("sabbaq-offer-stats")
     private val _snapshots = MutableStateFlow(emptySnapshot(LocalDate.now()))
     val snapshots: StateFlow<DriverStatsSnapshot> = _snapshots.asStateFlow()
 
@@ -58,6 +59,7 @@ object OfferStatsStore {
         val prefs = preferences ?: context.applicationContext
             .getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
             .also { preferences = it }
+        writer.cancel()
         val cleared = runCatching { prefs.edit().remove(KEY_DAILY_AGGREGATES).commit() }.getOrDefault(false)
         if (cleared) {
             daily = emptyMap()
@@ -114,7 +116,9 @@ object OfferStatsStore {
     private fun rollLocked(today: LocalDate) {
         requireInitialized()
         val keepFrom = OfferStatsPeriods.retentionStart(today)
-        val retained = daily.filterKeys { date -> date >= keepFrom && date <= today }
+        // A day ahead is kept (audit M-12): a clock set back or a time zone crossed over midnight dropped today's counts
+        // for good; a later day than that is no day the phone lived.
+        val retained = daily.filterKeys { date -> date >= keepFrom && date <= today.plusDays(1) }
         if (retained.size != daily.size) {
             daily = retained
             persistAndPublishLocked(today)
@@ -149,15 +153,19 @@ object OfferStatsStore {
             runCatching { LocalDate.parse(row.date, isoDate) to row }.getOrNull()
         }.toMap()
         // Within the bound the load accepts, the oldest days giving way: a larger file was refused whole on the next
-        // start, five weeks of counts with it (audit A4-08).
-        var stored = rows
-        while (stored.isNotEmpty()) {
-            val text = runCatching { json.encodeToString(stored) }.getOrNull() ?: break
-            if (text.length <= MAX_SERIALIZED_CHARS) {
-                runCatching { preferences?.edit()?.putString(KEY_DAILY_AGGREGATES, text)?.apply() }
-                break
+        // start, five weeks of counts with it (audit A4-08). Encoded and written off the caller's thread (audit M-04).
+        writer.submit(lock, encode = {
+            var stored = rows
+            var fit: String? = null
+            while (stored.isNotEmpty()) {
+                val text = json.encodeToString(stored)
+                if (text.length <= MAX_SERIALIZED_CHARS) { fit = text; break }
+                stored = stored.drop(1)
             }
-            stored = stored.drop(1)
+            fit
+        }) { text ->
+            // No day left to keep: the stored days go too (audit M-12: the old ones stayed under the key).
+            runCatching { if (text != null) preferences?.edit()?.putString(KEY_DAILY_AGGREGATES, text)?.apply() else preferences?.edit()?.remove(KEY_DAILY_AGGREGATES)?.apply() }
         }
         publishLocked(today)
     }

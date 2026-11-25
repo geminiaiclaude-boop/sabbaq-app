@@ -68,8 +68,6 @@ class EngineHost(
         fun onTap(ride: ParsedRide, decision: Decision, pending: PendingRide, method: String, latencyMs: Long, ladder: String? = null)
         /** A further tap of the offer already reported by [onTap]; it is no new decision. [first]: no tap of it was sent before. */
         fun onClickRetried(pending: PendingRide, method: String, first: Boolean = false)
-        /** A live screen profile's follow-up tap after the accept tap (schema 5, "after_accept"). */
-        fun onFollowUpTap(profileId: String, step: Int, method: String) {}
         /** Windows trip mode reads while it runs, empty when it ends. */
         fun onTripModePackages(packages: Set<String>)
         fun onTripModeFinished(other: RideApp, offline: Boolean, stuck: UiNode?)
@@ -135,7 +133,8 @@ class EngineHost(
     }
 
     private val tripMode = TripModeRunner(service, main,
-        onPackages = { listener.onTripModePackages(it) }, onFinished = { other, offline, stuck -> listener.onTripModeFinished(other, offline, stuck) })
+        onPackages = { listener.onTripModePackages(it) }, onFinished = { other, offline, stuck -> listener.onTripModeFinished(other, offline, stuck) },
+        allowed = { allowed() })
 
     private class Miss(val reason: String, val detail: String?, val screen: UiNode, val packageName: String?)
     private class BookedResult(
@@ -148,11 +147,24 @@ class EngineHost(
     /** The driver saved settings: forget zone verdicts made with the old lists, follow the location need. */
     fun onConfigSaved() {
         zones.clear()
-        locationTracker.update(config())
+        locationTracker.update(config(), allowed())
+    }
+
+    /**
+     * The location need asked again every [LOCATION_CHECK_MS] (audit M-05): monitoring started or stopped, or the
+     * location permission granted after the service connected, without a settings save. The check reads memory only.
+     */
+    private val locationCheck: Runnable = object : Runnable {
+        override fun run() {
+            if (destroyed) return
+            runCatching { locationTracker.update(config(), allowed()) }
+            main.postDelayed(this, LOCATION_CHECK_MS)
+        }
     }
 
     fun onConnected() {
-        locationTracker.update(config())
+        main.removeCallbacks(locationCheck)
+        locationCheck.run()
         corridorJob?.cancel()
         corridorJob = app.sabbaq.service.zones.ZoneWarmer.corridorLoop(config, allowed)
         app.sabbaq.service.AcceptFeedback.attach(service)
@@ -185,6 +197,15 @@ class EngineHost(
     }
 
     /** `handleJeenyEvent` (§4). */
+    /**
+     * An event of the other ride app trip mode watches, outside the driver's chosen app (audit H-08): only the package
+     * that asked for it ("watch") sees it; the phone's own cycle never reads it as an offer.
+     */
+    fun onWatchedEvent(event: AccessibilityEvent) {
+        if (destroyed || tripMode.busy) return
+        if (RemoteEngine.hosts && allowed()) hostEvent(event)
+    }
+
     fun onEvent(event: AccessibilityEvent) {
         if (destroyed) return
         // Trip mode is working in the other ride app: nothing there is an offer to take.
@@ -550,6 +571,22 @@ class EngineHost(
     }
     private val hostTimers = HashMap<String, Runnable>()
 
+    /**
+     * The package's screens (up to [HOST_READS] trees of live nodes) and the last event's node are let go once no event
+     * came for [HOST_IDLE_RELEASE_MS] and no timer of the package waits (audit M-03: they were kept until the service
+     * ended, through every stop of monitoring), or at once when the gate closed on the package's waits.
+     */
+    private fun releaseHostScreens() {
+        hostSource = null
+        synchronized(hostReads) { hostReads.clear() }
+    }
+
+    private val releaseIdleHost: Runnable = object : Runnable {
+        override fun run() {
+            if (hostTimers.isEmpty()) releaseHostScreens() else main.postDelayed(this, HOST_IDLE_RELEASE_MS)
+        }
+    }
+
     /** Drops every pending timer of the package (main thread). */
     private fun clearHostTimers() {
         hostTimers.values.forEach(main::removeCallbacks)
@@ -564,6 +601,8 @@ class EngineHost(
         // Only a ride app's events reach the package; another app's window is never handed to it.
         if (RideApps.of(event.packageName?.toString(), app.sabbaq.core.engine.TargetApp.BOTH) == null) return false
         hostSource = event.source
+        main.removeCallbacks(releaseIdleHost)
+        main.postDelayed(releaseIdleHost, HOST_IDLE_RELEASE_MS)
         return hostSend(kotlinx.serialization.json.buildJsonObject {
             put("e", "event"); put("type", event.eventType); put("pkg", event.packageName?.toString()); put("t", System.currentTimeMillis())
             put("src", hostSource != null)
@@ -629,9 +668,12 @@ class EngineHost(
             "read" -> {
                 val max = (c.i("max") ?: 2000).coerceIn(50, 4000)
                 val window = c.s("window")
+                // Taken on the main thread when the command arrives: the reader thread never reads the field the next
+                // event replaces (audit M-03).
+                val source = hostSource
                 val work = {
                     val root = when (window) {
-                        "source" -> hostSource
+                        "source" -> source
                         "ride" -> rideAppRoot(cfg)?.first
                         else -> activeOrFrontRideRoot(cfg)
                     }
@@ -653,7 +695,8 @@ class EngineHost(
                         encoded?.let { put("tree", it.first) }
                     }
                 }
-                if (c.s("async") == "false") hostSend(work()) else readerPool.execute { hostDeliverRead(work()) }
+                // The pool shut with the service: no read, and no false «command failed» report (audit F-08).
+                if (c.s("async") == "false") hostSend(work()) else try { readerPool.execute { hostDeliverRead(work()) } } catch (_: RejectedExecutionException) {}
             }
             "tap" -> {
                 val node = synchronized(hostReads) { hostNode(c) }
@@ -714,6 +757,7 @@ class EngineHost(
                     // The gate closed meanwhile (stop, licence, a notification accept): the package's waits end here.
                     if (!HostGate.timerFires(allowed())) {
                         clearHostTimers()
+                        releaseHostScreens()
                         // Told, so the package does not wait for these timers for ever (audit A2-01).
                         if (RemoteEngine.hosts) hostSend(kotlinx.serialization.json.buildJsonObject { put("e", "reset") })
                         return@Runnable
@@ -729,11 +773,14 @@ class EngineHost(
                 val nodes = synchronized(hostReads) { c.s("read")?.let { hostReads[it] } }.orEmpty()
                 val ride = c.o("ride")?.let { app.sabbaq.core.engine.remote.EngineCode.rideFrom(it, nodes) } ?: return
                 val accepted = c.s("accepted") != "false"
-                readerPool.execute {
-                    val zone = runCatching { zones.evaluate(ride, cfg, accepted, null) }.getOrNull()
-                    hostPost(kotlinx.serialization.json.buildJsonObject {
-                        put("e", "zones"); put("id", id); zone?.rejectReason?.let { put("reject", it) }; zone?.diagnostic?.let { put("diag", it) }
-                    })
+                try {
+                    readerPool.execute {
+                        val zone = runCatching { zones.evaluate(ride, cfg, accepted, null) }.getOrNull()
+                        hostPost(kotlinx.serialization.json.buildJsonObject {
+                            put("e", "zones"); put("id", id); zone?.rejectReason?.let { put("reject", it) }; zone?.diagnostic?.let { put("diag", it) }
+                        })
+                    }
+                } catch (_: RejectedExecutionException) {
                 }
             }
             "report" -> hostReport(c)
@@ -757,7 +804,7 @@ class EngineHost(
                 hostSend(kotlinx.serialization.json.buildJsonObject { put("e", "launched"); put("id", id); put("ok", ok) })
             }
             // Back or home only with a ride app in front: the package never presses keys in another app.
-            "global" -> if (rideAppInFront() || (cfg.tripModeEnabled && hostRideAppNode(service.rootInActiveWindow?.let(::LiveNode), cfg))) runCatching {
+            "global" -> if (rideAppInFront(allowSelf = false) || (cfg.tripModeEnabled && hostRideAppNode(service.rootInActiveWindow?.let(::LiveNode), cfg))) runCatching {
                 service.performGlobalAction(if (c.s("action") == "home") AccessibilityService.GLOBAL_ACTION_HOME else AccessibilityService.GLOBAL_ACTION_BACK)
             }
             "watch" -> listener.onTripModePackages((c["pkgs"] as? kotlinx.serialization.json.JsonArray)
@@ -794,7 +841,7 @@ class EngineHost(
             "trip_finished" -> hostApp(c.s("app"))?.let { listener.onTripModeFinished(it, c.s("offline") == "true", nodes.firstOrNull()) }
             "directions_missing" -> hostApp(c.s("app"))?.let { a -> nodes.firstOrNull()?.let { listener.onDirectionsMissing(a, it) } }
             // The package's after-accept taps of a live screen profile, reported as the phone's own (followUp).
-            "follow_up" -> c.s("profile")?.let { listener.onFollowUpTap(it, c.i("step") ?: 0, c.s("method") ?: "host") }
+            "follow_up" -> c.s("profile")?.let { reportFollowUp(it, c.i("step") ?: 0, c.s("method") ?: "host") }
             "follow_up_missed" -> c.s("profile")?.let { reportProfile(it, "differ:step${c.i("step") ?: 0}") }
             "miss" -> listener.onReadMiss(c.s("detail_kind") ?: "miss", c.s("reason") ?: "unknown", c.s("detail"),
                 nodes.firstOrNull(), c.s("pkg"))
@@ -949,7 +996,7 @@ class EngineHost(
                     postSafe("follow_up_read") {
                         if (node != null && allowed() && isRideAppNode(node)) {
                             val method = clickLadder(node, offerTouch = false)
-                            listener.onFollowUpTap(profileId!!, step, method)
+                            reportFollowUp(profileId!!, step, method)
                             followUp(profileId, step + 1, SystemClock.uptimeMillis(), height)
                         } else followUp(profileId, step, since, height)
                     }
@@ -1019,6 +1066,13 @@ class EngineHost(
     }
 
     /** A screen profile that applied, once per profile and outcome every few seconds (ACCEPT_LEARNED "pf:<what>:<id>"). */
+    /**
+     * A live screen profile's follow-up tap after the accept (schema 5, "after_accept"), reported as pf:follow (audit
+     * D-08: handed to a listener method nothing implemented, every follow-up tap went unseen).
+     */
+    private fun reportFollowUp(id: String, step: Int, method: String) =
+        reportProfile(id, "follow:s$step.${method.lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '_' }.take(24)}")
+
     private fun reportProfile(id: String, what: String) {
         val kind = what.substringBefore(':')
         val key = "$kind:$id"
@@ -1163,8 +1217,10 @@ class EngineHost(
      * (the live accept test): never another app's.
      */
     /** Coordinates land on the ride app: its window (or Sabbaq's) is the active one, or the app window in front of all. */
-    private fun rideAppInFront(): Boolean = RideWindow.mayTapAt(
-        runCatching { service.rootInActiveWindow?.packageName?.toString() }.getOrNull()) { appOf(it, config()) != null || it == service.packageName } ||
+    // Sabbaq's own window only while the live accept test is armed (audit H-04: a coordinate touch or a key could land on
+    // Sabbaq's own screens, its settings or account deletion, whenever the driver switched to them during a tap).
+    private fun rideAppInFront(allowSelf: Boolean = app.sabbaq.service.LiveAcceptTest.isArmed()): Boolean = RideWindow.mayTapAt(
+        runCatching { service.rootInActiveWindow?.packageName?.toString() }.getOrNull()) { appOf(it, config()) != null || (allowSelf && it == service.packageName) } ||
         frontRideRoot(config()) != null
 
     /**
@@ -1188,7 +1244,6 @@ class EngineHost(
     }.getOrNull()
 
     /** The accept tone and buzz for an accept another path confirmed (the notification path). Main thread. */
-    fun acceptFeedback() = playAcceptTone()
 
     /** The active window's root, or — when that is not the ride app's — the ride app's window in front (lock screen, overlay). */
     private fun activeOrFrontRideRoot(cfg: EngineConfig): AccessibilityNodeInfo? {
@@ -1247,7 +1302,7 @@ class EngineHost(
         val cfg = config()
         val root = activeOrFrontRideRoot(cfg) ?: return null
         val pkg = root.packageName?.toString()
-        if (pkg == service.packageName) return x to y
+        if (pkg == service.packageName) return if (app.sabbaq.service.LiveAcceptTest.isArmed()) x to y else null
         val app = appOf(pkg, cfg) ?: return null
         // Fast: the point is on the accept control and the decision is fresh (the offer cannot have changed meanwhile).
         val pending = flow.pending
@@ -1366,6 +1421,8 @@ class EngineHost(
                     val button = if (root == null || app == null || !mine) null else runCatching { DirectionsButton.find(LiveNode(root), app, config().policy) }.getOrNull()
                     postSafe("directions_read") {
                         when {
+                            // The gate shut since the accept (audit H-08): no tap, and no trip mode after it.
+                            !allowed() -> Unit
                             app == null -> startTripMode(accepted)
                             button != null -> { clickLadder(button, offerTouch = false); startTripMode(accepted) }
                             attempt + 1 >= DirectionsButton.DELAYS_MS.size -> {
@@ -1382,7 +1439,7 @@ class EngineHost(
     }
 
     private fun startTripMode(accepted: RideApp?) {
-        if (accepted != null && config().tripModeEnabled && config().policy.switches.tripMode) tripMode.start(accepted, config().policy)
+        if (accepted != null && allowed() && config().tripModeEnabled && config().policy.switches.tripMode) tripMode.start(accepted, config().policy)
     }
 
     private fun handleOutcome(outcome: PendingOutcome) {
@@ -1448,6 +1505,8 @@ class EngineHost(
         /** Commands one answer may carry, and the package's timers waiting at once (a frame uses a handful of each). */
         const val HOST_MAX_CMDS = 32
         const val HOST_MAX_TIMERS = 16
+        const val HOST_IDLE_RELEASE_MS = 30_000L
+        const val LOCATION_CHECK_MS = 15_000L
         val HOST_REASON = Regex("^host_[a-z0-9_.:-]{1,43}$")
         val HOST_DETAIL = Regex("^[a-z0-9_.:=,-]{1,96}$")
     }

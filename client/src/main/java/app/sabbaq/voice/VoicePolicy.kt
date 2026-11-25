@@ -89,8 +89,6 @@ object VoiceRules {
         else -> StopCause.LicenseEnded
     }
 
-    /** The old call with the notifications flag, which no longer decides anything; kept until its caller moves. */
-
     fun line(cause: StopCause): String = when (cause) {
         StopCause.SignIn -> VoiceLines.SIGN_IN_NEEDED
         StopCause.DeviceMoved -> VoiceLines.STOPPED_DEVICE_MOVED

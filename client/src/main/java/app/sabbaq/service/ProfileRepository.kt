@@ -25,9 +25,6 @@ object ProfileRepository {
     @Volatile private var effective: List<RideProfile> = emptyList()
     @Volatile private var lastRefreshAt = 0L
 
-    /** Increments whenever [current] changes; the accessibility service rebuilds its parsers on it. */
-    @Volatile var revision: Int = 0
-        private set
 
     fun init(context: Context) {
         val app = context.applicationContext
@@ -77,7 +74,6 @@ object ProfileRepository {
         val merged = runCatching { Profiles.merge(bundled, remote) }.getOrDefault(bundled)
         if (merged != effective) {
             effective = merged
-            revision++
         }
     }
 }

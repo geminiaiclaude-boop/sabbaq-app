@@ -97,6 +97,7 @@ internal object RuntimeLabels {
             "license_invalid" -> "الاشتراك يحتاج تحقق" to "The subscription needs verification"
             "ready" -> "جاهزة" to "Ready"
             "destroyed", "interrupted" -> "توقفت الخدمة" to "The service stopped"
+            "destroyed_replaced" -> "أُغلقت نسخة قديمة من الخدمة بعد اتصال الجديدة" to "An old copy of the service ended after the new one connected"
             else -> when {
                 code.startsWith("active_") -> "تطبيق آخر في المقدمة" to "Another app in the foreground"
                 code.startsWith("keeper_") -> "حالة المتابعة" to "Monitoring state"

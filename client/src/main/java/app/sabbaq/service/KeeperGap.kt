@@ -1,6 +1,5 @@
 package app.sabbaq.service
 
-import android.content.Context
 import app.sabbaq.Settings
 import app.sabbaq.core.TelemetryStage
 import app.sabbaq.telemetry.TelemetryRepository
@@ -25,7 +24,7 @@ object KeeperGap {
         return "m=$minutes,via=$how"
     }
 
-    fun started(context: Context, action: String?) {
+    fun started(action: String?) {
         val now = System.currentTimeMillis()
         if (Settings.monitoringWanted) gapDetail(Settings.keeperAliveAtMs, now, action)?.let {
             TelemetryRepository.trace(TelemetryStage.PAUSED, "keeper_gap", detail = it)

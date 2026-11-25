@@ -92,9 +92,13 @@ class MonitoringTileService : TileService() {
     /** Opens [intent] and closes the shade; Android 14 only accepts a PendingIntent here. */
     private fun launch(intent: Intent) {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        // An action of its own (audit M-06): with none and request code 0, this PendingIntent was the very one of the
+        // keeper's and the bubble's notifications (extras are not part of a PendingIntent's identity), and
+        // FLAG_UPDATE_CURRENT gave their tap this route, or took it from the tile.
+        if (intent.action == null) intent.action = TILE_OPEN + (intent.getStringExtra(app.sabbaq.fleet.FloatingBubble.EXTRA_ROUTE) ?: "")
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent,
+                startActivityAndCollapse(PendingIntent.getActivity(this, TILE_REQUEST, intent,
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             } else {
                 @Suppress("DEPRECATION", "StartActivityAndCollapseDeprecated")
@@ -108,6 +112,9 @@ class MonitoringTileService : TileService() {
     }
 
     companion object {
+        private const val TILE_OPEN = "app.sabbaq.action.TILE_OPEN."
+        private const val TILE_REQUEST = 7301
+
         /** Asks Android to redraw the tile now: monitoring changed somewhere else (the app, the bubble, the keeper). */
         fun requestRefresh(context: Context) = runCatching {
             requestListeningState(context, ComponentName(context, MonitoringTileService::class.java))

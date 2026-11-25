@@ -31,8 +31,6 @@ internal class DeviceSetupSession(
     private var lastSeen = "none"
     private val check = Runnable { tick() }
 
-    val active: Boolean get() = step != null
-
     fun start(step: DeviceSetup.Step) {
         stop()
         val packages = DeviceSetup.packages(family)
