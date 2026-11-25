@@ -126,6 +126,17 @@ class PoiIndex(private val root: JsonObject) {
     }
 
     /** `item.callback`: the point stored under a national short address, nearest the driver. */
+    /**
+     * The points of other national short addresses in the cache with [code]'s four letters (region, city, district):
+     * the district a code names before its own building is known.
+     */
+    fun nationalPrefix(code: String): List<DoubleArray> {
+        if (code.length < 8) return emptyList()
+        val prefix = code.substring(0, 4)
+        return root.entries.asSequence().filter { (k, _) -> k.length == code.length && k.startsWith(prefix) && k != code && k.drop(4).all(Char::isDigit) }
+            .flatMap { (_, v) -> (v as? JsonObject)?.let { points(it) }.orEmpty().asSequence() }.take(20).toList()
+    }
+
     fun nationalCode(code: String, driverLat: Double, driverLng: Double): DoubleArray? {
         val value = root[code] as? JsonObject ?: return null
         val pts = points(value)

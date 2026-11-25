@@ -536,9 +536,14 @@ object GeocodeWorker {
             val lng = Math.round(near[1] * 2.0) / 2.0
             geocoder.getFromLocationName(text, 5, lat - 1.0, lng - 1.0, lat + 1.0, lng + 1.0)
         } else geocoder.getFromLocationName(text, 5)
+        // A national short address («JBSA2696», queued alone by the zone stage) carries no name to compare: its answer is
+        // kept when it is a building or street, never the city or district centre a geocoder falls back to.
+        val code = app.sabbaq.core.engine.zones.PlusCodes.nationalCode(text)?.takeIf { it.length == text.trim().length }
         return found.orEmpty().filter { a ->
-            val names = listOfNotNull(a.featureName, a.thoroughfare, a.premises, a.subLocality, a.getAddressLine(0))
-            app.sabbaq.core.engine.zones.GeocodeCheck.sameName(text, names)
+            if (code != null) !a.thoroughfare.isNullOrBlank() || (!a.featureName.isNullOrBlank() && a.featureName != a.locality &&
+                a.featureName != a.subLocality && a.featureName != a.adminArea)
+            else app.sabbaq.core.engine.zones.GeocodeCheck.sameName(text, listOfNotNull(a.featureName, a.thoroughfare, a.premises,
+                a.subLocality, a.getAddressLine(0)))
         }.map { doubleArrayOf(it.latitude, it.longitude) }
     }
 }

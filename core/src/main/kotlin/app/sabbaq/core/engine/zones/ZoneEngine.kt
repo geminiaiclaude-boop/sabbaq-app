@@ -246,7 +246,8 @@ class ZoneEngine(
         val code = PlusCodes.nationalCode(dest) ?: return byDistrict(dest, null) ?: Located(coords, "text", matchType, precision, null)
         val hit = env.poiIndex()?.nationalCode(code, dLat, dLng)
         if (hit != null) return Located(hit, "natl_code", matchType, 40.0, null)
-        return if (matchType != "exact") byDistrict(dest, code) ?: Located(null, "natl_code_pending", matchType, precision, code)
+        return if (matchType != "exact") byDistrict(dest, code) ?: byCodeDistrict(code)
+            ?: Located(null, "natl_code_pending", matchType, precision, code)
             else Located(coords, "text", matchType, precision, code)
     }
 
@@ -255,6 +256,19 @@ class ZoneEngine(
      * outlines on the phone, an area that decides a zone only when it lies wholly inside or outside it. Only after an
      * exact name failed, over the city's ~150 districts in memory: the offer waits under a millisecond for it.
      */
+    /**
+     * A national short address whose building is not cached yet: its first four letters name its district, so another
+     * cached code of the same four letters places it in the district outline around that one (one district only).
+     */
+    private fun byCodeDistrict(code: String): Located? {
+        val districts = env.districts()
+        if (districts.isEmpty()) return null
+        val around = env.poiIndex()?.nationalPrefix(code).orEmpty().mapNotNull { CityIndex.districtAround(districts, it[0], it[1]) }
+        val d = around.distinctBy { it.name }.singleOrNull() ?: return null
+        val (centre, radiusM) = DistrictMatch.centre(d.ring)
+        return Located(centre, "district", "exact", radiusM, code, d.ring)
+    }
+
     private fun byDistrict(dest: String, code: String?): Located? {
         if (lastResolved?.coords?.matchType == "exact" && lastResolved?.text == dest) return null
         val d = DistrictMatch.find(dest, env.districts()) ?: return null
