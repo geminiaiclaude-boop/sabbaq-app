@@ -416,8 +416,11 @@ object GeocodeWorker {
                     SupabaseClient.GeocodeAnswer.NotFound -> return Answer(emptyList(), fromServer = true, serverSaidNone = true)
                     SupabaseClient.GeocodeAnswer.Unavailable -> emptyList()
                 }
+                // Each answer only when it names the place (GeocodeCheck): a service's nearest guess for a street it
+                // does not know (a station, a clinic, the city's centre) was kept as the destination (2026-11-24).
                 "phone" -> local(runCatching { androidGeocoder(context, text, near) }.getOrDefault(emptyList()))
-                "photon" -> local(CityIndexStore.suggestRemote(text, 3).flatMap { it.points.take(1) })
+                "photon" -> local(CityIndexStore.suggestRemote(text, 3)
+                    .filter { app.sabbaq.core.engine.zones.GeocodeCheck.sameName(text, it.names) }.flatMap { it.points.take(1) })
                 "nominatim" -> local(runCatching { nominatim(text, near) }.getOrDefault(emptyList()))
                 else -> emptyList()
             }
@@ -493,7 +496,11 @@ object GeocodeWorker {
         nominatimJson(text, near).mapNotNull { o ->
             val lat = o["lat"]?.jsonPrimitive?.content?.toDoubleOrNull()
             val lng = o["lon"]?.jsonPrimitive?.content?.toDoubleOrNull()
-            if (lat == null || lng == null) null else doubleArrayOf(lat, lng)
+            // Every name the map gives the answer (`namedetails`), Latin and Arabic, and its display name.
+            val names = listOfNotNull(o["display_name"]?.jsonPrimitive?.content) +
+                ((o["namedetails"] as? JsonObject)?.values?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty())
+            if (lat == null || lng == null || !app.sabbaq.core.engine.zones.GeocodeCheck.sameName(text, names)) null
+            else doubleArrayOf(lat, lng)
         }
 
     private fun nominatimJson(text: String, near: DoubleArray?): List<JsonObject> {
@@ -503,7 +510,7 @@ object GeocodeWorker {
             val lng = Math.round(it[1] * 2.0) / 2.0
             "&viewbox=${lng - 1.0},${lat + 1.0},${lng + 1.0},${lat - 1.0}"
         }.orEmpty()
-        val url = URL("https://nominatim.openstreetmap.org/search?q=$q&format=jsonv2&limit=5&countrycodes=sa,jo&accept-language=ar,en$box")
+        val url = URL("https://nominatim.openstreetmap.org/search?q=$q&format=jsonv2&limit=5&namedetails=1&countrycodes=sa,jo&accept-language=ar,en$box")
         val conn = url.openConnection() as HttpURLConnection
         return try {
             conn.connectTimeout = 8_000
@@ -521,13 +528,18 @@ object GeocodeWorker {
     @Suppress("DEPRECATION")
     private fun androidGeocoder(context: Context, text: String, near: DoubleArray?): List<DoubleArray> {
         if (!Geocoder.isPresent()) return emptyList()
-        val geocoder = Geocoder(context)
+        // Asked in the address's own script, so the names it answers with can be compared with the address.
+        val latin = text.none { it in '\u0600'..'\u06FF' }
+        val geocoder = Geocoder(context, if (latin) java.util.Locale.ENGLISH else java.util.Locale("ar"))
         val found = if (near != null) {
             val lat = Math.round(near[0] * 2.0) / 2.0
             val lng = Math.round(near[1] * 2.0) / 2.0
             geocoder.getFromLocationName(text, 5, lat - 1.0, lng - 1.0, lat + 1.0, lng + 1.0)
         } else geocoder.getFromLocationName(text, 5)
-        return found.orEmpty().map { doubleArrayOf(it.latitude, it.longitude) }
+        return found.orEmpty().filter { a ->
+            val names = listOfNotNull(a.featureName, a.thoroughfare, a.premises, a.subLocality, a.getAddressLine(0))
+            app.sabbaq.core.engine.zones.GeocodeCheck.sameName(text, names)
+        }.map { doubleArrayOf(it.latitude, it.longitude) }
     }
 }
 
