@@ -20,7 +20,8 @@ object RemoteEngineStore {
     private const val MAX_BYTES = 12L * 1024 * 1024
     // No redirect is followed: the package comes from Sabbaq's own storage or not at all (audit A2-02).
     private val client by lazy {
-        OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS)
+        // A whole-call limit too (audit 03 M-03): a link trickling bytes held the one loader thread without end.
+        OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).callTimeout(3, TimeUnit.MINUTES)
             .followRedirects(false).followSslRedirects(false).build()
     }
 
@@ -49,7 +50,8 @@ object RemoteEngineStore {
                 val body = response.body ?: return null to "empty"
                 if (body.contentLength() > MAX_BYTES) return null to "too_large"
                 body.byteStream().use { input ->
-                    val out = java.io.ByteArrayOutputStream()
+                    // Sized to the announced length: no doubling copies of a megabytes package on a small phone.
+                    val out = java.io.ByteArrayOutputStream(body.contentLength().takeIf { it in 1..MAX_BYTES }?.toInt() ?: (1024 * 1024))
                     val buf = ByteArray(64 * 1024)
                     var total = 0L
                     while (true) {

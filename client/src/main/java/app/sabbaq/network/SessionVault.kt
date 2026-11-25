@@ -26,10 +26,32 @@ internal object SessionVault {
 
     fun save(context: Context, refreshToken: String, deviceId: String): Boolean = runCatching {
         require(SEPARATOR !in refreshToken && SEPARATOR !in deviceId)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
-        val sealed = cipher.iv + cipher.doFinal("$refreshToken$SEPARATOR$deviceId".toByteArray(Charsets.UTF_8))
+        val sealed = try {
+            seal(refreshToken, deviceId)
+        } catch (e: Exception) {
+            // A key the Keystore can no longer use is deleted and made again once (audit 03 H-03): kept, every save
+            // failed with it until the app's data was wiped, and the driver was signed out at every restart.
+            if (!deadKey(e)) throw e
+            dropKey()
+            seal(refreshToken, deviceId)
+        }
         prefs(context).edit().putString(FIELD, Base64.encodeToString(sealed, Base64.NO_WRAP)).commit()
     }.getOrDefault(false)
+
+    private fun seal(refreshToken: String, deviceId: String): ByteArray {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
+        return cipher.iv + cipher.doFinal("$refreshToken$SEPARATOR$deviceId".toByteArray(Charsets.UTF_8))
+    }
+
+    /** The key itself is gone for good: invalidated by the system or unreadable from the Keystore. */
+    internal fun deadKey(e: Throwable): Boolean = e is android.security.keystore.KeyPermanentlyInvalidatedException ||
+        e is java.security.UnrecoverableKeyException || e.cause is java.security.UnrecoverableKeyException
+
+    /** Deletes the key, so the next save makes a new one; what it sealed can never be opened again anyway. */
+    @Synchronized
+    private fun dropKey() {
+        runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(KEY_ALIAS) }
+    }
 
     fun load(context: Context): Saved? = runCatching {
         val sealed = Base64.decode(prefs(context).getString(FIELD, null) ?: return null, Base64.NO_WRAP)
@@ -44,9 +66,10 @@ internal object SessionVault {
         // A key invalidated by the system (e.g. lock-screen reset) or tampered data can never be
         // opened again: start clean. Any other failure (a Keystore that is still starting right
         // after boot) is transient; wiping then would sign the driver out on every unlucky reboot.
-        if (error is javax.crypto.AEADBadTagException || error is android.security.keystore.KeyPermanentlyInvalidatedException ||
-            error is java.security.UnrecoverableKeyException || error is IllegalArgumentException) {
+        if (error is javax.crypto.AEADBadTagException || deadKey(error) || error is IllegalArgumentException) {
             clear(context)
+            // The dead key goes with the record it sealed (audit 03 H-03), so the sign-in that follows can save again.
+            if (deadKey(error)) dropKey()
             null
         } else {
             throw VaultUnavailableException(error)

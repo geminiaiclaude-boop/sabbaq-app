@@ -32,6 +32,13 @@ class SingleRun {
         if (!mutex.tryLock()) return busy
         try { return block() } finally { mutex.unlock() }
     }
+
+    /** [block] now, on the caller's thread, only while no run holds the lock; false when one does. */
+    fun runNow(block: () -> Unit): Boolean {
+        if (!mutex.tryLock()) return false
+        try { block() } finally { mutex.unlock() }
+        return true
+    }
 }
 
 /**
@@ -63,9 +70,15 @@ object ApkUpdater {
     internal fun trustedUrl(url: String, supabaseUrl: String = app.sabbaq.BuildConfig.SUPABASE_URL): Boolean {
         val u = url.toHttpUrlOrNull() ?: return false
         val base = supabaseUrl.toHttpUrlOrNull() ?: return false
+        // The segments themselves, the file name plain (audit 03 H-07): an encoded «%2e%2e» or «%2f» passed a prefix check
+        // on the encoded path, and no user, query or fragment is part of a release address.
         return u.isHttps && u.host == base.host && u.port == base.port &&
-            u.encodedPath.startsWith("/storage/v1/object/public/releases/") && u.encodedPath.endsWith(".apk")
+            u.username.isEmpty() && u.password.isEmpty() && u.query == null && u.fragment == null &&
+            u.encodedPathSegments.size == 6 && u.encodedPathSegments.take(5) == listOf("storage", "v1", "object", "public", "releases") &&
+            RELEASE_FILE.matches(u.encodedPathSegments[5])
     }
+
+    private val RELEASE_FILE = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\\.apk$")
 
     private val single = SingleRun()
 
@@ -89,7 +102,9 @@ object ApkUpdater {
             return@run true
         }
         // A file downloaded before is checked again before it is handed to the installer: the cache can change meanwhile.
-        val ready = (state.value as? State.Ready)?.takeIf { it.code == release.latestCode && it.file.isFile && sha256Of(it.file) == release.apkSha256 }
+        // Hashed off the main thread (audit 03 M-02: tens of megabytes on Main froze the screen after the install permission).
+        val ready = (state.value as? State.Ready)?.takeIf { it.code == release.latestCode && it.file.isFile &&
+                withContext(Dispatchers.IO) { sha256Of(it.file) } == release.apkSha256 }
             ?: download(context, release) ?: return@run false
         install(context, ready.file, ready.code)
     }
@@ -99,11 +114,15 @@ object ApkUpdater {
      * this version or older (and any stray file) unless an update is under way.
      */
     fun cleanUpAfterUpdate(context: Context, installedCode: Long) {
-        if (single.busy || state.value is State.Downloading) return
-        runCatching {
-            val dir = File(context.cacheDir, UPDATES_DIR)
-            val names = dir.list()?.toList().orEmpty()
-            staleFiles(names, installedCode).forEach { File(dir, it).delete() }
+        if (state.value is State.Downloading) return
+        // Under the update's own lock (audit 03 M-02): checked, then deleting, a download that started between the two
+        // lost its «.part» file.
+        single.runNow {
+            runCatching {
+                val dir = File(context.cacheDir, UPDATES_DIR)
+                val names = dir.list()?.toList().orEmpty()
+                staleFiles(names, installedCode).forEach { File(dir, it).delete() }
+            }
         }
     }
 
@@ -186,9 +205,11 @@ object ApkUpdater {
             // checks them itself and refuses another key, so only there an unreadable signer is let through.
             return if (Build.VERSION.SDK_INT >= 28) "unsigned_apk" else null
         }
-        if (ours.isNotEmpty() && theirs != ours) return "signature_mismatch"
+        // A rotated key passes when the release's own signing history holds the installed key (audit 03 I-04): Android
+        // accepts that update by its v3 lineage, and comparing the current signers alone refused it.
+        if (ours.isNotEmpty() && theirs != ours && !lineage(archive).containsAll(ours)) return "signature_mismatch"
         // The release's certificate is one the build pins (SIGNING_CERT_SHA256), as the tamper check reads it.
-        val pins = app.sabbaq.BuildConfig.SIGNING_CERT_SHA256.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val pins = app.sabbaq.BuildConfig.SIGNING_CERT_SHA256.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
         return if (pins.isNotEmpty() && theirs.none { it in pins }) "signature_unpinned" else null
     }
 
@@ -206,6 +227,14 @@ object ApkUpdater {
         if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
 
     @Suppress("DEPRECATION")
+    /** Every certificate in [info]'s signing history (Android 9+: the v3 rotation lineage); empty below it. */
+    private fun lineage(info: PackageInfo): Set<String> {
+        if (Build.VERSION.SDK_INT < 28) return emptySet()
+        return info.signingInfo?.signingCertificateHistory.orEmpty().map { sig ->
+            MessageDigest.getInstance("SHA-256").digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
+        }.toSet()
+    }
+
     private fun signers(info: PackageInfo): Set<String> {
         val raw = if (Build.VERSION.SDK_INT >= 28) {
             info.signingInfo?.let { si -> si.apkContentsSigners?.takeIf { it.isNotEmpty() } ?: si.signingCertificateHistory }

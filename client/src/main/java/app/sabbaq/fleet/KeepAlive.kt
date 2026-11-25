@@ -32,6 +32,7 @@ object KeepAlive {
     private const val WATCHDOG_MS = 15 * 60_000L
     private const val REQUEST_WATCHDOG = 4101
     private const val REQUEST_SOON = 4102
+    private const val KEY_SEEN_EXITS = "seen_exits"
     private const val PREFS = "sabbaq_fleet"
     private const val KEY_LAST_EXIT = "last_exit_ts"
     private const val KEY_LAST_NUDGE = "last_kill_nudge"
@@ -54,7 +55,8 @@ object KeepAlive {
         val app = context.applicationContext
         val alarms = app.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val pending = pending(app, REQUEST_WATCHDOG)
-        if (!Settings.monitoringWanted) { alarms.cancel(pending); return }
+        // The soon-restart alarm goes too (audit 03 N-05): set just before monitoring stopped, it still woke the watchdog.
+        if (!Settings.monitoringWanted) { alarms.cancel(pending); alarms.cancel(pending(app, REQUEST_SOON)); return }
         runCatching { alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + WATCHDOG_MS, pending) }
     }
 
@@ -135,11 +137,16 @@ object KeepAlive {
         val ctx = context.applicationContext
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val since = prefs.getLong(KEY_LAST_EXIT, 0L)
-        val exits = runCatching {
+        // The exits already reported, by time and process (audit 03 N-05): with the newest time alone, a clock set back
+        // made every later exit «older» and none was reported again.
+        val seen = prefs.getString(KEY_SEEN_EXITS, null)?.split(',')?.filter { it.isNotEmpty() }?.toHashSet()
+        val all = runCatching {
             (ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getHistoricalProcessExitReasons(ctx.packageName, 0, 16)
-        }.getOrNull().orEmpty().filter { it.timestamp > since }
+        }.getOrNull().orEmpty()
+        val exits = all.filter { if (seen != null) "${it.timestamp}:${it.pid}" !in seen else it.timestamp > since }
         if (exits.isEmpty()) return
-        prefs.edit().putLong(KEY_LAST_EXIT, exits.maxOf { it.timestamp }).apply()
+        prefs.edit().putLong(KEY_LAST_EXIT, maxOf(since, exits.maxOf { it.timestamp }))
+            .putString(KEY_SEEN_EXITS, all.joinToString(",") { "${it.timestamp}:${it.pid}" }).apply()
         // The first run only anchors the timestamp, so an install never replays old history.
         if (since == 0L) return
         for (exit in exits.sortedBy { it.timestamp }) {

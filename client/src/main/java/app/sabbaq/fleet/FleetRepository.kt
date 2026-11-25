@@ -1,5 +1,6 @@
 package app.sabbaq.fleet
 
+import kotlinx.coroutines.sync.withLock
 import android.content.Context
 import android.os.SystemClock
 import app.sabbaq.BuildConfig
@@ -55,7 +56,11 @@ object FleetRepository {
     fun updateState(): UpdateState = releaseState.value.state(BuildConfig.VERSION_CODE.toLong())
 
     /** Below the published minimum: the gate refuses taps until the driver updates. */
-    fun updateRequired(): Boolean = updateState() == UpdateState.REQUIRED
+    /**
+     * The release's minimum, or the licence answer's (audit 03 H-08: the licence's forced update reached the notice and
+     * not the tap gate, which read the release checked every 6 hours alone, so an old build went on accepting).
+     */
+    fun updateRequired(): Boolean = updateState() == UpdateState.REQUIRED || app.sabbaq.network.SupabaseClient.appUpdateRequired
 
     fun lexicon(): SharedLexicon = lexicon
 
@@ -87,7 +92,12 @@ object FleetRepository {
      * [app.sabbaq.core.RetrySchedule] (owner, 2026-11-11), so a phone offline at that moment catches up by itself.
      * True when every part was fetched (or there is nothing to fetch yet).
      */
-    suspend fun refreshIfStale(force: Boolean = false): Boolean {
+    suspend fun refreshIfStale(force: Boolean = false): Boolean = refreshing.withLock { refreshLocked(force) }
+
+    /** The screen, the monitoring service and the update job ask together: one round of the five fetches at a time (audit 03 M-06). */
+    private val refreshing = kotlinx.coroutines.sync.Mutex()
+
+    private suspend fun refreshLocked(force: Boolean): Boolean {
         val now = SystemClock.elapsedRealtime()
         if (!force && lastRefreshAt != 0L && now - lastRefreshAt < REFRESH_INTERVAL_MS) return true
         if (!SupabaseClient.hasSavedSession()) return true
@@ -95,6 +105,11 @@ object FleetRepository {
         // want of it and the retry loop ran on for nothing (audit A4-05).
         if (SupabaseClient.accountKey() == null) {
             try { SupabaseClient.restoreSession() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
+        }
+        // Still no session (offline): the five calls would all fail for want of it (audit 03 M-06); the retry asks later.
+        if (SupabaseClient.accountKey() == null) {
+            if (!BackgroundRetry.running(RETRY_KEY)) BackgroundRetry.retry(RETRY_KEY) { refreshIfStale(force = true) }
+            return false
         }
         val prefs = appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         var any = false
@@ -108,7 +123,8 @@ object FleetRepository {
         }
         SupabaseClient.sharedLexicon().getOrNull().also { if (it == null) all = false }?.let { o ->
             val l = FleetParser.lexicon(o) ?: return@let
-            if (l.version != lexicon.version) { lexicon = l; merged = null }
+            // The words themselves (audit 03 M-06): a list republished under the same version is taken too.
+            if (l != lexicon) { lexicon = l; merged = null }
             shadow = FleetParser.shadow(o)
             prefs?.edit()?.putString(KEY_LEXICON, o.toString())?.apply()
             any = true

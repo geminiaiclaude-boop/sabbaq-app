@@ -30,6 +30,12 @@ object BackgroundRetry {
         }
     }
 
+    /** Signing out stops every loop (audit 03 M-06): they asked on for an account no longer here. */
+    fun cancelAll() = synchronized(loops) {
+        loops.values.forEach { it.cancel() }
+        loops.clear()
+    }
+
     /** True while [key]'s retry loop is running (the fetch it repeats must not start a second loop). */
     fun running(key: String): Boolean = synchronized(loops) { loops[key]?.isActive == true }
 }

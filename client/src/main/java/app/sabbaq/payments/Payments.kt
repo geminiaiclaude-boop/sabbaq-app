@@ -2,8 +2,6 @@ package app.sabbaq.payments
 
 import kotlinx.coroutines.sync.withLock
 import app.sabbaq.network.SupabaseClient
-import app.sabbaq.network.SupabaseClient.FeatureException
-import app.sabbaq.network.SupabaseClient.FeatureFailure
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -33,8 +31,8 @@ import java.util.Locale
  * the card without sending it ([abandon]); once a request carries it ([committed]) it is the request's and stays.
  */
 class ReceiptOnce {
-    private var photo: ByteArray? = null
-    private var path: String? = null
+    @Volatile private var photo: ByteArray? = null
+    @Volatile private var path: String? = null
     // Two taps on «send» at once uploaded the photo twice and the first copy stayed (audit A4-13): one at a time.
     private val mutex = kotlinx.coroutines.sync.Mutex()
 
@@ -60,8 +58,9 @@ class ReceiptOnce {
 
     /** The card closes (or the photo is removed) with a stored photo no request uses: delete it. */
     suspend fun abandon(delete: suspend (String) -> Unit) {
-        val stored = path ?: return
-        photo = null; path = null
+        // After an upload still on its way (audit 03 M-04): read before it ended, the path was null, and the photo the
+        // upload then stored stayed in the bucket with nothing to remove it.
+        val stored = mutex.withLock { path?.also { photo = null; path = null } } ?: return
         runCatching { delete(stored) }
     }
 }
@@ -95,11 +94,14 @@ object Payments {
         fun amountFor(months: Int): Int? {
             if (months !in 1..24) return null
             plans.firstOrNull { it.months == months }?.let { return it.amountMinor }
+            // No month price: no amount to show, not 0.01 (audit 03 I-03).
+            if (monthMinor <= 0) return null
             val pct = discountFor(months)
             return maxOf(1, Math.round(monthMinor.toDouble() * months * (100 - pct) / 100).toInt())
         }
 
-        fun fullFor(months: Int): Int? = if (months !in 1..24) null else plans.firstOrNull { it.months == months }?.fullMinor ?: (monthMinor * months)
+        fun fullFor(months: Int): Int? = if (months !in 1..24) null else plans.firstOrNull { it.months == months }?.fullMinor
+            ?: (monthMinor * months).takeIf { monthMinor > 0 }
         fun discountFor(months: Int): Int = plans.filter { it.months <= months }.maxByOrNull { it.months }?.discountPct ?: 0
     }
 
@@ -167,7 +169,7 @@ object Payments {
             enabled = o.bool("enabled") == true,
             currency = o.str("currency") ?: "SAR",
             monthMinor = o.int("month_minor") ?: 0,
-            plans = (o["plans"] as? JsonArray).orEmpty().map { it.jsonObject }.map {
+            plans = (o["plans"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.map {
                 Plan(it.int("months") ?: 1, it.int("amount_minor") ?: 0, it.int("full_minor") ?: 0, it.int("discount_pct") ?: 0)
             },
             promoPct = o.int("promo_pct") ?: 0,
@@ -175,7 +177,7 @@ object Payments {
             promoEndsAt = o.str("promo_ends_at")?.let(::instant),
             iban = o.str("iban"), cliq = o.str("cliq"), accountName = o.str("account_name"), bankName = o.str("bank_name"),
             note = o.str("note"), whatsapp = o.str("whatsapp"),
-            requests = (o["requests"] as? JsonArray).orEmpty().map { it.jsonObject }.map {
+            requests = (o["requests"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.map {
                 Request(it.long("id") ?: 0, it.int("months") ?: 0, it.int("amount_minor") ?: 0, it.str("currency") ?: "SAR",
                     it.str("reference").orEmpty(), it.str("status") ?: "pending", it.str("note"), it.str("created_at").orEmpty(), it.str("reviewed_at"))
             },

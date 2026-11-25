@@ -77,7 +77,8 @@ object ScreenSamples {
         }
     }
 
-    private suspend fun drainOutbox(): Boolean =
+    // Signed out, nothing is sent and nothing retried (audit 03 M-06); the samples wait for the next session's start.
+    private suspend fun drainOutbox(): Boolean = if (!SupabaseClient.hasSavedSession()) true else
         outbox?.drain(System.currentTimeMillis()) { body -> sentFor(SupabaseClient.ingestScreenSample(body)) } ?: true
 
     /** Stored, or refused for good (REJECTED): done. Offline, server trouble or no session: keep and retry. */
@@ -104,6 +105,9 @@ object ScreenSamples {
         runCatching {
             walker.execute {
                 runCatching {
+                    // The window is still the one decided on (audit 03 N-02): a screen the app moved to meanwhile (the
+                    // driver's wallet or account) is never walked word for word.
+                    if (!screen.refresh()) return@runCatching
                     val cap = missCap(screen)
                     val base = ScreenSampler.capture(screen, emptySet(), verbatim = true, maxNodes = cap)
                     val nodes = base.nodes.take(cap - 1) + ScreenSampler.Node("SabbaqRead", "", intArrayOf(0, 0, 0, 0), false, true, read.take(40), 0)
@@ -180,6 +184,7 @@ object ScreenSamples {
         runCatching {
             walker.execute {
                 runCatching {
+                    if (!screen.refresh()) return@runCatching
                     val sample = learningSample(screen, key)
                     if (!markSent(app, sample.signature)) return@runCatching
                     val body = encode(provider, targetVersion(app, packageName), key, sample)
@@ -197,6 +202,8 @@ object ScreenSamples {
      */
     fun captureNotification(provider: String, packageName: String?, reason: String, lines: List<String>) {
         val app = appContext ?: return
+        // A listed ride app's notification only, as every other capture (audit 03 M-06).
+        if (!RideApps.isListed(packageName)) return
         if (lines.none { it.isNotBlank() }) return
         val key = reason.lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '_' }.take(32).ifEmpty { return }
         val now = SystemClock.elapsedRealtime()

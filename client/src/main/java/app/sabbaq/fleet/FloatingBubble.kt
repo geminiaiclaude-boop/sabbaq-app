@@ -70,7 +70,7 @@ object BubbleEdge {
 object FloatingBubble {
     // Created on first use: loading this object must not touch the main looper (unit tests, early starts).
     private val main by lazy { Handler(Looper.getMainLooper()) }
-    private var host: Context? = null
+    @Volatile private var host: Context? = null
     private var root: FrameLayout? = null
     private var params: WindowManager.LayoutParams? = null
     private var collapsed: View? = null
@@ -83,10 +83,6 @@ object FloatingBubble {
     private var breathing: ValueAnimator? = null
 
     fun permitted(context: Context): Boolean = AndroidSettings.canDrawOverlays(context)
-
-    fun permissionIntent(context: Context): Intent =
-        app.sabbaq.ui.SettingsHighlight.forApp(context, Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     /**
      * Opens "display over other apps" on Sabbaq's own switch, as the reference does: the public
@@ -335,7 +331,13 @@ object FloatingBubble {
     }
 
     /** The reference's snapToEdge: nearest side in 300 ms, within [BubbleEdge]'s margins. */
-    private fun snapToEdge(wm: WindowManager, view: View, lp: WindowManager.LayoutParams) {
+    private fun snapToEdge(wm: WindowManager, view: View, lp: WindowManager.LayoutParams, tries: Int = 0) {
+        // Not measured yet: asked again after the next frame, a few times (audit 03 M-07: with a width of 0 the target was
+        // the screen's right edge itself, the control went off screen and that place was saved).
+        if (view.width <= 0) {
+            if (tries < 5) view.post { snapToEdge(wm, view, lp, tries + 1) }
+            return
+        }
         val metrics = view.resources.displayMetrics
         val target = if (lp.x + view.width / 2 < metrics.widthPixels / 2) 0 else metrics.widthPixels - view.width
         val rangeY = BubbleEdge.yRange(metrics.heightPixels, view.height, metrics.density)

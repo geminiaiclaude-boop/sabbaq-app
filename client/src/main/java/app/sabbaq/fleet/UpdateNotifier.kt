@@ -60,8 +60,12 @@ object UpdateNotifier {
         createChannel(app, ar)
         val required = state == UpdateState.REQUIRED
         val notes = (if (ar) release.notesAr else release.notesEn).trim()
-        val title = app.getString(if (required) R.string.upd_notif_required_t else R.string.upd_notif_available_t, release.latestName)
-        val text = notes.ifBlank { app.getString(R.string.upd_notif_body) }
+        // In Sabbaq's language, not the phone's (audit 03 M-07): below Android 13 the app's chosen locale reaches its
+        // activities only, and the title and button came out in the other language than the notes.
+        val words = app.createConfigurationContext(android.content.res.Configuration(app.resources.configuration)
+            .apply { setLocale(java.util.Locale(if (ar) "ar" else "en")) })
+        val title = words.getString(if (required) R.string.upd_notif_required_t else R.string.upd_notif_available_t, release.latestName)
+        val text = notes.ifBlank { words.getString(R.string.upd_notif_body) }
         val open = PendingIntent.getActivity(
             app, NOTIFICATION_ID,
             // Its own action: PendingIntents that differ only in extras are one PendingIntent, and the route would be lost.
@@ -82,7 +86,7 @@ object UpdateNotifier {
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(open)
-            .addAction(0, app.getString(R.string.upd_now), open)
+            .addAction(0, words.getString(R.string.upd_now), open)
             .build()
         runCatching { NotificationManagerCompat.from(app).notify(NOTIFICATION_ID, notification) }
             .onSuccess { prefs.edit().putLong(KEY_NOTIFIED, release.latestCode).apply() }
@@ -113,7 +117,13 @@ class UpdateCheckJob : JobService() {
 
     override fun onStartJob(params: JobParameters?): Boolean {
         work = scope.launch {
-            runCatching { FleetRepository.refreshIfStale(force = true) }
+            // A stop from Android cancels the check (audit 03 M-05), it never runs on and reports itself finished.
+            try {
+                FleetRepository.refreshIfStale(force = true)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
             jobFinished(params, false)
         }
         return true
@@ -122,6 +132,11 @@ class UpdateCheckJob : JobService() {
     override fun onStopJob(params: JobParameters?): Boolean {
         work?.cancel()
         return true
+    }
+
+    override fun onDestroy() {
+        scope.coroutineContext[Job]?.cancel()
+        super.onDestroy()
     }
 
     companion object {

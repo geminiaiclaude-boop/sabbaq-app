@@ -12,7 +12,6 @@ import app.sabbaq.core.engine.EnginePolicy
 import app.sabbaq.core.engine.ParsedRide
 import app.sabbaq.core.engine.ReaderWarmup
 import app.sabbaq.core.engine.RideApp
-import app.sabbaq.core.engine.RideApps
 import app.sabbaq.core.engine.UiNode
 import app.sabbaq.core.engine.remote.EngineCode
 import app.sabbaq.core.engine.remote.EngineCodeSignature
@@ -68,7 +67,33 @@ object RemoteEngine {
         // configuration's, and a hash of 0 never counted as configured).
         @Volatile var configuredKey = ""
         @Volatile var lastCfg: EngineConfig? = null
+        /** The policy text [configuredKey] was made with: a newer one is configured even with the same settings. */
+        @Volatile var lastPolicy: String? = null
         @Volatile var closed = false
+        /** Self-testing while loading: a read failing in the self-test is the load's, not the runtime's (audit 03 H-06). */
+        @Volatile var testing = true
+        /** Calls on the isolate now: it runs one at a time, so a call queued behind another waits its turn. */
+        val inFlight = java.util.concurrent.atomic.AtomicInteger()
+    }
+
+    /** A call that timed out only because another one held the isolate: no failure of the package. */
+    private class QueuedTimeout : Exception()
+
+    /**
+     * One evaluation within [timeoutMs] (audit 03 N-06): a timed-out call is cancelled, not left queued on the one-thread
+     * isolate, and a timeout behind another call (the main thread's hook behind a read) is not counted toward a restart.
+     */
+    private fun eval(a: Active, call: String, timeoutMs: Long): String? {
+        val queued = a.inFlight.getAndIncrement() > 0
+        val future = a.iso.evaluateJavaScriptAsync(call)
+        try {
+            return future.get(timeoutMs, TimeUnit.MILLISECONDS)
+        } catch (e: java.util.concurrent.TimeoutException) {
+            future.cancel(true)
+            throw if (queued) QueuedTimeout() else e
+        } finally {
+            a.inFlight.decrementAndGet()
+        }
     }
     @Volatile private var active: Active? = null
     @Volatile private var policyJson: String = ""
@@ -93,10 +118,15 @@ object RemoteEngine {
         val app = context.applicationContext
         appContext = app
         policyJson = rawPolicy
-        active?.configuredKey = ""
+        // The fast path in configure compares the policy text too (audit 03 H-06: a configure running on the old policy
+        // wrote its key back after this reset, and the new policy never reached the package).
+        active?.let { it.configuredKey = ""; it.lastPolicy = null }
         val ref = policy.code
         if (ref == null) { wanted = null; loader.execute { close("none") }; return }
-        if (ref == loaded && state != State.FAILED) return
+        // The package running now, asked again: kept. A package still loading is replaced by this one (audit 03 H-06:
+        // back to v5 while v6 loaded, v6 went on and was installed).
+        if (ref == loaded && state == State.READY) { wanted = ref; return }
+        if (ref == wanted && state == State.LOADING) return
         wanted = ref
         reloadGapMs = RELOAD_FIRST_MS
         loader.execute { load(app, ref) }
@@ -146,8 +176,11 @@ object RemoteEngine {
                 iso.addOnTerminatedCallback(loader) { info ->
                     if (a.closed || a !== active) return@addOnTerminatedCallback
                     report("rc_terminated", "v=${ref.version},s=${info.status}")
+                    // Another package is wanted now: this one closes with its sandbox (audit 03 M-03: left LOADING with the
+                    // sandbox open); the wanted one's load is already queued by the policy that named it.
+                    if (wanted != ref) { close("terminated"); return@addOnTerminatedCallback }
                     active = null; a.closed = true; state = State.LOADING
-                    if (wanted == ref) load(context, ref)
+                    load(context, ref)
                 }
             }
             iso.evaluateJavaScriptAsync(String(bytes, Charsets.UTF_8)).get(30, TimeUnit.SECONDS)
@@ -177,6 +210,10 @@ object RemoteEngine {
                 times += SystemClock.uptimeMillis() - t0
             } }
             val median = times.sorted().let { it.getOrElse(it.size / 2) { -1L } }
+            // Withdrawn while it loaded: never installed, and the floor is not raised for it (audit 03 H-06), so the
+            // package the policy went back to can still load.
+            if (wanted != ref) { close("withdrawn"); return }
+            a.testing = false
             liveHere = ref.live
             reloadGapMs = RELOAD_FIRST_MS
             selfTests.reset()
@@ -214,10 +251,11 @@ object RemoteEngine {
      */
     private fun configure(a: Active, cfg: EngineConfig, wait: Boolean): Boolean {
         // The same settings object as the last read: nothing to encode (the read path keeps its config until it changes).
-        if (cfg === a.lastCfg && a.configuredKey.isNotEmpty()) return true
+        val policy = policyJson
+        if (cfg === a.lastCfg && policy === a.lastPolicy && a.configuredKey.isNotEmpty()) return true
         val configJson = EngineConfigStore.encode(cfg)
         // A policy newer than the package loses only its phone-only keys (EnginePolicy.forPackage), not the package.
-        val forPackage = EnginePolicy.forPackage(policyJson, packageSchema)
+        val forPackage = EnginePolicy.forPackage(policy, packageSchema)
         val key = app.sabbaq.core.Num.digest(configJson + "\u0000" + forPackage)
         if (key == a.configuredKey) return true
         if (!wait) { loader.execute { if (!a.closed) configure(a, cfg, wait = true) }; return false }
@@ -231,6 +269,7 @@ object RemoteEngine {
             if (result != "ok") return false
             a.configuredKey = key
             a.lastCfg = cfg
+            a.lastPolicy = policy
             return true
         } finally {
             a.configLock.unlock()
@@ -308,11 +347,10 @@ object RemoteEngine {
         val a = active ?: return null
         if (!configure(a, cfg, wait = !onMain)) return null
         return try {
-            val answer = a.iso.evaluateJavaScriptAsync("$ENGINE.engineHook(${quote(point)}, ${quote(input.toString())})")
-                .get(timeoutMs.coerceIn(1L, READ_TIMEOUT_MS), TimeUnit.MILLISECONDS)
+            val answer = eval(a, "$ENGINE.engineHook(${quote(point)}, ${quote(input.toString())})", timeoutMs.coerceIn(1L, READ_TIMEOUT_MS))
             if (answer == null || answer == "null") null else json.parseToJsonElement(answer) as? kotlinx.serialization.json.JsonObject
         } catch (e: Exception) {
-            failed("hook_${point}_${e.javaClass.simpleName}".take(24), a)
+            if (e !is QueuedTimeout) failed("hook_${point}_${e.javaClass.simpleName}".take(24), a)
             null
         }
     }
@@ -324,11 +362,10 @@ object RemoteEngine {
         if (!configure(a, cfg, wait = !onMainThread())) { if (!onMainThread()) failed("configure", a); return null }
         return try {
             val (tree, _) = EngineCode.encodeTree(root, 2000)
-            val answer = a.iso.evaluateJavaScriptAsync("$ENGINE.engineVerify(${quote(app.name.lowercase())}, ${appVersion?.let(::quote) ?: "null"}, ${quote(tree)})")
-                .get(READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            val answer = eval(a, "$ENGINE.engineVerify(${quote(app.name.lowercase())}, ${appVersion?.let(::quote) ?: "null"}, ${quote(tree)})", READ_TIMEOUT_MS)
             EngineCode.decodeVerify(answer) ?: run { failed("api", a); null }
         } catch (e: Exception) {
-            failed(e.javaClass.simpleName.take(24), a)
+            if (e !is QueuedTimeout) failed(e.javaClass.simpleName.take(24), a)
             null
         }
     }
@@ -341,15 +378,14 @@ object RemoteEngine {
 
     private fun readEncoded(a: Active, app: RideApp, appVersion: String?, screenHeight: Int, encoded: Pair<String, List<UiNode>>, minutesSettled: Boolean,
                             collectAddresses: Boolean, timeoutMs: Long, frame: Frame = Frame(0L, 0, 0, false)): EngineCode.Answer? {
-        val iso = a.iso
         val (tree, nodes) = encoded
         return try {
             val call = "$ENGINE.engineRead(${quote(app.name.lowercase())}, ${appVersion?.let(::quote) ?: "null"}, $screenHeight, " +
                 "${quote(tree)}, $minutesSettled, $collectAddresses, ${frame.elapsedMs}, ${frame.priceHolds}, ${frame.rereads}, ${frame.waiting})"
-            val answer = iso.evaluateJavaScriptAsync(call).get(timeoutMs, TimeUnit.MILLISECONDS)
+            val answer = eval(a, call, timeoutMs)
             EngineCode.decodeRide(answer, nodes).also { if (it.missReason == "api_mismatch") failed("api", a) }
         } catch (e: Exception) {
-            failed(e.javaClass.simpleName.take(24), a)
+            if (e !is QueuedTimeout) failed(e.javaClass.simpleName.take(24), a)
             null
         }
     }
@@ -359,8 +395,9 @@ object RemoteEngine {
      * stall), never the built-in engine in its place. A package that reads wrongly is replaced by the server.
      */
     private fun failed(why: String, a: Active) {
-        // A call cut by its own isolate being closed or replaced is no failure of the package loaded now (audit A2-03).
-        if (a.closed || a !== active) return
+        // A call cut by its own isolate being closed or replaced is no failure of the package loaded now (audit A2-03),
+        // nor is a read of the self-test, which fails the load on its own (audit 03 H-06).
+        if (a.closed || a !== active || a.testing) return
         val ref = loaded ?: return
         val now = SystemClock.elapsedRealtime()
         val restart = synchronized(failures) {

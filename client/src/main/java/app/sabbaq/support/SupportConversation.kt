@@ -8,7 +8,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonPrimitive
 
 enum class SupportSender { DRIVER, ADMIN }
 
@@ -100,9 +99,6 @@ object SupportConversation {
     /** A file a message may carry: `<driver id>/<uuid>.jpg` (photo) or `.m4a` (voice note). */
     val FILE_PATH = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|m4a)$")
     private val LINK = Regex("""(?i)\bhttps?://[^\s<>"«»]+""")
-
-    /** The text that would be sent, or null when it is empty or too long. */
-    fun normalize(raw: String): String? = raw.trim().takeIf { it.length in 1..MAX_LENGTH }
 
     /** With an attachment the words are optional; null when the message cannot be sent. */
     fun bodyFor(raw: String, hasAttachment: Boolean): String? {

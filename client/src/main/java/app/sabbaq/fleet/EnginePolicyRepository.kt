@@ -74,10 +74,11 @@ object EnginePolicyRepository {
         }
         // Checked and applied under the one lock readerFailed blocks under: a version blocked in between is never
         // applied again (audit A4-18).
-        synchronized(this) {
+        val switched = synchronized(this) {
             if (next.version in blocked) return true
             apply(next, o)
         }
+        if (switched) announce(next)
         return true
     }
 
@@ -98,16 +99,20 @@ object EnginePolicyRepository {
             if (!stillInForce) return
             switchTo(EnginePolicy.DEFAULT, "")
         }
+        announce(EnginePolicy.DEFAULT)
         TelemetryRepository.trace(TelemetryStage.UPDATE_STATE, "policy_dropped_local", detail = "v=${policy.version}")
     }
 
-    private fun apply(next: EnginePolicy, raw: JsonObject) {
-        if (next == current) return
+    /** True when [next] is now the policy; the callers announce it after the lock ([announce]). */
+    private fun apply(next: EnginePolicy, raw: JsonObject): Boolean {
+        if (next == current) return false
         appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(KEY_POLICY, raw.toString())?.apply()
         switchTo(next, raw.toString())
         TelemetryRepository.trace(TelemetryStage.UPDATE_STATE, "policy_applied", detail = "v=${next.version}")
+        return true
     }
 
+    /** The switch itself, under the lock: what the readers read. */
     private fun switchTo(next: EnginePolicy, raw: String) {
         // Counters gathered so far are sent now, so few of them carry the new policy's tag.
         TelemetryRepository.flushNow()
@@ -116,6 +121,14 @@ object EnginePolicyRepository {
         current = next
         currentRaw = if (next.version == 0) "" else raw
         RideApps.usePolicy(next)
+    }
+
+    /**
+     * Who follows the policy hears of it after the lock (audit 03 M-06): the remote engine and the accessibility
+     * service's package list (a system call) ran inside it, and a reader thread reporting a failure waited on them.
+     */
+    private fun announce(next: EnginePolicy) {
+        if (current !== next) return
         TelemetryRepository.packagesChanged()
         appContext?.let { RemoteEngine.onPolicy(it, next, currentRaw) }
         runCatching { onChange?.invoke() }
@@ -159,7 +172,9 @@ internal object PolicyBlocklist {
                 val version = parts[0].toIntOrNull()
                 val code = parts[1].toIntOrNull()
                 val until = parts[2].toLongOrNull()
-                if (version == null || code == null || until == null) null else Entry(version, code, until)
+                // Never later than a full block from now (audit 03 N-05): blocked while the clock ran ahead, a policy stayed
+                // blocked long past its week once the clock came back.
+                if (version == null || code == null || until == null) null else Entry(version, code, minOf(until, nowMs + TTL_MS))
             }
             else -> null
         }

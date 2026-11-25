@@ -1,5 +1,6 @@
 package app.sabbaq.fleet
 
+import kotlinx.coroutines.sync.withLock
 import android.content.Context
 import app.sabbaq.core.engine.EngineConfig
 import app.sabbaq.core.engine.zones.SharedZones
@@ -72,27 +73,40 @@ object ZonePolicyRepository {
     fun readyInCity(city: String?): Int = ZoneGeo.count(SharedZones.forCity(state.value.zonesJson, city))
 
     /** True when the server answered (the fleet refresh retries in the background otherwise). */
-    suspend fun refresh(): Boolean {
-        val o = SupabaseClient.zonePolicy().getOrNull() ?: return false
+    suspend fun refresh(): Boolean = refreshing.withLock {
+        val o = SupabaseClient.zonePolicy().getOrNull() ?: return@withLock false
         val p = parse(o)
         state.value = p
         TelemetryRepository.regionSoon()
-        val prefs = appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE) ?: return true
+        val prefs = appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE) ?: return@withLock true
         prefs.edit().putString(KEY_POLICY, o.toString()).apply()
         // «تمت إضافة مناطق استثناء جديدة»: once per published version that holds zones.
         if (p.version > prefs.getInt(KEY_ANNOUNCED, 0) && p.zonesJson != "[]") {
             NotificationCenter.post(NotificationTemplates.newSharedZones(p.version, System.currentTimeMillis()))
         }
         if (p.version > prefs.getInt(KEY_ANNOUNCED, 0)) prefs.edit().putInt(KEY_ANNOUNCED, p.version).apply()
-        return true
+        true
+    }
+
+    /** The fleet refresh, the retry and the policy push ask together: one answer applied at a time (audit 03 M-06). */
+    private val refreshing = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * Signed out: the policy of the account's country goes with it (audit 03 M-06: a Jordanian account signing in
+     * offline after a Saudi one applied the Saudi zones until the next answer).
+     */
+    fun forget() {
+        state.value = Policy()
+        runCatching { appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.remove(KEY_POLICY)?.apply() }
     }
 
     private fun parse(o: JsonObject): Policy = Policy(
         version = o["version"]?.jsonPrimitive?.intOrNull ?: 0,
         country = o["country"]?.jsonPrimitive?.contentOrNull,
         zonesJson = (o["zones"] as? JsonArray)?.toString() ?: "[]",
-        maxActiveZones = o["max_active_zones"]?.jsonPrimitive?.intOrNull ?: 0,
-        proximityKm = o["proximity_km"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+        // Within what they mean (audit 03 M-06): a negative or endless value from a broken answer is none.
+        maxActiveZones = (o["max_active_zones"]?.jsonPrimitive?.intOrNull ?: 0).coerceAtLeast(0),
+        proximityKm = (o["proximity_km"]?.jsonPrimitive?.doubleOrNull ?: 0.0).takeIf { it.isFinite() && it >= 0.0 } ?: 0.0,
         categoriesJson = (o["categories"] as? JsonArray)?.toString() ?: "[]",
     )
 }

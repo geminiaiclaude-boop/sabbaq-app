@@ -4,6 +4,7 @@ import app.sabbaq.fleet.BackgroundRetry
 import android.content.Context
 import app.sabbaq.network.SupabaseClient
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
@@ -96,17 +97,24 @@ object Announcements {
     }
 
     /** False only when the server did not answer: the caller then asks again in the background. */
-    private suspend fun fetchAndShow(context: Context): Boolean {
-        if (state.value != null) return true
-        val body = SupabaseClient.announcements().getOrNull() ?: return false
+    private suspend fun fetchAndShow(context: Context): Boolean = fetching.withLock {
+        if (state.value != null) return@withLock true
+        // No account: nothing to ask, and nothing to retry until the next open (audit 03 M-05: retried every 30 minutes
+        // without end). An answer for an account that signed out meanwhile is not shown to the next one.
+        val key = SupabaseClient.accountKey() ?: return@withLock true
+        val body = SupabaseClient.announcements().getOrNull() ?: return@withLock false
+        if (SupabaseClient.accountKey() != key) return@withLock true
         val shown = shownIds(context)
-        val pick = next(parse(body), shown.toSet()) ?: return true
+        val pick = next(parse(body), shown.toSet()) ?: return@withLock true
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(shownKey(), (shown + pick.id).takeLast(KEEP).joinToString(",")).apply()
         state.value = pick
         runCatching { SupabaseClient.announcementSeen(pick.id, clicked = false) }
-        return true
+        true
     }
+
+    /** The open's ask and its background retry, one at a time: never two popups for one announcement. */
+    private val fetching = kotlinx.coroutines.sync.Mutex()
 
     /** Closes the popup; a tapped button is counted once for the administration. */
     suspend fun dismiss(clicked: Boolean) {

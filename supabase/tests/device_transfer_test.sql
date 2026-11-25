@@ -303,3 +303,6 @@ reset role;
 
 -- The batch-12 audit access hardening (0126).
 \ir audit_hardening_0126_test.sql
+
+-- The Gemini audit report 03 (0127).
+\ir audit_report03_test.sql

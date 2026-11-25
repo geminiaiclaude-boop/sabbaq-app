@@ -54,6 +54,8 @@ object TamperInspector {
 
     /** Reads the signature ahead of the first offer, so that offer's tap does not wait for it. */
     fun warmUp(context: Context) {
+        // Once read, nothing is left to warm (audit 03 N-01: every service connection started another thread).
+        if (staticTamper != null) return
         val app = context.applicationContext
         Thread({ runCatching { tampered(app) } }, "sabbaq-integrity").start()
     }

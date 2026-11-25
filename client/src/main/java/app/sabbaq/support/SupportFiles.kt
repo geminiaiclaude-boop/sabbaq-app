@@ -15,8 +15,10 @@ import kotlinx.coroutines.withContext
  */
 object SupportFiles {
     private const val MAX_CACHE_BYTES = 40L * 1024 * 1024
-    private var dir: File? = null
+    @Volatile private var dir: File? = null
     private val mutex = Mutex()
+    /** Moves at every [clear]: a download that began before a sign-out is never written into the next account's cache. */
+    private val generation = java.util.concurrent.atomic.AtomicLong()
 
     fun init(context: Context) {
         if (dir == null) dir = File(context.applicationContext.cacheDir, "support_media")
@@ -34,10 +36,13 @@ object SupportFiles {
     /** The file for [path], downloaded if it is not here yet; null when it cannot be had now. */
     suspend fun fetch(path: String): File? {
         cached(path)?.let { return it }
+        // Downloaded outside the lock, so several photos load at once; only the write is one at a time (audit 03 M-04).
+        val began = generation.get()
+        val bytes = SupabaseClient.downloadSupportFile(path).getOrNull() ?: return null
         return mutex.withLock {
             cached(path)?.let { return@withLock it }
+            if (generation.get() != began) return@withLock null
             val file = target(path) ?: return@withLock null
-            val bytes = SupabaseClient.downloadSupportFile(path).getOrNull() ?: return@withLock null
             withContext(Dispatchers.IO) {
                 runCatching {
                     val part = File(file.parentFile, file.name + ".part")
@@ -57,6 +62,7 @@ object SupportFiles {
     }
 
     fun clear() {
+        generation.incrementAndGet()
         runCatching { dir?.listFiles()?.forEach { it.delete() } }
     }
 

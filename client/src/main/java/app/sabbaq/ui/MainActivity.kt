@@ -396,9 +396,16 @@ class MainActivity : AppCompatActivity() {
                 // C-06: the paid period belongs to the account that signed out.
                 Settings.subscriptionEndsAtMs = 1L
                 stopService(Intent(this@MainActivity, KeeperService::class.java))
-                SupabaseClient.clearSession()
+                // Signed out on the server too, and this phone's push token unlinked from the account (audit 03 H-05:
+                // the refresh token stayed valid and the server kept waking the phone). Cleared here at once; the
+                // server calls go after, so a sign-in made meanwhile is never touched.
+                val pushToken = runCatching { app.sabbaq.notifications.PushSetup.forgetSent(this@MainActivity) }.getOrNull()
+                lifecycleScope.launch(kotlinx.coroutines.NonCancellable) { SupabaseClient.revokeSession(pushToken) }
                 Settings.knownSubscriber = false
                 ZoneActivation.clear()
+                // The account's country zones and its background retries go with it (audit 03 M-06).
+                runCatching { app.sabbaq.fleet.ZonePolicyRepository.forget() }
+                runCatching { app.sabbaq.fleet.BackgroundRetry.cancelAll() }
                 // No session, no control over other apps (audit A4-21): it hides now, not at the next refresh.
                 runCatching { app.sabbaq.fleet.FloatingBubble.refresh() }
                 NotificationCenter.clear()

@@ -37,9 +37,10 @@ class SessionRenewalTest {
     }
 
     @Test fun calls_with_a_fresh_sign_in_token_drop_only_an_unrenewable_session() {
-        listOf("suspend fun isAdmin(", "suspend fun checkLicenseAndBindDevice(", "suspend fun transferDevice(").forEach { signature ->
+        // The token a sign-in screen holds may have been renewed: each drops the session it holds now (audit 03 M-01).
+        listOf("suspend fun isAdmin(", "suspend fun checkLicenseAndBindDevice(", "private suspend fun transferOnce(").forEach { signature ->
             val text = body(signature)
-            assertTrue(signature, "dropUnrenewable(safeToken)" in text)
+            assertTrue(signature, Regex("""dropUnrenewable\((safeToken|live|token)\)""").containsMatchIn(text))
             assertFalse(signature, "sessions.clearIfMatches(" in text)
         }
         assertTrue("if (refreshToken == null) sessions.clearIfMatches(token)" in body("private fun dropUnrenewable("))

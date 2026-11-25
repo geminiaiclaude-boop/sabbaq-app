@@ -64,14 +64,17 @@ object CelebrationCenter {
             // A celebration of the account that signed out is not shown to the next (audit A4-07).
             if (account != null && prefs()?.getString(KEY_ACCOUNT, null).let { it != null && it != account }) { forAccount(account); state.value = null }
         }
-        if (state.value != null) return
         if (account == null) return
-        val next = synchronized(lock) {
+        // Taken and shown under the lock deliver() holds (audit 03 M-05): shown after it, a celebration the service had
+        // just put on screen was replaced, and recorded as shown it never came back.
+        synchronized(lock) {
+            if (state.value != null) return
             val pending = pending()
-            pending.firstOrNull()?.also { savePending(pending.drop(1)) }
-        } ?: return
+            val next = pending.firstOrNull() ?: return
+            savePending(pending.drop(1))
+            state.value = next
+        }
         runCatching { appContext?.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID) }
-        state.value = next
     }
 
     fun onBackground() { foreground = false }

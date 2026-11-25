@@ -159,9 +159,10 @@ object SupportRepository {
             persist()
             publish()
         }
-        syncMutex.withLock { flushLocked(key) }
-        // Picks up the automatic acknowledgement the server adds to a new conversation.
-        refresh()
+        val sent = syncMutex.withLock { flushLocked(key) }
+        // Picks up the automatic acknowledgement the server adds to a new conversation; offline, nothing went, so there is
+        // nothing to pick up (audit 03 I-02: a fetch of 100 messages after every message, failing with the send).
+        if (sent) refresh()
         return true
     }
 
@@ -197,22 +198,34 @@ object SupportRepository {
     suspend fun react(message: SupportMessage, chosen: String): Boolean {
         val id = message.id ?: return false
         val reaction = SupportConversation.toggled(message.driverReaction, chosen)
-        val previous = synchronized(lock) {
+        val (previous, turn) = synchronized(lock) {
             val old = thread
             thread = thread.copy(messages = thread.messages.map { if (it.id == id) it.copy(driverReaction = reaction) else it })
             publish()
-            old.messages.firstOrNull { it.id == id }?.driverReaction
+            val t = (reactionTurns[id] ?: 0) + 1
+            reactionTurns[id] = t
+            old.messages.firstOrNull { it.id == id }?.driverReaction to t
         }
         val ok = SupabaseClient.supportReact(id, reaction).getOrNull() == true
+        // Only the newest reaction on the message is put back when refused (audit 03 M-04): an older one failing after a
+        // newer one went through undid the driver's newer choice on the screen.
         if (!ok) synchronized(lock) {
-            thread = thread.copy(messages = thread.messages.map { if (it.id == id) it.copy(driverReaction = previous) else it })
-            publish()
+            if (reactionTurns[id] == turn) {
+                thread = thread.copy(messages = thread.messages.map { if (it.id == id) it.copy(driverReaction = previous) else it })
+                publish()
+            }
         }
         return ok
     }
 
     /** Wiped with the account or on sign-out. */
     fun clear() = synchronized(lock) {
+        // The account's waiting retry and the files it meant to remove go with it (audit 03 M-04); the server's daily
+        // sweep takes those files, which the next account could not delete anyway.
+        retryJob?.cancel()
+        retryJob = null
+        orphaned.clear()
+        reactionTurns.clear()
         outbox = SupportOutbox()
         thread = SupportThread()
         _state.value = SupportUiState()
@@ -221,8 +234,9 @@ object SupportRepository {
         SupportFiles.clear()
     }
 
-    /** Sends waiting messages in order; must run under [syncMutex]. Stops at the first fault. */
-    private suspend fun flushLocked(key: String) {
+    /** Sends waiting messages in order; must run under [syncMutex]. Stops at the first fault; true when one was sent. */
+    private suspend fun flushLocked(key: String): Boolean {
+        var sentAny = false
         deleteOrphans()
         while (true) {
             val next = synchronized(lock) {
@@ -262,7 +276,9 @@ object SupportRepository {
             }
             if (result == SupabaseClient.SupportSendResult.RATE_LIMITED) retryWhenDue(key, System.currentTimeMillis() + SupportConversation.RATE_LIMIT_WAIT_MS)
             if (result != SupabaseClient.SupportSendResult.SENT) break
+            sentAny = true
         }
+        return sentAny
     }
 
     /**
@@ -275,7 +291,10 @@ object SupportRepository {
             val file = (if (audio) current.audioFile else current.imageFile) ?: continue
             if ((if (audio) current.audioPath else current.imagePath) != null) continue
             val folder = SupabaseClient.accountId()
-            val bytes = withContext(Dispatchers.IO) { runCatching { File(file).readBytes() }.getOrNull() }
+            // The size first (audit 03 M-04): a file past the bound is refused without reading it whole into memory.
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching { File(file).takeIf { it.length() in 1..SupabaseClient.MAX_SUPPORT_BYTES.toLong() }?.readBytes() }.getOrNull()
+            }
             val uploaded = when {
                 folder == null -> Result.failure(SupabaseClient.FeatureException(SupabaseClient.FeatureFailure.SESSION))
                 bytes == null -> Result.failure(SupabaseClient.FeatureException(SupabaseClient.FeatureFailure.REJECTED))
@@ -286,7 +305,8 @@ object SupportRepository {
             if (gone) {
                 // Discarded (or the account changed) while it uploaded: the file no message carries is removed now,
                 // not left in the bucket (audit A4-13).
-                if (path != null) runCatching { SupabaseClient.deleteSupportFiles(listOf(path)) }
+                // A failed delete keeps the path for the next flush, as below (audit 03 M-04).
+                if (path != null && runCatching { SupabaseClient.deleteSupportFiles(listOf(path)) }.getOrNull()?.isSuccess != true) orphaned += path
                 return null
             }
             synchronized(lock) {
@@ -313,6 +333,8 @@ object SupportRepository {
 
     /** Paths uploaded for a message discarded in the instant after the check: deleted on the next flush. */
     private val orphaned = java.util.Collections.synchronizedList(ArrayList<String>())
+    /** The newest reaction sent per message id (under [lock]). */
+    private val reactionTurns = HashMap<String, Int>()
 
     private suspend fun deleteOrphans() {
         val paths = synchronized(orphaned) { orphaned.toList().also { orphaned.clear() } }

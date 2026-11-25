@@ -38,6 +38,9 @@ object Settings {
     private val gateInputsCounter = java.util.concurrent.atomic.AtomicInteger()
     val gateInputsVersion: Int get() = gateInputsCounter.get()
 
+    /** A gate input that is not a setting changed (the licence's forced update, audit 03 H-08): the gate is worked out again. */
+    fun gateInputsChanged() { gateInputsCounter.incrementAndGet() }
+
     private val GATE_KEYS by lazy { setOf(KEY_MONITORING_WANTED, KEY_A11Y_DISCLOSURE_VERSION, KEY_SUBSCRIPTION_ENDS_AT, KEY_NEWEST_SEEN) }
 
     // Held in a field: SharedPreferences keeps listeners weakly.

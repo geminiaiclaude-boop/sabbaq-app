@@ -24,7 +24,7 @@ class SessionGenerationTest {
 
     @Test fun the_resume_and_the_renewal_check_the_session_they_began_on() {
         val src = File("src/main/java/app/sabbaq/network/SupabaseClient.kt").readText()
-        assertTrue(src.contains("if (sessions.generation() != generationBefore || sessions.snapshot() != null) return@renewMutex staleSessionFailure()"))
+        assertTrue(src.contains("if (!sessions.resume(generationBefore, pair.first, pair.second, SystemClock.elapsedRealtime())) return@renewMutex staleSessionFailure()"))
         assertTrue(src.contains("if (current.token != seenToken || accessIssuedAt != seenIssuedAt) return@renewMutex true"))
         assertTrue(src.contains("RefreshRefusedException && sessions.clearIfMatches(current.token)"))
     }

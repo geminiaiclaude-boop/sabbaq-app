@@ -64,8 +64,6 @@ object NotificationCenter {
 
     fun dismiss(id: String) = update { NotificationInbox.dismiss(it, id) }
 
-    fun clearRead() = update { NotificationInbox.clearRead(it) }
-
     fun clearAll() = update { NotificationInbox.clearAll(it) }
 
     /** Wiped with the account or on sign-out so the next driver on this phone starts clean. */
@@ -93,8 +91,9 @@ object NotificationCenter {
         val server = NotificationInbox.parseServer(json, fetched)
         update { NotificationInbox.mergeServer(owned(it, key), server, System.currentTimeMillis()) }
         val pending = _state.value.pendingReadIds
-        if (pending.isNotEmpty() && SupabaseClient.markNotificationsRead(pending).isSuccess) {
-            update { NotificationInbox.acknowledgeSynced(it, pending) }
+        // Acknowledged on the same account only (audit 03 M-05): a broadcast's id is shared by every account.
+        if (pending.isNotEmpty() && SupabaseClient.markNotificationsRead(pending).isSuccess && SupabaseClient.accountKey() == key) {
+            update { if (it.owner == key) NotificationInbox.acknowledgeSynced(it, pending) else it }
         }
         true
     }

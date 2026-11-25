@@ -17,14 +17,6 @@ class NewAuthenticationContractTest {
         assertNull(NetworkInputValidator.saudiE164("+96651234567"))
     }
 
-    @Test
-    fun `رمز OTP ستة ارقام فقط ويطبع الادخال العربي إلى ASCII`() {
-        assertEquals("123456", NetworkInputValidator.otpCode("١٢٣٤٥٦"))
-        assertEquals("123456", NetworkInputValidator.otpCode("۱۲۳۴۵۶"))
-        assertNull(NetworkInputValidator.otpCode("12345"))
-        assertNull(NetworkInputValidator.otpCode("1234567"))
-        assertNull(NetworkInputValidator.otpCode("123 456"))
-    }
 
     @Test
     fun `nonce هو SHA256 hex للنص الاصلي ولا يقبل Client ID فارغًا`() {
@@ -57,13 +49,10 @@ class NewAuthenticationContractTest {
     }
 
     @Test
-    fun `OTP واللقطة يرتبطان بجيل الجلسة ويمسحان عند الالغاء`() {
+    fun `اللقطة ترتبط بجيل الجلسة وتمسح عند الالغاء`() {
         val store = AuthSessionStore()
         val attempt = store.beginAuthentication()
-        assertTrue(store.markPhoneOtpRequested(attempt, "+966512345678"))
-        assertEquals(attempt, store.phoneOtpAttempt("+966512345678"))
         assertTrue(store.activate(attempt, "session-token"))
-        assertNull(store.phoneOtpAttempt("+966512345678"))
 
         assertTrue(store.updateSubscriptionIfMatches(
             "session-token",

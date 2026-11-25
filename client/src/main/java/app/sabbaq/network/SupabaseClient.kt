@@ -85,13 +85,8 @@ data class SubscriptionSnapshot(
 object SupabaseClient {
     private const val MAX_RESPONSE_BYTES = 256 * 1024
     private const val ADMIN_RESPONSE_BYTES = 2 * 1024 * 1024
-    private const val MAX_TOKEN_LENGTH = 8 * 1024
     private const val MAX_ANON_KEY_LENGTH = 8 * 1024
-    private const val MAX_EMAIL_LENGTH = 254
-    private const val MAX_NAME_LENGTH = 160
     private const val ACCOUNT_DELETION_CONFIRMATION = "DELETE"
-    private const val MAX_PHONE_LENGTH = 64
-    private const val MAX_CODE_LENGTH = 128
     private const val MIN_OFFER_DAYS = 1
     private const val MAX_OFFER_DAYS = 365
     // حد عرض دفاعي مطابق لسياسة الخادم: لا يقبل العميل قيمة سالبة/صفرية أو غير معقولة.
@@ -116,8 +111,10 @@ object SupabaseClient {
 
     // Session renewal. Supabase access tokens live about an hour; without renewal monitoring
     // stopped itself an hour after sign-in. The refresh token rotates on every renewal.
-    @Volatile private var refreshToken: String? = null
-    @Volatile private var accessIssuedAt: Long = 0L
+    // Both live in the session itself, set and cleared with its token under one lock (audit 03 H-01, H-02): a sign-in,
+    // a sign-out or a renewal on another thread never pairs one account's token with another's refresh token.
+    private val refreshToken: String? get() = sessions.snapshot()?.refresh
+    private val accessIssuedAt: Long get() = sessions.snapshot()?.issuedAt ?: 0L
     @Volatile private var appContext: Context? = null
     private val renewLock = kotlinx.coroutines.sync.Mutex()
     private const val RENEW_AFTER_MILLIS = 40L * 60L * 1000L
@@ -143,24 +140,16 @@ object SupabaseClient {
         appContext = context.applicationContext
     }
 
-    /**
-     * توافق مؤقت مع مستهلكي الواجهة الحاليين. القيمة تُقرأ من الذاكرة ولا يمكن تعديلها
-     * من خارج العميل؛ يجب أن تهاجر الواجهة إلى [hasRedeemableSession] بدلًا من قراءة الرمز.
-     */
-    @Deprecated("استخدم hasRedeemableSession() ولا تمرر رموز الجلسة بين المكونات")
-    val currentToken: String
-        get() = sessions.snapshot()?.token.orEmpty()
-
-    /** معرّف الجهاز المقترن بالجلسة الذاكرية فقط، وليس معرّفًا محفوظًا. */
-    @Deprecated("استخدم hasRedeemableSession()")
-    val currentDeviceId: String
-        get() = sessions.snapshot()?.deviceId.orEmpty()
-
     fun hasRedeemableSession(): Boolean = sessions.snapshot()?.deviceId != null
 
     /** True when the last license answer named a minimum version newer than this build. */
     @Volatile var appUpdateRequired: Boolean = false
-        private set
+        private set(value) {
+            val changed = field != value
+            field = value
+            // The tap gate reads it too (FleetRepository.updateRequired): a change closes or opens it at once.
+            if (changed) runCatching { app.sabbaq.Settings.gateInputsChanged() }
+        }
 
     /** The minimum version the last licence answer required when above this build, else 0 (the inbox names it). */
     @Volatile var appMinimumVersionCode: Int = 0
@@ -172,14 +161,21 @@ object SupabaseClient {
      * locally from the current token; null without a session.
      */
     fun accountKey(): String? {
-        val token = sessions.snapshot()?.token ?: return null
-        val payload = token.split('.').getOrNull(1) ?: return null
-        val subject = runCatching {
-            val claims = json.parseToJsonElement(String(java.util.Base64.getUrlDecoder().decode(payload.padEnd((payload.length + 3) / 4 * 4, '=')), Charsets.UTF_8))
-            (claims as? JsonObject)?.get("sub")?.jsonPrimitive?.contentOrNull
-        }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+        val subject = claims()?.get("sub")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
         return java.security.MessageDigest.getInstance("SHA-256").digest(subject.toByteArray(Charsets.UTF_8))
             .joinToString("") { byte -> "%02x".format(Locale.ROOT, byte.toInt() and 0xff) }
+    }
+
+    /**
+     * The signed-in token's claims, read locally (no signature check: the server checks it); null without a session or
+     * for a token that is not a JWT. One reader for the account key, id and label (audit 03 I-01: three copies).
+     */
+    private fun claims(): JsonObject? {
+        val token = sessions.snapshot()?.token ?: return null
+        val payload = token.split('.').getOrNull(1) ?: return null
+        return runCatching {
+            json.parseToJsonElement(String(java.util.Base64.getUrlDecoder().decode(payload.padEnd((payload.length + 3) / 4 * 4, '=')), Charsets.UTF_8)) as? JsonObject
+        }.getOrNull()
     }
 
     /** فحص محلي فقط؛ لا ينفّذ اتصالًا من مسار أحداث إمكانية الوصول. */
@@ -473,25 +469,15 @@ object SupabaseClient {
     private val ADMIN_NAME = Regex("^[a-z_]{3,48}$")
 
     /** The signed-in account's id (the token's subject), for paths in its own storage folder. */
-    fun accountId(): String? {
-        val token = sessions.snapshot()?.token ?: return null
-        val payload = token.split('.').getOrNull(1) ?: return null
-        return runCatching {
-            val claims = json.parseToJsonElement(String(java.util.Base64.getUrlDecoder().decode(payload.padEnd((payload.length + 3) / 4 * 4, '=')), Charsets.UTF_8))
-            (claims as? JsonObject)?.get("sub")?.jsonPrimitive?.contentOrNull
-        }.getOrNull()?.takeIf { RECEIPT_FOLDER.matches(it) }
-    }
+    fun accountId(): String? =
+        runCatching { claims()?.get("sub")?.jsonPrimitive?.contentOrNull }.getOrNull()?.takeIf { RECEIPT_FOLDER.matches(it) }
 
     /**
      * The registered phone (or Google e-mail) from the token, unmasked: the WhatsApp activation
      * message carries it so the administration finds the account, as the reference app does.
      */
     fun accountLabel(): String? {
-        val token = sessions.snapshot()?.token ?: return null
-        val payload = token.split('.').getOrNull(1) ?: return null
-        val claims = runCatching {
-            json.parseToJsonElement(String(java.util.Base64.getUrlDecoder().decode(payload.padEnd((payload.length + 3) / 4 * 4, '=')), Charsets.UTF_8)) as? JsonObject
-        }.getOrNull() ?: return null
+        val claims = claims() ?: return null
         val phone = claims["phone"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { if (it.startsWith("+")) it else "+$it" }
         return phone ?: claims["email"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
     }
@@ -581,8 +567,8 @@ object SupabaseClient {
     /**
      * The administration deletes a stored file (0035): a receipt photo ([kind] "receipt", [id] the
      * payment request) or a support photo / voice note ("support_image" / "support_audio", [id] the
-     * message). The object goes first, then the row forgets its path; repeating after a failure is
-     * safe, since deleting an object that is already gone succeeds.
+     * message). The row forgets its path first, then the object goes (audit A6-04); repeating after a failure is safe,
+     * since deleting an object that is already gone succeeds.
      */
     suspend fun adminDeleteFile(kind: String, id: String, path: String): Result<Unit> {
         val bucket = if (kind == "receipt") "receipts" else "support"
@@ -607,7 +593,7 @@ object SupabaseClient {
 
     /**
      * Deletes every file in the driver's own folder of [bucket] whose path matches [pattern]; stored
-     * files do not go with the account's rows. Lists in pages of 1000 until the folder is empty.
+     * files do not go with the account's rows. Lists in pages of 100 until the folder is empty.
      */
     private suspend fun deleteMyFiles(bucket: String, pattern: Regex): Result<Unit> {
         val folder = accountId() ?: return Result.failure(FeatureException(FeatureFailure.SESSION))
@@ -655,9 +641,11 @@ object SupabaseClient {
     private suspend fun deleteFolderFiles(bucket: String, folder: String, pattern: Regex): Result<Unit> {
         // Entries kept (not ours to delete) stay at the head of the listing: the next page starts past them, and the
         // listing ends on its own count, not on how many matched (audit A4-04).
+        // Pages of 100 (audit 03 H-04): a page of 1000 entries passed the 256 KB answer bound past ~450 files and the
+        // deletion failed whole; each page is deleted in one request of at most 100 paths, as the orphan sweep does.
         var offset = 0
-        repeat(50) {
-            val listBody = buildJsonObject { put("prefix", folder); put("limit", 1000); put("offset", offset) }.toString().toRequestBody(jsonMediaType)
+        repeat(FOLDER_PAGES) {
+            val listBody = buildJsonObject { put("prefix", folder); put("limit", FOLDER_PAGE); put("offset", offset) }.toString().toRequestBody(jsonMediaType)
             val page = featureCall({ token -> authenticatedRequest(endpoint("storage/v1/object/list/$bucket"), token, listBody) }) { response ->
                 when {
                     response.code == 400 || response.code == 404 -> Result.success(0 to emptyList<String>())
@@ -672,7 +660,7 @@ object SupabaseClient {
             val (rawCount, names) = page
             offset += rawCount - names.size
             if (names.isEmpty()) {
-                if (rawCount < 1000) return Result.success(Unit)
+                if (rawCount < FOLDER_PAGE) return Result.success(Unit)
                 return@repeat
             }
             val deleteBody = buildJsonObject { put("prefixes", JsonArray(names.map { JsonPrimitive(it) })) }.toString().toRequestBody(jsonMediaType)
@@ -680,46 +668,62 @@ object SupabaseClient {
                 requestBuilder(endpoint("storage/v1/object/$bucket")).header("Authorization", "Bearer $token").delete(deleteBody).build()
             }) { response -> if (response.isSuccessful) Result.success(Unit) else Result.failure(FeatureException.fromStatus(response.code)) }
                 .onFailure { return Result.failure(it) }
-            if (rawCount < 1000) return Result.success(Unit)
+            if (rawCount < FOLDER_PAGE) return Result.success(Unit)
         }
         return Result.failure(FeatureException(FeatureFailure.UNAVAILABLE))
     }
 
+    private const val FOLDER_PAGE = 100
+    private const val FOLDER_PAGES = 500
+
     /** One private object, read in chunks and refused past [maxBytes]. */
     private suspend fun downloadObject(bucket: String, path: String, accept: String, maxBytes: Int): Result<ByteArray> {
         renewIfDue()
-        val session = sessions.snapshot() ?: return Result.failure(FeatureException(FeatureFailure.SESSION))
-        val request = requestBuilder(endpoint("storage/v1/object/authenticated/$bucket/$path"))
-            .header("Authorization", "Bearer ${session.token}").header("Accept", accept).get().build()
-        return withContext(Dispatchers.IO) {
-            try {
-                client.newCall(request).execute().use { response ->
-                    val body = response.body
-                    when {
-                        !response.isSuccessful -> Result.failure(FeatureException.fromStatus(response.code))
-                        body == null || body.contentLength() > maxBytes -> Result.failure(FeatureException(FeatureFailure.REJECTED))
-                        else -> {
-                            // InputStream.readNBytes needs Android 13; read in chunks up to one byte past the limit.
-                            val bytes = body.byteStream().use { input ->
-                                val out = ByteArrayOutputStream()
-                                val buffer = ByteArray(16 * 1024)
-                                while (out.size() <= maxBytes) {
-                                    val n = input.read(buffer)
-                                    if (n < 0) break
-                                    out.write(buffer, 0, n)
+        // A 401 renews the token once and asks again, as every other call does (audit 03 M-01: a receipt or a voice note
+        // failed an hour after sign-in while the refresh token was good).
+        repeat(2) { attempt ->
+            val session = sessions.snapshot() ?: return Result.failure(FeatureException(FeatureFailure.SESSION))
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    // Built here: a bad address fails this call, it never throws out of it.
+                    val request = requestBuilder(endpoint("storage/v1/object/authenticated/$bucket/$path"))
+                        .header("Authorization", "Bearer ${session.token}").header("Accept", accept).get().build()
+                    client.newCall(request).execute().use { response ->
+                        val body = response.body
+                        when {
+                            response.code == 401 -> Result.failure(SessionExpiredException())
+                            !response.isSuccessful -> Result.failure(FeatureException.fromStatus(response.code))
+                            body == null || body.contentLength() > maxBytes -> Result.failure(FeatureException(FeatureFailure.REJECTED))
+                            else -> {
+                                // InputStream.readNBytes needs Android 13; read in chunks, never a byte past the limit.
+                                var tooLarge = false
+                                val bytes = body.byteStream().use { input ->
+                                    val out = ByteArrayOutputStream()
+                                    val buffer = ByteArray(16 * 1024)
+                                    while (true) {
+                                        val n = input.read(buffer)
+                                        if (n < 0) break
+                                        if (out.size() + n > maxBytes) { tooLarge = true; break }
+                                        out.write(buffer, 0, n)
+                                    }
+                                    out.toByteArray()
                                 }
-                                out.toByteArray()
+                                if (tooLarge) Result.failure(FeatureException(FeatureFailure.REJECTED)) else Result.success(bytes)
                             }
-                            if (bytes.size > maxBytes) Result.failure(FeatureException(FeatureFailure.REJECTED)) else Result.success(bytes)
                         }
                     }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: IOException) {
+                    Result.failure(FeatureException(FeatureFailure.OFFLINE))
+                } catch (_: Exception) {
+                    Result.failure(FeatureException(FeatureFailure.UNAVAILABLE))
                 }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: IOException) {
-                Result.failure(FeatureException(FeatureFailure.OFFLINE))
             }
+            if (result.exceptionOrNull() !is SessionExpiredException) return result
+            if (attempt > 0 || refreshToken == null || !renewAccessToken()) return Result.failure(FeatureException(FeatureFailure.SESSION))
         }
+        return Result.failure(FeatureException(FeatureFailure.SESSION))
     }
 
     /** The signed-in driver's own RPCs the payment page uses (0029); anything else is refused here. */
@@ -799,7 +803,6 @@ object SupabaseClient {
     /** يمكّن مسار تسجيل خروج مستقبلي من إبطال الجلسة الذاكرية صراحةً. */
     fun clearSession(forget: Boolean = true) {
         sessions.clear()
-        refreshToken = null
         if (forget) vault.clear()
     }
 
@@ -808,10 +811,19 @@ object SupabaseClient {
      * administration app uses it for an account that is not an administrator and for «تسجيل الخروج» (review
      * 2026-11-24: the phone forgot the session while the server kept it alive). A failed call still clears it here.
      */
-    suspend fun revokeSession() {
+    suspend fun revokeSession(pushToken: String? = null) {
         // Cleared here first, synchronously: a sign-in made while the server call is on the wire is never wiped by it.
         val token = sessions.snapshot()?.token
         clearSession()
+        // This phone's push token leaves the account first (audit 03 H-05): kept, the server went on waking a phone the
+        // driver had signed out of. Sent with the token captured above; the session is already gone here.
+        if (token != null && pushToken != null) runCatching {
+            networkCall {
+                execute(authenticatedRequest(endpoint("rest/v1/rpc/unregister_push_token"), token,
+                    buildJsonObject { put("p_token", pushToken) }.toString().toRequestBody(jsonMediaType)))
+                Result.success(Unit)
+            }
+        }
         if (token != null) runCatching {
             networkCall {
                 val url = endpoint("auth/v1/logout").newBuilder().addQueryParameter("scope", "local").build()
@@ -875,17 +887,16 @@ object SupabaseClient {
                 }
                 return@renewMutex Result.failure(failure)
             }
-            if (sessions.generation() != generationBefore || sessions.snapshot() != null) return@renewMutex staleSessionFailure()
+            // Activated in one step only if nothing signed in or out since the exchange began (audit 03 H-01: checked, then
+            // activated a moment later, a sign-out between the two brought the old session back).
+            if (!sessions.resume(generationBefore, pair.first, pair.second, SystemClock.elapsedRealtime())) return@renewMutex staleSessionFailure()
             // Supabase rotates refresh tokens. Persist the new token before the separate
             // license request so a transient license/network failure cannot leave the vault
             // holding an already-consumed refresh token.
             // A write that fails is kept pending and retried on the next tick: the old token is already consumed, so
             // giving up here (as before) left the driver signed out at the next restart for a passing Keystore fault.
-            withContext(Dispatchers.IO) { vault.save({ pair.second }, saved.deviceId) }
-            val attempt = sessions.beginAuthentication()
-            if (!sessions.activate(attempt, pair.first)) return@renewMutex staleSessionFailure()
-            refreshToken = pair.second
-            accessIssuedAt = SystemClock.elapsedRealtime()
+            // The token is read from the session inside the vault's lock: signed out meanwhile, nothing is written back.
+            withContext(Dispatchers.IO) { vault.save({ refreshToken }, saved.deviceId) }
             if (licence) checkLicenseAndBindDevice(pair.first, saved.deviceId) else Result.success(true)
         }
     }
@@ -908,21 +919,20 @@ object SupabaseClient {
     }
 
     private suspend fun renewLocked(current: SessionSnapshot): Boolean {
-        val stored = refreshToken ?: return false
+        // The refresh token of the session being renewed, never another account's (audit 03 H-02).
+        val stored = current.refresh ?: return false
         val exchanged = exchangeRefreshToken(stored)
         val pair = exchanged.getOrNull()
         if (pair == null) {
             // Refused by the server: revoke everywhere so nothing keeps running on a dead session — only if that session is
             // still the one signed in: another account signed in meanwhile keeps its vault and its paid period (audit A4-01).
             if (exchanged.exceptionOrNull() is RefreshRefusedException && sessions.clearIfMatches(current.token)) {
-                refreshToken = null
                 endRefusedSession()
             }
             return false
         }
-        if (!sessions.replaceToken(current.token, pair.first)) return false
-        refreshToken = pair.second
-        accessIssuedAt = SystemClock.elapsedRealtime()
+        // Token, refresh token and issue time replaced together, only for the same session (audit 03 H-01).
+        if (!sessions.replaceToken(current.token, pair.first, pair.second, SystemClock.elapsedRealtime())) return false
         // Keystore + commit(): never on the caller's thread, which is Main for KeeperService. The write is checked:
         // a failure stays pending and is retried on the next tick (renewIfDue), so the vault never keeps the token
         // this renewal just consumed.
@@ -1061,72 +1071,7 @@ object SupabaseClient {
                 return@networkCall Result.failure(profile.exceptionOrNull()!!)
             }
             claimPendingReferral(token)
-            if (!sessions.activate(attempt, token)) return@networkCall staleSessionFailure()
-            refreshToken = tokenPairFrom(response.body)?.second
-            accessIssuedAt = SystemClock.elapsedRealtime()
-            Result.success(token)
-        }
-    }
-
-    /** يرسل تحدي OTP إلى رقم سعودي بعد تحويله فقط إلى +9665XXXXXXXX. */
-    suspend fun requestPhoneOtp(phone: String): Result<Unit> = phoneOtpRequest(phone).reportedAs("otp_request")
-
-    private suspend fun phoneOtpRequest(phone: String): Result<Unit> {
-        val safePhone = NetworkInputValidator.saudiE164(phone)
-            ?: return invalidInput("أدخل رقم جوالك السعودي المكوّن من 10 أرقام ويبدأ بـ05.")
-        val attempt = sessions.beginAuthentication()
-        return networkCall {
-            val request = requestBuilder(endpoint("auth/v1/otp"))
-                .post(
-                    buildJsonObject {
-                        put("phone", safePhone)
-                        put("create_user", true)
-                    }.toString().toRequestBody(jsonMediaType)
-                )
-                .build()
-            val response = execute(request)
-            if (!response.isSuccessful) return@networkCall httpFailure("إرسال رمز التحقق", response)
-            if (!sessions.markPhoneOtpRequested(attempt, safePhone)) return@networkCall staleSessionFailure()
-            Result.success(Unit)
-        }
-    }
-
-    /**
-     * يتحقق من ستة أرقام فقط ثم ينشئ ملف السائق قبل تفعيل الجلسة الذاكرية.
-     * لا يُحفظ الرمز أو nonce أو أي token على القرص.
-     */
-    suspend fun verifyPhoneOtp(phone: String, code: String): Result<String> = phoneOtpVerify(phone, code).reportedAs("otp_verify")
-
-    private suspend fun phoneOtpVerify(phone: String, code: String): Result<String> {
-        val safePhone = NetworkInputValidator.saudiE164(phone)
-            ?: return invalidInput("أدخل رقم جوالك السعودي المكوّن من 10 أرقام ويبدأ بـ05.")
-        val safeCode = NetworkInputValidator.otpCode(code)
-            ?: return invalidInput("رمز التحقق يجب أن يتكون من 6 أرقام")
-        val attempt = sessions.phoneOtpAttempt(safePhone)
-            ?: return Result.failure(ClientRequestException("اطلب رمز تحقق جديدًا قبل التحقق"))
-
-        return networkCall {
-            val request = requestBuilder(endpoint("auth/v1/verify"))
-                .post(
-                    buildJsonObject {
-                        put("type", "sms")
-                        put("phone", safePhone)
-                        put("token", safeCode)
-                    }.toString().toRequestBody(jsonMediaType)
-                )
-                .build()
-            val response = execute(request)
-            if (!response.isSuccessful) return@networkCall httpFailure("التحقق من الرمز", response)
-            val token = accessTokenFrom(response.body)
-                ?: return@networkCall Result.failure(ClientRequestException((if (LocaleManager.isArabic()) "لم يكتمل تسجيل الدخول. حاول مجددًا." else "Sign-in did not complete. Try again.")))
-            val profile = ensureDriverProfile(token)
-            if (profile.isFailure) {
-                return@networkCall Result.failure(profile.exceptionOrNull()!!)
-            }
-            claimPendingReferral(token)
-            if (!sessions.activate(attempt, token)) return@networkCall staleSessionFailure()
-            refreshToken = tokenPairFrom(response.body)?.second
-            accessIssuedAt = SystemClock.elapsedRealtime()
+            if (!sessions.activate(attempt, token, tokenPairFrom(response.body)?.second, SystemClock.elapsedRealtime())) return@networkCall staleSessionFailure()
             Result.success(token)
         }
     }
@@ -1179,9 +1124,7 @@ object SupabaseClient {
             val profile = ensureDriverProfile(token, fullName)
             if (profile.isFailure) return@networkCall Result.failure(profile.exceptionOrNull()!!)
             claimPendingReferral(token)
-            if (!sessions.activate(attempt, token)) return@networkCall staleSessionFailure()
-            refreshToken = tokenPairFrom(verify.body)?.second
-            accessIssuedAt = SystemClock.elapsedRealtime()
+            if (!sessions.activate(attempt, token, tokenPairFrom(verify.body)?.second, SystemClock.elapsedRealtime())) return@networkCall staleSessionFailure()
             Result.success(token)
         }
     }
@@ -1224,17 +1167,6 @@ object SupabaseClient {
         if (!response.isSuccessful) return@networkCall httpFailure("قراءة عرض الاشتراك", response)
         parsePublicOffer(response.body)?.let { Result.success(it) }
             ?: Result.failure(ClientRequestException("تعذر عرض تفاصيل الاشتراك الآن. حاول مجددًا بعد قليل."))
-    }
-
-    /**
-     * طرق الدخول المفعّلة على الخادم الآن. تسمح للواجهة بإخفاء طريقة معطّلة (مثل الجوال
-     * قبل ربط مزود SMS مدفوع) دون إصدار جديد؛ تفعيلها في Supabase يعيد إظهارها.
-     */
-    suspend fun fetchAuthProviders(): Result<AuthProviders> = networkCall {
-        val response = execute(requestBuilder(endpoint("auth/v1/settings")).get().build())
-        if (!response.isSuccessful) return@networkCall httpFailure("قراءة طرق الدخول", response)
-        AuthSettingsParser.parse(response.body)?.let { Result.success(it) }
-            ?: Result.failure(ClientRequestException("تعذر قراءة طرق الدخول المتاحة."))
     }
 
     /** آخر لقطة `license_status` تخص رمز الجلسة الموجود في الذاكرة فقط. */
@@ -1320,16 +1252,12 @@ object SupabaseClient {
         if (adminAccess().getOrNull() != false) return Result.failure(ClientRequestException(
             if (LocaleManager.isArabic()) "تعذر التحقق من الحساب قبل حذفه، أو هو حساب إدارة لا يُحذف من التطبيق. تحقق من الاتصال ثم أعد المحاولة، أو تواصل مع مسؤول النظام."
             else "Could not check the account before deleting it, or it is an administration account, which the app does not delete. Check the connection and try again, or contact the system administrator."))
-        // Receipt photos and support files first: the account's rows go with it, stored files do not (0029, 0033).
-        if (deleteMyReceipts().isFailure) {
-            return Result.failure(ClientRequestException(if (LocaleManager.isArabic()) "تعذر حذف صور الإيصالات. تحقق من الاتصال ثم أعد المحاولة."
-                else "Could not delete the receipt photos. Check the connection and try again."))
-        }
-        if (deleteMySupportFiles().isFailure) {
-            return Result.failure(ClientRequestException(if (LocaleManager.isArabic()) "تعذر حذف صور الدعم ورسائله الصوتية. تحقق من الاتصال ثم أعد المحاولة."
-                else "Could not delete the support photos and voice notes. Check the connection and try again."))
-        }
-        return accountCall({ token ->
+        // The account first, its files after (audit 03 H-04, as the administration's deletion, A6-04): files deleted first
+        // were gone for good when the deletion itself then failed on the network. The files go with the token still in
+        // memory; any a failed request leaves, no row names any more, so the daily orphan cleanup takes them
+        // (admin_receipt_orphans, admin_support_orphans).
+        var deleted: String? = null
+        val result = accountCall({ token ->
             authenticatedRequest(
                 endpoint("rest/v1/rpc/delete_my_account"),
                 token,
@@ -1342,10 +1270,11 @@ object SupabaseClient {
             if (result["ok"]?.jsonPrimitive?.booleanOrNull == true) {
                 // Gone on the server: nothing of it stays on the phone, even if the app dies before the screen's
                 // own cleanup (audit A4-04).
-                if (sessions.clearIfMatches(token)) {
-                    refreshToken = null
+                // The vault and the paid period go now (a restart never resumes it); the session itself only after its files.
+                if (sessions.isCurrentToken(token)) {
                     vault.clear()
                     app.sabbaq.Settings.subscriptionEndsAtMs = 1L
+                    deleted = token
                 }
                 Result.success(Unit)
             } else {
@@ -1359,6 +1288,12 @@ object SupabaseClient {
                 ))
             }
         }
+        deleted?.let { token ->
+            runCatching { deleteMyReceipts() }
+            runCatching { deleteMySupportFiles() }
+            sessions.clearIfMatches(token)
+        }
+        return result
     }
 
     /** هوية الدخول للعرض فقط، مقنّعة قبل مغادرة العميل الشبكي ولا تُخزَّن. */
@@ -1386,8 +1321,10 @@ object SupabaseClient {
     }
 
     suspend fun isAdmin(token: String): Result<Boolean> {
-        val safeToken = NetworkInputValidator.token(token)
+        val given = NetworkInputValidator.token(token)
             ?: return invalidInput("رمز الجلسة غير صالح")
+        // The session's newest token when the screen's was renewed meanwhile (audit 03 M-01).
+        val safeToken = sessions.liveToken(given) ?: given
 
         return networkCall {
             val request = authenticatedRequest(
@@ -1423,34 +1360,43 @@ object SupabaseClient {
             ?: return invalidInput("رمز الجلسة غير صالح")
         val safeDeviceId = NetworkInputValidator.deviceId(deviceId)
             ?: return invalidInput("معرّف الجهاز غير صالح")
-        if (!sessions.isCurrentToken(safeToken)) {
-            return Result.failure(ClientRequestException("انتهت الجلسة أو تغيّرت؛ سجّل الدخول من جديد"))
-        }
-        reportDeviceFingerprint(safeToken)
+        renewIfDue()
+        sessions.liveToken(safeToken)?.let { reportDeviceFingerprint(it) }
+        // Renewed once on a 401 and asked again (audit 03 M-01), with the session's newest token.
+        repeat(2) { attempt ->
+            val live = sessions.liveToken(safeToken)
+                ?: return Result.failure(ClientRequestException("انتهت الجلسة أو تغيّرت؛ سجّل الدخول من جديد"))
+            var expired = false
+            val result = networkCall {
+                val requestStartedAt = sessions.monotonicNow()
+                val request = authenticatedRequest(
+                    endpoint("rest/v1/rpc/license_status"),
+                    live,
+                    buildJsonObject {
+                        put("p_device_id", safeDeviceId)
+                        put("p_version_code", BuildConfig.VERSION_CODE)
+                    }.toString().toRequestBody(jsonMediaType)
+                )
+                val response = execute(request)
+                if (response.code == 401 && attempt == 0 && refreshToken != null) {
+                    expired = true
+                    return@networkCall Result.failure(SessionExpiredException())
+                }
+                if (response.code == 401) dropUnrenewable(live)
+                if (!response.isSuccessful) {
+                    return@networkCall httpFailure("فحص الترخيص", response)
+                }
 
-        return networkCall {
-            val requestStartedAt = sessions.monotonicNow()
-            val request = authenticatedRequest(
-                endpoint("rest/v1/rpc/license_status"),
-                safeToken,
-                buildJsonObject {
-                    put("p_device_id", safeDeviceId)
-                    put("p_version_code", BuildConfig.VERSION_CODE)
-                }.toString().toRequestBody(jsonMediaType)
-            )
-            val response = execute(request)
-            if (response.code == 401) dropUnrenewable(safeToken)
-            if (!response.isSuccessful) {
-                return@networkCall httpFailure("فحص الترخيص", response)
+                handleLicenseStatus(
+                    token = live,
+                    candidateDeviceId = safeDeviceId,
+                    body = response.body,
+                    requestStartedAt = requestStartedAt
+                ).also { if (it.getOrNull() == true) persistSession(safeDeviceId) }
             }
-
-            handleLicenseStatus(
-                token = safeToken,
-                candidateDeviceId = safeDeviceId,
-                body = response.body,
-                requestStartedAt = requestStartedAt
-            ).also { if (it.getOrNull() == true) persistSession(safeDeviceId) }
+            if (!expired || !renewAccessToken()) return if (expired) Result.failure(ClientRequestException("تعذر تجديد الجلسة مؤقتًا؛ تحقق من الشبكة وحاول لاحقًا")) else result
         }
+        return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد"))
     }
 
     /**
@@ -1462,17 +1408,28 @@ object SupabaseClient {
             ?: return invalidInput("رمز الجلسة غير صالح")
         val safeDeviceId = NetworkInputValidator.deviceId(deviceId)
             ?: return invalidInput("معرّف الجهاز غير صالح")
-        if (!sessions.isCurrentToken(safeToken)) {
-            return Result.failure(ClientRequestException("انتهت الجلسة أو تغيّرت؛ سجّل الدخول من جديد"))
+        renewIfDue()
+        // The move card may wait long after the sign-in: renewed once on a 401 and asked again (audit 03 M-01).
+        repeat(2) { attempt ->
+            val live = sessions.liveToken(safeToken)
+                ?: return Result.failure(ClientRequestException("انتهت الجلسة أو تغيّرت؛ سجّل الدخول من جديد"))
+            var expired = false
+            val result = transferOnce(live, safeDeviceId, renewable = attempt == 0) { expired = true }
+            if (!expired || !renewAccessToken()) return if (expired) Result.failure(ClientRequestException("تعذر تجديد الجلسة مؤقتًا؛ تحقق من الشبكة وحاول لاحقًا")) else result
         }
+        return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد"))
+    }
+
+    private suspend fun transferOnce(token: String, safeDeviceId: String, renewable: Boolean, onExpired: () -> Unit): Result<Unit> {
         return networkCall {
             val request = authenticatedRequest(
                 endpoint("rest/v1/rpc/transfer_device"),
-                safeToken,
+                token,
                 buildJsonObject { put("p_device_id", safeDeviceId) }.toString().toRequestBody(jsonMediaType)
             )
             val response = execute(request)
-            if (response.code == 401) dropUnrenewable(safeToken)
+            if (response.code == 401 && renewable && refreshToken != null) { onExpired(); return@networkCall Result.failure(SessionExpiredException()) }
+            if (response.code == 401) dropUnrenewable(token)
             if (!response.isSuccessful) return@networkCall httpFailure("نقل الحساب", response)
             val result = responseObject(response.body)
             if (result["ok"]?.jsonPrimitive?.booleanOrNull == true) {
@@ -2032,20 +1989,6 @@ object SupabaseClient {
     private class ResponseTooLargeException : IOException()
 }
 
-/** تحقق محلي لا يكشف القيم الحساسة ولا يحوّلها إلى سجلات. */
-/** طرق الدخول كما يعلنها `auth/v1/settings` العام. */
-data class AuthProviders(val google: Boolean, val phone: Boolean)
-
-internal object AuthSettingsParser {
-    fun parse(body: String): AuthProviders? = runCatching {
-        val external = Json.parseToJsonElement(body).jsonObject["external"]?.jsonObject ?: return null
-        AuthProviders(
-            google = external["google"]?.jsonPrimitive?.booleanOrNull == true,
-            phone = external["phone"]?.jsonPrimitive?.booleanOrNull == true,
-        )
-    }.getOrNull()
-}
-
 /** يعرض ما يكفي ليتعرّف السائق على حسابه، دون كشف المعرّف كاملًا على الشاشة. */
 internal object AccountIdentityMask {
     fun phone(raw: String?): String? {
@@ -2082,19 +2025,6 @@ internal object NetworkInputValidator {
     fun headerSecret(raw: String?, maxLength: Int): String? = raw?.takeIf {
         it.length in 1..maxLength && it.none(::isHeaderControlCharacter) && it == it.trim()
     }
-
-    fun email(raw: String): String? {
-        val value = raw.trim()
-        return value.takeIf {
-            it.length in 3..254 && it.contains('@') && !it.any(::isControlCharacter)
-        }
-    }
-
-    fun password(raw: String): String? = raw.takeIf { it.length in 1..(4 * 1024) }
-
-    fun registrationName(raw: String): String? = normalizedText(raw, 160)
-
-    fun phone(raw: String): String? = normalizedText(raw, 64)
 
     fun displayName(raw: String?): String? = raw?.let { normalizedText(it, 160) }
 
@@ -2150,21 +2080,6 @@ internal object NetworkInputValidator {
         return "+$national".takeIf(JORDAN_E164::matches)
     }
 
-    /** يطبع الأرقام العربية إلى ASCII ويرفض أي مسافة/محرف غير الرقم. */
-    fun otpCode(raw: String): String? {
-        val normalized = buildString {
-            raw.trim().forEach { character ->
-                when {
-                    character in '0'..'9' -> append(character)
-                    character in '\u0660'..'\u0669' -> append('0' + (character.code - '\u0660'.code))
-                    character in '\u06f0'..'\u06f9' -> append('0' + (character.code - '\u06f0'.code))
-                    else -> return null
-                }
-            }
-        }
-        return normalized.takeIf(OTP_CODE::matches)
-    }
-
     fun httpsUrl(raw: String): Boolean {
         if (raw.length > 2_048 || raw.any(::isControlCharacter)) return false
         val url = raw.toHttpUrlOrNull() ?: return false
@@ -2196,7 +2111,6 @@ internal object NetworkInputValidator {
     private val SAUDI_LOCAL_PREFIX = Regex("^05\\d{8}$")
     private val SAUDI_BARE_PREFIX = Regex("^5\\d{8}$")
     private val JORDAN_E164 = Regex("^\\+9627[789]\\d{7}$")
-    private val OTP_CODE = Regex("^\\d{6}$")
 }
 
 /** قيمة عابرة فقط: Google يتلقى SHA-256 hex وSupabase يتلقى الأصل لمطابقة nonce. */
@@ -2234,24 +2148,34 @@ internal class AuthSessionStore(
     private val licenseLease = LicenseLease(clock)
     private var generation = 0L
     private var session: SessionSnapshot? = null
-    private var pendingPhoneOtp: PendingPhoneOtp? = null
     private var subscriptionSnapshot: SubscriptionSnapshot? = null
 
     fun beginAuthentication(): Long = synchronized(lock) {
         generation += 1
         session = null
-        pendingPhoneOtp = null
         subscriptionSnapshot = null
         licenseLease.invalidate()
         generation
     }
 
-    fun activate(attempt: Long, token: String): Boolean = synchronized(lock) {
+    fun activate(attempt: Long, token: String, refresh: String? = null, issuedAt: Long = clock.nowMillis()): Boolean = synchronized(lock) {
         if (attempt != generation || session != null) return false
-        session = SessionSnapshot(generation = generation, token = token, deviceId = null)
-        pendingPhoneOtp = null
+        session = SessionSnapshot(generation = generation, token = token, deviceId = null, refresh = refresh, issuedAt = issuedAt)
         subscriptionSnapshot = null
         licenseLease.invalidate()
+        true
+    }
+
+    /**
+     * The saved session, renewed after a restart, becomes the current one only if no sign-in or sign-out happened since
+     * [expectedGeneration] (audit 03 H-01): the check and the activation are one step under the lock.
+     */
+    fun resume(expectedGeneration: Long, token: String, refresh: String, issuedAt: Long): Boolean = synchronized(lock) {
+        if (generation != expectedGeneration || session != null) return false
+        generation += 1
+        subscriptionSnapshot = null
+        licenseLease.invalidate()
+        session = SessionSnapshot(generation = generation, token = token, deviceId = null, refresh = refresh, issuedAt = issuedAt)
         true
     }
 
@@ -2259,14 +2183,12 @@ internal class AuthSessionStore(
 
     fun isCurrentToken(token: String): Boolean = synchronized(lock) { session?.token == token }
 
-    fun markPhoneOtpRequested(attempt: Long, phone: String): Boolean = synchronized(lock) {
-        if (attempt != generation || session != null) return false
-        pendingPhoneOtp = PendingPhoneOtp(attempt, phone)
-        true
-    }
-
-    fun phoneOtpAttempt(phone: String): Long? = synchronized(lock) {
-        pendingPhoneOtp?.takeIf { it.phone == phone && it.generation == generation }?.generation
+    /**
+     * The signed-in session's token now when [token] is it, or the one it was renewed from (audit 03 M-01: the sign-in
+     * screen keeps the token it signed in with, and a renewal meanwhile made its device move fail); null otherwise.
+     */
+    fun liveToken(token: String): String? = synchronized(lock) {
+        session?.takeIf { it.token == token || it.previousToken == token }?.token
     }
 
     fun monotonicNow(): Long = clock.nowMillis()
@@ -2311,10 +2233,10 @@ internal class AuthSessionStore(
     }
 
     /** Renewed access token for the same session: device binding and license lease are kept. */
-    fun replaceToken(oldToken: String, newToken: String): Boolean = synchronized(lock) {
+    fun replaceToken(oldToken: String, newToken: String, newRefresh: String, issuedAt: Long): Boolean = synchronized(lock) {
         val current = session ?: return false
         if (current.token != oldToken) return false
-        session = current.copy(token = newToken)
+        session = current.copy(token = newToken, refresh = newRefresh, issuedAt = issuedAt, previousToken = oldToken)
         true
     }
 
@@ -2323,7 +2245,6 @@ internal class AuthSessionStore(
         if (session?.token != token) return@synchronized false
         licenseLease.invalidate()
         session = null
-        pendingPhoneOtp = null
         subscriptionSnapshot = null
         true
     }
@@ -2335,18 +2256,25 @@ internal class AuthSessionStore(
         generation += 1
         licenseLease.invalidate()
         session = null
-        pendingPhoneOtp = null
         subscriptionSnapshot = null
     }
 
-    private data class PendingPhoneOtp(val generation: Long, val phone: String)
 }
 
 internal data class SessionSnapshot(
     val generation: Long,
     val token: String,
-    val deviceId: String?
-)
+    val deviceId: String?,
+    /** The refresh token issued with [token]; null for a session that cannot renew. */
+    val refresh: String? = null,
+    /** When [token] was issued (elapsed clock): renewal is due 40 minutes after. */
+    val issuedAt: Long = 0L,
+    /** The token this one renewed, for a caller still holding it ([AuthSessionStore.liveToken]). */
+    val previousToken: String? = null,
+) {
+    // No token in a log or a crash report.
+    override fun toString(): String = "SessionSnapshot(generation=$generation, device=${deviceId != null}, renewable=${refresh != null})"
+}
 
 private fun LicenseStatus.toSubscriptionSnapshot(): SubscriptionSnapshot = SubscriptionSnapshot(
     state = state,

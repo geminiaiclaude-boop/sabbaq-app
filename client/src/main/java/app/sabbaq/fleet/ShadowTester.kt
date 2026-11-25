@@ -8,7 +8,6 @@ import app.sabbaq.core.engine.RideApps
 import app.sabbaq.core.engine.ShadowCheck
 import app.sabbaq.core.engine.UiNode
 import app.sabbaq.telemetry.TelemetryRepository
-import java.util.concurrent.Executors
 
 /**
  * Runs ShadowCheck on a Jeeny screen that failed to read: on a low-priority thread, at most once

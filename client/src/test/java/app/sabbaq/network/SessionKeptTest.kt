@@ -25,7 +25,7 @@ class SessionKeptTest {
         // account deleted on the server (audit A4-04). Every wipe goes through the vault writer, the one place that
         // calls SessionVault.clear.
         assertEquals("endRefusedSession, clearSession(forget) and the deleted account", 3, Regex("""vault\.clear\(\)""").findAll(client).count())
-        assertTrue("the deleted account's vault goes", "if (sessions.clearIfMatches(token)) {\n                    refreshToken = null\n                    vault.clear()" in client.replace("\r\n", "\n"))
+        assertTrue("the deleted account's vault goes", "if (sessions.isCurrentToken(token)) {\n                    vault.clear()" in client.replace("\r\n", "\n"))
         assertEquals(1, Regex("""SessionVault::clear""").findAll(client).count())
         assertTrue("if (forget) vault.clear()" in client)
     }

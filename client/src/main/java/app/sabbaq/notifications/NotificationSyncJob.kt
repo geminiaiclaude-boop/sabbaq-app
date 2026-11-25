@@ -37,7 +37,14 @@ class NotificationSyncJob : JobService() {
 
     override fun onStartJob(params: JobParameters?): Boolean {
         work = scope.launch {
-            runCatching { sync(applicationContext) }
+            // A stop from Android cancels the sync where it is (audit 03 M-05: runCatching took the cancellation for a
+            // failure, the calls went on and the job reported itself finished); onStopJob asks for the retry then.
+            try {
+                sync(applicationContext)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
             jobFinished(params, false)
         }
         return true
@@ -46,6 +53,11 @@ class NotificationSyncJob : JobService() {
     override fun onStopJob(params: JobParameters?): Boolean {
         work?.cancel()
         return true
+    }
+
+    override fun onDestroy() {
+        scope.coroutineContext[Job]?.cancel()
+        super.onDestroy()
     }
 
     companion object {
@@ -94,11 +106,12 @@ class NotificationSyncJob : JobService() {
             if (SupabaseClient.accountKey() == null && SupabaseClient.hasSavedSession()) step { SupabaseClient.restoreSession() }
             if (SupabaseClient.accountKey() != null) {
                 val known = NotificationCenter.state.value.items.mapTo(HashSet()) { it.id }
-                if (step { NotificationCenter.refresh() } == true) SystemAlerts.raiseNew(context, known)
+                val raised = if (step { NotificationCenter.refresh() } == true) SystemAlerts.raiseNew(context, known) else 0
                 step { SupabaseClient.revalidateLicense() }
-                // The licence answer's account changes become items now, then are raised (audit A4-06).
+                // The licence answer's account changes become items now, then are raised (audit A4-06); both together
+                // stay within the three alerts of one sync (audit 03 M-05: six could go out).
                 step { NotificationCenter.applyAccountRules() }
-                SystemAlerts.raiseNew(context, known)
+                SystemAlerts.raiseNew(context, known, limit = 3 - raised)
                 step { app.sabbaq.fleet.EnginePolicyRepository.refresh() }
                 step { PushSetup.register(context) }
             }
@@ -115,17 +128,18 @@ class NotificationSyncJob : JobService() {
         }
 
         suspend fun sync(context: Context) {
-            if (SupabaseClient.accountKey() == null && SupabaseClient.hasSavedSession()) runCatching { SupabaseClient.restoreSession() }
+            // Every step lets a cancellation through (audit 03 M-05), as the push's sync does.
+            if (SupabaseClient.accountKey() == null && SupabaseClient.hasSavedSession()) step { SupabaseClient.restoreSession() }
             if (SupabaseClient.accountKey() != null) {
                 val known = NotificationCenter.state.value.items.mapTo(HashSet()) { it.id }
                 // An administration change (suspension, extension, approval) reaches the access at once:
                 // the push that announced it runs this sync, so the licence is asked again here.
-                runCatching { SupabaseClient.revalidateLicense() }
+                step { SupabaseClient.revalidateLicense() }
                 // A new or rolled-back engine policy is announced the same way (0031).
-                runCatching { app.sabbaq.fleet.EnginePolicyRepository.refresh() }
-                if (runCatching { NotificationCenter.refresh() }.getOrDefault(false)) SystemAlerts.raiseNew(context, known)
+                step { app.sabbaq.fleet.EnginePolicyRepository.refresh() }
+                if (step { NotificationCenter.refresh() } == true) SystemAlerts.raiseNew(context, known)
                 // A driver who signed in since the last run gets their instant-notification token saved.
-                runCatching { PushSetup.register(context) }
+                step { PushSetup.register(context) }
             }
             SystemAlerts.remind(context)
         }
@@ -147,9 +161,18 @@ object SystemAlerts {
     private val ACCOUNT_KEYS = listOf("local:trial-started", "local:subscription-active", "local:subscription-renewed",
         "local:sub-ending", "local:expired", "local:device-mismatch", "local:account-suspended", "local:shared-zones-")
 
-    /** New unread administration messages and account changes not in [known], at most 3, each raised once. */
-    fun raiseNew(context: Context, known: Set<String>) {
+    /**
+     * New unread administration messages and account changes not in [known], at most [limit], each raised once per
+     * account; how many were raised. One at a time (audit 03 M-05): the sync job, the push and the monitoring service
+     * call it together, and two at once raised the same message and lost each other's record.
+     */
+    @Synchronized
+    fun raiseNew(context: Context, known: Set<String>, limit: Int = 3): Int {
+        if (limit <= 0) return 0
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // Recorded per account (audit 03 M-05): a broadcast another account on this phone was alerted to is still new
+        // for this one. An entry saved before (no account) counts for every account, as it did.
+        val account = app.sabbaq.network.SupabaseClient.accountKey()?.let { app.sabbaq.core.Num.digest(it).take(12) } ?: return 0
         // In the order raised (a list, newest last): trimming a set cut arbitrary ids, the new ones among them, and the
         // same message was raised again (audit A4-19). A set saved before reads as it was.
         val alertedList = prefs.getString(KEY_ALERTED_LIST, null)?.split('\n')?.filter { it.isNotEmpty() }
@@ -157,13 +180,14 @@ object SystemAlerts {
         val alerted = alertedList.toHashSet()
         val recent = System.currentTimeMillis() - MAX_AGE_MS
         val fresh = NotificationCenter.state.value.items.filter { n ->
-            !n.read && n.id !in known && n.id !in alerted && n.createdAtEpochMs >= recent &&
+            !n.read && n.id !in known && n.id !in alerted && "$account|${n.id}" !in alerted && n.createdAtEpochMs >= recent &&
                 (n.fromServer || ACCOUNT_KEYS.any { n.id.startsWith(it) })
-        }.take(3)
-        if (fresh.isEmpty()) return
+        }.take(limit)
+        if (fresh.isEmpty()) return 0
         fresh.forEach { post(context, BASE_ID + (it.id.hashCode() and 0xFFF), it.title, it.body, MainActivity.ROUTE_NOTIFICATIONS) }
-        prefs.edit().putString(KEY_ALERTED_LIST, (alertedList + fresh.map { it.id }).distinct().takeLast(200).joinToString("\n"))
+        prefs.edit().putString(KEY_ALERTED_LIST, (alertedList + fresh.map { "$account|${it.id}" }).distinct().takeLast(200).joinToString("\n"))
             .remove(KEY_ALERTED).apply()
+        return fresh.size
     }
 
     /** The install-to-use reminder due now (SetupReminders), at most one per run. */

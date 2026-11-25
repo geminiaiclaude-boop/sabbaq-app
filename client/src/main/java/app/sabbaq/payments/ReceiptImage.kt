@@ -31,6 +31,9 @@ object ReceiptImage {
                 quality -= 15
             }
             return null
+        } catch (_: OutOfMemoryError) {
+            // A phone short of memory says «could not read the photo» instead of closing Sabbaq (audit 03 N-04).
+            return null
         } finally {
             bitmap.recycle()
         }
@@ -49,16 +52,37 @@ object ReceiptImage {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        // Halved while the long side is still past the bound (audit 03 N-04: a 3199-pixel photo stayed whole, about
+        // 41 MB, and was scaled after); the result is at most twice the bound before the final scaling.
         var sample = 1
-        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
+        while (max(bounds.outWidth, bounds.outHeight) / sample > MAX_SIDE * 2) sample *= 2
         val decoded = resolver.openInputStream(uri)?.use {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
         } ?: return null
         val long = max(decoded.width, decoded.height)
-        if (long <= MAX_SIDE) return decoded
-        val scaledBitmap = Bitmap.createScaledBitmap(decoded, scaled(decoded.width, long), scaled(decoded.height, long), true)
-        if (scaledBitmap !== decoded) decoded.recycle()
-        return scaledBitmap
+        val sized = if (long <= MAX_SIDE) decoded else Bitmap.createScaledBitmap(decoded, scaled(decoded.width, long), scaled(decoded.height, long), true)
+            .also { if (it !== decoded) decoded.recycle() }
+        return upright(resolver, uri, sized)
+    }
+
+    /** Android 8: the camera's rotation, which ImageDecoder applies by itself from Android 9 (audit 03 N-04). */
+    private fun upright(resolver: android.content.ContentResolver, uri: Uri, bitmap: Bitmap): Bitmap {
+        val degrees = runCatching {
+            resolver.openInputStream(uri)?.use { input ->
+                when (android.media.ExifInterface(input).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 0)) {
+                    android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            }
+        }.getOrNull() ?: 0f
+        if (degrees == 0f) return bitmap
+        val turned = runCatching {
+            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, android.graphics.Matrix().apply { postRotate(degrees) }, true)
+        }.getOrNull() ?: return bitmap
+        if (turned !== bitmap) bitmap.recycle()
+        return turned
     }
 
     private fun scaled(side: Int, long: Int): Int = (side.toLong() * MAX_SIDE / long).toInt().coerceAtLeast(1)

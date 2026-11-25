@@ -44,6 +44,18 @@ object PushSetup {
         register(app)
     }
 
+    /**
+     * Signing out: the push token this phone sent for the signed-in account, which is forgotten here so the next sign-in
+     * sends it again for its own account (audit 03 H-05). Null when none was sent.
+     */
+    fun forgetSent(context: Context): String? {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val sent = prefs.getString(KEY_SENT, null)
+        prefs.edit().remove(KEY_SENT).apply()
+        val key = SupabaseClient.accountKey() ?: return null
+        return sent?.takeIf { it.startsWith("$key:") }?.removePrefix("$key:")?.takeIf { it.isNotEmpty() }
+    }
+
     /** Sends the token when a driver is signed in and it changed since the last send; retried on the next start. */
     fun register(context: Context, fresh: String? = null) {
         val app = context.applicationContext

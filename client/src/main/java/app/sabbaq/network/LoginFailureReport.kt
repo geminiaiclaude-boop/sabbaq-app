@@ -12,6 +12,11 @@ object LoginFailureReport {
     private val SUPPORT_CODE = Regex("""\[([A-Za-z0-9_-]{2,48})]""")
     // Phone numbers and six-digit codes go; Twilio's five-digit error codes (21608) stay.
     private val DIGIT_RUN = Regex("[0-9+]{6,}")
+    // A number written with spaces or dashes («+966 55 123 4567»), an address, a token (audit 03 N-02): the server
+    // drops none of them, so they never leave the phone.
+    private val SPACED_NUMBER = Regex("""\+?[0-9](?:[ .()-]*[0-9]){5,}""")
+    private val EMAIL = Regex("""[^\s@]+@[^\s@]+""")
+    private val TOKEN = Regex("""[A-Za-z0-9_-]{24,}(?:\.[A-Za-z0-9_-]+)*""")
     private val CONTROL = Regex("\\p{Cntrl}")
 
     /** The support code in the driver's message («… [SMS-FAIL]»); else NET (no answer) or LOCAL (refused on the phone). */
@@ -24,7 +29,8 @@ object LoginFailureReport {
 
     /** Supabase's words without anything that can be a phone number, code or token. */
     fun detail(raw: String?): String? =
-        raw?.replace(CONTROL, " ")?.replace(DIGIT_RUN, "#")?.trim()?.take(200)?.takeIf { it.isNotEmpty() }
+        raw?.replace(CONTROL, " ")?.replace(EMAIL, "@")?.replace(TOKEN, "*")?.replace(SPACED_NUMBER, "#")?.replace(DIGIT_RUN, "#")
+            ?.trim()?.take(200)?.takeIf { it.isNotEmpty() }
 
     fun body(
         stage: String, code: String, http: Int, providerCode: String?, detail: String?,

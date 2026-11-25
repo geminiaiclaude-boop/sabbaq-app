@@ -52,11 +52,8 @@ class AuditReport02Test {
         assertTrue("main.post { spoken { speak(kind, text, test = false) } }" in v)
         assertTrue("main.post { spoken { speak(VoiceKind.Status, VoiceLines.TEST, test = true) } }" in v)
         assertTrue("main.post { spoken { onEngineStarted(status) } }" in v)
-        assertTrue("main.postDelayed({ spoken { if (id in speaking) finished(id) } }" in v)
-        assertTrue("main.post { spoken {
-" in v.replace("
-", "
-"))
+        assertTrue("val r = Runnable { spoken { cutoffs.remove(id); if (id in speaking) finished(id) } }" in v)
+        assertTrue("main.post { spoken {\n" in v.replace("\r\n", "\n"))
     }
 
     /** H-08: what follows an accept asks the gate again, and the watched trip-mode app reaches the package alone. */
@@ -98,10 +95,7 @@ class AuditReport02Test {
         val h = src("app/sabbaq/service/engine/EngineHost.kt")
         assertTrue("main.postDelayed(releaseIdleHost, HOST_IDLE_RELEASE_MS)" in h)
         assertTrue("if (hostTimers.isEmpty()) releaseHostScreens() else" in h)
-        assertTrue("clearHostTimers()
-                        releaseHostScreens()" in h.replace("
-", "
-"))
+        assertTrue("clearHostTimers()\n                        releaseHostScreens()" in h.replace("\r\n", "\n"))
         assertTrue("\"source\" -> source" in h)
         assertFalse("\"source\" -> hostSource" in h)
     }
@@ -136,11 +130,8 @@ class AuditReport02Test {
 
     /** M-07: a notification decision is registered and scheduled together, and a lost listener keeps none. */
     @Test fun m07_waiting_decisions_are_never_orphaned() {
-        val n = src("app/sabbaq/service/SabbaqNotificationService.kt").replace("
-", "
-")
-        assertTrue("waitingDecisions[key] = r
-            main.postDelayed(r, graceMs)" in n)
+        val n = src("app/sabbaq/service/SabbaqNotificationService.kt").replace("\r\n", "\n")
+        assertTrue("waitingDecisions[key] = r\n            main.postDelayed(r, graceMs)" in n)
         assertTrue("main.post { waitingDecisions.clear() }" in n)
     }
 
@@ -156,12 +147,9 @@ class AuditReport02Test {
 
     /** M-09: a resume needs a proven range, the map is replaced in one rename, and a state is kept only with its file. */
     @Test fun m09_map_and_city_files_are_never_lost_or_stale() {
-        val m = src("app/sabbaq/service/maps/MapPackStore.kt").replace("
-", "
-")
+        val m = src("app/sabbaq/service/maps/MapPackStore.kt").replace("\r\n", "\n")
         assertTrue("it.endsWith(\"/${'$'}{pack.bytes}\") } == true" in m)
-        assertTrue("if (part.renameTo(file)) return file
-                file.delete()" in m)
+        assertTrue("if (part.renameTo(file)) return file\n                file.delete()" in m)
         assertTrue("if (runCatching { FileWrites.writeAtomic(file, fresh) }.getOrDefault(false)) p.edit().putLong(KEY_MANIFEST_AT" in m)
         val c = src("app/sabbaq/service/zones/CityIndexStore.kt")
         assertTrue("if (written) saveNamesState(" in c)
@@ -175,11 +163,7 @@ class AuditReport02Test {
         assertTrue("if (ZoneStore.knownNotFound(text)) return@withContext null" in now)
         assertTrue("if (answer.serverSaidNone) { ZoneStore.finishNotFound(text); return@withContext null }" in now)
         assertTrue("points.minByOrNull" in now)
-        assertFalse("
-        points.firstOrNull()
-    }" in now.replace("
-", "
-"))
+        assertFalse("\n        points.firstOrNull()\n    }" in now.replace("\r\n", "\n"))
         assertTrue("gaveUp[text] = android.os.SystemClock.elapsedRealtime()" in z)
         assertTrue("if (android.os.SystemClock.elapsedRealtime() - at < GAVE_UP_MS) return" in z)
     }
@@ -190,11 +174,7 @@ class AuditReport02Test {
         val clear = t.substringAfter("fun clearForAccountDeletion()").substringBefore("fun flushNow()")
         assertTrue("outgoing.clear()" in clear)
         assertTrue("if (next.correlationId == id)" in t)
-        assertTrue("drainOutgoing()
-            drainCounters()
-            heartbeat()" in t.replace("
-", "
-"))
+        assertTrue("drainOutgoing()\n            drainCounters()\n            heartbeat()" in t.replace("\r\n", "\n"))
     }
 
     /** M-12: the keeper judges the paid period by the gate's clock; a clock set back keeps today's counts. */

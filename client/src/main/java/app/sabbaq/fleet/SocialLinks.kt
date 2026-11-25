@@ -89,7 +89,12 @@ object SocialLinks {
 
     /** A link of [kind] that may be opened: https, on the platform's own domain, no spaces, 300 characters at most. */
     fun valid(kind: String, url: String): Boolean =
-        url.length <= 300 && url.none { it.isWhitespace() } && RULES[kind]?.containsMatchIn(url) == true
+        url.length <= 300 && url.none { it.isWhitespace() || hidden(it) } && RULES[kind]?.containsMatchIn(url) == true &&
+            // A real https address as the announcements' links (audit 03 N-03): no control or direction marks, no user part.
+            runCatching { java.net.URI(url) }.getOrNull()?.let { it.scheme == "https" && it.rawUserInfo == null && !it.host.isNullOrEmpty() } == true
+
+    /** A control character or an invisible direction mark: a link can be made to read as another with them. */
+    private fun hidden(c: Char): Boolean = c.isISOControl() || c.code in 0x200B..0x200F || c.code in 0x202A..0x202E || c.code in 0x2066..0x2069
 
     /** The server's list, valid entries only, in the platforms' order. */
     fun parse(body: String): List<SocialLink> = runCatching { Json.parseToJsonElement(body) as JsonArray }.getOrNull().orEmpty()

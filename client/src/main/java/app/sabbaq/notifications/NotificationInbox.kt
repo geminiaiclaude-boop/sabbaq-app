@@ -62,6 +62,7 @@ object NotificationInbox {
     const val DEFAULT_DEDUPE_WINDOW_MS = 10L * 60 * 1000
     private const val MAX_DISMISSED_LOCAL = 50
     private const val LOCAL_PREFIX = "local:"
+    private const val RIDE_PREFIX = "local:ride:"
 
     fun unread(state: InboxState): Int = state.items.count { !it.read }
 
@@ -117,22 +118,27 @@ object NotificationInbox {
         val read = markRead(state, listOf(id))
         return read.copy(
             items = read.items.filterNot { it.id == id },
-            dismissedIds = read.dismissedIds + id,
+            dismissedIds = trimLocal(read.dismissedIds + listOf(id).filter(::comesBack)),
         )
     }
 
     /** Every notification gone from this phone, read first so the server's unread count follows. */
     fun clearAll(state: InboxState): InboxState {
         val read = markAllRead(state)
-        return read.copy(items = emptyList(), dismissedIds = read.dismissedIds + read.items.map { it.id })
+        return read.copy(items = emptyList(), dismissedIds = trimLocal(read.dismissedIds + read.items.map { it.id }.filter(::comesBack)))
     }
 
-    fun clearRead(state: InboxState): InboxState {
-        val gone = state.items.filter { it.read }
-        return state.copy(
-            items = state.items.filterNot { it.read },
-            dismissedIds = state.dismissedIds + gone.map { it.id },
-        )
+    /**
+     * Whether an id can ever be made again, so it is worth remembering as dismissed (audit 03 M-05): an accepted ride's
+     * id is unique («local:ride:<time>:<n>»), and remembering every one pushed out the ids that do come back (the
+     * «ending soon» notice) from the kept few, so a deleted notice returned unread.
+     */
+    private fun comesBack(id: String): Boolean = !id.startsWith(RIDE_PREFIX)
+
+    /** The newest few local ids, every server id (the next merge keeps only those the server still lists). */
+    private fun trimLocal(ids: Set<String>): Set<String> {
+        val (local, server) = ids.partition { it.startsWith(LOCAL_PREFIX) }
+        return LinkedHashSet(server) + local.takeLast(MAX_DISMISSED_LOCAL)
     }
 
     /** Server ids stay only while the server still lists them; local ids keep the newest few. */
