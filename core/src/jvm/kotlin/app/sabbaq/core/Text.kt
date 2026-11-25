@@ -51,14 +51,6 @@ object Text {
         return canonical.toBigDecimalOrNull()
     }
 
-    /** Builds an alternation that matches any token as a standalone word. */
-    fun tokenAlternation(tokens: Collection<String>): String =
-        tokens.map { normalize(it) }
-            .filter { it.isNotEmpty() }
-            .distinct()
-            .sortedByDescending { it.length }
-            .joinToString("|") { Regex.escape(it) }
-
     /** True when [label] appears in [text] bounded by non-letters on both sides. */
     fun containsWord(text: String, label: String): Boolean {
         if (label.isEmpty()) return false

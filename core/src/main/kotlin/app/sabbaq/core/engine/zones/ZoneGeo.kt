@@ -106,8 +106,10 @@ object ZoneGeo {
     fun edgeDistance(lat: Double, lng: Double, zonesJson: String): EdgeDistance? {
         val zones = polygons(zonesJson)
         if (zones.isEmpty()) return null
-        val inside = zones.any { contains(lat, lng, it.lats, it.lngs) }
-        val kx = cos(app.sabbaq.core.Num.toRadians(lat)) * M_PER_DEG_LNG
+        // The box first, as insideAny does: the full test only for a zone whose box holds the point (audit I-3).
+        val inside = zones.any { it.mayContain(lat, lng) && contains(lat, lng, it.lats, it.lngs) }
+        // Never zero (a pole), as CityIndex keeps it: no division by it (audit M-13).
+        val kx = (cos(app.sabbaq.core.Num.toRadians(lat)) * M_PER_DEG_LNG).coerceAtLeast(1.0)
         var best = Double.MAX_VALUE
         for (z in zones) best = min(best, nearestOnPolygon(lat, lng, z, kx).first)
         return EdgeDistance(best / 1000.0, inside)
@@ -117,8 +119,9 @@ object ZoneGeo {
     fun nearestPoint(lat: Double, lng: Double, zonesJson: String): NearestZonePoint? {
         val zones = polygons(zonesJson)
         if (zones.isEmpty()) return null
-        if (zones.any { contains(lat, lng, it.lats, it.lngs) }) return NearestZonePoint(0.0, lat, lng, true)
-        val kx = cos(app.sabbaq.core.Num.toRadians(lat)) * M_PER_DEG_LNG
+        if (zones.any { it.mayContain(lat, lng) && contains(lat, lng, it.lats, it.lngs) }) return NearestZonePoint(0.0, lat, lng, true)
+        // Never zero (a pole), as CityIndex keeps it: no division by it (audit M-13).
+        val kx = (cos(app.sabbaq.core.Num.toRadians(lat)) * M_PER_DEG_LNG).coerceAtLeast(1.0)
         var best = Double.MAX_VALUE
         var bestLat = lat
         var bestLng = lng
@@ -184,7 +187,8 @@ object ZoneGeo {
             lngs[i] = p.getOrNull(1)?.jsonPrimitive?.doubleOrNull ?: return Double.MAX_VALUE
         }
         if (contains(lat, lng, lats, lngs)) return 0.0
-        val kx = cos(app.sabbaq.core.Num.toRadians(lat)) * M_PER_DEG_LNG
+        // Never zero (a pole), as CityIndex keeps it: no division by it (audit M-13).
+        val kx = (cos(app.sabbaq.core.Num.toRadians(lat)) * M_PER_DEG_LNG).coerceAtLeast(1.0)
         return nearestOnPolygon(lat, lng, ZonePolygon("", lats, lngs), kx).first / 1000.0
     }
 
@@ -203,7 +207,7 @@ object ZoneGeo {
             val bx = (bLng - aLng) * kx
             val by = (bLat - aLat) * M_PER_DEG_LAT
             for (z in zones) {
-                if (contains(aLat, aLng, z.lats, z.lngs) || contains(bLat, bLng, z.lats, z.lngs)) return true
+                if ((z.mayContain(aLat, aLng) && contains(aLat, aLng, z.lats, z.lngs)) || (z.mayContain(bLat, bLng) && contains(bLat, bLng, z.lats, z.lngs))) return true
                 var j = z.lats.size - 1
                 for (i in z.lats.indices) {
                     val px = (z.lngs[j] - aLng) * kx; val py = (z.lats[j] - aLat) * M_PER_DEG_LAT
@@ -235,6 +239,25 @@ object ZoneGeo {
      * driver→centroid line, and no further than [overshootKm] past the centroid (the destination is projected on that
      * line; audit A2-13: this said the reverse).
      */
+    /**
+     * The polygon's centre of area (the shoelace centroid): the corners' average leans to the side drawn with many
+     * points, a curved road of forty against two straight sides (audit N-8). The average when the area is nil.
+     */
+    fun areaCentre(lats: DoubleArray, lngs: DoubleArray): Pair<Double, Double> {
+        val n = lats.size
+        if (n < 3) return lats.average() to lngs.average()
+        var a = 0.0; var cx = 0.0; var cy = 0.0
+        val x0 = lngs[0]; val y0 = lats[0]
+        for (i in 0 until n) {
+            val j = (i + 1) % n
+            val xi = lngs[i] - x0; val yi = lats[i] - y0; val xj = lngs[j] - x0; val yj = lats[j] - y0
+            val cross = xi * yj - xj * yi
+            a += cross; cx += (xi + xj) * cross; cy += (yi + yj) * cross
+        }
+        if (kotlin.math.abs(a) < 1e-12) return lats.average() to lngs.average()
+        return (cy / (3 * a) + y0) to (cx / (3 * a) + x0)
+    }
+
     fun centroidInCorridor(
         dLat: Double, dLng: Double, tLat: Double, tLng: Double, zonesJson: String, corridorKm: Double, overshootKm: Double,
     ): Boolean {
@@ -246,8 +269,9 @@ object ZoneGeo {
         val corridorM = corridorKm * 1000.0
         val overshootM = overshootKm * 1000.0
         for (z in zones) {
-            val cx = (z.lngs.average() - dLng) * kx
-            val cy = (z.lats.average() - dLat) * M_PER_DEG_LAT
+            val (cLat, cLng) = areaCentre(z.lats, z.lngs)
+            val cx = (cLng - dLng) * kx
+            val cy = (cLat - dLat) * M_PER_DEG_LAT
             val len2 = cy * cy + cx * cx
             if (len2 <= 1.0) continue
             val t = (ty * cy + tx * cx) / len2

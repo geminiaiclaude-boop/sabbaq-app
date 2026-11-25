@@ -19,7 +19,6 @@ import app.sabbaq.core.engine.RideApps
 import app.sabbaq.core.engine.UiNode
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -321,5 +320,4 @@ object EngineCode {
     private fun JsonObject.strings(k: String) = (this[k] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
     private fun JsonArray.int(i: Int): Int = (this[i] as? JsonPrimitive)?.intOrNull ?: 0
     private fun JsonArray.str(i: Int): String = (this[i] as? JsonPrimitive)?.contentOrNull.orEmpty()
-    @Suppress("unused") private fun JsonElement.unused() = Unit
 }

@@ -102,6 +102,8 @@ object PostAcceptVerifier {
         }
         // As many nodes as a read of this screen walks (300/400/600): a tall screen's trip words past node 400 confirm too.
         val texts = collectTexts(root, JeenyScreenReader.nodeCap(runCatching { root.bounds().bottom }.getOrDefault(0).takeIf { it > 0 } ?: 2400))
+        // The rider's chat is part of a trip: a message reading «قبول» there is no offer still shown (audit N-5).
+        if (texts.any { it == JeenyScreenReader.CHAT_SCREEN }) return PostAcceptOutcome.Confirmed(null)
         val still = policy.words("verify.still_offer")
         val active = policy.words("verify.active_ride")
         if (texts.any { t -> still.any { it in t } }) return PostAcceptOutcome.StillOffer
@@ -121,7 +123,8 @@ object PostAcceptVerifier {
         while (queue.isNotEmpty() && visited < cap) {
             val n = queue.removeFirst()
             visited++
-            val label = (n.text?.takeIf { it.isNotBlank() } ?: n.description.orEmpty()).trim().lowercase()
+            // Folded as the screen profiles fold: direction marks and doubled spaces made «قبول» no exact word (audit N-5).
+            val label = ScreenProfiles.fold(JeenyLexicon.latinDigits(n.text?.takeIf { it.isNotBlank() } ?: n.description.orEmpty()))
             if (label.isNotEmpty()) out += label
             for (i in 0 until n.childCount) { if (visited + queue.size >= cap) break; runCatching { n.child(i) }.getOrNull()?.let(queue::addLast) }
         }

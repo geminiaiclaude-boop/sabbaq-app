@@ -20,6 +20,7 @@ import app.sabbaq.core.engine.RideApps
 import app.sabbaq.core.engine.UiNode
 import app.sabbaq.core.engine.WaitLog
 import app.sabbaq.core.engine.DirectionsButton
+import app.sabbaq.core.engine.ScreenProfile
 import app.sabbaq.core.engine.ScreenProfiles
 import app.sabbaq.core.engine.TripMode
 import app.sabbaq.core.engine.TripStep
@@ -49,7 +50,7 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
     private fun nextId(kind: String) = "$kind${++seq}"
 
     /** What each read in flight is for. */
-    private enum class Purpose { FRAME, CONFIRM, WATCHDOG, RETRY, AFTER, DELAY }
+    private enum class Purpose { FRAME, CONFIRM, WATCHDOG, RETRY, AFTER, DELAY, FOLLOW }
     private class Read(val purpose: Purpose, val frame: Frame?)
     private class Frame(val detectedAtMs: Long, var rereads: Int = 0, var priceHolds: Int = 0, var waits: WaitLog = WaitLog())
     private val reads = HashMap<String, Read>()
@@ -94,6 +95,14 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         var mapSeen = false; var backs = 0; var stuckRead: String? = null; var offline = false
     }
     private var after: After? = null
+
+    /**
+     * A live screen profile's taps after the accept tap (schema 5, "after_accept"), as the phone's own engine runs them
+     * (EngineHost.followUp): each step waits for its control up to its window, polled every [FOLLOW_UP_POLL_MS], and is
+     * tapped; a step that never shows ends the chain and is reported (audit I-6: the package ran none of them).
+     */
+    private class Follow(val profileId: String, var step: Int, var since: Long, var timerId: String = "")
+    private var follow: Follow? = null
 
     fun handle(input: JsonObject): JsonObject {
         val out = buildJsonArray {
@@ -143,6 +152,7 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         val root = nodes.firstOrNull()
         if (read.purpose == Purpose.FRAME) frameReading = false
         if (read.purpose == Purpose.AFTER) { afterRead(id, r.s("pkg"), r.s("front"), nodes, cfg); return }
+        if (read.purpose == Purpose.FOLLOW) { followRead(id, app, nodes, cfg); return }
         if (app == null || root == null) {
             cmd("forget") { put("read", id) }
             if (read.purpose == Purpose.WATCHDOG) watchdogVerdict(PostAcceptOutcome.Inconclusive)
@@ -257,9 +267,10 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
     private fun JsonArrayBuilder.onTimer(id: String) {
         when {
             id.startsWith("hold") || id.startsWith("reread") -> {
-                val frame = timedFrames.remove(id)
+                // A timer of a frame forgotten by a reset is no frame's: the read now in progress keeps its guard (audit N-9).
+                val frame = timedFrames.remove(id) ?: return
                 frameReading = false
-                if (flow.pending == null && frame != null) { frameReading = true; read(Purpose.FRAME, "active", frame) }
+                if (flow.pending == null) { frameReading = true; read(Purpose.FRAME, "active", frame) }
             }
             // The smart delay passed: the card may have moved or become another offer (the phone's afterSmartDelay).
             id.startsWith("delay") -> planned?.takeIf { it.delayId == id }?.let { p ->
@@ -271,6 +282,7 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
             id.startsWith("look") -> if (flow.pending != null && planned?.lookId == id && !frameReading) { frameReading = true; read(Purpose.FRAME, "active", Frame(now())) }
             id.startsWith("retry") -> if (flow.pending != null && planned?.retryId == id) read(Purpose.RETRY, "ride")
             id.startsWith("after") -> if (after != null) read(Purpose.AFTER, "active")
+            id.startsWith("fu") -> follow?.takeIf { it.timerId == id }?.let { read(Purpose.FOLLOW, "ride") }
         }
     }
 
@@ -386,6 +398,7 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
             put("ladder", p.waits.detail(0L, p.pending.delayMs))
         } else cmd("report") { put("kind", "retry"); put("pending", pendingJson(p.pending)); put("method", method) }
         val cfg = config()
+        if (retries == 0 && !method.startsWith(PostClickRetry.NOT_DISPATCHED)) startFollow(p.ride.profileId, cfg)
         if (method.startsWith(PostClickRetry.NOT_DISPATCHED) && retries == 0) {
             planned = null
             flow.onNotDispatched(p.pending, cfg.policy.timing.sameRideCooldownMs)
@@ -546,6 +559,43 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         }
     }
 
+    private fun followSteps(profileId: String, cfg: EngineConfig) =
+        cfg.policy.profiles.firstOrNull { it.id == profileId && it.mode == ScreenProfile.Mode.LIVE }?.afterAccept.orEmpty()
+
+    private fun JsonArrayBuilder.startFollow(profileId: String?, cfg: EngineConfig) {
+        if (profileId == null || followSteps(profileId, cfg).isEmpty()) return
+        val f = Follow(profileId, 0, now())
+        follow = f
+        followTimer(f)
+    }
+
+    private fun JsonArrayBuilder.followTimer(f: Follow) {
+        f.timerId = nextId("fu")
+        cmd("timer") { put("id", f.timerId); put("ms", FOLLOW_UP_POLL_MS) }
+    }
+
+    private fun JsonArrayBuilder.followRead(id: String, app: RideApp?, nodes: List<UiNode>, cfg: EngineConfig) {
+        val f = follow ?: run { cmd("forget") { put("read", id) }; return }
+        val steps = followSteps(f.profileId, cfg)
+        val s = steps.getOrNull(f.step) ?: run { follow = null; cmd("forget") { put("read", id) }; return }
+        if (now() - f.since > s.withinMs) {
+            cmd("report") { put("kind", "follow_up_missed"); put("profile", f.profileId); put("step", f.step) }
+            follow = null
+            cmd("forget") { put("read", id) }
+            return
+        }
+        val root = nodes.firstOrNull()
+        val node = if (app == null || root == null) null
+            else runCatching { ScreenProfiles.followUp(s, root, root.bounds().bottom.coerceAtLeast(1), cfg.policy.tap) }.getOrNull()
+        val at = node?.let { nodes.indexOf(it) } ?: -1
+        if (at < 0) { cmd("forget") { put("read", id) }; followTimer(f); return }
+        cmd("tap") { put("id", nextId("f")); put("read", id); put("node", at); put("method", "semantic") }
+        cmd("report") { put("kind", "follow_up"); put("profile", f.profileId); put("step", f.step); put("method", "semantic") }
+        f.step++
+        f.since = now()
+        if (f.step >= steps.size) follow = null else followTimer(f)
+    }
+
     /** The directions step is over: trip mode next when the driver asked for it. */
     private fun JsonArrayBuilder.next(a: After) {
         if (a.other != null) startTrip(a) else after = null
@@ -562,6 +612,8 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
     companion object {
         /** The longest single wait the policy may command (a reread, EnginePolicy.REREAD_BOUNDS) twice, and a second for the read. */
         private val FRAME_LEASE_MS = 2 * EnginePolicy.REREAD_BOUNDS.last + 1_000L
+        /** As the phone polls a follow-up step (EngineHost.FOLLOW_UP_POLL_MS). */
+        private const val FOLLOW_UP_POLL_MS = 120L
 
         fun decisionJson(d: Decision): JsonObject = buildJsonObject {
             put("accept", d.accept); put("price", d.matchedPrice); put("time", d.matchedTime); put("dest", d.matchedDestination)

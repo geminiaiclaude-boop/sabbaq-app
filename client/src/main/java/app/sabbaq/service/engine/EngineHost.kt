@@ -793,6 +793,9 @@ class EngineHost(
             }
             "trip_finished" -> hostApp(c.s("app"))?.let { listener.onTripModeFinished(it, c.s("offline") == "true", nodes.firstOrNull()) }
             "directions_missing" -> hostApp(c.s("app"))?.let { a -> nodes.firstOrNull()?.let { listener.onDirectionsMissing(a, it) } }
+            // The package's after-accept taps of a live screen profile, reported as the phone's own (followUp).
+            "follow_up" -> c.s("profile")?.let { listener.onFollowUpTap(it, c.i("step") ?: 0, c.s("method") ?: "host") }
+            "follow_up_missed" -> c.s("profile")?.let { reportProfile(it, "differ:step${c.i("step") ?: 0}") }
             "miss" -> listener.onReadMiss(c.s("detail_kind") ?: "miss", c.s("reason") ?: "unknown", c.s("detail"),
                 nodes.firstOrNull(), c.s("pkg"))
         }
@@ -1300,7 +1303,6 @@ class EngineHost(
                             appVersion = profileVersion(RideApp.JEENY, cfg, root), onProfile = ::reportProfile)
                     } ?: return@execute
                     if (pending.latePrice == null) pending.latePrice = late.price
-                    if (pending.lateMinutes == null) pending.lateMinutes = late.minutes
                     if (pending.lateDestination == null) pending.lateDestination = late.destination
                 }
             } catch (_: RejectedExecutionException) {

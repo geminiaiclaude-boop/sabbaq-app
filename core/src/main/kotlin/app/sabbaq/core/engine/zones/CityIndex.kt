@@ -101,7 +101,7 @@ object CityIndex {
             val key = kind + ":" + DecisionEngine.fold(names.first())
             val type = o["type"]?.primitive?.contentOrNull
             val id = o["id"]?.primitive?.longOrNull
-            val osm = if (type != null && id != null) type.first().uppercaseChar() + id.toString() else null
+            val osm = if (!type.isNullOrEmpty() && id != null) type.first().uppercaseChar() + id.toString() else null
             val old = byKey[key]
             byKey[key] = if (old == null) CityPlace(names, kind, listOf(doubleArrayOf(lat, lng)), osm.takeIf { kind == DISTRICT })
             else old.copy(names = (old.names + names).distinct(), points = (old.points + doubleArrayOf(lat, lng)).take(40))
@@ -123,15 +123,22 @@ object CityIndex {
      * Type-ahead: the places whose spelling matches what was typed — exact, then prefix, then a
      * word prefix, then contained, then one or two typos — nearest the driver first within a rank.
      */
+    /** The city's names folded once per list: each letter the driver types searched thousands of them again (audit I-1). */
+    private class Folded(val places: List<CityPlace>, val names: List<List<Pair<String, String>>>)
+    @app.sabbaq.core.Shared private var folded: Folded? = null
+
+    private fun foldedNames(places: List<CityPlace>): List<List<Pair<String, String>>> =
+        folded?.takeIf { it.places === places }?.names
+            ?: places.map { p -> p.names.map { n -> DecisionEngine.fold(n) to core(n) } }.also { folded = Folded(places, it) }
+
     fun suggest(places: List<CityPlace>, typed: String, near: DoubleArray?, limit: Int = 8): List<CityPlace> {
         val q = core(typed)
         if (q.length < 2) return emptyList()
         val scored = ArrayList<Pair<CityPlace, Double>>()
-        for (p in places) {
+        val names = foldedNames(places)
+        for ((pi, p) in places.withIndex()) {
             var best = 0
-            for (n in p.names) {
-                val full = DecisionEngine.fold(n)
-                val c = core(n)
+            for ((full, c) in names[pi]) {
                 val s = when {
                     c == q || full == q -> 100
                     c.startsWith(q) || full.startsWith(q) -> 80

@@ -116,9 +116,8 @@ object PlusCodes {
     /** The first ten digits (with '+') of the code for a point (`ja.connect` prefix builder). */
     private fun encodePairs(latIn: Double, lngIn: Double): String {
         var lat = latIn.coerceIn(-90.0, 90.0) + 90.0
-        var lngN = lngIn
-        while (lngN >= 180.0) lngN -= 360.0
-        while (lngN < -180.0) lngN += 360.0
+        // Wrapped by remainder, not by a loop: an infinite longitude never ends a loop (audit M-13).
+        val lngN = ((lngIn + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
         var lng = lngN + 180.0
         val sb = StringBuilder()
         var res = 20.0

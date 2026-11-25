@@ -64,7 +64,8 @@ object TouchAim {
         // A disabled control takes no touch (audit A1-03).
         if (!runCatching { n.isEnabled }.getOrDefault(true)) return false
         val desc = runCatching { n.description }.getOrNull()?.trim()?.lowercase().orEmpty()
-        if (desc == JeenyScreenReader.OFFER_ACCEPT) return true
+        // The named button carries no text of its own, as the reader takes it (JeenyScreenReader: names on textless nodes).
+        if (desc == JeenyScreenReader.OFFER_ACCEPT && runCatching { n.text }.getOrNull().isNullOrBlank()) return true
         val id = runCatching { n.viewId }.getOrNull().orEmpty()
         if (id.isNotEmpty() && ids.any { id == it || id.endsWith("/$it") }) return true
         if (id == BoltScreenReader.GENERIC_ID || id.endsWith("/${BoltScreenReader.GENERIC_ID}")) {
@@ -76,8 +77,13 @@ object TouchAim {
     }
 
     private fun acceptWord(n: UiNode, words: List<String>): Boolean {
-        val desc = runCatching { n.description }.getOrNull()?.trim()?.lowercase().orEmpty()
-        val text = runCatching { n.text }.getOrNull()?.trim()?.lowercase().orEmpty()
+        // Folded (direction marks, spaces) as the reader folds; a rules line («قبول الشروط», «acceptance rate») is no
+        // accept button (audit N-6).
+        val desc = ScreenProfiles.fold(runCatching { n.description }.getOrNull().orEmpty())
+        val text = ScreenProfiles.fold(runCatching { n.text }.getOrNull().orEmpty())
+        if (RULES.found(text) || RULES.found(desc)) return false
         return words.any { w -> (text.isNotEmpty() && (text == w || text.startsWith("$w "))) || (desc.isNotEmpty() && (desc == w || desc.startsWith("$w "))) }
     }
+
+    private val RULES = JeenyLexicon.anyOf(JeenyLexicon.RULE_WORDS + listOf("الشروط", "terms", "acceptance"))
 }

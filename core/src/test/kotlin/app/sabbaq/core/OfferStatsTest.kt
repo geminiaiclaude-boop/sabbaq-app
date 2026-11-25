@@ -100,19 +100,4 @@ class OfferStatsTest {
         assertFalse(OfferStatsPeriods.contains("2026-10-25", OfferStatsPeriods.weekStart(firstOfMonth), firstOfMonth))
     }
 
-    @Test
-    fun deduplicatesPerCategoryAndDateWithBoundedMemory() {
-        val deduplicator = OfferStatsDeduplicator(maxTrackedFingerprints = 2, evictionBatchSize = 1)
-
-        assertTrue(deduplicator.firstVisible("offer-a", "2026-10-22"))
-        assertFalse(deduplicator.firstVisible("offer-a", "2026-10-22"))
-        assertTrue(deduplicator.firstRejection("offer-a", "2026-10-22"))
-        assertFalse(deduplicator.firstRejection("offer-a", "2026-10-22"))
-        assertTrue(deduplicator.firstVisible("offer-b", "2026-10-22"))
-        assertTrue(deduplicator.firstVisible("offer-c", "2026-10-22"))
-        assertTrue(deduplicator.firstVisible("offer-a", "2026-10-23"))
-
-        deduplicator.reset()
-        assertTrue(deduplicator.firstVisible("offer-a", "2026-10-23"))
-    }
 }

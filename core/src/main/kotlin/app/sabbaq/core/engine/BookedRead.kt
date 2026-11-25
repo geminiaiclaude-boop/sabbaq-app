@@ -61,23 +61,28 @@ data class ReadFrame(
  */
 data class WaitLog(val priceMs: Long = 0L, val destinationMs: Long = 0L, val zoneMs: Long = 0L, val rereadMs: Long = 0L, val reads: Int = 1,
                    /** When the fare and the destination waited for actually showed, ms after the offer; -1 when never waited for or never shown. */
-                   val priceArrivedMs: Long = -1L, val destinationArrivedMs: Long = -1L) {
+                   val priceArrivedMs: Long = -1L, val destinationArrivedMs: Long = -1L,
+                   /** A pause waited for the fare / the destination, whichever part its time was counted to (audit N-9). */
+                   val priceWaited: Boolean = false, val destinationWaited: Boolean = false) {
     /**
      * The decided frame [ride], [elapsedMs] after the offer: a fare or destination this offer waited for and has now is
      * recorded as arrived then (`pa`, `da`), what the server tunes the waits by (0110). One that never showed stays -1.
      */
     fun arrived(ride: ParsedRide?, elapsedMs: Long): WaitLog = copy(
-        priceArrivedMs = if (priceMs > 0 && priceArrivedMs < 0 && ride?.price != null) elapsedMs.coerceAtLeast(0L) else priceArrivedMs,
-        destinationArrivedMs = if (destinationMs > 0 && destinationArrivedMs < 0 && ride != null && !ride.addressAmbiguous && !ride.destination.isNullOrBlank())
+        priceArrivedMs = if ((priceMs > 0 || priceWaited) && priceArrivedMs < 0 && ride?.price != null) elapsedMs.coerceAtLeast(0L) else priceArrivedMs,
+        destinationArrivedMs = if ((destinationMs > 0 || destinationWaited) && destinationArrivedMs < 0 && ride != null && !ride.addressAmbiguous && !ride.destination.isNullOrBlank())
             elapsedMs.coerceAtLeast(0L) else destinationArrivedMs)
 
     fun read(): WaitLog = copy(reads = reads + 1)
     fun reread(ms: Long): WaitLog = copy(rereadMs = rereadMs + ms.coerceAtLeast(0L), reads = reads + 1)
     fun zone(ms: Long): WaitLog = copy(zoneMs = zoneMs + ms.coerceAtLeast(0L), reads = reads + 1)
     /** The one pause that waited for both is the longer one's; the other part waited nothing more. */
-    fun hold(priceMs: Long, destinationMs: Long): WaitLog =
-        if (priceMs >= destinationMs) copy(priceMs = this.priceMs + priceMs.coerceAtLeast(0L), reads = reads + 1)
-        else copy(destinationMs = this.destinationMs + destinationMs, reads = reads + 1)
+    fun hold(priceMs: Long, destinationMs: Long): WaitLog {
+        // The shorter part waited too: its arrival is still measured (`pa`/`da`), its time is not counted twice.
+        val waited = copy(priceWaited = priceWaited || priceMs > 0, destinationWaited = destinationWaited || destinationMs > 0)
+        return if (priceMs >= destinationMs) waited.copy(priceMs = this.priceMs + priceMs.coerceAtLeast(0L), reads = reads + 1)
+        else waited.copy(destinationMs = this.destinationMs + destinationMs, reads = reads + 1)
+    }
 
     /** The telemetry words, within the server's 96 characters with the tap ladder before them. */
     fun detail(readMs: Long, smartDelayMs: Long): String =

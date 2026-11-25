@@ -322,6 +322,8 @@ object ScreenProfiles {
                 nodes.firstOrNull { matches(it, s, height, null) && runCatching { it.node.isEnabled }.getOrDefault(true) }
             }
             if (label != null) accept = target(label.node, acceptRule.climb ?: tap.climbHops, acceptRule.maxShare ?: tap.maxTargetShare, height)
+                // The control climbed to is disabled too (a Compose button disabled around an enabled label; audit M-12).
+                .takeIf { t -> runCatching { t.isEnabled }.getOrDefault(true) }
         }
         val acceptText = label?.text
         val point = if (acceptRule?.point == ScreenProfile.Point.LABEL || accept === label?.node) label?.bounds else accept?.let { runCatching { it.bounds() }.getOrNull() }
@@ -360,8 +362,10 @@ object ScreenProfiles {
         val height = screenHeight.coerceAtLeast(1)
         // Bounded like a read and confirmState: the reader's node cap for this screen, not the interpreter's 2000.
         val nodes = flatten(root, JeenyScreenReader.nodeCap(height)) ?: return null
-        val found = step.find.firstNotNullOfOrNull { s -> nodes.firstOrNull { matches(it, s, height, null) } } ?: return null
-        target(found.node, tap.climbHops, tap.maxTargetShare, height)
+        val found = step.find.firstNotNullOfOrNull { s ->
+            nodes.firstOrNull { matches(it, s, height, null) && runCatching { it.node.isEnabled }.getOrDefault(true) }
+        } ?: return null
+        target(found.node, tap.climbHops, tap.maxTargetShare, height).takeIf { t -> runCatching { t.isEnabled }.getOrDefault(true) }
     }.getOrNull()
 
     /**

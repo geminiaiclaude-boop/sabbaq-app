@@ -23,10 +23,8 @@ class PendingRide(
 ) {
     /** Filled by the late capture after the tap when the frame lacked them (the reference engine `late*`). */
     @app.sabbaq.core.Shared var latePrice: Double? = null
-    @app.sabbaq.core.Shared var lateMinutes: Int? = null
     @app.sabbaq.core.Shared var lateDestination: String? = null
     val reportPrice: Double? get() = price ?: latePrice
-    val reportMinutes: Int? get() = minutes ?: lateMinutes
     val reportDestination: String? get() = destination ?: lateDestination
 }
 

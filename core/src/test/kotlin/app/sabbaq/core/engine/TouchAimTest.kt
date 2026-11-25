@@ -67,5 +67,9 @@ class TouchAimTest {
             FakeNode(description = JeenyScreenReader.OFFER_ACCEPT, isClickable = true, rect = button),
             FakeNode(rect = screen))), 500, 2200, policy))
         assertNull("an offer decided and a card read without identity", TouchAim.aim(500, 2200, button, false, 7, 0, screen))
+        // Audit N-6: a direction mark is folded, and a rules line is no accept button.
+        assertTrue(TouchAim.acceptAt(screenWith(FakeNode(text = "\u200Fقبول", isClickable = true, rect = button)), 500, 2200, policy))
+        assertFalse(TouchAim.acceptAt(screenWith(FakeNode(text = "قبول الشروط", isClickable = true, rect = button)), 500, 2200, policy))
+        assertFalse(TouchAim.acceptAt(screenWith(FakeNode(text = "Accept terms", isClickable = true, rect = button)), 500, 2200, policy))
     }
 }

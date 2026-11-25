@@ -4,6 +4,7 @@ import app.sabbaq.core.engine.DecisionEngine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
@@ -91,8 +92,9 @@ object ZoneCacheWarm {
         for (e in elements) {
             val o = e as? JsonObject ?: continue
             val tags = o["tags"] as? JsonObject ?: continue
-            val lat = o["lat"]?.jsonPrimitive?.doubleOrNull
-            val lon = o["lon"]?.jsonPrimitive?.doubleOrNull
+            // One element of another shape is skipped, never the whole answer (audit M-13).
+            val lat = (o["lat"] as? JsonPrimitive)?.doubleOrNull
+            val lon = (o["lon"] as? JsonPrimitive)?.doubleOrNull
             val pts = if (lat != null && lon != null) {
                 if (inside(lat, lon, polygon)) listOf(doubleArrayOf(lat, lon)) else emptyList()
             } else {
@@ -243,10 +245,12 @@ object ZoneCacheWarm {
             if (inside(c[0], c[1], polygon)) out += c
             // An L- or C-shaped zone smaller than a step: the box's middle lies outside it. The middle of a triangle of
             // its corners that lies inside stands for it (audit A2-18: such a zone had no point at all).
-            else for (i in 1 until polygon.size - 1) {
-                val lat = (polygon[0][0] + polygon[i][0] + polygon[i + 1][0]) / 3
-                val lng = (polygon[0][1] + polygon[i][1] + polygon[i + 1][1]) / 3
-                if (inside(lat, lng, polygon)) { out += doubleArrayOf(lat, lng); break }
+            // Fanned from the first corner, then every three corners in a row (an ear of a U-shaped zone; audit N-8).
+            else (1 until polygon.size - 1).map { Triple(0, it, it + 1) }.plus(polygon.indices.map { i ->
+                Triple((i - 1 + polygon.size) % polygon.size, i, (i + 1) % polygon.size) }).firstOrNull { (a, b, c) ->
+                val lat = (polygon[a][0] + polygon[b][0] + polygon[c][0]) / 3
+                val lng = (polygon[a][1] + polygon[b][1] + polygon[c][1]) / 3
+                inside(lat, lng, polygon).also { if (it) out += doubleArrayOf(lat, lng) }
             }
         }
         return out
@@ -307,7 +311,8 @@ object ZoneCacheWarm {
 
     /** `ZH.controller`: the mean of the zone's corners. */
     fun centroid(polygon: List<DoubleArray>): DoubleArray =
-        doubleArrayOf(polygon.sumOf { it[0] } / polygon.size, polygon.sumOf { it[1] } / polygon.size)
+        ZoneGeo.areaCentre(DoubleArray(polygon.size) { polygon[it][0] }, DoubleArray(polygon.size) { polygon[it][1] })
+            .let { doubleArrayOf(it.first, it.second) }
 
     /**
      * `ZH.listener`: up to 20 points every [stepKm] on the straight line from the driver to the
@@ -334,7 +339,7 @@ object ZoneCacheWarm {
     /** `ZH.connect`: the square of half side [km] around a point, as polygon corners. */
     fun box(lat: Double, lng: Double, km: Double): List<DoubleArray> {
         val dLat = km / 110.54
-        val dLng = km / (kotlin.math.cos(app.sabbaq.core.Num.toRadians(lat)) * 111.32)
+        val dLng = km / (kotlin.math.cos(app.sabbaq.core.Num.toRadians(lat)).coerceAtLeast(0.01) * 111.32)
         return listOf(
             doubleArrayOf(lat - dLat, lng - dLng), doubleArrayOf(lat - dLat, lng + dLng),
             doubleArrayOf(lat + dLat, lng + dLng), doubleArrayOf(lat + dLat, lng - dLng),
@@ -381,7 +386,7 @@ object ZoneLimit {
         runCatching {
             Json.parseToJsonElement(j).jsonArray.count { z ->
                 val o = z as? JsonObject
-                o != null && (o["active"]?.jsonPrimitive?.contentOrNull != "false") && (o["points"] as? JsonArray)?.size?.let { it >= 3 } == true
+                o != null && ((o["active"] as? JsonPrimitive)?.contentOrNull != "false") && (o["points"] as? JsonArray)?.size?.let { it >= 3 } == true
             }
         }.getOrDefault(0)
     }

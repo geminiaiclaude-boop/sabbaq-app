@@ -98,6 +98,15 @@ class ZoneEngineTest {
             named.copy(destExcludeZonesEnabled = false), true, null).rejectReason)
     }
 
+    /** Audit M-9: a ready place's own name rejects before the position is known, as the driver's own zones do. */
+    @Test fun a_ready_place_name_rejects_without_a_position() {
+        val named = airport.replace("\"active\":true", "\"active\":true,\"aliases\":[\"الصالة الخامسة\"]")
+        val cfg = EngineConfig(governmentZonesEnabled = true, globalDestExcludeZonesJson = named)
+        assertEquals("dest_global_excluded_zone", ZoneEngine(Env(null)).evaluate(ride("الصالة الخامسة"), cfg, true, null).rejectReason)
+        assertNull("the ready places switched off", ZoneEngine(Env(null)).evaluate(ride("الصالة الخامسة"),
+            cfg.copy(governmentZonesEnabled = false), true, null).rejectReason)
+    }
+
     /** «المناطق الجاهزة» (owner, 2026-11-09): the administration's zones reject only with their own switch, off by default. */
     @Test fun ready_zones_apply_only_with_their_own_switch() {
         val decide = { c: EngineConfig -> DecisionEngine.decide(ride("مطار الملك خالد الدولي").copy(acceptNode = FakeAccept), c, false, ZoneEngine(Env())) }

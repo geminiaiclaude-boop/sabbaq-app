@@ -46,7 +46,8 @@ class JeenyLexicon(
     val strongAccept: Rx = anyOf(strongWords)
     val reject: Rx = anyOf(policy.list("jeeny.reject"))
     val rule: Rx = anyOf(policy.list("jeeny.rule"))
-    val online: Rx = anyOf(policy.list("jeeny.online"))
+    // As whole words: «Online Store» in an address is no online status screen (audit N-2).
+    val online: Rx = wholeWordsOf(policy.list("jeeny.online"))
     val activeRide: Rx = anyOf(policy.list("jeeny.active_ride"))
     /** A distance or time unit right after a number: «م» is in «الإجمالي 25 ريال», «m» in «Exit 5 Mall». */
     val unit: Rx = unitAfterNumber(policy.list("jeeny.unit"))
@@ -99,23 +100,12 @@ class JeenyLexicon(
         /** Lower-case substrings that make a node worth a time read (Pk.provider). */
         val TIME_HINTS = listOf("min", "دق", "mn", "away", "بعيد", "قريب")
 
-        val RULE: Rx = anyOf(RULE_WORDS)
-        val REJECT_PATTERN: Rx = anyOf(REJECT)
-        val ONLINE_PATTERN: Rx = anyOf(ONLINE)
-        val UNIT_PATTERN: Rx = anyOf(UNIT_WORDS)
-        val ACTIVE_RIDE_PATTERN: Rx = anyOf(ACTIVE_RIDE)
-
         /**
          * Explicit accept words. On a screen that also shows a trip phrase only these make an accept
          * control: trip screens carry "عرض الاتجاهات" / confirm-pickup buttons whose words ("عرض",
          * "تأكيد", "استلام") are in [ACCEPT] too (field session 2026-10-29).
          */
         val STRONG_ACCEPT = listOf("قبول", "accept")
-        val STRONG_ACCEPT_PATTERN: Rx = anyOf(STRONG_ACCEPT)
-
-        val NETWORK_PATTERN: Rx = anyOf(NETWORK_ERRORS)
-        val CARD_PATTERN: Rx = anyOf(CARD)
-        val CASH_PATTERN: Rx = anyOf(CASH)
 
         // SAR/JOD in any case but never inside a word («Al Ansar 12» is no fare), and the currency written as a word
         // («25.50 ريال», «2.750 دينار»): the time-and-fare line and the notification read them too (audit M-3).
@@ -126,7 +116,6 @@ class JeenyLexicon(
         val PRICE: Rx = Rx(
             "(?:$CURRENCY_MARKS)\\s*($AMOUNT)|($AMOUNT)\\s*(?:$CURRENCY_MARKS)",
         )
-        val NON_NUMBER: Rx = Rx("[^0-9.,٫]")
         private val FIRST_NUMBER: Rx = Rx(AMOUNT)
 
         /** An amount as written, decimal point, Arabic decimal or decimal comma, to a number. */
@@ -205,6 +194,11 @@ class JeenyLexicon(
         /** Any of [words] anywhere in a text. No words match nothing: an empty pattern matched every text. */
         fun anyOf(words: List<String>): Rx = words.filter { it.isNotEmpty() }.let { l ->
             if (l.isEmpty()) Rx.NOTHING else Rx(l.joinToString("|") { Rx.quote(it) }, true)
+        }
+
+        /** [words] as whole words, any case: no letter or digit right before or after. */
+        fun wholeWordsOf(words: List<String>): Rx = words.filter { it.isNotEmpty() }.let { l ->
+            if (l.isEmpty()) Rx.NOTHING else Rx(Rx.WORD_START + "(?:" + l.joinToString("|") { Rx.quote(it) } + ")" + Rx.WORD_END, true)
         }
 
         fun split(csv: String): List<String> = csv.split(',').map { it.trim() }.filter { it.isNotEmpty() }

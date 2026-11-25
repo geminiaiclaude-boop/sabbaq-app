@@ -175,7 +175,9 @@ data class EngineConfig(
  * replaced whole, never changed in place, so a reader on another thread sees one list or the next.
  */
 private object LexiconCache {
-    const val SIZE = 4
+    // A shadow check tries up to ten words, each its own lexicon: with four kept, the live one was evicted and the next
+    // offer compiled its patterns again (audit I-2).
+    const val SIZE = 16
     data class Key(val accept: String, val time: String, val currency: String, val noise: String, val policy: EnginePolicy)
     @app.sabbaq.core.Shared var entries: List<Pair<Key, JeenyLexicon>> = emptyList()
 }

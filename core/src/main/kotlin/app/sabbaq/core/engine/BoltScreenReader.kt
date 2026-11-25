@@ -85,7 +85,8 @@ class BoltScreenReader(private val config: EngineConfig) {
                     }
                 }
             }
-            if (node.isClickable && bottomBar == null && text.isBlank()) {
+            // A disabled bar is no target, as a disabled button is not (audit M-11).
+            if (node.isClickable && node.isEnabled && bottomBar == null && text.isBlank()) {
                 val box = node.bounds()
                 val h = box.bottom - box.top
                 if (box.right - box.left >= screenWidth * 0.55 && h >= gap(28) && h <= screenHeight * 0.16 && box.centerY >= screenHeight * 0.8) bottomBar = node
@@ -97,7 +98,7 @@ class BoltScreenReader(private val config: EngineConfig) {
         }
 
         if (records.any { it.id in activeIds } || records.any { r -> activeWords.any { r.text.contains(it, ignoreCase = true) } }) {
-            return ParsedRide(isActiveRide = true, nodesVisited = visited)
+            return ParsedRide(isActiveRide = true, nodesVisited = visited, provider = "bolt")
         }
 
         val priceRec = records.firstOrNull { it.id in priceIds && it.text.isNotBlank() }
@@ -170,6 +171,7 @@ class BoltScreenReader(private val config: EngineConfig) {
         }
         if (price == null && minutes == null && ambiguous) { lastMiss = "no_data"; lastMissDetail = PartialFrame.seen(false, false, true); return null }
         return ParsedRide(
+            provider = "bolt",
             price = price, minutes = minutes, destination = destination, acceptNode = node,
             addressAmbiguous = ambiguous, clickX = clickX, clickY = clickY, addresses = addresses,
             pickup = pickup, payment = payment, paymentSeen = paymentSeen, rating = rating, waitAndSave = waitAndSave, nodesVisited = visited,
@@ -202,7 +204,8 @@ class BoltScreenReader(private val config: EngineConfig) {
         for (unit in records.filter { CURRENCY_WORD.found(it.text) }) {
             val number = records.filter { it !== unit && kotlin.math.abs(it.top - unit.top) <= gap(NEAR_GAP) && LONE_AMOUNT.matches(it.text) }
                 .minByOrNull { kotlin.math.abs(it.top - unit.top) } ?: continue
-            number.text.trim().toDoubleOrNull()?.let { return it to unit.top }
+            // Zero is no fare (audit M-11).
+            number.text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it > 0.0 }?.let { return it to unit.top }
         }
         return null
     }
@@ -277,7 +280,8 @@ class BoltScreenReader(private val config: EngineConfig) {
         private val NET_FARE: Rx = Rx("(?:$NET)\\s*[:：-]?\\s*(\\d{1,5}(?:[.,]\\d{1,2})?)|(\\d{1,5}(?:[.,]\\d{1,2})?)\\s*\\(?\\s*(?:$NET)", true)
         private val CURRENCY_WORD: Rx = Rx("$CURRENCY_MARK|صافي|${Rx.WORD_START}net${Rx.WORD_END}", true)
         private val MINUTE_WORD: Rx = Rx("دقيقة|دقائق|دقيقه|${Rx.WORD_START}mins?${Rx.WORD_END}", true)
-        private val LONE_AMOUNT: Rx = Rx("\\s*\\d{1,5}(?:\\.\\d{1,2})?\\s*")
+        // A decimal comma as PRICE and NET_FARE take it («25,50»; audit M-11).
+        private val LONE_AMOUNT: Rx = Rx("\\s*\\d{1,5}(?:[.,]\\d{1,2})?\\s*")
         private val LONE_MINUTES: Rx = Rx("\\s*\\d{1,3}\\s*")
         val NET_WORDS = listOf("صافي", "net")
         val TRIP_LENGTH_WORDS = listOf("مدة الرحلة", "وقت الرحلة", "مدة المشوار", "trip duration", "ride duration")

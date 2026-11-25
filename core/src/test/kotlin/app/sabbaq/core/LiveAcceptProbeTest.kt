@@ -11,22 +11,6 @@ import java.math.BigDecimal
 class LiveAcceptProbeTest {
     private val jeeny = Profiles.bundled().first { it.id == "jeeny" }
     private val probe = LiveAcceptProbe.profile(jeeny, "app.sabbaq.driver")
-    private var nextId = 0
-
-    private fun node(text: String? = null, clickable: Boolean = false, children: List<ScreenNode> = emptyList()) =
-        ScreenNode(id = nextId++, text = text, clickable = clickable, children = children)
-
-    /** The mock offer screen exactly as the test activity draws it. */
-    private fun offerScreen(confirmed: Boolean = false) = node(children = listOf(
-        node("طلب تجريبي من سبّاق"),
-        node("25 ر.س"),
-        node("الوصول 1.2 كم · 4 دقائق"),
-        node("الرحلة 8.5 كم · 15 دقيقة"),
-        node("شارع الملك فهد"),
-        node("طريق الأمير محمد بن سلمان"),
-        if (confirmed) node(LiveAcceptProbe.CONFIRM_LABEL)
-        else node(clickable = true, children = listOf(node(LiveAcceptProbe.ACCEPT_LABEL))),
-    ))
 
     @Test
     fun `probe profile keeps the live Jeeny reading rules but only its own labels`() {

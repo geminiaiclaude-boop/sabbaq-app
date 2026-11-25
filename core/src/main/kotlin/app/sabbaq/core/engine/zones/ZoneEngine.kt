@@ -68,6 +68,14 @@ class ZoneEngine(
         val smartOn = config.smartDestActive && driverKnown && !(config.smartDestLat == 0.0 && config.smartDestLng == 0.0)
         val needCoords = smartOn || includeOn || userExclude || globalOn
 
+        // With only exclude zones in play, a verdict remembered for this destination, place and lists answers before any
+        // place lookup (audit I-3): the lookup's answer could not change it.
+        if (hasDest && !smartOn && !includeOn && (userExclude || globalOn)) {
+            val early = rememberedVerdict(dest!!, dLat, dLng, userExclude, config, globalJson)
+            if (early != null && early.excluded) return ZoneOutcome(early.reason, diagnostic, early.evidence)
+            if (early != null && early.cleared) return ZoneOutcome(null, diagnostic)
+        }
+
         val located = if (hasDest && needCoords) {
             val started = nanoTime()
             locate(dest!!, dLat, dLng, config).also { l ->
@@ -109,6 +117,12 @@ class ZoneEngine(
         if (config.destExcludeZonesEnabled && (rules.aliasWithoutLocation || userExclude) && ZoneAliases.matches(dest, config.destExcludeZonesJson, rules)) {
             return ZoneOutcome("dest_excluded_zone", diag)
         }
+        // The ready places' names too, before the driver's position is known (they are the driver's city's already;
+        // only their distance needs the position): a named airport was accepted while the GPS was off (audit M-9).
+        if (config.sharedZonesOn && !driverKnown && rules.aliasWithoutLocation &&
+            ZoneAliases.matches(dest, config.globalDestExcludeZonesJson, rules)) {
+            return ZoneOutcome("dest_global_excluded_zone", diag)
+        }
 
         if (includeOn && !ZoneAliases.matches(dest, config.destZonesJson, rules)) {
             val area = located?.area
@@ -144,13 +158,10 @@ class ZoneEngine(
 
         if (!userExclude && !globalOn) return ZoneOutcome(null, diag)
         if (globalOn && ZoneAliases.matches(dest, globalJson, rules)) return ZoneOutcome("dest_global_excluded_zone", diag)
-        val key = "${DecisionEngine.fold(dest)}@${(dLat * 10).toLong()},${(dLng * 10).toLong()}"
-        // Everything the verdict was made from, written out (audit A2-12: two hash codes could meet, and a switch or the
-        // proximity changing kept the old verdict).
-        val zonesHash = "$userExclude|${config.destExcludeProximityMaxKm}|${config.destExcludeZonesJson}|$globalJson"
+        val key = verdictKey(dest, dLat, dLng)
+        val zonesHash = verdictHash(userExclude, config, globalJson)
         val now = env.nowMs()
-        // A clock set back is no fresh verdict: only an age from zero to the TTL is.
-        val cached = verdicts[key]?.takeIf { it.zonesHash == zonesHash && now - it.atMs in 0 until config.policy.zones.verdictTtlMs }
+        val cached = rememberedVerdict(dest, dLat, dLng, userExclude, config, globalJson)
         if (cached != null && cached.excluded) return ZoneOutcome(cached.reason, diag, cached.evidence)
         if (cached != null && cached.cleared) return ZoneOutcome(null, diag)
 
@@ -194,6 +205,19 @@ class ZoneEngine(
         }
         return ZoneOutcome(null, "exclude_zone_unknown_fail_open")
     }
+
+    private fun verdictKey(dest: String, dLat: Double, dLng: Double) = "${DecisionEngine.fold(dest)}@${(dLat * 10).toLong()},${(dLng * 10).toLong()}"
+
+    // Everything the verdict was made from, written out (audit A2-12: two hash codes could meet, and a switch or the
+    // proximity changing kept the old verdict).
+    private fun verdictHash(userExclude: Boolean, config: EngineConfig, globalJson: String) =
+        "$userExclude|${config.destExcludeProximityMaxKm}|${config.destExcludeZonesJson}|$globalJson"
+
+    // A clock set back is no fresh verdict: only an age from zero to the TTL is.
+    private fun rememberedVerdict(dest: String, dLat: Double, dLng: Double, userExclude: Boolean, config: EngineConfig, globalJson: String): Verdict? =
+        verdicts[verdictKey(dest, dLat, dLng)]?.takeIf {
+            it.zonesHash == verdictHash(userExclude, config, globalJson) && env.nowMs() - it.atMs in 0 until config.policy.zones.verdictTtlMs
+        }
 
     /** Forget remembered exclude verdicts (after the driver edits a zone list). */
     fun clear() {

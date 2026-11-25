@@ -51,7 +51,9 @@ data class SharedLexicon(
             word.length in 1..24 && word == word.trim() && word.none { it.isDigit() || it == ',' || it == '@' }
 
         /** A view id's name after ":id/", as the server stores it. */
-        fun validId(id: String): Boolean = Regex("^[a-z0-9_]{2,32}$").matches(id)
+        // Compiled once: the reader checks every learned id with it on each frame (audit I-2).
+        fun validId(id: String): Boolean = VIEW_ID.matches(id)
+        private val VIEW_ID = Regex("^[a-z0-9_]{2,32}$")
     }
 }
 

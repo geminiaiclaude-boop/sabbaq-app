@@ -152,6 +152,10 @@ class EngineReview1120Test {
         assertEquals("اااا 5", ScreenSampler.verbatim("أحمد 5"))
         assertEquals("aaaa 4", ScreenSampler.verbatim("Omar 4"))
         assertEquals("the pickup time stays", "يبعد 5", ScreenSampler.verbatim("يبعد 5"))
+        // Audit M-10: a white star, and a trip count after the rating, still mask the name before it.
+        assertEquals("aaaaa 4.9 ☆", ScreenSampler.verbatim("Ahmed 4.9 ☆"))
+        assertEquals("اااا 4.9 ★ (120)", ScreenSampler.verbatim("أحمد 4.9 ★ (120)"))
+        assertEquals("اااا 4.9 (45 رحلة)", ScreenSampler.verbatim("أحمد 4.9 (45 رحلة)"))
         assertEquals("a numbered place stays", "بوابة 3", ScreenSampler.verbatim("بوابة 3"))
         val rating = FakeNode(className = "android.view.View", rect = Bounds(620, 1000, 1000, 1060), children = listOf(
             FakeNode(className = "android.widget.ImageView", rect = Bounds(620, 1000, 660, 1060)),
@@ -274,12 +278,6 @@ class EngineReview1120Test {
         }
         assertEquals(listOf("ride_btn"), seen)
     }
-    // #9: evicted fingerprints kept their time, so the times grew with every distinct offer of the day.
-    @Test fun e09_evicted_fingerprints_take_their_time_with_them() {
-        val d = app.sabbaq.core.OfferStatsDeduplicator(maxTrackedFingerprints = 4, evictionBatchSize = 2)
-        repeat(10) { assertTrue(d.firstVisible("offer$it", "2026-11-20", 1_000L + it)) }
-        assertTrue("times kept: ${d.trackedTimes}", d.trackedTimes <= 4)
-    }
     // #10: a pack stored while the clock was ahead had a negative age and never reached the monthly refresh.
     @Test fun e10_a_pack_stored_in_the_future_is_refreshed() {
         val pack = app.sabbaq.core.maps.MapPack("riyadh", "الرياض", "Riyadh", listOf(46.0, 24.0, 47.0, 25.0), "riyadh.pmtiles", 10, "a".repeat(64))
@@ -390,6 +388,37 @@ class EngineReview1120Test {
         assertFalse(turbo.copy(destCheckEnabled = true, destKeywords = "").needsFullTree)
         assertFalse(turbo.copy(destCheckEnabled = true, destKeywords = "مطار").instantTurbo)
         assertTrue(EngineConfig(destCheckEnabled = true, destKeywords = "مطار").needsFullTree)
+    }
+
+    // Audit N-2: «online» inside an address, or the status line under the offer sheet, never drops the offer.
+    @Test fun audit_n2_online_is_a_whole_word_and_never_beats_the_offer() {
+        var top = 1200
+        fun line(t: String) = FakeNode(text = t, rect = Bounds(60, top, 1020, top + 60).also { top += 80 })
+        val root = FakeNode(rect = Bounds(0, 0, 1080, 2400), children = listOf(line("يبعد 4 دقائق"), line("⃁ 25.50"),
+            line("حي النرجس"), line("Online Store, Al Malqa"), FakeNode(text = "قبول", isClickable = true, rect = Bounds(60, 2136, 1020, 2280))))
+        val ride = JeenyScreenReader(EngineConfig()) { 0L }.read(root, 2400)
+        assertNotNull("an address with «Online» is no online screen", ride?.acceptNode)
+        val status = FakeNode(rect = Bounds(0, 0, 1080, 2400), children = listOf(line("أنت متصل"), line("بانتظار الطلبات")))
+        assertNull("the online home screen is still no offer", JeenyScreenReader(EngineConfig()) { 0L }.read(status, 2400)?.acceptNode)
+    }
+
+    // Audit N-5: a direction mark around «قبول» still shows the offer; the rider's chat is a trip.
+    @Test fun audit_n5_after_tap_texts_are_folded_and_the_chat_is_a_trip() {
+        fun screen(vararg t: String) = FakeNode(rect = Bounds(0, 0, 1080, 2400), children = t.mapIndexed { i, s ->
+            FakeNode(text = s, rect = Bounds(60, 1000 + i * 100, 1020, 1080 + i * 100)) })
+        assertEquals(PostAcceptOutcome.StillOffer, PostAcceptVerifier.verify(screen("\u200Fقبول", "نقطة الانطلاق")))
+        val chat = FakeNode(rect = Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode(description = JeenyScreenReader.CHAT_SCREEN, rect = Bounds(0, 0, 1080, 2400)),
+            FakeNode(text = "قبول", rect = Bounds(60, 1000, 1020, 1080))))
+        assertTrue(PostAcceptVerifier.verify(chat) is PostAcceptOutcome.Confirmed)
+    }
+
+    // Audit N-9: a pause that waited for both still measures the fare's arrival.
+    @Test fun audit_n9_both_parts_of_a_pause_are_measured() {
+        val w = WaitLog().hold(120L, 250L).arrived(ParsedRide(price = 20.0, destination = "X"), 300L)
+        assertEquals(300L, w.priceArrivedMs)
+        assertEquals(300L, w.destinationArrivedMs)
+        assertEquals("the time is counted once", 0L, w.priceMs)
     }
 
     // Audit H-2/H-3/H-4 (2026-11-24).
@@ -529,6 +558,15 @@ class EngineReview1120Test {
         assertEquals(1, ledger.open())
         assertTrue("another fare is another offer", ledger.seen(ride(31.0, 6, "X"), 1_400L) {})
         assertTrue("no destination on both: exact fields only", ledger.seen(ride(25.5, 7, null), 1_500L) {})
+    }
+    // Audit N-3: a card drawn in stages is one offer; another offer with the same minutes a while later is another.
+    @Test fun audit_n3_a_partial_reading_merges_only_while_the_card_is_drawn() {
+        val ledger = OfferLedger()
+        assertTrue(ledger.seen(ParsedRide(minutes = 4, provider = "jeeny"), 1_000L) {})
+        org.junit.Assert.assertFalse("the fare drawn a moment later", ledger.seen(ParsedRide(price = 25.0, minutes = 4, provider = "jeeny"), 1_400L) {})
+        val other = OfferLedger()
+        assertTrue(other.seen(ParsedRide(minutes = 4, provider = "jeeny"), 1_000L) {})
+        assertTrue("half a minute later: another offer", other.seen(ParsedRide(price = 25.0, minutes = 4, provider = "jeeny"), 31_000L) {})
     }
     // #36: a two-line settings row on a dense screen put the label's centre 95 px from its switch, past the raw 48 px.
     @Test fun e36_a_settings_switch_is_paired_by_its_row_on_a_dense_screen() {

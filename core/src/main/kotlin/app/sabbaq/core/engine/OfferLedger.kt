@@ -93,7 +93,7 @@ class OfferLedger(private val sameOfferMs: Long = SAME_OFFER_MS, private val cap
         // In thousandths: the dinar has three decimals, and 2.750 and 2.754 are two fares (audit A1-15).
         val price = ride.price?.let { kotlin.math.round(it * 1000).toLong() }
         val destination = ride.destination?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && !ride.addressAmbiguous }
-        val match = entries.lastOrNull { e -> same(e, ride.provider, price, ride.minutes, destination) }
+        val match = entries.lastOrNull { e -> same(e, ride.provider, price, ride.minutes, destination, nowMs) }
             ?: entries.lastOrNull { e -> corrected(e, ride.provider, price, ride.minutes, destination) }
         if (match != null) {
             // The newest reading of the card stands (a fare or minutes the reader corrected between frames).
@@ -110,11 +110,15 @@ class OfferLedger(private val sameOfferMs: Long = SAME_OFFER_MS, private val cap
         return entry to true
     }
 
-    private fun same(e: Entry, provider: String, price: Long?, minutes: Int?, destination: String?): Boolean {
+    private fun same(e: Entry, provider: String, price: Long?, minutes: Int?, destination: String?, nowMs: Long): Boolean {
         if (e.provider != provider) return false
         var shared = 0
-        fun field(a: Any?, b: Any?): Boolean { if (a == null || b == null) return true; shared++; return a == b }
+        var partial = false
+        fun field(a: Any?, b: Any?): Boolean { if (a == null || b == null) { if (a != b) partial = true; return true }; shared++; return a == b }
         if (!field(e.price, price) || !field(e.minutes, minutes) || !field(e.destination, destination)) return false
+        // A field one reading has and the other lacks is a card still being drawn: within seconds, the same card; later,
+        // another offer with the same minutes, not swallowed by the first (audit N-3).
+        if (partial && nowMs - e.lastAtMs !in 0..PARTIAL_MERGE_MS) return false
         return shared > 0
     }
 
@@ -138,5 +142,7 @@ class OfferLedger(private val sameOfferMs: Long = SAME_OFFER_MS, private val cap
         const val SAME_OFFER_MS = 60_000L
         const val CAPACITY = 16
         const val MINUTES_SLACK = 2
+        /** How long a card is drawn in stages (the fare and addresses a moment after the minutes): a partial reading's window. */
+        const val PARTIAL_MERGE_MS = 10_000L
     }
 }

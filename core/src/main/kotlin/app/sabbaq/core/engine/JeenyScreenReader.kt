@@ -430,7 +430,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
             // A trip's words under Jeeny's named offer sheet are the trip it floats over: the sheet is read to its button
             // (audit H-5, 2026-11-24: the walk ended on the fare, before a button word not known yet, and lost the offer).
             if (activeRide && !acceptFound && hasPrice && !offerScreen) break
-            if (online) break
+            // The status line of the screen under the named offer sheet is no reason to stop reading the offer (audit N-2).
+            if (online && !offerScreen && !acceptFound) break
         }
 
         if (aborted) return ParsedRide(aborted = true, nodesVisited = visited)
@@ -446,7 +447,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
             acceptStrong = true
             activeRide = false
         }
-        if (online) { lastMiss = "online_screen"; lastMissDetail = "n=$visited"; return null }
+        if (online && !offerScreen && accept == null) { lastMiss = "online_screen"; lastMissDetail = "n=$visited"; return null }
 
         // As the final fare reads it: a currency-less number counts once a currency was seen (audit M-3).
         val hasAnyPrice = price != null || fallbackPrice != null || (currencySeen && currencyLessPrice != null)
@@ -653,5 +654,4 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
 
 private fun UiNode.isEnabledSafe(): Boolean = runCatching { isEnabled }.getOrDefault(true)
 private fun UiNode.viewIdSafe(): String? = runCatching { viewId }.getOrNull()?.takeIf { it.isNotBlank() }
-private fun UiNode.parentSafe(): UiNode? = runCatching { parent() }.getOrNull()
 private fun UiNode.childSafe(i: Int): UiNode? = runCatching { child(i) }.getOrNull()

@@ -13,36 +13,6 @@ data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int) 
     }
 }
 
-/**
- * Immutable copy of one accessibility node. The engine never touches the
- * platform node type, which keeps parsing pure and unit-testable.
- */
-@Serializable
-data class ScreenNode(
-    val id: Int,
-    val text: String? = null,
-    val description: String? = null,
-    val viewId: String? = null,
-    val className: String? = null,
-    val clickable: Boolean = false,
-    val bounds: Bounds = Bounds.EMPTY,
-    val children: List<ScreenNode> = emptyList(),
-    /** Child-index path in this immutable snapshot; never a platform-node identifier. */
-    val nodePath: List<Int> = emptyList(),
-) {
-    fun walk(visit: (ScreenNode) -> Unit) {
-        val pending = ArrayDeque<ScreenNode>()
-        pending.addLast(this)
-        while (pending.isNotEmpty()) {
-            val node = pending.removeLast()
-            visit(node)
-            for (index in node.children.indices.reversed()) {
-                pending.addLast(node.children[index])
-            }
-        }
-    }
-}
-
 @Serializable
 enum class DistanceRole { PICKUP, TRIP }
 
@@ -90,12 +60,5 @@ val DEFAULT_FARE_CUES = listOf(
     "ستربح", "سوف تربح", "تربح", "الأرباح", "صافي الأرباح", "الربح", "الأجرة", "الاجرة", "السعر", "التكلفة",
     "you will earn", "you'll earn", "earn", "earnings", "fare", "price",
 )
-
-/**
- * Currency signs every profile understands, whatever its own list says: the Saudi riyal sign
- * (U+20C1, used by Jeeny since 2025) and the older riyal ligature (U+FDFC). A profile served over
- * the air without them can therefore never hide the fare again.
- */
-val UNIVERSAL_CURRENCY_TOKENS = listOf("\u20C1", "\uFDFC")
 
 

@@ -64,10 +64,25 @@ object ScreenSampler {
         // A rider's chat is never kept word for word (audit A1-02), nor a trip screen: a live tree read later on a slow
         // thread may show the trip the driver has just taken, with the rider's name (audit A2-06). The same screen again,
         // redacted.
-        if (verbatim && sample.nodes.any { isChatMark(it.viewId) || isChatMark(it.text) || isTripText(it.text) }) {
+        if (verbatim && (sample.nodes.any { isChatMark(it.viewId) || isChatMark(it.text) || isTripText(it.text) } || chatDescribed(root, maxNodes))) {
             return captureOnce(root, known, offerLabels, besideNumber, verbatim = false, maxNodes = maxNodes)
         }
         return sample
+    }
+
+    /** A chat screen named in a node's description while the node shows a text (the sample keeps the text only). */
+    private fun chatDescribed(root: UiNode, cap: Int): Boolean {
+        val queue = ArrayDeque<UiNode>().apply { addLast(root) }
+        var seen = 0
+        while (queue.isNotEmpty() && seen++ < cap) {
+            val n = queue.removeFirst()
+            if (isChatMark(runCatching { n.description }.getOrNull())) return true
+            for (i in 0 until runCatching { n.childCount }.getOrDefault(0)) {
+                if (seen + queue.size >= cap) break
+                runCatching { n.child(i) }.getOrNull()?.let { queue.addLast(it) }
+            }
+        }
+        return false
     }
 
     private fun isTripText(value: String?): Boolean =
@@ -212,8 +227,17 @@ object ScreenSampler {
         val text = JeenyLexicon.latinDigits(raw.orEmpty()).replace(WHITESPACE, " ").trim()
         if (text.isEmpty()) return null
         val words = text.split(' ').filterNot(::isAddressWord)
-        // A separator between a name and its rating («أحمد - 5», «Sara • 4.9») is no word of the name or the rating.
-        val named = words.filterNot { it in SEPARATORS }
+        // A separator between a name and its rating («أحمد - 5», «Sara • 4.9») is no word of the name or the rating, and
+        // a trip count after the rating («4.9 ★ (120)», «4.9 (45 رحلة)») hid the rating, so the name went out as it was
+        // (audit M-10): it is set aside as the rating's own tail.
+        val named = words.filterNot { it in SEPARATORS }.let { w ->
+            when {
+                w.size >= 3 && TRIP_COUNT.matches(w.takeLast(2).joinToString(" ")) -> w.dropLast(2)
+                w.size >= 3 && COUNT.matches(w.last()) && (RATING.matches(w[w.size - 2]) ||
+                    (w.size >= 4 && RATING.matches(w.subList(w.size - 3, w.size - 1).joinToString(" ")))) -> w.dropLast(1)
+                else -> w
+            }
+        }
         // The rating is the last word («4.9», «★4.9») or the last two («4.9 ★»), or the first («★ 4.9 أحمد محمد»); the
         // other words are the name, up to seven of them (a full Arabic name: «محمد بن عبدالله بن سعد آل فلان»). A whole number 1–5 after one to three words
         // is a rating too («أحمد 5»), unless a word is one the reader knows («يبعد 5») or a place word («شارع 5»): those
@@ -331,6 +355,9 @@ object ScreenSampler {
         "مخرج", "gate", "terminal", "exit", "floor", "level", "no", "platform", "step", "خطوة", "stop", "محطة")
     /** The reader's own words, lowercase: never a name. */
     private val builtInWords: Set<String> by lazy { vocabulary() }
-    private val RATING = Regex("\\(?[★⭐]?\\s?[1-5][.,٫][0-9]{1,2}\\s?[★⭐]?\\)?|[★⭐]\\s?[1-5]")
+    private val RATING = Regex("\\(?[★☆⭐]?\\s?[1-5][.,٫][0-9]{1,2}\\s?[★☆⭐]?\\)?|[★☆⭐]\\s?[1-5]")
+    /** A rider's trip count after the rating: «(120)», «(45 رحلة)», «(45 trips)». */
+    private val COUNT = Regex("\\(\\d{1,5}\\)")
+    private val TRIP_COUNT = Regex("\\(\\d{1,5}\\s(?:رحلة|رحلات|مشوار|مشاوير|trips?|rides?)\\)", RegexOption.IGNORE_CASE)
     private const val KEPT_MARKS = ".,:/%+-$€⃁﷼₡()"
 }

@@ -574,7 +574,9 @@ data class EnginePolicy(
                     val ok: (String) -> Boolean = when (spec.kind) { Kind.ID -> { s -> ID.matches(s) }; Kind.PACKAGE -> { s -> packageOk(key, s) }; Kind.WORD -> ::wordOk }
                     if ((add + remove).any { !ok(it) }) { errors += "entry:$key"; continue }
                     // Removing everything would blind a reader: at least one built-in or added entry must stay.
-                    if (Delta(add, remove).over(spec.base).isEmpty()) { errors += "empty:$key"; continue }
+                    // A list with no built-in entries (the extra ride-app packages) is empty by design: nothing is blinded
+                    // there (audit M-12: a removal on it refused the whole policy on every phone).
+                    if (spec.base.isNotEmpty() && Delta(add, remove).over(spec.base).isEmpty()) { errors += "empty:$key"; continue }
                     if (add.isNotEmpty() || remove.isNotEmpty()) lists[key] = Delta(add, remove)
                 }
             }

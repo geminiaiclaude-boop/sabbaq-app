@@ -81,7 +81,7 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
         val hasRejectId = records.any { it.id in rejectIds }
         val offerCard = hasAcceptId || hasRejectId || records.any { it.id in cardIds }
         if (records.any { it.id in tripIds } || (!offerCard && records.any { r -> tripWords.any { r.text.contains(it, ignoreCase = true) } })) {
-            return ParsedRide(isActiveRide = true, nodesVisited = visited)
+            return ParsedRide(isActiveRide = true, nodesVisited = visited, provider = "petra")
         }
 
         val priceRec = records.firstOrNull { it.id in priceIds && it.text.isNotBlank() }
@@ -127,6 +127,7 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
         if (!offerCard) { lastMiss = "no_offer_ids"; return null }
         if (price == null && minutes == null) { lastMiss = "no_data"; lastMissDetail = PartialFrame.seen(false, false, true); return null }
         return ParsedRide(
+            provider = "petra",
             price = price, minutes = minutes, destination = dropoff, acceptNode = node, addressAmbiguous = ambiguous,
             clickX = clickX, clickY = clickY, addresses = addresses.distinct(), pickup = pickup, nodesVisited = visited,
         )

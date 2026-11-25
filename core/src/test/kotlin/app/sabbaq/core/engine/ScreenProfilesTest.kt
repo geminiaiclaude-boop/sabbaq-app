@@ -69,6 +69,14 @@ class ScreenProfilesTest {
         assertEquals("the label holds no «ر.س»: the fare is the card's, not the label's 5", 25.50, read!!.price!!, 1e-9)
     }
 
+    /** Audit M-12: a removal on a list with no built-in entries is no emptied list. */
+    @Test fun a_removal_on_the_extra_packages_list_keeps_the_policy() {
+        assertTrue(policy("""{"schema":6,"lists":{"apps.jeeny_packages":{"remove":["me.com.easytaxista.old"]}}}""").isSuccess)
+        val all = EnginePolicy.LISTS.getValue("jeeny.accept").base.joinToString(",", "[", "]") { "\"" + it + "\"" }
+        assertTrue("a list with built-in entries still may not be emptied",
+            policy("{\"schema\":1,\"lists\":{\"jeeny.accept\":{\"remove\":" + all + "}}}").isFailure)
+    }
+
     @Test fun the_card_is_never_the_tap_target_and_the_climb_is_the_servers() {
         val root = card()
         val label = (root.child(0)!!.child(2)!!.child(0))!!

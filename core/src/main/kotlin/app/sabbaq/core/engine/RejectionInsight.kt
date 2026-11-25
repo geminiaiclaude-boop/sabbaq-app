@@ -100,6 +100,7 @@ object RejectionInsight {
         for (t in tallies) for (part in t.reason.split('.').drop(1)) {
             val bits = part.split('-')
             val price = bits.firstOrNull() == "p"
+            if (!price && bits.firstOrNull() != "t") continue
             when (bits.getOrNull(1)) {
                 "lo" -> if (price) fb += t.count else tb += t.count
                 "hi" -> if (price) fa += t.count else ta += t.count
@@ -146,8 +147,5 @@ object ConditionFlags {
         // The driver's own smart delay before every tap: a slow tap that is the driver's choice, not the engine's.
         "dl" to (c.smartDelayEnabled && c.smartDelayMaxMs > 0),
     ).joinToString(",") { (k, on) -> "$k=${if (on) 1 else 0}" }
-
-    /** The switches that turn a missing value into a rejection (the only exception to rule 5). */
-    val REJECT_ON_UNKNOWN = listOf("iu", "eu", "zu", "zxu")
 }
 

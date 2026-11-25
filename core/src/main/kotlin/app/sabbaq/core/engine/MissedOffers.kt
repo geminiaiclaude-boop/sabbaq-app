@@ -49,7 +49,6 @@ object PartialFrame {
 
     /** How long an offer with no fare yet is held when the driver has a fare condition: fares can draw after the button. */
     const val PRICE_HOLD_MS = 120L
-    const val BOLT_PRICE_HOLD_MS = 150L
 
     /**
      * The wait left before deciding on an offer whose fare was not read, 0 to decide now. Only a driver's

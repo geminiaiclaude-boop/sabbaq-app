@@ -46,6 +46,16 @@ class DistrictMatchTest {
         assertEquals(true, app.sabbaq.core.engine.DecisionEngine.fold("مستشفى") in PoiIndex.GENERIC)
     }
 
+    /** Audit N-8: the centre of area, not the corners' average, which leans to a side drawn with many points. */
+    @Test fun a_zone_centre_is_its_centre_of_area() {
+        // A square whose right side is drawn with many points: the average leans right, the area centre does not.
+        val lngs = doubleArrayOf(0.0) + DoubleArray(9) { 1.0 } + doubleArrayOf(0.0)
+        val lats = doubleArrayOf(0.0) + DoubleArray(9) { it / 8.0 } + doubleArrayOf(1.0)
+        val (lat, lng) = ZoneGeo.areaCentre(lats, lngs)
+        assertEquals(0.5, lat, 1e-9)
+        assertEquals(0.5, lng, 1e-9)
+    }
+
     @Test fun the_district_names_survive_the_phone_file() {
         val text = CityIndex.encodeDistricts("jeddah", 1L, city)
         val back = CityIndex.decodeDistricts(text)!!.third
