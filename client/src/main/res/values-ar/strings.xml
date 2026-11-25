@@ -999,6 +999,7 @@
     <string name="zp_no_outline">لا توجد حدود مرسومة لهذا المكان؛ ارسمها بالضغط على الخريطة.</string>
     <string name="zp_square_drawn">رُسمت منطقة مربعة حول «%1$s»؛ اسحب نقاطها لتعديلها إن أردت، ثم احفظ.</string>
     <string name="zp_no_fix">تعذر تحديد موقعك. اسمح بالوصول إلى الموقع وشغّل GPS.</string>
+    <string name="zp_location_denied">إذن الموقع مرفوض. اسمح به لسبّاق من إعدادات الجوال ثم حاول مجددًا.</string>
     <string name="zp_city_map">خريطة %1$s</string>
     <string name="zp_whole_map">كل الخريطة</string>
     <string name="zp_searching">جارٍ البحث…</string>

@@ -203,28 +203,38 @@ object SupportVoicePlayback {
         val current = _now.value
         val active = player
         if (current?.key == key && active != null) {
-            if (active.isPlaying) active.pause() else active.start()
-            _now.value = current.copy(playing = active.isPlaying)
+            // A player in its error state throws on any call (audit 04 3.10): it is stopped, never a crash.
+            val playing = runCatching { if (active.isPlaying) active.pause() else active.start(); active.isPlaying }.getOrNull()
+                ?: return stop()
+            _now.value = current.copy(playing = playing)
             return
         }
         stop()
         val media = MediaPlayer()
-        val started = runCatching {
+        // Prepared off the main thread (audit 04 3.10: prepare() read the file and set up the decoder on it), and started
+        // when ready, only if it is still the one asked for.
+        val queued = runCatching {
             media.setDataSource(file.path)
-            media.setOnCompletionListener { stop() }
-            media.prepare()
-            media.start()
+            media.setOnCompletionListener { if (player === media) stop() }
+            media.setOnErrorListener { _, _, _ -> if (player === media) stop(); true }
+            media.setOnPreparedListener { ready ->
+                if (player !== ready) return@setOnPreparedListener
+                if (runCatching { ready.start() }.isFailure) { stop(); return@setOnPreparedListener }
+                _now.value = Now(key, true, 0, runCatching { ready.duration }.getOrDefault(0).coerceAtLeast(0))
+            }
+            player = media
+            _now.value = Now(key, false, 0, 0)
+            media.prepareAsync()
         }.isSuccess
-        if (!started) { runCatching { media.release() }; return }
-        player = media
-        _now.value = Now(key, true, 0, media.duration.coerceAtLeast(0))
+        if (!queued) { if (player === media) player = null; runCatching { media.release() }; _now.value = null }
     }
 
     /** Called every few hundred milliseconds by the visible player to move its progress. */
     fun tick() {
         val active = player ?: return
         val current = _now.value ?: return
-        _now.value = current.copy(positionMs = runCatching { active.currentPosition }.getOrDefault(current.positionMs), playing = active.isPlaying)
+        _now.value = current.copy(positionMs = runCatching { active.currentPosition }.getOrDefault(current.positionMs),
+            playing = runCatching { active.isPlaying }.getOrDefault(false))
     }
 
     fun stop() {

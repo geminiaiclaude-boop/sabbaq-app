@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ in dark mode: the night theme with the brand's splash. Without this folder the night qualifier, which
+         ranks above the API level, picked values-night and the splash lost its colour and logo (audit 04 4.7). -->
+    <style name="Theme.Sabbaq" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">#0B1220</item>
+        <item name="android:colorAccent">#C9D3E0</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="windowActionModeOverlay">true</item>
+        <item name="android:windowSplashScreenBackground">#1F2A37</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher</item>
+    </style>
+</resources>

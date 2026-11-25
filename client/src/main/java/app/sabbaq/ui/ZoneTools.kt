@@ -358,7 +358,8 @@ internal fun SharedZonesCard(zonesJson: String, draft: FilterDraft, onDraftChang
     // Without the city the country-wide places still apply (SharedZones.forCity), so they are listed meanwhile.
     val listed = remember(zonesJson, pack?.id) {
         if (pack == null) ZoneJson.parse(zonesJson).filter { it.city.isBlank() }
-        else SharedZones.listedFor(zonesJson, pack.id).map { o -> ZoneJson.parse(JsonArray(listOf(o)).toString()).first() }
+        // A ready zone the server sent with fewer than three good points is skipped, not a crash (audit 04 3.1).
+        else SharedZones.listedFor(zonesJson, pack.id).mapNotNull { o -> ZoneJson.parse(JsonArray(listOf(o)).toString()).firstOrNull() }
     }
     val on = remember(draft.globalZonesOnJson) { SharedZones.parseOff(draft.globalZonesOnJson) }
     SabbaqCard(title = stringResource(R.string.zk_gov_title), modifier = Modifier.testTag("zones-shared")) {

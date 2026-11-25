@@ -103,6 +103,8 @@ internal enum class PhoneStage { Enter, SignIn, SignUp }
  */
 class LoginFlowModel : androidx.lifecycle.ViewModel() {
     internal var journey by mutableStateOf(AuthJourney.Idle)
+    /** A transfer-approval check is on its way. */
+    internal var confirmingPaid = false
     var googleFlow by mutableStateOf(false)
     var transferToken by mutableStateOf<String?>(null)
     var transferDeviceId by mutableStateOf<String?>(null)
@@ -141,7 +143,8 @@ fun LoginScreen(
     initialIntent: AccessIntent = AccessIntent.None,
     /** Why the driver is here when the app sent them (a resume the server refused). */
     initialInfo: String? = null,
-    flow: LoginFlowModel = remember { LoginFlowModel() },
+    // Always the activity's own (audit 04 4.2): a default made here lived outside any ViewModelStore and was never cleared.
+    flow: LoginFlowModel,
 ) {
     val context = LocalContext.current
     val scope = flow.scope
@@ -162,7 +165,8 @@ fun LoginScreen(
     var phoneValidationRequested by remember { mutableStateOf(false) }
     var nameValidationRequested by remember { mutableStateOf(false) }
     var errorMessage by flow::errorMessage
-    if (!flow.infoSeeded) { flow.infoSeeded = true; flow.infoMessage = initialInfo }
+    // Seeded once in an effect, not while composing (audit 04 4.2).
+    LaunchedEffect(flow) { if (!flow.infoSeeded) { flow.infoSeeded = true; flow.infoMessage = initialInfo } }
     var infoMessage by flow::infoMessage
     var offerErrorMessage by flow::offerErrorMessage
     var offer by flow::offer
@@ -588,14 +592,20 @@ fun LoginScreen(
 
     /** A bank transfer approved by the administration (0029): confirm the account and enter. */
     fun confirmPaidAccess() {
-        if (journey != AuthJourney.AwaitingAccess) return
+        // One check at a time (audit 04 4.3: every tap sent another licence request).
+        if (journey != AuthJourney.AwaitingAccess || flow.confirmingPaid) return
+        flow.confirmingPaid = true
         scope.launch {
-            val revalidated = runCatching { SupabaseClient.revalidateLicense() }.getOrNull()
-            if (revalidated?.getOrNull() == true && SupabaseClient.hasValidLicense()) {
-                Celebrations.accessGranted(SupabaseClient.subscriptionSnapshot())
-                completeLogin()
-            } else {
-                activationError = licenseErrorMessage(context, revalidated?.exceptionOrNull())
+            try {
+                val revalidated = runCatching { SupabaseClient.revalidateLicense() }.getOrNull()
+                if (revalidated?.getOrNull() == true && SupabaseClient.hasValidLicense()) {
+                    Celebrations.accessGranted(SupabaseClient.subscriptionSnapshot())
+                    completeLogin()
+                } else {
+                    activationError = licenseErrorMessage(context, revalidated?.exceptionOrNull())
+                }
+            } finally {
+                flow.confirmingPaid = false
             }
         }
     }
@@ -647,7 +657,13 @@ fun LoginScreen(
                             intent = accessIntent,
                             onRetryOffer = {
                                 if (!loadingOffer && journey == AuthJourney.AwaitingAccess) {
-                                    scope.launch { refreshPublicOffer() }
+                                    scope.launch {
+                                        refreshPublicOffer()
+                                        // What the first answer would have done (audit 04 4.3): a driver with no trial
+                                        // to start enters instead of staying on this card once the offer loads.
+                                        if (canStartTrial(SupabaseClient.subscriptionSnapshot(), offer)) autoTrial = true
+                                        else if (offer != null) enterWithoutAccess()
+                                    }
                                 }
                             },
                             onStartTrial = ::startTrial,

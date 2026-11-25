@@ -90,7 +90,11 @@ internal fun TransferPaymentCard(
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(reload) {
-        Payments.offer().fold({ offer = it; failed = false }, { failed = offer == null })
+        Payments.offer().fold({
+            offer = it; failed = false
+            // The first plan offered when the server has none of one month (audit 04 4.11: nothing was chosen then).
+            if (!custom && it.plans.isNotEmpty() && it.plans.none { p -> p.months == months }) months = it.plans.first().months
+        }, { failed = offer == null })
     }
     // Under review: look again every minute, so an approval shows without leaving the page.
     WhileOnScreen(offer?.pending?.id) {
@@ -212,7 +216,18 @@ internal fun TransferPaymentCard(
             modifier = Modifier.fillMaxWidth().testTag("pay-reference"))
         val photo = receipt
         if (photo != null) {
-            val thumb = remember(photo) { BitmapFactory.decodeByteArray(photo, 0, photo.size)?.asImageBitmap() }
+            // A small sampled copy, decoded off the main thread (audit 04 4.11: the whole picture was decoded on it).
+            val thumb by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, photo) {
+                value = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeByteArray(photo, 0, photo.size, bounds)
+                        var sample = 1
+                        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 256) sample *= 2
+                        BitmapFactory.decodeByteArray(photo, 0, photo.size, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+                    }.getOrNull()
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 thumb?.let { Image(it, contentDescription = stringResource(R.string.pay_attached), modifier = Modifier.size(64.dp)) }
                 Column {

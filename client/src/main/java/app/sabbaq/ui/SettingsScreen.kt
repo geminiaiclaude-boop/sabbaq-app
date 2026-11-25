@@ -676,6 +676,9 @@ fun SettingsScreen(
 
     // Notifications are recommended, not required (owner, 2026-11-12), and a saved paid period is a licence offline
     // (rule 1.6), so neither leaves a red count the driver cannot clear.
+    // One answer for «subscribed» on every readiness list (audit 04 3.3): the saved paid period counts offline (rule 1.6), as
+    // the badge counts it; the lists read the licence held in memory alone and showed a paying driver's subscription red.
+    val hasAccess = KeeperStart.licensed(licenseInMemory, Settings.subscriptionEndsAtMs, System.currentTimeMillis())
     val missingCount = DashboardBadge.missing(
         accessibility = accessibilityEnabled, licenseInMemory = licenseInMemory,
         subscriptionEndsAtMs = Settings.subscriptionEndsAtMs, nowMs = System.currentTimeMillis(),
@@ -759,7 +762,7 @@ fun SettingsScreen(
                             why = stringResource(R.string.ss_setup_sub_why),
                             doneText = stringResource(R.string.ss_setup_sub_done),
                             actionLabel = stringResource(R.string.ss_setup_open_account),
-                            done = licenseInMemory,
+                            done = hasAccess,
                             onAction = { navigateFromSetup(DriverDestination.Account) },
                         ),
                         SetupStep(
@@ -854,10 +857,13 @@ fun SettingsScreen(
                             stringResource(R.string.ss_ready_a11y_ready), stringResource(R.string.ss_ready_a11y_why), stringResource(R.string.ss_setup_a11y_action), openA11y),
                         ReadinessItem(Icons.Outlined.Notifications, stringResource(R.string.ss_ready_notif_title), notificationsEnabled,
                             stringResource(R.string.ss_ready_notif_ready), stringResource(R.string.ss_ready_notif_why), stringResource(R.string.ss_allow), onRequestNotificationPermission),
-                        ReadinessItem(Icons.Outlined.VerifiedUser, stringResource(R.string.ss_ready_sub_title), licenseInMemory,
+                        ReadinessItem(Icons.Outlined.VerifiedUser, stringResource(R.string.ss_ready_sub_title), hasAccess,
                             stringResource(R.string.ss_ready_sub_ready), stringResource(R.string.ss_ready_sub_why), stringResource(R.string.ss_setup_open_account)) { navigateTo(DriverDestination.Account) },
                     ),
                     power = buildList {
+                        // Read here, on every phone (audit 04 4.4): read only inside the maker steps' filter, a phone with
+                        // no maker steps never re-read the rows below after the driver came back from the settings.
+                        @Suppress("UNUSED_VARIABLE") val refresh = deviceSetupTick
                         add(ReadinessItem(Icons.Outlined.BatteryChargingFull, stringResource(R.string.ss_perm_batt_title), batteryUnrestricted,
                             stringResource(R.string.ss_setup_batt_done), stringResource(R.string.ss_ready_batt_why), stringResource(R.string.ss_allow), openBattery))
                         add(ReadinessItem(Icons.Outlined.BatteryAlert, stringResource(R.string.keep_bubble_t),
@@ -866,7 +872,7 @@ fun SettingsScreen(
                             app.sabbaq.fleet.FloatingBubble.openPermission(context)
                         })
                         if (android.os.Build.VERSION.SDK_INT >= 30) add(ReadinessItem(Icons.Outlined.BatteryAlert, stringResource(R.string.keep_hib_t),
-                            !app.sabbaq.fleet.KeepAlive.hibernationOn(context), stringResource(R.string.keep_hib_done), stringResource(R.string.keep_hib_b),
+                            hibernationOff, stringResource(R.string.keep_hib_done), stringResource(R.string.keep_hib_b),
                             stringResource(R.string.ss_setup_open_setting)) {
                             if (!PowerSetup.open(context) { app.sabbaq.fleet.KeepAlive.hibernationIntent(context) }) runtimeMessage = DriverStatus(context.getString(R.string.ss_power_open_failed), true)
                         })
@@ -910,9 +916,9 @@ fun SettingsScreen(
                             }
                             DiagnosisAction.ACCOUNT -> navigateTo(DriverDestination.Account)
                             DiagnosisAction.CONDITIONS -> navigateTo(DriverDestination.Filters)
-                            DiagnosisAction.UPDATE -> scope.launch {
-                                app.sabbaq.fleet.ApkUpdater.update(context, app.sabbaq.fleet.FleetRepository.release.value)
-                            }
+                            // The app's own scope and context, as every other way to update (audit 04 4.5, A5-15): leaving
+                            // or turning the screen no longer cuts the download.
+                            DiagnosisAction.UPDATE -> app.sabbaq.fleet.ApkUpdater.start(context, app.sabbaq.fleet.FleetRepository.release.value)
                             DiagnosisAction.NONE -> Unit
                         }
                     },
@@ -1202,7 +1208,8 @@ private fun DashboardPage(
             stringResource(R.string.ss_ready_a11y_ready), stringResource(R.string.ss_ready_a11y_why), stringResource(R.string.ss_setup_a11y_action), onOpenA11y),
         ReadinessItem(Icons.Outlined.Notifications, stringResource(R.string.ss_ready_notif_title), notificationsEnabled,
             stringResource(R.string.ss_ready_notif_ready), stringResource(R.string.ss_ready_notif_why), stringResource(R.string.ss_allow), onRequestNotifications),
-        ReadinessItem(Icons.Outlined.VerifiedUser, stringResource(R.string.ss_ready_sub_title), licenseInMemory,
+        ReadinessItem(Icons.Outlined.VerifiedUser, stringResource(R.string.ss_ready_sub_title),
+            KeeperStart.licensed(licenseInMemory, Settings.subscriptionEndsAtMs, System.currentTimeMillis()),
             stringResource(R.string.ss_ready_sub_ready), stringResource(R.string.ss_ready_sub_why), stringResource(R.string.ss_setup_open_account), onOpenAccount),
     )
     // What keeps it running when the screen locks, the phone sleeps or restarts.

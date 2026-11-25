@@ -35,8 +35,16 @@ internal object PurchaseLink {
     fun target(offer: PublicOffer?): Target? {
         offer ?: return null
         offer.adminWhatsapp?.let { number -> whatsappUrl(number, offer)?.let { return Target(it, viaWhatsapp = true) } }
-        return offer.purchaseContactUrl?.let { Target(it, viaWhatsapp = false) }
+        return offer.purchaseContactUrl?.takeIf(::safeWeb)?.let { Target(it, viaWhatsapp = false) }
     }
+
+    /**
+     * An https address with a host and no user part (audit 04 3.9): the sign-in screen opened the server's contact link
+     * as given, so a changed setting could send it to «intent:» or a disguised host. Every caller now gets it checked.
+     */
+    internal fun safeWeb(url: String): Boolean = runCatching { java.net.URI(url) }.getOrNull()?.let {
+        it.scheme.equals("https", ignoreCase = true) && !it.host.isNullOrBlank() && it.rawUserInfo == null
+    } == true && url.none { it.isISOControl() }
 
     data class Target(val url: String, val viaWhatsapp: Boolean)
 }

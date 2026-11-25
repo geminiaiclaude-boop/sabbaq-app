@@ -223,7 +223,7 @@ class DriverFlowTest {
 
     @Test
     fun sign_in_opens_straight_after_the_welcome() {
-        show { LoginScreen(onLoginSuccess = {}) }
+        show { LoginScreen(onLoginSuccess = {}, flow = remember { LoginFlowModel() }) }
 
         // The owner's sequence (2026-11-03): welcome, then sign-in; no choice page before it.
         waitForText("تسجيل الدخول")

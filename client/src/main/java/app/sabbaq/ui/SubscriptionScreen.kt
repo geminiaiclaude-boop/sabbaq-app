@@ -823,8 +823,9 @@ private fun AccountReadFailedCard(onRetry: () -> Unit) {
 private fun AccountDetailsCard(profile: SupabaseClient.AccountProfile, onMessage: (String?, Boolean) -> Unit, onNameChanged: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val ar = LocaleManager.isArabic()
-    var editingName by remember { mutableStateOf(false) }
-    var changingPassword by remember { mutableStateOf(false) }
+    // Kept across a rotation (audit 04 4.12: turning the phone closed the dialog).
+    var editingName by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var changingPassword by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     SabbaqCard(title = stringResource(R.string.sub_details_title)) {
         AccountRow(icon = Icons.Outlined.Person, label = stringResource(R.string.sub_name),
             value = profile.displayName ?: stringResource(R.string.sub_name_none))
@@ -922,7 +923,9 @@ private fun SubscriptionHistoryCard() {
     LaunchedEffect(reload) {
         failed = false
         SupabaseClient.driverRpc("my_subscription_history").fold({ body ->
+            // An answer that is not the history is a failure with «retry», not «no history» (audit 04 4.12).
             val o = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(body) as kotlinx.serialization.json.JsonObject }.getOrNull()
+                ?: run { failed = true; return@fold }
             fun s(e: kotlinx.serialization.json.JsonObject, k: String) = (e[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString || k != "note" }?.content
             // One reading of the server's time for the date shown and the order (audit A5-20: the order read it raw, so a
             // «2026-11-20 14:30:00+00» row sorted first or last at random).
@@ -1054,6 +1057,10 @@ private fun AddPhoneCard(onMessage: (String?, Boolean) -> Unit, framed: Boolean 
                             else -> if (ar) "تعذر حفظ الرقم. أعد المحاولة." else "Could not save the number. Try again."
                         }
                     }, { error = if (ar) "تعذر حفظ الرقم. تحقق من الاتصال ثم أعد المحاولة." else "Could not save the number. Check the connection, then try again." })
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e
+                } catch (_: Exception) {
+                    // Any other failure says so instead of closing the app (audit 04 4.12).
+                    error = if (ar) "تعذر حفظ الرقم. أعد المحاولة." else "Could not save the number. Try again."
                 } finally { busy = false } }
             },
             modifier = Modifier.testTag("account-phone-save"),

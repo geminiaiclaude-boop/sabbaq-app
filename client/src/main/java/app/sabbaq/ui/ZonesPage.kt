@@ -587,14 +587,21 @@ fun ZoneEditorDialog(
     val noOutline = stringResource(R.string.zp_no_outline)
     val squareDrawn = stringResource(R.string.zp_square_drawn)
     val noFix = stringResource(R.string.zp_no_fix)
+    val locationDenied = stringResource(R.string.zp_location_denied)
     // The location buttons ask for the permission themselves (review 2026-11-24): the administration app has no other
-    // place that asks, so «حيّي الحالي» could never get a fix there. Granted, the driver presses again.
-    val locationPermission = rememberLauncherOrNull(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { }
-    fun locationAllowed(): Boolean {
-        if (app.sabbaq.service.zones.DriverLocationTracker.hasPermission(context)) return true
-        locationPermission?.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
-            ?: run { error = noFix }
-        return false
+    // place that asks, so «حيّي الحالي» could never get a fix there. Granted, what was pressed runs at once; refused (also
+    // for good, when Android asks nothing), the driver is told where to allow it (audit 04 3.7: the buttons went silent).
+    var afterPermission by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val locationPermission = rememberLauncherOrNull(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        val next = afterPermission
+        afterPermission = null
+        if (granted.values.any { it }) next?.invoke() else error = locationDenied
+    }
+    fun withLocation(action: () -> Unit) {
+        if (app.sabbaq.service.zones.DriverLocationTracker.hasPermission(context)) { action(); return }
+        val launcher = locationPermission ?: run { error = noFix; return }
+        afterPermission = action
+        launcher.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
     }
 
     val map = rememberSabbaqMap()
@@ -676,7 +683,8 @@ fun ZoneEditorDialog(
         query = p.name
         if (name.isBlank()) name = p.name.substringBefore('،').trim().take(60)
         error = null
-        val at = p.points.first()
+        // A place with no point picks nothing (audit 04 4.10: first() threw).
+        val at = p.points.firstOrNull() ?: return
         map.moveTo(GeoPoint(at[0], at[1]), if (p.kind == CityIndex.DISTRICT) 14.0 else 16.0)
         redraw()
         if (points.isNotEmpty()) return
@@ -757,10 +765,13 @@ fun ZoneEditorDialog(
                             suggestions.firstOrNull()?.let { pick(it); return@KeyboardActions }
                             if (query.isBlank() || searching) return@KeyboardActions
                             searching = true
+                            val asked = query.trim()
                             scope.launch {
-                                val found = try { GeocodeWorker.searchPlaces(context, query.trim()) }
+                                val found = try { GeocodeWorker.searchPlaces(context, asked) }
                                     catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
                                     finally { searching = false }
+                                // The driver picked a place or typed on meanwhile (audit 04 4.10): this answer is old.
+                                if (picked != null || query.trim() != asked) return@launch
                                 found.firstOrNull()?.let { (label, p) -> pick(CityPlace(listOf(label), CityIndex.LANDMARK, listOf(p))) }
                                     ?: run { error = if (ConnectivityState.isOnline(context)) notFound else unreachableText }
                             }
@@ -792,12 +803,11 @@ fun ZoneEditorDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { if (points.isNotEmpty()) points.removeAt(points.lastIndex); redraw() }, enabled = points.isNotEmpty(),
+                    TextButton(onClick = { if (points.isNotEmpty()) points.removeAt(points.lastIndex); redraw() }, enabled = !busy && points.isNotEmpty(),
                         modifier = Modifier.testTag("zone-undo")) { Text(stringResource(R.string.zone_undo)) }
-                    TextButton(onClick = { points.clear(); redraw() }, enabled = points.isNotEmpty(),
+                    TextButton(onClick = { points.clear(); redraw() }, enabled = !busy && points.isNotEmpty(),
                         modifier = Modifier.testTag("zone-clear")) { Text(stringResource(R.string.zp_clear)) }
-                    TextButton(enabled = !busy, modifier = Modifier.testTag("zone-my-district"), onClick = {
-                        if (!locationAllowed()) return@TextButton
+                    TextButton(enabled = !busy, modifier = Modifier.testTag("zone-my-district"), onClick = { withLocation {
                         busy = true
                         scope.launch {
                             var f: DoubleArray? = null
@@ -818,9 +828,8 @@ fun ZoneEditorDialog(
                                 else -> { here = GeoPoint(f[0], f[1]); fill(district.first, district.second) }
                             }
                         }
-                    }) { Text(stringResource(R.string.zp_my_district)) }
-                    IconButton(enabled = !busy, modifier = Modifier.testTag("zone-my-location"), onClick = {
-                        if (!locationAllowed()) return@IconButton
+                    } }) { Text(stringResource(R.string.zp_my_district)) }
+                    IconButton(enabled = !busy, modifier = Modifier.testTag("zone-my-location"), onClick = { withLocation {
                         busy = true
                         scope.launch {
                             val f = try { CityIndexStore.freshLocation(context) }
@@ -829,7 +838,7 @@ fun ZoneEditorDialog(
                             if (f == null) error = noFix
                             else { here = GeoPoint(f[0], f[1]); map.moveTo(GeoPoint(f[0], f[1]), 15.0); redraw() }
                         }
-                    }) { Icon(Icons.Outlined.MyLocation, contentDescription = stringResource(R.string.zp_my_location)) }
+                    } }) { Icon(Icons.Outlined.MyLocation, contentDescription = stringResource(R.string.zp_my_location)) }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     SabbaqMap(map, Modifier.fillMaxSize().testTag("zone-map"))
@@ -852,8 +861,11 @@ fun ZoneEditorDialog(
                             // No name typed: the place it was drawn from, else the place at its centre.
                             else -> {
                                 busy = true
+                                // The corners as they are at «save» (audit 04 3.8): changed while the name was looked up,
+                                // the zone could be saved with fewer than three points and vanish on the next read.
+                                val corners = points.toList()
                                 scope.launch {
-                                    val c = GeoPoint(points.sumOf { it.latitude } / points.size, points.sumOf { it.longitude } / points.size)
+                                    val c = GeoPoint(corners.sumOf { it.latitude } / corners.size, corners.sumOf { it.longitude } / corners.size)
                                     val derived = try {
                                         picked?.name?.substringBefore('،')?.trim()?.takeIf { it.isNotEmpty() }
                                             ?: GeocodeWorker.placeName(context, c.latitude, c.longitude)?.trim()?.takeIf { it.isNotEmpty() }
@@ -862,7 +874,7 @@ fun ZoneEditorDialog(
                                     // Never refused for a name: the field is gone (owner, 2026-10-31), so a zone
                                     // with no place name around it still saves under a plain one.
                                     name = (derived ?: unnamed).take(60)
-                                    onSave(EditableZone(name, initial?.active ?: true, points.toList(), aliases = aliases()), exclude)
+                                    onSave(EditableZone(name, initial?.active ?: true, corners, aliases = aliases()), exclude)
                                 }
                             }
                         }

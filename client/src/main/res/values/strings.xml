@@ -992,6 +992,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="zp_no_outline">This place has no mapped boundary; draw it by tapping the map.</string>
     <string name="zp_square_drawn">A square was drawn around «%1$s»; drag its corners to adjust it if you like, then save.</string>
     <string name="zp_no_fix">Your location is not available. Allow location access and turn on GPS.</string>
+    <string name="zp_location_denied">Location permission is off. Allow it for Sabbaq in the phone settings, then try again.</string>
     <string name="zp_city_map">%1$s map</string>
     <string name="zp_whole_map">Whole map</string>
     <string name="zp_searching">Searching…</string>

@@ -121,9 +121,21 @@ private fun LiveAcceptTestScreen(onOpenAccessibility: () -> Unit, onClose: () ->
     var sentToSupport by remember { mutableStateOf<Boolean?>(null) }
     // One send at a time: taps while it is on its way sent the same result again (audit A5-24).
     var sending by remember { mutableStateOf(false) }
-    val serviceReady = TelemetryRepository.serviceConnected && Settings.a11yDisclosureAccepted
+    // Read again on every return to the screen (audit 04 3.6): back from the accessibility settings, the state the
+    // driver just changed shows without a tap on «retry».
+    var resumes by remember { mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { resumes++ }
+    val serviceReady = remember(resumes, run) { TelemetryRepository.serviceConnected && Settings.a11yDisclosureAccepted }
+    // The disclosure first when it was never accepted (audit 04 3.6: this screen opened the settings without it, and the
+    // test stayed «service off» for good, with no way to accept it from here).
+    var askDisclosure by remember { mutableStateOf(false) }
+    if (askDisclosure) AccessibilityDisclosureDialog(
+        onAccept = { askDisclosure = false; Settings.a11yDisclosureAccepted = true; onOpenAccessibility() },
+        onDismiss = { askDisclosure = false },
+    )
+    val openAccessibility = { if (Settings.a11yDisclosureAccepted) onOpenAccessibility() else askDisclosure = true }
 
-    LaunchedEffect(run) {
+    LaunchedEffect(run, serviceReady) {
         showOffer = false
         accepted = false
         timedOut = false
@@ -167,7 +179,7 @@ private fun LiveAcceptTestScreen(onOpenAccessibility: () -> Unit, onClose: () ->
             )
             if (!serviceReady) {
                 SabbaqMessage(stringResource(R.string.lat_service_off), isError = true)
-                SabbaqButton(text = stringResource(R.string.lat_open_a11y), onClick = onOpenAccessibility)
+                SabbaqButton(text = stringResource(R.string.lat_open_a11y), onClick = openAccessibility)
                 SabbaqButton(text = stringResource(R.string.lat_retry), onClick = { run++ }, style = SabbaqButtonStyle.Secondary)
                 return@Column
             }

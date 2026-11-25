@@ -64,6 +64,16 @@ private fun SetupVideoPlayer(url: String, onClose: () -> Unit) {
     var loading by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
+    // Paused with the app and resumed where it was (audit 04 4.8: the sound went on in the background, or the video came
+    // back black or from the start).
+    var player by remember { mutableStateOf<VideoView?>(null) }
+    var position by remember { mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+        player?.let { v -> runCatching { position = v.currentPosition; v.pause() } }
+    }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) {
+        player?.let { v -> if (position > 0) runCatching { v.seekTo(position); v.start() } }
+    }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         // The close button clear of the status and gesture bars (audit A5-07).
         Box(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding().testTag("setup-video-player")) {
@@ -76,13 +86,13 @@ private fun SetupVideoPlayer(url: String, onClose: () -> Unit) {
                             setOnPreparedListener { mp: MediaPlayer -> loading = false; mp.start() }
                             setOnErrorListener { _, _, _ -> loading = false; failed = true; true }
                             setOnCompletionListener { keepScreenOn = false }
-                        }
+                        }.also { player = it }
                     },
                     update = { view ->
                         // A new attempt reloads the same address.
                         if (view.tag != attempt) { view.tag = attempt; view.setVideoURI(Uri.parse(url)) }
                     },
-                    onRelease = { it.stopPlayback() },
+                    onRelease = { if (player === it) player = null; it.stopPlayback() },
                     modifier = Modifier.fillMaxSize(),
                 )
             }

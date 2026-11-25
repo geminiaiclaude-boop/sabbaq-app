@@ -62,6 +62,8 @@ internal fun SabbaqVideoOpening(onFinished: () -> Unit) {
     LaunchedEffect(reducedMotion) {
         if (reducedMotion) finishOnce()
     }
+    // «Back» skips the opening into the app (audit 04 4.9): it closed the app before the intro was recorded as seen.
+    androidx.activity.compose.BackHandler(enabled = !hasFinished) { finishOnce() }
     LaunchedEffect(reducedMotion) {
         if (!reducedMotion) reveal.animateTo(1f, tween(1_150, easing = FastOutSlowInEasing))
     }
@@ -139,7 +141,8 @@ internal fun SabbaqVideoOpening(onFinished: () -> Unit) {
             }
 
             override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {
-                player?.let { fitVideoToView(textureView, it.videoWidth, it.videoHeight) }
+                // A released or failed player throws on any read (audit 04 4.9).
+                player?.let { p -> runCatching { fitVideoToView(textureView, p.videoWidth, p.videoHeight) } }
             }
 
             override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
@@ -157,7 +160,7 @@ internal fun SabbaqVideoOpening(onFinished: () -> Unit) {
         val lifecycleObserver = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> if (isPrepared && !ended) runCatching { player?.start() }
-                Lifecycle.Event.ON_STOP -> if (player?.isPlaying == true) runCatching { player?.pause() }
+                Lifecycle.Event.ON_STOP -> runCatching { if (player?.isPlaying == true) player?.pause() }
                 else -> Unit
             }
         }

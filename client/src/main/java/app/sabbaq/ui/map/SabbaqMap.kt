@@ -287,7 +287,9 @@ class SabbaqMapState(context: Context) {
                     index >= 0
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (index < 0) return@setOnTouchListener false
+                    // The draft may have shrunk under the finger («undo», «clear», a search result): that corner is gone
+                    // (audit 04 3.2: an index past the list's end crashed the editor).
+                    if (index !in draft.indices) { index = -1; return@setOnTouchListener false }
                     if (!moved && (kotlin.math.abs(e.x - downX) > slop || kotlin.math.abs(e.y - downY) > slop)) moved = true
                     if (moved) {
                         val ll = m.projection.fromScreenLocation(PointF(e.x, e.y))
@@ -297,7 +299,7 @@ class SabbaqMapState(context: Context) {
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (index < 0) return@setOnTouchListener false
+                    if (index !in draft.indices) { index = -1; return@setOnTouchListener false }
                     val i = index
                     index = -1
                     if (e.actionMasked == MotionEvent.ACTION_UP) {

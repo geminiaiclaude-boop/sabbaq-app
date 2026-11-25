@@ -250,6 +250,7 @@ object AdminDiagnostics {
                 "notification_stop" -> if (ar) "أوقفها من الإشعار" else "stopped from the notification"
                 "session_refused" -> if (ar) "رفض الخادم جلسته" else "the server refused the session"
                 "signed_out" -> if (ar) "خرج من حسابه" else "signed out"
+                "disclosure_declined" -> if (ar) "رفض إفصاح إمكانية الوصول" else "declined the accessibility disclosure"
                 "start_failed", "bubble_start_failed" -> if (ar) "تعذر بدؤها" else "could not start"
                 else -> r.substringAfter(':')
             }

@@ -350,6 +350,11 @@ class MainActivity : AppCompatActivity() {
             val systemDark = isSystemInDarkTheme()
             val dark = when (mode) { ThemeMode.SYSTEM -> systemDark; ThemeMode.DARK -> true; ThemeMode.LIGHT -> false }
             var notificationsGranted by remember { mutableStateOf(hasNotificationPermission()) }
+            // Read again on every return (audit 04 4.1): granted in the system settings the refusal opened, it stayed
+            // «off» on every screen until the activity was made again.
+            androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                notificationsGranted = hasNotificationPermission()
+            }
             var filterSavePending by remember { mutableStateOf(false) }
             var hasUnpersistedFilterChanges by remember { mutableStateOf(false) }
             var driverDestinationRequest by rememberSaveable { mutableStateOf<DriverDestination?>(null) }
@@ -534,8 +539,14 @@ class MainActivity : AppCompatActivity() {
                     },
                     onDismiss = {
                         showA11yDisclosure = false
-                        Settings.a11yDisclosureAccepted = false
-                        stopService(Intent(this@MainActivity, KeeperService::class.java))
+                        // «Not now» on the way to the accessibility settings takes back no consent given before (audit 04
+                        // 3.4: a running driver who only opened the settings lost the consent and the keeper, and the switch
+                        // stayed on). Declining it for the first time stops monitoring everywhere, with its reason.
+                        if (!Settings.a11yDisclosureAccepted) {
+                            if (Settings.monitoringWanted) Settings.stopMonitoring("disclosure_declined")
+                            Settings.isActive = false
+                            stopService(Intent(this@MainActivity, KeeperService::class.java))
+                        }
                     }
                 )
                 if (showRestrictedA11yGuidance) RestrictedAccessibilityDialog(

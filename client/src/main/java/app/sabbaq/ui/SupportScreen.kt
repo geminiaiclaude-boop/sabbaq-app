@@ -261,8 +261,15 @@ internal fun SupportPage() {
                 // The attachment leaves the composer at once; the outbox owns its file from here.
                 staged = null
                 draft = ""
-                scope.launch {
-                    if (!SupportRepository.send(text, attachment)) { draft = text; staged = attachment; sendRefused = true }
+                // Run at once up to the outbox (audit 04 3.11): a dispatched start was cancelled with the page left right
+                // after «send», and the message was gone. Refused, it comes back only into an empty composer, never over
+                // what the driver typed meanwhile.
+                scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                    if (!SupportRepository.send(text, attachment)) {
+                        if (draft.isEmpty()) draft = text
+                        if (staged == null) staged = attachment
+                        sendRefused = true
+                    }
                 }
             },
             footer = {
