@@ -20,7 +20,7 @@ select pg_temp.expect_np('timing:notif_grace_ms' = any(private.engine_policy_err
     'the wait keeps its bounds');
 select pg_temp.expect_np('switch:notification_accept' = any(private.engine_policy_errors('{"schema":11,"switches":{"notification_accept":"no"}}'::jsonb)),
     'the switch is a boolean');
-select pg_temp.expect_np('schema' = any(private.engine_policy_errors('{"schema":13}'::jsonb)), 'no schema beyond the current one (12, 0105)');
+select pg_temp.expect_np('schema' = any(private.engine_policy_errors('{"schema":14}'::jsonb)), 'no schema beyond the current one (13, 0105)');
 select pg_temp.expect_np(cardinality(private.engine_policy_errors('{"schema":10,"switches":{"turbo":false}}'::jsonb)) = 0,
     'a schema-10 policy without the new keys stays valid');
 

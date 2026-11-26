@@ -17,7 +17,7 @@ select pg_temp.expect_s12('decision:skip_needless_holds' = any(private.engine_po
 select pg_temp.expect_s12(cardinality(private.engine_policy_errors(
     '{"schema":11,"switches":{"notification_accept":false},"decision":{"turbo_waits_for_every_condition":false}}'::jsonb)) = 0,
     'a schema-11 policy without the rule stays valid');
-select pg_temp.expect_s12('schema' = any(private.engine_policy_errors('{"schema":13}'::jsonb)), 'no schema beyond 12');
+select pg_temp.expect_s12('schema' = any(private.engine_policy_errors('{"schema":14}'::jsonb)), 'no schema beyond the current one (13, 0135)');
 -- The retake of an offer whose card stays in front (0109): timing keys of schema 12, within their bounds.
 select pg_temp.expect_s12(cardinality(private.engine_policy_errors('{"schema":12,"timing":{"retake_after_ms":1200,"retakes":3}}'::jsonb)) = 0,
     'schema 12 takes the retake timing');
