@@ -348,18 +348,54 @@ object CityIndex {
     /** Keeps the [max] corners that carry the shape (smallest triangle areas dropped first). */
     fun simplify(points: List<DoubleArray>, max: Int): List<DoubleArray> {
         if (points.size <= max || max < 3) return points
-        val pts = points.toMutableList()
-        while (pts.size > max) {
-            var drop = 0
-            var least = Double.MAX_VALUE
-            for (i in pts.indices) {
-                val a = pts[(i - 1 + pts.size) % pts.size]; val b = pts[i]; val c = pts[(i + 1) % pts.size]
-                val area = kotlin.math.abs((b[1] - a[1]) * (c[0] - a[0]) - (c[1] - a[1]) * (b[0] - a[0]))
-                if (area < least) { least = area; drop = i }
-            }
-            pts.removeAt(drop)
+        // The same drops as rescanning every point each round (least area first, the earliest point on a tie), with a
+        // heap and neighbour links: O(N log N), not O(N²) on a 2,000-point district (audit 01 I-1).
+        val n = points.size
+        val prev = IntArray(n) { (it - 1 + n) % n }
+        val next = IntArray(n) { (it + 1) % n }
+        val alive = BooleanArray(n) { true }
+        val stamp = IntArray(n)
+        fun area(i: Int): Double {
+            val a = points[prev[i]]; val b = points[i]; val c = points[next[i]]
+            return kotlin.math.abs((b[1] - a[1]) * (c[0] - a[0]) - (c[1] - a[1]) * (b[0] - a[0]))
         }
-        return pts
+        var heapArea = DoubleArray(n * 3); var heapIdx = IntArray(n * 3); var heapStamp = IntArray(n * 3); var size = 0
+        fun less(x: Int, y: Int) = heapArea[x] < heapArea[y] || (heapArea[x] == heapArea[y] && heapIdx[x] < heapIdx[y])
+        fun swap(x: Int, y: Int) {
+            val a = heapArea[x]; heapArea[x] = heapArea[y]; heapArea[y] = a
+            val i = heapIdx[x]; heapIdx[x] = heapIdx[y]; heapIdx[y] = i
+            val s = heapStamp[x]; heapStamp[x] = heapStamp[y]; heapStamp[y] = s
+        }
+        fun push(i: Int) {
+            if (size == heapArea.size) { heapArea = heapArea.copyOf(size * 2); heapIdx = heapIdx.copyOf(size * 2); heapStamp = heapStamp.copyOf(size * 2) }
+            heapArea[size] = area(i); heapIdx[size] = i; heapStamp[size] = stamp[i]
+            var k = size++
+            while (k > 0 && less(k, (k - 1) / 2)) { swap(k, (k - 1) / 2); k = (k - 1) / 2 }
+        }
+        fun pop() {
+            swap(0, --size)
+            var k = 0
+            while (true) {
+                val l = 2 * k + 1; val r = l + 1; var m = k
+                if (l < size && less(l, m)) m = l
+                if (r < size && less(r, m)) m = r
+                if (m == k) break
+                swap(k, m); k = m
+            }
+        }
+        for (i in 0 until n) push(i)
+        var left = n
+        while (left > max && size > 0) {
+            val i = heapIdx[0]; val s = heapStamp[0]
+            pop()
+            if (!alive[i] || s != stamp[i]) continue
+            alive[i] = false; left--
+            val p = prev[i]; val q = next[i]
+            next[p] = q; prev[q] = p
+            stamp[p]++; stamp[q]++
+            push(p); push(q)
+        }
+        return (0 until n).filter { alive[it] }.map { points[it] }
     }
 
     fun distanceKm(aLat: Double, aLng: Double, bLat: Double, bLng: Double): Double {

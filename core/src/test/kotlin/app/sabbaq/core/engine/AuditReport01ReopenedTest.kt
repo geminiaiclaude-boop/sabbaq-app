@@ -35,4 +35,34 @@ class AuditReport01ReopenedTest {
         val rate = BoltScreenReader(EngineConfig()).read(screen(FakeNode(text = "1.50 ر.س/كم  2.5 كم", rect = Bounds(60, 1000, 1020, 1060))), 2400)
         assertEquals("a rate per kilometre is no fare", null, rate?.price?.takeIf { it == 1.5 })
     }
+
+    // I-1: the heap simplification drops exactly what the old full rescan dropped, and a 2,000-point district is fast.
+    @Test fun i1_simplify_keeps_the_same_points_and_is_fast() {
+        fun rescan(points: List<DoubleArray>, max: Int): List<DoubleArray> {
+            val pts = points.toMutableList()
+            while (pts.size > max) {
+                var drop = 0; var least = Double.MAX_VALUE
+                for (i in pts.indices) {
+                    val a = pts[(i - 1 + pts.size) % pts.size]; val b = pts[i]; val c = pts[(i + 1) % pts.size]
+                    val area = kotlin.math.abs((b[1] - a[1]) * (c[0] - a[0]) - (c[1] - a[1]) * (b[0] - a[0]))
+                    if (area < least) { least = area; drop = i }
+                }
+                pts.removeAt(drop)
+            }
+            return pts
+        }
+        val rnd = java.util.Random(7)
+        repeat(20) { round ->
+            val n = 70 + round * 13
+            val ring = (0 until n).map { k ->
+                val t = 2 * Math.PI * k / n; val r = 1.0 + rnd.nextDouble() * 0.3
+                doubleArrayOf(24.7 + r * Math.sin(t) * 0.01, 46.6 + r * Math.cos(t) * 0.01)
+            }
+            assertEquals(rescan(ring, 60).map { it.toList() }, zones.CityIndex.simplify(ring, 60).map { it.toList() })
+        }
+        val big = (0 until 2000).map { k -> val t = 2 * Math.PI * k / 2000; doubleArrayOf(Math.sin(t) + rnd.nextDouble() * 1e-4, Math.cos(t)) }
+        val start = System.nanoTime()
+        assertEquals(60, zones.CityIndex.simplify(big, 60).size)
+        org.junit.Assert.assertTrue("2,000 points in under 200 ms", System.nanoTime() - start < 200_000_000L)
+    }
 }
