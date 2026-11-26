@@ -53,7 +53,8 @@ class AuditReport10AppTest {
     }
 
     @Test fun upg03_the_phone_never_runs_its_cycle_beside_the_package() {
-        val h = src("app/sabbaq/service/engine/EngineHost.kt")
+        val h = (src("app/sabbaq/service/engine/EngineHost.kt") + "
+" + src("app/sabbaq/service/engine/EngineHostRemote.kt"))
         val onEvent = h.substringAfter("    fun onEvent(event: AccessibilityEvent) {").substringBefore("val type = event.eventType")
         assertTrue("a hosted event returns whatever the package answered", "if (hosting()) {" in onEvent && "return" in onEvent.substringAfter("if (hosting()) {"))
         assertFalse("the old fall-through", "&& hostEvent(event)) return" in h)
@@ -62,7 +63,8 @@ class AuditReport10AppTest {
 
     // UPG-05: a node of a window behind another app's was tapped on the package's word.
     @Test fun upg05_a_window_behind_another_app_is_never_tapped() {
-        val h = src("app/sabbaq/service/engine/EngineHost.kt")
+        val h = (src("app/sabbaq/service/engine/EngineHost.kt") + "
+" + src("app/sabbaq/service/engine/EngineHostRemote.kt"))
         assertTrue("\"ride\" -> rideAppRoot(cfg)?.also { behind = it.second }?.first" in h)
         assertTrue("if (behind) put(\"bg\", true)" in h)
         assertTrue("put(\"method\", \"not_dispatched:background\")" in h)

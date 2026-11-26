@@ -23,7 +23,8 @@ import org.junit.Test
  * set from the administration (E22). Each test fails on the code before its fix.
  */
 class EngineReviewBatch12Test {
-    private val host = repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText().replace("\r\n", "\n")
+    private val host = (repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText() + "
+" + repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHostRemote.kt").readText()).replace("\r\n", "\n")
     private val service = repoFile("client/src/main/java/app/sabbaq/service/SabbaqA11yService.kt").readText().replace("\r\n", "\n")
     private val shell = repoFile("client/src/main/java/app/sabbaq/service/engine/RootShell.kt").readText().replace("\r\n", "\n")
     private fun body(source: String, signature: String) = source.substringAfter(signature).substringBefore("\n    }\n")

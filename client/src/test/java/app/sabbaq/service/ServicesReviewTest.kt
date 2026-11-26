@@ -12,7 +12,8 @@ import java.io.File
 /** The services review (2026-11-20, review\verified_services.md); each test fails on the code before its fix. */
 class ServicesReviewTest {
     private fun src(path: String) = File("src/main/java/app/sabbaq/$path").readText().replace("\r\n", "\n")
-    private val host by lazy { src("service/engine/EngineHost.kt") }
+    private val host by lazy { (src("service/engine/EngineHost.kt") + "
+" + src("service/engine/EngineHostRemote.kt")) }
     private fun body(source: String, signature: String) = source.substringAfter(signature).substringBefore("\n    }\n")
 
     /** #1: a host command that acts (tap, refresh, launch…) re-checks the gate; a package timer firing after a stop is dropped. */
@@ -37,7 +38,7 @@ class ServicesReviewTest {
         assertEquals("false", (HostGate.refusal("refresh", "r")!!["ok"] as JsonPrimitive).content)
         assertNull(HostGate.refusal("global", "g"))
         assertFalse(HostGate.timerFires(allowed = false))
-        val command = body(host, "private fun hostCommand(")
+        val command = body(host, "internal fun EngineHost.hostCommand(")
         assertTrue("the check runs before any command", command.indexOf("HostGate.mayRun(c.s(\"c\"), allowed())") in 0 until command.indexOf("\"read\" ->"))
         assertTrue("HostGate.timerFires(allowed())" in command)
         assertTrue("clearHostTimers()" in command)
@@ -137,7 +138,8 @@ class ServicesReviewTest {
         val lost = body(notif, "override fun onListenerDisconnected()")
         assertTrue("requestRebind(" in lost && "notif_listener_lost" in lost)
         assertTrue("notif_listener_back" in body(notif, "override fun onListenerConnected()"))
-        assertTrue("SabbaqNotificationService.rebindIfLost(this@KeeperService)" in src("service/KeeperService.kt"))
+        assertTrue("SabbaqNotificationService.rebindIfLost(this@KeeperService)" in (src("service/KeeperService.kt") + "
+" + src("service/KeeperNotifications.kt")))
     }
 
     /** #14: a root shell lost to a timeout or a dead process is opened again after 1, 5, then 30 minutes, and traced. */
@@ -164,7 +166,8 @@ class ServicesReviewTest {
         var cancelled = false
         try { KeeperLoop.step({ errors += it }) { throw kotlinx.coroutines.CancellationException() } } catch (_: kotlinx.coroutines.CancellationException) { cancelled = true }
         assertTrue("a cancellation still ends the loop", cancelled)
-        val keeper = src("service/KeeperService.kt")
+        val keeper = (src("service/KeeperService.kt") + "
+" + src("service/KeeperNotifications.kt"))
         assertTrue("if (!KeeperLoop.step(::loopError) { checkStillAllowed() }) break" in keeper)
         assertTrue("CoroutineExceptionHandler" in keeper)
     }
@@ -174,21 +177,24 @@ class ServicesReviewTest {
         assertTrue(KeeperLoop.resumeNow(online = true, pausedForOutage = true, monitoringLive = true))
         assertFalse(KeeperLoop.resumeNow(online = true, pausedForOutage = false, monitoringLive = true))
         assertFalse(KeeperLoop.resumeNow(online = false, pausedForOutage = true, monitoringLive = true))
-        val connectivity = body(src("service/KeeperService.kt"), "private fun onConnectivity(")
+        val connectivity = body((src("service/KeeperService.kt") + "
+" + src("service/KeeperNotifications.kt")), "private fun onConnectivity(")
         assertTrue("KeeperLoop.resumeNow(online, pausedForOutage, monitoringLive)" in connectivity)
         assertTrue("KeeperLicense.screenCheckDue(" in connectivity && "checkStillAllowed()" in connectivity)
     }
 
     /** #17: a start the safety policy refused is labelled as such, not as a missing disclosure. */
     @Test fun s17_a_policy_refused_start_says_so() {
-        val start = body(src("service/KeeperService.kt"), "override fun onStartCommand(")
+        val start = body((src("service/KeeperService.kt") + "
+" + src("service/KeeperNotifications.kt")), "override fun onStartCommand(")
         assertTrue("!Settings.a11yDisclosureAccepted -> \"keeper_start_no_disclosure\"" in start)
         assertTrue("else -> \"keeper_start_policy_refused\"" in start)
     }
 
     /** #18: a foreground start without the location type is traced. */
     @Test fun s18_the_missing_location_type_is_traced() {
-        val types = body(src("service/KeeperService.kt"), "private fun startForegroundWithTypes(")
+        val types = body((src("service/KeeperService.kt") + "
+" + src("service/KeeperNotifications.kt")), "private fun startForegroundWithTypes(")
         assertEquals(2, Regex("keeper_no_location_type").findAll(types).count())
     }
 
@@ -196,7 +202,8 @@ class ServicesReviewTest {
     @Test fun s19_a_refused_boot_start_is_said() {
         val alert = src("service/BootStartAlert.kt")
         assertTrue("boot_start_refused" in alert && "KeeperService.ALERT_CHANNEL_ID" in alert && "PausedOfferReminder.ROUTE_START" in alert)
-        assertTrue("BootStartAlert.cancel(this)" in src("service/KeeperService.kt"))
+        assertTrue("BootStartAlert.cancel(this)" in (src("service/KeeperService.kt") + "
+" + src("service/KeeperNotifications.kt")))
     }
 
     /** #20: concurrent kicks start one geocode worker; one queued during the end of a run starts the next. */

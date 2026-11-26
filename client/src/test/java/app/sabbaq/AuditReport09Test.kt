@@ -46,14 +46,16 @@ class AuditReport09Test {
 
     /** P1-3: a retry never sends a gesture while the last one still holds its finger down (it would cancel it). */
     @Test fun p13_a_held_gesture_is_not_cancelled_by_a_retry() {
-        val s = src("service/engine/EngineHost.kt")
+        val s = (src("service/engine/EngineHost.kt") + "
+" + src("service/engine/EngineHostRemote.kt"))
         assertTrue("service.dispatchGesture(gesture, null, null).also { if (it) gestureHeldUntil =" in s)
         assertTrue("PostClickRetry.usesGesture(attempt) && gestureFree &&" in s)
     }
 
     /** P1-5: a destination's place lookup ending wakes its wait at once; the hold's delay is only the longest wait. */
     @Test fun p15_the_zone_wait_ends_with_the_lookup() {
-        val host = src("service/engine/EngineHost.kt")
+        val host = (src("service/engine/EngineHost.kt") + "
+" + src("service/engine/EngineHostRemote.kt"))
         assertTrue("app.sabbaq.service.zones.ZoneStore.onSettled = { text ->" in host)
         assertTrue("bookRootRead(w.before.afterZoneHold(waited))" in host)
         assertTrue("if (wake != null && zoneWake !== wake) return@postSafe" in host)
@@ -65,14 +67,16 @@ class AuditReport09Test {
 
     /** P1-5: the part read gives way to the full read when the fare is missing and the decision needs it, the bypass too. */
     @Test fun p15_the_part_read_waits_for_a_fare_the_bypass_needs() {
-        val host = src("service/engine/EngineHost.kt")
+        val host = (src("service/engine/EngineHost.kt") + "
+" + src("service/engine/EngineHostRemote.kt"))
         assertTrue("parsed?.price == null && app.sabbaq.core.engine.FramePlan.fareMatters(cfg)" in host)
         assertFalse("parsed?.price == null && cfg.priceFilterOn && cfg.policy.switches.partialReread" in host)
     }
 
     /** P1-5: a pause the remote package asks for alone is counted as no fare wait. */
     @Test fun p15_a_package_pause_is_no_fare_wait() {
-        val host = src("service/engine/EngineHost.kt")
+        val host = (src("service/engine/EngineHost.kt") + "
+" + src("service/engine/EngineHostRemote.kt"))
         assertTrue("priceHold > 0L -> frame.afterPriceHold(hold, 0L)
                     else -> frame.afterPriceHold(0L, 0L)" in host)
     }
@@ -86,7 +90,8 @@ class AuditReport09Test {
 
     /** P2-3: a package's tap is never fresher than the phone's own read it names. */
     @Test fun p23_the_phone_dates_the_package_decision() {
-        val s = src("service/engine/EngineHost.kt")
+        val s = (src("service/engine/EngineHost.kt") + "
+" + src("service/engine/EngineHostRemote.kt"))
         assertTrue("HostOffer(identity, if (read != null) minOf(read, told) else told)" in s)
         assertTrue("hostReadAt[id] = SystemClock.elapsedRealtime()" in s)
         assertFalse("synchronized(hostReads) { hostReads.clear() }" in s)

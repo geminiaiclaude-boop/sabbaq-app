@@ -9,7 +9,8 @@ import java.io.File
 
 /** The app items of the batch-12 review (A1 to A6); each test fails on the code before its fix. */
 class AppServicesBatch12Test {
-    private val keeper = File("src/main/java/app/sabbaq/service/KeeperService.kt").readText().replace("\r\n", "\n")
+    private val keeper = (File("src/main/java/app/sabbaq/service/KeeperService.kt").readText() + "
+" + File("src/main/java/app/sabbaq/service/KeeperNotifications.kt").readText()).replace("\r\n", "\n")
     private fun body(source: String, signature: String) = source.substringAfter(signature).substringBefore("\n    }\n")
 
     /**

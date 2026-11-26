@@ -19,7 +19,8 @@ class AuditReport02Test {
 
     /** H-04: Sabbaq's own window takes a coordinate touch only during the live accept test, and never a key. */
     @Test fun h04_sabbaqs_own_screens_take_no_engine_touch() {
-        val h = src("app/sabbaq/service/engine/EngineHost.kt")
+        val h = (src("app/sabbaq/service/engine/EngineHost.kt") + "
+" + src("app/sabbaq/service/engine/EngineHostRemote.kt"))
         assertTrue("(allowSelf && it == service.packageName)" in h)
         assertTrue("if (pkg == service.packageName) return if (app.sabbaq.service.LiveAcceptTest.isArmed()) x to y else null" in h)
         assertTrue("\"global\" -> if (rideAppInFront(allowSelf = false)" in h)
@@ -37,7 +38,8 @@ class AuditReport02Test {
 
     /** H-06: a restore waiting for the network neither hides the running state nor holds the steps that need no licence. */
     @Test fun h06_the_restore_wait_holds_nothing_else() {
-        val k = src("app/sabbaq/service/KeeperService.kt")
+        val k = (src("app/sabbaq/service/KeeperService.kt") + "
+" + src("app/sabbaq/service/KeeperNotifications.kt"))
         val before = k.substringAfter("if (resuming) {").substringBefore("val restored = restoreWithRetry()")
         assertTrue("registerNetworkCallback()" in before)
         assertTrue("checkAccessibility()" in before)
@@ -61,7 +63,8 @@ class AuditReport02Test {
         val t = src("app/sabbaq/service/engine/TripModeRunner.kt")
         assertTrue("if (!allowed()) { finish(run, other, false); return }" in t)
         assertTrue("if (!allowed()) { comeBack(run, other, false, 0); return }" in t)
-        val h = src("app/sabbaq/service/engine/EngineHost.kt")
+        val h = (src("app/sabbaq/service/engine/EngineHost.kt") + "
+" + src("app/sabbaq/service/engine/EngineHostRemote.kt"))
         assertTrue("allowed = { allowed() })" in h)
         assertTrue("!allowed() -> Unit" in h)
         assertTrue("accepted != null && allowed() && config().tripModeEnabled" in h)
@@ -73,7 +76,8 @@ class AuditReport02Test {
 
     /** M-01: the keeper's three triggers never run two licence checks at once. */
     @Test fun m01_one_licence_check_at_a_time() {
-        val k = src("app/sabbaq/service/KeeperService.kt")
+        val k = (src("app/sabbaq/service/KeeperService.kt") + "
+" + src("app/sabbaq/service/KeeperNotifications.kt"))
         val check = k.substringAfter("private suspend fun checkStillAllowed(): Boolean {").substringBefore("private suspend fun checkLicenceOnce()")
         assertTrue("if (checkInFlight) return true" in check)
         assertTrue("finally { checkInFlight = false }" in check)
@@ -81,7 +85,8 @@ class AuditReport02Test {
 
     /** M-02: a refused restart keeps a running keeper, and a foreground start on its way is never stopped from outside. */
     @Test fun m02_no_stop_races_a_foreground_start() {
-        val k = src("app/sabbaq/service/KeeperService.kt")
+        val k = (src("app/sabbaq/service/KeeperService.kt") + "
+" + src("app/sabbaq/service/KeeperNotifications.kt"))
         val refused = k.substringAfter("private fun refusedStart(").substringBefore("stopSelf(startId)")
         assertTrue(refused.indexOf("if (isRunning)") < refused.indexOf("Settings.isActive = false"))
         assertFalse("both catches go through refusedStart", "\"keeper_start_refused:security\"" in k)
@@ -92,7 +97,8 @@ class AuditReport02Test {
 
     /** M-03: the package's screens are let go when idle or when the gate ends its waits; the reader takes its own source. */
     @Test fun m03_the_packages_screens_are_not_kept() {
-        val h = src("app/sabbaq/service/engine/EngineHost.kt")
+        val h = (src("app/sabbaq/service/engine/EngineHost.kt") + "
+" + src("app/sabbaq/service/engine/EngineHostRemote.kt"))
         assertTrue("main.postDelayed(releaseIdleHost, HOST_IDLE_RELEASE_MS)" in h)
         assertTrue("if (hostTimers.isEmpty()) releaseHostScreens() else" in h)
         assertTrue("clearHostTimers()\n                        releaseHostScreens()" in h.replace("\r\n", "\n"))
@@ -116,7 +122,8 @@ class AuditReport02Test {
     @Test fun m05_location_follows_monitoring() {
         val z = src("app/sabbaq/service/zones/ZoneServices.kt")
         assertTrue("if (config.zoneStageOn && engineOn && hasPermission(context)) start() else stop()" in z)
-        val h = src("app/sabbaq/service/engine/EngineHost.kt")
+        val h = (src("app/sabbaq/service/engine/EngineHost.kt") + "
+" + src("app/sabbaq/service/engine/EngineHostRemote.kt"))
         assertTrue("runCatching { locationTracker.update(config(), allowed()) }" in h)
         assertTrue("main.postDelayed(this, LOCATION_CHECK_MS)" in h)
     }
@@ -179,7 +186,8 @@ class AuditReport02Test {
 
     /** M-12: the keeper judges the paid period by the gate's clock; a clock set back keeps today's counts. */
     @Test fun m12_one_clock_and_no_lost_day() {
-        val k = src("app/sabbaq/service/KeeperService.kt")
+        val k = (src("app/sabbaq/service/KeeperService.kt") + "
+" + src("app/sabbaq/service/KeeperNotifications.kt"))
         assertFalse("KeeperLicense.unconfirmed(restored, Settings.subscriptionEndsAtMs, System.currentTimeMillis())" in k)
         assertTrue("KeeperLicense.unconfirmed(answer, Settings.subscriptionEndsAtMs, EngineGate.licenceNow())" in k)
         assertTrue("date <= today.plusDays(1)" in src("app/sabbaq/stats/OfferStatsStore.kt"))
@@ -194,7 +202,8 @@ class AuditReport02Test {
         assertTrue("getEnabledAccessibilityServiceList" in p)
         assertTrue("AndroidSettings.Secure.ACCESSIBILITY_ENABLED" in p)
         assertTrue("DeviceHealthProbe.accessibilityEnabled(context)" in src("app/sabbaq/service/A11yLostAlert.kt"))
-        assertTrue("DeviceHealthProbe.accessibilityEnabled(this)" in src("app/sabbaq/service/KeeperService.kt"))
+        assertTrue("DeviceHealthProbe.accessibilityEnabled(this)" in (src("app/sabbaq/service/KeeperService.kt") + "
+" + src("app/sabbaq/service/KeeperNotifications.kt")))
     }
 
     /** M-14: a sentence's cut-off counts from its start, and a missing voice binds no engine with every sentence. */
@@ -236,7 +245,8 @@ class AuditReport02Test {
         val s = src("app/sabbaq/Settings.kt")
         val wanted = s.substringAfter("var monitoringWanted: Boolean").substringBefore("var reminderStartToken")
         assertFalse("lastMonitoringStartedAtMs =" in wanted)
-        assertTrue("if (!isRunning) Settings.lastMonitoringStartedAtMs = System.currentTimeMillis()" in src("app/sabbaq/service/KeeperService.kt"))
+        assertTrue("if (!isRunning) Settings.lastMonitoringStartedAtMs = System.currentTimeMillis()" in (src("app/sabbaq/service/KeeperService.kt") + "
+" + src("app/sabbaq/service/KeeperNotifications.kt")))
     }
 
     /** F-05: a rejection is explained with the config that decided it. */
@@ -249,7 +259,8 @@ class AuditReport02Test {
     @Test fun f06_notifications_follow_the_language() {
         val l = src("app/sabbaq/LocaleManager.kt")
         assertTrue("KeeperService.languageChanged()" in l && "FloatingControlService.languageChanged()" in l)
-        assertTrue("service.updateNotification()" in src("app/sabbaq/service/KeeperService.kt"))
+        assertTrue("service.updateNotification()" in (src("app/sabbaq/service/KeeperService.kt") + "
+" + src("app/sabbaq/service/KeeperNotifications.kt")))
     }
 
     /** F-07: a crash record is marked sent only once queued, and two crashing threads never share the temp file. */
@@ -268,7 +279,8 @@ class AuditReport02Test {
         val s = src("app/sabbaq/Settings.kt")
         assertTrue("val engineConfig: EngineConfig" in s)
         assertFalse("var engineConfig: EngineConfig" in s)
-        val h = src("app/sabbaq/service/engine/EngineHost.kt")
+        val h = (src("app/sabbaq/service/engine/EngineHost.kt") + "
+" + src("app/sabbaq/service/engine/EngineHostRemote.kt"))
         assertTrue("try { readerPool.execute { hostDeliverRead(work()) } } catch (_: RejectedExecutionException) {}" in h)
     }
 

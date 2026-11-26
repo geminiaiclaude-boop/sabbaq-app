@@ -56,10 +56,10 @@ import kotlinx.serialization.json.put
  * gesture at its centre. Everything here runs on the main thread except the booked read.
  */
 class EngineHost(
-    private val service: AccessibilityService,
-    private val config: () -> EngineConfig,
-    private val allowed: () -> Boolean,
-    private val listener: Listener,
+    internal val service: AccessibilityService,
+    internal val config: () -> EngineConfig,
+    internal val allowed: () -> Boolean,
+    internal val listener: Listener,
 ) {
     interface Listener {
         fun onOffer(ride: ParsedRide, source: String)
@@ -86,12 +86,12 @@ class EngineHost(
         fun onReadMiss(kind: String, reason: String, detail: String?, screen: UiNode? = null, packageName: String? = null)
     }
 
-    private val main = Handler(Looper.getMainLooper())
-    private val zones = app.sabbaq.core.engine.zones.ZoneEngine(app.sabbaq.service.zones.ZoneStore,
+    internal val main = Handler(Looper.getMainLooper())
+    internal val zones = app.sabbaq.core.engine.zones.ZoneEngine(app.sabbaq.service.zones.ZoneStore,
         app.sabbaq.service.zones.ZoneStore.lookups) { System.nanoTime() }
     // The flow and every frame time run on the elapsed clock: a wall-clock correction while an offer was handled
     // stretched turbo's blind hold and the same-ride cooldown, or ended a pending tap early. Wall time only in reports.
-    private val flow = OfferFlow({ SystemClock.elapsedRealtime() }, zones = zones)
+    internal val flow = OfferFlow({ SystemClock.elapsedRealtime() }, zones = zones)
 
     /**
      * The read a destination's lookup is waited for (zone hold): read at once when its lookup ends, the hold's delay being
@@ -122,7 +122,7 @@ class EngineHost(
     }
     private val locationTracker = app.sabbaq.service.zones.DriverLocationTracker(service)
     private var corridorJob: kotlinx.coroutines.Job? = null
-    private val readerPool: ExecutorService = Executors.newFixedThreadPool(2) { runnable ->
+    internal val readerPool: ExecutorService = Executors.newFixedThreadPool(2) { runnable ->
         Thread({ Process.setThreadPriority(-4); runnable.run() }, "sabbaq-reader").apply { isDaemon = true }
     }
     private val bookingLock = Any()
@@ -455,7 +455,7 @@ class EngineHost(
      * throw to the platform, which kills the process (and the engine with it). A throw counts against the live policy
      * like a reader's (EnginePolicyRepository.readerFailed), so a policy that breaks the cycle falls back.
      */
-    private fun postSafe(where: String, delayMs: Long = 0L, work: () -> Unit) { main.postDelayed(safe(where, work), delayMs) }
+    internal fun postSafe(where: String, delayMs: Long = 0L, work: () -> Unit) { main.postDelayed(safe(where, work), delayMs) }
 
     /** [work] as a main-thread Runnable whose throw is reported instead of killing the process (postSafe). */
     private fun safe(where: String, work: () -> Unit) = Runnable {
@@ -632,97 +632,42 @@ class EngineHost(
 
     /** Nodes of the screens read for the package, by read id; the oldest go when more than [HOST_READS] are kept. */
     /** When the phone read each of [hostReads] (elapsed clock), kept to the same ids. */
-    private val hostReadAt = HashMap<String, Long>()
+    internal val hostReadAt = HashMap<String, Long>()
     /** The reads of [hostReads] taken of the ride app's window behind another app's. */
-    private val hostBehind = HashSet<String>()
-    private val hostReads = object : LinkedHashMap<String, List<UiNode>>(16, 0.75f, true) {
+    internal val hostBehind = HashSet<String>()
+    internal val hostReads = object : LinkedHashMap<String, List<UiNode>>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<UiNode>>?) = size > HOST_READS
     }
-    private val hostTimers = HashMap<String, Runnable>()
+    internal val hostTimers = HashMap<String, Runnable>()
 
     /**
      * The package's screens (up to [HOST_READS] trees of live nodes) and the last event's node are let go once no event
      * came for [HOST_IDLE_RELEASE_MS] and no timer of the package waits (audit M-03: they were kept until the service
      * ended, through every stop of monitoring), or at once when the gate closed on the package's waits.
      */
-    private fun releaseHostScreens() {
+    internal fun releaseHostScreens() {
         hostSource = null
         synchronized(hostReads) { hostReads.clear(); hostReadAt.clear(); hostBehind.clear() }
     }
 
-    private val releaseIdleHost: Runnable = object : Runnable {
+    internal val releaseIdleHost: Runnable = object : Runnable {
         override fun run() {
             if (hostTimers.isEmpty()) releaseHostScreens() else main.postDelayed(this, HOST_IDLE_RELEASE_MS)
         }
     }
 
     /** Drops every pending timer of the package (main thread). */
-    private fun clearHostTimers() {
+    internal fun clearHostTimers() {
         hostTimers.values.forEach(main::removeCallbacks)
         hostTimers.clear()
     }
     /** The known map the phone saw in front for the package, and when: the only other app it may bring back. */
-    @Volatile private var hostMap: String? = null
-    @Volatile private var hostMapAtMs = 0L
-    @Volatile private var hostSource: AccessibilityNodeInfo? = null
-
-    private fun hostEvent(event: AccessibilityEvent) {
-        // Only a ride app's events reach the package; another app's window is never handed to it.
-        if (RideApps.of(event.packageName?.toString(), app.sabbaq.core.engine.TargetApp.BOTH) == null) return
-        hostSource = event.source
-        main.removeCallbacks(releaseIdleHost)
-        main.postDelayed(releaseIdleHost, HOST_IDLE_RELEASE_MS)
-        val cfg = config()
-        // The event's time on the elapsed clock the package runs on (eventTime is the uptime clock's).
-        val eventAt = SystemClock.elapsedRealtime() - (SystemClock.uptimeMillis() - event.eventTime).coerceAtLeast(0L)
-        // Turbo's instant tap is decided in the package: it is told what the phone's own turbo looks at (audit 10 UPG-05).
-        val turbo = cfg.instantTurbo && screenInUse()
-        val seen = turbo && hostSource?.let { runCatching { quickScan(it, 0) }.getOrDefault(false) } == true
-        hostSend(kotlinx.serialization.json.buildJsonObject {
-            put("e", "event"); put("type", event.eventType); put("pkg", event.packageName?.toString()); put("t", System.currentTimeMillis())
-            put("tm", eventAt); put("src", hostSource != null)
-            // A rooted phone writes the touch first, as the phone's own taps do (RootTap; audit 10 UPG-05).
-            put("root", RootShell.rooted && cfg.policy.switches.rootTap)
-            if (cfg.instantTurbo) { put("lit", turbo); put("seen", seen) }
-        })
-    }
-
-    /** [input] with the phone's elapsed clock: the package's waits run on it, not on the wall clock (audit 10 UPG-07). */
-    private fun stamped(input: kotlinx.serialization.json.JsonObject): kotlinx.serialization.json.JsonObject =
-        kotlinx.serialization.json.JsonObject(input + ("mono" to kotlinx.serialization.json.JsonPrimitive(SystemClock.elapsedRealtime())))
-
-    /**
-     * Hands [input] to the package's host and carries out its commands, in the order the package gave them (HostOrder).
-     * An input the package could not take yet waits behind the ones before it (HostBacklog) and is sent again; one that
-     * was sent and got no answer is not (the package may have acted on it).
-     */
-    private fun hostSend(input: kotlinx.serialization.json.JsonObject) {
-        // A command's answer (a tap's result, a refusal) goes back to the package at once, inside the same call; a
-        // package looping on them would nest without end on the main thread. Past [HOST_MAX_DEPTH] the answer goes on the
-        // next turn of the main thread instead (audit A3-04).
-        if (hostDepth >= HOST_MAX_DEPTH) { postSafe("host") { if (RemoteEngine.hosts) hostSend(input) }; return }
-        val stampedInput = stamped(input)
-        if (!hostBacklog.isEmpty) { hostBacklog.add(stampedInput); return }
-        if (!hostCall(stampedInput)) { hostBacklog.add(stampedInput); main.removeCallbacks(hostDrain); main.postDelayed(hostDrain, HOST_RETRY_MS) }
-    }
-
-    /** One call on the main thread; false when the package could not take it yet. */
-    private fun hostCall(input: kotlinx.serialization.json.JsonObject): Boolean {
-        val cfg = config()
-        hostDepth++
-        try {
-            return when (val r = RemoteEngine.host(input, cfg)) {
-                is RemoteEngine.HostCall.Answer -> { hostApply(r.json, cfg); true }
-                RemoteEngine.HostCall.Busy -> false
-                RemoteEngine.HostCall.Lost -> true
-            }
-        } finally {
-            hostDepth--
-        }
-    }
+    @Volatile internal var hostMap: String? = null
+    @Volatile internal var hostMapAtMs = 0L
+    @Volatile internal var hostSource: AccessibilityNodeInfo? = null
 
     /** The inputs that waited, sent again in order while the package takes them. */
-    private val hostDrain: Runnable = object : Runnable {
+    internal val hostDrain: Runnable = object : Runnable {
         override fun run() {
             if (destroyed) return
             if (!RemoteEngine.hosts) { hostBacklog.clear(); return }
@@ -734,282 +679,19 @@ class EngineHost(
         }
     }
 
-    /** An answer of the package: run now in its order, or held until the answer before it comes (HostOrder). */
-    private fun hostApply(answer: kotlinx.serialization.json.JsonObject, cfg: EngineConfig) {
-        val ready = hostOrder.offer(answer)
-        ready.forEach { hostRun(it, cfg) }
-        if (hostOrder.waiting) { main.removeCallbacks(hostFlush); main.postDelayed(hostFlush, RemoteEngine.READ_TIMEOUT_MS) }
-        else main.removeCallbacks(hostFlush)
-    }
-
     /** The answer the held ones waited for did not come within a read's time: it was lost, and they run as they are. */
-    private val hostFlush: Runnable = Runnable {
+    internal val hostFlush: Runnable = Runnable {
         if (destroyed || !RemoteEngine.hosts) { hostOrder.clear(); return@Runnable }
         val cfg = config()
         hostOrder.flush().forEach { hostRun(it, cfg) }
     }
-    private val hostOrder = HostOrder()
-    private val hostBacklog = HostBacklog()
-    private var hostDepth = 0
+    internal val hostOrder = HostOrder()
+    internal val hostBacklog = HostBacklog()
+    internal var hostDepth = 0
 
-    private fun hostRun(answer: kotlinx.serialization.json.JsonObject, cfg: EngineConfig) {
-        val all = answer["cmds"] as? kotlinx.serialization.json.JsonArray ?: return
-        // A package answering with hundreds of commands holds the main thread: the first [HOST_MAX_CMDS] run (audit A2-05).
-        if (all.size > HOST_MAX_CMDS) TelemetryRepository.trace(TelemetryStage.UPDATE_STATE, "rc_host_cmds_cut", detail = "n=${all.size}")
-        val cmds = all.take(HOST_MAX_CMDS)
-        for (c in cmds) runCatching { hostCommand(c as kotlinx.serialization.json.JsonObject, cfg) }.onFailure {
-            TelemetryRepository.trace(TelemetryStage.UPDATE_STATE, "rc_host_cmd_fail", detail = app.sabbaq.ErrorWhere.of(it))
-        }
-    }
-
-    /**
-     * A screen read handed to the package off the main thread (audit A2-01): decoding up to 2000 nodes takes longer than
-     * the main thread's hook budget, so it gets a read's budget on the read thread; its commands run on the main thread.
-     */
-    private fun hostDeliverRead(input: kotlinx.serialization.json.JsonObject) {
-        if (!RemoteEngine.hosts) return
-        val cfg = config()
-        val answer = (RemoteEngine.host(stamped(input), cfg, RemoteEngine.READ_TIMEOUT_MS, onMain = false) as? RemoteEngine.HostCall.Answer)?.json ?: return
-        postSafe("host") {
-            if (!RemoteEngine.hosts) return@postSafe
-            hostApply(answer, cfg)
-            // The main thread's inputs that waited behind this read go now.
-            if (!hostBacklog.isEmpty) { main.removeCallbacks(hostDrain); main.post(hostDrain) }
-        }
-    }
-
-    /** Posts [input] to the package from any thread, on the main thread where its commands run. */
-    private fun hostPost(input: kotlinx.serialization.json.JsonObject) { postSafe("host") { if (RemoteEngine.hosts) hostSend(input) } }
-
-    private fun kotlinx.serialization.json.JsonObject.s(k: String) = (this[k] as? kotlinx.serialization.json.JsonPrimitive)?.content
-    private fun kotlinx.serialization.json.JsonObject.i(k: String) = s(k)?.toDoubleOrNull()?.toInt()
-    private fun kotlinx.serialization.json.JsonObject.o(k: String) = this[k] as? kotlinx.serialization.json.JsonObject
-    private fun hostNode(c: kotlinx.serialization.json.JsonObject): UiNode? = c.s("read")?.let { hostReads[it] }?.getOrNull(c.i("node") ?: -1)
-    private fun hostApp(name: String?) = RideApp.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
-
-    private fun hostCommand(c: kotlinx.serialization.json.JsonObject, cfg: EngineConfig) {
-        val id = c.s("id") ?: ""
-        // An acting command runs only while the gate is open, as the phone's own taps (HostGate).
-        val endsWatch = c.s("c") == "watch" && (c["pkgs"] as? kotlinx.serialization.json.JsonArray).isNullOrEmpty()
-        if (!HostGate.mayRun(c.s("c"), allowed(), endsWatch)) {
-            HostGate.refusal(c.s("c"), id)?.let { hostSend(it) }
-            return
-        }
-        when (c.s("c")) {
-            "read" -> {
-                val max = (c.i("max") ?: 2000).coerceIn(50, 4000)
-                val window = c.s("window")
-                // Taken on the main thread when the command arrives: the reader thread never reads the field the next
-                // event replaces (audit M-03).
-                val source = hostSource
-                val work = {
-                    var behind = false
-                    val root = when (window) {
-                        "source" -> source
-                        "ride" -> rideAppRoot(cfg)?.also { behind = it.second }?.first
-                        else -> activeOrFrontRideRoot(cfg)
-                    }
-                    val pkg = root?.packageName?.toString()
-                    // A ride app's window only: of another app the package learns its kind (a known map, the system, other),
-                    // never its name or content; a map in front is remembered here, the only app it may bring back.
-                    val rideWindow = RideApps.of(pkg, app.sabbaq.core.engine.TargetApp.BOTH) != null
-                    val front = when {
-                        pkg == null || rideWindow -> null
-                        MapApps.isMap(service, pkg) -> "map".also { hostMap = pkg; hostMapAtMs = SystemClock.uptimeMillis() }
-                        MapApps.isSystem(service, pkg) -> "system"
-                        else -> "other"
-                    }
-                    val encoded = if (!rideWindow) null else root?.let { runCatching { app.sabbaq.core.engine.remote.EngineCode.encodeTree(LiveNode(it), max) }.getOrNull() }
-                    if (encoded != null) synchronized(hostReads) {
-                        hostReads[id] = encoded.second
-                        hostReadAt[id] = SystemClock.elapsedRealtime()
-                        hostReadAt.keys.retainAll(hostReads.keys)
-                        if (behind) hostBehind += id else hostBehind -= id
-                        hostBehind.retainAll(hostReads.keys)
-                    }
-                    kotlinx.serialization.json.buildJsonObject {
-                        put("e", "read"); put("id", id); if (rideWindow) put("pkg", pkg); front?.let { put("front", it) }
-                        // Behind another app's window: it may only confirm a trip (RideWindow.usable; audit 10 UPG-05).
-                        if (behind) put("bg", true)
-                        appOf(root?.packageName?.toString(), cfg)?.let { a -> profileVersion(a, cfg, root)?.let { put("ver", it) } }
-                        // As an array inside the input, not a string inside it (audit 10 UPG-06): the package reads it once.
-                        encoded?.let { put("tree", @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class) kotlinx.serialization.json.JsonUnquotedLiteral(it.first)) }
-                    }
-                }
-                // The pool shut with the service: no read, and no false «command failed» report (audit F-08).
-                if (c.s("async") == "false") hostSend(work()) else try { readerPool.execute { hostDeliverRead(work()) } } catch (_: RejectedExecutionException) {}
-            }
-            "tap" -> {
-                val node = synchronized(hostReads) { hostNode(c) }
-                val x = c.i("x"); val y = c.i("y")
-                val point = if (x != null && y != null && x >= 0 && y >= 0) x to y else null
-                // The package's offer for this tap (its identity and how long ago it was decided): the coordinate touch is
-                // aimed at that offer, as the phone's own (audit A3-06: with no flow here every touch passed as fresh).
-                // Never fresher than the phone's own read it names (audit 09 P2-3: a package answering «age» 0 passed every
-                // touch as fresh); a tap that names no read keeps the package's age.
-                hostOffer = c.i("identity")?.let { identity ->
-                    val told = SystemClock.elapsedRealtime() - (c.s("age")?.toLongOrNull()?.coerceAtLeast(0L) ?: Long.MAX_VALUE / 2)
-                    val read = c.s("read")?.let { synchronized(hostReads) { hostReadAt[it] } }
-                    HostOffer(identity, if (read != null) minOf(read, told) else told)
-                }
-                // A node of a window behind another app's is never tapped, whatever the package says (RideWindow.usable;
-                // audit 10 UPG-05: a package not aware of it would tap an offer under a messenger or a map).
-                if (node != null && c.s("read")?.let { synchronized(hostReads) { it in hostBehind } } == true) {
-                    hostOffer = null
-                    hostSend(kotlinx.serialization.json.buildJsonObject { put("e", "tapped"); put("id", id); put("method", "not_dispatched:background") })
-                    return
-                }
-                // A node the package names is a ride app's for every method, not only the click (audit A3-06).
-                if (node != null && !hostRideAppNode(node, cfg)) {
-                    hostOffer = null
-                    hostSend(kotlinx.serialization.json.buildJsonObject { put("e", "tapped"); put("id", id); put("method", "not_dispatched:foreign_node") })
-                    return
-                }
-                val method = try { when (c.s("method")) {
-                    "semantic" -> when (if (node != null && hostRideAppNode(node, cfg)) cappedClick(node, cfg.policy.timing.semanticCapMs) else TapLadder.Answer.NO) {
-                        TapLadder.Answer.YES -> "semantic"
-                        // Held by the ride app past the cap, it may still land: the package waits for it as the phone does.
-                        TapLadder.Answer.LATE -> app.sabbaq.core.engine.remote.AcceptHost.SEMANTIC_LATE
-                        TapLadder.Answer.NO -> "not_dispatched:semantic"
-                    }
-                    "gesture" -> {
-                        val at = point ?: node?.bounds()?.let { TapStyle.visible(it, screenBounds()) }?.let { it.centerX to it.centerY }
-                        when {
-                            // A gesture still held is not cancelled by the next one: the button is clicked instead (P1-3).
-                            node != null && SystemClock.uptimeMillis() < gestureHeldUntil -> clickLadder(node, fromPlan = true)
-                            at != null && styledGesture(at.first.toFloat(), at.second.toFloat(), c.i("w") ?: TapStyle.BLIND_WIDTH, c.i("h") ?: TapStyle.BLIND_HEIGHT) -> "gesture"
-                            else -> "not_dispatched:gesture"
-                        }
-                    }
-                    "root" -> {
-                        val at = point ?: node?.bounds()?.let { TapStyle.visible(it, screenBounds()) }?.let { it.centerX to it.centerY }
-                        // A written touch lands on whatever is in front: only with the ride app there (RideWindow.mayTapAt).
-                        val aimed = at?.let { aimOfferTouch(it.first, it.second) }
-                        if (aimed == null || !RootShell.rooted || !rideAppInFront()) { "not_dispatched:root" } else {
-                            RootShell.tap(aimed.first, aimed.second, c.i("w") ?: TapStyle.BLIND_WIDTH, c.i("h") ?: TapStyle.BLIND_HEIGHT, cfg.turboModeEnabled, rootDisplay()) { sent ->
-                                hostPost(kotlinx.serialization.json.buildJsonObject { put("e", "tapped"); put("id", id); put("method", if (sent) "root" else "not_dispatched:root") })
-                            }
-                            return
-                        }
-                    }
-                    else -> {
-                        // This command's own methods, for this tap only (audit A2-19: they were left for every later tap).
-                        val methods = (c["methods"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
-                            ?.filter { it in setOf("semantic", "parent", "gesture") }?.takeIf { it.isNotEmpty() }
-                        if (node != null && !hostRideAppNode(node, cfg)) "not_dispatched:foreign_node" else clickLadder(node, point, methods = methods)
-                    }
-                } } finally { hostOffer = null }
-                hostSend(kotlinx.serialization.json.buildJsonObject { put("e", "tapped"); put("id", id); put("method", method) })
-            }
-            "refresh" -> {
-                val node = synchronized(hostReads) { hostNode(c) }
-                val ok = node != null && TapLadderThreads.cappedClick(tapper, cfg.policy.timing.semanticCapMs) { node.refresh() } == TapLadder.Answer.YES
-                hostSend(kotlinx.serialization.json.buildJsonObject { put("e", "refreshed"); put("id", id); put("ok", ok) })
-            }
-            "timer" -> {
-                hostTimers.remove(id)?.let(main::removeCallbacks)
-                // At most [HOST_MAX_TIMERS] waiting at once: a package that sets timers without end does not fill the
-                // main thread's queue (audit A2-05).
-                if (hostTimers.size >= HOST_MAX_TIMERS) {
-                    TelemetryRepository.trace(TelemetryStage.UPDATE_STATE, "rc_host_timers_full")
-                    return
-                }
-                val r = Runnable {
-                    hostTimers.remove(id)
-                    // The gate closed meanwhile (stop, licence, a notification accept): the package's waits end here.
-                    if (!HostGate.timerFires(allowed())) {
-                        clearHostTimers()
-                        releaseHostScreens()
-                        // Told, so the package does not wait for these timers for ever (audit A2-01).
-                        if (RemoteEngine.hosts) hostSend(kotlinx.serialization.json.buildJsonObject { put("e", "reset") })
-                        return@Runnable
-                    }
-                    if (RemoteEngine.hosts) hostSend(kotlinx.serialization.json.buildJsonObject { put("e", "timer"); put("id", id) })
-                }
-                hostTimers[id] = r
-                main.postDelayed(r, (c.i("ms") ?: 0).toLong().coerceIn(0L, 120_000L))
-            }
-            "cancel" -> hostTimers.remove(id)?.let(main::removeCallbacks)
-            "forget" -> synchronized(hostReads) { hostReads.remove(c.s("read") ?: id) }
-            "zones" -> {
-                val nodes = synchronized(hostReads) { c.s("read")?.let { hostReads[it] } }.orEmpty()
-                val ride = c.o("ride")?.let { app.sabbaq.core.engine.remote.EngineCode.rideFrom(it, nodes) } ?: return
-                val accepted = c.s("accepted") != "false"
-                try {
-                    readerPool.execute {
-                        val zone = runCatching { zones.evaluate(ride, cfg, accepted, null) }.getOrNull()
-                        hostPost(kotlinx.serialization.json.buildJsonObject {
-                            put("e", "zones"); put("id", id); zone?.rejectReason?.let { put("reject", it) }; zone?.diagnostic?.let { put("diag", it) }
-                        })
-                    }
-                } catch (_: RejectedExecutionException) {
-                }
-            }
-            "report" -> hostReport(c)
-            "telemetry" -> {
-                val reason = c.s("reason")?.takeIf { HOST_REASON.matches(it) } ?: "host_bad_reason"
-                val detail = c.s("detail")?.takeIf { HOST_DETAIL.matches(it) }
-                TelemetryRepository.trace(TelemetryStage.entries.firstOrNull { it.name == c.s("stage") } ?: TelemetryStage.UPDATE_STATE, reason, detail = detail)
-            }
-            "directions" -> openDirections(0, hostApp(c.s("app")))
-            "trip_mode" -> startTripMode(hostApp(c.s("app")))
-            // Raw steps for the package's own after-accept: open an app, press back or home, watch another app's windows.
-            "launch" -> {
-                val pkgs = (c["pkgs"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty()
-                val flags = if (c.s("front") == "reorder") android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-                    else android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
-                // Ride apps by name; a map only as {"map": true}, the one the phone itself saw in front for this trip.
-                val map = hostMap?.takeIf { c.s("map") == "true" && SystemClock.uptimeMillis() - hostMapAtMs < HOST_FRONT_MS }
-                val allowed = pkgs.filter { RideApps.of(it, app.sabbaq.core.engine.TargetApp.BOTH) != null } + listOfNotNull(map)
-                val intent = allowed.firstNotNullOfOrNull { runCatching { service.packageManager.getLaunchIntentForPackage(it) }.getOrNull() }
-                val ok = intent != null && runCatching { service.startActivity(intent.addFlags(flags)) }.isSuccess
-                hostSend(kotlinx.serialization.json.buildJsonObject { put("e", "launched"); put("id", id); put("ok", ok) })
-            }
-            // Back or home only with a ride app in front: the package never presses keys in another app.
-            "global" -> if (rideAppInFront(allowSelf = false) || (cfg.tripModeEnabled && hostRideAppNode(service.rootInActiveWindow?.let(::LiveNode), cfg))) runCatching {
-                service.performGlobalAction(if (c.s("action") == "home") AccessibilityService.GLOBAL_ACTION_HOME else AccessibilityService.GLOBAL_ACTION_BACK)
-            }
-            "watch" -> listener.onTripModePackages((c["pkgs"] as? kotlinx.serialization.json.JsonArray)
-                ?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
-                ?.filter { RideApps.of(it, app.sabbaq.core.engine.TargetApp.BOTH) != null }?.toSet().orEmpty())
-        }
-    }
-
-    /** The package's account of the cycle, through the same listener as the phone's own (statistics, telemetry, sound). */
-    private fun hostReport(c: kotlinx.serialization.json.JsonObject) {
-        val nodes = synchronized(hostReads) { c.s("read")?.let { hostReads[it] } }.orEmpty()
-        val ride = c.o("ride")?.let { app.sabbaq.core.engine.remote.EngineCode.rideFrom(it, nodes) }
-        val decision = c.o("decision")?.let { app.sabbaq.core.engine.remote.EngineCode.decisionFrom(it) }
-        val pending = c.o("pending")?.let { app.sabbaq.core.engine.remote.EngineCode.pendingFrom(it) }
-        when (c.s("kind")) {
-            "offer" -> ride?.let { listener.onOffer(it, c.s("source") ?: "host") }
-            "rejected" -> if (ride != null && decision != null) listener.onRejected(ride, decision, c.s("first") != "false")
-            "tap" -> if (ride != null && decision != null && pending != null)
-                listener.onTap(ride, decision, pending, c.s("method") ?: "host", (c.i("latency") ?: 0).toLong(), c.s("ladder"))
-            "retry" -> pending?.let { listener.onClickRetried(it, c.s("method") ?: "host", c.s("first") == "true") }
-            "outcome" -> pending?.let { p ->
-                // The package runs its own after-accept (directions, trip mode): the phone plays the tone and reports only.
-                hostOutcome(when (c.s("outcome")) {
-                    "confirmed" -> PendingOutcome.Confirmed(p, late = c.s("late") == "true")
-                    "new_offer" -> PendingOutcome.NewOfferAppeared(p)
-                    "timeout" -> PendingOutcome.ConfirmationTimeout(p, (c.i("elapsed") ?: 0).toLong())
-                    else -> PendingOutcome.Disappeared(p)
-                })
-            }
-            "idle" -> {
-                if (c.s("reason") == "active_ride") listener.onTripScreen(hostApp(c.s("app")))
-                listener.onIdle(c.s("reason") ?: "host")
-            }
-            "trip_finished" -> hostApp(c.s("app"))?.let { listener.onTripModeFinished(it, c.s("offline") == "true", nodes.firstOrNull()) }
-            "directions_missing" -> hostApp(c.s("app"))?.let { a -> nodes.firstOrNull()?.let { listener.onDirectionsMissing(a, it) } }
-            // The package's after-accept taps of a live screen profile, reported as the phone's own (followUp).
-            "follow_up" -> c.s("profile")?.let { reportFollowUp(it, c.i("step") ?: 0, c.s("method") ?: "host") }
-            "follow_up_missed" -> c.s("profile")?.let { reportProfile(it, "differ:step${c.i("step") ?: 0}") }
-            "miss" -> listener.onReadMiss(c.s("detail_kind") ?: "miss", c.s("reason") ?: "unknown", c.s("detail"),
-                nodes.firstOrNull(), c.s("pkg"))
-        }
-    }
-
+    internal fun kotlinx.serialization.json.JsonObject.s(k: String) = (this[k] as? kotlinx.serialization.json.JsonPrimitive)?.content
+    internal fun kotlinx.serialization.json.JsonObject.i(k: String) = s(k)?.toDoubleOrNull()?.toInt()
+    internal fun kotlinx.serialization.json.JsonObject.o(k: String) = this[k] as? kotlinx.serialization.json.JsonObject
     /** Tap methods the package chose for the tap being sent (EngineHooks.TAP), else the policy's. */
     @Volatile private var hookMethods: List<String>? = null
 
@@ -1141,7 +823,7 @@ class EngineHost(
      * A live screen profile's taps after the accept tap (schema 5, "after_accept"): each step waits for its control up to
      * its window, polling the ride app's window off the main thread, and taps it; a step that never shows ends the chain.
      */
-    private fun followUp(profileId: String?, step: Int, since: Long, height: Int) {
+    internal fun followUp(profileId: String?, step: Int, since: Long, height: Int) {
         val cfg = config()
         val steps = cfg.policy.profiles.firstOrNull { it.id == profileId && it.mode == app.sabbaq.core.engine.ScreenProfile.Mode.LIVE }?.afterAccept ?: return
         val s = steps.getOrNull(step) ?: return
@@ -1220,7 +902,7 @@ class EngineHost(
      * The ride app's version, read only when the policy has screen profiles that may be limited to versions (schema 5):
      * that of the package whose [window] was read (WindowVersion), else the installed one.
      */
-    private fun profileVersion(app: RideApp, cfg: EngineConfig, window: AccessibilityNodeInfo?): String? =
+    internal fun profileVersion(app: RideApp, cfg: EngineConfig, window: AccessibilityNodeInfo?): String? =
         if (cfg.policy.profiles.isEmpty()) null else windowVersion.of(runCatching { window?.packageName?.toString() }.getOrNull(),
             SystemClock.elapsedRealtime()) { runCatching { TelemetryRepository.installedVersion(app.name.lowercase()) }.getOrNull() }
 
@@ -1234,10 +916,10 @@ class EngineHost(
      * A live screen profile's follow-up tap after the accept (schema 5, "after_accept"), reported as pf:follow (audit
      * D-08: handed to a listener method nothing implemented, every follow-up tap went unseen).
      */
-    private fun reportFollowUp(id: String, step: Int, method: String) =
+    internal fun reportFollowUp(id: String, step: Int, method: String) =
         reportProfile(id, "follow:s$step.${method.lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '_' }.take(24)}")
 
-    private fun reportProfile(id: String, what: String) {
+    internal fun reportProfile(id: String, what: String) {
         val kind = what.substringBefore(':')
         val key = "$kind:$id"
         val now = SystemClock.elapsedRealtime()
@@ -1257,7 +939,7 @@ class EngineHost(
      */
     /** The whole physical screen, navigation bar included (displayMetrics leaves it out): where a touch can land. */
     /** The screen a root touch is written for: rotation changes the panel's axes, so it is read per tap. */
-    private fun rootDisplay(): RootDisplay {
+    internal fun rootDisplay(): RootDisplay {
         val b = screenBounds()
         val rotation = runCatching {
             if (android.os.Build.VERSION.SDK_INT >= 30) service.display?.rotation
@@ -1266,7 +948,7 @@ class EngineHost(
         return RootDisplay(b.right - b.left, b.bottom - b.top, rotation)
     }
 
-    private fun screenBounds(): app.sabbaq.core.Bounds = runCatching {
+    internal fun screenBounds(): app.sabbaq.core.Bounds = runCatching {
         val wm = service.getSystemService(android.content.Context.WINDOW_SERVICE) as android.view.WindowManager
         if (android.os.Build.VERSION.SDK_INT >= 30) wm.currentWindowMetrics.bounds.let { app.sabbaq.core.Bounds(it.left, it.top, it.right, it.bottom) }
         else android.util.DisplayMetrics().also { @Suppress("DEPRECATION") wm.defaultDisplay.getRealMetrics(it) }
@@ -1314,13 +996,13 @@ class EngineHost(
 
     // Two threads, up to six while a frozen ride app holds some in a click that cannot be cut (audit A3-07: two held
     // calls left every later tap waiting its cap for a thread); a seventh at once is refused (TapLadderThreads: NO).
-    private val tapper: ExecutorService = java.util.concurrent.ThreadPoolExecutor(2, 6, 30L, java.util.concurrent.TimeUnit.SECONDS,
+    internal val tapper: ExecutorService = java.util.concurrent.ThreadPoolExecutor(2, 6, 30L, java.util.concurrent.TimeUnit.SECONDS,
         java.util.concurrent.SynchronousQueue()) { runnable ->
         Thread({ Process.setThreadPriority(-4); runnable.run() }, "sabbaq-tap").apply { isDaemon = true }
     }
 
     /** One accessibility click that holds the main thread at most [capMs]; a click still running is left to the ride app. */
-    private fun cappedClick(node: UiNode, capMs: Long): TapLadder.Answer =
+    internal fun cappedClick(node: UiNode, capMs: Long): TapLadder.Answer =
         TapLadderThreads.cappedClick(tapper, capMs) { node.click() }
 
     /**
@@ -1346,7 +1028,7 @@ class EngineHost(
     }
 
     /** The reference's gesture: a plain 40 ms point, or with stealth gestures a jittered human-length tap (TapStyle). */
-    private fun styledGesture(x: Float, y: Float, width: Int, height: Int, offerTouch: Boolean = true): Boolean {
+    internal fun styledGesture(x: Float, y: Float, width: Int, height: Int, offerTouch: Boolean = true): Boolean {
         val cfg = config()
         val t = TapStyle.tap(x, y, width, height, cfg.stealthGesturesEnabled, cfg.turboModeEnabled,
             gauss = { random.nextGaussian() }, uniform = { Math.random() }, plainHoldMs = cfg.policy.timing.minTapHoldMs)
@@ -1383,7 +1065,7 @@ class EngineHost(
     /** Coordinates land on the ride app: its window (or Sabbaq's) is the active one, or the app window in front of all. */
     // Sabbaq's own window only while the live accept test is armed (audit H-04: a coordinate touch or a key could land on
     // Sabbaq's own screens, its settings or account deletion, whenever the driver switched to them during a tap).
-    private fun rideAppInFront(allowSelf: Boolean = app.sabbaq.service.LiveAcceptTest.isArmed()): Boolean = RideWindow.mayTapAt(
+    internal fun rideAppInFront(allowSelf: Boolean = app.sabbaq.service.LiveAcceptTest.isArmed()): Boolean = RideWindow.mayTapAt(
         runCatching { service.rootInActiveWindow?.packageName?.toString() }.getOrNull()) { appOf(it, config()) != null || (allowSelf && it == service.packageName) } ||
         frontRideRoot(config()) != null
 
@@ -1410,7 +1092,7 @@ class EngineHost(
     /** The accept tone and buzz for an accept another path confirmed (the notification path). Main thread. */
 
     /** The active window's root, or — when that is not the ride app's — the ride app's window in front (lock screen, overlay). */
-    private fun activeOrFrontRideRoot(cfg: EngineConfig): AccessibilityNodeInfo? {
+    internal fun activeOrFrontRideRoot(cfg: EngineConfig): AccessibilityNodeInfo? {
         val active = runCatching { service.rootInActiveWindow }.getOrNull()
         if (active != null && appOf(active.packageName?.toString(), cfg) != null) return active
         return frontRideRoot(cfg) ?: active
@@ -1457,7 +1139,7 @@ class EngineHost(
      * Until when the last gesture holds its finger down: a new gesture before then cancels it on Android, so its tap never
      * lifts (audit 09 P1-3: a «finger-like» hold of up to 250 ms against retries 70 ms apart).
      */
-    private var gestureHeldUntil = 0L
+    internal var gestureHeldUntil = 0L
 
     /**
      * Reads the screen now and aims a coordinate touch at the decided offer's accept control (TouchAim): the point itself
@@ -1465,10 +1147,10 @@ class EngineHost(
      * screen. Sabbaq's own window (the live accept test's card) is touched where asked.
      */
     /** The package's offer while its tap command runs (main thread), for [aimOfferTouch]. */
-    private class HostOffer(val identity: Int, val decidedAtMs: Long)
-    private var hostOffer: HostOffer? = null
+    internal class HostOffer(val identity: Int, val decidedAtMs: Long)
+    internal var hostOffer: HostOffer? = null
 
-    private fun aimOfferTouch(x: Int, y: Int): Pair<Int, Int>? {
+    internal fun aimOfferTouch(x: Int, y: Int): Pair<Int, Int>? {
         val cfg = config()
         val root = activeOrFrontRideRoot(cfg) ?: return null
         val pkg = root.packageName?.toString()
@@ -1494,13 +1176,13 @@ class EngineHost(
             read?.identity ?: 0, screenBounds())
     }
 
-    private fun screenInUse(): Boolean = runCatching {
+    internal fun screenInUse(): Boolean = runCatching {
         (service.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).isInteractive &&
             !(service.getSystemService(android.content.Context.KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked
     }.getOrDefault(true)
 
     /** `quickScanForOfferSignal`: an offer word within depth 4, 8 children per node, no time budget. */
-    private fun quickScan(node: AccessibilityNodeInfo, depth: Int): Boolean {
+    internal fun quickScan(node: AccessibilityNodeInfo, depth: Int): Boolean {
         if (depth > 4) return false
         val label = (node.text?.toString() ?: node.contentDescription?.toString() ?: "").lowercase()
         if (label.isNotBlank() && probeWords().any { it in label }) return true
@@ -1556,7 +1238,7 @@ class EngineHost(
      * (RideWindow.pick, exact packages only), looked for at most [WINDOW_SEARCH_MS]; null when none is on screen. The
      * flag says the window is behind another app's: such a read may only confirm a trip (RideWindow.usable).
      */
-    private fun rideAppRoot(cfg: EngineConfig): Pair<AccessibilityNodeInfo, Boolean>? {
+    internal fun rideAppRoot(cfg: EngineConfig): Pair<AccessibilityNodeInfo, Boolean>? {
         val active = runCatching { service.rootInActiveWindow }.getOrNull()
         val deadline = SystemClock.uptimeMillis() + WINDOW_SEARCH_MS
         val roots = ArrayList<AccessibilityNodeInfo?>()
@@ -1582,7 +1264,7 @@ class EngineHost(
     }.getOrDefault(PostAcceptOutcome.Inconclusive)
 
     /** The driver's option: taps the confirmed trip's directions once; stops if the ride app is left. */
-    private fun openDirections(attempt: Int, accepted: RideApp?) {
+    internal fun openDirections(attempt: Int, accepted: RideApp?) {
         if (attempt >= DirectionsButton.DELAYS_MS.size) { startTripMode(accepted); return }
         main.postDelayed(safe("directions") {
             try {
@@ -1611,7 +1293,7 @@ class EngineHost(
         }, DirectionsButton.DELAYS_MS[attempt])
     }
 
-    private fun startTripMode(accepted: RideApp?) {
+    internal fun startTripMode(accepted: RideApp?) {
         if (accepted != null && allowed() && config().tripModeEnabled && config().policy.switches.tripMode) tripMode.start(accepted, config().policy)
     }
 
@@ -1624,13 +1306,8 @@ class EngineHost(
         listener.onPendingOutcome(outcome)
     }
 
-    private fun hostOutcome(outcome: PendingOutcome) {
-        if (outcome is PendingOutcome.Confirmed) playAcceptTone()
-        listener.onPendingOutcome(outcome)
-    }
-
     /** The accept tone and buzz, shared with the notification accept (AcceptFeedback). */
-    private fun playAcceptTone() = app.sabbaq.service.AcceptFeedback.play(service)
+    internal fun playAcceptTone() = app.sabbaq.service.AcceptFeedback.play(service)
 
     /**
      * The reference's warm-up when the service connects: one 1 ms stroke in the screen's corner, so that the first
@@ -1645,22 +1322,12 @@ class EngineHost(
     }
 
     /** Only the watched ride apps' own windows are read or tapped (the reference engine's routing, §5). */
-    private fun appOf(packageName: String?, cfg: EngineConfig): RideApp? = RideApps.of(packageName, cfg.targetApp)
+    internal fun appOf(packageName: String?, cfg: EngineConfig): RideApp? = RideApps.of(packageName, cfg.targetApp)
 
     private fun isRideAppNode(node: UiNode): Boolean =
         (node as? LiveNode)?.let { appOf(it.packageName, config()) != null } ?: true
 
-    /**
-     * A node the package may act on: of a ride app the driver works on, and with trip mode on of any ride app, since trip
-     * mode works in the other one (audit A2-05: with one app chosen, every step of trip mode in the other was refused).
-     */
-    private fun hostRideAppNode(node: UiNode?, cfg: EngineConfig): Boolean {
-        val live = node as? LiveNode ?: return node != null
-        val target = if (cfg.tripModeEnabled) app.sabbaq.core.engine.TargetApp.BOTH else cfg.targetApp
-        return RideApps.of(live.packageName, target) != null
-    }
-
-    private companion object {
+    internal companion object {
         /** A decision this recent is the offer still on screen; an older one is checked by a full read (TouchAim). */
         const val FRESH_DECISION_MS = 1_500L
         const val PROFILE_REPORT_GAP_MS = 5_000L

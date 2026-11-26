@@ -57,8 +57,8 @@ class KeeperService : Service() {
     private var offlineAnnounced = false
     private var monitoringLive = false
     private var inboxSyncedAt = 0L
-    private var pausedForOutage = false
-    private var accessibilityWasOn: Boolean? = null
+    internal var pausedForOutage = false
+    internal var accessibilityWasOn: Boolean? = null
     private var subscriptionWarnedFor: Instant? = null
     private var subscriptionWarnedLevel = 0
 
@@ -565,64 +565,6 @@ class KeeperService : Service() {
         screenReceiver = receiver
     }
 
-    private fun createChannel() = createChannels(this)
-
-    private fun updateNotification() {
-        // Waiting for the network stays said while it waits (audit A3-09: any other change wrote «on» over it).
-        getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID,
-            buildNotification(resuming = pausedForOutage, waitingForNetwork = pausedForOutage))
-    }
-
-    private fun notifyAlert(id: Int, title: String, text: String) {
-        createChannel()
-        val notification = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setSmallIcon(app.sabbaq.R.drawable.ic_stat_sabbaq)
-            .setColor(NotificationAccent.NAVY)
-            .setAutoCancel(true)
-            .setContentIntent(openAppIntent())
-            .build()
-        runCatching { getSystemService(NotificationManager::class.java)?.notify(id, notification) }
-    }
-
-    private fun openAppIntent() = android.app.PendingIntent.getActivity(
-        this,
-        0,
-        Intent(this, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        },
-        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
-    )
-
-    private fun buildNotification(resuming: Boolean, waitingForNetwork: Boolean = false, a11yOff: Boolean = accessibilityWasOn == false) = NotificationCompat.Builder(this, CHANNEL_ID)
-        .setContentTitle(when {
-            a11yOff -> (if (LocaleManager.isArabic()) "سبّاق متوقف: إمكانية الوصول مطفأة" else "Sabbaq stopped: accessibility is off")
-            waitingForNetwork -> (if (LocaleManager.isArabic()) "سبّاق متوقف مؤقتًا" else "Sabbaq is paused")
-            resuming -> (if (LocaleManager.isArabic()) "سبّاق يستأنف المتابعة…" else "Sabbaq is resuming monitoring…")
-            else -> (if (LocaleManager.isArabic()) "سبّاق الطلبات مفعّل" else "Sabbaq order monitoring is on")
-        })
-        .setContentText(when {
-            a11yOff -> (if (LocaleManager.isArabic()) "اضغط لإعادة تفعيل إمكانية الوصول لسبّاق؛ يعود القبول فورًا بعدها." else "Tap to switch Sabbaq's accessibility back on; accepting resumes at once.")
-            waitingForNetwork -> (if (LocaleManager.isArabic()) "بانتظار الإنترنت لتأكيد اشتراكك؛ يعود تلقائيًا عند الاتصال." else "Waiting for the internet to confirm your subscription; it returns automatically when connected.")
-            resuming -> (if (LocaleManager.isArabic()) "نتحقق من اشتراكك ونعيد المتابعة تلقائيًا." else "We are verifying your subscription and resuming monitoring automatically.")
-            else -> (if (LocaleManager.isArabic()) "يراقب العروض وفق الإعدادات التي اخترتها." else "It monitors orders according to the settings you chose.")
-        })
-        .setSmallIcon(app.sabbaq.R.drawable.ic_stat_sabbaq)
-        .setColor(NotificationAccent.NAVY)
-        .setCategory(NotificationCompat.CATEGORY_SERVICE)
-        .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-        .setOngoing(true)
-        .setOnlyAlertOnce(true)
-        .addAction(
-            android.R.drawable.ic_media_pause,
-            (if (LocaleManager.isArabic()) "إيقاف" else "Stop"),
-            stopIntent(this),
-        )
-        .setContentIntent(if (a11yOff) A11yLostAlert.settingsIntent(this) else openAppIntent())
-        .build()
-
     /** Swiping Sabbaq out of recents kills the service on many phones: come back shortly after. */
     override fun onTaskRemoved(rootIntent: Intent?) {
         KeepAlive.restartWithBackoff(this)
@@ -680,7 +622,7 @@ class KeeperService : Service() {
 
     companion object {
         private const val TAG = "KeeperService"
-        private const val CHANNEL_ID = "sabbaq_monitoring"
+        internal const val CHANNEL_ID = "sabbaq_monitoring"
         /** The alerts channel, also used outside this service (PausedOfferReminder). */
         // High importance like the reference's engine_alerts; a channel's importance cannot change, so a new id.
         const val ALERT_CHANNEL_ID = "sabbaq_engine_alerts"
@@ -704,7 +646,7 @@ class KeeperService : Service() {
             }
         }
 
-        private const val NOTIFICATION_ID = 1001
+        internal const val NOTIFICATION_ID = 1001
         private const val STOP_NOTIFICATION_ID = 1002
         private const val OVERLAY_NOTIFICATION_ID = 1092
         private const val INBOX_SYNC_MILLIS = 5L * 60 * 1000
