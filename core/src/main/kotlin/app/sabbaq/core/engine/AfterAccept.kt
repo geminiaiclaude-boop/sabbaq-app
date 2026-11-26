@@ -24,16 +24,18 @@ object DirectionsButton {
             val node = queue.removeFirst()
             val lower = (node.text ?: node.description).orEmpty().lowercase()
             when (app) {
-                RideApp.JEENY -> if (jeeny.any { it in lower }) return target(node)
-                RideApp.BOLT -> if (node.viewId?.substringAfterLast('/') in boltIds) return target(node)
+                // A word with no control to press over it (a line of text) is passed, and the search goes on to the
+                // button itself (audit 09 P1-6: the first «navigate» text was returned and pressed to no effect).
+                RideApp.JEENY -> if (jeeny.any { it in lower }) target(node)?.let { return it }
+                RideApp.BOLT -> if (node.viewId?.substringAfterLast('/') in boltIds) target(node)?.let { return it }
                 RideApp.PETRA -> {
                     if (google.any { it in lower }) googleSeen = true
-                    if (petraWord == null && petra.any { it in lower }) petraWord = node
+                    if (petraWord == null && petra.any { it in lower }) petraWord = target(node)
                 }
             }
             for (i in 0 until node.childCount) { if (visited + queue.size >= MAX_NODES) break; runCatching { node.child(i) }.getOrNull()?.let { queue.addLast(it) } }
         }
-        return if (googleSeen) petraWord?.let(::target) else null
+        return if (googleSeen) petraWord else null
     }
 
     /**
@@ -42,14 +44,15 @@ object DirectionsButton {
      */
     fun searches(app: RideApp?, accepted: RideApp?): Boolean = app != null && (accepted == null || app == accepted)
 
-    private fun target(node: UiNode): UiNode {
+    /** The enabled control [node] belongs to (itself or up to four parents), or null when none can be pressed. */
+    private fun target(node: UiNode): UiNode? {
         var current: UiNode? = node
         var hops = 0
         while (current != null && hops++ < 4) {
             if (current.isClickable && runCatching { current.isEnabled }.getOrDefault(true)) return current
             current = runCatching { current!!.parent() }.getOrNull()
         }
-        return node
+        return null
     }
 }
 

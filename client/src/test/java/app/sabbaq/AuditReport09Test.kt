@@ -34,4 +34,61 @@ class AuditReport09Test {
         assertFalse("private val missedOffers = MissedOfferWatch()" in s)
         assertFalse(Regex("""missedOffers\.(offerSeen|tapped|rejected|failed|screen|tripScreen)""").containsMatchIn(s))
     }
+
+    /** P1-2: the diagnosis counts the ledger's offers, once each, not every frame of a sliding card. */
+    @Test fun p12_the_diagnosis_counts_ledger_offers() {
+        val s = src("service/SabbaqA11yService.kt")
+        assertFalse("funnel.offer(fingerprint(ride))" in s)
+        val counted = s.substringAfter("private fun offerCounted(").substringBefore("
+    }")
+        assertTrue("DiagnosisRepository.funnel.offer()" in counted)
+    }
+
+    /** P1-3: a retry never sends a gesture while the last one still holds its finger down (it would cancel it). */
+    @Test fun p13_a_held_gesture_is_not_cancelled_by_a_retry() {
+        val s = src("service/engine/EngineHost.kt")
+        assertTrue("service.dispatchGesture(gesture, null, null).also { if (it) gestureHeldUntil =" in s)
+        assertTrue("PostClickRetry.usesGesture(attempt) && gestureFree &&" in s)
+    }
+
+    /** P1-5: a destination's place lookup ending wakes its wait at once; the hold's delay is only the longest wait. */
+    @Test fun p15_the_zone_wait_ends_with_the_lookup() {
+        val host = src("service/engine/EngineHost.kt")
+        assertTrue("app.sabbaq.service.zones.ZoneStore.onSettled = { text ->" in host)
+        assertTrue("bookRootRead(w.before.afterZoneHold(waited))" in host)
+        assertTrue("if (wake != null && zoneWake !== wake) return@postSafe" in host)
+        assertTrue("app.sabbaq.service.zones.ZoneStore.onSettled = null" in host)
+        val store = src("service/zones/ZoneServices.kt")
+        // Both ends of a lookup (found or failed, and «exists nowhere») tell the engine.
+        assertTrue(Regex("""settled\(text\)""").findAll(store).count() >= 2)
+    }
+
+    /** P1-5: the part read gives way to the full read when the fare is missing and the decision needs it, the bypass too. */
+    @Test fun p15_the_part_read_waits_for_a_fare_the_bypass_needs() {
+        val host = src("service/engine/EngineHost.kt")
+        assertTrue("parsed?.price == null && app.sabbaq.core.engine.FramePlan.fareMatters(cfg)" in host)
+        assertFalse("parsed?.price == null && cfg.priceFilterOn && cfg.policy.switches.partialReread" in host)
+    }
+
+    /** P1-5: a pause the remote package asks for alone is counted as no fare wait. */
+    @Test fun p15_a_package_pause_is_no_fare_wait() {
+        val host = src("service/engine/EngineHost.kt")
+        assertTrue("priceHold > 0L -> frame.afterPriceHold(hold, 0L)
+                    else -> frame.afterPriceHold(0L, 0L)" in host)
+    }
+
+    /** P1-6: the phone's default map and home apps are asked again, not once for the process's life. */
+    @Test fun p16_default_map_and_home_apps_are_asked_again() {
+        val s = src("service/engine/MapApps.kt")
+        assertTrue("resolved?.takeIf { now - it.atMs in 0 until FRESH_MS }" in s)
+        assertFalse("resolved ?: run {" in s)
+    }
+
+    /** P2-3: a package's tap is never fresher than the phone's own read it names. */
+    @Test fun p23_the_phone_dates_the_package_decision() {
+        val s = src("service/engine/EngineHost.kt")
+        assertTrue("HostOffer(identity, if (read != null) minOf(read, told) else told)" in s)
+        assertTrue("hostReadAt[id] = SystemClock.elapsedRealtime()" in s)
+        assertFalse("synchronized(hostReads) { hostReads.clear() }" in s)
+    }
 }

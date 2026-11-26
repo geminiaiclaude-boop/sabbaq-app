@@ -16,6 +16,9 @@ data class FunnelSnapshot(
     val lastTapAtMs: Long,
     /** A trip is in progress (confirmed accept or trip screen, no new offer since). */
     val onTrip: Boolean = false,
+    /** When the last tap was confirmed, and when the last one was not. */
+    val lastConfirmedAtMs: Long = 0L,
+    val lastUnconfirmedAtMs: Long = 0L,
 ) {
     fun count(key: String): Int = counts[key] ?: 0
     fun sum(prefix: String): Int = counts.entries.sumOf { if (it.key.startsWith(prefix)) it.value else 0 }
@@ -52,6 +55,8 @@ class AcceptanceFunnel(private val nowMs: () -> Long) {
     private var tripSinceMs = 0L
     private var lastOfferKey: String? = null
     private var lastOfferAtMs = 0L
+    private var lastConfirmedAtMs = 0L
+    private var lastUnconfirmedAtMs = 0L
 
     fun serviceConnected(connected: Boolean) = app.sabbaq.core.Platform.locked(lock) { serviceConnected = connected }
 
@@ -93,8 +98,8 @@ class AcceptanceFunnel(private val nowMs: () -> Long) {
     fun held(reason: String) = app.sabbaq.core.Platform.locked(lock) { add("held:$reason") }
     fun tapped() = app.sabbaq.core.Platform.locked(lock) { lastTapAtMs = nowMs(); add("tap") }
     fun notDispatched(cause: String) = app.sabbaq.core.Platform.locked(lock) { add("nd:$cause") }
-    fun confirmed() = app.sabbaq.core.Platform.locked(lock) { tripSinceMs = nowMs(); add("confirm") }
-    fun unconfirmed(kind: String) = app.sabbaq.core.Platform.locked(lock) { add("unconfirmed:$kind") }
+    fun confirmed() = app.sabbaq.core.Platform.locked(lock) { tripSinceMs = nowMs(); lastConfirmedAtMs = tripSinceMs; add("confirm") }
+    fun unconfirmed(kind: String) = app.sabbaq.core.Platform.locked(lock) { lastUnconfirmedAtMs = nowMs(); add("unconfirmed:$kind") }
 
     fun snapshot(): FunnelSnapshot = app.sabbaq.core.Platform.locked(lock) {
         val current = nowMs() / 60_000L
@@ -104,7 +109,8 @@ class AcceptanceFunnel(private val nowMs: () -> Long) {
             if (bucketMinute[i] < 0 || current - bucketMinute[i] !in 0 until WINDOW_MINUTES) continue
             for ((k, v) in buckets[i]) total[k] = (total[k] ?: 0) + v
         }
-        FunnelSnapshot(total, serviceConnected, lastEventAtMs, lastGateBlockAtMs, lastGateReason, lastTapAtMs, onTripLocked())
+        FunnelSnapshot(total, serviceConnected, lastEventAtMs, lastGateBlockAtMs, lastGateReason, lastTapAtMs, onTripLocked(),
+            lastConfirmedAtMs, lastUnconfirmedAtMs)
     }
 
     private fun onTripLocked(): Boolean = tripSinceMs != 0L && nowMs() - tripSinceMs in 0 until TRIP_MAX_MS
@@ -136,7 +142,9 @@ class AcceptanceFunnel(private val nowMs: () -> Long) {
                 return FunnelVerdict("gate_" + (s.lastGateReason ?: "blocked"), FunnelStep.GATE, s.lastGateReason)
             }
             if (s.onTrip) return FunnelVerdict("on_trip", FunnelStep.WORKING)
-            if (s.confirmed > 0) return FunnelVerdict("working", FunnelStep.WORKING)
+            // Working while the newest tap outcome is a confirmed one (audit 09 P1-2: one accept an hour ago said
+            // «working» over every tap that failed after it).
+            if (s.confirmed > 0 && s.lastUnconfirmedAtMs <= s.lastConfirmedAtMs) return FunnelVerdict("working", FunnelStep.WORKING)
             if (s.events == 0 || s.lastEventAtMs == 0L || nowMs - s.lastEventAtMs > QUIET_MS) {
                 return FunnelVerdict("no_ride_app_events", FunnelStep.EVENTS)
             }

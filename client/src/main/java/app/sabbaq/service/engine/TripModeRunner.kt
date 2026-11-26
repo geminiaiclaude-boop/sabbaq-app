@@ -99,7 +99,8 @@ internal class TripModeRunner(
                 is TripStep.Done -> { comeBack(run, other, true, 0); return }
                 is TripStep.Tap -> if (now - lastActionAt >= TripMode.ACT_GAP_MS && step.node.click()) {
                     lastActionAt = now
-                    if (other == RideApp.JEENY) menuOpened = true
+                    // Only the menu's own tap opens it (audit 09 P1-6: the end-call tap marked it open, and it was never asked for).
+                    if (other == RideApp.JEENY && step.menu) menuOpened = true
                 }
                 is TripStep.Wait -> Unit
             }

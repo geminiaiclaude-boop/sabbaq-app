@@ -93,7 +93,25 @@ class EngineHost(
     // stretched turbo's blind hold and the same-ride cooldown, or ended a pending tap early. Wall time only in reports.
     private val flow = OfferFlow({ SystemClock.elapsedRealtime() }, zones = zones)
 
+    /**
+     * The read a destination's lookup is waited for (zone hold): read at once when its lookup ends, the hold's delay being
+     * only the longest wait (audit 09 P1-5: the wait was the whole 250 ms, up to three times, whenever the answer came).
+     */
+    private class ZoneWake(val key: String, val before: ReadFrame, val sinceMs: Long)
+    @Volatile private var zoneWake: ZoneWake? = null
+
     init {
+        app.sabbaq.service.zones.ZoneStore.onSettled = { text ->
+            postSafe("zone_settled") {
+                val w = zoneWake
+                if (w != null && w.key == app.sabbaq.core.engine.DecisionEngine.fold(text)) {
+                    zoneWake = null
+                    // The time it really waited, for the tap's wait log (zh), not the hold's longest.
+                    val waited = (SystemClock.elapsedRealtime() - w.sinceMs).coerceAtLeast(0L)
+                    if (allowed() && flow.pending == null) bookRootRead(w.before.afterZoneHold(waited))
+                }
+            }
+        }
         // An offer the flow holds back as already handled is the remote package's to lift (EngineHooks.REPEAT).
         flow.repeatHook = { reason, ride, since ->
             hookSays(EngineHooks.REPEAT, config(), "tap", true) {
@@ -179,6 +197,7 @@ class EngineHost(
 
     fun onDestroy() {
         destroyed = true
+        app.sabbaq.service.zones.ZoneStore.onSettled = null
         locationTracker.stop()
         corridorJob?.cancel()
         corridorJob = null
@@ -192,7 +211,7 @@ class EngineHost(
         flow.reset()
         // The package's screens and the last event's node are let go with the service (audit A3-05).
         hostSource = null
-        synchronized(hostReads) { hostReads.clear() }
+        synchronized(hostReads) { hostReads.clear(); hostReadAt.clear() }
         clearHostTimers()
     }
 
@@ -436,8 +455,14 @@ class EngineHost(
             val (priceHold, destinationHold) = FramePlan.holdParts(result.parsed, config(), elapsed, frame.priceHolds, waiting)
             val hold = RemotePlan.hold(result.plan?.first, maxOf(priceHold, destinationHold))
             if (hold > 0L) {
-                // The package's pause is the destination's when the phone's own plan says so, else the fare's.
-                val next = if (destinationHold > priceHold) frame.afterPriceHold(0L, hold) else frame.afterPriceHold(hold, 0L)
+                // The package's pause is the destination's when the phone's own plan says so, the fare's when it waits for the
+                // fare, and neither's when the phone waits for nothing: a pause of the package alone is no fare wait, and
+                // counted as one it told the timing tune a fare was waited for (audit 09 P1-5).
+                val next = when {
+                    destinationHold > priceHold -> frame.afterPriceHold(0L, hold)
+                    priceHold > 0L -> frame.afterPriceHold(hold, 0L)
+                    else -> frame.afterPriceHold(0L, 0L)
+                }
                 postSafe("hold", hold) { if (allowed() && flow.pending == null) bookRootRead(next) }
                 return
             }
@@ -449,7 +474,14 @@ class EngineHost(
                 val zoneHold = PartialFrame.zoneHoldMs(pre?.reason, frame.zoneHolds, rules.zoneHoldMs, rules.zoneHolds)
                 if (zoneHold > 0L) {
                     val next = frame.afterZoneHold(zoneHold)
-                    postSafe("zone_hold", zoneHold) { if (allowed() && flow.pending == null) bookRootRead(next) }
+                    val wake = ride.destination?.let { ZoneWake(app.sabbaq.core.engine.DecisionEngine.fold(it), frame, SystemClock.elapsedRealtime()) }
+                    zoneWake = wake
+                    postSafe("zone_hold", zoneHold) {
+                        // Read already when the lookup ended (ZoneWake): this one is not read twice.
+                        if (wake != null && zoneWake !== wake) return@postSafe
+                        zoneWake = null
+                        if (allowed() && flow.pending == null) bookRootRead(next)
+                    }
                     return
                 }
             }
@@ -490,7 +522,7 @@ class EngineHost(
             // Jeeny's trip screen confirms a waiting tap only through the whole window's check (RideWindow.partDecides).
             if (parsed?.let { RideWindow.partDecides(it.aborted, it.acceptNode != null, it.isActiveRide, app == RideApp.JEENY, flow.pending != null) } != true) parsed = null
             // Decided by the full read, which holds an offer whose fare has not drawn yet.
-            if (parsed?.acceptNode != null && parsed?.price == null && cfg.priceFilterOn && cfg.policy.switches.partialReread) parsed = null
+            if (parsed?.acceptNode != null && parsed?.price == null && app.sabbaq.core.engine.FramePlan.fareMatters(cfg) && cfg.policy.switches.partialReread) parsed = null
         }
         if (parsed == null && booked == null) {
             if (allowAsyncBook) {
@@ -566,6 +598,8 @@ class EngineHost(
     // ---- The package's host (EngineHooks.HOST): the phone reads, taps, waits and reports as the package commands.
 
     /** Nodes of the screens read for the package, by read id; the oldest go when more than [HOST_READS] are kept. */
+    /** When the phone read each of [hostReads] (elapsed clock), kept to the same ids. */
+    private val hostReadAt = HashMap<String, Long>()
     private val hostReads = object : LinkedHashMap<String, List<UiNode>>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<UiNode>>?) = size > HOST_READS
     }
@@ -578,7 +612,7 @@ class EngineHost(
      */
     private fun releaseHostScreens() {
         hostSource = null
-        synchronized(hostReads) { hostReads.clear() }
+        synchronized(hostReads) { hostReads.clear(); hostReadAt.clear() }
     }
 
     private val releaseIdleHost: Runnable = object : Runnable {
@@ -688,7 +722,11 @@ class EngineHost(
                         else -> "other"
                     }
                     val encoded = if (!rideWindow) null else root?.let { runCatching { app.sabbaq.core.engine.remote.EngineCode.encodeTree(LiveNode(it), max) }.getOrNull() }
-                    if (encoded != null) synchronized(hostReads) { hostReads[id] = encoded.second }
+                    if (encoded != null) synchronized(hostReads) {
+                        hostReads[id] = encoded.second
+                        hostReadAt[id] = SystemClock.elapsedRealtime()
+                        hostReadAt.keys.retainAll(hostReads.keys)
+                    }
                     kotlinx.serialization.json.buildJsonObject {
                         put("e", "read"); put("id", id); if (rideWindow) put("pkg", pkg); front?.let { put("front", it) }
                         appOf(root?.packageName?.toString(), cfg)?.let { a -> profileVersion(a, cfg, root)?.let { put("ver", it) } }
@@ -704,8 +742,12 @@ class EngineHost(
                 val point = if (x != null && y != null && x >= 0 && y >= 0) x to y else null
                 // The package's offer for this tap (its identity and how long ago it was decided): the coordinate touch is
                 // aimed at that offer, as the phone's own (audit A3-06: with no flow here every touch passed as fresh).
+                // Never fresher than the phone's own read it names (audit 09 P2-3: a package answering «age» 0 passed every
+                // touch as fresh); a tap that names no read keeps the package's age.
                 hostOffer = c.i("identity")?.let { identity ->
-                    HostOffer(identity, SystemClock.elapsedRealtime() - (c.s("age")?.toLongOrNull() ?: Long.MAX_VALUE / 2))
+                    val told = SystemClock.elapsedRealtime() - (c.s("age")?.toLongOrNull()?.coerceAtLeast(0L) ?: Long.MAX_VALUE / 2)
+                    val read = c.s("read")?.let { synchronized(hostReads) { hostReadAt[it] } }
+                    HostOffer(identity, if (read != null) minOf(read, told) else told)
                 }
                 // A node the package names is a ride app's for every method, not only the click (audit A3-06).
                 if (node != null && !hostRideAppNode(node, cfg)) {
@@ -1027,7 +1069,9 @@ class EngineHost(
                         val node = read?.acceptNode
                         if (node != null && allowed() && isRideAppNode(node) && PostClickRetry.sameOffer(pending, flow.pending, read)) {
                             val b = TapStyle.visible(node.bounds(), screenBounds())
-                            val method = if (PostClickRetry.usesGesture(attempt) && b != null && styledGesture(b.centerX.toFloat(), b.centerY.toFloat(), b.right - b.left, b.bottom - b.top)) "gesture"
+                            // A gesture still held is not cancelled by the next one: the retry clicks instead (P1-3).
+                            val gestureFree = SystemClock.uptimeMillis() >= gestureHeldUntil
+                            val method = if (PostClickRetry.usesGesture(attempt) && gestureFree && b != null && styledGesture(b.centerX.toFloat(), b.centerY.toFloat(), b.right - b.left, b.bottom - b.top)) "gesture"
                                 else clickLadder(node, fromPlan = true)
                             // The first tap of this offer that was sent: from here on it is a tap like any other.
                             val first = unsent === pending && !method.startsWith(PostClickRetry.NOT_DISPATCHED)
@@ -1285,9 +1329,15 @@ class EngineHost(
         return runCatching {
             val path = Path().apply { moveTo(px, py) }
             val gesture = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0L, holdMs.coerceAtLeast(1L))).build()
-            service.dispatchGesture(gesture, null, null)
+            service.dispatchGesture(gesture, null, null).also { if (it) gestureHeldUntil = SystemClock.uptimeMillis() + holdMs.coerceAtLeast(1L) }
         }.getOrDefault(false)
     }
+
+    /**
+     * Until when the last gesture holds its finger down: a new gesture before then cancels it on Android, so its tap never
+     * lifts (audit 09 P1-3: a «finger-like» hold of up to 250 ms against retries 70 ms apart).
+     */
+    private var gestureHeldUntil = 0L
 
     /**
      * Reads the screen now and aims a coordinate touch at the decided offer's accept control (TouchAim): the point itself

@@ -4,7 +4,8 @@ package app.sabbaq.core.engine
 sealed class TripStep {
     object Done : TripStep()
     object Wait : TripStep()
-    class Tap(val node: UiNode) : TripStep()
+    /** [menu]: the tap opens Jeeny's menu (only that tap marks the menu opened). */
+    class Tap(val node: UiNode, val menu: Boolean = false) : TripStep()
 }
 
 /**
@@ -64,7 +65,7 @@ object TripMode {
         nodes.firstOrNull { has(it, end) }?.let { n -> clickable(n)?.let { return TripStep.Tap(it) } }
         if (nodes.any { has(it, available) }) {
             nodes.firstOrNull { exact(it, busy) }?.let { n -> (clickable(n) ?: coveringSibling(n))?.let { return TripStep.Tap(it) } }
-            if (!menuOpened) nodes.firstOrNull { it.description?.lowercase()?.let { d -> menu.any { w -> w in d } } == true }?.let { n -> clickable(n)?.let { return TripStep.Tap(it) } }
+            if (!menuOpened) nodes.firstOrNull { it.description?.lowercase()?.let { d -> menu.any { w -> w in d } } == true }?.let { n -> clickable(n)?.let { return TripStep.Tap(it, menu = true) } }
         }
         return TripStep.Wait
     }

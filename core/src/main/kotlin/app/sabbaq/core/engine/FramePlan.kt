@@ -10,16 +10,20 @@ object FramePlan {
     fun holdMs(ride: ParsedRide?, config: EngineConfig, elapsedMs: Long, priceHolds: Int, waiting: Boolean): Long =
         holdParts(ride, config, elapsedMs, priceHolds, waiting).let { (price, destination) -> maxOf(price, destination) }
 
+    /**
+     * Whether the decision needs the fare: a fare condition, or the time bypass (a far offer taken for its fare; audit
+     * A1-16). The one rule for every path that waits for a fare (audit 09 P1-5: the part read left it out).
+     */
+    fun fareMatters(config: EngineConfig): Boolean = config.priceFilterOn ||
+        (config.timeFilterOn && config.bypassTimeEnabled && config.bypassTimePrice > 0.0)
+
     /** The fare's wait and the destination's wait of [holdMs], apart for the tap's telemetry (WaitLog). */
     fun holdParts(ride: ParsedRide?, config: EngineConfig, elapsedMs: Long, priceHolds: Int, waiting: Boolean): Pair<Long, Long> {
         val policy = config.policy
         if (waiting || !policy.switches.partialReread || priceHolds >= policy.decision.maxHolds) return 0L to 0L
         val hasAccept = ride?.acceptNode != null
         val t = policy.timing
-        // A fare also matters to the time bypass (a far offer taken for its fare): it waits for it too (audit A1-16).
-        val fareMatters = config.priceFilterOn ||
-            (config.timeFilterOn && config.bypassTimeEnabled && config.bypassTimePrice > 0.0)
-        val price = PartialFrame.priceHoldMs(hasAccept, ride?.price, fareMatters, elapsedMs,
+        val price = PartialFrame.priceHoldMs(hasAccept, ride?.price, fareMatters(config), elapsedMs,
             if (ride?.provider == "bolt") t.boltPriceHoldMs else t.priceHoldMs)
         // The destination drawn a moment after the fare (owner, 2026-11-11): wait for it when a rule needs it.
         val destination = PartialFrame.destinationHoldMs(hasAccept, ride?.addressAmbiguous == true, config.destinationMatters, elapsedMs,

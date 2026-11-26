@@ -215,7 +215,13 @@ object ZoneStore : ZoneEnvironment {
             store(text, emptyList(), notFoundAtMs = System.currentTimeMillis())
             p.edit().putString(KEY_PENDING, JsonArray(list.map { JsonPrimitive(it) }).toString()).apply()
         }
+        settled(text)
     }
+
+    /** Called with an address whose lookup just ended, found or not (EngineHost ends its wait for it at once). */
+    @Volatile var onSettled: ((String) -> Unit)? = null
+
+    private fun settled(text: String) { runCatching { onSettled?.invoke(text) } }
 
     /** Folded cache key the server shares with every driver. */
     internal fun sharedKey(text: String): String = cacheKey(text)
@@ -249,6 +255,7 @@ object ZoneStore : ZoneEnvironment {
         val point = if (me == null) points.firstOrNull()
             else points.minByOrNull { app.sabbaq.core.engine.zones.ZoneGeo.haversineKm(me[0], me[1], it[0], it[1]) }
         point?.let { ExcludeZoneAlerts.onPlaced(text, it[0], it[1]) }
+        settled(text)
     }
 
     /** Stores an address placed outside the queue (the post-accept check's own lookup). */

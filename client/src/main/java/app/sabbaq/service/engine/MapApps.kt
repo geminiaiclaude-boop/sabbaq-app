@@ -15,17 +15,27 @@ object MapApps {
     val KNOWN = setOf("com.google.android.apps.maps", "com.waze", "com.here.app.maps", "com.sygic.aura", "net.osmand",
         "app.organicmaps", "com.mapswithme.maps.pro", "com.huawei.maps.app", "ru.yandex.yandexnavi", "ru.yandex.yandexmaps")
 
-    @Volatile private var resolved: Pair<String?, String?>? = null
+    private class Resolved(val map: String?, val home: String?, val atMs: Long)
+    @Volatile private var resolved: Resolved? = null
 
-    /** The phone's own handler for a map link and its home app, asked of the system once. */
-    private fun handlers(context: Context): Pair<String?, String?> = resolved ?: run {
+    /**
+     * The phone's own handler for a map link and its home app, asked of the system again after [FRESH_MS]: a driver who
+     * changes the default map or home app was judged by the old ones until the process restarted (audit 09 P1-6).
+     */
+    private fun handlers(context: Context): Pair<String?, String?> {
+        val now = android.os.SystemClock.elapsedRealtime()
+        resolved?.takeIf { now - it.atMs in 0 until FRESH_MS }?.let { return it.map to it.home }
         val pm = context.packageManager
         fun of(intent: Intent) = runCatching {
             pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName?.takeIf { it != "android" }
         }.getOrNull()
-        (of(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0"))) to of(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)))
-            .also { resolved = it }
+        val map = of(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0")))
+        val home = of(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+        resolved = Resolved(map, home, now)
+        return map to home
     }
+
+    private const val FRESH_MS = 10 * 60_000L
 
     /** A navigation app: a known one, or the one the phone opens map links with. */
     fun isMap(context: Context, packageName: String): Boolean = packageName in KNOWN || packageName == handlers(context).first

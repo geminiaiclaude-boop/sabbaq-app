@@ -196,7 +196,6 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         record(DiagnosticStage.OFFER_DETECTED, now, if (ride.price == null) "price_missing" else "complete",
             detail = "src=$source,n=${ride.nodesVisited}$minutesTag")
         missedOffers(ride.provider).offerSeen(now)
-        DiagnosisRepository.funnel.offer(fingerprint(ride))
         // OFFER_DETECTED above is per screen read (about ten per offer); "new_offer" counts each offer once (0024).
         if (offerLedger.seen(ride, now, ::offerClosed)) offerCounted(ride.provider)
     }
@@ -205,6 +204,9 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     private fun offerCounted(provider: String) {
         TelemetryRepository.trace(TelemetryStage.OFFER_DETECTED, "new_offer", provider = provider)
         runCatching { OfferStatsStore.recordVisibleCounted() }
+        // The diagnosis counts the ledger's offers too (audit 09 P1-2): its own key held the accept button's place, so
+        // every frame of a sliding card was another offer there.
+        runCatching { DiagnosisRepository.funnel.offer() }
     }
 
     /** An offer closed: turned down and never matched, it counts as turned down once, with its first reason. */
