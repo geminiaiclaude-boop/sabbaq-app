@@ -51,7 +51,8 @@ class EngineReviewBatch12Test {
         assertEquals(2, frame.afterAbandon().abandons)
         val finish = body(host, "private fun finishBookedRead")
         // Each wait is logged with its length for the tap's telemetry (WaitLog, 2026-11-19).
-        for (step in listOf("frame.afterPriceHold(0L, hold)", "frame.afterPriceHold(hold, 0L)", "frame.afterZoneHold(zoneHold)",
+        // The fare and destination waits are one hold with their parts since audit 10 (planParts).
+        for (step in listOf("frame.afterPriceHold(pricePart, destinationPart)", "frame.afterZoneHold(zoneHold)",
                 "frame.afterReread(delays[frame.rereads])", "bookRootRead(frame.afterAbandon())")) assertTrue(step, step in finish)
         assertFalse("no read starts its waits from zero", "ReadFrame(frame.detectedAtMs" in finish)
     }
@@ -158,7 +159,8 @@ class EngineReviewBatch12Test {
         assertFalse("a click is shown only for a tap that was sent", "liveness.click(now)" in onTap || "runtimeStatus.click(now)" in onTap)
         assertTrue("tapSent(now)" in onTap.substringAfter("} else {"))
         val sent = body(service, "private fun tapSent")
-        for (line in listOf("liveness.click(now)", "runtimeStatus.click(now)", "DiagnosisRepository.funnel.tapped()")) assertTrue(line, line in sent)
+        // The liveness and runtime-status objects were removed as dead (audit 02 D-01); the funnel and the tap time stay.
+        for (line in listOf("lastA11yTapAt = now", "DiagnosisRepository.funnel.tapped()")) assertTrue(line, line in sent)
         assertTrue("if (first) {" in body(service, "override fun onClickRetried"))
     }
 

@@ -32,11 +32,12 @@ class PlaceLookupStatsTest {
         engine.evaluate(ride("مكان لا يعرفه احد تماما"), cfg, true, null)
         val words = stats.drain()!!
         assertTrue(words, words.startsWith("n=3,ex=2,fz=0,cd=0,no=1"))
-        assertTrue("every lookup timed, 2 ms each: the 1–5 ms band", ",t1=0,t5=4,t20=0,tx=0" in words)
+        assertTrue("every lookup timed, 2 ms each, the repeated address answered from the zone memory: $words", ",t1=0,t5=3,t20=0,tx=0" in words)
         assertTrue("telemetry detail rules", Regex("^[a-z0-9_.:=,-]{1,96}$").matches(words))
         assertNull("drained: nothing until the next lookup", stats.drain())
         engine.evaluate(ride("برج المملكه"), cfg, true, null)
-        assertTrue("an address seen before is not counted again, its time is", stats.drain()!!.startsWith("n=0,ex=0,fz=0,cd=0,no=0,t1=0,t5=1"))
+        // An address seen before is answered from the zone memory: no new address and no lookup to time.
+        assertNull("an address seen before is no lookup", stats.drain())
     }
 
     @Test fun nothing_is_counted_when_no_zone_needs_the_place_or_for_an_engine_without_stats() {

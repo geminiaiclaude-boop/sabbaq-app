@@ -196,6 +196,8 @@ class BoltScreenReader(private val config: EngineConfig) {
     }
 
     private fun fare(text: String): Double? {
+        // A rate per kilometre is never the fare, wherever it is read from (audit 01 M-11).
+        if (PER_KM.found(text)) return null
         if (PRICE.found(text)) return JeenyLexicon.amount(PRICE.groupNotBlank(text, 1, 2))
         if (NET_FARE.found(text)) return JeenyLexicon.amount(NET_FARE.group(text, 1, 2))
         return null

@@ -29,6 +29,9 @@ object ProfileGate {
             return Result((it as? EnginePolicy.Invalid)?.errors ?: listOf(it.message ?: "invalid"), emptyList(), 0, 0)
         }
         val base = active?.let { EnginePolicy.parse(buildJsonObject { put("version", 1); put("body", it) }).getOrNull() }
+        // The fixed negative screens carry no ride-app version: they are replayed as the version the profile targets, or a
+        // profile bound to one version never applied to them and the guard passed everything.
+        val target = ((profile["versions"] as? JsonObject)?.get("from") as? JsonPrimitive)?.takeIf { it.isString }?.content
         val rows = ArrayList<Row>()
         var applied = 0; var offers = 0
         for (row in samples + negatives) {
@@ -36,10 +39,10 @@ object ProfileGate {
             fun s(k: String) = (o[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
             val root = (o["nodes"] as? JsonArray)?.let { SampleReplay.tree(SampleReplay.nodesOf(it)) } ?: continue
             val provider = s("provider") ?: "jeeny"
-            val version = s("target_app_version")
+            val negative = (o["negative"] as? JsonPrimitive)?.content == "true"
+            val version = s("target_app_version") ?: if (negative) target else null
             val before = SampleReplay.read(root, provider, base?.let { EngineConfig(policy = it) } ?: EngineConfig(), version)
             val after = SampleReplay.read(root, provider, EngineConfig(policy = policy), version)
-            val negative = (o["negative"] as? JsonPrimitive)?.content == "true"
             val harm = if (negative && after.offer) "negative_made_offer" else SampleReplay.harm(before, after, policy.tap.maxTargetShare)
             rows += Row(s("id"), s("reason"), before, after, harm)
             // The fixed set only guards: it never counts as a sample the profile applied to.

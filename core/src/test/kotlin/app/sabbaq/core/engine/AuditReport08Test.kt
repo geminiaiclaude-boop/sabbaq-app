@@ -196,7 +196,7 @@ class AuditReport08Test {
             FakeNode(text = "نقدًا", rect = row(1450)),
             FakeNode(text = "حي الملقا، الرياض", rect = row(1500)), FakeNode(text = "حي النرجس، الرياض", rect = row(1600)),
             FakeNode(text = "قبول العرض", className = "android.widget.Button", isClickable = true, rect = Bounds(100, 2200, 980, 2290))))
-        val sample = ScreenSampler.capture(card, ScreenSampler.vocabulary())
+        val sample = ScreenSampler.capture(card, ScreenSampler.vocabulary(), verbatim = true)
         val root = SampleReplay.tree(sample.nodes.map { n ->
             SampleReplay.Node(n.text, n.className, n.viewId, n.clickable, n.enabled, Bounds(n.bounds[0], n.bounds[1], n.bounds[2], n.bounds[3]), n.depth)
         })!!

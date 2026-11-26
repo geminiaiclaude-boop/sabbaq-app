@@ -18,7 +18,8 @@ class AuditReport01ReopenedTest {
             line("pickup", "حي النرجس", 1500),
             line("destination", "حي الملقا", 1600),
             FakeNode(text = "قبول العرض", isClickable = true, rect = Bounds(60, 2136, 1020, 2280))))
-        val ride = JeenyScreenReader(EngineConfig(), { 0L }).read(root, 2400, minutesSettled = true)
+        // A destination rule, so the addresses are read (audit 01 M-8).
+        val ride = JeenyScreenReader(EngineConfig(destCheckEnabled = true, destKeywords = "مطار"), { 0L }).read(root, 2400, minutesSettled = true)
         assertEquals("حي الملقا", ride?.destination)
         assertEquals("حي النرجس", ride?.pickup)
     }

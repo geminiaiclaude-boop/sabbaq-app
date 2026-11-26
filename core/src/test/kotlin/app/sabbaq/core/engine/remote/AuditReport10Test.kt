@@ -232,17 +232,19 @@ class AuditReport10Test {
 
     // UPG-10: the package's hold went to the phone as one number; its fare and destination parts go with it.
     @Test fun upg10_the_package_sends_the_parts_of_its_hold() {
-        val cfg = EngineConfig(priceEnabled = true, minPrice = 10.0)
+        // A destination rule and a card whose destination is not drawn yet: the hold is the destination's part. (A card
+        // without its fare under a price condition is never decided and is read again, RideApps 2026-11-24: no fare hold.)
+        val cfg = EngineConfig(destCheckEnabled = true, destKeywords = "مطار")
         assertEquals("ok", EngineCode.configure(EngineConfigStore.encode(cfg), ""))
         try {
             var top = 1000
             fun line(text: String) = FakeNode(text = text, rect = Bounds(60, top, 1020, top + 60).also { top += 70 })
-            val noFare = tree(FakeNode(rect = Bounds(0, 0, 1080, 2400), children = listOf(line("يبعد 4 دقائق"), line("حي النرجس"), line("حي الملقا"),
+            val oneAddress = tree(FakeNode(rect = Bounds(0, 0, 1080, 2400), children = listOf(line("يبعد 4 دقائق"), line("⃁ 25.50"), line("حي النرجس"),
                 FakeNode(text = "قبول العرض", isClickable = true, rect = Bounds(60, 2136, 1020, 2280)))))
-            val answer = EngineCode.decodeRide(EngineCode.read("jeeny", null, 2400, noFare, true, false, 0L, 0, 0, false), emptyList())
-            assertTrue("a fare wait: $answer", (answer.holdMs ?: 0L) > 0L)
-            assertEquals(answer.holdMs, answer.priceHoldMs)
-            assertEquals(0L, answer.destinationHoldMs)
+            val answer = EngineCode.decodeRide(EngineCode.read("jeeny", null, 2400, oneAddress, true, false, 0L, 0, 3, false), emptyList())
+            assertTrue("a destination wait: $answer", (answer.holdMs ?: 0L) > 0L)
+            assertEquals(answer.holdMs, answer.destinationHoldMs)
+            assertEquals(0L, answer.priceHoldMs)
         } finally {
             EngineCode.configure(EngineConfigStore.encode(EngineConfig()), "")
         }

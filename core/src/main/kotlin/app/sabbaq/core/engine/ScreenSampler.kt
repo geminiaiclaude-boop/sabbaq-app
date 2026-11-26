@@ -64,10 +64,22 @@ object ScreenSampler {
         // A rider's chat is never kept word for word (audit A1-02), nor a trip screen: a live tree read later on a slow
         // thread may show the trip the driver has just taken, with the rider's name (audit A2-06). The same screen again,
         // redacted.
-        if (verbatim && (sample.nodes.any { isChatMark(it.viewId) || isChatMark(it.text) || isTripText(it.text) || isTripId(it.viewId) } || chatDescribed(root, maxNodes))) {
+        if (verbatim && (sample.nodes.any { isChatMark(it.viewId) || isChatMark(it.text) || isTripText(it.text) || isTripId(it.viewId) } || chatDescribed(root, maxNodes) || tripIdIn(root, maxNodes))) {
             return captureOnce(root, known, offerLabels, besideNumber, verbatim = false, maxNodes = maxNodes)
         }
         return sample
+    }
+
+    /** A Bolt or Petra trip element on the screen itself: the sample keeps no id it does not know (audit 11 UPG-06). */
+    private fun tripIdIn(root: UiNode, cap: Int): Boolean {
+        val queue = ArrayDeque<UiNode>().apply { addLast(root) }
+        var seen = 0
+        while (queue.isNotEmpty() && seen++ < cap) {
+            val n = queue.removeFirst()
+            if (isTripId(runCatching { n.viewId }.getOrNull())) return true
+            for (i in 0 until n.childCount) n.child(i)?.let { queue.addLast(it) }
+        }
+        return false
     }
 
     /** A chat screen named in a node's description while the node shows a text (the sample keeps the text only). */

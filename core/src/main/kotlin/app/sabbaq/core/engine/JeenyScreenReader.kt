@@ -203,6 +203,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         var pickupLabelled: String? = null
         var dropoffLabelled: String? = null
         var nextLabel = 0
+        var addressSeen = false
         // Where each pickup / destination icon and each address line sit (audit 01 N-1): an icon belongs to the address on
         // its own line, whatever order the walk met them in (a deeper address text came after both icons, and the second
         // icon took the first address).
@@ -282,7 +283,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                     continue
                 }
                 val disabled = !node.isEnabledSafe()
-                if (!online && lex.online.found(norm)) online = true
+                if (!online && onlineStatus(norm)) online = true
                 if (!activeRide && lex.activeRide.found(norm)) activeRide = true
                 if (!tripDetails && (TRIP_DETAILS.any { it in lower } || (node.isClickable && lower.trim() in DIRECTIONS))) tripDetails = true
 
@@ -394,9 +395,11 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 val isAccept = isAcceptLabel(norm)
                 val isReject = lex.reject.found(norm)
 
-                if ((collect || (addressWhenNoPrice && price == null && fallbackPrice == null)) &&
-                    !disabled && !isAccept && !isReject && isAddressCandidate(rawText, norm, lower)
-                ) {
+                val addressLike = !disabled && !isAccept && !isReject && isAddressCandidate(rawText, norm, lower)
+                // An address line is evidence of an offer for the accept beside «reject» whether or not addresses are
+                // collected: a driver with no destination rule collects none, and the icon accept was never found.
+                if (addressLike) addressSeen = true
+                if ((collect || (addressWhenNoPrice && price == null && fallbackPrice == null)) && addressLike) {
                     val address = rawText.trim()
                     addresses += address
                     if (iconMarks.isNotEmpty() || nextLabel != 0) runCatching { node.bounds() }.getOrNull()?.let { b ->
@@ -469,7 +472,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
             accept = node; clickX = b.centerX; clickY = b.centerY
             acceptViewId = node.viewIdSafe(); acceptWord = LEARNED_ACCEPT_ID
         }
-        if (accept == null && reject != null && switches.besideRejectFallback && hasAnyPrice && minutes != null && addresses.isNotEmpty()) {
+        if (accept == null && reject != null && switches.besideRejectFallback && hasAnyPrice && minutes != null && (addresses.isNotEmpty() || addressSeen)) {
             findBesideReject(root, reject)?.let { (node, x, y) ->
                 accept = node; clickX = x; clickY = y
             }
@@ -578,6 +581,13 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
     }
 
     /** Address rule (`Pk.callback`): readable text that is not a value, a label or a status line. */
+    /**
+     * The driver's online status line («أنت متصل», «Online»): the word in a short line of its own, never inside an
+     * address («Online Store, Al Malqa» ended the read before the accept button, audit 01 N-2).
+     */
+    private fun onlineStatus(norm: String): Boolean =
+        lex.online.found(norm) && ',' !in norm && '،' !in norm && norm.trim().split(Regex("\\s+")).size <= 3
+
     private fun isAddressCandidate(raw: String, norm: String, lower: String): Boolean {
         if (raw.isBlank() || raw.length <= 2) return false
         // Only at the start: «الصافية» is a real district.
@@ -585,7 +595,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         val plain = lower.replace('’', '\'').replace('‘', '\'').replace('ʼ', '\'')
         if (plain.startsWith("صافي") || NOT_ADDRESS.any { it in plain } || RIDE_CHIP.any { plain.startsWith(it) } || plain.trim() in RIDE_TYPE ||
             SplitFare.isEarning(plain, config.policy.words("jeeny.earn_words"))) return false
-        if (lex.noiseWord.found(norm) || lex.online.found(norm)) return false
+        if (lex.noiseWord.found(norm) || onlineStatus(norm)) return false
         if (JeenyLexicon.LEADING_DISTANCE.found(lower) || lex.time.found(norm)) return false
         if (norm.startsWith("يبعُد") || norm.startsWith("يبعد")) return false
         if (JeenyLexicon.NUMERIC_ONLY.matches(raw)) return false

@@ -183,6 +183,8 @@ class JeenyScreenReaderTest {
         ))
         val ride = reader(EngineConfig(destCheckEnabled = true)).read(root, height)!!
         assertSame(icon, ride.acceptNode)
+        // A driver with no destination rule collects no address: the address line still counts as the offer's evidence.
+        assertSame(icon, reader(EngineConfig()).read(root, height)!!.acceptNode)
     }
 
     @Test
@@ -191,7 +193,8 @@ class JeenyScreenReaderTest {
             FakeNode(text = "حي النرجس", rect = row(1650)),
             FakeNode(text = "مطار الملك خالد الدولي", rect = row(1750)),
         ))
-        val ride = reader(EngineConfig(destCheckEnabled = true)).read(root, height)!!
+        // Addresses are collected when a rule needs them (audit 01 M-8: a destination switch with no word is no rule).
+        val ride = reader(EngineConfig(destCheckEnabled = true, destKeywords = "مطار")).read(root, height)!!
         assertEquals("مطار الملك خالد الدولي", ride.destination)
         // The reference engine's noise list has no «طلب», so the card header is the first address it collects.
         assertEquals(listOf("طلب جديد", "حي النرجس", "مطار الملك خالد الدولي"), ride.addresses)

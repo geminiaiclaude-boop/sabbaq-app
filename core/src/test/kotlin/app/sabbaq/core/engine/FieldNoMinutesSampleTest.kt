@@ -84,7 +84,10 @@ class FieldNoMinutesSampleTest {
     })!!
 
     @Test fun an_offer_without_a_minutes_number_is_an_offer_with_unknown_minutes() {
-        for (config in listOf(EngineConfig(), EngineConfig(priceEnabled = true, minPrice = 5.0), EngineConfig(timeEnabled = true, maxTime = 10))) {
+        // With a time condition the frame without the number waits for it (c4a88d99, 2026-11-24: Jeeny draws the number a
+        // moment later); without one it is decided at once as an offer with unknown minutes.
+        assertEquals("no_minutes", SampleReplay.read(root(), "jeeny", EngineConfig(timeEnabled = true, maxTime = 10), "24.1.0").miss)
+        for (config in listOf(EngineConfig(), EngineConfig(priceEnabled = true, minPrice = 5.0))) {
             val read = SampleReplay.read(root(), "jeeny", config, "24.1.0")
             println("offer=${read.offer} price=${read.price} min=${read.minutes} miss=${read.miss}")
             assertTrue("missed: ${read.miss}", read.offer)
