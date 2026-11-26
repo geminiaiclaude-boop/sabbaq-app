@@ -7,12 +7,18 @@ import app.sabbaq.core.engine.remote.EngineCodeSignature
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.io.InputStream
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
  * The remote engine's package on the phone (docs/REMOTE_ENGINE_CODE.md): downloaded once per version, kept in the app's
  * own files so it runs offline and from the first screen after a restart, and never used unless its SHA-256 is the one
  * the policy names and the publisher's key signed it ([EngineCodeSignature]). A package that fails is deleted.
+ *
+ * The package streams to its file and is checked as it streams (audit 10 UPG-08): no copy of its megabytes is held in
+ * memory to check it, and the sandbox reads it from the file where the WebView can. The package that last ran well stays
+ * on the phone until a newer one has loaded and passed its self-test ([keepOnly], audit 10 UPG-09).
  */
 object RemoteEngineStore {
     private const val DIR = "engine_code"
@@ -33,48 +39,73 @@ object RemoteEngineStore {
     fun originProblem(url: String, origin: String = this.origin): String? =
         if (origin.startsWith("https://") && url.startsWith(origin) && PACKAGE_NAME.matches(url.removePrefix(origin))) null else "origin"
 
-    private fun file(context: Context, ref: EnginePolicy.EngineCodeRef) = File(File(context.filesDir, DIR), "engine_${ref.version}_${ref.sha256.take(16)}.js")
+    private fun dir(context: Context) = File(context.filesDir, DIR)
+    private fun file(context: Context, ref: EnginePolicy.EngineCodeRef) = File(dir(context), name(ref))
 
-    /** The verified package's bytes, from the phone or downloaded now; null with the reason when it cannot be used. */
-    fun fetch(context: Context, ref: EnginePolicy.EngineCodeRef): Pair<ByteArray?, String?> {
+    /** The package's file name on the phone: its version and digest, as the publisher names it. */
+    fun name(ref: EnginePolicy.EngineCodeRef) = "engine_${ref.version}_${ref.sha256.take(16)}.js"
+
+    /** The verified package's file, from the phone or downloaded now; null with the reason when it cannot be used. */
+    fun fetchFile(context: Context, ref: EnginePolicy.EngineCodeRef): Pair<File?, String?> {
         val cached = file(context, ref)
         if (cached.isFile) {
-            val bytes = runCatching { cached.readBytes() }.getOrNull()
-            if (bytes != null && verify(bytes, ref) == null) return bytes to null
+            val digest = runCatching { cached.inputStream().use { digestOf(it, MAX_BYTES) } }.getOrNull()
+            if (digest != null && verify(digest, ref) == null) return cached to null
             cached.delete()
         }
         originProblem(ref.url)?.let { return null to it }
-        val bytes = runCatching {
-            client.newCall(Request.Builder().url(ref.url).build()).execute().use { response ->
-                if (!response.isSuccessful) return null to "http_${response.code}"
-                val body = response.body ?: return null to "empty"
-                if (body.contentLength() > MAX_BYTES) return null to "too_large"
-                body.byteStream().use { input ->
-                    // Sized to the announced length: no doubling copies of a megabytes package on a small phone.
-                    val out = java.io.ByteArrayOutputStream(body.contentLength().takeIf { it in 1..MAX_BYTES }?.toInt() ?: (1024 * 1024))
-                    val buf = ByteArray(64 * 1024)
-                    var total = 0L
-                    while (true) {
-                        val n = input.read(buf); if (n < 0) break
-                        total += n; if (total > MAX_BYTES) return null to "too_large"
-                        out.write(buf, 0, n)
-                    }
-                    out.toByteArray()
+        val target = dir(context).apply { mkdirs() }
+        // Its own name per download: a download cut by a restart never leaves half a file under the name another reads.
+        val tmp = runCatching { File.createTempFile("eng_", ".tmp", target) }.getOrElse { return null to "storage" }
+        try {
+            val problem = runCatching {
+                client.newCall(Request.Builder().url(ref.url).build()).execute().use { response ->
+                    if (!response.isSuccessful) return@runCatching "http_${response.code}"
+                    val body = response.body ?: return@runCatching "empty"
+                    if (body.contentLength() > MAX_BYTES) return@runCatching "too_large"
+                    val digest = body.byteStream().use { input ->
+                        java.io.FileOutputStream(tmp).use { out ->
+                            digestOf(input, MAX_BYTES) { buf, n -> out.write(buf, 0, n) }.also { out.fd.sync() }
+                        }
+                    } ?: return@runCatching "too_large"
+                    verify(digest, ref)
                 }
-            }
-        }.getOrElse { return null to "network" }
-        verify(bytes, ref)?.let { return null to it }
-        runCatching {
-            cached.parentFile?.mkdirs()
-            val tmp = File(cached.parentFile, cached.name + ".tmp")
-            tmp.writeBytes(bytes)
-            if (!tmp.renameTo(cached)) tmp.delete()
-            // Older versions' packages go: one engine at a time on the phone.
-            cached.parentFile?.listFiles()?.filter { it != cached }?.forEach { it.delete() }
+            }.getOrElse { "network" }
+            if (problem != null) return null to problem
+            if (!tmp.renameTo(cached)) return null to "storage"
+            return cached to null
+        } finally {
+            tmp.delete()
         }
-        return bytes to null
     }
 
-    private fun verify(bytes: ByteArray, ref: EnginePolicy.EngineCodeRef): String? =
-        EngineCodeSignature.problem(bytes, ref.version, ref.api, ref.mode, ref.sha256, ref.sig, BuildConfig.ENGINE_CODE_PUBLIC_KEY)
+    /**
+     * The SHA-256 of [input] as it is read, each chunk handed to [sink] too; null past [max] bytes. 64 KB at a time: the
+     * memory a check takes is the buffer, not the package.
+     */
+    internal fun digestOf(input: InputStream, max: Long, sink: (ByteArray, Int) -> Unit = { _, _ -> }): String? {
+        val md = MessageDigest.getInstance("SHA-256")
+        val buf = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val n = input.read(buf); if (n < 0) break
+            total += n; if (total > max) return null
+            md.update(buf, 0, n)
+            sink(buf, n)
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * Once a package passed its self-test: it and the one that ran before it ([previous]) are kept, every other file
+     * goes. The previous one is the package the policy goes back to when the new one is withdrawn, and it then loads at
+     * once even with no network.
+     */
+    fun keepOnly(context: Context, current: EnginePolicy.EngineCodeRef, previous: EnginePolicy.EngineCodeRef?) {
+        val keep = setOfNotNull(name(current), previous?.let(::name))
+        runCatching { dir(context).listFiles()?.filter { it.name !in keep }?.forEach { it.delete() } }
+    }
+
+    private fun verify(digest: String, ref: EnginePolicy.EngineCodeRef): String? =
+        EngineCodeSignature.problemOfDigest(digest, ref.version, ref.api, ref.mode, ref.sha256, ref.sig, BuildConfig.ENGINE_CODE_PUBLIC_KEY)
 }

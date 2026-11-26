@@ -66,7 +66,7 @@ class AuditReport02Test {
         assertTrue("!allowed() -> Unit" in h)
         assertTrue("accepted != null && allowed() && config().tripModeEnabled" in h)
         val watched = h.substringAfter("fun onWatchedEvent(").substringBefore("fun onEvent(")
-        assertTrue("if (RemoteEngine.hosts && allowed()) hostEvent(event)" in watched)
+        assertTrue("if (hosting() && allowed()) hostEvent(event)" in watched)
         assertFalse("the phone's own cycle never reads it", "bookRootRead" in watched)
         assertTrue("host.onWatchedEvent(event)" in src("app/sabbaq/service/SabbaqA11yService.kt"))
     }

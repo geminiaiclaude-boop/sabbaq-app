@@ -49,23 +49,27 @@ fun main(args: Array<String>) {
         val height = root.bounds().bottom.coerceAtLeast(1)
         var clock = 1_000_000L
 
+        // The sample's own ride app (audit 10 UPG-15: every sample was replayed as Jeeny's).
+        val rideApp = when (o["provider"]?.jsonPrimitive?.contentOrNull) { "bolt" -> RideApp.BOLT; "petra" -> RideApp.PETRA; else -> RideApp.JEENY }
+        val pkg = RideApps.packagesOf(rideApp).first()
         // The phone's cycle on this screen, its waits over: one settled read and the flow's verdict.
         val wireRoot = wire.first()
-        val ride = RideApps.read(RideApp.JEENY, wireRoot, height, cfg, null, { clock }, minutesSettled = true, appVersion = version)
-        val phone = OfferFlow({ clock }).onFrame(ride, cfg, fromRoot = true, isJeeny = true, parseMs = 0L, frameDetectedMs = clock, verify = {
+        val ride = RideApps.read(rideApp, wireRoot, height, cfg, null, { clock }, minutesSettled = true, appVersion = version)
+        val phone = OfferFlow({ clock }).onFrame(ride, cfg, fromRoot = true, isJeeny = rideApp == RideApp.JEENY, parseMs = 0L, frameDetectedMs = clock,
+            isBolt = rideApp == RideApp.BOLT, verify = {
             app.sabbaq.core.engine.PostAcceptOutcome.Inconclusive }, onPendingOutcome = {})
         val phoneKind = when (phone) { is FlowAction.Tap -> "tap:" + wire.indexOf(phone.ride.acceptNode); is FlowAction.Rejected -> "rejected:" + phone.decision.reason; else -> "none" }
 
         // The package's cycle: events, reads of the same screen, its timers fired at once, until it taps or stops.
         val host = AcceptHost({ cfg }, { clock })
-        var input: JsonObject = buildJsonObject { put("e", "event"); put("type", 2048); put("pkg", RideApps.JEENY_PACKAGE); put("t", clock) }
+        var input: JsonObject = buildJsonObject { put("e", "event"); put("type", 2048); put("pkg", pkg); put("t", clock) }
         var hostKind = "none"
         val queue = ArrayDeque<JsonObject>().apply { add(input) }
         var steps = 0
         while (queue.isNotEmpty() && steps++ < 40) {
             val cmds = host.handle(queue.removeFirst())["cmds"]!!.jsonArray.map { it.jsonObject }
             for (c in cmds) when ((c["c"] as JsonPrimitive).content) {
-                "read" -> queue.add(buildJsonObject { put("e", "read"); put("id", c["id"]!!.jsonPrimitive.content); put("pkg", RideApps.JEENY_PACKAGE); put("tree", tree); version?.let { put("ver", it) } })
+                "read" -> queue.add(buildJsonObject { put("e", "read"); put("id", c["id"]!!.jsonPrimitive.content); put("pkg", pkg); put("tree", tree); version?.let { put("ver", it) } })
                 "timer" -> { val id = c["id"]!!.jsonPrimitive.content; if (!id.startsWith("wd") && !id.startsWith("retry")) { clock += c["ms"]!!.jsonPrimitive.content.toLong(); queue.add(buildJsonObject { put("e", "timer"); put("id", id) }) } }
                 "tap" -> if (hostKind == "none") hostKind = "tap:" + c["node"]!!.jsonPrimitive.content
                 "report" -> if (c["kind"]?.jsonPrimitive?.content == "rejected" && hostKind == "none")

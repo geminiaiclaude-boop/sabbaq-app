@@ -160,6 +160,8 @@ class EngineHost(
         val miss: Miss? = null,
         /** The remote package's plan for this frame (FramePlan), when it read it. */
         val plan: Pair<Long?, Boolean?>? = null,
+        /** The fare's and the destination's parts of the package's hold, when it sent them (EngineCode.Answer). */
+        val planParts: Pair<Long?, Long?>? = null,
     )
 
     /** The driver saved settings: forget zone verdicts made with the old lists, follow the location need. */
@@ -222,15 +224,50 @@ class EngineHost(
      */
     fun onWatchedEvent(event: AccessibilityEvent) {
         if (destroyed || tripMode.busy) return
-        if (RemoteEngine.hosts && allowed()) hostEvent(event)
+        if (hosting() && allowed()) hostEvent(event)
     }
+
+    /**
+     * Whether the package runs the accept cycle for this event (EngineHooks.HOST), switching the phone's own cycle off or
+     * back on as the package comes and goes (audit 10 UPG-03): one cycle at a time, never both on the same offer. A tap
+     * of the phone's own still waiting for its confirmation is finished by the phone first.
+     */
+    private fun hosting(): Boolean {
+        val hosts = RemoteEngine.hosts
+        if (hosts && !hostMode && flow.pending == null) {
+            hostMode = true
+            synchronized(bookingLock) { inFlight.forEach { it.set(true) }; inFlight.clear(); bookedFrame = null }
+            flow.reset()
+            hostOrder.clear()
+            hostBacklog.clear()
+            // Whatever the package kept from an earlier time it hosted is dropped: its timers did not survive.
+            hostSend(kotlinx.serialization.json.buildJsonObject { put("e", "reset") })
+        } else if (!hosts && hostMode) {
+            hostMode = false
+            clearHostTimers()
+            releaseHostScreens()
+            hostOrder.clear()
+            hostBacklog.clear()
+            main.removeCallbacks(hostDrain)
+            // Trip mode's watch of the other ride app ends with the package that asked for it.
+            listener.onTripModePackages(emptySet())
+            TelemetryRepository.trace(TelemetryStage.UPDATE_STATE, "rc_host_off")
+        }
+        return hostMode
+    }
+    @Volatile private var hostMode = false
 
     fun onEvent(event: AccessibilityEvent) {
         if (destroyed) return
         // Trip mode is working in the other ride app: nothing there is an offer to take.
         if (tripMode.busy) return
-        // A package that runs the whole cycle (EngineHooks.HOST) gets the event; without its answer the phone runs it.
-        if (RemoteEngine.hosts && allowed() && hostEvent(event)) return
+        // A package that runs the whole cycle (EngineHooks.HOST) gets the event, answered or not: an event it could not
+        // take yet is sent again in order, never read by the phone's own cycle beside it (audit 10 UPG-03).
+        if (hosting()) {
+            noteEventLag(event.eventTime)
+            if (allowed()) hostEvent(event)
+            return
+        }
         noteEventLag(event.eventTime)
         val type = event.eventType
         if (type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
@@ -364,6 +401,7 @@ class EngineHost(
         var parsed: ParsedRide? = null
         var miss: Miss? = null
         var plan: Pair<Long?, Boolean?>? = null
+        var planParts: Pair<Long?, Long?>? = null
         if (!abort.get()) {
             // While a tap waits for its confirmation the active window can be another app's (a heads-up, the keyboard,
             // a messenger: 3 of 7 unconfirmed taps, 2026-11-11..13) and the ride app's trip screen sits behind it.
@@ -380,7 +418,7 @@ class EngineHost(
                 // reads the same screen with the built-in engine (RemoteEngine).
                 val remote = RemoteEngine.read(app, version, height, LiveNode(root), settled, false, cfg,
                     RemoteEngine.Frame(SystemClock.elapsedRealtime() - frame.detectedAtMs, frame.priceHolds, frame.rereads, flow.pending != null))
-                if (remote != null) plan = remote.holdMs to remote.reread
+                if (remote != null) { plan = remote.holdMs to remote.reread; planParts = remote.priceHoldMs to remote.destinationHoldMs }
                 if (remote != null) {
                     parsed = remote.ride
                     val why = remote.missReason
@@ -408,7 +446,7 @@ class EngineHost(
         // A read that reached the end is decided even when a newer booking came meanwhile (BookedRead).
         val next = BookedRead.next(began = root != null, replaced = abort.get(), gaveUp = parsed?.aborted == true)
         synchronized(bookingLock) { inFlight.remove(abort) }
-        val result = BookedResult(root, parsed, start, SystemClock.uptimeMillis() - start, next, miss, plan)
+        val result = BookedResult(root, parsed, start, SystemClock.uptimeMillis() - start, next, miss, plan, planParts)
         postSafe("booked") { span('A') { finishBookedRead(frame, result) } }
     }
 
@@ -455,14 +493,9 @@ class EngineHost(
             val (priceHold, destinationHold) = FramePlan.holdParts(result.parsed, config(), elapsed, frame.priceHolds, waiting)
             val hold = RemotePlan.hold(result.plan?.first, maxOf(priceHold, destinationHold))
             if (hold > 0L) {
-                // The package's pause is the destination's when the phone's own plan says so, the fare's when it waits for the
-                // fare, and neither's when the phone waits for nothing: a pause of the package alone is no fare wait, and
-                // counted as one it told the timing tune a fare was waited for (audit 09 P1-5).
-                val next = when {
-                    destinationHold > priceHold -> frame.afterPriceHold(0L, hold)
-                    priceHold > 0L -> frame.afterPriceHold(hold, 0L)
-                    else -> frame.afterPriceHold(0L, 0L)
-                }
+                // What the pause waited for: the package's own parts, else the phone's plan says (RemotePlan.parts).
+                val (pricePart, destinationPart) = RemotePlan.parts(hold, result.planParts?.first, result.planParts?.second, priceHold, destinationHold)
+                val next = frame.afterPriceHold(pricePart, destinationPart)
                 postSafe("hold", hold) { if (allowed() && flow.pending == null) bookRootRead(next) }
                 return
             }
@@ -600,6 +633,8 @@ class EngineHost(
     /** Nodes of the screens read for the package, by read id; the oldest go when more than [HOST_READS] are kept. */
     /** When the phone read each of [hostReads] (elapsed clock), kept to the same ids. */
     private val hostReadAt = HashMap<String, Long>()
+    /** The reads of [hostReads] taken of the ride app's window behind another app's. */
+    private val hostBehind = HashSet<String>()
     private val hostReads = object : LinkedHashMap<String, List<UiNode>>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<UiNode>>?) = size > HOST_READS
     }
@@ -612,7 +647,7 @@ class EngineHost(
      */
     private fun releaseHostScreens() {
         hostSource = null
-        synchronized(hostReads) { hostReads.clear(); hostReadAt.clear() }
+        synchronized(hostReads) { hostReads.clear(); hostReadAt.clear(); hostBehind.clear() }
     }
 
     private val releaseIdleHost: Runnable = object : Runnable {
@@ -631,34 +666,90 @@ class EngineHost(
     @Volatile private var hostMapAtMs = 0L
     @Volatile private var hostSource: AccessibilityNodeInfo? = null
 
-    private fun hostEvent(event: AccessibilityEvent): Boolean {
+    private fun hostEvent(event: AccessibilityEvent) {
         // Only a ride app's events reach the package; another app's window is never handed to it.
-        if (RideApps.of(event.packageName?.toString(), app.sabbaq.core.engine.TargetApp.BOTH) == null) return false
+        if (RideApps.of(event.packageName?.toString(), app.sabbaq.core.engine.TargetApp.BOTH) == null) return
         hostSource = event.source
         main.removeCallbacks(releaseIdleHost)
         main.postDelayed(releaseIdleHost, HOST_IDLE_RELEASE_MS)
-        return hostSend(kotlinx.serialization.json.buildJsonObject {
+        val cfg = config()
+        // The event's time on the elapsed clock the package runs on (eventTime is the uptime clock's).
+        val eventAt = SystemClock.elapsedRealtime() - (SystemClock.uptimeMillis() - event.eventTime).coerceAtLeast(0L)
+        // Turbo's instant tap is decided in the package: it is told what the phone's own turbo looks at (audit 10 UPG-05).
+        val turbo = cfg.instantTurbo && screenInUse()
+        val seen = turbo && hostSource?.let { runCatching { quickScan(it, 0) }.getOrDefault(false) } == true
+        hostSend(kotlinx.serialization.json.buildJsonObject {
             put("e", "event"); put("type", event.eventType); put("pkg", event.packageName?.toString()); put("t", System.currentTimeMillis())
-            put("src", hostSource != null)
+            put("tm", eventAt); put("src", hostSource != null)
+            // A rooted phone writes the touch first, as the phone's own taps do (RootTap; audit 10 UPG-05).
+            put("root", RootShell.rooted && cfg.policy.switches.rootTap)
+            if (cfg.instantTurbo) { put("lit", turbo); put("seen", seen) }
         })
     }
 
-    /** Hands [input] to the package's host and carries out its commands; false when it gave none. */
-    private fun hostSend(input: kotlinx.serialization.json.JsonObject): Boolean {
+    /** [input] with the phone's elapsed clock: the package's waits run on it, not on the wall clock (audit 10 UPG-07). */
+    private fun stamped(input: kotlinx.serialization.json.JsonObject): kotlinx.serialization.json.JsonObject =
+        kotlinx.serialization.json.JsonObject(input + ("mono" to kotlinx.serialization.json.JsonPrimitive(SystemClock.elapsedRealtime())))
+
+    /**
+     * Hands [input] to the package's host and carries out its commands, in the order the package gave them (HostOrder).
+     * An input the package could not take yet waits behind the ones before it (HostBacklog) and is sent again; one that
+     * was sent and got no answer is not (the package may have acted on it).
+     */
+    private fun hostSend(input: kotlinx.serialization.json.JsonObject) {
         // A command's answer (a tap's result, a refusal) goes back to the package at once, inside the same call; a
         // package looping on them would nest without end on the main thread. Past [HOST_MAX_DEPTH] the answer goes on the
         // next turn of the main thread instead (audit A3-04).
-        if (hostDepth >= HOST_MAX_DEPTH) { postSafe("host") { if (RemoteEngine.hosts) hostSend(input) }; return true }
+        if (hostDepth >= HOST_MAX_DEPTH) { postSafe("host") { if (RemoteEngine.hosts) hostSend(input) }; return }
+        val stampedInput = stamped(input)
+        if (!hostBacklog.isEmpty) { hostBacklog.add(stampedInput); return }
+        if (!hostCall(stampedInput)) { hostBacklog.add(stampedInput); main.removeCallbacks(hostDrain); main.postDelayed(hostDrain, HOST_RETRY_MS) }
+    }
+
+    /** One call on the main thread; false when the package could not take it yet. */
+    private fun hostCall(input: kotlinx.serialization.json.JsonObject): Boolean {
         val cfg = config()
         hostDepth++
         try {
-            val answer = RemoteEngine.hook(EngineHooks.HOST, input, cfg) ?: return false
-            hostRun(answer, cfg)
-            return true
+            return when (val r = RemoteEngine.host(input, cfg)) {
+                is RemoteEngine.HostCall.Answer -> { hostApply(r.json, cfg); true }
+                RemoteEngine.HostCall.Busy -> false
+                RemoteEngine.HostCall.Lost -> true
+            }
         } finally {
             hostDepth--
         }
     }
+
+    /** The inputs that waited, sent again in order while the package takes them. */
+    private val hostDrain: Runnable = object : Runnable {
+        override fun run() {
+            if (destroyed) return
+            if (!RemoteEngine.hosts) { hostBacklog.clear(); return }
+            while (true) {
+                val next = hostBacklog.first() ?: break
+                if (!hostCall(next)) { main.postDelayed(this, HOST_RETRY_MS); break }
+                hostBacklog.removeFirst()
+            }
+        }
+    }
+
+    /** An answer of the package: run now in its order, or held until the answer before it comes (HostOrder). */
+    private fun hostApply(answer: kotlinx.serialization.json.JsonObject, cfg: EngineConfig) {
+        val ready = hostOrder.offer(answer)
+        ready.forEach { hostRun(it, cfg) }
+        if (hostOrder.waiting) { main.removeCallbacks(hostFlush); main.postDelayed(hostFlush, RemoteEngine.READ_TIMEOUT_MS) }
+        else main.removeCallbacks(hostFlush)
+    }
+
+    /** The answer the held ones waited for did not come within a read's time: it was lost, and they run as they are. */
+    private val hostFlush: Runnable = Runnable {
+        if (destroyed || !RemoteEngine.hosts) { hostOrder.clear(); return@Runnable }
+        val cfg = config()
+        hostOrder.flush().forEach { hostRun(it, cfg) }
+    }
+    private val hostOrder = HostOrder()
+    private val hostBacklog = HostBacklog()
     private var hostDepth = 0
 
     private fun hostRun(answer: kotlinx.serialization.json.JsonObject, cfg: EngineConfig) {
@@ -678,8 +769,13 @@ class EngineHost(
     private fun hostDeliverRead(input: kotlinx.serialization.json.JsonObject) {
         if (!RemoteEngine.hosts) return
         val cfg = config()
-        val answer = RemoteEngine.hook(EngineHooks.HOST, input, cfg, RemoteEngine.READ_TIMEOUT_MS, onMain = false) ?: return
-        postSafe("host") { if (RemoteEngine.hosts) hostRun(answer, cfg) }
+        val answer = (RemoteEngine.host(stamped(input), cfg, RemoteEngine.READ_TIMEOUT_MS, onMain = false) as? RemoteEngine.HostCall.Answer)?.json ?: return
+        postSafe("host") {
+            if (!RemoteEngine.hosts) return@postSafe
+            hostApply(answer, cfg)
+            // The main thread's inputs that waited behind this read go now.
+            if (!hostBacklog.isEmpty) { main.removeCallbacks(hostDrain); main.post(hostDrain) }
+        }
     }
 
     /** Posts [input] to the package from any thread, on the main thread where its commands run. */
@@ -706,9 +802,10 @@ class EngineHost(
                 // event replaces (audit M-03).
                 val source = hostSource
                 val work = {
+                    var behind = false
                     val root = when (window) {
                         "source" -> source
-                        "ride" -> rideAppRoot(cfg)?.first
+                        "ride" -> rideAppRoot(cfg)?.also { behind = it.second }?.first
                         else -> activeOrFrontRideRoot(cfg)
                     }
                     val pkg = root?.packageName?.toString()
@@ -726,9 +823,13 @@ class EngineHost(
                         hostReads[id] = encoded.second
                         hostReadAt[id] = SystemClock.elapsedRealtime()
                         hostReadAt.keys.retainAll(hostReads.keys)
+                        if (behind) hostBehind += id else hostBehind -= id
+                        hostBehind.retainAll(hostReads.keys)
                     }
                     kotlinx.serialization.json.buildJsonObject {
                         put("e", "read"); put("id", id); if (rideWindow) put("pkg", pkg); front?.let { put("front", it) }
+                        // Behind another app's window: it may only confirm a trip (RideWindow.usable; audit 10 UPG-05).
+                        if (behind) put("bg", true)
                         appOf(root?.packageName?.toString(), cfg)?.let { a -> profileVersion(a, cfg, root)?.let { put("ver", it) } }
                         encoded?.let { put("tree", it.first) }
                     }
@@ -749,6 +850,13 @@ class EngineHost(
                     val read = c.s("read")?.let { synchronized(hostReads) { hostReadAt[it] } }
                     HostOffer(identity, if (read != null) minOf(read, told) else told)
                 }
+                // A node of a window behind another app's is never tapped, whatever the package says (RideWindow.usable;
+                // audit 10 UPG-05: a package not aware of it would tap an offer under a messenger or a map).
+                if (node != null && c.s("read")?.let { synchronized(hostReads) { it in hostBehind } } == true) {
+                    hostOffer = null
+                    hostSend(kotlinx.serialization.json.buildJsonObject { put("e", "tapped"); put("id", id); put("method", "not_dispatched:background") })
+                    return
+                }
                 // A node the package names is a ride app's for every method, not only the click (audit A3-06).
                 if (node != null && !hostRideAppNode(node, cfg)) {
                     hostOffer = null
@@ -756,10 +864,20 @@ class EngineHost(
                     return
                 }
                 val method = try { when (c.s("method")) {
-                    "semantic" -> if (node != null && hostRideAppNode(node, cfg) && cappedClick(node, cfg.policy.timing.semanticCapMs) == TapLadder.Answer.YES) "semantic" else "not_dispatched:semantic"
+                    "semantic" -> when (if (node != null && hostRideAppNode(node, cfg)) cappedClick(node, cfg.policy.timing.semanticCapMs) else TapLadder.Answer.NO) {
+                        TapLadder.Answer.YES -> "semantic"
+                        // Held by the ride app past the cap, it may still land: the package waits for it as the phone does.
+                        TapLadder.Answer.LATE -> app.sabbaq.core.engine.remote.AcceptHost.SEMANTIC_LATE
+                        TapLadder.Answer.NO -> "not_dispatched:semantic"
+                    }
                     "gesture" -> {
                         val at = point ?: node?.bounds()?.let { TapStyle.visible(it, screenBounds()) }?.let { it.centerX to it.centerY }
-                        if (at != null && styledGesture(at.first.toFloat(), at.second.toFloat(), c.i("w") ?: TapStyle.BLIND_WIDTH, c.i("h") ?: TapStyle.BLIND_HEIGHT)) "gesture" else "not_dispatched:gesture"
+                        when {
+                            // A gesture still held is not cancelled by the next one: the button is clicked instead (P1-3).
+                            node != null && SystemClock.uptimeMillis() < gestureHeldUntil -> clickLadder(node, fromPlan = true)
+                            at != null && styledGesture(at.first.toFloat(), at.second.toFloat(), c.i("w") ?: TapStyle.BLIND_WIDTH, c.i("h") ?: TapStyle.BLIND_HEIGHT) -> "gesture"
+                            else -> "not_dispatched:gesture"
+                        }
                     }
                     "root" -> {
                         val at = point ?: node?.bounds()?.let { TapStyle.visible(it, screenBounds()) }?.let { it.centerX to it.centerY }
@@ -1556,6 +1674,8 @@ class EngineHost(
         const val HOST_MAX_CMDS = 32
         const val HOST_MAX_TIMERS = 16
         const val HOST_IDLE_RELEASE_MS = 30_000L
+        /** How soon an input the package could not take yet is sent again: one turn of a read on the isolate. */
+        const val HOST_RETRY_MS = 5L
         const val LOCATION_CHECK_MS = 15_000L
         val HOST_REASON = Regex("^host_[a-z0-9_.:-]{1,43}$")
         val HOST_DETAIL = Regex("^[a-z0-9_.:=,-]{1,96}$")

@@ -28,7 +28,9 @@ import java.util.concurrent.TimeUnit
  * every phone, slow or fast, however differently from the built-in engine it reads (that difference is the fix). The
  * built-in reader only reads a screen the remote engine gave no answer for at all (a crash or an overrun of
  * [READ_TIMEOUT_MS]), because any reading is better than none; such reads are counted (rc_read_fail) and the sandbox is
- * restarted. Nothing on the phone ever retires a live package for the built-in engine: only the server replaces it.
+ * restarted. Speed never retires a live package for the built-in engine, nor does a failure that a restart cures; only
+ * a package whose every restart fails again within its first window, three in a row, is stopped on this phone until the
+ * package or the WebView changes (rc_blocked). Otherwise only the server replaces it.
  * In "shadow" the built-in engine decides and the package is compared with it (rc_agree / rc_differ).
  */
 object RemoteEngine {
@@ -74,6 +76,8 @@ object RemoteEngine {
         @Volatile var testing = true
         /** Calls on the isolate now: it runs one at a time, so a call queued behind another waits its turn. */
         val inFlight = java.util.concurrent.atomic.AtomicInteger()
+        /** A configuration for the main thread is queued on the loader. */
+        val configuring = java.util.concurrent.atomic.AtomicBoolean()
     }
 
     /** A call that timed out only because another one held the isolate: no failure of the package. */
@@ -133,10 +137,14 @@ object RemoteEngine {
     }
 
     private fun load(context: Context, ref: EnginePolicy.EngineCodeRef) {
+        // A load queued for a package the policy no longer names does nothing (audit 10 UPG-04: going back to the running
+        // package while another was queued closed the running one, loaded the other and withdrew it: no package at all).
+        if (wanted != ref) return
         close("replaced")
         // The package itself (its version and digest), not a hash of the reference that two packages could share.
         val guardKey = SelfTestGuard.key("${ref.version}:${ref.sha256.take(16)}", webViewVersion())
         if (finalKey(context) == guardKey) { state = State.FAILED; return }
+        loadingKey = guardKey
         state = State.LOADING
         fun fail(why: String) {
             report("rc_load_fail", "v=${ref.version},why=${why.take(40)}")
@@ -158,10 +166,18 @@ object RemoteEngine {
         if (ref.api != EngineCode.API) return fail("api_${ref.api}")
         EngineCodeSignature.rollback(ref.version, floor(context))?.let { return fail(it) }
         if (!JavaScriptSandbox.isSupported()) return fail("unsupported")
-        val (bytes, problem) = RemoteEngineStore.fetch(context, ref)
-        if (bytes == null) return fail(problem ?: "fetch")
+        val (file, problem) = RemoteEngineStore.fetchFile(context, ref)
+        if (file == null) return fail(problem ?: "fetch")
         try {
-            val box = JavaScriptSandbox.createConnectedInstanceAsync(context).get(15, TimeUnit.SECONDS)
+            val connecting = JavaScriptSandbox.createConnectedInstanceAsync(context)
+            val box = try {
+                connecting.get(15, TimeUnit.SECONDS)
+            } catch (e: java.util.concurrent.TimeoutException) {
+                // A sandbox that connects after the wait was given up is closed when it does (audit 10 UPG-04: it stayed
+                // bound to its process for the life of the app).
+                connecting.addListener({ runCatching { connecting.get().close() } }, loader)
+                throw e
+            }
             sandbox = box
             // The package is megabytes: the sandbox must take a script larger than one binder transaction.
             if (!box.isFeatureSupported(JavaScriptSandbox.JS_FEATURE_EVALUATE_WITHOUT_TRANSACTION_LIMIT)) return fail("webview_old")
@@ -183,7 +199,7 @@ object RemoteEngine {
                     load(context, ref)
                 }
             }
-            iso.evaluateJavaScriptAsync(String(bytes, Charsets.UTF_8)).get(30, TimeUnit.SECONDS)
+            evaluatePackage(box, iso, file)
             val api = iso.evaluateJavaScriptAsync("String($ENGINE.engineApi())").get(5, TimeUnit.SECONDS)
             if (api != EngineCode.API.toString()) return fail("api_js_$api")
             // The newest policy schema the package reads; the packages built before schema 11 have no such call and read 10.
@@ -217,13 +233,43 @@ object RemoteEngine {
             liveHere = ref.live
             reloadGapMs = RELOAD_FIRST_MS
             selfTests.reset()
-            raiseFloor(context, ref.version)
+            loadedAtMs = SystemClock.elapsedRealtime()
+            // Only a live package raises the floor (audit 10 UPG-04): a shadow trial that was withdrawn shut the live
+            // package before it out of the phone for good, since every package below the floor is refused.
+            if (ref.live) raiseFloor(context, ref.version)
+            // The package that ran before stays on the phone, so going back to it needs no download (audit 10 UPG-09).
+            RemoteEngineStore.keepOnly(context, ref, lastGood?.takeIf { it != ref })
+            lastGood = ref
             state = State.READY
             report(if (liveHere) "rc_live" else "rc_ready", "v=${ref.version},ms=$median,mode=${ref.mode}")
         } catch (e: Exception) {
             fail(e.javaClass.simpleName.take(24))
         }
     }
+
+    /**
+     * The package into the isolate: from its file where the WebView can (no copy of its megabytes on the app's heap,
+     * audit 10 UPG-08), else as text.
+     */
+    private fun evaluatePackage(box: JavaScriptSandbox, iso: JavaScriptIsolate, file: java.io.File) {
+        if (box.isFeatureSupported(JavaScriptSandbox.JS_FEATURE_EVALUATE_FROM_FD)) {
+            android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+                iso.evaluateJavaScriptAsync(fd).get(30, TimeUnit.SECONDS)
+            }
+        } else iso.evaluateJavaScriptAsync(file.readText(Charsets.UTF_8)).get(30, TimeUnit.SECONDS)
+    }
+
+    /** The package and WebView now loading or loaded; when its last load completed; the package that last loaded well. */
+    @Volatile private var loadingKey: String? = null
+    @Volatile private var loadedAtMs = 0L
+    @Volatile private var lastGood: EnginePolicy.EngineCodeRef? = null
+    /**
+     * Loads of one package on one WebView that each failed at run time within [FAILURE_WINDOW_MS] of loading: three in a
+     * row stop the restarts (rc_blocked) until the package or the WebView changes, as a failing self-test does (audit 10
+     * UPG-04: a package that fails on real screens was restarted without end, each failed read holding an offer up to
+     * [READ_TIMEOUT_MS] before the built-in reader read it). A package that ran a whole window well starts the count again.
+     */
+    private val restarts = SelfTestGuard(limit = 3)
 
     private fun finalKey(context: Context): String? = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_FINAL, null)
 
@@ -258,7 +304,14 @@ object RemoteEngine {
         val forPackage = EnginePolicy.forPackage(policy, packageSchema)
         val key = app.sabbaq.core.Num.digest(configJson + "\u0000" + forPackage)
         if (key == a.configuredKey) return true
-        if (!wait) { loader.execute { if (!a.closed) configure(a, cfg, wait = true) }; return false }
+        // One configuration queued at a time, and one that fails counts as a failed read (audit 10 UPG-03: the main thread's
+        // host inputs, sent again while the package is not configured, queued a configuration each and never stopped).
+        if (!wait) {
+            if (a.configuring.compareAndSet(false, true)) loader.execute {
+                try { if (!a.closed && !configure(a, cfg, wait = true)) failed("configure", a) } finally { a.configuring.set(false) }
+            }
+            return false
+        }
         if (!a.configLock.tryLock(2, TimeUnit.SECONDS)) return false
         try {
             if (a.closed) return false
@@ -289,11 +342,16 @@ object RemoteEngine {
         if (state != State.READY || live) return
         val a = active ?: return
         val now = SystemClock.elapsedRealtime()
-        if (now - lastShadowMs < SHADOW_GAP_MS) return
-        lastShadowMs = now
+        // Offers and other screens are sampled apart (audit 10 UPG-12): the screens with no offer (the map, the home
+        // screen) are most of the frames, and took the one sample in [SHADOW_GAP_MS] from the offers the package is judged on.
+        val offer = built?.acceptNode != null
+        if (now - (if (offer) lastShadowOfferMs else lastShadowMs) < SHADOW_GAP_MS) return
+        if (offer) lastShadowOfferMs = now else lastShadowMs = now
         // The tree is copied here, on the read thread, before the screen moves on.
         val tree = runCatching { EngineCode.encodeTree(root, 2000) }.getOrNull() ?: return
-        loader.execute {
+        // On its own thread, one waiting at most (audit 10 UPG-08): a 500 ms comparison on the loader held a new policy's
+        // configuration and a package's load behind it.
+        shadowRunner.execute {
             if (state != State.READY || a.closed || !configure(a, cfg, wait = true)) return@execute
             val answer = readEncoded(a, app, appVersion, screenHeight, tree, minutesSettled, false, 500) ?: return@execute
             val field = differs(built, answer.ride)
@@ -301,17 +359,29 @@ object RemoteEngine {
         }
     }
 
+    @Volatile private var lastShadowOfferMs = 0L
+    private val shadowRunner = java.util.concurrent.ThreadPoolExecutor(1, 1, 30L, TimeUnit.SECONDS, java.util.concurrent.ArrayBlockingQueue(1),
+        { r -> Thread(r, "sabbaq-remote-engine-shadow").apply { isDaemon = true } }, java.util.concurrent.ThreadPoolExecutor.DiscardPolicy())
+
     /** The first field the two readings disagree on, or null when they read the same offer. */
     internal fun differs(a: ParsedRide?, b: ParsedRide?): String? = when {
         (a?.acceptNode == null) != (b?.acceptNode == null) -> "offer"
         a == null || b == null -> null
+        // Both read an offer, but not the same control to tap (audit 10 UPG-12: a package that taps the whole card
+        // instead of its button agreed, as Jeeny 24.1.0's floating card would have been tapped).
+        a.acceptNode != null && b.acceptNode != null && !sameTarget(a.acceptNode!!, b.acceptNode!!) -> "accept_target"
         a.price != b.price -> "price"
         a.minutes != b.minutes -> "minutes"
         a.destination != b.destination -> "destination"
         a.isActiveRide != b.isActiveRide -> "trip"
-        a.payment != b.payment -> "payment"
+        a.payment != b.payment || a.paymentSeen != b.paymentSeen -> "payment"
+        a.rating != b.rating || a.waitAndSave != b.waitAndSave -> "meta"
         else -> null
     }
+
+    /** The two readings name the same control: the same place on the screen (the nodes are each side's own copies). */
+    private fun sameTarget(a: UiNode, b: UiNode): Boolean =
+        runCatching { a.bounds() == b.bounds() }.getOrDefault(false)
 
     /**
      * One screen read by the remote engine, or null to read it with the built-in engine (not live, not ready, slow, or
@@ -342,16 +412,52 @@ object RemoteEngine {
      * live, no answer in time, or the package keeps it. A failed call counts as a failed read.
      */
     fun hook(point: String, input: kotlinx.serialization.json.JsonObject, cfg: EngineConfig, timeoutMs: Long = HOOK_TIMEOUT_MS,
-             onMain: Boolean = true): kotlinx.serialization.json.JsonObject? {
+             onMain: Boolean = onMainThread()): kotlinx.serialization.json.JsonObject? {
         if (!live || point !in hookPoints) return null
         val a = active ?: return null
         if (!configure(a, cfg, wait = !onMain)) return null
+        // The main thread never queues behind another call on the isolate (audit 10 UPG-08: the hooks of one frame each
+        // waited their whole timeout behind a read, up to 60 ms held); the phone's own decision stands for this one.
+        if (onMain && a.inFlight.get() > 0) return null
         return try {
             val answer = eval(a, "$ENGINE.engineHook(${quote(point)}, ${quote(input.toString())})", timeoutMs.coerceIn(1L, READ_TIMEOUT_MS))
             if (answer == null || answer == "null") null else json.parseToJsonElement(answer) as? kotlinx.serialization.json.JsonObject
         } catch (e: Exception) {
             if (e !is QueuedTimeout) failed("hook_${point}_${e.javaClass.simpleName}".take(24), a)
             null
+        }
+    }
+
+    /** What one call to the package's accept cycle gave (EngineHooks.HOST). */
+    sealed class HostCall {
+        class Answer(val json: kotlinx.serialization.json.JsonObject) : HostCall()
+        /** Not sent: the isolate is busy with another call, or not yet configured for these settings. Send it again. */
+        object Busy : HostCall()
+        /** Sent and no answer (a failure or a timeout, counted as a failed read): the package may have taken it. */
+        object Lost : HostCall()
+    }
+
+    /**
+     * One input to the package's accept cycle. Unlike [hook], an input that could not be sent is told apart ([HostCall.Busy])
+     * from one that was sent and lost (audit 10 UPG-03): the phone sends the first again in order, never runs its own
+     * cycle on it, and never sends the second again, which the package may have acted on.
+     */
+    fun host(input: kotlinx.serialization.json.JsonObject, cfg: EngineConfig, timeoutMs: Long = HOOK_TIMEOUT_MS,
+             onMain: Boolean = onMainThread()): HostCall {
+        if (!hosts) return HostCall.Lost
+        val a = active ?: return HostCall.Lost
+        if (!configure(a, cfg, wait = !onMain)) { if (!onMain) failed("configure", a); return if (onMain) HostCall.Busy else HostCall.Lost }
+        if (onMain && a.inFlight.get() > 0) return HostCall.Busy
+        return try {
+            val answer = eval(a, "$ENGINE.engineHook(${quote(app.sabbaq.core.engine.EngineHooks.HOST)}, ${quote(input.toString())})",
+                timeoutMs.coerceIn(1L, READ_TIMEOUT_MS))
+            (if (answer == null || answer == "null") null else json.parseToJsonElement(answer) as? kotlinx.serialization.json.JsonObject)
+                ?.let { HostCall.Answer(it) } ?: HostCall.Lost
+        } catch (e: QueuedTimeout) {
+            HostCall.Lost
+        } catch (e: Exception) {
+            failed("hook_host_${e.javaClass.simpleName}".take(24), a)
+            HostCall.Lost
         }
     }
 
@@ -407,10 +513,22 @@ object RemoteEngine {
         }
         report("rc_read_fail", "v=${ref.version},why=$why")
         if (!restart) return
+        val context = appContext ?: return
+        val key = loadingKey
+        if (now - loadedAtMs > FAILURE_WINDOW_MS) restarts.reset()
+        if (key != null && restarts.failed(key)) {
+            markFinal(context, key)
+            report("rc_blocked", "v=${ref.version},why=${why.take(40)}")
+            if (active === a) {
+                active = null; a.closed = true; state = State.FAILED
+                // Its sandbox closes on the loader, unless a package the policy named meanwhile already replaced it.
+                loader.execute { if (active == null) { close("blocked"); state = State.FAILED } }
+            }
+            return
+        }
         report("rc_restart", "v=${ref.version}")
         // No call reaches the stalled isolate while it restarts: the built-in reader reads meanwhile (audit A2-03).
         if (active === a) { active = null; a.closed = true; state = State.LOADING }
-        val context = appContext ?: return
         loader.execute { if (wanted == ref) load(context, ref) }
     }
 

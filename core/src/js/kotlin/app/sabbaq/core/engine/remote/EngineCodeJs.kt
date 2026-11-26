@@ -16,6 +16,10 @@ fun engineConfigure(configJson: String, policyJson: String): String = EngineCode
 @JsExport
 fun engineHookPoints(): String = EngineCode.hookPoints()
 
+/** The phone's load check on the made-up offers, run where the package is signed (scripts/engine_js/publish_engine.py). */
+@JsExport
+fun engineSelfTest(): String = EngineCode.selfTest()
+
 @JsExport
 fun engineHook(point: String, inputJson: String): String = EngineCode.hook(point, inputJson)
 

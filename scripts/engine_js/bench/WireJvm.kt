@@ -37,14 +37,19 @@ fun main(args: Array<String>) {
                     m["e"]?.jsonPrimitive?.boolean ?: true, Bounds(b[0], b[1], b[2], b[3]), m["d"]!!.jsonPrimitive.int)
             }
             val root = SampleReplay.tree(nodes) ?: continue
-            val (tree, _) = EngineCode.encodeTree(root, 600)
+            // As the phone sends a screen (2000 nodes), of the sample's own ride app, with the minutes settled or not
+            // (audit 10 UPG-15: 600 nodes, Jeeny only and unsettled only).
+            val (tree, _) = EngineCode.encodeTree(root, 2000)
             val version = o["target_app_version"]?.jsonPrimitive?.contentOrNull
-            add(buildJsonObject {
+            val app = o["provider"]?.jsonPrimitive?.contentOrNull?.takeIf { it in setOf("jeeny", "bolt", "petra") } ?: "jeeny"
+            for (settled in listOf(false, true)) add(buildJsonObject {
                 put("id", o["id"]?.jsonPrimitive?.contentOrNull)
+                put("app", app)
+                put("settled", settled)
                 put("version", version)
                 put("tree", tree)
-                put("jvmVerify", EngineCode.verify("jeeny", version, tree))
-                put("jvm", EngineCode.read("jeeny", version, 2400, tree, minutesSettled = false, collectAddresses = true, elapsedMs = 60L, priceHolds = 0, rereads = 0, waiting = false))
+                put("jvmVerify", EngineCode.verify(app, version, tree))
+                put("jvm", EngineCode.read(app, version, 2400, tree, minutesSettled = settled, collectAddresses = true, elapsedMs = 60L, priceHolds = 0, rereads = 0, waiting = false))
             })
         }
     }

@@ -19,9 +19,10 @@ object Platform {
         // As Java rounds: the shortest decimal of the double, half up (audit A2-17: toFixed rounds the binary value, so
         // 1.005 was «1.00» here and «1.01» on the phone), and −0 keeps its sign.
         val negative = value < 0.0 || (value == 0.0 && 1.0 / value < 0.0)
-        val shortest = js("String")(kotlin.math.abs(value)) as String
-        if (shortest.contains('e')) return (if (negative) "-" else "") +
-            (kotlin.math.abs(value).asDynamic().toFixed(digits) as String)
+        val written = js("String")(kotlin.math.abs(value)) as String
+        // A tiny or huge number is written with an exponent («5e-7»): written out in plain decimals first, so it rounds
+        // as Java does (audit 10 UPG-14: toFixed rounded its binary value, «0.000000» where the phone wrote «0.000001»).
+        val shortest = if (written.contains('e')) plainDecimal(written) else written
         val point = shortest.indexOf('.')
         val whole = if (point < 0) shortest else shortest.substring(0, point)
         val frac = if (point < 0) "" else shortest.substring(point + 1)
@@ -36,6 +37,19 @@ object Platform {
         val wholeLen = digitsOut.length - digits
         val text = if (digits == 0) digitsOut.toString() else digitsOut.substring(0, wholeLen) + "." + digitsOut.substring(wholeLen)
         return if (negative) "-$text" else text
+    }
+
+    /** «d.ddde±N» written without its exponent: the same digits, the point moved. */
+    private fun plainDecimal(written: String): String {
+        val mantissa = written.substringBefore('e')
+        val exponent = written.substringAfter('e').toInt()
+        val digits = mantissa.replace(".", "")
+        val point = (if (mantissa.contains('.')) mantissa.indexOf('.') else mantissa.length) + exponent
+        return when {
+            point <= 0 -> "0." + "0".repeat(-point) + digits
+            point >= digits.length -> digits + "0".repeat(point - digits.length)
+            else -> digits.substring(0, point) + "." + digits.substring(point)
+        }
     }
 
     fun urlEncode(text: String): String {

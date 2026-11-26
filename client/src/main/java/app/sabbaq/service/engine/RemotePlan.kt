@@ -15,4 +15,17 @@ object RemotePlan {
 
     /** The package's hold within the policy's bounds, else the phone's own. */
     fun hold(planned: Long?, phone: Long): Long = planned?.coerceIn(0L, MAX_HOLD_MS) ?: phone
+
+    /**
+     * What the hold of [hold] waited for, the fare's part and the destination's (WaitLog): the package's own parts when it
+     * sends them (audit 10 UPG-10: a wait only its newer rules make was told apart by the phone's plan, and counted as
+     * neither), each within the hold; else the phone's plan says which: the destination's when it waits longer for it,
+     * the fare's when it waits for the fare, and neither's when it waits for nothing (audit 09 P1-5).
+     */
+    fun parts(hold: Long, remotePrice: Long?, remoteDestination: Long?, phonePrice: Long, phoneDestination: Long): Pair<Long, Long> = when {
+        remotePrice != null && remoteDestination != null -> remotePrice.coerceIn(0L, hold) to remoteDestination.coerceIn(0L, hold)
+        phoneDestination > phonePrice -> 0L to hold
+        phonePrice > 0L -> hold to 0L
+        else -> 0L to 0L
+    }
 }

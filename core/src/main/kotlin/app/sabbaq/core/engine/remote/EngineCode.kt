@@ -15,6 +15,7 @@ import app.sabbaq.core.engine.PostAcceptOutcome
 import app.sabbaq.core.engine.PostAcceptVerifier
 import app.sabbaq.core.engine.Payment
 import app.sabbaq.core.engine.RideApp
+import app.sabbaq.core.engine.ReaderWarmup
 import app.sabbaq.core.engine.RideApps
 import app.sabbaq.core.engine.UiNode
 import kotlinx.serialization.json.Json
@@ -96,7 +97,8 @@ object EngineCode {
         val profiles = (o["profiles"] as? JsonArray).orEmpty().mapNotNull { p -> (p as? JsonArray)?.let { a -> a.str(0) to a.str(1) } }
         val plan = o["plan"] as? JsonObject
         return Answer(ride, miss?.str("reason"), miss?.str("detail"), profiles,
-            holdMs = plan?.let { it.dbl("hold")?.toLong() }, reread = plan?.let { (it["reread"] as? JsonPrimitive)?.booleanOrNull })
+            holdMs = plan?.let { it.dbl("hold")?.toLong() }, reread = plan?.let { (it["reread"] as? JsonPrimitive)?.booleanOrNull },
+            priceHoldMs = plan?.dbl("ph")?.toLong(), destinationHoldMs = plan?.dbl("dh")?.toLong())
     }
 
     /** A ride as [read] writes it; its "accept" is an index into [nodes], the read's own nodes. */
@@ -128,7 +130,11 @@ object EngineCode {
         price = p.dbl("price"), minutes = p.int("minutes"), destination = p.str("destination"), identity = p.int("identity") ?: 0,
         detectedAtMs = p.dbl("detectedAtMs")?.toLong() ?: 0L, clickedAtMs = p.dbl("clickedAtMs")?.toLong() ?: 0L,
         delayMs = p.dbl("delayMs")?.toLong() ?: 0L, tapX = p.int("tapX") ?: 0, tapY = p.int("tapY") ?: 0, provider = p.str("provider") ?: "jeeny",
-    )
+    ).apply {
+        // What the package's late capture read after the tap (AcceptHost.lateCapture); an older package sends none.
+        latePrice = p.dbl("latePrice")
+        lateDestination = p.str("lateDestination")
+    }
 
     /** What the engine read: the offer (or trip screen), else the miss it reported; and each screen profile's outcome. */
     /** The hook points this package answers, comma-separated (EngineHooks.points). */
@@ -174,7 +180,13 @@ object EngineCode {
 
     data class Answer(val ride: ParsedRide?, val missReason: String?, val missDetail: String?, val profiles: List<Pair<String, String>>,
                       /** The package's plan for this frame; null from a package without one, and the phone's FramePlan applies. */
-                      val holdMs: Long? = null, val reread: Boolean? = null)
+                      val holdMs: Long? = null, val reread: Boolean? = null,
+                      /**
+                       * The fare's and the destination's parts of [holdMs] (audit 10 UPG-10): the phone told them apart from
+                       * its own plan, so a wait only the package's newer rules make was counted as neither. Null from an
+                       * older package.
+                       */
+                      val priceHoldMs: Long? = null, val destinationHoldMs: Long? = null)
 
     // ---- The engine's side.
 
@@ -235,11 +247,35 @@ object EngineCode {
             if (missReason != null) put("miss", buildJsonObject { put("reason", missReason); put("detail", missDetail) })
             // The frame's next step (FramePlan): wait for a fare or destination, or read a half-read offer again.
             put("plan", buildJsonObject {
-                put("hold", FramePlan.holdMs(ride, config, elapsedMs, priceHolds, waiting))
+                val (priceHold, destinationHold) = FramePlan.holdParts(ride, config, elapsedMs, priceHolds, waiting)
+                put("hold", maxOf(priceHold, destinationHold))
+                put("ph", priceHold)
+                put("dh", destinationHold)
                 put("reread", FramePlan.reread(ride, missReason, missDetail, rereads, config, waiting))
             })
             put("profiles", buildJsonArray { profiles.forEach { (id, what) -> add(buildJsonArray { add(JsonPrimitive(id)); add(JsonPrimitive(what)) }) } })
         }.toString()
+    }
+
+    /**
+     * The phone's load check run where the package is signed (audit 10 UPG-11): each made-up offer of ReaderWarmup goes
+     * through the wire as the phone sends a screen and is read with the default settings; "ok", else the first ride app
+     * whose screen did not read as an offer with its fare (the phone's own self-test fails the package the same way).
+     */
+    fun selfTest(): String {
+        val saved = config
+        return try {
+            config = EngineConfig()
+            for ((app, screen) in ReaderWarmup.screens) {
+                val (tree, _) = encodeTree(screen, 2000)
+                val answer = json.parseToJsonElement(read(app.name.lowercase(), null, 2400, tree, minutesSettled = true, collectAddresses = false)).jsonObject
+                val ride = answer["ride"] as? JsonObject
+                if (ride == null || (ride.int("accept") ?: -1) < 0 || ride.dbl("price") == null) return "selftest_${app.name.lowercase()}"
+            }
+            "ok"
+        } finally {
+            config = saved
+        }
     }
 
     internal fun encodeRide(r: ParsedRide, index: Map<UiNode, Int>): JsonObject = buildJsonObject {

@@ -87,7 +87,7 @@ class AuditReport03Test {
         assertTrue("if (cfg === a.lastCfg && policy === a.lastPolicy && a.configuredKey.isNotEmpty()) return true" in r)
         assertTrue("if (ref == loaded && state == State.READY) { wanted = ref; return }" in r)
         val load = r.substringAfter("private fun load(context: Context").substringBefore("private fun finalKey(")
-        assertTrue("withdrawn before the floor rises", load.indexOf("if (wanted != ref) { close(\"withdrawn\"); return }") in 0 until load.indexOf("raiseFloor(context, ref.version)"))
+        assertTrue("withdrawn before the floor rises", load.indexOf("if (wanted != ref) { close(\"withdrawn\"); return }") in 0 until load.indexOf("if (ref.live) raiseFloor(context, ref.version)"))
         assertTrue("if (a.closed || a !== active || a.testing) return" in r)
     }
 
