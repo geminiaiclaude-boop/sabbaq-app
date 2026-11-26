@@ -49,3 +49,19 @@ insert into public.admins select * from cl_saved;
 delete from public.audit_log where target like '13300000-%';
 delete from public.drivers where id::text like '13300000-%';
 delete from auth.users where id::text like '13300000-%';
+
+-- 0135: a profile field's «exclude» is schema 13, checked as the phone checks it.
+do $$
+declare
+    prof text := '{"id":"p_fee","app":"jeeny","mode":"shadow","kind":"offer","when":[{"starts":"قبول العرض"}],"accept":{"find":[{"starts":"قبول العرض"}]},'
+        || '"price":{"find":[{"contains":"ر.س"}],"exclude":[{"contains":"رسوم"}],"take":"currency_number","range":[1,800]}}';
+    e12 text[]; e13 text[]; ebad text[];
+begin
+    e12 := private.engine_policy_errors(('{"schema":12,"profiles":[' || prof || ']}')::jsonb);
+    e13 := private.engine_policy_errors(('{"schema":13,"profiles":[' || prof || ']}')::jsonb);
+    ebad := private.profile_errors(replace(prof, '"exclude":[{"contains":"رسوم"}]', '"exclude":[{"nope":"x"}]')::jsonb);
+    if not ('schema_needs_13' = any (e12)) then raise exception 'EXPECTATION FAILED: schema 12 with exclude: %', e12; end if;
+    if cardinality(e13) <> 0 then raise exception 'EXPECTATION FAILED: schema 13 with exclude: %', e13; end if;
+    if not ('price.exclude' = any (ebad)) then raise exception 'EXPECTATION FAILED: a bad exclude selector: %', ebad; end if;
+    if (private.engine_policy_spec() ->> 'schema')::int <> 13 then raise exception 'EXPECTATION FAILED: the spec schema'; end if;
+end $$;

@@ -77,7 +77,9 @@ data class ScreenProfile(
     /** Where the tap lands: the chosen control's centre, the label's own centre, or a fixed fraction of the label's box. */
     enum class Point { TARGET, LABEL }
 
-    data class FieldRule(val find: List<Selector>, val take: Take = Take.NUMBER, val range: ClosedFloatingPointRange<Double>? = null, val last: Boolean = false)
+    /** [exclude] (schema 13, audit 08 UPG-07): a node that matches any of them is never this field, wherever [find] points. */
+    data class FieldRule(val find: List<Selector>, val take: Take = Take.NUMBER, val range: ClosedFloatingPointRange<Double>? = null, val last: Boolean = false,
+                         val exclude: List<Selector> = emptyList())
 
     enum class Take { NUMBER, CURRENCY_NUMBER, TEXT }
 
@@ -183,14 +185,15 @@ data class ScreenProfile(
         private fun field(el: JsonElement?, at: String, errors: MutableList<String>): FieldRule? {
             el ?: return null
             val o = el as? JsonObject ?: run { errors += at; return null }
-            for (k in o.keys) if (k !in setOf("find", "take", "range", "pick")) errors += "$at:unknown:$k"
+            for (k in o.keys) if (k !in setOf("find", "take", "range", "pick", "exclude")) errors += "$at:unknown:$k"
             val take = when (str(o["take"]) ?: "number") { "number" -> Take.NUMBER; "currency_number" -> Take.CURRENCY_NUMBER; "text" -> Take.TEXT; else -> { errors += "$at:take"; Take.NUMBER } }
             val range = o["range"]?.let { r ->
                 val a = (r as? JsonArray)?.map { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.doubleOrNull }
                 if (a == null || a.size != 2 || a.any { it == null } || a[0]!! > a[1]!! || a[0]!! < 0.0 || a[1]!! > 100_000.0) { errors += "$at:range"; null } else a[0]!!..a[1]!!
             }
             val last = when (str(o["pick"]) ?: "first") { "first" -> false; "last" -> true; else -> { errors += "$at:pick"; false } }
-            return FieldRule(selectors(o["find"], "$at:find", errors, required = true), take, range, last)
+            return FieldRule(selectors(o["find"], "$at:find", errors, required = true), take, range, last,
+                selectors(o["exclude"], "$at:exclude", errors))
         }
 
         private fun selectors(el: JsonElement?, at: String, errors: MutableList<String>, required: Boolean = false): List<Selector> {
@@ -338,7 +341,7 @@ object ScreenProfiles {
             minutes = p.minutes?.let { number(it, nodes, height, acceptText, currency)?.toInt() },
             destination = p.destination?.let { text(it, nodes, height, acceptText) },
             pickup = p.pickup?.let { text(it, nodes, height, acceptText) },
-            addresses = p.addresses?.let { rule -> rule.find.flatMap { s -> nodes.filter { matches(it, s, height, acceptText) && it.text.isNotBlank() } }
+            addresses = p.addresses?.let { rule -> rule.find.flatMap { s -> nodes.filter { matches(it, s, height, acceptText) && it.text.isNotBlank() && !excluded(rule, it, height, acceptText) } }
                 .mapNotNull { runCatching { it.node.text ?: it.node.description }.getOrNull()?.trim()?.take(120) }.distinct().take(6) },
             paymentSeen = (p.cash.isNotEmpty() && p.cash.all { s -> words.any { matches(it, s, height, acceptText) } }) ||
                 (p.card.isNotEmpty() && p.card.all { s -> words.any { matches(it, s, height, acceptText) } }),
@@ -400,7 +403,7 @@ object ScreenProfiles {
             // said, so a profile's «contains: ر.س» read the minutes in «قبول 5 دقائق»); alone, it is the label itself.
             val alone = s.inAccept && s.id == null && s.text == null && s.starts == null && s.contains == null &&
                 s.cls == null && s.clickable == null && s.region == null
-            val texts = if (alone) listOfNotNull(acceptText) else nodes.filter { matches(it, s, height, acceptText) }.map { it.text }
+            val texts = if (alone) listOfNotNull(acceptText) else nodes.filter { matches(it, s, height, acceptText) && !excluded(rule, it, height, acceptText) }.map { it.text }
             val ordered = if (rule.last) texts.reversed() else texts
             for (t in ordered) {
                 val value = when (rule.take) {
@@ -416,9 +419,12 @@ object ScreenProfiles {
         return null
     }
 
+    private fun excluded(rule: ScreenProfile.FieldRule, n: Seen, height: Int, acceptText: String?): Boolean =
+        rule.exclude.any { matches(n, it, height, acceptText) }
+
     private fun text(rule: ScreenProfile.FieldRule, nodes: List<Seen>, height: Int, acceptText: String?): String? {
         for (s in rule.find) {
-            val found = nodes.filter { matches(it, s, height, acceptText) && it.text.isNotBlank() }
+            val found = nodes.filter { matches(it, s, height, acceptText) && it.text.isNotBlank() && !excluded(rule, it, height, acceptText) }
             val pick = if (rule.last) found.lastOrNull() else found.firstOrNull()
             if (pick != null) return runCatching { pick.node.text ?: pick.node.description }.getOrNull()?.trim()?.take(120)
         }

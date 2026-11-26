@@ -393,7 +393,12 @@ data class EnginePolicy(
         /** Lists older phones (schema 1) do not know: a policy using them, or "reading", is schema 2. */
         val SCHEMA2_LISTS = setOf("verify.still_offer", "verify.active_ride", "host.offer_signal")
         /** The newest policy schema this build reads; sent with every policy request. */
-        const val SCHEMA = 12
+        const val SCHEMA = 13
+
+        /** A screen profile field's «exclude» guards (schema 13, audit 08 UPG-07): older phones refuse the key. */
+        fun usesSchema13(body: JsonObject): Boolean = (body["profiles"] as? kotlinx.serialization.json.JsonArray).orEmpty().any { p ->
+            (p as? JsonObject)?.values.orEmpty().any { field -> (field as? JsonObject)?.containsKey("exclude") == true }
+        }
 
         /** The notification path's switch and wait (schema 11): a policy using one is never served to older phones. */
         val SCHEMA11_KEYS = setOf("notification_accept", "notif_grace_ms")
@@ -415,7 +420,7 @@ data class EnginePolicy(
          * path runs on the phone), or without them it does what it did before (schema 12: it waits as it always did).
          * Only these may be left out of a policy for an older package ([forPackage]).
          */
-        private val PHONE_ONLY_KEYS: Map<Int, Set<String>> = mapOf(11 to SCHEMA11_KEYS, 12 to SCHEMA12_KEYS)
+        private val PHONE_ONLY_KEYS: Map<Int, Set<String>> = mapOf(11 to SCHEMA11_KEYS, 12 to SCHEMA12_KEYS, 13 to emptySet())
 
         /**
          * The raw policy [raw] for an engine package that reads [packageSchema] and below. The package parses the policy
@@ -432,6 +437,11 @@ data class EnginePolicy(
             val newer = (packageSchema + 1..schema)
             if (newer.any { it !in PHONE_ONLY_KEYS }) return raw
             val drop = newer.flatMap { PHONE_ONLY_KEYS.getValue(it) }.toSet()
+            // A package before schema 13 refuses a profile with «exclude»: it reads that screen with its built-in reader
+            // instead (the profile left out, never changed into another one).
+            val kept = if (packageSchema < 13) (body["profiles"] as? kotlinx.serialization.json.JsonArray)?.let { all ->
+                kotlinx.serialization.json.JsonArray(all.filterNot { p -> (p as? JsonObject)?.values.orEmpty().any { (it as? JsonObject)?.containsKey("exclude") == true } })
+            } else null
             // Wherever it stands (audit 10 UPG-10): a top-level key, or one inside any section (lists included), so a
             // phone-only key a later schema puts in another section never shuts the older package out.
             val out = body.filterKeys { it !in drop }.toMutableMap()
@@ -439,6 +449,7 @@ data class EnginePolicy(
                 val section = value as? JsonObject ?: continue
                 if (part !in drop) out[part] = JsonObject(section.filterKeys { it !in drop })
             }
+            if (kept != null) out["profiles"] = kept
             out["schema"] = JsonPrimitive(packageSchema)
             JsonObject(wrapper + ("body" to JsonObject(out))).toString()
         }.getOrDefault(raw)
@@ -561,6 +572,7 @@ data class EnginePolicy(
             // Phones of schema 11 and below refuse the needless-wait rule: a policy using it is schema 12.
             val usesSchema12 = listOf("decision", "timing").any { part -> (body[part] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA12_KEYS } }
             if (usesSchema12 && schema != null && schema < 12) errors += "schema_needs_12"
+            if (usesSchema13(body) && schema != null && schema < 13) errors += "schema_needs_13"
             val code = body["code"]?.let { el -> parseCode(el, errors) }
 
             val lists = LinkedHashMap<String, Delta>()

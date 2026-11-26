@@ -197,7 +197,11 @@ data class EngineDraft(
         val schema11 = EnginePolicy.SCHEMA11_KEYS.any { timing[it].orEmpty().isNotBlank() || switches[it] == false }
         // Skipping needless waits (0105) is schema 12.
         val schema12 = decision?.keys.orEmpty().any { it in EnginePolicy.SCHEMA12_KEYS } || EnginePolicy.SCHEMA12_KEYS.any { timing[it].orEmpty().isNotBlank() }
-        put("schema", if (schema12) 12 else if (schema11) 11 else if (schema9) 9 else if (schema8) 8 else if (schema7) 7 else if (schema6) 6 else if (tap != null || profilesJson != null || zonesJson != null) 5 else if (schema4) 4 else if (EnginePolicy.SCHEMA3_SWITCHES.any { switches[it] == false }) 3 else if (schema2) 2 else 1)
+        // A profile field with «exclude» is schema 13 (older phones refuse the key).
+        val schema13 = (profilesJson as? kotlinx.serialization.json.JsonArray)?.let {
+            EnginePolicy.usesSchema13(kotlinx.serialization.json.JsonObject(mapOf("profiles" to it)))
+        } == true
+        put("schema", if (schema13) 13 else if (schema12) 12 else if (schema11) 11 else if (schema9) 9 else if (schema8) 8 else if (schema7) 7 else if (schema6) 6 else if (tap != null || profilesJson != null || zonesJson != null) 5 else if (schema4) 4 else if (EnginePolicy.SCHEMA3_SWITCHES.any { switches[it] == false }) 3 else if (schema2) 2 else 1)
         put("lists", buildJsonObject {
             for (key in EnginePolicy.LISTS.keys) {
                 val add = split(adds[key]); val remove = split(removes[key])

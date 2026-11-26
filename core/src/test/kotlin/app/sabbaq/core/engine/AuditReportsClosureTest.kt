@@ -126,6 +126,32 @@ class AuditReportsClosureTest {
         org.junit.Assert.assertTrue("each of the 4 nodes' text read once: ${reads[0]}", reads[0] <= 4)
     }
 
+    // 08 UPG-07 / 12 §2.3, schema 13: a field's «exclude» keeps a fee line from being the fare; a policy using it is schema
+    // 13, and an older package gets it without that profile.
+    @Test fun upg07_schema13_exclude_guards_a_field() {
+        val card = FakeNode(rect = app.sabbaq.core.Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode(text = "رسوم الإلغاء 5 ر.س", rect = app.sabbaq.core.Bounds(60, 1200, 1020, 1260)),
+            FakeNode(text = "يبعد 4 دقائق", rect = app.sabbaq.core.Bounds(60, 1300, 1020, 1360)),
+            FakeNode(text = "25.50 ر.س", rect = app.sabbaq.core.Bounds(60, 1400, 1020, 1460)),
+            FakeNode(text = "قبول العرض", isClickable = true, rect = app.sabbaq.core.Bounds(60, 2136, 1020, 2280))))
+        fun policy(schema: Int, exclude: Boolean) = EnginePolicy.parse(kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"version":3,"body":{"schema":$schema,"profiles":[{"id":"p_fee","app":"jeeny","versions":{"from":"1.0","to":"99.0"},"mode":"live","kind":"offer",
+            "when":[{"starts":"قبول العرض"}],"accept":{"find":[{"starts":"قبول العرض"}]},
+            "price":{"find":[{"contains":"ر.س"}]${if (exclude) ""","exclude":[{"contains":"رسوم"}]""" else ""},"take":"currency_number","range":[1,800]},
+            "minutes":{"find":[{"contains":"يبعد"}],"take":"number","range":[0,120]}}]}}""") as kotlinx.serialization.json.JsonObject)
+        fun price(p: EnginePolicy) = RideApps.read(RideApp.JEENY, card, 2400, EngineConfig(policy = p), null, { 0L }, minutesSettled = true, appVersion = "24.1.0")?.price
+        org.junit.Assert.assertEquals("without exclude the fee line is taken", 5.0, price(policy(13, false).getOrThrow()) ?: -1.0, 0.001)
+        org.junit.Assert.assertEquals("with exclude the fare", 25.5, price(policy(13, true).getOrThrow()) ?: -1.0, 0.001)
+        val refused = policy(12, true).exceptionOrNull() as? EnginePolicy.Invalid
+        assertTrue("schema 12 refuses it: ${refused?.errors}", refused?.errors.orEmpty().contains("schema_needs_13"))
+        val raw = """{"version":3,"body":{"schema":13,"profiles":[{"id":"p_fee","price":{"find":[{"contains":"ر.س"}],"exclude":[{"contains":"رسوم"}]}},{"id":"p_plain","price":{"find":[{"contains":"ر.س"}]}}]}}"""
+        val older = EnginePolicy.forPackage(raw, 12)
+        assertTrue("the plain profile stays", "p_plain" in older)
+        assertFalse("the exclude profile is left out for a package before 13", "p_fee" in older)
+        assertTrue("\"schema\":12" in older)
+        org.junit.Assert.assertEquals("a package of 13 takes it whole", raw, EnginePolicy.forPackage(raw, 13))
+    }
+
     // 09 P0-5 (2): the full aim read on the main thread is measured in the fleet, in bands a telemetry reason allows.
     @Test fun p0_5_the_full_aim_read_is_reported_in_bands() {
         org.junit.Assert.assertEquals("aim_read.lt5", TouchAim.readReason(4))

@@ -193,3 +193,15 @@ and lowers the schema (`EnginePolicy.forPackage`). Only keys listed as phone-onl
 النسخ بالصيغة 11 وأقدم لا تصلها؛ وحزمة محرك أقدم تأخذها بلا المفتاحين (`EnginePolicy.forPackage`). مدد الانتظار `price_hold_ms` و`bolt_price_hold_ms` و`destination_hold_ms` يضبطها `private.timing_autotune` يوميًا من قياس الميدان (`pa`، `da` في `CLICK_RESULT`)، ويعرضها `admin_timing_report`.
 
 ملف الشاشة الذي انقطع مشيه (مهلة القراءة الصلبة، أو قراءة أحدث، أو خطأ) يُبلَّغ `pf:cut:<id>` (`f=deadline|abort|error`)؛ ومتى كان لتطبيق الرحلات ونسخته ملف `block` لا يُنقر ذلك الإطار (`profile_incomplete:<id>`).
+
+## الصيغة 13: «exclude» في حقل ملف الشاشة (ترحيل 0135، تدقيق 08 UPG-07)
+
+لكل حقل يُقرأ (`price` و`minutes` و`rating` و`destination` و`pickup` و`addresses`) قائمة `exclude` من المحددات نفسها: عقدة تطابق أيًّا منها لا تكون ذلك الحقل مهما أشار إليها `find`. مثال: أجرة من «ر.س» لا من سطر «رسوم الإلغاء 5 ر.س»:
+
+```json
+"price": {"find": [{"contains": "ر.س"}], "exclude": [{"contains": "رسوم"}], "take": "currency_number", "range": [1, 800]}
+```
+
+القواعد نفسها في الجوال (`ScreenProfiles.parse`) والخادم (`private.profile_errors`). السياسة التي تستعمله صيغتها 13 (`schema_needs_13`)، فلا تصل جوالًا أقدم (الخادم يخدم أحدث سياسة تقرؤها صيغة الجوال)، وحزمة محرك أقدم من 13 تأخذ السياسة بلا الملفات التي تستعمله وتقرأ تلك الشاشات بالقارئ المدمج (`EnginePolicy.forPackage`). ومسودة لوحة الإدارة تصير بالصيغة 13 وحدها متى استعمل ملف `exclude`.
+
+ومع ملف شاشة مطبَّق تُقرأ الشجرة مرة واحدة في الإطار (`SnapshotNode`): الملف والقارئ المدمج يمشيان نسخة واحدة من الإطار، فكل خاصية تُطلب من النظام مرة، والنقر على العقدة الحية نفسها.
