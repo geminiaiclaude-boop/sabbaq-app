@@ -155,3 +155,29 @@ Deno.test("a broadcast that reached no phone through a busy FCM stays unsent (au
     assert(fake.tables.push_queue[0].sent_at === undefined, "the broadcast is taken again");
   } finally { globalThis.fetch = realFetch; }
 });
+
+Deno.test("with the runtime's waitUntil the call is answered at once and the sends run after it (audit 13 EF-04)", async () => {
+  fake.reset();
+  Deno.env.set("FCM_SERVICE_ACCOUNT", await serviceAccount());
+  fake.tables.push_tokens = [{ token: "a", driver_id: "d9" }];
+  fake.tables.push_queue = [{ id: 41 }];
+  authorizedOnce([{ id: 41, driver_id: "d9", reason: "sync" }]);
+  let pending: Promise<unknown> | null = null;
+  // deno-lint-ignore no-explicit-any
+  (globalThis as any).EdgeRuntime = { waitUntil: (p: Promise<unknown>) => { pending = p; } };
+  globalThis.fetch = (input: string | URL | Request) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.startsWith("https://oauth.test")) return Promise.resolve(new Response(JSON.stringify({ access_token: "t" })));
+    return Promise.resolve(new Response("{}", { status: 200 }));
+  };
+  try {
+    const res = await handler(post({}, { "x-sabbaq-push": "s" }));
+    assert(res.status === 202, "answered at once");
+    await pending;
+    assert(String(fake.tables.push_queue[0].result) === "ok=1/1", "sent after the answer");
+  } finally {
+    globalThis.fetch = realFetch;
+    // deno-lint-ignore no-explicit-any
+    delete (globalThis as any).EdgeRuntime;
+  }
+});
