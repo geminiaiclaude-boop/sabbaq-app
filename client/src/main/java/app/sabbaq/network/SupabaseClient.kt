@@ -1,5 +1,14 @@
 package app.sabbaq.network
 
+import app.sabbaq.network.SupabaseWire.parsePublicOffer
+import app.sabbaq.network.SupabaseWire.parseLicenseStatus
+import app.sabbaq.network.SupabaseWire.licenseResponseFailure
+import app.sabbaq.network.SupabaseWire.licenseStateFailure
+import app.sabbaq.network.SupabaseWire.responseObject
+import app.sabbaq.network.SupabaseWire.serverErrorDetail
+import app.sabbaq.network.SupabaseWire.httpFailure
+import app.sabbaq.network.SupabaseWire.HttpResponse
+import app.sabbaq.network.SupabaseWire.ClientRequestException
 import app.sabbaq.LocaleManager
 
 import android.app.Activity
@@ -52,32 +61,6 @@ import java.util.Base64
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-/** العرض العام الوحيد القادم من الخادم؛ السعر بالهللات ولا يُعامل كدفعة محلية. */
-data class PublicOffer(
-    val trialEnabled: Boolean,
-    val trialDays: Int,
-    val priceMinor: Int,
-    val currency: String,
-    val subscriptionDays: Int,
-    val purchaseContactUrl: String? = null,
-    /** wa.me digits of the administration's WhatsApp, set from the admin panel. */
-    val adminWhatsapp: String? = null,
-)
-
-/** لقطة قراءة فقط من آخر `license_status` ناجح للجلسة الذاكرية الحالية. */
-data class SubscriptionSnapshot(
-    val state: LicenseState,
-    val serverTime: Instant?,
-    val validUntil: Instant?,
-    val trialUntil: Instant?,
-    val proUntil: Instant?,
-    val trialEligible: Boolean?,
-    val trialEnabled: Boolean?,
-    val trialDays: Int?,
-    /** Confirmed accepts the server counted for the account; null when the server does not send it. */
-    val confirmedAccepts: Long? = null,
-)
-
 /**
  * عميل API عديم الحالة الدائمة: لا تُخزَّن رموز الوصول أو معرّفات الأجهزة على القرص.
  * كل عملية حساسة تلتقط لقطة متسقة من الجلسة كي لا تستخدم بيانات جلسة سبقتها عملية دخول أخرى.
@@ -106,7 +89,7 @@ object SupabaseClient {
         .build()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
-    private val json = Json { isLenient = false }
+    private val json get() = SupabaseWire.json
     private val sessions = AuthSessionStore(MonotonicClock { SystemClock.elapsedRealtime() })
 
     // Session renewal. Supabase access tokens live about an hour; without renewal monitoring
@@ -1678,41 +1661,6 @@ object SupabaseClient {
         return Result.success(Unit)
     }
 
-    private fun parsePublicOffer(body: String): PublicOffer? {
-        return try {
-        val response = responseObject(body)
-        val trialEnabled = response["trial_enabled"]?.jsonPrimitive?.booleanOrNull ?: return null
-        val trialDays = response["trial_days"]?.jsonPrimitive?.intOrNull
-            ?.takeIf { it in MIN_OFFER_DAYS..MAX_OFFER_DAYS } ?: return null
-        val priceMinor = response["price_minor"]?.jsonPrimitive?.intOrNull
-            ?.takeIf { it in MIN_PRICE_MINOR..MAX_PRICE_MINOR } ?: return null
-        val currency = response["currency"]?.jsonPrimitive?.contentOrNull
-            ?.trim()?.uppercase(Locale.ROOT)
-            // Both currencies the server allows (commercial_policy: SAR or JOD, in hundredths as Payments): a Jordanian
-            // offer was refused here and the screens showed none (audit A4-16, A5-09).
-            ?.takeIf { it == "SAR" || it == "JOD" } ?: return null
-        val subscriptionDays = response["subscription_days"]?.jsonPrimitive?.intOrNull
-            ?.takeIf { it in MIN_OFFER_DAYS..MAX_OFFER_DAYS } ?: return null
-        val purchaseContactUrl = response["purchase_contact_url"]?.jsonPrimitive?.contentOrNull
-            ?.trim()?.takeIf { it.isNotEmpty() }
-        if (purchaseContactUrl != null && !NetworkInputValidator.httpsUrl(purchaseContactUrl)) return null
-        // An invalid number is dropped rather than failing the whole offer.
-        val adminWhatsapp = response["admin_whatsapp"]?.jsonPrimitive?.contentOrNull
-            ?.trim()?.takeIf { Regex("^[1-9][0-9]{7,14}$").matches(it) }
-        PublicOffer(
-            trialEnabled = trialEnabled,
-            trialDays = trialDays,
-            priceMinor = priceMinor,
-            currency = currency,
-            subscriptionDays = subscriptionDays,
-            purchaseContactUrl = purchaseContactUrl,
-            adminWhatsapp = adminWhatsapp,
-        )
-    } catch (_: Exception) {
-        null
-    }
-    }
-
     private fun requestBuilder(url: HttpUrl): Request.Builder = Request.Builder()
         .url(url)
         .header("apikey", apiKey())
@@ -1809,31 +1757,6 @@ object SupabaseClient {
         }
     }
 
-    private fun parseLicenseStatus(body: String): LicenseStatus? {
-        return try {
-            val response = responseObject(body)
-            val state = response["state"]?.jsonPrimitive?.contentOrNull
-                ?.trim()?.lowercase(Locale.ROOT)
-                ?.let(LicenseState::fromWire)
-                ?: return null
-            LicenseStatus(
-                state = state,
-                serverTime = response.instantOrNull("server_time"),
-                validUntil = response.instantOrNull("valid_until"),
-                minimumVersionCode = response["min_version_code"]?.jsonPrimitive?.intOrNull,
-                trialUntil = response.instantOrNull("trial_until"),
-                proUntil = response.instantOrNull("pro_until"),
-                trialEligible = response["trial_eligible"]?.jsonPrimitive?.booleanOrNull,
-                trialEnabled = response["trial_enabled"]?.jsonPrimitive?.booleanOrNull,
-                trialDays = response["trial_days"]?.jsonPrimitive?.intOrNull
-                    ?.takeIf { it in MIN_OFFER_DAYS..MAX_OFFER_DAYS },
-                confirmedAccepts = response["confirmed_accepts"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()?.takeIf { it >= 0 },
-            )
-        } catch (_: Exception) {
-            null
-        }
-    }
-
     private fun JsonObject.instantOrNull(name: String): Instant? =
         this[name]?.jsonPrimitive?.contentOrNull?.let { raw ->
             // «Z» or an offset («+00:00», as PostgREST may write timestamptz): both read (audit A4-16).
@@ -1843,37 +1766,6 @@ object SupabaseClient {
                 runCatching { java.time.OffsetDateTime.parse(raw).toInstant() }.getOrNull()
             }
         }
-
-    private fun licenseResponseFailure(status: LicenseStatus): ClientRequestException = when {
-        status.minimumVersionCode == null || status.minimumVersionCode < 1 ->
-            ClientRequestException("تعذر التحقق من اشتراكك الآن. حاول مجددًا.")
-        BuildConfig.VERSION_CODE < status.minimumVersionCode ->
-            ClientRequestException("يلزم تحديث التطبيق قبل استخدام الخدمة")
-        status.serverTime == null || status.validUntil == null ->
-            ClientRequestException("تعذر تأكيد مدة اشتراكك الآن. حاول مجددًا.")
-        else -> ClientRequestException("الترخيص غير صالح أو انتهت صلاحيته")
-    }
-
-    private fun licenseStateFailure(state: LicenseState): LicenseStateException = when (state) {
-        LicenseState.UNREGISTERED -> LicenseStateException(
-            state,
-            "حساب السائق غير مكتمل؛ أعد تسجيل الدخول أو تواصل مع الإدارة"
-        )
-        LicenseState.DEVICE_MISMATCH -> LicenseStateException(state, "الحساب مرتبط بجهاز آخر")
-        LicenseState.BANNED, LicenseState.REJECTED ->
-            LicenseStateException(state, "تم حظر أو رفض الحساب")
-        else -> LicenseStateException(state, "اشتراكك غير متاح للاستخدام الآن. راجع صفحة حسابك.")
-    }
-
-    private fun responseObject(body: String): JsonObject {
-        val element = try {
-            json.parseToJsonElement(body)
-        } catch (_: Exception) {
-            throw ClientRequestException("تعذر إكمال هذه الخطوة. حاول مجددًا بعد قليل.")
-        }
-        return element.asResponseObject()
-            ?: throw ClientRequestException("تعذر إكمال هذه الخطوة. حاول مجددًا بعد قليل.")
-    }
 
     private fun JsonElement.asResponseObject(): JsonObject? = when (this) {
         is JsonObject -> this
@@ -1903,31 +1795,6 @@ object SupabaseClient {
             }
             return output.toString(body.contentType()?.charset(Charsets.UTF_8)?.name() ?: Charsets.UTF_8.name())
         }
-    }
-
-    private fun httpFailure(operation: String, response: HttpResponse): Result<Nothing> {
-        val providerCode = runCatching {
-            json.parseToJsonElement(response.body).jsonObject["error_code"]?.jsonPrimitive?.contentOrNull
-        }.getOrNull()
-        val detail = serverErrorDetail(response.body)
-        val message = CustomerErrorMessages.forResponse(response.code, providerCode, detail, operation)
-        return Result.failure(ClientRequestException(message, response.code, providerCode, detail))
-    }
-
-    private fun serverErrorDetail(body: String): String? {
-        val objectBody = try {
-            json.parseToJsonElement(body).jsonObject
-        } catch (_: Exception) {
-            return null
-        }
-        val raw = listOf("error_description", "msg", "message", "error", "hint")
-            .firstNotNullOfOrNull { field -> objectBody[field]?.jsonPrimitive?.contentOrNull }
-            ?: return null
-        val sanitized = raw.filter { it.code >= 0x20 && it.code != 0x7f }
-            .replace(Regex("\\s+"), " ")
-            .trim()
-            .take(180)
-        return sanitized.takeIf { it.isNotEmpty() }
     }
 
     private suspend fun <T> networkCall(block: () -> Result<T>): Result<T> = withContext(Dispatchers.IO) {
@@ -1979,163 +1846,13 @@ object SupabaseClient {
     private fun <T> staleSessionFailure(): Result<T> =
         Result.failure(ClientRequestException("أعد تسجيل الدخول لإكمال هذه الخطوة."))
 
-    private data class HttpResponse(val code: Int, val body: String, val contentRange: String? = null) {
-        val isSuccessful: Boolean get() = code in 200..299
-    }
-
-    /** [http] is the server's status (0: no answer, -1: refused on the phone); the rest is what Supabase said. */
-    private class ClientRequestException(
-        message: String,
-        val http: Int = -1,
-        val providerCode: String? = null,
-        val detail: String? = null,
-    ) : Exception(message)
     private class SessionExpiredException : Exception("انتهت الجلسة؛ جارٍ تجديدها")
     private class RefreshRefusedException : Exception("رفض الخادم تجديد الجلسة")
     private class ResponseTooLargeException : IOException()
 }
 
-/** يعرض ما يكفي ليتعرّف السائق على حسابه، دون كشف المعرّف كاملًا على الشاشة. */
-internal object AccountIdentityMask {
-    fun phone(raw: String?): String? {
-        val digits = raw?.filter(Char::isDigit)?.takeIf { it.length >= 8 } ?: return null
-        val local = if (digits.startsWith("966")) "0" + digits.drop(3) else digits
-        return local.take(2) + "•".repeat(local.length - 5) + local.takeLast(3)
-    }
-
-    fun email(raw: String?): String? {
-        val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val at = value.indexOf('@').takeIf { it > 0 && it == value.lastIndexOf('@') && it < value.length - 1 }
-            ?: return null
-        return value.first() + "•••" + value.substring(at)
-    }
-}
-
-internal object NetworkInputValidator {
-    fun baseUrl(raw: String): HttpUrl? {
-        val value = raw.trim()
-        if (value.isEmpty()) return null
-        val url = value.toHttpUrlOrNull() ?: return null
-        return url.takeIf {
-            it.isHttps &&
-                it.host.isNotBlank() &&
-                it.username.isEmpty() &&
-                it.password.isEmpty() &&
-                it.querySize == 0 &&
-                it.fragment == null
-        }
-    }
-
-    fun token(raw: String?): String? = headerSecret(raw, 8 * 1024)
-
-    fun headerSecret(raw: String?, maxLength: Int): String? = raw?.takeIf {
-        it.length in 1..maxLength && it.none(::isHeaderControlCharacter) && it == it.trim()
-    }
-
-    fun displayName(raw: String?): String? = raw?.let { normalizedText(it, 160) }
-
-    fun googleWebClientId(raw: String?): String? = raw?.trim()?.takeIf {
-        it.length in 1..512 && !it.any(::isControlCharacter)
-    }
-
-    /** يقبل كتابات سعودية مألوفة لكنه يخرج دائمًا E.164 السعودي فقط. */
-    fun saudiE164(raw: String): String? {
-        val compact = buildString {
-            raw.trim().forEach { character ->
-                when {
-                    character in '0'..'9' || character == '+' -> append(character)
-                    character in '\u0660'..'\u0669' -> append('0' + (character.code - '\u0660'.code))
-                    character in '\u06f0'..'\u06f9' -> append('0' + (character.code - '\u06f0'.code))
-                    character.isWhitespace() || character == '-' || character == '(' || character == ')' -> Unit
-                    else -> return null
-                }
-            }
-        }
-        val national = when {
-            SAUDI_E164.matches(compact) -> return compact
-            SAUDI_INTL_PREFIX.matches(compact) -> compact.substring(2)
-            SAUDI_COUNTRY_PREFIX.matches(compact) -> compact
-            SAUDI_LOCAL_PREFIX.matches(compact) -> "966${compact.substring(1)}"
-            SAUDI_BARE_PREFIX.matches(compact) -> "966$compact"
-            else -> return null
-        }
-        return "+$national".takeIf(SAUDI_E164::matches)
-    }
-
-    /** A Saudi (+9665…) or Jordanian (+9627[789]…) mobile in E.164, the numbers the phone sign-in accepts (0060). */
-    fun mobileE164(raw: String): String? {
-        saudiE164(raw)?.let { return it }
-        val compact = buildString {
-            raw.trim().forEach { character ->
-                when {
-                    character in '0'..'9' || character == '+' -> append(character)
-                    character in '٠'..'٩' -> append('0' + (character.code - '٠'.code))
-                    character in '۰'..'۹' -> append('0' + (character.code - '۰'.code))
-                    character.isWhitespace() || character == '-' || character == '(' || character == ')' -> Unit
-                    else -> return null
-                }
-            }
-        }
-        val national = when {
-            JORDAN_E164.matches(compact) -> return compact
-            compact.startsWith("00962") -> compact.substring(2)
-            compact.startsWith("962") -> compact
-            compact.startsWith("07") -> "962${compact.substring(1)}"
-            else -> return null
-        }
-        return "+$national".takeIf(JORDAN_E164::matches)
-    }
-
-    fun httpsUrl(raw: String): Boolean {
-        if (raw.length > 2_048 || raw.any(::isControlCharacter)) return false
-        val url = raw.toHttpUrlOrNull() ?: return false
-        return url.isHttps && url.host.isNotBlank() && url.username.isEmpty() && url.password.isEmpty()
-    }
-
-    fun deviceId(raw: String?): String? = raw?.let { value ->
-        val normalized = value.trim()
-        normalized.takeIf {
-            it.toByteArray(Charsets.UTF_8).size in 16..256 && !it.any(::isControlCharacter)
-        }
-    }
-
-    fun activationCode(raw: String): String? = normalizedText(raw, 128)?.uppercase(Locale.ROOT)
-
-    private fun normalizedText(raw: String, maxLength: Int): String? {
-        val value = raw.trim()
-        return value.takeIf { it.length in 1..maxLength && !it.any(::isControlCharacter) }
-    }
-
-    private fun isHeaderControlCharacter(character: Char): Boolean =
-        character.code < 0x20 || character.code == 0x7f
-
-    private fun isControlCharacter(character: Char): Boolean = character.code < 0x20 || character.code == 0x7f
-
-    private val SAUDI_E164 = Regex("^\\+9665\\d{8}$")
-    private val SAUDI_INTL_PREFIX = Regex("^009665\\d{8}$")
-    private val SAUDI_COUNTRY_PREFIX = Regex("^9665\\d{8}$")
-    private val SAUDI_LOCAL_PREFIX = Regex("^05\\d{8}$")
-    private val SAUDI_BARE_PREFIX = Regex("^5\\d{8}$")
-    private val JORDAN_E164 = Regex("^\\+9627[789]\\d{7}$")
-}
-
 /** قيمة عابرة فقط: Google يتلقى SHA-256 hex وSupabase يتلقى الأصل لمطابقة nonce. */
 internal data class GoogleNonceValue(val raw: String, val sha256: String)
-
-internal object GoogleNonce {
-    private val secureRandom = SecureRandom()
-
-    fun create(): GoogleNonceValue {
-        val bytes = ByteArray(32)
-        secureRandom.nextBytes(bytes)
-        val raw = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
-        return GoogleNonceValue(raw = raw, sha256 = sha256Hex(raw))
-    }
-
-    internal fun sha256Hex(raw: String): String = MessageDigest.getInstance("SHA-256")
-        .digest(raw.toByteArray(Charsets.UTF_8))
-        .joinToString(separator = "") { byte -> "%02x".format(Locale.ROOT, byte.toInt() and 0xff) }
-}
 
 private fun Context.findActivity(): Activity? {
     var current: Context = this
@@ -2144,127 +1861,6 @@ private fun Context.findActivity(): Activity? {
         current = current.baseContext
     }
     return current as? Activity
-}
-
-/** جلسة ومهلة ترخيص محميتان بالقفل نفسه، ولا تُحفظان خارج الذاكرة. */
-internal class AuthSessionStore(
-    private val clock: MonotonicClock = MonotonicClock { android.os.SystemClock.elapsedRealtime() }
-) {
-    private val lock = Any()
-    private val licenseLease = LicenseLease(clock)
-    private var generation = 0L
-    private var session: SessionSnapshot? = null
-    private var subscriptionSnapshot: SubscriptionSnapshot? = null
-
-    fun beginAuthentication(): Long = synchronized(lock) {
-        generation += 1
-        session = null
-        subscriptionSnapshot = null
-        licenseLease.invalidate()
-        generation
-    }
-
-    fun activate(attempt: Long, token: String, refresh: String? = null, issuedAt: Long = clock.nowMillis()): Boolean = synchronized(lock) {
-        if (attempt != generation || session != null) return false
-        session = SessionSnapshot(generation = generation, token = token, deviceId = null, refresh = refresh, issuedAt = issuedAt)
-        subscriptionSnapshot = null
-        licenseLease.invalidate()
-        true
-    }
-
-    /**
-     * The saved session, renewed after a restart, becomes the current one only if no sign-in or sign-out happened since
-     * [expectedGeneration] (audit 03 H-01): the check and the activation are one step under the lock.
-     */
-    fun resume(expectedGeneration: Long, token: String, refresh: String, issuedAt: Long): Boolean = synchronized(lock) {
-        if (generation != expectedGeneration || session != null) return false
-        generation += 1
-        subscriptionSnapshot = null
-        licenseLease.invalidate()
-        session = SessionSnapshot(generation = generation, token = token, deviceId = null, refresh = refresh, issuedAt = issuedAt)
-        true
-    }
-
-    fun snapshot(): SessionSnapshot? = synchronized(lock) { session }
-
-    fun isCurrentToken(token: String): Boolean = synchronized(lock) { session?.token == token }
-
-    /**
-     * The signed-in session's token now when [token] is it, or the one it was renewed from (audit 03 M-01: the sign-in
-     * screen keeps the token it signed in with, and a renewal meanwhile made its device move fail); null otherwise.
-     */
-    fun liveToken(token: String): String? = synchronized(lock) {
-        session?.takeIf { it.token == token || it.previousToken == token }?.token
-    }
-
-    fun monotonicNow(): Long = clock.nowMillis()
-
-    fun hasValidLicense(): Boolean = synchronized(lock) { licenseLease.isValid() }
-
-    fun subscriptionSnapshot(): SubscriptionSnapshot? = synchronized(lock) { subscriptionSnapshot }
-
-    fun bindDevice(token: String, deviceId: String): Boolean = synchronized(lock) {
-        val current = session ?: return false
-        if (current.token != token) return false
-        // The same device again (every periodic check) keeps the lease: only a new device waits for its answer
-        // (audit A4-10: each check opened a moment with no valid licence).
-        if (current.deviceId != deviceId) {
-            session = current.copy(deviceId = deviceId)
-            licenseLease.invalidate()
-        }
-        true
-    }
-
-    /** null تعني أن الجلسة تغيّرت قبل تطبيق الاستجابة. */
-    fun replaceLicenseIfMatches(
-        token: String,
-        status: LicenseStatus,
-        appVersionCode: Int,
-        requestStartedAt: Long
-    ): Boolean? = synchronized(lock) {
-        if (session?.token != token) return@synchronized null
-        licenseLease.replace(status, appVersionCode, requestStartedAt)
-    }
-
-    fun updateSubscriptionIfMatches(token: String, status: LicenseStatus): Boolean = synchronized(lock) {
-        if (session?.token != token) return false
-        subscriptionSnapshot = status.toSubscriptionSnapshot()
-        true
-    }
-
-    fun invalidateLicenseIfMatches(token: String): Boolean = synchronized(lock) {
-        if (session?.token != token) return@synchronized false
-        licenseLease.invalidate()
-        true
-    }
-
-    /** Renewed access token for the same session: device binding and license lease are kept. */
-    fun replaceToken(oldToken: String, newToken: String, newRefresh: String, issuedAt: Long): Boolean = synchronized(lock) {
-        val current = session ?: return false
-        if (current.token != oldToken) return false
-        session = current.copy(token = newToken, refresh = newRefresh, issuedAt = issuedAt, previousToken = oldToken)
-        true
-    }
-
-    /** True when [token]'s session was the one signed in, and is cleared now. */
-    fun clearIfMatches(token: String): Boolean = synchronized(lock) {
-        if (session?.token != token) return@synchronized false
-        licenseLease.invalidate()
-        session = null
-        subscriptionSnapshot = null
-        true
-    }
-
-    /** Bumped by every sign-in attempt and sign-out: what began before a change must not act after it. */
-    fun generation(): Long = synchronized(lock) { generation }
-
-    fun clear() = synchronized(lock) {
-        generation += 1
-        licenseLease.invalidate()
-        session = null
-        subscriptionSnapshot = null
-    }
-
 }
 
 internal data class SessionSnapshot(
@@ -2282,7 +1878,7 @@ internal data class SessionSnapshot(
     override fun toString(): String = "SessionSnapshot(generation=$generation, device=${deviceId != null}, renewable=${refresh != null})"
 }
 
-private fun LicenseStatus.toSubscriptionSnapshot(): SubscriptionSnapshot = SubscriptionSnapshot(
+internal fun LicenseStatus.toSubscriptionSnapshot(): SubscriptionSnapshot = SubscriptionSnapshot(
     state = state,
     serverTime = serverTime,
     validUntil = validUntil,
