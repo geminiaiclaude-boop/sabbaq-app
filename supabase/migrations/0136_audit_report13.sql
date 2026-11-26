@@ -238,3 +238,35 @@ begin
         perform cron.schedule('phone_access_attempts_trim', '7,22,37,52 * * * *', 'select private.phone_access_attempts_trim()');
     end if;
 end $$;
+
+-- EF-17: Persian digits are digits here as on the phone (NetworkInputValidator.mobileE164 reads both sets).
+create or replace function private.phone_e164(p_raw text) returns text
+language sql immutable set search_path = pg_catalog as $$
+    with d as (select regexp_replace(translate(coalesce(p_raw, ''), '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'), '[^0-9]', '', 'g') v)
+    select case
+        when v ~ '^05[0-9]{8}$' then '+966' || substr(v, 2)
+        when v ~ '^9665[0-9]{8}$' then '+' || v
+        when v ~ '^00?9665[0-9]{8}$' then '+' || ltrim(v, '0')
+        when v ~ '^07[789][0-9]{7}$' then '+962' || substr(v, 2)
+        when v ~ '^9627[789][0-9]{7}$' then '+' || v
+        when v ~ '^00?9627[789][0-9]{7}$' then '+' || ltrim(v, '0')
+    end from d
+$$;
+
+-- EF-17: an account the function created and could not bind or remove frees its number after 3 minutes, not 10. A
+-- sign-up still in flight (another call creating the same account) cannot be older: an Edge function lives 150 s.
+create or replace function public.phone_access_squatter(p_email text) returns uuid
+language sql stable security definer set search_path = pg_catalog, public as $$
+    select u.id from auth.users u
+    where lower(u.email) = lower(p_email)
+      and lower(p_email) ~ '^phone-[0-9]{11,15}@users\.sabbaq\.invalid$'
+      and u.created_at < now() - interval '3 minutes'
+      and not exists (select 1 from private.phone_accounts pa where pa.user_id = u.id)
+    limit 1
+$$;
+revoke all on function public.phone_access_squatter(text) from public, anon, authenticated;
+do $$ begin
+    if exists (select 1 from pg_roles where rolname = 'service_role') then
+        execute 'grant execute on function public.phone_access_squatter(text) to service_role';
+    end if;
+end $$;

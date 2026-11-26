@@ -23,3 +23,9 @@ begin
     if cardinality(private.profile_errors(format(base, '{"cls":123}')::jsonb)) = 0 then raise exception 'EXPECTATION FAILED: a numeric class passed'; end if;
     if cardinality(private.profile_errors(format(base, '{"id":"btn_accept"}')::jsonb)) <> 0 then raise exception 'EXPECTATION FAILED: a string id refused'; end if;
 end $$;
+
+-- EF-17: Persian digits make the same number.
+do $$ begin
+    if private.phone_e164('۰۵۰۰۰۱۳۶۰۲') is distinct from '+966500013602' then raise exception 'EXPECTATION FAILED: Persian digits'; end if;
+    if private.phone_e164('٠٥٠٠٠١٣٦٠٢') is distinct from '+966500013602' then raise exception 'EXPECTATION FAILED: Arabic-Indic digits'; end if;
+end $$;
