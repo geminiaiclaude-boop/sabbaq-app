@@ -87,5 +87,7 @@ apply(from = rootProject.file("gradle/sabbaq-release.gradle.kts"))
 
 dependencies {
     implementation(project(":client"))
+    // The idle lock's confirmation (audit 05 H-02): the supported prompt, fingerprint or the phone's own lock.
+    implementation(libs.androidx.biometric)
     testImplementation(libs.junit)
 }

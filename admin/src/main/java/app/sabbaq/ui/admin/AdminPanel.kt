@@ -228,9 +228,10 @@ private fun AdminCover(opaque: Boolean, content: @Composable () -> Unit) {
 }
 
 /**
- * Asks for the phone's own unlock (PIN, pattern or fingerprint) and then runs [onConfirmed]; a phone with no screen
+ * Asks for the phone's own unlock (fingerprint, face, PIN, pattern) and then runs [onConfirmed]; a phone with no screen
  * lock has nothing to ask, so it runs at once. A phone with a lock whose confirmation cannot be shown stays locked
- * ([onUnavailable], audit 05 H-02: any failure opened the panel without a check).
+ * ([onUnavailable], audit 05 H-02: any failure opened the panel without a check). BiometricPrompt is the supported
+ * prompt (the keyguard intent is deprecated since Android 10); the intent stays only where the prompt cannot run.
  */
 @Composable
 private fun rememberDeviceConfirm(onUnavailable: () -> Unit, onConfirmed: () -> Unit): () -> Unit {
@@ -243,8 +244,28 @@ private fun rememberDeviceConfirm(onUnavailable: () -> Unit, onConfirmed: () -> 
     return remember(context) {
         {
             val keyguard = context.getSystemService(android.app.KeyguardManager::class.java)
+            val activity = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
+                .firstOrNull { it is androidx.fragment.app.FragmentActivity } as? androidx.fragment.app.FragmentActivity
+            val allowed = androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
             if (keyguard?.isDeviceSecure != true) latest.value()
-            else {
+            else if (activity != null && AdminLock.usePrompt(android.os.Build.VERSION.SDK_INT,
+                    androidx.biometric.BiometricManager.from(context).canAuthenticate(allowed))) {
+                val prompt = androidx.biometric.BiometricPrompt(activity, androidx.core.content.ContextCompat.getMainExecutor(context),
+                    object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+                        override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) { latest.value() }
+                        // Cancelled or refused: the panel stays locked and «continue» asks again.
+                        override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                            if (AdminLock.unavailable(errorCode)) latestUnavailable.value()
+                        }
+                    })
+                val info = androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+                    .setTitle(if (LocaleManager.isArabic()) "لوحة إدارة سبّاق" else "Sabbaq administration")
+                    .setSubtitle(if (LocaleManager.isArabic()) "تأكيد أنك صاحب الجوال" else "Confirm it is you")
+                    .setAllowedAuthenticators(allowed)
+                    .build()
+                runCatching { prompt.authenticate(info) }.onFailure { latestUnavailable.value() }
+            } else {
                 @Suppress("DEPRECATION")
                 val intent = keyguard.createConfirmDeviceCredentialIntent(
                     if (LocaleManager.isArabic()) "لوحة إدارة سبّاق" else "Sabbaq administration",
