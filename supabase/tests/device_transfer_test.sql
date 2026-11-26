@@ -318,3 +318,6 @@ reset role;
 
 -- The Gemini audit report 11, reopened (0132).
 \ir audit_report11_reopened_test.sql
+
+-- The audit reports 00-11 closure (0133).
+\ir audit_reports_closure_test.sql

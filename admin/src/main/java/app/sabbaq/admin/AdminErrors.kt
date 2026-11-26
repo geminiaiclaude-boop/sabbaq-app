@@ -16,6 +16,7 @@ object AdminErrors {
         "admin_account" to ("لا يُوقَف حساب مدير. أزله من «المدراء» أولًا." to "An administrator's account cannot be suspended. Remove them from administrators first."),
         "role_scope" to ("هذا الملف خارج صلاحيات دورك: الدعم يحذف ملفات المحادثات، والمدفوعات صور الإيصالات." to "This file is outside your role: support deletes conversation files, payments the receipt photos."),
         "not_your_note" to ("تحذف ملاحظاتك أنت فقط؛ ملاحظة مدير آخر يحذفها هو أو مدير بصلاحيات كاملة." to "You delete only your own notes; another administrator's note is theirs or a full administrator's to delete."),
+        "limited_days" to ("صلاحيتك تمنح حتى 744 يومًا في المرة (أطول خطة اشتراك)؛ الأكثر لمدير كامل الصلاحيات." to "Your role grants up to 744 days at a time (the longest plan); more needs a full administrator."),
         "self_grant" to ("لا يمدّد مدير محدود الصلاحيات اشتراك حسابه بنفسه." to "A limited administrator does not extend their own account."),
         "driver_blocked" to ("الحساب محظور أو مرفوض؛ ارفع الحظر أو أعد تفعيله قبل إضافة أيام." to "The account is blocked or refused; lift the block or reactivate it before adding days."),
         "invalid_page" to ("صفحة غير صالحة في القائمة؛ أعد تحميلها." to "Not a valid page of the list; reload it."),
