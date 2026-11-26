@@ -26,7 +26,7 @@ class StatsPerBuildTest {
         assertFalse(s.hasPrevious)
         val m = AppStats.measures(s).associateBy { it.name }
         assertEquals("98%", m.getValue("نسبة قراءة الطلبات").value)
-        assertEquals("90%", m.getValue("نسبة القبول المؤكد").value)
+        assertEquals("90% (59–99%)", m.getValue("نسبة القبول المؤكد").value)
         assertTrue("no «before» from other builds or a false zero", AppStats.measures(s).all { it.before == null })
         assertFalse("sign-ins carry no build", "فشل الدخول" in m)
         assertFalse("members carry no build", "أعضاء جدد" in m)

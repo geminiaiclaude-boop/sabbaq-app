@@ -179,6 +179,23 @@ object AppStats {
     private fun pctText(v: Int?) = v?.let { "$it%" } ?: "—"
 
     /**
+     * A rate with its 95% Wilson range while the count is small (audit 11 UPG-12): «60%» on five taps read as a
+     * verdict, and v3 was withdrawn on it (2026-11-17; the guard's own rule is this range). From 30 the rate alone.
+     */
+    internal fun pctRange(part: Long, whole: Long): String {
+        val v = pct(part, whole) ?: return "—"
+        if (whole >= RANGE_UNTIL) return "$v%"
+        val n = whole.toDouble(); val p = part / n; val z = 1.96; val z2 = z * z
+        val centre = (p + z2 / (2 * n)) / (1 + z2 / n)
+        val half = z * kotlin.math.sqrt(p * (1 - p) / n + z2 / (4 * n * n)) / (1 + z2 / n)
+        val low = kotlin.math.floor((centre - half).coerceAtLeast(0.0) * 100).toInt()
+        val high = kotlin.math.ceil((centre + half).coerceAtMost(1.0) * 100).toInt()
+        return "$v% ($low–$high%)"
+    }
+
+    private const val RANGE_UNTIL = 30L
+
+    /**
      * The measures of one tab (owner, 2026-11-17: «لا تخلط بين إحصائيات النسخ»): a build's own ([AdminAppStats.version]),
      * the fleet's facts that carry no build when the server lists the builds, or, from a server before 0093, everything.
      */
@@ -199,7 +216,7 @@ object AppStats {
             t("من كل الطلبات التي ظهرت لسائقي هذه النسخة، كم قرأ سبّاق كاملًا (${c.readMisses} فاتت قراءتها).", "Of all offers shown to this build's drivers, how many Sabbaq read fully (${c.readMisses} missed)."),
             t("راجع «عيّنات الشاشات» و«التعلم»، أو أضف كلمات من «المحرك عن بعد».", "Review the screen samples and learning, or add words in the remote engine."), Manage.LEARNING)
         val confirm = pct(c.confirmed, c.taps)
-        list += Measure(Area.EFFICIENCY, t("نسبة القبول المؤكد", "Accepts confirmed"), pctText(confirm), pctText(pct(p.confirmed, p.taps)),
+        list += Measure(Area.EFFICIENCY, t("نسبة القبول المؤكد", "Accepts confirmed"), pctRange(c.confirmed, c.taps), pctRange(p.confirmed, p.taps),
             confirmHealth(confirm, c.taps),
             t("من كل نقرة قبول في هذه النسخة، كم انتهت برحلة فعلًا (${c.confirmed} من ${c.taps}). الباقي سبقه سائق آخر أو لم تقع النقرة.", "Of every accept tap on this build, how many became a trip (${c.confirmed} of ${c.taps}). The rest were taken by another driver or missed."),
             t("راجع «إعادة النقر» في المحرك عن بعد.", "Review «tap again» in the remote engine."), Manage.ENGINE)
@@ -236,7 +253,7 @@ object AppStats {
         val runConfirmed = if (running.isEmpty()) c.confirmed else running.sumOf { it.confirmed }
         val confirm = pct(runConfirmed, runTaps)
         list += Measure(Area.EFFICIENCY, if (running.isEmpty()) t("نسبة القبول المؤكد", "Accepts confirmed") else t("نسبة القبول المؤكد (النسخ العاملة)", "Accepts confirmed (running builds)"),
-            pctText(confirm), if (running.isEmpty()) pctText(pct(p.confirmed, p.taps)) else null,
+            pctRange(runConfirmed, runTaps), if (running.isEmpty()) pctRange(p.confirmed, p.taps) else null,
             confirmHealth(confirm, runTaps),
             t("من كل نقرة قبول، كم انتهت برحلة فعلًا ($runConfirmed من $runTaps). الباقي سبقه سائق آخر أو لم تقع النقرة.", "Of every accept tap, how many became a trip ($runConfirmed of $runTaps). The rest were taken by another driver or missed."),
             t("راجع «إعادة النقر» في المحرك عن بعد.", "Review «tap again» in the remote engine."), Manage.ENGINE)
@@ -285,7 +302,7 @@ object AppStats {
         val worst = listOfNotNull(vRead?.let { if (it >= 95) Health.GOOD else if (it >= 85) Health.WATCH else Health.BAD },
             vConfirm?.takeIf { v.taps >= MIN_CONFIRM_TAPS }?.let { if (it >= 80) Health.GOOD else if (it >= 60) Health.WATCH else Health.BAD })
         Measure(Area.EFFICIENCY, t("النسخة ${v.version}", "Build ${v.version}") + if (v.running) "" else t(" (أوقفها التحديث الإجباري)", " (stopped by the forced update)"),
-            t("قراءة ${pctText(vRead)} · قبول ${pctText(vConfirm)}", "read ${pctText(vRead)} · accepts ${pctText(vConfirm)}"), null,
+            t("قراءة ${pctText(vRead)} · قبول ${pctRange(v.confirmed, v.taps)}", "read ${pctText(vRead)} · accepts ${pctRange(v.confirmed, v.taps)}"), null,
             when { !v.running -> Health.NO_DATA; worst.isEmpty() -> Health.NO_DATA; Health.BAD in worst -> Health.BAD; Health.WATCH in worst -> Health.WATCH; else -> Health.GOOD },
             t("${v.devices} جهاز · ${v.offers} طلب قُرئ و${v.readMisses} فاتت قراءته · ${v.confirmed} قبول مؤكد من ${v.taps} نقرة${v.tapP50?.let { " · وسيط النقر $it مللي ثانية" } ?: ""}.",
                 "${v.devices} devices · ${v.offers} offers read, ${v.readMisses} missed · ${v.confirmed} of ${v.taps} taps confirmed${v.tapP50?.let { " · median tap $it ms" } ?: ""}."),

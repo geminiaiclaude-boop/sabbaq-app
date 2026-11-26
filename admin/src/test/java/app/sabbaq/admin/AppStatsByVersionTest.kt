@@ -25,7 +25,7 @@ class AppStatsByVersionTest {
         val read = m.getValue("نسبة قراءة الطلبات (النسخ العاملة)")
         assertEquals("95%", read.value)            // 380 of 400, not 400 of 2100 (19%) with the stopped build
         assertEquals(Health.GOOD, read.health)
-        assertEquals("80%", m.getValue("نسبة القبول المؤكد (النسخ العاملة)").value)
+        assertEquals("80% (59–93%)", m.getValue("نسبة القبول المؤكد (النسخ العاملة)").value)
     }
 
     @Test fun each_build_has_its_line_and_a_stopped_one_is_named() {
