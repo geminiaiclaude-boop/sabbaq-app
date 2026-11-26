@@ -121,13 +121,10 @@ object FleetRepository {
             if (updateState() != UpdateState.NONE && updateState() != before) UpdateTelemetry.offered(r)
             any = true
         }
-        SupabaseClient.sharedLexicon().getOrNull().also { if (it == null) all = false }?.let { o ->
-            val l = FleetParser.lexicon(o) ?: return@let
-            // The words themselves (audit 03 M-06): a list republished under the same version is taken too.
-            if (l != lexicon) { lexicon = l; merged = null }
-            shadow = FleetParser.shadow(o)
-            prefs?.edit()?.putString(KEY_LEXICON, o.toString())?.apply()
-            any = true
+        when (refreshLexicon()) {
+            true -> any = true
+            false -> Unit
+            null -> all = false
         }
         if (!runCatching { ZonePolicyRepository.refresh() }.getOrDefault(false)) all = false
         if (!runCatching { EnginePolicyRepository.refresh() }.getOrDefault(false)) all = false
@@ -139,6 +136,20 @@ object FleetRepository {
     }
 
     private const val RETRY_KEY = "fleet"
+
+    /**
+     * The shared words alone, as the push asks for them (audit 11 UPG-07: a word the fleet learnt waited for the six-hour
+     * refresh). True when taken, false when the answer held no list, null when the server did not answer.
+     */
+    suspend fun refreshLexicon(): Boolean? {
+        val o = SupabaseClient.sharedLexicon().getOrNull() ?: return null
+        val l = FleetParser.lexicon(o) ?: return false
+        // The words themselves (audit 03 M-06): a list republished under the same version is taken too.
+        if (l != lexicon) { lexicon = l; merged = null }
+        shadow = FleetParser.shadow(o)
+        appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(KEY_LEXICON, o.toString())?.apply()
+        return true
+    }
 
     private fun decode(text: String): JsonObject? = runCatching { Json.parseToJsonElement(text) as JsonObject }.getOrNull()
 

@@ -8,7 +8,10 @@ description: Repair Sabbaq's accept engine remotely for a ride-app version that 
 The server found a ride-app version where taps stopped confirming or offers stopped being read (`private.autoheal_job`,
 migration 0058) and logged it as `waiting`. You write one screen profile for it, prove it on the field samples, and
 publish it **in shadow**. The server then promotes it by itself: live when two independent phones agree ≥90% with the
-built-in reader, approved when two phones' taps confirm ≥70%; the guard rolls back anything worse. Reply to the owner
+built-in reader — an offer the built-in reader missed and the profile read with its fare or minutes counts as agreement
+(`pf:recover`, 0131), an offer read on a trip or non-offer screen as disagreement (`pf:differ:fp`) — approved when two
+phones' taps confirm ≥70%; the guard rolls back anything worse. A repair reaches every phone that reads screen profiles
+(schema 5 on): an older phone gets its own policy line with the repair's profile added (0131). Reply to the owner
 in Arabic.
 
 Reference for every key: `docs/REMOTE_ENGINE_V5.md`. Phone parser: `core/.../engine/ScreenProfiles.kt`.

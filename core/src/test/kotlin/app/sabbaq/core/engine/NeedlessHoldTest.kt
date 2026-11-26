@@ -61,7 +61,8 @@ class NeedlessHoldTest {
         val w = frame.waits
         assertEquals(listOf(120L, 250L, 250L, 150L, 6), listOf(w.priceMs, w.destinationMs, w.zoneMs, w.rereadMs, w.reads.toLong()))
         val detail = WaitLog.join("a=yes,r=0,ck=18", w.detail(12L, 300L))
-        assertEquals("a=yes,r=0,ck=18,ph=120,dh=250,zh=250,rr=150,rd=12,n=6,sd=300", detail)
+        // Both waited for and neither shown: said (pc, dc; audit 11 UPG-08).
+        assertEquals("a=yes,r=0,ck=18,ph=120,dh=250,zh=250,rr=150,rd=12,n=6,sd=300,pc=1,dc=1", detail)
         val longest = WaitLog.join("a=late,r=1,ck=99999", WaitLog(10_000_000, 10_000_000, 10_000_000, 10_000_000, 500, 10_000_000, 10_000_000).detail(10_000_000, 10_000_000))
         assertTrue("telemetry detail rule", Regex("^[a-z0-9_.:=,-]{1,96}$").matches(longest))
         assertTrue("the ladder stays first for the refused-tap sample", detail.startsWith("a=yes"))

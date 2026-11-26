@@ -11,6 +11,8 @@ insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
     ('7a000000-0000-0000-0000-000000000003', 'ap-driver3@example.test', '{}'::jsonb, '{}'::jsonb) on conflict (id) do nothing;
 insert into public.drivers (id, full_name, status, trial_until) values
     ('7a000000-0000-0000-0000-000000000003', 'سائق ز', 'active', now() + interval '3 days') on conflict (id) do nothing;
+-- The timing tune counts drivers older than two days (0131).
+update public.drivers set created_at = now() - interval '3 days' where id::text like '7a000000-%';
 delete from public.engine_policies where version between 900 and 999;
 insert into public.engine_policies (version, body, status, rollout_pct, promoted_at) values (951, '{"schema":1}', 'active', 100, now() - interval '5 days');
 

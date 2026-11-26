@@ -16,14 +16,22 @@ object ShadowCheck {
         val detail: String get() = "lv=$version,c=$category,i=$index"
     }
 
-    fun find(base: EngineConfig, shadow: SharedLexicon, missReason: String, read: (EngineConfig) -> ParsedRide?): Hit? {
-        if (shadow.version <= 0) return null
+    fun find(base: EngineConfig, shadow: SharedLexicon, missReason: String, read: (EngineConfig) -> ParsedRide?): Hit? =
+        findAll(base, shadow, missReason, read).firstOrNull()
+
+    /**
+     * Every shadow word that makes the screen a complete offer (audit 11 UPG-04: the first one found took the screen, and
+     * the words after it were never credited for it).
+     */
+    fun findAll(base: EngineConfig, shadow: SharedLexicon, missReason: String, read: (EngineConfig) -> ParsedRide?): List<Hit> {
+        if (shadow.version <= 0) return emptyList()
         val (category, words) = when (missReason) {
             "no_minutes" -> 't' to shadow.time
             "no_price" -> 'c' to shadow.currency
             "no_accept" -> 'a' to shadow.accept
-            else -> return null
+            else -> return emptyList()
         }
+        val hits = ArrayList<Hit>()
         words.take(10).forEachIndexed { i, word ->
             if (!SharedLexicon.valid(word)) return@forEachIndexed
             val one = SharedLexicon(
@@ -33,8 +41,8 @@ object ShadowCheck {
                 currency = if (category == 'c') listOf(word) else emptyList(),
             )
             val ride = runCatching { read(one.applyTo(base)) }.getOrNull()
-            if (ride != null && ride.acceptNode != null && ride.price != null && ride.minutes != null) return Hit(shadow.version, category, i)
+            if (ride != null && ride.acceptNode != null && ride.price != null && ride.minutes != null) hits += Hit(shadow.version, category, i)
         }
-        return null
+        return hits
     }
 }

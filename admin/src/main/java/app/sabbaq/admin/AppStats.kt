@@ -111,7 +111,9 @@ object EngineRepairRequest {
     const val NOTIFICATION = "notif_waiting"
 }
 
-data class RideVersion(val provider: String, val version: String, val drivers: Long, val taps: Long, val confirmed: Long, val firstSeen: java.time.Instant?)
+data class RideVersion(val provider: String, val version: String, val drivers: Long, val taps: Long, val confirmed: Long, val firstSeen: java.time.Instant?,
+                       /** Its offers read and failed reads (0131); 0 from a server before it. */
+                       val offers: Long = 0, val readMisses: Long = 0)
 
 data class ProfileOutcome(val id: String, val outcome: String, val count: Long, val drivers: Long)
 
@@ -150,7 +152,7 @@ object AppStats {
             rideVersions = (o["ride_versions"] as? JsonArray).orEmpty().mapNotNull { e ->
                 val r = e as? JsonObject ?: return@mapNotNull null
                 RideVersion(r.str("provider") ?: return@mapNotNull null, r.str("target_app_version") ?: return@mapNotNull null,
-                    r.l("drivers"), r.l("taps"), r.l("confirmed"), r.instant("first_seen"))
+                    r.l("drivers"), r.l("taps"), r.l("confirmed"), r.instant("first_seen"), r.l("offers"), r.l("read_misses"))
             },
             profiles = (o["profiles"] as? JsonArray).orEmpty().mapNotNull { e ->
                 val r = e as? JsonObject ?: return@mapNotNull null
@@ -326,6 +328,17 @@ object AppStats {
     private fun rideApps(s: AdminAppStats): List<Measure> {
         val list = mutableListOf<Measure>()
         for (v in s.rideVersions) {
+            // A version whose screens are not read has no taps to judge (audit 11 UPG-12: it was left out altogether); it
+            // is judged by its failed reads, as the self-repair finds it (more than four failed reads to an offer).
+            if (v.taps < MIN_CONFIRM_TAPS && v.readMisses > 0 && v.offers * 4 < v.readMisses) {
+                list += Measure(Area.RIDE_APPS, "${providerName(v.provider)} ${v.version}", t("لا يُقرأ", "not read"), null, Health.BAD,
+                    t("${v.readMisses} قراءة فاشلة مقابل ${v.offers} عرض مقروء عند ${v.drivers} سائق خلال 48 ساعة.",
+                        "${v.readMisses} failed reads against ${v.offers} offers read for ${v.drivers} drivers in 48 hours."),
+                    t("نسخة تطبيق رحلات لا يقرؤها سبّاق: «إصلاح المحرك الذاتي» يرصدها ويطلب ملف شاشة لها، أو انشر ملفًا من «المحرك عن بعد» ← «النقر وملفات الشاشات».",
+                        "A ride-app version Sabbaq does not read: the self-repair finds it and asks for a screen profile, or publish one from the remote engine → «Taps & screen profiles»."),
+                    Manage.ENGINE)
+                continue
+            }
             val rate = pct(v.confirmed, v.taps)
             list += Measure(Area.RIDE_APPS, "${providerName(v.provider)} ${v.version}", pctText(rate), null,
                 when { v.taps < MIN_CONFIRM_TAPS -> Health.NO_DATA; rate!! >= 70 -> Health.GOOD; rate >= 40 -> Health.WATCH; else -> Health.BAD },
@@ -336,7 +349,8 @@ object AppStats {
         }
         for ((id, outcomes) in s.profiles.groupBy { it.id }) {
             val n = { o: String -> outcomes.filter { it.outcome == o }.sumOf { it.count } }
-            val agree = n("agree"); val differ = n("differ")
+            // An offer the built-in reader missed and the profile read is agreement for a repair (0131, audit 11 UPG-01).
+            val agree = n("agree") + n("recover"); val differ = n("differ")
             val shadowRate = pct(agree, agree + differ)
             list += Measure(Area.RIDE_APPS, t("ملف الشاشة $id", "Screen profile $id"),
                 when { n("block") > 0 -> t("يوقف النقر (${n("block")})", "blocking (${n("block")})"); n("live") > 0 -> t("حي (${n("live")})", "live (${n("live")})")

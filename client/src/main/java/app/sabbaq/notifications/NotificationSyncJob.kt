@@ -113,6 +113,8 @@ class NotificationSyncJob : JobService() {
                 step { NotificationCenter.applyAccountRules() }
                 SystemAlerts.raiseNew(context, known, limit = 3 - raised)
                 step { app.sabbaq.fleet.EnginePolicyRepository.refresh() }
+                // The fleet's learnt words too (audit 11 UPG-07): they are announced by the same push.
+                step { app.sabbaq.fleet.FleetRepository.refreshLexicon() }
                 step { PushSetup.register(context) }
             }
             SystemAlerts.remind(context)
@@ -137,6 +139,8 @@ class NotificationSyncJob : JobService() {
                 step { SupabaseClient.revalidateLicense() }
                 // A new or rolled-back engine policy is announced the same way (0031).
                 step { app.sabbaq.fleet.EnginePolicyRepository.refresh() }
+                // The fleet's learnt words too (audit 11 UPG-07): they are announced by the same push.
+                step { app.sabbaq.fleet.FleetRepository.refreshLexicon() }
                 if (step { NotificationCenter.refresh() } == true) SystemAlerts.raiseNew(context, known)
                 // A driver who signed in since the last run gets their instant-notification token saved.
                 step { PushSetup.register(context) }

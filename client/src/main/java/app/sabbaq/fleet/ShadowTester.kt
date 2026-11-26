@@ -32,12 +32,12 @@ object ShadowTester {
         runCatching {
             // The sampler's thread: AccessibilityNodeInfo must never be walked by two threads at once.
             ScreenSamples.walker.execute {
-                val hit = runCatching {
-                    ShadowCheck.find(base, shadow, reason) { cfg ->
+                val hits = runCatching {
+                    ShadowCheck.findAll(base, shadow, reason) { cfg ->
                         RideApps.read(RideApp.JEENY, screen, screenHeight, cfg, null, { SystemClock.uptimeMillis() })
                     }
-                }.getOrNull() ?: return@execute
-                TelemetryRepository.trace(TelemetryStage.ACCEPT_LEARNED, hit.reason, detail = hit.detail, provider = "jeeny")
+                }.getOrNull().orEmpty()
+                for (hit in hits) TelemetryRepository.trace(TelemetryStage.ACCEPT_LEARNED, hit.reason, detail = hit.detail, provider = "jeeny")
             }
         }
     }

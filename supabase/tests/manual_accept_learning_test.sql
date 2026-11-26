@@ -17,6 +17,8 @@ insert into public.drivers (id, status, trial_until)
 values ('f1ea0000-0000-0000-0000-000000000001', 'active', now() + interval '3 days'),
        ('f1ea0000-0000-0000-0000-000000000002', 'active', now() + interval '3 days')
 on conflict (id) do update set status = 'active', trial_until = excluded.trial_until;
+-- The fleet learns from drivers older than two days, one count per device (0131).
+update public.drivers set created_at = now() - interval '3 days' where id::text like 'f1ea0000-%';
 
 -- One driver's plain miss proposes nothing; one driver's manual accept does.
 insert into public.screen_samples (ingested_by, provider, app_version, reason, signature, nodes)

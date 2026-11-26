@@ -155,7 +155,11 @@ object RideApps {
         val provider = app.name.lowercase()
         return when (p.mode) {
             ScreenProfile.Mode.BLOCK -> { onProfile?.invoke(p.id, "block"); onMiss?.invoke("profile_block", "id=${p.id}"); null }
-            ScreenProfile.Mode.SHADOW -> readBuiltIn(onMiss).also { built -> onProfile?.invoke(p.id, compare(read, built)) }
+            ScreenProfile.Mode.SHADOW -> {
+                var builtMiss: String? = null
+                readBuiltIn { reason, detail -> builtMiss = reason; onMiss?.invoke(reason, detail) }
+                    .also { built -> onProfile?.invoke(p.id, compare(read, built, builtMiss)) }
+            }
             ScreenProfile.Mode.LIVE -> when (p.kind) {
                 ScreenProfile.Kind.TRIP -> { onProfile?.invoke(p.id, "live"); ParsedRide(isActiveRide = true, provider = provider) }
                 ScreenProfile.Kind.NOT_OFFER -> { onProfile?.invoke(p.id, "live"); onMiss?.invoke("not_offer_screen", "id=${p.id}"); null }
@@ -213,7 +217,14 @@ object RideApps {
     }
 
     /** "agree", or which fields the shadow profile read differently from the built-in reader. */
-    fun compare(read: ProfileRead, built: ParsedRide?): String {
+    fun compare(read: ProfileRead, built: ParsedRide?, builtMiss: String? = null): String {
+        // A profile that reads an offer where the built-in reader sees a trip or a screen that is no offer would tap the
+        // wrong screen: the worst disagreement, said apart (audit 11 UPG-01).
+        if (read.accept != null && (built?.isActiveRide == true || builtMiss in NOT_OFFER_MISSES)) return "differ:fp"
+        // The offer the built-in reader missed, read by the profile with its fare or minutes: what a repair of a version
+        // the built-in reader no longer reads is for (audit 11 UPG-01: it «differed» every time, and a correct repair was
+        // dropped after a day). The server counts it as agreement for such a repair.
+        if (read.accept != null && built?.acceptNode == null && (read.price != null || read.minutes != null)) return "recover"
         val differ = buildList {
             if ((read.accept != null) != (built?.acceptNode != null)) add("accept")
             if (read.profile.price != null && !same(read.price, built?.price)) add("price")
@@ -222,8 +233,15 @@ object RideApps {
             // «agree», and a shadow profile with a dead destination rule could be promoted).
             if (read.profile.destination != null && read.destination != built?.destination) add("dest")
         }
-        return if (differ.isEmpty()) "agree" else "differ:" + differ.joinToString("-")
+        if (differ.isNotEmpty()) return "differ:" + differ.joinToString("-")
+        // The same offer read, but another control to tap (a repair of a tap that took the card): agreement, the target named.
+        val a = read.accept?.let { runCatching { it.bounds() }.getOrNull() }
+        val b = built?.acceptNode?.let { runCatching { it.bounds() }.getOrNull() }
+        return if (a != null && b != null && a != b) "agree:tap" else "agree"
     }
+
+    /** The built-in reader's misses of a screen that is no offer at all (a trip, a cancel or waiting screen). */
+    private val NOT_OFFER_MISSES = setOf("trip_screen", "online_screen", "not_offer_screen", "cancel_screen")
 
     private fun same(a: Double?, b: Double?): Boolean = (a == null && b == null) || (a != null && b != null && kotlin.math.abs(a - b) < 0.01)
 

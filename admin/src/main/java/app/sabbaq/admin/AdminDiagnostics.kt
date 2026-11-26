@@ -437,10 +437,13 @@ object AdminDiagnostics {
         }
         // A click result with no reason is a click too (audit A6-11: «null == false» counted it as none).
         if (rows.none { it.stage == "CLICK_RESULT" && it.reason?.startsWith("not_dispatched") != true && it.count > 0 }) {
-            return Verdict((if (ar) "تعذر الضغط على زر القبول" else "Could not tap the accept button"), AdminAction.UPDATE, (if (ar) "يلزم إصلاح في التطبيق؛ راجع reason_code لمرحلة CLICK_RESULT." else "A fix in the app is needed; check the reason_code of the CLICK_RESULT stage."))
+            // The tap is the screen profile's and the policy's (tap.methods, accept): fixed remotely (rule 11; audit 11 UPG-09).
+            return remote((if (ar) "تعذر الضغط على زر القبول" else "Could not tap the accept button"),
+                if (ar) "reason_code لمرحلة CLICK_RESULT يبيّن ما رُفض." else "the reason_code of the CLICK_RESULT stage shows what was refused.")
         }
         if (total("CONFIRMATION_CONFIRMED") == 0L && total("CONFIRMATION_TIMEOUT") > 0) {
-            return Verdict((if (ar) "أُرسل القبول ولم يتأكد في $app" else "The accept was sent but not confirmed in $app"), AdminAction.UPDATE, (if (ar) "غالبًا ضغط في مكان غير صحيح أو طلب أخذه سائق آخر؛ راجع التسلسل الزمني." else "Likely a tap in the wrong place or an order another driver took; review the timeline."))
+            return remote((if (ar) "أُرسل القبول ولم يتأكد في $app" else "The accept was sent but not confirmed in $app"),
+                if (ar) "غالبًا نقر في مكان غير صحيح (البطاقة لا الزر) أو طلب أخذه سائق آخر؛ التسلسل الزمني يفرّق بينهما." else "Likely a tap in the wrong place (the card, not the button) or an order another driver took; the timeline tells them apart.")
         }
         return Verdict((if (ar) "التطبيق يقبل الطلبات" else "The app is accepting orders"), AdminAction.NONE, (if (ar) "لا يلزم إجراء." else "No action needed."))
     }

@@ -69,7 +69,8 @@ object EnginePolicyRepository {
         val o = SupabaseClient.enginePolicy().getOrNull() ?: return false
         val version = (o["version"] as? JsonPrimitive)?.intOrNull ?: return true
         val next = if (version == 0) EnginePolicy.DEFAULT else EnginePolicy.parse(o).getOrElse { error ->
-            TelemetryRepository.trace(TelemetryStage.UPDATE_STATE, "policy_refused", detail = "v=$version")
+            // Its first errors with it (audit 11 UPG-07: only the version was said, and the cause had to be guessed).
+            TelemetryRepository.trace(TelemetryStage.UPDATE_STATE, "policy_refused", detail = refusedDetail(version, error))
             return true
         }
         // Checked and applied under the one lock readerFailed blocks under: a version blocked in between is never
@@ -80,6 +81,13 @@ object EnginePolicyRepository {
         }
         if (switched) announce(next)
         return true
+    }
+
+    /** "v=<version>,e=<first errors>" within the telemetry's characters and 96 of them. */
+    internal fun refusedDetail(version: Int, error: Throwable): String {
+        val errors = (error as? EnginePolicy.Invalid)?.errors.orEmpty().take(3)
+            .joinToString("-") { e -> e.lowercase().map { if (it in 'a'..'z' || it in '0'..'9' || it in "_.:=") it else '_' }.joinToString("") }
+        return ("v=$version" + if (errors.isNotEmpty()) ",e=$errors" else "").take(96)
     }
 
     /** The reader threw while reading with a published policy: three times in ten minutes drops it here. */

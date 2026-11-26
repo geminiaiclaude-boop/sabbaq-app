@@ -196,6 +196,8 @@ from generate_series(1, 3) n;
 insert into public.drivers (id, status, trial_until)
 select ('f1ee0000-0000-0000-0000-00000000001' || n)::uuid, 'active', now() + interval '3 days' from generate_series(1, 3) n
 on conflict (id) do update set status = 'active', trial_until = excluded.trial_until;
+-- The fleet learns from drivers older than two days, one count per device (0131).
+update public.drivers set created_at = now() - interval '3 days' where id::text like 'f1ee0000-0000-0000-0000-00000000001%';
 insert into public.screen_samples (ingested_by, provider, app_version, reason, signature, nodes)
 select ('f1ee0000-0000-0000-0000-00000000001' || n)::uuid, 'jeeny', '2.0.4', r.reason, lpad(to_hex(n * 16 + r.k), 16, 'a'), r.nodes
 from generate_series(1, 3) n, (values

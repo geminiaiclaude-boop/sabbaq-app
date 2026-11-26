@@ -84,10 +84,15 @@ data class WaitLog(val priceMs: Long = 0L, val destinationMs: Long = 0L, val zon
         else waited.copy(destinationMs = this.destinationMs + destinationMs, reads = reads + 1)
     }
 
-    /** The telemetry words, within the server's 96 characters with the tap ladder before them. */
+    /**
+     * The telemetry words, within the server's 96 characters with the tap ladder before them. A fare or destination waited
+     * for and never shown says so (`pc=1`, `dc=1`; audit 11 UPG-08): the arrivals alone are cut at the wait in force, so
+     * the server's tuning saw only what came in time and could only ever shorten the wait.
+     */
     fun detail(readMs: Long, smartDelayMs: Long): String =
         "ph=${c(priceMs)},dh=${c(destinationMs)},zh=${c(zoneMs)},rr=${c(rereadMs)},rd=${c(readMs)},n=${reads.coerceIn(0, 99)},sd=${c(smartDelayMs)}" +
-            (if (priceArrivedMs >= 0) ",pa=${c(priceArrivedMs)}" else "") + (if (destinationArrivedMs >= 0) ",da=${c(destinationArrivedMs)}" else "")
+            (if (priceArrivedMs >= 0) ",pa=${c(priceArrivedMs)}" else if (priceMs > 0 || priceWaited) ",pc=1" else "") +
+            (if (destinationArrivedMs >= 0) ",da=${c(destinationArrivedMs)}" else if (destinationMs > 0 || destinationWaited) ",dc=1" else "")
 
     private fun c(ms: Long) = ms.coerceIn(0L, 99_999L)
 

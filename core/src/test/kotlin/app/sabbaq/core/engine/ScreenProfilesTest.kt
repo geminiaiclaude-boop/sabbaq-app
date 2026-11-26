@@ -140,7 +140,7 @@ class ScreenProfilesTest {
         val builtIn = RideApps.read(RideApp.JEENY, card(), 2400, EngineConfig(), null, { 0L }, minutesSettled = true)
         assertEquals(builtIn?.price, ride?.price)
         assertNotNull(what)
-        assertTrue(what!!, what == "agree" || what!!.startsWith("differ:"))
+        assertTrue(what!!, what!!.startsWith("agree") || what!!.startsWith("differ:"))
     }
 
     @Test fun a_profile_that_finds_no_accept_leaves_the_built_in_reader_alone() {

@@ -43,7 +43,14 @@ object ScreenSamples {
     @Volatile private var appContext: Context? = null
     private val lastAttempt = HashMap<String, Long>()
     /** The one thread that walks a live accessibility tree off the main thread (also ShadowTester's). */
-    internal val walker = Executors.newSingleThreadExecutor { r -> Thread(r, "sabbaq-sampler").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
+    // A background thread, not the lowest priority (audit 11 UPG-06): at the lowest it often walked the window after the
+    // offer card had gone, and the sample showed another screen.
+    internal val walker = Executors.newSingleThreadExecutor { r ->
+        Thread({ android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "sabbaq-sampler").apply { isDaemon = true }
+    }
+
+    /** A sample without a single word: the server stores none (0099), so it takes no place of the day's few (audit 11 UPG-06). */
+    internal fun wordless(sample: ScreenSampler.Sample): Boolean = sample.nodes.none { it.className != "SabbaqRead" && !it.text.isNullOrBlank() }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private const val OUTBOX_FILE = "screen_samples_outbox.json"
@@ -112,7 +119,7 @@ object ScreenSamples {
                     val base = ScreenSampler.capture(screen, emptySet(), verbatim = true, maxNodes = cap)
                     val nodes = base.nodes.take(cap - 1) + ScreenSampler.Node("SabbaqRead", "", intArrayOf(0, 0, 0, 0), false, true, read.take(40), 0)
                     val sample = ScreenSampler.Sample(nodes, ScreenSampler.signature(nodes), base.capped || base.nodes.size > cap - 1)
-                    if (!markSent(app, sample.signature)) return@runCatching
+                    if (wordless(sample) || !markSent(app, sample.signature)) return@runCatching
                     val body = encode(provider, targetVersion(app, packageName), key, sample)
                     deliver(body)
                 }
@@ -159,7 +166,7 @@ object ScreenSamples {
                     remembered = null
                     if (SystemClock.elapsedRealtime() - r.at > maxAgeMs || !budgetLeft(app)) return@runCatching
                     val sample = ScreenSampler.Sample(r.sample.nodes, ScreenSampler.manualSignature(r.sample.signature))
-                    if (!markSent(app, sample.signature)) return@runCatching
+                    if (wordless(sample) || !markSent(app, sample.signature)) return@runCatching
                     val key = ("manual_" + r.reason.lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '_' }).take(32)
                     val body = encode(r.provider, targetVersion(app, r.packageName), key, sample)
                     deliver(body)
@@ -186,7 +193,7 @@ object ScreenSamples {
                 runCatching {
                     if (!screen.refresh()) return@runCatching
                     val sample = learningSample(screen, key)
-                    if (!markSent(app, sample.signature)) return@runCatching
+                    if (wordless(sample) || !markSent(app, sample.signature)) return@runCatching
                     val body = encode(provider, targetVersion(app, packageName), key, sample)
                     deliver(body)
                 }
@@ -217,7 +224,7 @@ object ScreenSamples {
             walker.execute {
                 runCatching {
                     val sample = ScreenSampler.captureLines(lines, emptySet(), verbatim = true)
-                    if (!markSent(app, sample.signature)) return@runCatching
+                    if (wordless(sample) || !markSent(app, sample.signature)) return@runCatching
                     val body = encode(provider, targetVersion(app, packageName), key, sample)
                     deliver(body)
                 }

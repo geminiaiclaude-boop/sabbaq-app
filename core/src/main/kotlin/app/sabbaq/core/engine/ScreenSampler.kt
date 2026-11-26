@@ -64,7 +64,7 @@ object ScreenSampler {
         // A rider's chat is never kept word for word (audit A1-02), nor a trip screen: a live tree read later on a slow
         // thread may show the trip the driver has just taken, with the rider's name (audit A2-06). The same screen again,
         // redacted.
-        if (verbatim && (sample.nodes.any { isChatMark(it.viewId) || isChatMark(it.text) || isTripText(it.text) } || chatDescribed(root, maxNodes))) {
+        if (verbatim && (sample.nodes.any { isChatMark(it.viewId) || isChatMark(it.text) || isTripText(it.text) || isTripId(it.viewId) } || chatDescribed(root, maxNodes))) {
             return captureOnce(root, known, offerLabels, besideNumber, verbatim = false, maxNodes = maxNodes)
         }
         return sample
@@ -85,8 +85,14 @@ object ScreenSampler {
         return false
     }
 
+    // Bolt's and Petra's trip words and ids too (audit 11 UPG-06): only Jeeny's were known, and a Bolt or Petra trip
+    // screen sampled late went out word for word, the rider's name with it.
     private fun isTripText(value: String?): Boolean =
-        value != null && value.length <= 60 && JeenyLexicon.ACTIVE_RIDE.any { value.contains(it, ignoreCase = true) }
+        value != null && value.length <= 60 && (JeenyLexicon.ACTIVE_RIDE.any { value.contains(it, ignoreCase = true) } ||
+            BoltScreenReader.ACTIVE_WORDS.any { value.contains(it, ignoreCase = true) } || PetraScreenReader.TRIP_WORDS.any { value.contains(it, ignoreCase = true) })
+
+    private fun isTripId(viewId: String?): Boolean =
+        !viewId.isNullOrEmpty() && (BoltScreenReader.ACTIVE_IDS.any { viewId.endsWith(it) } || PetraScreenReader.TRIP_IDS.any { viewId.endsWith(it) })
 
     private fun isChatMark(value: String?): Boolean = value != null && CHAT_MARKS.any { value.contains(it, ignoreCase = true) }
 
