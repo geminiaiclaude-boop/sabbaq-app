@@ -58,13 +58,28 @@ async function sendOne(projectId: string, bearer: string, token: string, reason:
     });
     const body = await res.text();
     if (res.ok) return "ok";
-    if (res.status === 404 || /UNREGISTERED/.test(body)) return "gone";
-    if (res.status === 400 && /registration token/i.test(body)) return "gone";
+    // Only FCM's own word for a dead token forgets it (audit 13 EF-01): a 404 also answers a wrong project id or a
+    // disabled FCM API, and that wiped every token of the fleet on the first broadcast.
+    const code = fcmErrorCode(body);
+    if (code === "UNREGISTERED") return "gone";
+    if (res.status === 400 && (code === "INVALID_ARGUMENT" && /registration token/i.test(body))) return "gone";
+    if (res.status === 404) return "failed";
     if (res.status === 401) cachedToken = null;
     if (res.status === 401 || res.status === 429 || res.status >= 500) return "retry";
     return "failed";
   } catch {
     return "retry";
+  }
+}
+
+// FCM v1's error code (error.details[].errorCode), or null when the body says none.
+function fcmErrorCode(body: string): string | null {
+  try {
+    const parsed = JSON.parse(body) as { error?: { details?: Array<{ errorCode?: unknown }> } };
+    const code = parsed?.error?.details?.find((d) => typeof d?.errorCode === "string")?.errorCode;
+    return typeof code === "string" ? code : null;
+  } catch {
+    return null;
   }
 }
 
@@ -90,6 +105,11 @@ Deno.serve(async (req: Request) => {
   if (!raw) return new Response(JSON.stringify({ sent: 0, reason: "no_service_account" }), { status: 200 });
   let sa: { project_id: string; client_email: string; private_key: string; token_uri?: string };
   try { sa = JSON.parse(raw); } catch { return new Response(JSON.stringify({ sent: 0, reason: "bad_service_account" }), { status: 200 }); }
+  // A service account without its three fields is no account: nothing is sent and no token is judged by it.
+  if (!sa || typeof sa.project_id !== "string" || !/^[a-z][a-z0-9-]{4,62}$/.test(sa.project_id)
+      || typeof sa.client_email !== "string" || typeof sa.private_key !== "string") {
+    return new Response(JSON.stringify({ sent: 0, reason: "bad_service_account" }), { status: 200 });
+  }
   const started = Date.now();
   let sent = 0;
   // A message to a group of drivers (0030) queues one row per driver and wakes this function once:

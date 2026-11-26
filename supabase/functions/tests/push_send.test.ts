@@ -5,12 +5,14 @@ Deno.env.set("SUPABASE_URL", "http://db.test");
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "service");
 const handler = await load("../push-send/index.ts");
 const realFetch = globalThis.fetch;
+// FCM v1's answer for a token that no longer exists.
+const UNREGISTERED = JSON.stringify({ error: { code: 404, status: "NOT_FOUND", details: [{ "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError", errorCode: "UNREGISTERED" }] } });
 
 async function serviceAccount(): Promise<string> {
   const pair = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
   const der = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
   const pem = "-----BEGIN PRIVATE KEY-----\n" + btoa(String.fromCharCode(...der)) + "\n-----END PRIVATE KEY-----\n";
-  return JSON.stringify({ project_id: "p", client_email: "sa@p.iam", private_key: pem, token_uri: "https://oauth.test/token" });
+  return JSON.stringify({ project_id: "sabbaq-test", client_email: "sa@p.iam", private_key: pem, token_uri: "https://oauth.test/token" });
 }
 
 function authorizedOnce(rows: unknown[]) {
@@ -59,7 +61,7 @@ Deno.test("a broadcast reaches every token, forgets the dead ones 25 at a time, 
     if (url.startsWith("https://oauth.test")) return Promise.resolve(new Response(JSON.stringify({ access_token: "t", expires_in: 3600 })));
     pushes++;
     const token = JSON.parse(String(init?.body)).message.token as string;
-    return Promise.resolve(token.startsWith("dead") ? new Response("UNREGISTERED", { status: 404 }) : new Response("{}", { status: 200 }));
+    return Promise.resolve(token.startsWith("dead") ? new Response(UNREGISTERED, { status: 404 }) : new Response("{}", { status: 200 }));
   };
   try {
     const res = await handler(post({}, { "x-sabbaq-push": "s" }));
@@ -109,4 +111,30 @@ Deno.test("one driver's wake-up that only met a busy FCM stays unsent for the ne
     await handler(post({}, { "x-sabbaq-push": "s" }));
     assert(fake.tables.push_queue[0].sent_at === undefined, "not marked sent");
   } finally { globalThis.fetch = realFetch; }
+});
+
+Deno.test("a 404 that is not FCM's «unregistered» (a wrong project id) forgets no token (audit 13 EF-01)", async () => {
+  fake.reset();
+  Deno.env.set("FCM_SERVICE_ACCOUNT", await serviceAccount());
+  fake.tables.push_tokens = [{ token: "a", driver_id: null }, { token: "b", driver_id: null }];
+  fake.tables.push_queue = [{ id: 21 }];
+  authorizedOnce([{ id: 21, driver_id: null, reason: "sync" }]);
+  globalThis.fetch = (input: string | URL | Request) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.startsWith("https://oauth.test")) return Promise.resolve(new Response(JSON.stringify({ access_token: "t" })));
+    return Promise.resolve(new Response(JSON.stringify({ error: { code: 404, status: "NOT_FOUND", message: "project not found" } }), { status: 404 }));
+  };
+  try {
+    await handler(post({}, { "x-sabbaq-push": "s" }));
+    assert(fake.tables.push_tokens.length === 2, "every token kept");
+  } finally { globalThis.fetch = realFetch; }
+});
+
+Deno.test("a service account without its fields sends nothing", async () => {
+  fake.reset();
+  Deno.env.set("FCM_SERVICE_ACCOUNT", JSON.stringify({ client_email: "x" }));
+  authorizedOnce([{ id: 1, driver_id: null, reason: "sync" }]);
+  const res = await handler(post({}, { "x-sabbaq-push": "s" }));
+  assert((await res.json()).reason === "bad_service_account", "bad_service_account");
+  assert(!fake.log.some((l) => l.name === "push_claim"), "no row claimed");
 });

@@ -26,6 +26,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 object PushSetup {
     private const val PREFS = "sabbaq_push"
     private const val KEY_SENT = "token_sent"
+    private const val KEY_SENT_AT = "token_sent_at"
+    private const val RESEND_MS = 7L * 24 * 60 * 60 * 1000
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun init(context: Context) {
@@ -51,7 +53,7 @@ object PushSetup {
     fun forgetSent(context: Context): String? {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val sent = prefs.getString(KEY_SENT, null)
-        prefs.edit().remove(KEY_SENT).apply()
+        prefs.edit().remove(KEY_SENT).remove(KEY_SENT_AT).apply()
         val key = SupabaseClient.accountKey() ?: return null
         return sent?.takeIf { it.startsWith("$key:") }?.removePrefix("$key:")?.takeIf { it.isNotEmpty() }
     }
@@ -65,8 +67,14 @@ object PushSetup {
                 val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 val key = SupabaseClient.accountKey() ?: return@launch
                 val sent = "$key:$token"
-                if (prefs.getString(KEY_SENT, null) == sent) return@launch
-                if (SupabaseClient.registerPushToken(token).isSuccess) prefs.edit().putString(KEY_SENT, sent).apply()
+                // The same token is sent again once a week (audit 13 EF-01): a token the server forgot (a dead-token
+                // sweep, a wiped table) came back only when Firebase changed it, which may be never.
+                val sentAt = prefs.getLong(KEY_SENT_AT, 0L)
+                val fresh = System.currentTimeMillis().let { now -> sentAt in (now - RESEND_MS)..now }
+                if (prefs.getString(KEY_SENT, null) == sent && fresh) return@launch
+                if (SupabaseClient.registerPushToken(token).isSuccess) {
+                    prefs.edit().putString(KEY_SENT, sent).putLong(KEY_SENT_AT, System.currentTimeMillis()).apply()
+                }
             }
         }
         if (fresh != null) { save(fresh); return }
