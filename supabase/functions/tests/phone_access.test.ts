@@ -78,3 +78,14 @@ Deno.test("a reset code in Arabic-Indic digits is the same code, a malformed one
   assert(res.status === 401 && (await res.json()).error === "wrong_reset", "wrong_reset, not a password sign-in");
   assert(!fake.log.some((l) => l.name === "phone_access_decide"), "the decision is never asked");
 });
+
+Deno.test("a name keeps no control or invisible character, and a big body is refused (audit 13 EF-11/EF-17)", async () => {
+  fake.reset();
+  fake.rpc = (name) => name === "phone_access_decide" ? { data: { decision: "register", phone: "+966500000003" }, error: null }
+    : name === "phone_access_bind" ? { data: { ok: true }, error: null } : { data: null, error: null };
+  await handler(post({ action: "register", phone: "0500000003", password: "secret12", full_name: "سا​ئق\u0007 جديد" }));
+  const created = fake.log.find((l) => l.name === "createUser")!.args as { user_metadata: { full_name: string } };
+  assert(created.user_metadata.full_name === "سائق جديد", "cleaned: " + created.user_metadata.full_name);
+  const big = new Request("http://edge.test/", { method: "POST", headers: { "content-length": "9000" }, body: "x".repeat(9000) });
+  assert((await handler(big)).status === 413, "413");
+});

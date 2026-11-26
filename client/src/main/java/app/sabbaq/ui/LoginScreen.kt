@@ -456,7 +456,7 @@ fun LoginScreen(
         googleFlow = false
         scope.launch {
             try {
-                val result = SupabaseClient.phoneRegistered(phone)
+                val result = SupabaseClient.phoneRegistered(phone, androidId())
                 if (result.isFailure) {
                     errorMessage = codedMessage(result.exceptionOrNull()) ?: context.getString(R.string.login_err_otp_send)
                     return@launch

@@ -96,6 +96,8 @@ async function pool<T, R>(items: T[], limit: number, work: (item: T) => Promise<
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return new Response(JSON.stringify({ error: "method" }), { status: 405 });
   const given = req.headers.get("x-sabbaq-push") ?? "";
+  // The database's secret is 64 hex characters: anything else is refused before any call to the database (audit 13 EF-11).
+  if (!/^[0-9a-f]{64}$/.test(given)) return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });
   const { data: authorized, error: authError } = given
     ? await supabase.rpc("push_send_authorized", { p_secret: given })
     : { data: false, error: null };
@@ -118,7 +120,9 @@ Deno.serve(async (req: Request) => {
     let sent = 0;
     // A message to a group of drivers (0030) queues one row per driver and wakes this function once:
     // it keeps taking batches until the queue is empty, inside a time budget; the minute job sends the rest.
-    while (Date.now() - started < 100_000) {
+    // A new batch starts only while a whole one still fits the rows' two-minute claim and the function's 150 s (audit 13
+    // EF-13: one started at 99 s ran on past both).
+    while (Date.now() - started < 60_000) {
       // Claimed rows (0114, FOR UPDATE SKIP LOCKED): the database's wake-up and the minute job never send one row twice.
       const { data: queue, error: claimError } = await supabase.rpc("push_claim", { p_limit: 50 });
       if (claimError) return new Response(JSON.stringify({ sent, error: "claim_failed" }), { status: 500 });
@@ -168,7 +172,9 @@ Deno.serve(async (req: Request) => {
         // EF-02: a broadcast lost to a short outage was marked sent): nobody got it, so nobody gets it twice. A broadcast that
         // reached some phones is marked sent: the others are not worth a second push to those.
         if (ok === 0 && retry > 0) return 0;
-        await supabase.from("push_queue").update({ sent_at: new Date().toISOString(), result: `ok=${ok}/${tokens.length}` }).eq("id", item.id);
+        const { error: markError } = await supabase.from("push_queue").update({ sent_at: new Date().toISOString(), result: `ok=${ok}/${tokens.length}` }).eq("id", item.id);
+        // Not marked: its claim ends and it is sent again; said in the function's log (audit 13 EF-13).
+        if (markError) console.error("push_queue mark failed", item.id, markError.message);
         return ok;
       })().catch(() => 0));
       sent += results.reduce((a, r) => a + r, 0);

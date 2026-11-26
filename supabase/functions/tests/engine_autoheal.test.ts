@@ -2,10 +2,13 @@
 // come from the model.
 import { assert, fake, load, post } from "./fakes.ts";
 
+// The database's secret has its shape: 64 hex characters.
+const SECRET = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
 Deno.env.set("SUPABASE_URL", "http://db.test");
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "service");
 const handler = await load("../engine-autoheal/index.ts");
-const secret = { "x-sabbaq-autoheal": "s" };
+const secret = { "x-sabbaq-autoheal": SECRET };
 // The engine package deployed with the function, as publish_engine.py copies it: a gate that answers what the test
 // sets (globalThis.__gateAnswer) and keeps what it was given (globalThis.__gateArgs).
 const bundle = new URL("../engine-autoheal/engine_bundle.js", import.meta.url);

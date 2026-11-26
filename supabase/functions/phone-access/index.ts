@@ -23,8 +23,9 @@ async function sender(req: Request): Promise<string> {
     (req.headers.get("x-forwarded-for") ?? "").split(",").map((s) => s.trim()).filter(Boolean).pop() ?? "";
   // No address: the database counts the phone instead (audit A8-01), never one shared «unknown».
   if (!ip) return "";
-  const day = new Date().toISOString().slice(0, 10);
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${day}:${ip}`));
+  // No day in the key (audit 13 EF-15: a new key at 00:00 UTC opened a second hour of tries); the database keys it again
+  // with its own salt, so no stored value names the address.
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`sender:${ip}`));
   return [...new Uint8Array(digest)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
@@ -36,6 +37,8 @@ async function session(email: string) {
 
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "method" }, 405);
+  // A sign-in body is a few hundred bytes (audit 13 EF-11).
+  if (Number(req.headers.get("content-length") ?? "0") > 8_192) return json({ error: "too_large" }, 413);
   const body = await req.json().catch(() => null);
   const action = typeof body?.action === "string" ? body.action : "";
   const phone = typeof body?.phone === "string" ? body.phone.slice(0, 32) : "";
@@ -49,7 +52,9 @@ Deno.serve(async (req: Request) => {
   const reset = rawReset === "" ? null : rawReset.replace(/[٠-٩]/g, (c: string) => String(c.charCodeAt(0) - 0x0660))
     .replace(/[۰-۹]/g, (c: string) => String(c.charCodeAt(0) - 0x06F0)).replace(/\s+/g, "");
   if (reset !== null && !/^[0-9]{6}$/.test(reset)) return json({ error: "wrong_reset" }, 401);
-  const fullName = typeof body?.full_name === "string" ? body.full_name.trim().slice(0, 80) : "";
+  // No control or invisible characters in a name the administration reads (audit 13 EF-17).
+  const fullName = typeof body?.full_name === "string"
+    ? body.full_name.replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, "").replace(/\s+/g, " ").trim().slice(0, 80) : "";
   // Before the decision: a nameless sign-up spent one of the number's hourly tries (audit A8-05).
   if (action === "register" && fullName.length < 2) return json({ error: "name_required" }, 400);
 

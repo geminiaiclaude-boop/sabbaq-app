@@ -1069,10 +1069,12 @@ object SupabaseClient {
      * Phone sign-in with a password, no SMS code (0060, Edge function phone-access): whether [phone] is registered, so the
      * screen opens the sign-in page or the sign-up page.
      */
-    suspend fun phoneRegistered(phone: String): Result<Boolean> = networkCall {
+    suspend fun phoneRegistered(phone: String, deviceId: String? = null): Result<Boolean> = networkCall {
         val safePhone = NetworkInputValidator.mobileE164(phone)
             ?: return@networkCall invalidInput(phoneFormatMessage())
-        val response = phoneAccess(buildJsonObject { put("action", "check"); put("phone", safePhone) })
+        // The phone's id with the check too (audit 13 EF-15): with no network address the server counts this phone, never
+        // one bucket every phone without an address shares.
+        val response = phoneAccess(buildJsonObject { put("action", "check"); put("phone", safePhone); deviceId?.let { put("device_id", it) } })
         if (!response.isSuccessful) return@networkCall phoneAccessFailure(response)
         val registered = runCatching { json.parseToJsonElement(response.body).jsonObject["registered"]?.jsonPrimitive?.booleanOrNull }.getOrNull()
             ?: return@networkCall Result.failure(ClientRequestException(phoneAccessMessage("server")))

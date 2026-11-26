@@ -4,14 +4,16 @@
 // carrying the database's own secret header (x-sabbaq-autoheal, generated inside the database, never typed by anyone).
 // The answer is checked by the same rules as the phones (autoheal_submit) and published in shadow only.
 // Secret ANTHROPIC_API_KEY: the Anthropic API key; without it the function records "no_key" and stops.
-import Anthropic from "npm:@anthropic-ai/sdk";
+// A fixed SDK release (audit 13 EF-16): a new major one changed nothing here unseen.
+import Anthropic from "npm:@anthropic-ai/sdk@1.8.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
 });
 
-const MODEL = "claude-opus-5-5";
+// The model is a setting (AUTOHEAL_MODEL), this one when none is set (audit 13 EF-16).
+const MODEL = Deno.env.get("AUTOHEAL_MODEL") || "claude-opus-5-5";
 
 const SYSTEM = `You write one screen profile for Sabbaq, an Android app that reads ride offers from a ride app's screen
 through Android accessibility and taps the accept button for the driver. A ride app just shipped a version whose offer
@@ -96,6 +98,10 @@ const reply = (body: unknown, status = 200) =>
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return reply({ error: "method" }, 405);
   const given = req.headers.get("x-sabbaq-autoheal") ?? "";
+  // The database's secret is 64 hex characters: anything else is refused here, before any call to the database (audit 13
+  // EF-11), and a body past 16 KB before it is read.
+  if (!/^[0-9a-f]{64}$/.test(given)) return reply({ error: "unauthorized" }, 401);
+  if (Number(req.headers.get("content-length") ?? "0") > 16_384) return reply({ error: "too_large" }, 413);
   const { data: authorized, error: authError } = given
     ? await supabase.rpc("autoheal_authorized", { p_secret: given })
     : { data: false, error: null };
@@ -145,7 +151,8 @@ async function repair(given: string, provider: string, version: string,
   let profile: Record<string, unknown> | null = null;
   try {
     // A bounded call: one retry, two minutes at most (audit A8-02).
-    const client = new Anthropic({ apiKey, timeout: 120_000, maxRetries: 1 });
+    // One try and one retry inside the function's 150 s (audit 13 EF-16: 2 × 120 s outlived it, so model_failed was never noted).
+    const client = new Anthropic({ apiKey, timeout: 65_000, maxRetries: 1 });
     const response = await client.beta.messages.create({
       model: MODEL,
       max_tokens: 16000,

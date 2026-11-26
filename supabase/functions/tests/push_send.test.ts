@@ -1,6 +1,9 @@
 // push-send (audit 06 M-10): who may call it, and what a send does with the tokens FCM answers about.
 import { assert, fake, load, post } from "./fakes.ts";
 
+// The database's secret has its shape: 64 hex characters.
+const SECRET = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
 Deno.env.set("SUPABASE_URL", "http://db.test");
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "service");
 const handler = await load("../push-send/index.ts");
@@ -39,13 +42,13 @@ Deno.test("no secret header: 401 and the database is never asked", async () => {
 Deno.test("a database that did not answer is 503, not a wrong secret", async () => {
   fake.reset();
   fake.rpc = () => ({ data: null, error: { message: "down" } });
-  assert((await handler(post({}, { "x-sabbaq-push": "s" }))).status === 503, "503");
+  assert((await handler(post({}, { "x-sabbaq-push": SECRET }))).status === 503, "503");
 });
 
 Deno.test("a wrong secret is 401", async () => {
   fake.reset();
   fake.rpc = () => ({ data: false, error: null });
-  assert((await handler(post({}, { "x-sabbaq-push": "s" }))).status === 401, "401");
+  assert((await handler(post({}, { "x-sabbaq-push": SECRET }))).status === 401, "401");
 });
 
 Deno.test("a broadcast reaches every token, forgets the dead ones 25 at a time, and records ok/total", async () => {
@@ -64,7 +67,7 @@ Deno.test("a broadcast reaches every token, forgets the dead ones 25 at a time, 
     return Promise.resolve(token.startsWith("dead") ? new Response(UNREGISTERED, { status: 404 }) : new Response("{}", { status: 200 }));
   };
   try {
-    const res = await handler(post({}, { "x-sabbaq-push": "s" }));
+    const res = await handler(post({}, { "x-sabbaq-push": SECRET }));
     assert(res.status === 200, "200");
     assert((await res.json()).sent === 970, "970 sent");
     assert(pushes === 1030, "every token, both pages");
@@ -89,7 +92,7 @@ Deno.test("a 401 from FCM drops the token and sends once more with a fresh one b
     return Promise.resolve(pushCalls === 1 ? new Response("", { status: 401 }) : new Response("{}", { status: 200 }));
   };
   try {
-    const res = await handler(post({}, { "x-sabbaq-push": "s" }));
+    const res = await handler(post({}, { "x-sabbaq-push": SECRET }));
     assert((await res.json()).sent === 1, "sent after the fresh token");
     assert(pushCalls === 2, "pushed twice");
     assert(String(fake.tables.push_queue[0].result) === "ok=1/1", "marked ok");
@@ -108,7 +111,7 @@ Deno.test("one driver's wake-up that only met a busy FCM stays unsent for the ne
     return Promise.resolve(new Response("", { status: 503 }));
   };
   try {
-    await handler(post({}, { "x-sabbaq-push": "s" }));
+    await handler(post({}, { "x-sabbaq-push": SECRET }));
     assert(fake.tables.push_queue[0].sent_at === undefined, "not marked sent");
   } finally { globalThis.fetch = realFetch; }
 });
@@ -125,7 +128,7 @@ Deno.test("a 404 that is not FCM's «unregistered» (a wrong project id) forgets
     return Promise.resolve(new Response(JSON.stringify({ error: { code: 404, status: "NOT_FOUND", message: "project not found" } }), { status: 404 }));
   };
   try {
-    await handler(post({}, { "x-sabbaq-push": "s" }));
+    await handler(post({}, { "x-sabbaq-push": SECRET }));
     assert(fake.tables.push_tokens.length === 2, "every token kept");
   } finally { globalThis.fetch = realFetch; }
 });
@@ -134,7 +137,7 @@ Deno.test("a service account without its fields sends nothing", async () => {
   fake.reset();
   Deno.env.set("FCM_SERVICE_ACCOUNT", JSON.stringify({ client_email: "x" }));
   authorizedOnce([{ id: 1, driver_id: null, reason: "sync" }]);
-  const res = await handler(post({}, { "x-sabbaq-push": "s" }));
+  const res = await handler(post({}, { "x-sabbaq-push": SECRET }));
   assert((await res.json()).reason === "bad_service_account", "bad_service_account");
   assert(!fake.log.some((l) => l.name === "push_claim"), "no row claimed");
 });
@@ -151,7 +154,7 @@ Deno.test("a broadcast that reached no phone through a busy FCM stays unsent (au
     return Promise.resolve(new Response("", { status: 503 }));
   };
   try {
-    await handler(post({}, { "x-sabbaq-push": "s" }));
+    await handler(post({}, { "x-sabbaq-push": SECRET }));
     assert(fake.tables.push_queue[0].sent_at === undefined, "the broadcast is taken again");
   } finally { globalThis.fetch = realFetch; }
 });
@@ -171,7 +174,7 @@ Deno.test("with the runtime's waitUntil the call is answered at once and the sen
     return Promise.resolve(new Response("{}", { status: 200 }));
   };
   try {
-    const res = await handler(post({}, { "x-sabbaq-push": "s" }));
+    const res = await handler(post({}, { "x-sabbaq-push": SECRET }));
     assert(res.status === 202, "answered at once");
     await pending;
     assert(String(fake.tables.push_queue[0].result) === "ok=1/1", "sent after the answer");
@@ -180,4 +183,10 @@ Deno.test("with the runtime's waitUntil the call is answered at once and the sen
     // deno-lint-ignore no-explicit-any
     delete (globalThis as any).EdgeRuntime;
   }
+});
+
+Deno.test("a secret not shaped like the database's is refused before any call to it (audit 13 EF-11)", async () => {
+  fake.reset();
+  const res = await handler(post({}, { "x-sabbaq-push": "x" }));
+  assert(res.status === 401 && fake.log.length === 0, "401, nothing asked");
 });

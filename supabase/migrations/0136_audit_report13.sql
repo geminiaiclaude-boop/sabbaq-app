@@ -17,7 +17,6 @@ declare
 begin
     if p_action not in ('check', 'login', 'register') then return jsonb_build_object('decision', 'bad_request'); end if;
     if v_phone is null then return jsonb_build_object('decision', 'bad_phone'); end if;
-    delete from private.phone_access_attempts where at < now() - interval '2 days';
     -- One decision at a time per sender and per number (audit 13 EF-05): the limits below were counted before any lock,
     -- so fifty parallel tries all passed «fewer than 10» and ran their bcrypt at once. Sender first, then number, the same
     -- order everywhere.
@@ -130,5 +129,112 @@ revoke all on function public.autoheal_samples(text, text, text) from public, an
 do $$ begin
     if exists (select 1 from pg_roles where rolname = 'service_role') then
         execute 'grant execute on function public.autoheal_samples(text, text, text) to service_role';
+    end if;
+end $$;
+
+-- EF-14: the writer's profile is submitted without taps after the accept, and its model name fits the log.
+create or replace function public.autoheal_submit(p_secret text, p_provider text, p_version text, p_profile jsonb, p_model text default null)
+returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare
+    v_id text := private.autoheal_id(p_provider, p_version);
+    a public.engine_policies;
+    v_base jsonb; v_profiles jsonb; v_body jsonb; v_errors text[]; v_version integer;
+begin
+    if not public.autoheal_authorized(p_secret) then raise exception 'unauthorized' using errcode = '42501'; end if;
+    perform pg_advisory_xact_lock(hashtext('engine_policies'));
+    if p_provider not in ('jeeny', 'bolt', 'petra') or coalesce(p_version, '') !~ '^[0-9]{1,4}(\.[0-9]{1,5}){0,3}$' then
+        return jsonb_build_object('ok', false, 'error', 'bad_target');
+    end if;
+    if exists (select 1 from public.engine_policies where status in ('pilot', 'rollout')) then
+        insert into private.autoheal_log (provider, version, stage, detail) values (p_provider, p_version, 'invalid', 'candidate_busy');
+        return jsonb_build_object('ok', false, 'error', 'candidate_busy');
+    end if;
+    if jsonb_typeof(p_profile) <> 'object' then
+        insert into private.autoheal_log (provider, version, stage, detail) values (p_provider, p_version, 'invalid', 'not_an_object');
+        return jsonb_build_object('ok', false, 'error', 'not_an_object');
+    end if;
+    -- The engine's own id, app and version, and shadow: the model decides how the screen is read, never how it is published.
+    -- Taps after the accept are a person's to write (A8-02), whoever calls this: dropped here too, not only in the
+    -- function that asks the model (audit 13 EF-14).
+    p_profile := p_profile - 'after_accept';
+    p_profile := p_profile || jsonb_build_object('id', v_id, 'app', p_provider, 'mode', 'shadow',
+        'versions', jsonb_build_object('from', p_version, 'to', p_version));
+    select * into a from public.engine_policies where status = 'active';
+    v_base := coalesce(a.body, '{}'::jsonb);
+    v_profiles := coalesce((select jsonb_agg(x) from jsonb_array_elements(coalesce(v_base -> 'profiles', '[]'::jsonb)) x where x ->> 'id' <> v_id), '[]'::jsonb)
+        || jsonb_build_array(p_profile);
+    v_body := v_base || jsonb_build_object('schema', greatest(coalesce((v_base ->> 'schema')::int, 1), 5), 'profiles', v_profiles);
+    v_errors := private.profile_errors(p_profile) || private.engine_policy_errors(v_body);
+    if cardinality(v_errors) > 0 then
+        insert into private.autoheal_log (provider, version, stage, detail) values (p_provider, p_version, 'invalid', left(array_to_string(v_errors, ', '), 500));
+        return jsonb_build_object('ok', false, 'error', 'invalid', 'errors', to_jsonb(v_errors));
+    end if;
+    insert into public.engine_policies (body, note, status, rollout_pct, rollout_at, min_app_code)
+    values (v_body, left('autoheal:' || p_provider || ':' || p_version || coalesce(' · ' || p_model, ''), 300), 'rollout', 100, now(), a.min_app_code)
+    returning version into v_version;
+    insert into private.autoheal_log (provider, version, stage, policy, detail) values (p_provider, p_version, 'shadow', v_version, left(p_model, 500));
+    insert into public.audit_log (actor, action, target, detail)
+    values (null, 'engine_autoheal', v_version::text, jsonb_build_object('provider', p_provider, 'version', p_version, 'stage', 'shadow'));
+    perform private.engine_policy_announce();
+    perform private.autoheal_notify('المحرك يعالج نسخة تطبيق رحلات جديدة',
+        format('ظهرت مشكلة قبول في %s %s، فكتب المحرك ملف شاشة لها (%s) ويجرّبه الآن في الظل على الجوالات دون أن ينقر به. لا يلزمك شيء.', p_provider, p_version, v_id));
+    return jsonb_build_object('ok', true, 'policy', v_version, 'profile', v_id);
+end $$;
+do $$ begin
+    if exists (select 1 from pg_roles where rolname = 'service_role') then
+        execute 'grant execute on function public.autoheal_submit(text, text, text, jsonb, text) to service_role';
+    end if;
+end $$;
+
+-- EF-12: a blocked account keeps no push token (its broadcasts woke it), and is told so when it sends one.
+create or replace function public.register_push_token(p_token text) returns void
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_uid uuid := auth.uid();
+begin
+    if v_uid is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
+    -- A blocked account is woken for nothing: its tokens go, none is kept.
+    -- Refused, not a silent success (audit 13 EF-12): the phone kept the token as sent and never sent it again after
+    -- the block was lifted.
+    if private.account_blocked(v_uid) then
+        delete from public.push_tokens where driver_id = v_uid;
+        raise exception 'account_blocked' using errcode = '42501';
+    end if;
+    if p_token is null or char_length(p_token) not between 20 and 4096 or p_token !~ '^[A-Za-z0-9_:.-]+$' then
+        raise exception 'invalid_token' using errcode = '22023';
+    end if;
+    if not exists (select 1 from public.drivers where id = v_uid) then return; end if;
+    insert into public.push_tokens (token, driver_id, updated_at) values (p_token, v_uid, now())
+    on conflict (token) do update set driver_id = excluded.driver_id, updated_at = now();
+    -- At most 5 phones per driver: the oldest tokens go.
+    delete from public.push_tokens where driver_id = v_uid and token not in (
+        select token from public.push_tokens where driver_id = v_uid order by updated_at desc limit 5);
+end $$;
+revoke all on function public.register_push_token(text) from public, anon;
+grant execute on function public.register_push_token(text) to authenticated;
+create or replace function private.push_tokens_on_ban() returns trigger
+language plpgsql security definer set search_path = pg_catalog, public as $$
+begin
+    delete from public.push_tokens where driver_id = new.id;
+    return new;
+end $$;
+revoke all on function private.push_tokens_on_ban() from public, anon, authenticated;
+drop trigger if exists drivers_ban_drops_push_tokens on public.drivers;
+create trigger drivers_ban_drops_push_tokens after update of status on public.drivers
+    for each row when (new.status = 'banned' and old.status is distinct from new.status)
+    execute function private.push_tokens_on_ban();
+delete from public.push_tokens t using public.drivers d where d.id = t.driver_id and d.status = 'banned';
+
+-- EF-18: the attempts' two days are kept by the quarter-hour trim, not by a delete in every anonymous sign-in call.
+create or replace function private.phone_access_attempts_trim() returns void
+language sql security definer set search_path = pg_catalog, public as $$
+    delete from private.phone_access_attempts where at < now() - interval '2 days';
+$$;
+revoke all on function private.phone_access_attempts_trim() from public, anon, authenticated;
+do $$
+begin
+    if exists (select 1 from pg_extension where extname = 'pg_cron') then
+        perform cron.unschedule(jobid) from cron.job where jobname = 'phone_access_attempts_trim';
+        perform cron.schedule('phone_access_attempts_trim', '7,22,37,52 * * * *', 'select private.phone_access_attempts_trim()');
     end if;
 end $$;
