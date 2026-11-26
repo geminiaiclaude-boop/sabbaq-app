@@ -15,6 +15,18 @@ import app.sabbaq.core.Bounds
  */
 object TouchAim {
     /**
+     * The telemetry reason of one full aim read on the main thread (audit 09 P0-5): its time in four bands, so the
+     * fleet shows whether it ever costs a touch, before any budget is set on it (a budget nobody measured dropped
+     * right touches).
+     */
+    fun readReason(ms: Long): String = "aim_read." + when {
+        ms < 5 -> "lt5"
+        ms < 20 -> "5_20"
+        ms < 50 -> "20_50"
+        else -> "ge50"
+    }
+
+    /**
      * [accept] the accept control read now and [readIdentity] its offer; [pendingIdentity] the offer decided (0 = none
      * known, the turbo's instant tap); [screen] the whole screen. Null: no touch.
      */

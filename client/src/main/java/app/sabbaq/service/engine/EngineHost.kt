@@ -1482,10 +1482,13 @@ class EngineHost(
             ?: offer?.let { SystemClock.elapsedRealtime() - it.decidedAtMs } ?: Long.MAX_VALUE
         if (decidedMsAgo < FRESH_DECISION_MS && TouchAim.acceptAt(LiveNode(root), x, y, cfg.policy)) return x to y
         val height = service.resources.displayMetrics.heightPixels
+        val readStarted = SystemClock.elapsedRealtimeNanos()
         val read = safeRead("aim") {
             RideApps.read(app, LiveNode(root), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() }, minutesSettled = true,
                 appVersion = profileVersion(app, cfg, root))
         }
+        val readMs = (SystemClock.elapsedRealtimeNanos() - readStarted) / 1_000_000L
+        TelemetryRepository.trace(TelemetryStage.DEVICE_INFO, TouchAim.readReason(readMs), detail = "ms=$readMs", provider = app.name.lowercase())
         val accept = read?.acceptNode?.let { runCatching { it.bounds() }.getOrNull() }
         return TouchAim.aim(x, y, accept, read?.isActiveRide == true, pending?.identity ?: offer?.identity ?: 0,
             read?.identity ?: 0, screenBounds())
