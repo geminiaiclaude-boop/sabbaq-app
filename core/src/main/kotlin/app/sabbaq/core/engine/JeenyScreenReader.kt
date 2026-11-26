@@ -203,6 +203,11 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         var pickupLabelled: String? = null
         var dropoffLabelled: String? = null
         var nextLabel = 0
+        // Where each pickup / destination icon and each address line sit (audit 01 N-1): an icon belongs to the address on
+        // its own line, whatever order the walk met them in (a deeper address text came after both icons, and the second
+        // icon took the first address).
+        val iconMarks = ArrayList<Pair<Int, Int>>()
+        val addressMarks = ArrayList<Triple<String, Int, Int>>()
         // Jeeny 24.1.0 names its screens in the elements' descriptions (fleet samples 2026-11-15/16): the offer sheet
         // «ride_offer_screen_root» with «ride_offer_btn_accept», the passenger chat «chat_screen_root». The screen is
         // known by these before any word is read, so a chat's «عرض الترجمة» or «10 دقائق» is never an offer and an offer
@@ -250,9 +255,14 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
             if (norm.isNotBlank()) {
                 if (rawText.isBlank() && rawDescription.isNotBlank()) {
                     val d = rawDescription.lowercase()
-                    when {
-                        "destination" in d -> nextLabel = 2
-                        "pick up" in d || "pickup" in d -> nextLabel = 1
+                    val label = when {
+                        "destination" in d -> 2
+                        "pick up" in d || "pickup" in d -> 1
+                        else -> 0
+                    }
+                    if (label != 0) {
+                        nextLabel = label
+                        runCatching { node.bounds() }.getOrNull()?.let { b -> iconMarks += label to (b.top + b.bottom) / 2 }
                     }
                 }
                 val lower = norm.lowercase()
@@ -389,6 +399,9 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 ) {
                     val address = rawText.trim()
                     addresses += address
+                    if (iconMarks.isNotEmpty() || nextLabel != 0) runCatching { node.bounds() }.getOrNull()?.let { b ->
+                        addressMarks += Triple(address, (b.top + b.bottom) / 2, (b.bottom - b.top).coerceAtLeast(1))
+                    }
                     when (nextLabel) {
                         1 -> { if (pickupLabelled == null) pickupLabelled = address; nextLabel = 0 }
                         2 -> { if (dropoffLabelled == null) dropoffLabelled = address; nextLabel = 0 }
@@ -467,6 +480,15 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         val splitPrice = if (price != null || !switches.splitFare) null else SplitFare.nearest(fareNumbers.filter { it.value != minutes?.toDouble() }, fareUnits, fareEarnings, screenHeight)
         val finalPrice = (price ?: splitPrice ?: fallbackPrice ?: if (currencySeen) currencyLessPrice else null)?.let { it + (bonus ?: 0.0) }
         val collectMode = collect || (addressWhenNoPrice && finalPrice == null)
+        // Each icon to the address on its line (within that line's height); an icon with none keeps the walk's order.
+        fun lineOf(label: Int): String? = iconMarks.filter { it.first == label }.firstNotNullOfOrNull { (_, iconY) ->
+            addressMarks.filter { (_, y, h) -> kotlin.math.abs(y - iconY) <= h }.minByOrNull { (_, y, _) -> kotlin.math.abs(y - iconY) }?.first
+        }
+        val pickupLine = lineOf(1)
+        val dropoffLine = lineOf(2)
+        if (pickupLine != null && dropoffLine != null && pickupLine != dropoffLine) { pickupLabelled = pickupLine; dropoffLabelled = dropoffLine }
+        else if (dropoffLine != null && dropoffLine != pickupLabelled) { dropoffLabelled = dropoffLine; if (pickupLabelled == dropoffLine) pickupLabelled = null }
+        else if (pickupLine != null && pickupLine != dropoffLabelled) { pickupLabelled = pickupLine; if (dropoffLabelled == pickupLine) dropoffLabelled = null }
         val destination: String?
         val ambiguous: Boolean
         // The lines joined first (a vague line and its city are one address): one address on two lines is the pickup

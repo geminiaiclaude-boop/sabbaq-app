@@ -203,7 +203,12 @@ class BoltScreenReader(private val config: EngineConfig) {
 
     /** A fare whose number and currency are separate nodes: on one line, or the nearest number within [NEAR_GAP]. */
     private fun splitFare(records: List<Rec>, rows: List<Row>): Pair<Double, Int>? {
-        rows.forEach { row -> if (!DISTANCE.found(row.text)) fare(row.text)?.let { return it to row.top } }
+        // A row with the distance in it too («2.5 كم  25.50 ر.س», audit 01 M-11) is read without the distance; a rate per
+        // kilometre («1.50 ر.س/كم») is never a fare.
+        rows.forEach { row ->
+            val text = if (DISTANCE.found(row.text)) { if (PER_KM.found(row.text)) null else DISTANCE.replaceAll(row.text, " ") } else row.text
+            text?.let { fare(it) }?.let { return it to row.top }
+        }
         for (unit in records.filter { CURRENCY_WORD.found(it.text) }) {
             val number = records.filter { it !== unit && kotlin.math.abs(it.top - unit.top) <= gap(NEAR_GAP) && LONE_AMOUNT.matches(it.text) }
                 .minByOrNull { kotlin.math.abs(it.top - unit.top) } ?: continue
@@ -310,6 +315,8 @@ class BoltScreenReader(private val config: EngineConfig) {
         private const val BELOW_FARE = 24
         private const val TIME_LINES_GAP = 35
         val DISTANCE: Rx = Rx("\\d+(?:[.,]\\d+)?\\s*(?:km|كم|متر)", true)
+        /** A price per kilometre: a rate, never the fare. */
+        private val PER_KM: Rx = Rx("(?:ر\\.?\\s?س|sar|﷼|⃁)\\s*/\\s*(?:km|كم)", true)
         val CITY: Rx = Rx("جدة|الرياض|مكة|المكرمة|المدينة|الدمام|الخبر|الطائف|تبوك|بريدة|خميس|أبها|الجبيل|ينبع|نجران|جازان|حائل|القطيف|الأحساء|عرعر|سكاكا")
         val POSTCODE: Rx = Rx("\\d{4,5}")
         // A whole rating, one or two decimals, before or after its star: «4.95 ★» was read 5 and «4.82 ★» 2 (audit H-3).
