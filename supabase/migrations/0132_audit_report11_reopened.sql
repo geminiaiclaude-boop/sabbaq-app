@@ -1,0 +1,87 @@
+-- Audit report 11 reopened (2026-11-26): the parts first set aside, built.
+
+-- UPG-03 (4): a policy the phones refuse or drop never collects offers, so the guard waited «too little» on it for ever
+-- and the one candidate slot stayed taken (the self-repair could not submit). When two independent eligible devices or
+-- more report «policy_refused» or «policy_dropped_local» for the candidate (detail "v=<version>"), it is rolled back at
+-- once; for the active policy the administration is told, once a day (the phones run the policy before it meanwhile).
+create or replace function private.engine_policy_fastfail() returns text
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare
+    s private.autoheal_settings;
+    c public.engine_policies;
+    a public.engine_policies;
+    v_sources bigint;
+    r record;
+begin
+    select * into s from private.autoheal_settings where id = 1;
+    select * into c from public.engine_policies where status in ('pilot', 'rollout');
+    if found then
+        select count(distinct private.autoheal_source(e.ingested_by)) into v_sources
+        from public.offer_telemetry_events e
+        where e.received_at >= coalesce(c.rollout_at, c.created_at, now() - interval '7 days') and e.stage = 'UPDATE_STATE'
+          and e.reason_code in ('policy_refused', 'policy_dropped_local')
+          and e.detail ~ ('^v=' || c.version || '(,|$)') and private.autoheal_eligible(e.ingested_by);
+        if v_sources >= coalesce(s.min_drivers, 2) then
+            perform private.engine_policy_end(c.version, format('guard:refused_on_phones (%s devices)', v_sources), null);
+            perform private.engine_policy_tell('سُحبت سياسة رفضتها الجوالات',
+                format('رفضت %s جوالات مستقلة السياسة %s أو أسقطتها بعد أخطاء القارئ، فسحبها الحارس فورًا. أسباب الرفض في التليمتري (policy_refused).', v_sources, c.version),
+                'warning');
+            return 'rolled_back:' || c.version;
+        end if;
+        -- UPG-03 (3): one ride app's accepts collapsing under the candidate while the others hold (Simpson's paradox:
+        -- Bolt's few taps vanish in Jeeny's many). Per ride app, on the self-repair's own measures: at least live_min_taps
+        -- taps from min_drivers devices, under max_confirm_pct confirmed, where the same ride app confirmed at least
+        -- live_confirm_pct of its taps in the week before the candidate.
+        for r in
+            select provider, sum(t * private.autoheal_weight(s.per_driver_cap, t, cf)) taps, sum(cf * private.autoheal_weight(s.per_driver_cap, t, cf)) confirmed, count(*) sources
+            from (select provider, private.autoheal_source(ingested_by) src,
+                         coalesce(sum(event_count) filter (where stage = 'CLICK_RESULT' and reason_code not like 'not\_dispatched%'), 0) t,
+                         coalesce(sum(event_count) filter (where stage = 'CONFIRMATION_CONFIRMED'), 0) cf
+                  from public.offer_telemetry_events
+                  where received_at >= coalesce(c.rollout_at, c.created_at) and config_version = 'ep' || c.version
+                    and provider in ('jeeny', 'bolt', 'petra') and private.autoheal_eligible(ingested_by)
+                  group by 1, 2) per
+            group by provider
+        loop
+            continue when r.sources < s.min_drivers or r.taps < s.live_min_taps or r.confirmed * 100 >= s.max_confirm_pct * r.taps;
+            if (select coalesce(sum(event_count) filter (where stage = 'CONFIRMATION_CONFIRMED'), 0) * 100
+                       >= s.live_confirm_pct * nullif(coalesce(sum(event_count) filter (where stage = 'CLICK_RESULT' and reason_code not like 'not\_dispatched%'), 0), 0)
+                from public.offer_telemetry_events
+                where provider = r.provider and received_at between coalesce(c.rollout_at, c.created_at) - interval '7 days' and coalesce(c.rollout_at, c.created_at)
+                  and private.app_build_runs(app_version)) then
+                perform private.engine_policy_end(c.version, format('guard:%s_collapsed (%s of %s)', r.provider, round(r.confirmed), round(r.taps)), null);
+                perform private.engine_policy_tell('سُحبت سياسة هبط معها القبول في تطبيق رحلات',
+                    format('مع السياسة %s تأكد %s فقط من %s نقرة على %s، وكان قبلها فوق %s%%، فسحبها الحارس (ولو بقي القبول في غيره سليمًا).',
+                           c.version, round(r.confirmed), round(r.taps), r.provider, s.live_confirm_pct), 'warning');
+                return 'rolled_back:' || c.version || ':' || r.provider;
+            end if;
+        end loop;
+    end if;
+    select * into a from public.engine_policies where status = 'active';
+    if found then
+        select count(distinct private.autoheal_source(e.ingested_by)) into v_sources
+        from public.offer_telemetry_events e
+        where e.received_at >= coalesce(a.promoted_at, a.rollout_at, now() - interval '7 days') and e.received_at > now() - interval '24 hours'
+          and e.stage = 'UPDATE_STATE' and e.reason_code in ('policy_refused', 'policy_dropped_local')
+          and e.detail ~ ('^v=' || a.version || '(,|$)') and private.autoheal_eligible(e.ingested_by);
+        if v_sources >= coalesce(s.min_drivers, 2)
+           and not exists (select 1 from public.audit_log l where l.action = 'engine_policy_refused_told' and l.target = a.version::text
+                           and l.at > now() - interval '24 hours') then
+            insert into public.audit_log (actor, action, target, detail)
+            values (null, 'engine_policy_refused_told', a.version::text, jsonb_build_object('devices', v_sources));
+            perform private.engine_policy_tell('جوالات ترفض السياسة المعتمدة',
+                format('رفضت %s جوالات مستقلة السياسة المعتمدة %s أو أسقطتها، فتعمل بما قبلها. راجع أسباب policy_refused وانشر سياسة تصلحها.', v_sources, a.version),
+                'warning');
+            return 'told:' || a.version;
+        end if;
+    end if;
+    return 'ok';
+end $$;
+revoke all on function private.engine_policy_fastfail() from public, anon, authenticated;
+
+do $$ begin
+    if exists (select 1 from pg_extension where extname = 'pg_cron') then
+        perform cron.unschedule(jobid) from cron.job where jobname = 'engine_policy_fastfail';
+        perform cron.schedule('engine_policy_fastfail', '5,15,25,35,45,55 * * * *', 'select private.engine_policy_fastfail()');
+    end if;
+end $$;
