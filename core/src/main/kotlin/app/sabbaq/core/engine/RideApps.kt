@@ -98,8 +98,11 @@ object RideApps {
         /** A profile that applied: its id and "live", "block", "agree" or "differ:<fields>" (shadow). */
         onProfile: ((String, String) -> Unit)? = null,
     ): ParsedRide? {
-        val ride = readScreen(app, root, screenHeight, config, learnedIds, uptimeMs, hardDeadline, idleDeadline, abort, collectAddresses,
-            minutesSettled, onMiss, appVersion, onProfile)
+        // With screen profiles the tree is walked by the profile and by the built-in reader: one snapshot of this frame for
+        // both (FrameSnapshot), and the live node back on the offer for its tap.
+        val frame = if (config.policy.profiles.isEmpty()) root else SnapshotNode.of(root)
+        val ride = readScreen(app, frame, screenHeight, config, learnedIds, uptimeMs, hardDeadline, idleDeadline, abort, collectAddresses,
+            minutesSettled, onMiss, appVersion, onProfile)?.let { r -> if (r.acceptNode is SnapshotNode) r.copy(acceptNode = SnapshotNode.live(r.acceptNode)) else r }
         val accept = ride?.acceptNode ?: return ride
         if (ride.isActiveRide) return ride
         // Jeeny writes the minutes from its route to the rider: the card is drawn first with «يبعُد  دقائق» and the

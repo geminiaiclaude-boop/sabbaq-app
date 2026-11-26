@@ -103,6 +103,29 @@ class AuditReportsClosureTest {
             norm(find("supabase/functions/engine-autoheal/negatives.json")))
     }
 
+    // 08 UPG-07 / 12 §2.3: with a live profile each node is read from the system once per frame, not once per walk, and
+    // the offer's accept node is the live one (its tap).
+    @Test fun upg07_one_read_of_the_tree_per_frame_with_a_live_profile() {
+        class Counting(val n: FakeNode, val reads: IntArray) : UiNode by n {
+            override val text: String? get() { reads[0]++; return n.text }
+            override fun child(index: Int): UiNode? = n.child(index)?.let { Counting(it as FakeNode, reads) }
+        }
+        val card = FakeNode(rect = app.sabbaq.core.Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode(text = "يبعد 4 دقائق", rect = app.sabbaq.core.Bounds(60, 1300, 1020, 1360)),
+            FakeNode(text = "25.50 ر.س", rect = app.sabbaq.core.Bounds(60, 1400, 1020, 1460)),
+            FakeNode(text = "قبول العرض", isClickable = true, rect = app.sabbaq.core.Bounds(60, 2136, 1020, 2280))))
+        val profile = """{"version":2,"body":{"schema":5,"profiles":[{"id":"p_live","app":"jeeny","versions":{"from":"1.0","to":"99.0"},"mode":"live","kind":"offer",
+            "when":[{"starts":"قبول العرض"}],"accept":{"find":[{"starts":"قبول العرض"}]},"price":{"find":[{"contains":"ر.س"}],"take":"currency_number","range":[1,800]},
+            "minutes":{"find":[{"contains":"يبعد"}],"take":"number","range":[0,120]}}]}}"""
+        val policy = EnginePolicy.parse(kotlinx.serialization.json.Json.parseToJsonElement(profile) as kotlinx.serialization.json.JsonObject).getOrThrow()
+        val reads = IntArray(1)
+        val root = Counting(card, reads)
+        val ride = RideApps.read(RideApp.JEENY, root, 2400, EngineConfig(policy = policy), null, { 0L }, minutesSettled = true, appVersion = "24.1.0")
+        assertTrue("an offer", ride?.acceptNode != null)
+        assertTrue("the tap goes to the live node, not the snapshot", ride?.acceptNode !is SnapshotNode)
+        org.junit.Assert.assertTrue("each of the 4 nodes' text read once: ${reads[0]}", reads[0] <= 4)
+    }
+
     // 09 P0-5 (2): the full aim read on the main thread is measured in the fleet, in bands a telemetry reason allows.
     @Test fun p0_5_the_full_aim_read_is_reported_in_bands() {
         org.junit.Assert.assertEquals("aim_read.lt5", TouchAim.readReason(4))
