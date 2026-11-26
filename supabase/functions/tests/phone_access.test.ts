@@ -68,3 +68,13 @@ Deno.test("an address a public sign-up took first is freed and the real account 
   assert(fake.log.some((l) => l.name === "deleteUser" && l.args === "squat"), "squatter removed");
   fake.auth.createUser = () => ({ data: { user: { id: "u1" } }, error: null });
 });
+
+Deno.test("a reset code in Arabic-Indic digits is the same code, a malformed one is a wrong code (audit 13 EF-06)", async () => {
+  fake.reset(); decide({ decision: "login", email: "phone-966500000002@users.sabbaq.invalid" });
+  await handler(post({ action: "login", phone: "0500000002", password: "secret12", reset: "١٢٣٤٥٦" }));
+  assert(decideArgs().p_reset === "123456", "Latin digits reach the decision");
+  fake.reset(); decide({ decision: "login", email: "x" });
+  const res = await handler(post({ action: "login", phone: "0500000002", password: "secret12", reset: "12345" }));
+  assert(res.status === 401 && (await res.json()).error === "wrong_reset", "wrong_reset, not a password sign-in");
+  assert(!fake.log.some((l) => l.name === "phone_access_decide"), "the decision is never asked");
+});

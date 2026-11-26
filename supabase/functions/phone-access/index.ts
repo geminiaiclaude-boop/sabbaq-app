@@ -43,7 +43,12 @@ Deno.serve(async (req: Request) => {
   const fingerprint = typeof body?.fingerprint === "string" ? body.fingerprint.slice(0, 64) : null;
   // Not cut: a cut password would be checked as another one. The decision refuses one past the server's 72 bytes.
   const password = typeof body?.password === "string" && body.password.length <= 200 ? body.password : null;
-  const reset = typeof body?.reset === "string" && /^[0-9]{6}$/.test(body.reset) ? body.reset : null;
+  // A code in Arabic-Indic or Persian digits is the same code; a malformed one is a wrong code, never «no code» (audit 13
+  // EF-06: it became a password sign-in that compared the new password with the forgotten one).
+  const rawReset = typeof body?.reset === "string" ? body.reset.trim() : "";
+  const reset = rawReset === "" ? null : rawReset.replace(/[٠-٩]/g, (c: string) => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (c: string) => String(c.charCodeAt(0) - 0x06F0)).replace(/\s+/g, "");
+  if (reset !== null && !/^[0-9]{6}$/.test(reset)) return json({ error: "wrong_reset" }, 401);
   const fullName = typeof body?.full_name === "string" ? body.full_name.trim().slice(0, 80) : "";
   // Before the decision: a nameless sign-up spent one of the number's hourly tries (audit A8-05).
   if (action === "register" && fullName.length < 2) return json({ error: "name_required" }, 400);

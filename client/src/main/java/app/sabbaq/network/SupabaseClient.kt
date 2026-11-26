@@ -1099,7 +1099,10 @@ object SupabaseClient {
                 deviceId?.let { put("device_id", it) }
                 fingerprint?.let { put("fingerprint", it) }
                 fullName?.let { put("full_name", it) }
-                resetCode?.filter(Char::isDigit)?.takeIf { it.length == 6 }?.let { put("reset", it) }
+                // Arabic-Indic and Persian digits as Latin ones (audit 13 EF-06: «١٢٣٤٥٦» went as typed and the server
+                // read it as no code at all, so the new password was checked as the old one).
+                resetCode?.mapNotNull { c -> Character.digit(c, 10).takeIf { it >= 0 }?.let { '0' + it } }?.joinToString("")
+                    ?.takeIf { it.length == 6 }?.let { put("reset", it) }
             })
             if (!response.isSuccessful) return@networkCall phoneAccessFailure(response)
             val hash = runCatching { json.parseToJsonElement(response.body).jsonObject["token_hash"]?.jsonPrimitive?.contentOrNull }.getOrNull()
