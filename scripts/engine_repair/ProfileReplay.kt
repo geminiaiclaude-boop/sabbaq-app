@@ -1,6 +1,7 @@
 import app.sabbaq.core.Bounds
 import app.sabbaq.core.engine.EngineConfig
 import app.sabbaq.core.engine.EnginePolicy
+import app.sabbaq.core.engine.ProfileDraft
 import app.sabbaq.core.engine.SampleReplay
 import java.io.File
 import kotlinx.serialization.json.Json
@@ -24,11 +25,13 @@ import kotlinx.serialization.json.put
  * the active engine policy's body (engine_policies.body), the profile tried on top of it as the phones would run it.
  * Exits 2 when the phones' parser refuses the profile, 3 when it harms a sample ([SampleReplay.harm]: a trip or chat
  * screen made an offer, an offer lost or its fare changed, a tap target off the screen or taller than the tap rule),
- * 4 when it applies to no sample at all (audit 11 UPG-09).
+ * 4 when it applies to no sample at all (audit 11 UPG-09). With `--draft` in place of profile.json a first profile is
+ * written from the samples ([ProfileDraft]: the missed screens of the one ride-app version, against the negative set),
+ * printed, and replayed through the same gates (audit 11 UPG-13); exit 5 when no draft can be written.
  */
 fun main(args: Array<String>) {
     val samples = Json.parseToJsonElement(File(args[0]).readText(Charsets.UTF_8)).jsonArray
-    val profile = Json.parseToJsonElement(File(args[1]).readText(Charsets.UTF_8)).jsonObject
+    val profile = if (args[1] == "--draft") draftFrom(samples) else Json.parseToJsonElement(File(args[1]).readText(Charsets.UTF_8)).jsonObject
     val live = JsonObject(profile + ("mode" to JsonPrimitive("live")))
     val active = args.getOrNull(2)?.let { Json.parseToJsonElement(File(it).readText(Charsets.UTF_8)).jsonObject }
     // On top of the active policy: its own profiles kept, one with the same id replaced.
@@ -67,4 +70,22 @@ fun main(args: Array<String>) {
     println("SUMMARY samples=${samples.size} profile_applied=$applied offers_with_profile=$offers harms=${harms.size}")
     if (harms.isNotEmpty()) { println("HARM: " + harms.joinToString(" ")); kotlin.system.exitProcess(3) }
     if (applied == 0) { println("NOT APPLIED: the profile matches no sample"); kotlin.system.exitProcess(4) }
+}
+
+/** The draft for the samples' one broken version: its missed screens against the negative set and its non-offer screens. */
+fun draftFrom(samples: JsonArray): JsonObject {
+    val rows = samples.map { it.jsonObject }
+    val missedReasons = Regex("^(manual_)?(no_accept|no_price|no_minutes|partial|fare_check)")
+    val missed = rows.filter { missedReasons.containsMatchIn(it["reason"]?.jsonPrimitive?.contentOrNull.orEmpty()) }
+    val target = missed.groupBy { (it["provider"]?.jsonPrimitive?.contentOrNull ?: "jeeny") to it["target_app_version"]?.jsonPrimitive?.contentOrNull }
+        .maxByOrNull { it.value.size } ?: run { println("NO DRAFT: no missed sample"); kotlin.system.exitProcess(5) }
+    val (app, version) = target.key
+    fun root(o: JsonObject) = SampleReplay.tree(SampleReplay.nodesOf(o["nodes"]!!.jsonArray))
+    val negatives = File("scripts/engine_repair/negatives").listFiles { f -> f.name.endsWith(".json") }.orEmpty()
+        .flatMap { Json.parseToJsonElement(it.readText(Charsets.UTF_8)).jsonArray.map { r -> r.jsonObject } }
+    val others = (negatives + (rows - missed.toSet())).mapNotNull { root(it) }
+    val draft = ProfileDraft.draft(app, version ?: "", target.value.mapNotNull { root(it) }, others)
+        ?: run { println("NO DRAFT: the missed screens share no accept control"); kotlin.system.exitProcess(5) }
+    println("DRAFT " + draft)
+    return draft
 }

@@ -49,6 +49,36 @@ class AuditReportsClosureTest {
         }
     }
 
+    // 11 UPG-13: a draft written from two missed screens parses on the phones, reads them as offers once live, and
+    // never takes a screen that is no offer.
+    @Test fun upg13_a_draft_profile_from_missed_screens() {
+        fun card(fare: String) = FakeNode(rect = app.sabbaq.core.Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode(text = "يبعُد  دقائق", rect = app.sabbaq.core.Bounds(60, 1300, 1020, 1360)),
+            FakeNode(text = "$fare ر.س", rect = app.sabbaq.core.Bounds(60, 1400, 1020, 1460)),
+            FakeNode(text = "حي الملقا", rect = app.sabbaq.core.Bounds(60, 1600, 1020, 1660)),
+            FakeNode(text = "قبول العرض", isClickable = true, rect = app.sabbaq.core.Bounds(60, 2136, 1020, 2280))))
+        val home = FakeNode(rect = app.sabbaq.core.Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode(text = "أنت متصل", rect = app.sabbaq.core.Bounds(60, 300, 1020, 360)),
+            FakeNode(text = "قطع الاتصال", isClickable = true, rect = app.sabbaq.core.Bounds(60, 2136, 1020, 2280))))
+        val draft = ProfileDraft.draft("jeeny", "24.9.0", listOf(card("25.50"), card("31")), listOf(home))!!
+        org.junit.Assert.assertEquals("shadow", (draft["mode"] as kotlinx.serialization.json.JsonPrimitive).content)
+        val live = kotlinx.serialization.json.JsonObject(draft + ("mode" to kotlinx.serialization.json.JsonPrimitive("live")))
+        val policy = EnginePolicy.parse(kotlinx.serialization.json.buildJsonObject {
+            put("version", kotlinx.serialization.json.JsonPrimitive(1))
+            put("body", kotlinx.serialization.json.buildJsonObject {
+                put("schema", kotlinx.serialization.json.JsonPrimitive(5))
+                put("profiles", kotlinx.serialization.json.JsonArray(listOf(live)))
+            })
+        }).getOrThrow()
+        val read = RideApps.read(RideApp.JEENY, card("25.50"), 2400, EngineConfig(policy = policy), null, { 0L },
+            minutesSettled = true, appVersion = "24.9.0")
+        assertTrue("the missed card is an offer with the draft", read?.acceptNode != null)
+        org.junit.Assert.assertEquals(25.5, read?.price ?: -1.0, 0.001)
+        assertTrue(RideApps.read(RideApp.JEENY, home, 2400, EngineConfig(policy = policy), null, { 0L }, minutesSettled = true,
+            appVersion = "24.9.0")?.acceptNode == null)
+        org.junit.Assert.assertNull("no accept control shared: no draft", ProfileDraft.draft("jeeny", "24.9.0", listOf(home), emptyList()))
+    }
+
     // 09 P0-5 (2): the full aim read on the main thread is measured in the fleet, in bands a telemetry reason allows.
     @Test fun p0_5_the_full_aim_read_is_reported_in_bands() {
         org.junit.Assert.assertEquals("aim_read.lt5", TouchAim.readReason(4))

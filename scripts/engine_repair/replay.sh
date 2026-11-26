@@ -26,6 +26,7 @@ if [ ! -f "$OUT/.done" ]; then
   # Only the current state of the sources is kept.
   find "$CACHE" -mindepth 1 -maxdepth 1 ! -name "$KEY" -exec rm -rf {} + 2>/dev/null || true
 fi
-ARGS=("$(cygpath -w "$1")" "$(cygpath -w "$2")")
+PROFILE="$2"; [ "$PROFILE" = "--draft" ] || PROFILE="$(cygpath -w "$2")"
+ARGS=("$(cygpath -w "$1")" "$PROFILE")
 if [ -n "${3:-}" ]; then ARGS+=("$(cygpath -w "$3")"); fi
 "$J" -Xmx400m -Dfile.encoding=UTF-8 -cp "$(cygpath -wp "$OUT:$LIBS")" ProfileReplayKt "${ARGS[@]}"

@@ -78,6 +78,11 @@ sample. Only exit 0 may be published. Every run also replays the fixed negative 
 that makes one of them an offer is `negative_made_offer`. A field screen that a profile once wrongly read as an offer
 is added there (same format, `"negative": true`) so it is guarded for good.
 
+A first draft: `replay.sh <samples.json> --draft <active-policy-body.json>` writes a shadow profile from the samples
+(ProfileDraft: what every missed screen of the version shares and no other screen shows, the accept label, the fare's
+currency, the time word), prints it after `DRAFT `, and replays it through the same gates (exit 5: no draft possible).
+Read it, tighten it by hand where the screens need it, save it as profile.json, and replay again before publishing.
+
 Required before publishing: exit code 0; on every offer sample of the broken version
 `profile: ...:live` appears with `offer=true` and the fare/minutes the screen shows; on non-offer screens (trip,
 wallet, confirm dialogs) and on the older version the profile does not apply. Fix and re-run until it holds.
