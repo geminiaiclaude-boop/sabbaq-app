@@ -94,3 +94,61 @@ if not alive:
 if not drawn_by_app(seen):
     fail('the sign-in page was not drawn')
 print('admin app started and drew its sign-in page', flush=True)
+
+# Beyond the start (audit 07 M-07): what an administrator meets without an account, each step crash-checked.
+DRIVER_ONLY = ('ابدأ التجربة', 'Start the trial', 'Start trial', 'اشترك الآن', 'Subscribe now')
+
+
+def dump_after(seconds=2):
+    for _ in range(15):
+        time.sleep(seconds)
+        try:
+            adb('shell', 'uiautomator', 'dump', '/sdcard/admin-ui.xml', timeout=60)
+            xml = adb('shell', 'cat', '/sdcard/admin-ui.xml')
+        except subprocess.CalledProcessError:
+            continue
+        if drawn_by_app(xml):
+            return xml
+    return ''
+
+
+def own_crash():
+    log = adb('logcat', '-d', '-v', 'time')
+    return [l for l in log.splitlines() if 'AndroidRuntime' in l and 'E/' in l and f'Process: {args.package}' in l]
+
+
+def app_words(xml):
+    import xml.etree.ElementTree as ET
+    try:
+        root = ET.fromstring(xml)
+    except Exception:
+        return ''
+    return ' '.join((n.get('text') or '') + ' ' + (n.get('content-desc') or '') for n in root.iter('node') if n.get('package') == args.package)
+
+
+# 1. The administration's sign-in offers nothing of the drivers' app (no trial, no subscription).
+shown = [w for w in DRIVER_ONLY if w in app_words(seen)]
+if shown:
+    fail('the admin sign-in shows driver-only words: ' + ', '.join(shown))
+# 2. A turn of the screen keeps the page and the process.
+adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0')
+adb('shell', 'settings', 'put', 'system', 'user_rotation', '1')
+turned = dump_after()
+adb('shell', 'settings', 'put', 'system', 'user_rotation', '0')
+if not turned:
+    fail('the sign-in page was not drawn after turning the screen')
+# 3. A cold start after the process is stopped draws it again.
+adb('shell', 'am', 'force-stop', args.package)
+adb('shell', 'am', 'start', '-W', '-n', f'{args.package}/app.sabbaq.admin.AdminActivity', timeout=90)
+if not dump_after():
+    fail('the sign-in page was not drawn after a cold start')
+# 4. Back leaves the app without a crash.
+adb('shell', 'input', 'keyevent', '4')
+time.sleep(2)
+crash = own_crash()
+if crash:
+    fail('a crash was logged after turn, restart or back: ' + crash[0])
+with open(os.path.join(args.out, 'admin-after.png'), 'wb') as f:
+    f.write(adb('exec-out', 'screencap', '-p', binary=True))
+print('admin app: no driver-only offer, survives a turn, a cold start and back', flush=True)
+
