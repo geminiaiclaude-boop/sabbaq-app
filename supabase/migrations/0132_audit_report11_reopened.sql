@@ -25,10 +25,16 @@ begin
         where e.received_at >= coalesce(c.rollout_at, c.created_at, now() - interval '7 days') and e.stage = 'UPDATE_STATE'
           and e.reason_code in ('policy_refused', 'policy_dropped_local')
           and e.detail ~ ('^v=' || c.version || '(,e=[a-z0-9_.:=-]{1,80})?$') and private.autoheal_eligible(e.ingested_by);
+        -- Running it: devices whose taps carry its tag, a device that refused or dropped it not among them (it ran it, then
+        -- left it: it counts once, as refusing).
         select count(distinct private.autoheal_source(e.ingested_by)) into v_running
         from public.offer_telemetry_events e
         where e.received_at >= coalesce(c.rollout_at, c.created_at, now() - interval '7 days') and e.config_version = 'ep' || c.version
-          and private.autoheal_eligible(e.ingested_by);
+          and e.stage = 'CLICK_RESULT' and private.autoheal_eligible(e.ingested_by)
+          and private.autoheal_source(e.ingested_by) not in (
+              select private.autoheal_source(x.ingested_by) from public.offer_telemetry_events x
+              where x.received_at >= coalesce(c.rollout_at, c.created_at, now() - interval '7 days') and x.stage = 'UPDATE_STATE'
+                and x.reason_code in ('policy_refused', 'policy_dropped_local') and x.detail ~ ('^v=' || c.version || '(,e=[a-z0-9_.:=-]{1,80})?$'));
         if v_sources >= coalesce(s.min_drivers, 2) and v_sources > v_running then
             perform private.engine_policy_end(c.version, format('guard:refused_on_phones (%s devices)', v_sources), null);
             perform private.engine_policy_tell('سُحبت سياسة رفضتها الجوالات',
