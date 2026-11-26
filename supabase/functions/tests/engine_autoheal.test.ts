@@ -6,16 +6,17 @@ Deno.env.set("SUPABASE_URL", "http://db.test");
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "service");
 const handler = await load("../engine-autoheal/index.ts");
 const secret = { "x-sabbaq-autoheal": "s" };
-const realFetch = globalThis.fetch;
-
-// An engine package as the active policy names it: its bytes, their digest, and a gate answering [answer].
-async function packageWith(answer: Record<string, unknown>, digestOf?: string) {
-  const js = `globalThis.sabbaq_engine = {app:{sabbaq:{core:{engine:{remote:{engineProfileGate:(s,p,a,n)=>{globalThis.__gateArgs=[s,p,a];return ${JSON.stringify(JSON.stringify(answer))};}}}}}}};`;
-  const bytes = new TextEncoder().encode(js);
-  const hex = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
-  fake.tables.engine_policies = [{ status: "active", body: { schema: 12, code: { url: "https://store.test/engine.js", sha256: digestOf ?? hex } } }];
-  globalThis.fetch = () => Promise.resolve(new Response(bytes));
+// The engine package deployed with the function, as publish_engine.py copies it: a gate that answers what the test
+// sets (globalThis.__gateAnswer) and keeps what it was given (globalThis.__gateArgs).
+const bundle = new URL("../engine-autoheal/engine_bundle.js", import.meta.url);
+const deployed = await Deno.stat(bundle).then(() => true, () => false);
+function packageWith(answer: Record<string, unknown>) {
+  // deno-lint-ignore no-explicit-any
+  (globalThis as any).__gateAnswer = answer;
+  Deno.writeTextFileSync(bundle, "globalThis.sabbaq_engine = {app:{sabbaq:{core:{engine:{remote:{engineProfileGate:(s,p,a,n)=>" +
+    "{globalThis.__gateArgs=[s,p,a,n];return JSON.stringify(globalThis.__gateAnswer);}}}}}}};");
 }
+function noPackage() { if (!deployed) Deno.removeSync(bundle); }
 
 function rpcs(answers: Record<string, unknown>) {
   fake.rpc = (name) => name in answers ? { data: answers[name], error: null } : { data: null, error: null };
@@ -60,7 +61,7 @@ Deno.test("no model key: noted and answered no_key", async () => {
 
 Deno.test("the model's after_accept is dropped before the profile is submitted", async () => {
   fake.reset();
-  await packageWith({ passes: true, applied: 1, harms: [] });
+  packageWith({ passes: true, applied: 1, harms: [] });
   Deno.env.set("ANTHROPIC_API_KEY", "k");
   rpcs({ autoheal_authorized: true, autoheal_samples: [{ reason: "no_accept", nodes: [{ i: 0, p: -1, t: "قبول" }] }], autoheal_submit: { ok: true, version: 12 } });
   fake.model = () => ({ stop_reason: "end_turn", content: [{ type: "text", text: 'Here: {"id":"p1","accept":{"text":"قبول"},"after_accept":[{"tap":"x"}]}' }] });
@@ -70,14 +71,14 @@ Deno.test("the model's after_accept is dropped before the profile is submitted",
   assert(submit.p_profile.id === "p1" && !("after_accept" in submit.p_profile), "after_accept dropped");
   // deno-lint-ignore no-explicit-any
   const args = (globalThis as any).__gateArgs as string[];
-  assert(JSON.parse(args[0])[0].target_app_version === "24.1.0" && JSON.parse(args[1]).id === "p1", "the gate read the samples and the profile");
-  globalThis.fetch = realFetch;
+  assert(JSON.parse(args[0])[0].target_app_version === "24.1.0", "the gate read the samples");
+  const gated = JSON.parse(args[1]);
+  assert(gated.mode === "shadow" && gated.app === "jeeny" && gated.versions.from === "24.1.0", "the gate read the profile as it is published");
+  assert(JSON.parse(args[3]).length >= 8, "the fixed negative screens are passed");
 });
 
 for (const [what, setup, reason] of [
-  ["no engine package: nothing is submitted", async () => { fake.tables.engine_policies = [{ status: "active", body: { schema: 12 } }]; }, "no_gate"],
-  ["a package whose bytes are not the named digest is never run", async () => { await packageWith({ passes: true, applied: 1 }, "0".repeat(64)); }, "gate_digest"],
-  ["a profile the gate finds harmful is not submitted", async () => { await packageWith({ passes: false, applied: 1, harms: ["neg_jeeny_chat:negative_made_offer"] }); }, "replay_harm"],
+  ["a profile the gate finds harmful is not submitted", async () => { packageWith({ passes: false, applied: 1, harms: ["neg_jeeny_chat:negative_made_offer"] }); }, "replay_harm"],
 ] as Array<[string, () => Promise<void>, string]>) {
   Deno.test(what, async () => {
     fake.reset();
@@ -90,7 +91,7 @@ for (const [what, setup, reason] of [
       assert((await res.json()).reason === reason, reason);
       assert(!fake.log.some((l) => l.name === "autoheal_submit"), "not submitted");
       assert(fake.log.some((l) => l.name === "autoheal_note" && (l.args as Record<string, unknown>).p_stage === "replay_failed"), "noted");
-    } finally { globalThis.fetch = realFetch; }
+    } finally { /* the package stays for the next test */ }
   });
 }
 
@@ -102,4 +103,24 @@ Deno.test("a refusal is noted and nothing is submitted", async () => {
   const res = await handler(post({ provider: "jeeny", version: "24.1.0" }, secret));
   assert((await res.json()).reason === "refusal", "refusal");
   assert(!fake.log.some((l) => l.name === "autoheal_submit"), "not submitted");
+});
+
+Deno.test("no engine package deployed with the function: nothing is submitted", async () => {
+  fake.reset();
+  Deno.env.set("ANTHROPIC_API_KEY", "k");
+  rpcs({ autoheal_authorized: true, autoheal_samples: [{ reason: "no_accept", nodes: [] }], autoheal_submit: { ok: true } });
+  fake.model = () => ({ stop_reason: "end_turn", content: [{ type: "text", text: '{"id":"p1","accept":{"find":[{"starts":"x"}]}}' }] });
+  // A package without the gate (or none at all) leaves the bridge undefined.
+  // deno-lint-ignore no-explicit-any
+  const saved = (globalThis as any).sabbaq_engine; (globalThis as any).sabbaq_engine = undefined;
+  try {
+    const res = await handler(post({ provider: "jeeny", version: "24.1.0" }, secret));
+    const answer = await res.json();
+    assert(answer.reason === "no_gate", "no gate: " + answer.reason);
+    assert(!fake.log.some((l) => l.name === "autoheal_submit"), "not submitted");
+  } finally {
+    // deno-lint-ignore no-explicit-any
+    (globalThis as any).sabbaq_engine = saved;
+    noPackage();
+  }
 });

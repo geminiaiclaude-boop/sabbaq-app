@@ -58,11 +58,11 @@ class AuditReport01ReopenedTest {
                 val t = 2 * Math.PI * k / n; val r = 1.0 + rnd.nextDouble() * 0.3
                 doubleArrayOf(24.7 + r * Math.sin(t) * 0.01, 46.6 + r * Math.cos(t) * 0.01)
             }
-            assertEquals(rescan(ring, 60).map { it.toList() }, zones.CityIndex.simplify(ring, 60).map { it.toList() })
+            assertEquals(rescan(ring, 60).map { it.toList() }, app.sabbaq.core.engine.zones.CityIndex.simplify(ring, 60).map { it.toList() })
         }
         val big = (0 until 2000).map { k -> val t = 2 * Math.PI * k / 2000; doubleArrayOf(Math.sin(t) + rnd.nextDouble() * 1e-4, Math.cos(t)) }
         val start = System.nanoTime()
-        assertEquals(60, zones.CityIndex.simplify(big, 60).size)
+        assertEquals(60, app.sabbaq.core.engine.zones.CityIndex.simplify(big, 60).size)
         org.junit.Assert.assertTrue("2,000 points in under 200 ms", System.nanoTime() - start < 200_000_000L)
     }
 }

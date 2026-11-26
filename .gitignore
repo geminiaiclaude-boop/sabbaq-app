@@ -21,3 +21,6 @@ build/
 # Python test runner caches
 __pycache__/
 *.pyc
+
+# The engine package copied by publish_engine.py for engine-autoheal: a build artefact, deployed, not committed.
+supabase/functions/engine-autoheal/engine_bundle.js

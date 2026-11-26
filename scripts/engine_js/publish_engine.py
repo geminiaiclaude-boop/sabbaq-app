@@ -140,6 +140,11 @@ def main() -> None:
     name = f"engine_{a.version}_{sha[:16]}.js"
     dest.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(a.bundle, dest / name)
+    # The server's writer runs the publishing gate from the package deployed with it (audit 11 UPG-02); the signed
+    # bundle is its copy, deployed with `supabase functions deploy engine-autoheal`, never fetched at run time.
+    gate = pathlib.Path(__file__).resolve().parents[2] / "supabase" / "functions" / "engine-autoheal" / "engine_bundle.js"
+    shutil.copyfile(a.bundle, gate)
+    print(f"gate copy: {gate} (deploy engine-autoheal to use it)")
     code = {"version": a.version, "api": API, "url": base_url() + name, "sha256": sha, "sig": sig_b64, "mode": a.mode}
     print(f"file: {dest / name} ({len(data)} bytes)")
     print(f"boundary {API}, policy schema {ran.get('schema')}, hook points: {ran.get('hooks') or 'none'}")

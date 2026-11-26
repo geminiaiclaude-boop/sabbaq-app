@@ -14,7 +14,7 @@ package app.sabbaq.core.engine.zones
 object DistrictMatch {
     // A comma, or a dash or slash with spaces round it: Jeeny writes «حي مدائن الفهد - Abbad Ibn Qays, JIMA3211», the
     // district and the street one part (audit 08 UPG-08). A name's own hyphen («Al-Olaya») has no spaces and stays.
-    private val SPLIT = Regex("[,،|]|\s[-–—/]\s")
+    private val SPLIT = Regex("[,،|]|\\s[-–—/]\\s")
     private val LATIN_ARTICLES = setOf("al", "el", "as", "ar", "at", "ad", "an", "az", "ash", "adh", "ath")
     private val LATIN_NOISE = setOf("district", "dist", "hayy", "hay", "hai", "near", "saudi", "arabia", "ksa")
     private val ARABIC_NOISE = setOf("حي", "حى", "قرب", "بالقرب", "من")

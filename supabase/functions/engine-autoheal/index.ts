@@ -167,8 +167,11 @@ async function repair(given: string, provider: string, version: string,
   // The publishing gate before anything is submitted (audit 11 UPG-02): the phones' own reader, from the active
   // policy's signed engine package (the same engine compiled to JavaScript), on these samples and on the active policy.
   // No package, or one without the gate: nothing is submitted (a profile nobody replayed never reaches a phone).
+  // Checked as autoheal_submit publishes it (0129): its own app, shadow, this one version (the id is the server's; the
+  // gate replaces a profile of the same id, so a draft id stands in for it).
+  const published = { ...profile, id: "autoheal_draft", app: provider, mode: "shadow", versions: { from: version, to: version } };
   const gate = await replayGate(broken.map((s: Record<string, unknown>, i: number) =>
-    ({ ...s, id: `s${i + 1}`, provider, target_app_version: version })), profile);
+    ({ ...s, id: `s${i + 1}`, provider, target_app_version: version })), published);
   if (!gate.passes) {
     await note("replay_failed", JSON.stringify(gate).slice(0, 400));
     return { ok: false, reason: gate.reason ?? "replay_harm", gate };
@@ -181,30 +184,26 @@ async function repair(given: string, provider: string, version: string,
 
 type Gate = { passes: boolean; reason?: string; applied?: number; harms?: string[]; refused?: string[] };
 
-// Runs engineProfileGate from the active policy's engine package, only when its bytes match the digest the policy
-// names (the digest the package's signature covers, 0095): any other file is never run here.
+// The gate from the engine package deployed WITH this function (engine_bundle.js, copied by
+// scripts/engine_js/publish_engine.py when a package is signed): code chosen at deploy time, never fetched or chosen by a
+// database row at run time. The fixed negative screens ship beside it (negatives.json, the copy of
+// scripts/engine_repair/negatives/fixed.json that AuditReportsClosureTest keeps equal); without either nothing passes.
 async function replayGate(samples: unknown[], profile: Record<string, unknown>): Promise<Gate> {
-  const { data: active } = await supabase.from("engine_policies").select("body").eq("status", "active").limit(1);
-  const body = (active?.[0] as { body?: Record<string, unknown> } | undefined)?.body ?? null;
-  const code = body?.code as { url?: string; sha256?: string } | undefined;
-  const url = code?.url;
-  if (!url || !/^https:\/\//.test(url) || !/^[0-9a-f]{64}$/.test(code?.sha256 ?? "")) return { passes: false, reason: "no_gate" };
   let api: { engineProfileGate?: (s: string, p: string, a: string | null, n: string | null) => string } | undefined;
+  let negatives: string;
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-    if (!res.ok) return { passes: false, reason: "no_gate" };
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
-    if (digest !== code!.sha256) return { passes: false, reason: "gate_digest" };
-    (0, eval)(new TextDecoder().decode(bytes));
+    await import(new URL("./engine_bundle.js", import.meta.url).href);
     // deno-lint-ignore no-explicit-any
     api = (globalThis as any).sabbaq_engine?.app?.sabbaq?.core?.engine?.remote;
+    negatives = await Deno.readTextFile(new URL("./negatives.json", import.meta.url));
   } catch {
     return { passes: false, reason: "no_gate" };
   }
   if (typeof api?.engineProfileGate !== "function") return { passes: false, reason: "no_gate" };
+  const { data: active } = await supabase.from("engine_policies").select("body").eq("status", "active").limit(1);
+  const body = (active?.[0] as { body?: Record<string, unknown> } | undefined)?.body ?? null;
   try {
-    return JSON.parse(api.engineProfileGate(JSON.stringify(samples), JSON.stringify(profile), body ? JSON.stringify(body) : null, null)) as Gate;
+    return JSON.parse(api.engineProfileGate(JSON.stringify(samples), JSON.stringify(profile), body ? JSON.stringify(body) : null, negatives)) as Gate;
   } catch {
     return { passes: false, reason: "gate_error" };
   }

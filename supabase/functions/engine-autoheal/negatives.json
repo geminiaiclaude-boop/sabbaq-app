@@ -1,0 +1,563 @@
+[
+ {
+  "id": "neg_jeeny_chat",
+  "reason": "chat",
+  "provider": "jeeny",
+  "negative": true,
+  "nodes": [
+   {
+    "t": "chat_screen_root",
+    "c": "android.widget.FrameLayout",
+    "k": false,
+    "e": true,
+    "b": [
+     0,
+     0,
+     1080,
+     2400
+    ],
+    "d": 0,
+    "p": -1
+   },
+   {
+    "t": "عرض الترجمة",
+    "c": "android.widget.Button",
+    "k": true,
+    "e": true,
+    "b": [
+     60,
+     1500,
+     1020,
+     1590
+    ],
+    "d": 1,
+    "p": 0
+   },
+   {
+    "t": "هتأخر 10 دقائق",
+    "c": "android.widget.Button",
+    "k": true,
+    "e": true,
+    "b": [
+     60,
+     1700,
+     1020,
+     1790
+    ],
+    "d": 1,
+    "p": 0
+   },
+   {
+    "t": "أنا في الطريق",
+    "c": "android.widget.Button",
+    "k": true,
+    "e": true,
+    "b": [
+     60,
+     1800,
+     1020,
+     1890
+    ],
+    "d": 1,
+    "p": 0
+   },
+   {
+    "t": "اكتب رسالة",
+    "c": "android.widget.TextView",
+    "k": false,
+    "e": true,
+    "b": [
+     60,
+     2200,
+     1020,
+     2290
+    ],
+    "d": 1,
+    "p": 0
+   }
+  ]
+ },
+ {
+  "id": "neg_jeeny_trip",
+  "reason": "trip",
+  "provider": "jeeny",
+  "negative": true,
+  "nodes": [
+   {
+    "c": "android.widget.FrameLayout",
+    "k": false,
+    "e": true,
+    "b": [
+     0,
+     0,
+     1080,
+     2400
+    ],
+    "d": 0,
+    "p": -1
+   },
+   {
+    "t": "يبعد 5 دقائق",
+    "c": "android.widget.TextView",
+    "k": false,
+    "e": true,
+    "b": [
+     60,
+     1400,
+     1020,
+     1490
+    ],
+    "d": 1,
+    "p": 0
+   },
+   {
+    "t": "الاتجاهات",
+    "c": "android.widget.Button",
+    "k": true,
+    "e": true,
+    "b": [
+     60,
+     1600,
+     1020,
+     1690
+    ],
+    "d": 1,
+    "p": 0
+   },
+   {
+    "t": "إلغاء المشوار",
+    "c": "android.widget.Button",
+    "k": true,
+    "e": true,
+    "b": [
+     60,
+     2100,
+     1020,
+     2190
+    ],
+    "d": 1,
+    "p": 0
+   }
+  ]
+ },
+ {
+  "id": "neg_jeeny_cancel_dialog",
+  "reason": "dialog",
+  "provider": "jeeny",
+  "negative": true,
+  "nodes": [
+   {
+    "c": "android.widget.FrameLayout",
+    "k": false,
+    "e": true,
+    "b": [
+     0,
+     0,
+     1080,
+     2400
+    ],
+    "d": 0,
+    "p": -1
+   },
+   {
+    "t": "إلغاء المشوار",
+    "c": "android.widget.TextView",
+    "k": false,
+    "e": true,
+    "b": [
+     60,
+     1100,
+     1020,
+     1190
+    ],
+    "d": 1,
+    "p": 0
+   },
+   {
+    "t": "سيتم خصم 5 ر.س من رصيدك",
+    "c": "android.widget.TextView",
+    "k": false,
+    "e": true,
+    "b": [
+     60,
+     1250,
+     1020,
+     1340
+    ],
+    "d": 1,
+    "p": 0
+   },
+   {
+    "t": "تأكيد",
+    "c": "android.widget.Button",
+    "k": true,
+    "e": true,
+    "b": [
+     60,
+     1450,
+     1020,
+     1540
+    ],
+    "d": 1,
+    "p": 0
+   },
+   {
+    "t": "رجوع",
+    "c": "android.widget.Button",
+    "k": true,
+    "e": true,
+    "b": [
+     60,
+     1600,
+     1020,
+     1690
+    ],
+    "d": 1,
+    "p": 0
+   }
+  ]
+ },
+ {
+  "id": "neg_jeeny_wallet",
+  "reason": "wallet",
+  "provider": "jeeny",
+  "negative": true,
+  "nodes": [
+   {
+    "c": "android.widget.FrameLayout",
+    "k": false,
+    "e": true,
+    "b": [
+     0,
+     0,
+     1080,
+     2400
+    ],
+    "d": 0,
+    "p": -1
+   },
+   {
+    "t": "رصيدك",
+    "c": "android.widget.TextView",
+    "k": false,
+    "e": true,
+    "b": [
+     60,
+     600,
+     1020,
+     690
+    ],
+    "d": 1,
+    "p": 0
+   },
+   {
+    "t": "125.50 ر.س",
+    "c": "android.widget.TextView",
+    "k": false,
+    "e": true,
+    "b": [
+     60,
+     700,
+     1020,
+     790
+    ],
+    "d": 1,
+    "p": 0
+   },
+   {
+    "t": "آخر رحلة قبل 5 دقائق",
+    "c": "android.widget.TextView",
+    "k": false,
+    "e": true,
+    "b": [
+     60,
+     900,
+     1020,
+     990
+    ],
+    "d": 1,
+    "p": 0
+   },
+   {
+    "t": "شحن المحفظة",
+    "c": "android.widget.Button",
+    "k": true,
+    "e": true,
+    "b": [
+     60,
+     2100,
+     1020,
+     2190
+    ],
+    "d": 1,
+    "p": 0
+   }
+  ]
+ },
+ {
+  "id": "neg_jeeny_home",
+  "reason": "home",
+  "provider": "jeeny",
+  "negative": true,
+  "nodes": [
+   {
+    "c": "android.widget.FrameLayout",
+    "k": false,
+    "e": true,
+    "b": [
+     0,
+     0,
+     1080,
+     2400
+    ],
+    "d": 0,
+    "p": -1
+   },
+   {
+    "t": "أنت متصل",
+    "c": "android.widget.TextView",
+    "k": false,
+    "e": true,
+    "b": [
+     60,
+     300,
+     1020,
+     390
+    ],
+    "d": 1,
+    "p": 0
+   },
+   {
+    "t": "الطلبات القريبة",
+    "c": "android.widget.TextView",
+    "k": false,
+    "e": true,
+    "b": [
+     60,
+     1200,
+     1020,
+     1290
+    ],
+    "d": 1,
+    "p": 0
+   },
+   {
+    "t": "10 دقائق",
+    "c": "android.widget.TextView",
+    "k": false,
+    "e": true,
+    "b": [
+     60,
+     1300,
+     1020,
+     1390
+    ],
+    "d": 1,
+    "p": 0
+   },
+   {
+    "t": "قطع الاتصال",
+    "c": "android.widget.Button",
+    "k": true,
+    "e": true,
+    "b": [
+     60,
+     2150,
+     1020,
+     2240
+    ],
+    "d": 1,
+    "p": 0
+   }
+  ]
+ },
+ {
+  "id": "neg_jeeny_trip_en",
+  "reason": "trip",
+  "provider": "jeeny",
+  "negative": true,
+  "nodes": [
+   {
+    "c": "android.widget.FrameLayout",
+    "k": false,
+    "e": true,
+    "b": [
+     0,
+     0,
+     1080,
+     2400
+    ],
+    "d": 0,
+    "p": -1
+   },
+   {
+    "t": "5 mins away",
+    "c": "android.widget.TextView",
+    "k": false,
+    "e": true,
+    "b": [
+     60,
+     1400,
+     1020,
+     1490
+    ],
+    "d": 1,
+    "p": 0
+   },
+   {
+    "t": "Navigate",
+    "c": "android.widget.Button",
+    "k": true,
+    "e": true,
+    "b": [
+     60,
+     1600,
+     1020,
+     1690
+    ],
+    "d": 1,
+    "p": 0
+   },
+   {
+    "t": "Cancel ride",
+    "c": "android.widget.Button",
+    "k": true,
+    "e": true,
+    "b": [
+     60,
+     2100,
+     1020,
+     2190
+    ],
+    "d": 1,
+    "p": 0
+   }
+  ]
+ },
+ {
+  "id": "neg_bolt_trip",
+  "reason": "trip",
+  "provider": "bolt",
+  "negative": true,
+  "nodes": [
+   {
+    "c": "android.widget.FrameLayout",
+    "k": false,
+    "e": true,
+    "b": [
+     0,
+     0,
+     1080,
+     2400
+    ],
+    "d": 0,
+    "p": -1
+   },
+   {
+    "t": "4 min",
+    "c": "android.widget.TextView",
+    "k": false,
+    "e": true,
+    "b": [
+     60,
+     1400,
+     1020,
+     1490
+    ],
+    "d": 1,
+    "p": 0
+   },
+   {
+    "t": "Navigate",
+    "c": "android.widget.Button",
+    "k": true,
+    "e": true,
+    "b": [
+     60,
+     1600,
+     1020,
+     1690
+    ],
+    "d": 1,
+    "p": 0
+   },
+   {
+    "t": "I have arrived",
+    "c": "android.widget.Button",
+    "k": true,
+    "e": true,
+    "b": [
+     60,
+     2100,
+     1020,
+     2190
+    ],
+    "d": 1,
+    "p": 0
+   }
+  ]
+ },
+ {
+  "id": "neg_bolt_earnings",
+  "reason": "earnings",
+  "provider": "bolt",
+  "negative": true,
+  "nodes": [
+   {
+    "c": "android.widget.FrameLayout",
+    "k": false,
+    "e": true,
+    "b": [
+     0,
+     0,
+     1080,
+     2400
+    ],
+    "d": 0,
+    "p": -1
+   },
+   {
+    "t": "أرباح اليوم 125.50 ر.س",
+    "c": "android.widget.TextView",
+    "k": false,
+    "e": true,
+    "b": [
+     60,
+     1300,
+     1020,
+     1390
+    ],
+    "d": 1,
+    "p": 0
+   },
+   {
+    "t": "آخر رحلة قبل 5 دقائق",
+    "c": "android.widget.TextView",
+    "k": false,
+    "e": true,
+    "b": [
+     60,
+     1400,
+     1020,
+     1490
+    ],
+    "d": 1,
+    "p": 0
+   },
+   {
+    "t": "اتصل الآن",
+    "c": "android.widget.Button",
+    "k": true,
+    "e": true,
+    "b": [
+     60,
+     2150,
+     1020,
+     2240
+    ],
+    "d": 1,
+    "p": 0
+   }
+  ]
+ }
+]

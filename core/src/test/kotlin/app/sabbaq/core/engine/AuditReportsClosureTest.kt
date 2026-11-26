@@ -95,6 +95,14 @@ class AuditReportsClosureTest {
         assertTrue(summary, summary.contains("\"passes\":false"))
     }
 
+    // The server's writer guards with the same negative screens as the host tool: its deployed copy is the file itself.
+    @Test fun upg02_the_writer_ships_the_same_negative_screens() {
+        fun find(path: String) = listOf(path, "../$path").map { java.io.File(it) }.first { it.exists() }
+        val norm = { f: java.io.File -> f.readText(Charsets.UTF_8).replace("\r\n", "\n") }
+        org.junit.Assert.assertEquals(norm(find("scripts/engine_repair/negatives/fixed.json")),
+            norm(find("supabase/functions/engine-autoheal/negatives.json")))
+    }
+
     // 09 P0-5 (2): the full aim read on the main thread is measured in the fleet, in bands a telemetry reason allows.
     @Test fun p0_5_the_full_aim_read_is_reported_in_bands() {
         org.junit.Assert.assertEquals("aim_read.lt5", TouchAim.readReason(4))
