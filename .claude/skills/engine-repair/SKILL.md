@@ -66,10 +66,16 @@ check `ACCEPT_LEARNED` `pf:%` events appear within hours: none means the profile
 ## 4. Prove it on the samples
 
 ```bash
-bash scripts/engine_repair/replay.sh <samples.json> <profile.json>
+bash scripts/engine_repair/replay.sh <samples.json> <profile.json> <active-policy-body.json>
 ```
 
-Required before publishing: the phones' parser accepts it (exit code 0); on every offer sample of the broken version
+The third file is the active policy's `body` (`select body from engine_policies where status = 'active'`): the profile
+is tried on top of it, as the phones run it. The first run compiles; later runs reuse it until the sources change.
+Exit codes: 2 the phones' parser refuses it; 3 it harms a sample (`HARM:` names each: a trip or chat screen made an
+offer, an offer lost or its fare changed, a tap target off the screen or taller than the tap rule); 4 it applies to no
+sample. Only exit 0 may be published.
+
+Required before publishing: exit code 0; on every offer sample of the broken version
 `profile: ...:live` appears with `offer=true` and the fare/minutes the screen shows; on non-offer screens (trip,
 wallet, confirm dialogs) and on the older version the profile does not apply. Fix and re-run until it holds.
 

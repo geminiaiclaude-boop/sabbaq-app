@@ -16,6 +16,21 @@ class AuditReportsClosureTest {
         assertTrue("Arabic with its article still matches", lex.reject.found("الرفض"))
     }
 
+    // 11 UPG-09: the replay passed a profile that harmed a sample (exit 0 always); now each harm has its name.
+    @Test fun upg09_the_replay_gate_names_every_harm() {
+        fun o(accept: Boolean, price: Double? = null, trip: Boolean = false, miss: String? = null, b: app.sabbaq.core.Bounds? = null) =
+            SampleReplay.Outcome(accept, 4, price, trip, miss, acceptBounds = b, height = 2400)
+        val button = app.sabbaq.core.Bounds(60, 2136, 1020, 2280)
+        org.junit.Assert.assertEquals("not_an_offer_made_offer", SampleReplay.harm(o(false), o(true, 20.0, b = button)))
+        org.junit.Assert.assertEquals("not_an_offer_made_offer", SampleReplay.harm(o(false, trip = true), o(true, 20.0, b = button)))
+        org.junit.Assert.assertEquals("offer_lost", SampleReplay.harm(o(true, 20.0, b = button), o(false)))
+        org.junit.Assert.assertEquals("fare_changed", SampleReplay.harm(o(true, 20.0, b = button), o(true, 2.0, b = button)))
+        org.junit.Assert.assertEquals("target_too_tall", SampleReplay.harm(o(false, miss = "no_accept"), o(true, 20.0, b = app.sabbaq.core.Bounds(0, 800, 1080, 2400))))
+        org.junit.Assert.assertEquals("target_off_screen", SampleReplay.harm(o(false, miss = "no_accept"), o(true, 20.0, b = app.sabbaq.core.Bounds(0, 2300, 1080, 2500))))
+        // The repair itself: a missed offer read at its fare on the real button is no harm.
+        org.junit.Assert.assertNull(SampleReplay.harm(o(false, miss = "no_minutes"), o(true, 20.0, b = button)))
+    }
+
     // 09 P0-5 (2): the full aim read on the main thread is measured in the fleet, in bands a telemetry reason allows.
     @Test fun p0_5_the_full_aim_read_is_reported_in_bands() {
         org.junit.Assert.assertEquals("aim_read.lt5", TouchAim.readReason(4))

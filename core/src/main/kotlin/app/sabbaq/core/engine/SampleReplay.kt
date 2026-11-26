@@ -44,8 +44,29 @@ object SampleReplay {
     data class Outcome(
         val accept: Boolean, val minutes: Int?, val price: Double?, val trip: Boolean, val miss: String?, val profile: String? = null,
         val destination: String? = null, val payment: Payment = Payment.UNKNOWN,
+        /** The accept control's bounds and the screen's height, for the tap-target gate. */
+        val acceptBounds: app.sabbaq.core.Bounds? = null, val height: Int = 0,
     ) {
         val offer: Boolean get() = accept
+    }
+
+    /**
+     * Why a screen profile must not be published, from one sample read without it ([before]) and with it ([after]);
+     * null when it does no harm there (audit 11 UPG-09: the replay passed a profile that made a trip screen an offer).
+     * A screen the built-in reads as no offer and no miss is not an offer (a trip, a chat, a home screen); the profile
+     * may not make it one. An offer the built-in reads keeps being an offer at its fare. The tap target stays on the
+     * screen and no taller than [maxShare] of it, as the phone's tap rule.
+     */
+    fun harm(before: Outcome, after: Outcome, maxShare: Double = TapRules().maxTargetShare): String? {
+        if (after.offer && (before.trip || after.trip || (!before.offer && before.miss == null))) return "not_an_offer_made_offer"
+        if (before.offer && !after.offer) return "offer_lost"
+        if (before.offer && after.offer && before.price != null && after.price != null && kotlin.math.abs(before.price - after.price) > 0.001) return "fare_changed"
+        val b = after.acceptBounds
+        if (after.offer && b != null && after.height > 0) {
+            if (b.right <= b.left || b.bottom <= b.top || b.top < 0 || b.bottom > after.height) return "target_off_screen"
+            if ((b.bottom - b.top).toDouble() / after.height > maxShare) return "target_too_tall"
+        }
+        return null
     }
 
     /**
@@ -95,7 +116,8 @@ object SampleReplay {
                 appVersion = appVersion, onProfile = { id, what -> profile = "$id:$what" })
         }.getOrElse { miss = "error"; null }
         return Outcome(ride?.acceptNode != null, ride?.minutes, ride?.price, ride?.isActiveRide == true, miss, profile,
-            ride?.destination?.takeIf { ride.acceptNode != null }, ride?.payment ?: Payment.UNKNOWN)
+            ride?.destination?.takeIf { ride.acceptNode != null }, ride?.payment ?: Payment.UNKNOWN,
+            ride?.acceptNode?.let { runCatching { it.bounds() }.getOrNull() }, height)
     }
 
     /**
