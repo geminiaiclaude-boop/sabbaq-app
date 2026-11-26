@@ -31,6 +31,24 @@ class AuditReportsClosureTest {
         org.junit.Assert.assertNull(SampleReplay.harm(o(false, miss = "no_minutes"), o(true, 20.0, b = button)))
     }
 
+    // 11 UPG-14: the fixed negative set the replay guards with is read by the built-in engine as no offer at all, and
+    // the shared parser reads every node of it.
+    @Test fun upg14_the_fixed_negative_screens_are_no_offers() {
+        val file = listOf("scripts/engine_repair/negatives/fixed.json", "../scripts/engine_repair/negatives/fixed.json")
+            .map { java.io.File(it) }.first { it.exists() }
+        val rows = kotlinx.serialization.json.Json.parseToJsonElement(file.readText(Charsets.UTF_8)) as kotlinx.serialization.json.JsonArray
+        assertTrue(rows.size >= 8)
+        for (row in rows) {
+            val o = row as kotlinx.serialization.json.JsonObject
+            val raw = o["nodes"] as kotlinx.serialization.json.JsonArray
+            val nodes = SampleReplay.nodesOf(raw)
+            org.junit.Assert.assertEquals("every node parsed", raw.size, nodes.size)
+            val provider = (o["provider"] as kotlinx.serialization.json.JsonPrimitive).content
+            val read = SampleReplay.read(SampleReplay.tree(nodes)!!, provider, EngineConfig())
+            assertFalse("${o["id"]} is no offer", read.offer)
+        }
+    }
+
     // 09 P0-5 (2): the full aim read on the main thread is measured in the fleet, in bands a telemetry reason allows.
     @Test fun p0_5_the_full_aim_read_is_reported_in_bands() {
         org.junit.Assert.assertEquals("aim_read.lt5", TouchAim.readReason(4))

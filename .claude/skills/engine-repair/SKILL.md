@@ -73,7 +73,10 @@ The third file is the active policy's `body` (`select body from engine_policies 
 is tried on top of it, as the phones run it. The first run compiles; later runs reuse it until the sources change.
 Exit codes: 2 the phones' parser refuses it; 3 it harms a sample (`HARM:` names each: a trip or chat screen made an
 offer, an offer lost or its fare changed, a tap target off the screen or taller than the tap rule); 4 it applies to no
-sample. Only exit 0 may be published.
+sample. Only exit 0 may be published. Every run also replays the fixed negative set
+(`scripts/engine_repair/negatives/*.json`: chat, trip, cancel dialog, wallet, home, Bolt trip and earnings); a profile
+that makes one of them an offer is `negative_made_offer`. A field screen that a profile once wrongly read as an offer
+is added there (same format, `"negative": true`) so it is guarded for good.
 
 Required before publishing: exit code 0; on every offer sample of the broken version
 `profile: ...:live` appears with `offer=true` and the fare/minutes the screen shows; on non-offer screens (trip,

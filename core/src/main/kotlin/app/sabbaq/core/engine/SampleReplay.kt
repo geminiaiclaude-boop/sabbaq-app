@@ -105,6 +105,25 @@ object SampleReplay {
     }
 
     /** Reads [root] as the [provider]'s reader would with [config] (its engine policy, and the screen profiles for [appVersion]). */
+    /**
+     * A field sample's nodes ({t, c, v, k, e, b, d, p}) as the phone wrote them: the read-back summary node
+     * («SabbaqRead») left out, and a Compose name in the text is the node's description, as FieldReplay reads it
+     * (audit A8-09). One parser for the repair tool and the tests.
+     */
+    fun nodesOf(nodes: kotlinx.serialization.json.JsonArray): List<Node> = nodes.mapNotNull { n ->
+        val m = n as? kotlinx.serialization.json.JsonObject ?: return@mapNotNull null
+        fun s(k: String) = (m[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+        fun prim(k: String) = m[k] as? kotlinx.serialization.json.JsonPrimitive
+        if (s("c") == "SabbaqRead") return@mapNotNull null
+        val b = (m["b"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() }
+            ?.takeIf { it.size == 4 } ?: return@mapNotNull null
+        val t = s("t")
+        val named = t != null && Regex("^[a-z]+(_[a-z0-9]+)+$").matches(t)
+        Node(if (named) null else t, s("c"), s("v")?.ifEmpty { null }, prim("k")?.content == "true", prim("e")?.content != "false",
+            Bounds(b[0], b[1], b[2], b[3]), prim("d")?.content?.toIntOrNull() ?: return@mapNotNull null,
+            if (named) t else null, prim("p")?.content?.toIntOrNull() ?: -1)
+    }
+
     fun read(root: Node, provider: String, config: EngineConfig, appVersion: String? = null): Outcome {
         val app = when (provider) { "bolt" -> RideApp.BOLT; "petra" -> RideApp.PETRA; else -> RideApp.JEENY }
         val height = maxOf(heightOf(root), 1600)

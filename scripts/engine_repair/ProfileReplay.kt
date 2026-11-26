@@ -42,29 +42,25 @@ fun main(args: Array<String>) {
     }
     var applied = 0; var offers = 0
     val harms = ArrayList<String>()
-    for (row in samples) {
+    // The fixed negative set (audit 11 UPG-14): screens that are never offers, replayed with every profile whatever
+    // samples were given; a profile that makes one of them an offer is harm (exit 3).
+    val negatives = File("scripts/engine_repair/negatives").listFiles { f -> f.name.endsWith(".json") }.orEmpty().sortedBy { it.name }
+        .flatMap { Json.parseToJsonElement(it.readText(Charsets.UTF_8)).jsonArray }
+    for (row in samples + negatives) {
         val o = row.jsonObject
-        val nodes = o["nodes"]!!.jsonArray.mapNotNull { n ->
-            val m = n.jsonObject
-            if (m["c"]?.jsonPrimitive?.contentOrNull == "SabbaqRead") return@mapNotNull null
-            val b = m["b"]!!.jsonArray.map { it.jsonPrimitive.int }
-            // A Compose name is the node's description on the phone, as FieldReplay reads it (audit A8-09), and the
-            // parent is the sample's own (A1-22).
-            val t = m["t"]?.jsonPrimitive?.contentOrNull
-            val named = t != null && Regex("^[a-z]+(_[a-z0-9]+)+$").matches(t)
-            SampleReplay.Node(if (named) null else t, m["c"]?.jsonPrimitive?.contentOrNull,
-                m["v"]?.jsonPrimitive?.contentOrNull?.ifEmpty { null }, m["k"]?.jsonPrimitive?.boolean ?: false,
-                m["e"]?.jsonPrimitive?.boolean ?: true, Bounds(b[0], b[1], b[2], b[3]), m["d"]!!.jsonPrimitive.int,
-                if (named) t else null, m["p"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: -1)
-        }
+        val nodes = SampleReplay.nodesOf(o["nodes"]!!.jsonArray)
         val root = SampleReplay.tree(nodes) ?: continue
         val provider = o["provider"]?.jsonPrimitive?.contentOrNull ?: "jeeny"
         val version = o["target_app_version"]?.jsonPrimitive?.contentOrNull
         val before = SampleReplay.read(root, provider, base?.let { EngineConfig(policy = it) } ?: EngineConfig(), version)
         val after = SampleReplay.read(root, provider, EngineConfig(policy = policy), version)
+        val negative = o["negative"]?.jsonPrimitive?.contentOrNull == "true"
+        (if (negative && after.offer) "negative_made_offer" else SampleReplay.harm(before, after, policy.tap.maxTargetShare))
+            ?.let { harms += "${o["id"]?.jsonPrimitive?.contentOrNull}:$it" }
+        // The fixed set only guards: it never counts as a sample the profile applied to.
+        if (negative) continue
         if (after.profile != null) applied++
         if (after.offer) offers++
-        SampleReplay.harm(before, after, policy.tap.maxTargetShare)?.let { harms += "${o["id"]?.jsonPrimitive?.contentOrNull}:$it" }
         println("${o["id"]?.jsonPrimitive?.contentOrNull}\t${o["reason"]?.jsonPrimitive?.contentOrNull}\tbuilt-in: offer=${before.offer} price=${before.price} min=${before.minutes} miss=${before.miss}" +
             "\tprofile: ${after.profile ?: "-"} offer=${after.offer} price=${after.price} min=${after.minutes} miss=${after.miss}")
     }
