@@ -64,27 +64,32 @@ object EngineCode {
             nodes += n; parents += parent
             for (i in 0 until n.childCount) { if (nodes.size + queue.size >= maxNodes) break; n.child(i)?.let { queue.addLast(it to index) } }
         }
-        val wire = buildJsonArray {
-            nodes.forEachIndexed { i, n ->
-                add(buildJsonObject {
-                    put("p", parents[i])
-                    n.text?.let { put("t", it) }
-                    n.description?.let { put("ds", it) }
-                    n.className?.let { put("c", it) }
-                    n.viewId?.let { put("v", it) }
-                    if (n.isClickable) put("k", 1)
-                    if (!n.isEnabled) put("e", 0)
-                    if (n.isCheckable) put("ck", 1)
-                    if (n.isChecked) put("cd", 1)
-                    if (n.isSelected) put("se", 1)
-                    n.stateText?.let { put("st", it) }
-                    val b = n.bounds()
-                    put("b", buildJsonArray { add(JsonPrimitive(b.left)); add(JsonPrimitive(b.top)); add(JsonPrimitive(b.right)); add(JsonPrimitive(b.bottom)) })
-                })
-            }
+        // Written as text in one pass (audit 10 UPG-06): the same characters a JSON tree of 2000 objects printed, without
+        // building those objects for every screen.
+        val out = StringBuilder(nodes.size * 96)
+        out.append('[')
+        nodes.forEachIndexed { i, n ->
+            if (i > 0) out.append(',')
+            out.append("{\"p\":").append(parents[i])
+            n.text?.let { out.append(",\"t\":").append(quoted(it)) }
+            n.description?.let { out.append(",\"ds\":").append(quoted(it)) }
+            n.className?.let { out.append(",\"c\":").append(quoted(it)) }
+            n.viewId?.let { out.append(",\"v\":").append(quoted(it)) }
+            if (n.isClickable) out.append(",\"k\":1")
+            if (!n.isEnabled) out.append(",\"e\":0")
+            if (n.isCheckable) out.append(",\"ck\":1")
+            if (n.isChecked) out.append(",\"cd\":1")
+            if (n.isSelected) out.append(",\"se\":1")
+            n.stateText?.let { out.append(",\"st\":").append(quoted(it)) }
+            val b = n.bounds()
+            out.append(",\"b\":[").append(b.left).append(',').append(b.top).append(',').append(b.right).append(',').append(b.bottom).append("]}")
         }
-        return wire.toString() to nodes
+        out.append(']')
+        return out.toString() to nodes
     }
+
+    /** A JSON string literal, escaped as the serializer escapes it. */
+    private fun quoted(s: String): String = JsonPrimitive(s).toString()
 
     /** The engine's answer as the app uses it: the accept node is the app's own live node at the index the engine named. */
     fun decodeRide(answer: String, nodes: List<UiNode>): Answer {
@@ -328,8 +333,15 @@ object EngineCode {
     }
 
     /** The app's node list back to a tree the readers walk; a node's parent always comes before it. */
-    fun decodeTree(treeJson: String): List<WireNode> {
-        val arr = json.parseToJsonElement(treeJson).jsonArray
+    /**
+     * The screen [encodeTree] wrote. In the package the interpreter's own JSON reader builds it (TreeDecode, audit 10
+     * UPG-06: the engine's own reader in JavaScript was about ten times slower); elsewhere the serializer's.
+     */
+    fun decodeTree(treeJson: String): List<WireNode> =
+        TreeDecode.fast(treeJson) ?: decodeTree(json.parseToJsonElement(treeJson).jsonArray)
+
+    /** The same screen already parsed: a host input that carries it as an array (EngineHost, audit 10 UPG-06). */
+    fun decodeTree(arr: JsonArray): List<WireNode> {
         val out = ArrayList<WireNode>(arr.size)
         for (el in arr) {
             val o = el.jsonObject
@@ -340,7 +352,7 @@ object EngineCode {
                 isClickable = o.int("k") == 1, isEnabled = o.int("e") != 0, isCheckable = o.int("ck") == 1,
                 isChecked = o.int("cd") == 1, isSelected = o.int("se") == 1, stateText = o.str("st"),
                 rect = if (b != null && b.size == 4) Bounds(b.int(0), b.int(1), b.int(2), b.int(3)) else Bounds(0, 0, 0, 0),
-                parentNode = parent,
+                parentNode = parent, wireIndex = out.size,
             )
             parent?.kids?.add(node)
             out += node
@@ -354,6 +366,8 @@ object EngineCode {
         override val isClickable: Boolean, override val isEnabled: Boolean, override val isCheckable: Boolean,
         override val isChecked: Boolean, override val isSelected: Boolean, override val stateText: String?,
         private val rect: Bounds, internal val parentNode: WireNode?,
+        /** Its place in the screen it was read with: the index the phone taps by, with no search (audit 10 UPG-06). */
+        val wireIndex: Int = -1,
     ) : UiNode {
         internal val kids = ArrayList<WireNode>()
         override val childCount: Int get() = kids.size

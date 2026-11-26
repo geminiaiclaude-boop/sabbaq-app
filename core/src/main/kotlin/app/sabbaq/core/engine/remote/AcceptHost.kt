@@ -218,7 +218,9 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         val read = reads.remove(id) ?: return
         val cfg = config()
         val app = RideApps.of(r.s("pkg"), cfg.targetApp)
-        val nodes = r.s("tree")?.let { runCatching { EngineCode.decodeTree(it) }.getOrNull() }.orEmpty()
+        // The tree as an array inside the input (this phone on), or as text (an older phone): read once either way.
+        val nodes = ((r["tree"] as? JsonArray)?.let { runCatching { EngineCode.decodeTree(it) }.getOrNull() }
+            ?: r.s("tree")?.let { runCatching { EngineCode.decodeTree(it) }.getOrNull() }).orEmpty()
         val root = nodes.firstOrNull()
         if (read.purpose == Purpose.FRAME) frameReading = false
         if (read.purpose == Purpose.CONFIRM) confirmReading = false
@@ -509,7 +511,7 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
                 "semantic" -> if (!p.gone) { cmd("tap") { put("id", tapId(p)); offer(p); put("read", p.read); put("node", p.node); put("method", "semantic") }; return true }
                 "parent" -> if (!p.gone) {
                     val parent = runCatching { node.parent() }.getOrNull()
-                    val at = parent?.let { nodes.indexOf(it) } ?: -1
+                    val at = parent?.let { indexIn(nodes, it) } ?: -1
                     if (at >= 0 && ScreenProfiles.parentAllowed(parent, config().policy.tap.maxTargetShare, lastHeight)) {
                         cmd("tap") { put("id", tapId(p)); offer(p); put("read", p.read); put("node", at); put("method", "semantic") }
                         return true
@@ -646,7 +648,7 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
     private fun JsonArrayBuilder.delayOn(id: String, nodes: List<UiNode>, app: RideApp, height: Int, cfg: EngineConfig, version: String?) {
         val p = planned ?: run { cmd("forget") { put("read", id) }; return }
         val ride = runCatching { RideApps.read(app, nodes.first(), height, cfg, flow.learnedIds, now, minutesSettled = true, appVersion = version) }.getOrNull()
-        val node = ride?.acceptNode?.let { nodes.indexOf(it) } ?: -1
+        val node = ride?.acceptNode?.let { indexIn(nodes, it) } ?: -1
         if (node >= 0 && PostClickRetry.afterDelay(p.pending, flow.pending, ride, true) == PostClickRetry.AfterDelay.TAP_READ_AGAIN) {
             val again = Planned(p.ride, p.decision, p.pending, id, node, p.waits).idsFrom(p)
             setPlanned(again)
@@ -676,7 +678,7 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         // The same order as the phone's own retries: the attempt counted from zero (audit A2-07).
         val method = if (PostClickRetry.usesGesture(p.retryAttempt)) "gesture" else "ladder"
         cmd("tap") {
-            put("id", tapId(p)); offer(p); put("read", id); put("node", nodes.indexOf(node))
+            put("id", tapId(p)); offer(p); put("read", id); put("node", indexIn(nodes, node))
             put("method", method)
         }
     }
@@ -781,7 +783,7 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
                 val button = if (root == null || app == null || !mine) null else runCatching { DirectionsButton.find(root, app, cfg.policy) }.getOrNull()
                 when {
                     app == null -> next(a)
-                    button != null -> { cmd("tap") { put("id", nextId("d")); put("read", id); put("node", nodes.indexOf(button)); put("method", "semantic") }; next(a) }
+                    button != null -> { cmd("tap") { put("id", nextId("d")); put("read", id); put("node", indexIn(nodes, button)); put("method", "semantic") }; next(a) }
                     a.attempt + 1 >= DirectionsButton.DELAYS_MS.size -> {
                         if (mine) cmd("report") { put("kind", "directions_missing"); put("read", id); put("app", app.name) }
                         next(a)
@@ -816,7 +818,7 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
                             a.lastActionAt = t
                             // Only the menu's tap opens the menu (TripStep.Tap.menu; audit 09 P1-6).
                             if (step.menu) a.menuOpened = true
-                            cmd("tap") { put("id", nextId("m")); put("read", id); put("node", nodes.indexOf(step.node)); put("method", "semantic") }
+                            cmd("tap") { put("id", nextId("m")); put("read", id); put("node", indexIn(nodes, step.node)); put("method", "semantic") }
                         }
                         is TripStep.Wait -> Unit
                     }
@@ -865,7 +867,7 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         val root = nodes.firstOrNull()
         val node = if (app == null || root == null) null
             else runCatching { ScreenProfiles.followUp(s, root, root.bounds().bottom.coerceAtLeast(1), cfg.policy.tap) }.getOrNull()
-        val at = node?.let { nodes.indexOf(it) } ?: -1
+        val at = node?.let { indexIn(nodes, it) } ?: -1
         if (at < 0) { cmd("forget") { put("read", id) }; followTimer(f); return }
         cmd("tap") { put("id", nextId("f")); put("read", id); put("node", at); put("method", "semantic") }
         cmd("report") { put("kind", "follow_up"); put("profile", f.profileId); put("step", f.step); put("method", "semantic") }
@@ -886,6 +888,10 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
     }
 
     private fun packagesOf(app: RideApp): List<String> = RideApps.packagesOf(app)
+
+    /** Where [node] is in [nodes]: its own read index, with no search through the screen (audit 10 UPG-06). */
+    private fun indexIn(nodes: List<UiNode>, node: UiNode?): Int =
+        (node as? EngineCode.WireNode)?.wireIndex?.takeIf { it in nodes.indices && nodes[it] === node } ?: if (node == null) -1 else nodes.indexOf(node)
 
     companion object {
         /** The longest single wait the policy may command (a reread, EnginePolicy.REREAD_BOUNDS) twice, and a second for the read. */

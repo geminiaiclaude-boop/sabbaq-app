@@ -832,7 +832,8 @@ class EngineHost(
                         // Behind another app's window: it may only confirm a trip (RideWindow.usable; audit 10 UPG-05).
                         if (behind) put("bg", true)
                         appOf(root?.packageName?.toString(), cfg)?.let { a -> profileVersion(a, cfg, root)?.let { put("ver", it) } }
-                        encoded?.let { put("tree", it.first) }
+                        // As an array inside the input, not a string inside it (audit 10 UPG-06): the package reads it once.
+                        encoded?.let { put("tree", @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class) kotlinx.serialization.json.JsonUnquotedLiteral(it.first)) }
                     }
                 }
                 // The pool shut with the service: no read, and no false «command failed» report (audit F-08).

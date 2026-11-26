@@ -282,6 +282,36 @@ class AuditReport10Test {
         assertEquals(listOf("mono_clock"), (both["features"] as JsonArray).map { (it as JsonPrimitive).content })
     }
 
+    // UPG-06: the tree is written in one pass, character for character what the JSON objects printed, and read back with
+    // each node's own index; a host input may carry it as an array.
+    @Test fun upg06_the_wire_tree() {
+        val root = FakeNode(rect = Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode(text = "قال \"نعم\"\nثم", description = "ride_offer_btn_accept", viewId = "a:id/b", isClickable = true, rect = Bounds(1, 2, 3, 4)),
+            FakeNode(text = null, isEnabled = false, rect = Bounds(5, 6, 7, 8))))
+        val (tree, nodes) = EngineCode.encodeTree(root, 2000)
+        val expected = kotlinx.serialization.json.buildJsonArray {
+            nodes.forEachIndexed { i, n ->
+                add(buildJsonObject {
+                    put("p", if (i == 0) -1 else 0)
+                    n.text?.let { put("t", it) }; n.description?.let { put("ds", it) }; n.className?.let { put("c", it) }; n.viewId?.let { put("v", it) }
+                    if (n.isClickable) put("k", 1); if (!n.isEnabled) put("e", 0)
+                    val b = n.bounds()
+                    put("b", kotlinx.serialization.json.buildJsonArray { add(JsonPrimitive(b.left)); add(JsonPrimitive(b.top)); add(JsonPrimitive(b.right)); add(JsonPrimitive(b.bottom)) })
+                })
+            }
+        }.toString()
+        assertEquals(expected, tree)
+        val back = EngineCode.decodeTree(tree)
+        assertEquals(listOf(0, 1, 2), back.map { it.wireIndex })
+        assertEquals("قال \"نعم\"\nثم", back[1].text)
+        assertEquals(back.map { it.text }, EngineCode.decodeTree(Json.parseToJsonElement(tree) as JsonArray).map { it.text })
+        // The package reads a tree sent as an array as it reads one sent as text.
+        val h = host()
+        val read = h.send("""{"e":"event","t":1}""").of("read").single()
+        val out = h.send(Json.parseToJsonElement("""{"e":"read","id":"${read.s("id")}","pkg":"${RideApps.JEENY_PACKAGE}","tree":${offer()}}""") as JsonObject)
+        assertEquals("an offer sent as an array is tapped", 1, out.of("tap").size)
+    }
+
     // UPG-09: one built-in key only; a second key signs as well, a foreign or malformed one never.
     @Test fun upg09_any_of_the_publisher_keys_signs() {
         val key = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEoMUvIXnqGc2nLWUJjz7Bi8n6B2edk+rtAoV5+65/EUxwVpHLEE5P7IKZKiuZelR40w642edt9hN7DBDEBtZeag=="
