@@ -117,11 +117,21 @@ jobs:
       # it ran for the first time on main otherwise). No signing key is needed for it.
       - name: Shrink the administration release (R8)
         run: ./gradlew --no-daemon :admin:minifyReleaseWithR8
+      # The drivers' app too (audit 07 H-02): its services, remote engine and push are the most sensitive to R8. One app
+      # per step: two full-mode shrinks in one daemon is the workflow's memory peak.
+      - name: Shrink the drivers' release (R8)
+        run: ./gradlew --no-daemon :app:minifyReleaseWithR8
       - name: Run admin regression tests
         run: node --test admin/tests/admin-static.test.mjs
+      # Names defined in both modules, Arabic and English keys and placeholders, and aapt2's own compile (audit 07 M-01).
+      - name: Check the resources
+        run: python3 scripts/resource_check.py
       # The built artefact itself, not only its sources: nothing of the administration app is inside the drivers' APK.
       - name: Check the drivers' APK carries no administration
         run: python3 scripts/check_driver_apk.py app/build/outputs/apk/debug/*.apk
+      # And the administration APK's merged manifest ships no push, transport or drivers' component (audit 05 I-04).
+      - name: Check the administration APK's manifest
+        run: python3 scripts/check_admin_apk.py admin/build/outputs/apk/debug/*.apk
       - name: Upload debug APK and validation reports
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
@@ -130,7 +140,6 @@ jobs:
           path: |
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/androidTest/debug/*.apk
-            admin/build/outputs/apk/debug/*.apk
             app/build/reports/lint-results-*.txt
             client/build/reports/tests/*/index.html
             admin/build/reports/lint-results-*.txt
@@ -138,6 +147,16 @@ jobs:
             core/build/reports/tests/*/index.html
           if-no-files-found: warn
           retention-days: 14
+          compression-level: 0
+      # The administration's debug APK only for its emulator run, kept one day (audit 07 C-02): it names every admin
+      # function and screen, and the repository is public while CI runs.
+      - name: Upload the administration debug APK for its screen test
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sabbaq-admin-debug-${{ github.sha }}
+          path: admin/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 1
           compression-level: 0
 
   ui-smoke:
@@ -173,6 +192,12 @@ jobs:
         with:
           name: sabbaq-validation-${{ github.sha }}
           path: ci-input
+      - name: Download the administration debug APK
+        if: matrix.suite == 'admin'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: sabbaq-admin-debug-${{ github.sha }}
+          path: ci-input/admin/build/outputs/apk/debug
       - name: Configure emulator acceleration when KVM is available
         run: |
           if [[ -e /dev/kvm ]]; then
@@ -196,7 +221,7 @@ jobs:
           key: avd-35-google_apis-x86_64-pixel_6-2048M-v1
       - name: Create emulator snapshot
         if: steps.avd-cache.outputs.cache-hit != 'true'
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d0 # v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 35
           target: google_apis
@@ -315,7 +340,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/device_transfer_test.sql
 
   build-release:
-    name: Build signed release APK and AAB
+    name: Build signed release APKs
     needs: [tested-tree, verify, database-tests, ui-smoke]
     # لا تُتاح الأسرار في PR؛ كما يلزم أن يكون المصدر فرعاً مسمّى صراحةً.
     # Builds only when this exact tree passed every check: here, or in its pull request.
@@ -323,9 +348,8 @@ jobs:
       always() && !cancelled() &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') &&
-      needs.tested-tree.result == 'success' &&
       needs.database-tests.result == 'success' &&
-        (needs.tested-tree.outputs.verified == 'true' ||
+        ((needs.tested-tree.result == 'success' && needs.tested-tree.outputs.verified == 'true') ||
         (needs.verify.result == 'success' && needs.ui-smoke.result == 'success'))
     environment: production
     runs-on: ubuntu-latest
@@ -356,9 +380,6 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
-          if [[ -z "${GOOGLE_WEB_CLIENT_ID:-}" ]]; then
-            GOOGLE_WEB_CLIENT_ID="1020844982029-08j86skm4iroolntbu3guhda1m9km4lt.apps.googleusercontent.com"
-          fi
           for required in KEYSTORE_BASE64 SUPABASE_URL SUPABASE_ANON_KEY GOOGLE_WEB_CLIENT_ID SABBAQ_KEYSTORE_PASSWORD SABBAQ_KEY_ALIAS SABBAQ_KEY_PASSWORD; do
             if [[ -z "${!required:-}" ]]; then
               echo "::error title=Missing release configuration::${required} is required for a signed release."
@@ -371,6 +392,10 @@ jobs:
           test -s "$keystore_path"
           keytool -list -keystore "$keystore_path" -storepass "$SABBAQ_KEYSTORE_PASSWORD" -alias "$SABBAQ_KEY_ALIAS" >/dev/null
           printf 'SABBAQ_KEYSTORE=%s\n' "$keystore_path" >> "$GITHUB_ENV"
+      # One build moment for both apps (audit 07 H-03): each Gradle run read the clock, so the two APKs of one commit got
+      # different version codes and the shared module was compiled twice.
+      - name: Fix the build moment
+        run: printf 'SABBAQ_BUILD_EPOCH_MS=%s000' "$(date +%s)" >> "$GITHUB_ENV" && echo >> "$GITHUB_ENV"
       - name: Run release configuration preflight
         run: ./gradlew --no-daemon :app:verifyReleaseConfiguration :admin:verifyReleaseConfiguration
       # One app per step: two R8 full-mode builds in one daemon is the memory peak of the whole workflow.
@@ -388,6 +413,8 @@ jobs:
       # After the drivers' APK is kept: a failure in the administration build never loses the drivers' release.
       - name: Build signed administration release
         run: ./gradlew --no-daemon :admin:assembleRelease
+      - name: Check the administration release's manifest
+        run: python3 scripts/check_admin_apk.py admin/build/outputs/apk/release/*.apk
       # The administration app goes to the owner only (owner, 2026-11-23): this artifact, never the public releases
       # bucket. It is kept 3 days, and the repository goes back to private right after the run (docs/RELEASE_RUNBOOK.md).
       - name: Upload administration APK
