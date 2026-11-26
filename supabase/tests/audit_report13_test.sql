@@ -14,3 +14,12 @@ begin
     end if;
     delete from private.phone_access_attempts where phone = '+966500013601';
 end $$;
+
+-- EF-09: a selector's id or class that is not a string is refused here as the phones refuse it.
+do $$
+declare base text := '{"id":"p1","app":"jeeny","when":[{"starts":"قبول العرض"}],"accept":{"find":[%s]}}';
+begin
+    if cardinality(private.profile_errors(format(base, '{"id":2131230912}')::jsonb)) = 0 then raise exception 'EXPECTATION FAILED: a numeric id passed'; end if;
+    if cardinality(private.profile_errors(format(base, '{"cls":123}')::jsonb)) = 0 then raise exception 'EXPECTATION FAILED: a numeric class passed'; end if;
+    if cardinality(private.profile_errors(format(base, '{"id":"btn_accept"}')::jsonb)) <> 0 then raise exception 'EXPECTATION FAILED: a string id refused'; end if;
+end $$;

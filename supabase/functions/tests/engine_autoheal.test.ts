@@ -124,3 +124,13 @@ Deno.test("no engine package deployed with the function: nothing is submitted", 
     noPackage();
   }
 });
+
+Deno.test("a database that did not give the samples is samples_failed, not no_samples (audit 13 EF-08)", async () => {
+  fake.reset();
+  Deno.env.set("ANTHROPIC_API_KEY", "k");
+  fake.rpc = (name) => name === "autoheal_authorized" ? { data: true, error: null }
+    : name === "autoheal_samples" ? { data: null, error: { message: "timeout" } } : { data: null, error: null };
+  const res = await handler(post({ provider: "jeeny", version: "24.1.0" }, secret));
+  assert((await res.json()).reason === "samples_failed", "samples_failed");
+  assert(fake.log.some((l) => l.name === "autoheal_note" && (l.args as Record<string, unknown>).p_stage === "samples_failed"), "noted as such");
+});

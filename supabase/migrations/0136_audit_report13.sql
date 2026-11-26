@@ -105,3 +105,30 @@ do $$ begin
         execute 'grant execute on function public.phone_access_decide(text, text, text, text, text, text, text) to service_role';
     end if;
 end $$;
+
+-- EF-10: the samples the writer learns from are the broken version's offer screens: not a notification's lines (no
+-- tree), not a trip screen (no_directions, trip_mode_stuck), not one the administration marked ignored, from builds that
+-- still run and from the last two weeks (a screen the ride app no longer draws taught a profile for nothing).
+create or replace function public.autoheal_samples(p_secret text, p_provider text, p_version text) returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+declare v_min integer := (select min_drivers from private.autoheal_settings where id = 1);
+begin
+    if not public.autoheal_authorized(p_secret) then raise exception 'unauthorized' using errcode = '42501'; end if;
+    return (with ranked as (
+                select s.reason, s.nodes, s.received_at, private.autoheal_source(s.ingested_by) src,
+                       row_number() over (partition by private.autoheal_source(s.ingested_by) order by s.received_at desc) rn
+                from public.screen_samples s
+                where s.provider = p_provider and s.target_app_version = p_version and private.autoheal_eligible(s.ingested_by)
+                  and s.status <> 'ignored' and s.reason !~ '^notif_' and s.reason not in ('no_directions', 'trip_mode_stuck')
+                  and s.received_at > now() - interval '14 days' and private.app_build_runs(s.app_version)),
+            final as (select * from ranked where rn <= 3 order by rn, received_at desc limit 10)
+            select case when (select count(distinct src) from final) >= v_min
+                        then coalesce((select jsonb_agg(jsonb_build_object('reason', reason, 'nodes', nodes) order by received_at desc) from final), '[]'::jsonb)
+                        else '[]'::jsonb end);
+end $$;
+revoke all on function public.autoheal_samples(text, text, text) from public, anon, authenticated;
+do $$ begin
+    if exists (select 1 from pg_roles where rolname = 'service_role') then
+        execute 'grant execute on function public.autoheal_samples(text, text, text) to service_role';
+    end if;
+end $$;

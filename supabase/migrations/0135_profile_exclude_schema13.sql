@@ -41,8 +41,10 @@ begin
         for sel in select * from jsonb_array_elements(list) loop
             if jsonb_typeof(sel) <> 'object' or sel = '{}'::jsonb
                or exists (select 1 from jsonb_object_keys(sel) y where y <> all (sel_keys))
-               or (sel ? 'id' and coalesce(sel ->> 'id', '') !~ '^[A-Za-z0-9_]{1,64}$')
-               or (sel ? 'cls' and coalesce(sel ->> 'cls', '') !~ '^[A-Za-z0-9_.]{1,64}$')
+               -- A string, as the phone requires (audit 13 EF-09: «"id": 2131230912» passed here as the text «2131230912»
+               -- and the phones refused the whole policy).
+               or (sel ? 'id' and (jsonb_typeof(sel -> 'id') <> 'string' or (sel ->> 'id') !~ '^[A-Za-z0-9_]{1,64}$'))
+               or (sel ? 'cls' and (jsonb_typeof(sel -> 'cls') <> 'string' or (sel ->> 'cls') !~ '^[A-Za-z0-9_.]{1,64}$'))
                or exists (select 1 from unnest(array['text', 'starts', 'contains']) t where sel ? t and (
                       jsonb_typeof(sel -> t) <> 'string' or char_length(btrim(sel ->> t)) not between 1 and 40 or (sel ->> t) ~ '[[:cntrl:]]'))
                or (sel ? 'clickable' and jsonb_typeof(sel -> 'clickable') <> 'boolean')

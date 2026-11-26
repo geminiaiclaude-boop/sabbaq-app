@@ -128,7 +128,9 @@ async function repair(given: string, provider: string, version: string,
 
   // The broken version's screens, from drivers with an active trial or subscription only, at most 3 each, and only
   // when two drivers or more sent them (autoheal_samples): one modified phone cannot write what the model learns from.
-  const { data: broken } = await supabase.rpc("autoheal_samples", { p_secret: given, p_provider: provider, p_version: version });
+  const { data: broken, error: samplesError } = await supabase.rpc("autoheal_samples", { p_secret: given, p_provider: provider, p_version: version });
+  // A database that did not answer is no «no samples» (audit 13 EF-08: it was logged so and held the repair 3 hours).
+  if (samplesError) { await note("samples_failed"); return { ok: false, reason: "samples_failed" }; }
   if (!Array.isArray(broken) || broken.length === 0) { await note("no_samples"); return { ok: false, reason: "no_samples" }; }
 
   // A nonce the samples cannot guess closes each one, so no screen text can end its sample and speak as the request.
