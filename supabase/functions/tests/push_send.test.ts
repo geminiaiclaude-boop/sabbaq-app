@@ -138,3 +138,20 @@ Deno.test("a service account without its fields sends nothing", async () => {
   assert((await res.json()).reason === "bad_service_account", "bad_service_account");
   assert(!fake.log.some((l) => l.name === "push_claim"), "no row claimed");
 });
+
+Deno.test("a broadcast that reached no phone through a busy FCM stays unsent (audit 13 EF-02)", async () => {
+  fake.reset();
+  Deno.env.set("FCM_SERVICE_ACCOUNT", await serviceAccount());
+  fake.tables.push_tokens = [{ token: "a", driver_id: null }, { token: "b", driver_id: null }];
+  fake.tables.push_queue = [{ id: 31 }];
+  authorizedOnce([{ id: 31, driver_id: null, reason: "sync" }]);
+  globalThis.fetch = (input: string | URL | Request) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.startsWith("https://oauth.test")) return Promise.resolve(new Response(JSON.stringify({ access_token: "t" })));
+    return Promise.resolve(new Response("", { status: 503 }));
+  };
+  try {
+    await handler(post({}, { "x-sabbaq-push": "s" }));
+    assert(fake.tables.push_queue[0].sent_at === undefined, "the broadcast is taken again");
+  } finally { globalThis.fetch = realFetch; }
+});

@@ -160,8 +160,10 @@ Deno.serve(async (req: Request) => {
       }
       const ok = outcomes.filter((o) => o === "ok").length;
       const retry = outcomes.filter((o) => o === "retry").length;
-      // One driver's wake-up that only met a busy or unreachable FCM is tried again; a broadcast is never sent twice.
-      if (item.driver_id && ok === 0 && retry > 0) return 0;
+      // A row that reached no phone and only met a busy or unreachable FCM is tried again, a broadcast too (audit 13
+      // EF-02: a broadcast lost to a short outage was marked sent): nobody got it, so nobody gets it twice. A broadcast that
+      // reached some phones is marked sent: the others are not worth a second push to those.
+      if (ok === 0 && retry > 0) return 0;
       await supabase.from("push_queue").update({ sent_at: new Date().toISOString(), result: `ok=${ok}/${tokens.length}` }).eq("id", item.id);
       return ok;
     })().catch(() => 0));
