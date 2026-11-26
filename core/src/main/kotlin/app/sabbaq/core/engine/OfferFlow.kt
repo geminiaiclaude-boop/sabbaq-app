@@ -150,7 +150,9 @@ class OfferFlow(
                     // offer still shown is StillOffer, so a turbo tap adopts its card and a new offer closes the old
                     // tap at once (audit H-1, 2026-11-24: only a trip screen was ever an answer for them).
                     !isJeeny -> {
-                        val v = if (fromRoot) verify() else PostAcceptOutcome.Inconclusive
+                        // The frame's own reading of this root is the reader verify() would run again; the walk is
+                        // repeated only for a screen profile's after-tap signals (audit 09 P0-1).
+                        val v = if (fromRoot && (parsed == null || config.policy.profiles.isNotEmpty())) verify() else PostAcceptOutcome.Inconclusive
                         when {
                             v is PostAcceptOutcome.Confirmed || parsed?.isActiveRide == true ->
                                 PostAcceptOutcome.Confirmed(parsed?.destination?.takeIf { parsed.isActiveRide })
@@ -174,6 +176,9 @@ class OfferFlow(
                         // back as any tapped offer is, so the same card is not tapped a second time (audit A1-05).
                         if (identity != null && clickedOfferIdentity == 0) {
                             clickedOfferIdentity = identity
+                            // Its screen is the tapped offer's from now on: the next frames of it need no verify walk
+                            // (audit 09 P0-1: every frame after an adoption walked the whole tree again for 6 s).
+                            currentRideHash = parsed?.screenHash ?: currentRideHash
                             suppressIdentity = identity
                             suppressUntilMs = maxOf(suppressUntilMs, p.clickedAtMs + t.postClickSuppressMs)
                             return FlowAction.Idle("turbo_adopted")

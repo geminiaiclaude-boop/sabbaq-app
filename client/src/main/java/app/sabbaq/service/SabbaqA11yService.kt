@@ -45,7 +45,9 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     /** Ride app of the offer being reported ("jeeny", "bolt", "petra"). */
     private var provider = "jeeny"
     /** Offers the driver accepted by hand after Sabbaq missed or never saw them. */
-    private val missedOffers = MissedOfferWatch()
+    // One watch per ride app (audit 09 P1-2): a Petra reject no longer hid a Jeeny offer the driver took by hand.
+    private val missedWatches = HashMap<String, MissedOfferWatch>()
+    private fun missedOffers(provider: String): MissedOfferWatch = synchronized(missedWatches) { missedWatches.getOrPut(provider) { MissedOfferWatch() } }
     /** One count per offer for seen, matched and turned down, so the three always add up (OfferLedger). */
     private val offerLedger = app.sabbaq.core.engine.OfferLedger()
 
@@ -80,8 +82,15 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
      */
     private fun gate(): SnipingGate.Result = EngineGate.check(this)
 
-    /** A notification accept just went out: the same offer is not tapped again from its window (NotificationAccepts). */
-    private fun canProcess(): Boolean = EngineGate.open(this) && !NotificationAccepts.holdsWindowTaps(SystemClock.elapsedRealtime())
+    /**
+     * A notification accept just went out: the same offer is not tapped again from Jeeny's window (NotificationAccepts).
+     * Only Jeeny's: a Bolt or Petra offer in those seconds is another app's offer (audit 09 P1-4).
+     */
+    private fun canProcess(): Boolean = EngineGate.open(this) &&
+        !(lastRideApp == RideApp.JEENY && NotificationAccepts.holdsWindowTaps(SystemClock.elapsedRealtime()))
+
+    /** The ride app of the last event the engine was given. */
+    @Volatile private var lastRideApp: RideApp? = null
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         val now = SystemClock.elapsedRealtime()
@@ -90,7 +99,9 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
             if (LiveAcceptTest.isArmed(now)) handleLiveAcceptTest(now)
             return
         }
-        if (RideApps.of(packageName, Settings.engineConfig.targetApp) == null) {
+        val rideApp = RideApps.of(packageName, Settings.engineConfig.targetApp)
+        if (rideApp != null) lastRideApp = rideApp
+        if (rideApp == null) {
             // A settings screen or the other ride app, watched only for the driver's check or trip mode (the separate
             // settings-package check above was this one twice, audit D-09). The other ride app the package watches for
             // trip mode reaches the package alone (audit H-08).
@@ -184,7 +195,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         val minutesTag = when (ride.minutesSource) { "unknown", "fixed", "phrase" -> ",min=" + ride.minutesSource; else -> "" }
         record(DiagnosticStage.OFFER_DETECTED, now, if (ride.price == null) "price_missing" else "complete",
             detail = "src=$source,n=${ride.nodesVisited}$minutesTag")
-        missedOffers.offerSeen(now)
+        missedOffers(ride.provider).offerSeen(now)
         DiagnosisRepository.funnel.offer(fingerprint(ride))
         // OFFER_DETECTED above is per screen read (about ten per offer); "new_offer" counts each offer once (0024).
         if (offerLedger.seen(ride, now, ::offerClosed)) offerCounted(ride.provider)
@@ -215,7 +226,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         // Counted when the offer closes without a match (OfferLedger); the diagnosis sees it now.
         record(DiagnosticStage.REJECTED, now, decision.reason?.take(40), telemetry = false)
         if (offerLedger.rejected(ride, reason, RejectionInsight.telemetryReason(reason, ride, config), now, ::offerClosed)) offerCounted(ride.provider)
-        missedOffers.rejected(now)
+        missedOffers(ride.provider).rejected(now)
         provider = ride.provider
         val note = RejectionInsight.localNote(reason, ride, config, app.sabbaq.LocaleManager.isArabic())
         runCatching { OfferDecisionLogStore.recordDecision(fingerprint(ride), ride.provider, reason, note) }
@@ -232,7 +243,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
 
     override fun onTap(ride: ParsedRide, decision: Decision, pending: PendingRide, method: String, latencyMs: Long, ladder: String?) {
         val now = SystemClock.elapsedRealtime()
-        missedOffers.tapped(now)
+        missedOffers(ride.provider).tapped(now)
         provider = ride.provider
         if (method.startsWith("not_dispatched")) {
             DiagnosisRepository.funnel.notDispatched(method.substringAfter(':', "unknown"))
@@ -337,9 +348,10 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         if (reason == "no_offer") return
         if (reason == "active_ride") {
             DiagnosisRepository.funnel.activeRide()
-            missedOffers.tripScreen(SystemClock.elapsedRealtime())?.takeIf { app.sabbaq.fleet.EnginePolicyRepository.policy().switches.missedOfferWatch }?.let { missed ->
+            val tripApp = lastRideApp?.name?.lowercase() ?: provider
+            missedOffers(tripApp).tripScreen(SystemClock.elapsedRealtime())?.takeIf { app.sabbaq.fleet.EnginePolicyRepository.policy().switches.missedOfferWatch }?.let { missed ->
                 // A trip the driver began by hand: the offer before it is what the reader must learn.
-                TelemetryRepository.trace(TelemetryStage.OFFER_NOT_PARSED, missed.reason, detail = missed.detail, provider = provider)
+                TelemetryRepository.trace(TelemetryStage.OFFER_NOT_PARSED, missed.reason, detail = missed.detail, provider = tripApp)
                 if (!missed.reason.endsWith(":unseen")) ScreenSamples.sendManualAccept(MissedOfferWatch.WINDOW_MS)
             }
         }
@@ -399,14 +411,14 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         if (kind == "failed") {
             DiagnosisRepository.funnel.readFailed(reason)
             // A trip right after a read that found no window is an offer shown where no read reached it (MissedOfferWatch).
-            missedOffers.failed(now)
+            missedOffers(providerOf(packageName)).failed(now)
             record(DiagnosticStage.ROOT_UNAVAILABLE, now, reason)
         } else {
             val partial = PartialFrame.worthRereading(reason, detail)
             val onTrip = DiagnosisRepository.funnel.readMiss(reason, partialOffer = partial)
             if (!onTrip) {
                 // Only an offer seen in part counts as a missed offer; a wallet or map screen does not.
-                missedOffers.screen(now, if (partial) reason else "not_offer_screen", detail)
+                missedOffers(providerOf(packageName)).screen(now, if (partial) reason else "not_offer_screen", detail)
                 if (partial) ScreenSamples.remember(providerOf(packageName), packageName, reason, screen)
             }
             // A plain map or menu screen is normal; only half-read offers go to telemetry.
@@ -597,10 +609,10 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         @Volatile var instance: SabbaqA11yService? = null
 
         /** The notification path ([SabbaqNotificationService]) saw an offer: fed to the shared missed-offer watch. */
-        fun noteNotificationOffer(nowMs: Long) { instance?.missedOffers?.offerSeen(nowMs) }
+        fun noteNotificationOffer(nowMs: Long) { instance?.missedOffers("jeeny")?.offerSeen(nowMs) }
 
         /** The notification path accepted an offer by its action: the shared watch must not count it as missed. */
-        fun noteNotificationAccept(nowMs: Long) { instance?.missedOffers?.tapped(nowMs) }
+        fun noteNotificationAccept(nowMs: Long) { instance?.missedOffers("jeeny")?.tapped(nowMs) }
 
         /** A ride-app window this pipeline can read is on screen: the notification path leaves the offer to it. */
         fun rideWindowInFront(): Boolean = runCatching { instance?.rideWindowShowing() == true }.getOrDefault(false)

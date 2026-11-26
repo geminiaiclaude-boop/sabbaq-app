@@ -176,12 +176,17 @@ class SabbaqNotificationService : NotificationListenerService() {
         TelemetryRepository.trace(TelemetryStage.ACCEPT_LEARNED, "notif_offer",
             detail = "p=${if (ride.price != null) 1 else 0},m=${if (ride.minutes != null) 1 else 0},src=notif", provider = "jeeny")
         val decision = DecisionEngine.decide(ride, cfg, false, zones)
+        // The driver's numbers count a notification offer as the window counts its offers (audit 09 P0-2): one seen, then
+        // matched or rejected, so «seen = matched + rejected + undecided» holds and a confirmed accept has its match.
+        runCatching { app.sabbaq.stats.OfferStatsStore.recordVisibleCounted() }
         if (!decision.accept) {
             val reason = decision.reason.orEmpty().filter { it in 'a'..'z' || it in '0'..'9' || it == '_' || it == '.' || it == ':' }
                 .ifEmpty { "rejected" }
+            runCatching { app.sabbaq.stats.OfferStatsStore.recordRejectedCounted(reason) }
             TelemetryRepository.trace(TelemetryStage.REJECTED, ("notif_$reason").take(48), provider = "jeeny")
             return
         }
+        runCatching { app.sabbaq.stats.OfferStatsStore.recordMatchedCounted() }
         // The remote engine package holds this accept at the same hook that holds a window tap (EngineHooks.ACTION).
         if (heldByPackage(ride, decision.reason, cfg)) {
             TelemetryRepository.trace(TelemetryStage.ACCEPT_LEARNED, "notif_hook_hold", provider = "jeeny")
