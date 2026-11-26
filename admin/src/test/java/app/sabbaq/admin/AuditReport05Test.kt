@@ -104,6 +104,12 @@ class AuditReport05Test {
         assertTrue("com.google.firebase.components.ComponentDiscoveryService\" tools:node=\"remove\"" in m)
         assertTrue("android.permission.WAKE_LOCK\" tools:node=\"remove\"" in m)
         assertTrue("android.hardware.vulkan.version\" android:required=\"false\"" in m)
+        // firebase-messaging brings transport-runtime: its three components are in a built drivers' APK, so here too.
+        for (c in listOf("runtime.backends.TransportBackendDiscovery", "runtime.scheduling.jobscheduling.JobInfoSchedulerService",
+            "runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver"))
+            assertTrue(c, "datatransport.$c\" tools:node=\"remove\"" in m)
+        // The built APK is held by scripts/check_admin_apk.py (audit 05 I-04).
+        assertTrue(File("../scripts/check_admin_apk.py").readText().contains("FORBIDDEN_COMPONENT_PREFIXES"))
     }
 
     /** M-02: «0» ends the promotion, as its label says, and is not refused. */

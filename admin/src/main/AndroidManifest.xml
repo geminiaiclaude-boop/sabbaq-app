@@ -60,5 +60,11 @@
         <provider android:name="com.google.firebase.provider.FirebaseInitProvider" android:authorities="${applicationId}.firebaseinitprovider" tools:node="remove" />
         <!-- Firebase's component registry: nothing of Firebase starts here, so nothing reads it (audit 05 M-01). -->
         <service android:name="com.google.firebase.components.ComponentDiscoveryService" tools:node="remove" />
+        <!-- The push library's event transport (firebase-messaging brings transport-runtime): its job service, alarm
+             receiver and backend registry. A built drivers' APK shows all three; nothing here sends through them
+             (audit 05 M-01 again: an earlier read of the dependencies missed them; scripts/check_admin_apk.py holds it). -->
+        <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" tools:node="remove" />
+        <service android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService" tools:node="remove" />
+        <receiver android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver" tools:node="remove" />
     </application>
 </manifest>
