@@ -23,6 +23,10 @@ fun engineHookPoints(): String = EngineCode.hookPoints()
 @JsExport
 fun engineHandshake(hostJson: String): String = EngineCode.handshake(hostJson)
 
+/** A fresh accept cycle, for the session replay that compares the package with the JVM (audit 10 UPG-15). */
+@JsExport
+fun engineHostReset(): String = EngineCode.resetHost()
+
 /** The phone's load check on the made-up offers, run where the package is signed (scripts/engine_js/publish_engine.py). */
 @JsExport
 fun engineSelfTest(): String = EngineCode.selfTest()

@@ -175,7 +175,11 @@ object EngineCode {
     }
 
     /** The package's accept cycle (EngineHooks.HOST), on the settings and policy configured here. */
-    val host: AcceptHost by lazy { AcceptHost({ config }) }
+    var host: AcceptHost = AcceptHost({ config })
+        private set
+
+    /** A fresh accept cycle, for a replayed session (scripts/engine_repair/session_check.js); the phone never calls it. */
+    fun resetHost(): String { host = AcceptHost({ config }); return "ok" }
 
     /** After a tap: whether the screen confirms the trip, still shows the offer, or says nothing (PostAcceptVerifier). */
     fun verify(app: String, appVersion: String?, treeJson: String): String {
