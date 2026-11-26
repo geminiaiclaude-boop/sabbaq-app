@@ -29,5 +29,7 @@ run() {
 rm -f "$OUT/sabbaq_engine.klib"; rm -rf "$OUT/js"
 # 1. The engine's sources to a library (K2 builds JS from a library, not from sources).
 run -Xplugin="$(cygpath -w "$PLUGIN")" -libraries "$LIBARG" -ir-output-dir "$(cygpath -w "$OUT")" -ir-output-name sabbaq_engine   -Xir-produce-klib-file "${SRC[@]}" "$@"
-# 2. The library to one plain script for QuickJS.
-run -libraries "$LIBARG" -Xinclude="$(cygpath -w "$OUT/sabbaq_engine.klib")"   -ir-output-dir "$(cygpath -w "$OUT/js")" -ir-output-name sabbaq_engine -Xir-produce-js -module-kind plain -target es2015
+# 2. The library to one plain script for the interpreter. Only what the exported calls reach is kept (-Xir-dce), and the
+# members get short names (-Xir-minimized-member-names; audit 10 UPG-11/UPG-14): a smaller download and a faster first
+# parse in V8. The exported names stay; publish_engine.py runs the result before it is signed.
+run -libraries "$LIBARG" -Xinclude="$(cygpath -w "$OUT/sabbaq_engine.klib")"   -ir-output-dir "$(cygpath -w "$OUT/js")" -ir-output-name sabbaq_engine -Xir-produce-js -module-kind plain -target es2015 -Xir-dce -Xir-minimized-member-names
