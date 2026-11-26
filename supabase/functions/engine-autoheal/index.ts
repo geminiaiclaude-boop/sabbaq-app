@@ -164,7 +164,48 @@ async function repair(given: string, provider: string, version: string,
     return { ok: false, reason: "model_error" };
   }
 
+  // The publishing gate before anything is submitted (audit 11 UPG-02): the phones' own reader, from the active
+  // policy's signed engine package (the same engine compiled to JavaScript), on these samples and on the active policy.
+  // No package, or one without the gate: nothing is submitted (a profile nobody replayed never reaches a phone).
+  const gate = await replayGate(broken.map((s: Record<string, unknown>, i: number) =>
+    ({ ...s, id: `s${i + 1}`, provider, target_app_version: version })), profile);
+  if (!gate.passes) {
+    await note("replay_failed", JSON.stringify(gate).slice(0, 400));
+    return { ok: false, reason: gate.reason ?? "replay_harm", gate };
+  }
+
   const { data: result, error } = await supabase.rpc("autoheal_submit",
     { p_secret: given, p_provider: provider, p_version: version, p_profile: profile, p_model: MODEL });
   return error ? { ok: false, reason: "submit_failed" } : (result as Record<string, unknown>);
+}
+
+type Gate = { passes: boolean; reason?: string; applied?: number; harms?: string[]; refused?: string[] };
+
+// Runs engineProfileGate from the active policy's engine package, only when its bytes match the digest the policy
+// names (the digest the package's signature covers, 0095): any other file is never run here.
+async function replayGate(samples: unknown[], profile: Record<string, unknown>): Promise<Gate> {
+  const { data: active } = await supabase.from("engine_policies").select("body").eq("status", "active").limit(1);
+  const body = (active?.[0] as { body?: Record<string, unknown> } | undefined)?.body ?? null;
+  const code = body?.code as { url?: string; sha256?: string } | undefined;
+  const url = code?.url;
+  if (!url || !/^https:\/\//.test(url) || !/^[0-9a-f]{64}$/.test(code?.sha256 ?? "")) return { passes: false, reason: "no_gate" };
+  let api: { engineProfileGate?: (s: string, p: string, a: string | null, n: string | null) => string } | undefined;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) return { passes: false, reason: "no_gate" };
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    if (digest !== code!.sha256) return { passes: false, reason: "gate_digest" };
+    (0, eval)(new TextDecoder().decode(bytes));
+    // deno-lint-ignore no-explicit-any
+    api = (globalThis as any).sabbaq_engine?.app?.sabbaq?.core?.engine?.remote;
+  } catch {
+    return { passes: false, reason: "no_gate" };
+  }
+  if (typeof api?.engineProfileGate !== "function") return { passes: false, reason: "no_gate" };
+  try {
+    return JSON.parse(api.engineProfileGate(JSON.stringify(samples), JSON.stringify(profile), body ? JSON.stringify(body) : null, null)) as Gate;
+  } catch {
+    return { passes: false, reason: "gate_error" };
+  }
 }

@@ -41,3 +41,19 @@ fun engineVerify(app: String, appVersion: String?, treeJson: String): String = E
 fun engineRead(app: String, appVersion: String?, screenHeight: Int, treeJson: String, minutesSettled: Boolean, collectAddresses: Boolean,
                elapsedMs: Double, priceHolds: Int, rereads: Int, waiting: Boolean): String =
     EngineCode.read(app, appVersion, screenHeight, treeJson, minutesSettled, collectAddresses, elapsedMs.toLong(), priceHolds, rereads, waiting)
+
+/**
+ * The publishing gate for a screen profile (audit 11 UPG-02): samples, the profile and the active policy's body, as JSON;
+ * the answer is [app.sabbaq.core.engine.ProfileGate.summary]. The server's writer runs it from this package, so the
+ * replay is the phones' own reader, never a second copy.
+ */
+@JsExport
+fun engineProfileGate(samplesJson: String, profileJson: String, activeJson: String?, negativesJson: String?): String = runCatching {
+    val json = kotlinx.serialization.json.Json
+    val active = activeJson?.takeIf { it.isNotBlank() }?.let { json.parseToJsonElement(it) as? kotlinx.serialization.json.JsonObject }
+    val negatives = negativesJson?.takeIf { it.isNotBlank() }?.let { json.parseToJsonElement(it) as? kotlinx.serialization.json.JsonArray }
+        ?: kotlinx.serialization.json.JsonArray(emptyList())
+    app.sabbaq.core.engine.ProfileGate.summary(app.sabbaq.core.engine.ProfileGate.check(
+        json.parseToJsonElement(samplesJson) as kotlinx.serialization.json.JsonArray,
+        json.parseToJsonElement(profileJson) as kotlinx.serialization.json.JsonObject, active, negatives)).toString()
+}.getOrElse { "{\"passes\":false,\"error\":\"bad_input\"}" }

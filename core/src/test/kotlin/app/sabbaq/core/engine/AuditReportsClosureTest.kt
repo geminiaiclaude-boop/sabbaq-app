@@ -79,6 +79,22 @@ class AuditReportsClosureTest {
         org.junit.Assert.assertNull("no accept control shared: no draft", ProfileDraft.draft("jeeny", "24.9.0", listOf(home), emptyList()))
     }
 
+    // 11 UPG-02 (3): the one gate (host tool and the server's writer through the JS package) refuses a profile that taps
+    // a screen of the fixed negative set, and passes nothing that applies to no sample.
+    @Test fun upg02_the_shared_gate_refuses_a_negative_made_offer() {
+        val file = listOf("scripts/engine_repair/negatives/fixed.json", "../scripts/engine_repair/negatives/fixed.json")
+            .map { java.io.File(it) }.first { it.exists() }
+        val negatives = kotlinx.serialization.json.Json.parseToJsonElement(file.readText(Charsets.UTF_8)) as kotlinx.serialization.json.JsonArray
+        val bad = kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"id":"bad_home","app":"jeeny","versions":{"from":"1.0","to":"99.0"},"mode":"shadow","kind":"offer",
+               "when":[{"starts":"قطع الاتصال"}],"accept":{"find":[{"starts":"قطع الاتصال"}]}}""") as kotlinx.serialization.json.JsonObject
+        val r = ProfileGate.check(kotlinx.serialization.json.JsonArray(emptyList()), bad, null, negatives)
+        assertFalse(r.passes)
+        assertTrue(r.harms.toString(), r.harms.any { it.endsWith(":negative_made_offer") })
+        val summary = ProfileGate.summary(r).toString()
+        assertTrue(summary, summary.contains("\"passes\":false"))
+    }
+
     // 09 P0-5 (2): the full aim read on the main thread is measured in the fleet, in bands a telemetry reason allows.
     @Test fun p0_5_the_full_aim_read_is_reported_in_bands() {
         org.junit.Assert.assertEquals("aim_read.lt5", TouchAim.readReason(4))
