@@ -152,6 +152,13 @@ class AuditReportsClosureTest {
         org.junit.Assert.assertEquals("a package of 13 takes it whole", raw, EnginePolicy.forPackage(raw, 13))
     }
 
+    // 12 §2.1: «مقبول» and «Accepted» are statuses, never the strong accept word; the buttons still are.
+    @Test fun strong_accept_starts_a_word() {
+        val lex = JeenyLexicon()
+        for (t in listOf("مقبول", "طلبك مقبول", "accepted", "acceptance rate 90%")) assertFalse(t, lex.strongAccept.found(t))
+        for (t in listOf("قبول", "قبول العرض", "القبول", "accept", "accept order", "ACCEPT")) assertTrue(t, lex.strongAccept.found(t.lowercase()))
+    }
+
     // 09 P0-5 (2): the full aim read on the main thread is measured in the fleet, in bands a telemetry reason allows.
     @Test fun p0_5_the_full_aim_read_is_reported_in_bands() {
         org.junit.Assert.assertEquals("aim_read.lt5", TouchAim.readReason(4))
