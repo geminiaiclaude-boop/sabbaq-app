@@ -48,6 +48,12 @@ class PoiIndex(private val root: JsonObject) {
     }
 
     /**
+     * Builds the spelling index ahead, off the offer's path (audit 08 UPG-08): the first near match built it for every
+     * name (41 635 in Riyadh) while an offer waited, and every new cached address made a new index to build again.
+     */
+    fun warmSkeletons(words: SkeletonWords) { bySkeleton(words) }
+
+    /**
      * The word-by-word match needs a shared specific word of 4+ letters (tokensMatch) or a near-equal distinct word
      * (nearSame): names are looked up by those instead of walking all of them (12 ms over Riyadh's 41 635 names).
      */

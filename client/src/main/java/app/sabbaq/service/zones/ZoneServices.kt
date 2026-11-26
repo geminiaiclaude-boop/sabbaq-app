@@ -107,6 +107,7 @@ object ZoneStore : ZoneEnvironment {
                             cacheRoot = merged
                             index = PoiIndex(merged)
                         }
+                        warm(index)
                     }
                 }
             } finally {
@@ -302,7 +303,14 @@ object ZoneStore : ZoneEnvironment {
     private fun write(root: JsonObject) {
         cacheRoot = root
         index = PoiIndex(root)
+        warm(index)
         diskWriter.submit(root)
+    }
+
+    /** The new index's spelling map is built on the cache's own thread, never while an offer waits (PoiIndex.warmSkeletons). */
+    private fun warm(idx: PoiIndex?) {
+        idx ?: return
+        runCatching { diskExecutor.execute { runCatching { idx.warmSkeletons(EnginePolicyRepository.policy().skeletonWords) } } }
     }
 
     private val diskExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "sabbaq-zone-cache-write").apply { isDaemon = true } }

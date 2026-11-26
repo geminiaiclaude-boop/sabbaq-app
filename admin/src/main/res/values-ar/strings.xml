@@ -305,6 +305,11 @@
     <string name="ad_all_and">كلها (و)</string>
     <string name="ad_does_not_take_offers_without">لا يقبل الطلبات بلا وجهة.</string>
     <string name="ad_rejects_when_destination_unread">يرفض الطلب كلما لم يقرأ سبّاق وجهته أو لم يحدد مكانها، والوجهة مكتوبة في بطاقة العرض؛ راقب أسباب رفضه.</string>
+    <string name="ad_rating_condition">شرط تقييم الراكب (بولت)</string>
+    <string name="ad_wait_save_condition">استبعاد طلبات «انتظر ووفّر» (بولت)</string>
+    <string name="ad_rejects_payment_unknown">يرفض حين لا تُعرف طريقة الدفع</string>
+    <string name="ad_rejects_rating_unknown">يرفض حين لا يظهر تقييم الراكب</string>
+    <string name="ad_rejects_when_unread">يرفض كلما لم يقرأه سبّاق؛ راقب أسباب رفضه.</string>
     <string name="ad_smart_delay_on">«التأخير الذكي» مفعّل عنده: كل نقرة تنتظر المدة التي اختارها، فبطء نقرته من إعداده لا من المحرك.</string>
     <string name="ad_the_ready_made_zones_are">المناطق الجاهزة مطفأة عنده (الافتراضي)؛ لا تُرفض طلباته بسببها.</string>
     <string name="ad_access_control">التحكم في الاشتراك</string>

@@ -48,9 +48,12 @@ object ExcludeZoneAlerts {
         scope.launch {
             var attempt = 0
             while (true) {
-                val point = cached(dest)
+                // With the precision the zone stage judges by; a point the network found was stored, so the cache tells it.
+                val known = cached(dest)
+                val point = known?.first
                     ?: if (attempt < ExcludeZoneWatch.NETWORK_ATTEMPTS) runCatching { GeocodeWorker.resolveNow(app, dest) }.getOrNull() else null
-                when (val step = watch.attempt(config(), dest, attempt, point)) {
+                val precision = known?.second ?: cached(dest)?.second ?: ExcludeZoneWatch.UNKNOWN_PRECISION_M
+                when (val step = watch.attempt(config(), dest, attempt, point, precision)) {
                     ExcludeZoneWatch.Step.Warn -> { warn(app, dest); return@launch }
                     ExcludeZoneWatch.Step.Done -> return@launch
                     is ExcludeZoneWatch.Step.Retry -> { delay(step.delayMs); attempt++ }
@@ -63,7 +66,8 @@ object ExcludeZoneAlerts {
     fun onPlaced(address: String, lat: Double, lng: Double) {
         appContext?.let(::restore)
         val app = appContext ?: return
-        if (watch.onPlaced(config(), address, lat, lng)) warn(app, address)
+        val precision = cached(address)?.second ?: ExcludeZoneWatch.UNKNOWN_PRECISION_M
+        if (watch.onPlaced(config(), address, lat, lng, precision)) warn(app, address)
     }
 
     /** The settings the engine runs with: the driver's own plus the administration's shared zones. */
@@ -105,11 +109,12 @@ object ExcludeZoneAlerts {
      * The destination's place from the cache, only when it is the same name: a guess from a near spelling never sounds an
      * alarm to cancel an accepted ride (audit A2-15; the zone stage treats it as unknown too, rule 1.5).
      */
-    private fun cached(dest: String): DoubleArray? {
+    /** The cache's exact point for [dest] and its precision in metres, or null. */
+    private fun cached(dest: String): Pair<DoubleArray, Double>? {
         val me = ZoneStore.driverLocation() ?: return null
         val cfg = config()
         val r = ZoneStore.poiIndex()?.resolve(dest, me[0], me[1], cfg.destExcludeProximityMaxKm, cfg.policy.skeletonWords) ?: return null
-        return r.point?.takeIf { r.matchType == "exact" }
+        return r.point?.takeIf { r.matchType == "exact" }?.let { it to r.precisionM }
     }
 
     private fun warn(context: Context, destination: String) {

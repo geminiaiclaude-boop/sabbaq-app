@@ -70,7 +70,7 @@ class NeedlessHoldTest {
 
     @Test fun the_driver_s_smart_delay_is_reported() {
         val flags = ConditionFlags.of(EngineConfig(smartDelayEnabled = true, smartDelayMinMs = 200, smartDelayMaxMs = 600))
-        assertTrue(flags.endsWith("dl=1"))
+        assertTrue(flags, ",dl=1," in flags)
         val all = ConditionFlags.of(EngineConfig())
         assertTrue("dl=0" in all)
         assertTrue("the server's detail limit", Regex("^[a-z0-9_.:=,-]{1,96}$").matches(flags))

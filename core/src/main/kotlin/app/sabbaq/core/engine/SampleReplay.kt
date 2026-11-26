@@ -36,8 +36,15 @@ object SampleReplay {
         }
     }
 
-    /** What one read gave: the accept control, the minutes and fare, or why it was not an offer. */
-    data class Outcome(val accept: Boolean, val minutes: Int?, val price: Double?, val trip: Boolean, val miss: String?, val profile: String? = null) {
+    /**
+     * What one read gave: the accept control, the minutes and fare (its bonus included), the destination and payment it
+     * read, or why it was not an offer. A draft that changed any of them shows as a change (audit 08 UPG-12: a profile
+     * that broke the destination or the payment passed the replay unseen).
+     */
+    data class Outcome(
+        val accept: Boolean, val minutes: Int?, val price: Double?, val trip: Boolean, val miss: String?, val profile: String? = null,
+        val destination: String? = null, val payment: Payment = Payment.UNKNOWN,
+    ) {
         val offer: Boolean get() = accept
     }
 
@@ -87,7 +94,8 @@ object SampleReplay {
                 collectAddresses = true, minutesSettled = true, onMiss = { r, _ -> miss = r },
                 appVersion = appVersion, onProfile = { id, what -> profile = "$id:$what" })
         }.getOrElse { miss = "error"; null }
-        return Outcome(ride?.acceptNode != null, ride?.minutes, ride?.price, ride?.isActiveRide == true, miss, profile)
+        return Outcome(ride?.acceptNode != null, ride?.minutes, ride?.price, ride?.isActiveRide == true, miss, profile,
+            ride?.destination?.takeIf { ride.acceptNode != null }, ride?.payment ?: Payment.UNKNOWN)
     }
 
     /**

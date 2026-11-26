@@ -12,7 +12,9 @@ package app.sabbaq.core.engine.zones
  * nothing).
  */
 object DistrictMatch {
-    private val SPLIT = Regex("[,،]")
+    // A comma, or a dash or slash with spaces round it: Jeeny writes «حي مدائن الفهد - Abbad Ibn Qays, JIMA3211», the
+    // district and the street one part (audit 08 UPG-08). A name's own hyphen («Al-Olaya») has no spaces and stays.
+    private val SPLIT = Regex("[,،|]|\s[-–—/]\s")
     private val LATIN_ARTICLES = setOf("al", "el", "as", "ar", "at", "ad", "an", "az", "ash", "adh", "ath")
     private val LATIN_NOISE = setOf("district", "dist", "hayy", "hay", "hai", "near", "saudi", "arabia", "ksa")
     private val ARABIC_NOISE = setOf("حي", "حى", "قرب", "بالقرب", "من")
@@ -72,8 +74,9 @@ object DistrictMatch {
 
     /** The district's centre and the distance in metres from it to its farthest corner. */
     fun centre(ring: List<DoubleArray>): Pair<DoubleArray, Double> {
-        val lat = ring.sumOf { it[0] } / ring.size
-        val lng = ring.sumOf { it[1] } / ring.size
+        // The centre of area, as ZoneGeo takes a zone's (audit 08 UPG-11): the corners' average leaned to a side drawn
+        // with many points, and the radius around it grew with that lean.
+        val (lat, lng) = ZoneGeo.areaCentre(DoubleArray(ring.size) { ring[it][0] }, DoubleArray(ring.size) { ring[it][1] })
         val radius = ring.maxOf { ZoneGeo.haversineKm(lat, lng, it[0], it[1]) } * 1000.0
         return doubleArrayOf(lat, lng) to radius
     }

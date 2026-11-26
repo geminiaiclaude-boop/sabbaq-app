@@ -375,7 +375,12 @@ private fun ReplaySummary(list: List<ReplayDiff>, ar: Boolean) {
     list.filter { it.changed }.take(15).forEach { d ->
         fun o(x: app.sabbaq.core.engine.SampleReplay.Outcome) = when {
             x.trip -> if (ar) "رحلة جارية" else "trip"
-            x.offer -> (if (ar) "عرض" else "offer") + " ${x.minutes ?: "?"}${if (ar) "د" else "m"}" + (x.price?.let { " $it" } ?: "")
+            x.offer -> (if (ar) "عرض" else "offer") + " ${x.minutes ?: "?"}${if (ar) "د" else "m"}" + (x.price?.let { " $it" } ?: "") +
+                when (x.payment) {
+                    app.sabbaq.core.engine.Payment.CASH -> if (ar) " · نقدًا" else " · cash"
+                    app.sabbaq.core.engine.Payment.CARD -> if (ar) " · بطاقة" else " · card"
+                    else -> ""
+                } + (x.destination?.let { " → " + it.take(30) } ?: "")
             else -> x.miss ?: (if (ar) "ليس عرضًا" else "not an offer")
         }
         Text(stringResource(R.string.ad_replay_change, d.id, d.provider, o(d.before), o(d.after)),

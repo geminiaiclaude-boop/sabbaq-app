@@ -24,10 +24,18 @@ class ExcludeZoneWatch(private val nowMs: () -> Long) {
         (config.destExcludeZonesEnabled && ZoneGeo.hasZones(config.destExcludeZonesJson)) ||
             (config.sharedZonesOn && ZoneGeo.hasZones(config.globalDestExcludeZonesJson))
 
-    /** `Mb.handler`: the point is inside one of those zones. */
-    fun inside(config: EngineConfig, lat: Double, lng: Double): Boolean {
-        if (config.destExcludeZonesEnabled && ZoneGeo.insideAny(lat, lng, config.destExcludeZonesJson)) return true
-        return config.sharedZonesOn && ZoneGeo.insideAny(lat, lng, config.globalDestExcludeZonesJson)
+    /**
+     * `Mb.handler`: the point is inside one of those zones, as surely as the zone stage would say it (audit 08 UPG-12):
+     * a point nearer the edge than its precision, or a broad one (over 200 m) inside, is no warning; the stage does not
+     * reject on it either, and a false «inside an excluded zone» can make the driver cancel a good ride.
+     */
+    fun inside(config: EngineConfig, lat: Double, lng: Double, precisionM: Double = 0.0): Boolean {
+        fun surely(json: String): Boolean {
+            val edge = ZoneGeo.edgeDistance(lat, lng, json) ?: return false
+            return edge.inside && edge.km * 1000.0 >= precisionM && precisionM <= BROAD_M
+        }
+        if (config.destExcludeZonesEnabled && surely(config.destExcludeZonesJson)) return true
+        return config.sharedZonesOn && surely(config.globalDestExcludeZonesJson)
     }
 
     /** Remembers an accepted destination for the geocoder path (two hours, 64 entries). */
@@ -85,16 +93,16 @@ class ExcludeZoneWatch(private val nowMs: () -> Long) {
      * One attempt (`Mb.process`): [point] is where the cache or the network placed [destination]
      * on attempt [attempt] (0-based), or null when it is still unknown.
      */
-    fun attempt(config: EngineConfig, destination: String, attempt: Int, point: DoubleArray?): Step = when {
+    fun attempt(config: EngineConfig, destination: String, attempt: Int, point: DoubleArray?, precisionM: Double = 0.0): Step = when {
         !applies(config) -> Step.Done
         point == null -> if (attempt < RETRY_DELAYS_MS.size) Step.Retry(RETRY_DELAYS_MS[attempt]) else Step.Done
-        inside(config, point[0], point[1]) && claimWarning(destination) -> Step.Warn
+        inside(config, point[0], point[1], precisionM) && claimWarning(destination) -> Step.Warn
         else -> Step.Done
     }
 
     /** The geocoder path (`Mb.listener`): a freshly placed address that was accepted recently. */
-    fun onPlaced(config: EngineConfig, address: String, lat: Double, lng: Double): Boolean =
-        address.isNotBlank() && applies(config) && inside(config, lat, lng) && acceptedRecently(address) && claimWarning(address)
+    fun onPlaced(config: EngineConfig, address: String, lat: Double, lng: Double, precisionM: Double = 0.0): Boolean =
+        address.isNotBlank() && applies(config) && inside(config, lat, lng, precisionM) && acceptedRecently(address) && claimWarning(address)
 
     companion object {
         /** `Mb.connect` delays between attempts. */
@@ -103,6 +111,10 @@ class ExcludeZoneWatch(private val nowMs: () -> Long) {
         const val NETWORK_ATTEMPTS = 2
         const val ACCEPT_WINDOW_MS = 2 * 60 * 60_000L
         const val WARN_DEDUPE_MS = 30 * 60_000L
+        /** A point broader than this inside a zone is undecided, as in ZoneEngine.classify. */
+        const val BROAD_M = 200.0
+        /** The precision of a point the place cache cannot place exactly: ZoneEngine's for an unplaced address. */
+        const val UNKNOWN_PRECISION_M = 500.0
         private const val MAX_ENTRIES = 64
     }
 }

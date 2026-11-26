@@ -305,6 +305,11 @@
     <string name="ad_all_and">all (AND)</string>
     <string name="ad_does_not_take_offers_without">Does not take offers without a destination.</string>
     <string name="ad_rejects_when_destination_unread">Refuses an order whenever Sabbaq has not read or placed its destination, though the destination is written on the offer card; watch their rejection reasons.</string>
+    <string name="ad_rating_condition">Rider rating condition (Bolt)</string>
+    <string name="ad_wait_save_condition">«Wait &amp; save» orders excluded (Bolt)</string>
+    <string name="ad_rejects_payment_unknown">Refuses when the payment is not known</string>
+    <string name="ad_rejects_rating_unknown">Refuses when the rider’s rating is not shown</string>
+    <string name="ad_rejects_when_unread">it refuses whenever Sabbaq has not read it; watch their rejection reasons.</string>
     <string name="ad_smart_delay_on">Smart delay is on: every tap waits the time they chose, so a slower tap is their setting, not the engine.</string>
     <string name="ad_the_ready_made_zones_are">The ready-made zones are off for them (the default); they reject nothing.</string>
     <string name="ad_access_control">Access control</string>

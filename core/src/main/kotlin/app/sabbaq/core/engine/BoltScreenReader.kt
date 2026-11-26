@@ -313,7 +313,8 @@ class BoltScreenReader(private val config: EngineConfig) {
         val CITY: Rx = Rx("جدة|الرياض|مكة|المكرمة|المدينة|الدمام|الخبر|الطائف|تبوك|بريدة|خميس|أبها|الجبيل|ينبع|نجران|جازان|حائل|القطيف|الأحساء|عرعر|سكاكا")
         val POSTCODE: Rx = Rx("\\d{4,5}")
         // A whole rating, one or two decimals, before or after its star: «4.95 ★» was read 5 and «4.82 ★» 2 (audit H-3).
-        val STAR: Rx = Rx("(?<![\\d.,])(\\d(?:[.,]\\d{1,2})?)\\s*[★☆]|[★☆]\\s*(\\d(?:[.,]\\d{1,2})?)(?![\\d.,])")
+        // The emoji star too, with its variation selector («⭐️ 4.9», «4.85⭐»; audit 08 UPG-04).
+        val STAR: Rx = Rx("(?<![\\d.,])(\\d(?:[.,]\\d{1,2})?)\\s*[★☆⭐]|[★☆⭐]\\uFE0F?\\s*(\\d(?:[.,]\\d{1,2})?)(?![\\d.,])")
         val DASH_RATING: Rx = Rx("[-–—]\\s*(\\d(?:[.,]\\d{1,2})?)\\s*$")
         val LONE_RATING: Rx = Rx("^\\s*(\\d(?:[.,]\\d{1,2})?)\\s*$")
         const val WAIT_SAVE_AR = "ووفر"

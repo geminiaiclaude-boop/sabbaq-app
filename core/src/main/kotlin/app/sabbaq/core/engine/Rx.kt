@@ -25,14 +25,15 @@ class Rx(pattern: String, ignoreCase: Boolean = false) {
     /** The first of [groups] that took part in the first match in [text] (`group(1) ?: group(2)`), or null. */
     fun group(text: CharSequence, vararg groups: Int): String? {
         val m = regex.find(text) ?: return null
-        for (g in groups) m.groups[g]?.value?.let { return it }
+        // A group the pattern does not have is no group, never an exception on the reading path (audit 08 UPG-12).
+        for (g in groups) if (g in 0 until m.groups.size) m.groups[g]?.value?.let { return it }
         return null
     }
 
     /** The first match's group [first], or the next ones when it is blank or absent (`group(1)?.takeIf(isNotBlank) ?: group(2)`). */
     fun groupNotBlank(text: CharSequence, vararg groups: Int): String? {
         val m = regex.find(text) ?: return null
-        for (g in groups) m.groups[g]?.value?.takeIf { it.isNotBlank() }?.let { return it }
+        for (g in groups) if (g in 0 until m.groups.size) m.groups[g]?.value?.takeIf { it.isNotBlank() }?.let { return it }
         return null
     }
 

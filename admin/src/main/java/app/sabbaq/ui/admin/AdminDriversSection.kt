@@ -790,6 +790,14 @@ private fun DriverConditions(c: Map<String, String>) {
             Text("⚠ $it — " + (stringResource(R.string.ad_rejects_when_destination_unread)),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
+        // The rejecting conditions «x» carries (ConditionFlags.extra; audit 08 UPG-12).
+        val extra = app.sabbaq.core.engine.ConditionFlags.extra(c)
+        if ("rt" in extra) Text(stringResource(R.string.ad_rating_condition), style = MaterialTheme.typography.bodySmall)
+        if ("ws" in extra) Text(stringResource(R.string.ad_wait_save_condition), style = MaterialTheme.typography.bodySmall)
+        for ((k, label) in listOf("pu" to R.string.ad_rejects_payment_unknown, "ru" to R.string.ad_rejects_rating_unknown)) {
+            if (k in extra) Text("⚠ " + stringResource(label) + " — " + stringResource(R.string.ad_rejects_when_unread),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
         if (on("gzo")) Text(stringResource(R.string.ad_the_ready_made_zones_are), style = MaterialTheme.typography.bodySmall)
         if (on("dl")) Text(stringResource(R.string.ad_smart_delay_on), style = MaterialTheme.typography.bodySmall)
     }

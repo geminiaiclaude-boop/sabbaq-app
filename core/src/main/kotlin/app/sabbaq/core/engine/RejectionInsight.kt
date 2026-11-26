@@ -146,6 +146,24 @@ object ConditionFlags {
         "zu" to c.destZonesRejectOnUnknown, "zxu" to c.destExcludeZonesRejectOnUnknown, "gzo" to !c.sharedZonesOn,
         // The driver's own smart delay before every tap: a slow tap that is the driver's choice, not the engine's.
         "dl" to (c.smartDelayEnabled && c.smartDelayMaxMs > 0),
-    ).joinToString(",") { (k, on) -> "$k=${if (on) 1 else 0}" }
+    ).joinToString(",") { (k, on) -> "$k=${if (on) 1 else 0}" } + ",x=" + EXTRA.joinToString("") { (_, on) -> if (on(c)) "1" else "0" }
+
+    /**
+     * The conditions that reject too, past the 96 characters a flag per key would take (audit 08 UPG-12): the payment
+     * and rating «reject when not known», the rating limit and «wait & save» excluded, one digit each in «x», in this
+     * order. A reader that knows no «x» ignores it.
+     */
+    private val EXTRA: List<Pair<String, (EngineConfig) -> Boolean>> = listOf(
+        "pu" to { c -> c.paymentRejectOnUnknown && c.paymentFilterMode != PaymentMode.ALL },
+        "rt" to { c -> c.ratingFilterEnabled && c.minRating > 0.0 },
+        "ru" to { c -> c.ratingRejectOnUnknown && c.ratingFilterEnabled && c.minRating > 0.0 },
+        "ws" to { c -> c.waitSaveFilterMode == WaitSaveMode.EXCLUDE },
+    )
+
+    /** The «x» digits of [flags] as their keys (pu, rt, ru, ws) that are on. */
+    fun extra(flags: Map<String, String>): Set<String> {
+        val digits = flags["x"].orEmpty()
+        return EXTRA.mapIndexedNotNull { i, (k, _) -> k.takeIf { digits.getOrNull(i) == '1' } }.toSet()
+    }
 }
 
