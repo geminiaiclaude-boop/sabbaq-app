@@ -44,7 +44,8 @@ class JeenyLexicon(
     val hasTimeExtra: Boolean = split(timeExtra).isNotEmpty()
     val timeHints: List<String> = policy.list("jeeny.time_hints").map { it.lowercase() }
     val strongAccept: Rx = anyOf(strongWords)
-    val reject: Rx = anyOf(policy.list("jeeny.reject"))
+    // A Latin word whole («No rejection penalty» is no reject control, audit 08 UPG-01.3); Arabic anywhere, «الرفض» too.
+    val reject: Rx = latinWholeOf(policy.list("jeeny.reject"))
     val rule: Rx = anyOf(policy.list("jeeny.rule"))
     // As whole words: «Online Store» in an address is no online status screen (audit N-2).
     val online: Rx = wholeWordsOf(policy.list("jeeny.online"))
@@ -195,6 +196,13 @@ class JeenyLexicon(
         /** Any of [words] anywhere in a text. No words match nothing: an empty pattern matched every text. */
         fun anyOf(words: List<String>): Rx = words.filter { it.isNotEmpty() }.let { l ->
             if (l.isEmpty()) Rx.NOTHING else Rx(l.joinToString("|") { Rx.quote(it) }, true)
+        }
+
+        /** Latin [words] as whole words, the others anywhere in a text (an Arabic word keeps its «ال» and suffixes). */
+        fun latinWholeOf(words: List<String>): Rx = words.filter { it.isNotEmpty() }.let { l ->
+            if (l.isEmpty()) Rx.NOTHING else Rx(l.joinToString("|") { w ->
+                if (w.any { it in 'a'..'z' || it in 'A'..'Z' }) Rx.WORD_START + Rx.quote(w) + Rx.WORD_END else Rx.quote(w)
+            }, true)
         }
 
         /** [words] as whole words, any case: no letter or digit right before or after. */
