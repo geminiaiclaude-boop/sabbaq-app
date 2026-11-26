@@ -432,10 +432,12 @@ data class EnginePolicy(
             val newer = (packageSchema + 1..schema)
             if (newer.any { it !in PHONE_ONLY_KEYS }) return raw
             val drop = newer.flatMap { PHONE_ONLY_KEYS.getValue(it) }.toSet()
-            val out = body.toMutableMap()
-            for (part in listOf("timing", "switches", "decision")) {
-                val section = body[part] as? JsonObject ?: continue
-                out[part] = JsonObject(section.filterKeys { it !in drop })
+            // Wherever it stands (audit 10 UPG-10): a top-level key, or one inside any section (lists included), so a
+            // phone-only key a later schema puts in another section never shuts the older package out.
+            val out = body.filterKeys { it !in drop }.toMutableMap()
+            for ((part, value) in body) {
+                val section = value as? JsonObject ?: continue
+                if (part !in drop) out[part] = JsonObject(section.filterKeys { it !in drop })
             }
             out["schema"] = JsonPrimitive(packageSchema)
             JsonObject(wrapper + ("body" to JsonObject(out))).toString()

@@ -16,6 +16,13 @@ fun engineConfigure(configJson: String, policyJson: String): String = EngineCode
 @JsExport
 fun engineHookPoints(): String = EngineCode.hookPoints()
 
+/**
+ * What this package speaks, for the phone that loads it (audit 10 UPG-10): its bridge, the newest policy schema it reads,
+ * its host protocol and features. [hostJson] is what the phone speaks; an older phone does not ask.
+ */
+@JsExport
+fun engineHandshake(hostJson: String): String = EngineCode.handshake(hostJson)
+
 /** The phone's load check on the made-up offers, run where the package is signed (scripts/engine_js/publish_engine.py). */
 @JsExport
 fun engineSelfTest(): String = EngineCode.selfTest()

@@ -262,6 +262,26 @@ class AuditReport10Test {
         assertEquals("ok", EngineCode.selfTest())
     }
 
+    // UPG-10 (3): a phone-only key outside timing, switches and decision shut an older package out.
+    @Test fun upg10_a_phone_only_key_is_dropped_wherever_it_stands() {
+        val raw = """{"version":9,"body":{"schema":12,"switches":{"notification_accept":false},"extra":{"notif_grace_ms":500,"keep":1},"notif_grace_ms":300}}"""
+        val out = Json.parseToJsonElement(app.sabbaq.core.engine.EnginePolicy.forPackage(raw, 10)) as JsonObject
+        val body = out["body"] as JsonObject
+        assertEquals("10", (body["schema"] as JsonPrimitive).content)
+        assertTrue(body.toString(), "notif_grace_ms" !in body && "notif_grace_ms" !in (body["extra"] as JsonObject) && "keep" in (body["extra"] as JsonObject))
+        assertTrue("notification_accept" !in (body["switches"] as JsonObject))
+    }
+
+    // UPG-10 (1): the package says what it speaks, only what both sides speak when the phone said its part.
+    @Test fun upg10_the_handshake() {
+        val all = Json.parseToJsonElement(EngineCode.handshake("")) as JsonObject
+        assertEquals(EngineCode.API.toString(), (all["api"] as JsonPrimitive).content)
+        assertEquals(EngineCode.HOST_PROTOCOL.toString(), (all["host"] as JsonPrimitive).content)
+        assertEquals(EngineCode.FEATURES.size, (all["features"] as JsonArray).size)
+        val both = Json.parseToJsonElement(EngineCode.handshake("""{"features":["mono_clock","unknown"]}""")) as JsonObject
+        assertEquals(listOf("mono_clock"), (both["features"] as JsonArray).map { (it as JsonPrimitive).content })
+    }
+
     // UPG-09: one built-in key only; a second key signs as well, a foreign or malformed one never.
     @Test fun upg09_any_of_the_publisher_keys_signs() {
         val key = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEoMUvIXnqGc2nLWUJjz7Bi8n6B2edk+rtAoV5+65/EUxwVpHLEE5P7IKZKiuZelR40w642edt9hN7DBDEBtZeag=="

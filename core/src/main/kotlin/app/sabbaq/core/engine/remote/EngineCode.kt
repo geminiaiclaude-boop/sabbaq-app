@@ -137,6 +137,26 @@ object EngineCode {
     }
 
     /** What the engine read: the offer (or trip screen), else the miss it reported; and each screen profile's outcome. */
+    /** The host protocol this engine's AcceptHost speaks: 2 numbers its answers ("seq") and reads the phone's clock ("mono"). */
+    const val HOST_PROTOCOL = 2
+
+    /** What the phone may use with this engine (the phone sends what it speaks; the answer is the engine's own). */
+    val FEATURES = listOf("mono_clock", "answer_seq", "background_window", "root_first", "refresh_click", "late_capture",
+        "instant_turbo", "plan_parts", "self_test")
+
+    /** The handshake's answer: the bridge, the newest policy schema, the host protocol and the features (engineHandshake). */
+    fun handshake(hostJson: String): String {
+        val host = runCatching { json.parseToJsonElement(hostJson).jsonObject }.getOrNull()
+        val hostFeatures = (host?.get("features") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }?.toSet()
+        return buildJsonObject {
+            put("api", API)
+            put("schema", EnginePolicy.SCHEMA)
+            put("host", HOST_PROTOCOL)
+            // Only what both speak when the phone said what it speaks; everything this engine has otherwise.
+            put("features", buildJsonArray { FEATURES.filter { hostFeatures == null || it in hostFeatures }.forEach { add(JsonPrimitive(it)) } })
+        }.toString()
+    }
+
     /** The hook points this package answers, comma-separated (EngineHooks.points). */
     fun hookPoints(): String = app.sabbaq.core.engine.EngineHooks.points.sorted().joinToString(",")
 

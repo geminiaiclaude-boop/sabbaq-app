@@ -21,8 +21,15 @@ class ServicesReviewTest {
             assertFalse(c, HostGate.mayRun(c, allowed = false))
             assertTrue(c, HostGate.mayRun(c, allowed = true))
         }
-        for (c in listOf("read", "report", "telemetry", "forget", "cancel", "timer", "zones", "watch"))
-            assertTrue("a read or report still runs: $c", HostGate.mayRun(c, allowed = false))
+        for (c in listOf("report", "telemetry", "forget", "cancel"))
+            assertTrue("a report or a letting go still runs: $c", HostGate.mayRun(c, allowed = false))
+        // Audit 10 UPG-03: a read, a timer, a zone question or a new watch waits for the gate too; ending a watch does not.
+        for (c in listOf("read", "timer", "zones", "watch"))
+            assertFalse("refused with the gate closed: $c", HostGate.mayRun(c, allowed = false))
+        assertTrue(HostGate.mayRun("watch", allowed = false, endsWatch = true))
+        assertEquals("reset", (HostGate.refusal("timer", "x")!!["e"] as JsonPrimitive).content)
+        assertEquals("reset", (HostGate.refusal("zones", "z")!!["e"] as JsonPrimitive).content)
+        assertEquals("no unreadable-screen report while stopped", "reset", (HostGate.refusal("read", "r1")!!["e"] as JsonPrimitive).content)
         val tapped = HostGate.refusal("tap", "t1")!!
         assertEquals("tapped", (tapped["e"] as JsonPrimitive).content)
         assertEquals("t1", (tapped["id"] as JsonPrimitive).content)

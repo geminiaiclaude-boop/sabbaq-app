@@ -790,7 +790,8 @@ class EngineHost(
     private fun hostCommand(c: kotlinx.serialization.json.JsonObject, cfg: EngineConfig) {
         val id = c.s("id") ?: ""
         // An acting command runs only while the gate is open, as the phone's own taps (HostGate).
-        if (!HostGate.mayRun(c.s("c"), allowed())) {
+        val endsWatch = c.s("c") == "watch" && (c["pkgs"] as? kotlinx.serialization.json.JsonArray).isNullOrEmpty()
+        if (!HostGate.mayRun(c.s("c"), allowed(), endsWatch)) {
             HostGate.refusal(c.s("c"), id)?.let { hostSend(it) }
             return
         }

@@ -208,6 +208,13 @@ object RemoteEngine {
             }.getOrNull()?.trim()?.toIntOrNull() ?: 10
             hookPoints = runCatching { iso.evaluateJavaScriptAsync("$ENGINE.engineHookPoints()").get(5, TimeUnit.SECONDS) }.getOrNull()
                 ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
+            // What the package speaks (audit 10 UPG-10); a package built before the handshake answers nothing and is
+            // taken as protocol 1, which the phone serves as before (no answer order, the wall clock).
+            val shake = runCatching {
+                iso.evaluateJavaScriptAsync("typeof $ENGINE.engineHandshake === 'function' ? $ENGINE.engineHandshake(${quote(HANDSHAKE)}) : ''")
+                    .get(5, TimeUnit.SECONDS)
+            }.getOrNull()?.takeIf { it.isNotBlank() }?.let { runCatching { json.parseToJsonElement(it) as? kotlinx.serialization.json.JsonObject }.getOrNull() }
+            hostProtocol = (shake?.get("host") as? JsonPrimitive)?.content?.toIntOrNull() ?: 1
             loaded = ref
             // The runtime check: the package must read each made-up offer as an offer with its fare. It is NOT compared with
             // the built-in engine, whose reading the package exists to replace.
@@ -241,7 +248,7 @@ object RemoteEngine {
             RemoteEngineStore.keepOnly(context, ref, lastGood?.takeIf { it != ref })
             lastGood = ref
             state = State.READY
-            report(if (liveHere) "rc_live" else "rc_ready", "v=${ref.version},ms=$median,mode=${ref.mode}")
+            report(if (liveHere) "rc_live" else "rc_ready", "v=${ref.version},ms=$median,mode=${ref.mode},hp=$hostProtocol")
         } catch (e: Exception) {
             fail(e.javaClass.simpleName.take(24))
         }
@@ -397,6 +404,16 @@ object RemoteEngine {
         if (!configure(a, cfg, wait = !onMainThread())) { if (!onMainThread()) failed("configure", a); return null }
         return readNow(a, app, appVersion, screenHeight, root, minutesSettled, collectAddresses, timeoutMs.coerceIn(5L, READ_TIMEOUT_MS), frame)
     }
+
+    /** The host protocol the loaded package speaks (its handshake; 1 for a package without one). */
+    @Volatile var hostProtocol: Int = 1
+        private set
+
+    /** What this phone speaks, sent with the handshake (EngineCode.FEATURES is the package's side). */
+    private val HANDSHAKE: String get() = kotlinx.serialization.json.buildJsonObject {
+        put("api", JsonPrimitive(EngineCode.API)); put("schema", JsonPrimitive(EnginePolicy.SCHEMA)); put("host", JsonPrimitive(EngineCode.HOST_PROTOCOL))
+        put("features", kotlinx.serialization.json.JsonArray(EngineCode.FEATURES.map { JsonPrimitive(it) }))
+    }.toString()
 
     /** The hook points the loaded package answers (EngineHooks.points); read once when it loads. */
     @Volatile private var hookPoints: Set<String> = emptySet()
