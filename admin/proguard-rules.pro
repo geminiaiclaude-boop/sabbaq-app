@@ -1,21 +1,6 @@
 # The administration app: the same release hardening as the drivers' app (app/proguard-rules.pro), with its dictionaries.
--keepattributes *Annotation*, InnerClasses, Signature, EnclosingMethod
--dontnote kotlinx.serialization.**
-
--keepclassmembers @kotlinx.serialization.Serializable class ** {
-    *** Companion;
-    kotlinx.serialization.KSerializer serializer(...);
-}
--keepclasseswithmembers class **$$serializer { *; }
--keep,includedescriptorclasses class app.sabbaq.**$$serializer { *; }
--keepclassmembers class app.sabbaq.** {
-    *** Companion;
-}
-
--dontwarn okhttp3.internal.platform.**
--dontwarn org.conscrypt.**
--dontwarn org.bouncycastle.**
--dontwarn org.openjsse.**
+# The shared code's keep rules (serialization, the network library's warnings) come from client/consumer-rules.pro,
+# which the build applies to every app that ships :client (audit 07 N-05: they were copied here word for word).
 
 # --- Reverse-engineering resistance (owner, 2026-11-06) ---
 # Let R8 rename past access modifiers and flatten the package tree, so the decompiled result keeps
@@ -54,7 +39,7 @@
 
 # Rename with a pool of look-alike identifiers (I/l/O/o/0/1) instead of short sequential names,
 # so the decompiled result reads as visually confusable noise. Paths resolve next to this file
-# (app/). R8 draws unique names from each pool and generates its own once a pool is exhausted, so
+# (admin/), so the drivers' pools are named ../app/. R8 draws unique names from each pool and generates its own once a pool is exhausted, so
 # the app is fully named regardless; serialized classes kept above are untouched. Marginal on its
 # own against a determined attacker, by design: the real protection stays server-side.
 -classobfuscationdictionary ../app/class-dictionary.txt

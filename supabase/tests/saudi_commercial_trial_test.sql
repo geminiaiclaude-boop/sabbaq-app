@@ -103,11 +103,8 @@ select pg_temp.expect(
     'confirmed Saudi auth.users.phone is the only copied phone'
 );
 set request.jwt.claim.sub = '10000000-0000-0000-0000-000000000007';
-select public.register_driver('Wrapper Driver', '+962 79-000-0000');
-select pg_temp.expect(
-    (select phone = '+966512345681' from public.drivers where id = auth.uid()),
-    'legacy register_driver signature cannot write its p_phone argument'
-);
+-- 0130: the legacy register_driver(text, text) is gone; no published build calls it.
+select pg_temp.expect(to_regprocedure('public.register_driver(text, text)') is null, 'register_driver is dropped');
 
 set request.jwt.claim.sub = '10000000-0000-0000-0000-000000000009';
 select public.ensure_driver_profile('Canonical Phone');

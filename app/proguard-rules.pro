@@ -1,20 +1,5 @@
--keepattributes *Annotation*, InnerClasses, Signature, EnclosingMethod
--dontnote kotlinx.serialization.**
-
--keepclassmembers @kotlinx.serialization.Serializable class ** {
-    *** Companion;
-    kotlinx.serialization.KSerializer serializer(...);
-}
--keepclasseswithmembers class **$$serializer { *; }
--keep,includedescriptorclasses class app.sabbaq.**$$serializer { *; }
--keepclassmembers class app.sabbaq.** {
-    *** Companion;
-}
-
--dontwarn okhttp3.internal.platform.**
--dontwarn org.conscrypt.**
--dontwarn org.bouncycastle.**
--dontwarn org.openjsse.**
+# The shared code's keep rules (serialization, the network library's warnings) come from client/consumer-rules.pro,
+# which the build applies to every app that ships :client (audit 07 N-05: they were copied here word for word).
 
 # --- Reverse-engineering resistance (owner, 2026-11-06) ---
 # Let R8 rename past access modifiers and flatten the package tree, so the decompiled result keeps

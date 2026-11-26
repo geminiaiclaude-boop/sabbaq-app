@@ -20,7 +20,7 @@ set role authenticated;
 
 -- driver registers and is pending; engine state reflects it
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
-select public.register_driver('Driver One', '+962 79-000-0000');
+select public.ensure_driver_profile('Driver One');
 select pg_temp.expect(public.license_status('device-aaaaaaaaaaaaaaaa') ->> 'state' = 'pending', 'new driver is pending');
 
 -- Helpers and direct mutation are not a client API, and pending accounts cannot
@@ -114,7 +114,7 @@ select pg_temp.expect(public.license_status('device-bbbbbbbbbbbbbbbb') ->> 'stat
 
 -- brute force is throttled
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
-select public.register_driver('Driver Two', '0790000001');
+select public.ensure_driver_profile('Driver Two');
 do $$ declare i int; begin
     for i in 1..10 loop perform public.redeem_code('ZZZZ-ZZZZ-ZZZZ-ZZZZ', 'device-cccccccccccccccc'); end loop;
 end $$;
