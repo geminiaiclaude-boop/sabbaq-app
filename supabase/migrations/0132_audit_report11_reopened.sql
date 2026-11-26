@@ -11,17 +11,25 @@ declare
     c public.engine_policies;
     a public.engine_policies;
     v_sources bigint;
+    v_running bigint;
+    v_base record;
     r record;
 begin
     select * into s from private.autoheal_settings where id = 1;
     select * into c from public.engine_policies where status in ('pilot', 'rollout');
     if found then
+        -- Only the refusal the phone writes («v=<n>» and its error words), and only when more independent devices refuse
+        -- it than run it (telemetry tagged with it): a few accounts' reports cannot roll back a policy the fleet runs.
         select count(distinct private.autoheal_source(e.ingested_by)) into v_sources
         from public.offer_telemetry_events e
         where e.received_at >= coalesce(c.rollout_at, c.created_at, now() - interval '7 days') and e.stage = 'UPDATE_STATE'
           and e.reason_code in ('policy_refused', 'policy_dropped_local')
-          and e.detail ~ ('^v=' || c.version || '(,|$)') and private.autoheal_eligible(e.ingested_by);
-        if v_sources >= coalesce(s.min_drivers, 2) then
+          and e.detail ~ ('^v=' || c.version || '(,e=[a-z0-9_.:=-]{1,80})?$') and private.autoheal_eligible(e.ingested_by);
+        select count(distinct private.autoheal_source(e.ingested_by)) into v_running
+        from public.offer_telemetry_events e
+        where e.received_at >= coalesce(c.rollout_at, c.created_at, now() - interval '7 days') and e.config_version = 'ep' || c.version
+          and private.autoheal_eligible(e.ingested_by);
+        if v_sources >= coalesce(s.min_drivers, 2) and v_sources > v_running then
             perform private.engine_policy_end(c.version, format('guard:refused_on_phones (%s devices)', v_sources), null);
             perform private.engine_policy_tell('سُحبت سياسة رفضتها الجوالات',
                 format('رفضت %s جوالات مستقلة السياسة %s أو أسقطتها بعد أخطاء القارئ، فسحبها الحارس فورًا. أسباب الرفض في التليمتري (policy_refused).', v_sources, c.version),
@@ -44,11 +52,18 @@ begin
             group by provider
         loop
             continue when r.sources < s.min_drivers or r.taps < s.live_min_taps or r.confirmed * 100 >= s.max_confirm_pct * r.taps;
-            if (select coalesce(sum(event_count) filter (where stage = 'CONFIRMATION_CONFIRMED'), 0) * 100
-                       >= s.live_confirm_pct * nullif(coalesce(sum(event_count) filter (where stage = 'CLICK_RESULT' and reason_code not like 'not\_dispatched%'), 0), 0)
-                from public.offer_telemetry_events
-                where provider = r.provider and received_at between coalesce(c.rollout_at, c.created_at) - interval '7 days' and coalesce(c.rollout_at, c.created_at)
-                  and private.app_build_runs(app_version)) then
+            -- The week before, counted as the candidate is: eligible devices, one weighted share each, enough of them.
+            select sum(t * private.autoheal_weight(s.per_driver_cap, t, cf)) taps, sum(cf * private.autoheal_weight(s.per_driver_cap, t, cf)) confirmed,
+                   count(*) sources into v_base
+            from (select private.autoheal_source(ingested_by) src,
+                         coalesce(sum(event_count) filter (where stage = 'CLICK_RESULT' and reason_code not like 'not\_dispatched%'), 0) t,
+                         coalesce(sum(event_count) filter (where stage = 'CONFIRMATION_CONFIRMED'), 0) cf
+                  from public.offer_telemetry_events
+                  where provider = r.provider and received_at between coalesce(c.rollout_at, c.created_at) - interval '7 days' and coalesce(c.rollout_at, c.created_at)
+                    and private.app_build_runs(app_version) and private.autoheal_eligible(ingested_by)
+                  group by 1) b;
+            if v_base.sources >= s.min_drivers and v_base.taps >= s.live_min_taps
+               and v_base.confirmed * 100 >= s.live_confirm_pct * v_base.taps then
                 perform private.engine_policy_end(c.version, format('guard:%s_collapsed (%s of %s)', r.provider, round(r.confirmed), round(r.taps)), null);
                 perform private.engine_policy_tell('سُحبت سياسة هبط معها القبول في تطبيق رحلات',
                     format('مع السياسة %s تأكد %s فقط من %s نقرة على %s، وكان قبلها فوق %s%%، فسحبها الحارس (ولو بقي القبول في غيره سليمًا).',
@@ -63,7 +78,7 @@ begin
         from public.offer_telemetry_events e
         where e.received_at >= coalesce(a.promoted_at, a.rollout_at, now() - interval '7 days') and e.received_at > now() - interval '24 hours'
           and e.stage = 'UPDATE_STATE' and e.reason_code in ('policy_refused', 'policy_dropped_local')
-          and e.detail ~ ('^v=' || a.version || '(,|$)') and private.autoheal_eligible(e.ingested_by);
+          and e.detail ~ ('^v=' || a.version || '(,e=[a-z0-9_.:=-]{1,80})?$') and private.autoheal_eligible(e.ingested_by);
         if v_sources >= coalesce(s.min_drivers, 2)
            and not exists (select 1 from public.audit_log l where l.action = 'engine_policy_refused_told' and l.target = a.version::text
                            and l.at > now() - interval '24 hours') then
