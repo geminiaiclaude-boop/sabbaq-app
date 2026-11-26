@@ -19,8 +19,10 @@ class AuditReport11Test {
 
     // UPG-01: a repair of a version the built-in reader no longer reads «differed» on every screen and was dropped.
     @Test fun upg01_an_offer_the_built_in_reader_missed_is_recovered() {
-        assertEquals("recover", RideApps.compare(ProfileRead(profile, accept = button, price = 25.5), null))
-        assertEquals("recover", RideApps.compare(ProfileRead(profile, accept = button, minutes = 4), ParsedRide(price = 25.5)))
+        assertEquals("recover", RideApps.compare(ProfileRead(profile, accept = button, price = 25.5), null, "no_accept"))
+        assertEquals("recover", RideApps.compare(ProfileRead(profile, accept = button, minutes = 4), null, "no_minutes"))
+        assertTrue("a screen the built-in reader gave no reason for is no missed offer",
+            RideApps.compare(ProfileRead(profile, accept = button, price = 25.5), null).startsWith("differ"))
         assertTrue("no fare and no minutes is no recovered offer",
             RideApps.compare(ProfileRead(profile, accept = button), null).startsWith("differ"))
     }

@@ -34,12 +34,25 @@ begin
         v_version := split_part(split_part(c.note, ' ', 1), ':', 3);
         v_id := private.autoheal_id(v_provider, v_version);
         if c.note like 'autoheal:%' then
-            select total, drivers into v_agree, v_agree_drivers from private.autoheal_count(c.rollout_at, 'ep' || c.version, 'ACCEPT_LEARNED', 'pf:agree:' || v_id);
-            select total, drivers into v_recover, v_recover_drivers from private.autoheal_count(c.rollout_at, 'ep' || c.version, 'ACCEPT_LEARNED', 'pf:recover:' || v_id);
+            -- Agreement and recovery are one count, each device's share capped once over both, and the drivers are the
+            -- devices that sent either (a device could otherwise fill both caps, and two devices pass as two each).
+            select coalesce(sum(least(n, s.per_driver_cap)), 0), count(*), coalesce(sum(least(coalesce(rec, 0), s.per_driver_cap)), 0)
+              into v_agree, v_agree_drivers, v_recover
+            from (select private.autoheal_source(ingested_by) src, sum(event_count) n,
+                         sum(event_count) filter (where reason_code = 'pf:recover:' || v_id) rec
+                  from public.offer_telemetry_events
+                  where received_at >= c.rollout_at and stage = 'ACCEPT_LEARNED' and config_version = 'ep' || c.version
+                    and reason_code in ('pf:agree:' || v_id, 'pf:recover:' || v_id) and private.autoheal_eligible(ingested_by)
+                  group by 1) per;
             select total into v_differ from private.autoheal_count(c.rollout_at, 'ep' || c.version, 'ACCEPT_LEARNED', 'pf:differ:' || v_id);
-            v_agree := v_agree + v_recover;
-            if greatest(v_agree_drivers, v_recover_drivers) >= s.min_drivers and v_agree + v_differ >= s.shadow_min_reads
-               and v_agree * 100 >= s.shadow_agree_pct * (v_agree + v_differ) then
+            -- An offer read on a trip or non-offer screen by two devices stops the promotion whatever else agrees: the
+            -- profile would tap a screen that is no offer.
+            if v_agree_drivers >= s.min_drivers and v_agree + v_differ >= s.shadow_min_reads
+               and v_agree * 100 >= s.shadow_agree_pct * (v_agree + v_differ)
+               and not exists (select 1 from (select private.autoheal_source(ingested_by) src from public.offer_telemetry_events
+                                              where received_at >= c.rollout_at and stage = 'ACCEPT_LEARNED' and config_version = 'ep' || c.version
+                                                and reason_code = 'pf:differ:' || v_id and detail = 'f=fp' and private.autoheal_eligible(ingested_by)
+                                              group by 1) fp having count(*) >= s.min_drivers) then
                 v_body := jsonb_set(c.body, '{profiles}', (select jsonb_agg(case when x ->> 'id' = v_id then x || '{"mode":"live"}'::jsonb else x end)
                                                           from jsonb_array_elements(c.body -> 'profiles') x));
                 update public.engine_policies set status = 'retired', ended_at = now(), end_reason = 'autoheal:to_live' where version = c.version;

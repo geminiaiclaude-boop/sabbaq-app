@@ -224,7 +224,9 @@ object RideApps {
         // The offer the built-in reader missed, read by the profile with its fare or minutes: what a repair of a version
         // the built-in reader no longer reads is for (audit 11 UPG-01: it «differed» every time, and a correct repair was
         // dropped after a day). The server counts it as agreement for such a repair.
-        if (read.accept != null && built?.acceptNode == null && (read.price != null || read.minutes != null)) return "recover"
+        // Only where the built-in reader itself said the offer was incomplete: a screen it gave no reason for is no offer it
+        // missed (security review of 0131), and stays a disagreement.
+        if (read.accept != null && built?.acceptNode == null && builtMiss in INCOMPLETE_OFFER_MISSES && (read.price != null || read.minutes != null)) return "recover"
         val differ = buildList {
             if ((read.accept != null) != (built?.acceptNode != null)) add("accept")
             if (read.profile.price != null && !same(read.price, built?.price)) add("price")
@@ -242,6 +244,9 @@ object RideApps {
 
     /** The built-in reader's misses of a screen that is no offer at all (a trip, a cancel or waiting screen). */
     private val NOT_OFFER_MISSES = setOf("trip_screen", "online_screen", "not_offer_screen", "cancel_screen")
+
+    /** The built-in reader's misses of an offer it saw but could not read whole. */
+    private val INCOMPLETE_OFFER_MISSES = setOf("no_accept", "no_price", "no_minutes")
 
     private fun same(a: Double?, b: Double?): Boolean = (a == null && b == null) || (a != null && b != null && kotlin.math.abs(a - b) < 0.01)
 
