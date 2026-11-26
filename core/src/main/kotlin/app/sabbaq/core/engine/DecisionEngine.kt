@@ -89,7 +89,11 @@ object DecisionEngine {
             if (keywords.isNotEmpty()) {
                 // An ambiguous read has no destination: its one address is the pickup, which no keyword may reject.
                 var candidates = if (ambiguous) emptyList() else ride.addresses.ifEmpty { listOfNotNull(ride.destination?.takeIf { it.isNotBlank() }) }
-                if (ride.pickup != null && candidates.size >= 2) candidates = candidates.filter { it != ride.pickup }
+                // Only the pickup's own line goes: a round trip to the same place left nothing to check (audit 08 UPG-05).
+                if (ride.pickup != null && candidates.size >= 2) {
+                    val at = candidates.indexOf(ride.pickup)
+                    if (at >= 0) candidates = candidates.filterIndexed { i, _ -> i != at }
+                }
                 if (candidates.isNotEmpty()) {
                     val hit = candidates.any { address -> keywordHit(fold(address), keywords, config.policy.decision) }
                     if (hit) {
@@ -112,7 +116,8 @@ object DecisionEngine {
             val destination = ride.destination
             val wanted = keywords(config.destKeywords)
             when {
-                destination.isNullOrBlank() -> false
+                // An empty destination is one Sabbaq did not read: it rejects only when the driver asked (audit 08 UPG-05).
+                destination.isNullOrBlank() -> !config.destIncludeRejectOnUnknown
                 wanted.isEmpty() -> true
                 else -> keywordHit(fold(destination), wanted, config.policy.decision)
             }
@@ -207,7 +212,10 @@ object DecisionEngine {
     }
 
     /** The driver's keywords, folded, as typed. */
-    fun keywords(csv: String): List<String> = csv.split(',').map(::fold).filter { it.isNotBlank() }.distinct()
+    /** What separates the words of a driver's list: an Arabic keyboard writes «،» and «؛» (audit 08 UPG-02). */
+    val LIST_SEPARATORS = charArrayOf(',', '،', ';', '؛', '\n', '\r')
+
+    fun keywords(csv: String): List<String> = csv.split(*LIST_SEPARATORS).map(::fold).filter { it.isNotBlank() }.distinct()
 
     /**
      * True when the folded address [folded] holds one of [keywords] anywhere, as the reference engine matches them,
@@ -217,12 +225,22 @@ object DecisionEngine {
     fun keywordHit(folded: String, keywords: List<String>, rules: EnginePolicy.DecisionRules = EnginePolicy.DEFAULT.decision): Boolean {
         if (folded.isBlank() || keywords.isEmpty()) return false
         if (keywords.any { it in folded }) return true
+        // A hyphen, underscore or slash between words is a space (audit 08 UPG-06: «al olaya» missed «Al-Olaya»).
+        if (keywords.any { k -> k.any(::separator) } || folded.any(::separator)) {
+            val plain = spaced(folded)
+            if (keywords.any { spaced(it) in plain }) return true
+        }
         if (!rules.otherLanguage) return false
         val spaced = " " + BilingualTerms.words(folded) + " "
         return keywords.any { k ->
             (rules.terms.expand(k) - k).any { if (rules.otherLanguageWholeWord) BilingualTerms.wholeWordIn(spaced, it) else it in folded }
         }
     }
+
+    private fun separator(c: Char): Boolean = c == '-' || c == '_' || c == '/' || c == '–'
+
+    private fun spaced(s: String): String =
+        s.map { if (separator(it)) ' ' else it }.joinToString("").split(' ').filter { it.isNotEmpty() }.joinToString(" ")
 
     /**
      * The reference engine's destination text folding (`AbstractC2709uC.connect`): Latin digits, one alef,

@@ -92,7 +92,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
 
     private val lex = config.lexicon()
     private val switches = config.policy.switches
-    private val learnedIds: Set<String> = config.acceptViewIdsExtra.split(',').map { it.trim().lowercase() }
+    private val learnedIds: Set<String> = config.acceptViewIdsExtra.split(*DecisionEngine.LIST_SEPARATORS).map { it.trim().lowercase() }
         .filter(app.sabbaq.core.SharedLexicon::validId).toSet()
 
     /** Learned-id shortcut (`Pk.dispatch`): three lookups instead of a tree walk. */
@@ -580,6 +580,9 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         val queue = ArrayDeque<UiNode>()
         queue.addLast(root)
         var visited = 0
+        // The nearest one on either side (audit 08 UPG-03): Arabic mirrors the row, accept is left of reject there.
+        var best: Triple<UiNode, Int, Int>? = null
+        var bestGap = Int.MAX_VALUE
         while (queue.isNotEmpty() && visited < 200) {
             val n = queue.removeFirst()
             visited++
@@ -587,11 +590,15 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 val b = n.bounds()
                 val sameRow = kotlin.math.abs(b.centerY - rowY) < height
                 val toTheRight = b.left >= r.right - (width * 0.5).toInt()
-                if (sameRow && toTheRight && b.right - b.left > 50 && b.bottom - b.top > 30) return Triple(n, b.centerX, b.centerY)
+                val toTheLeft = b.right <= r.left + (width * 0.5).toInt()
+                if (sameRow && (toTheRight || toTheLeft) && b.right - b.left > 50 && b.bottom - b.top > 30) {
+                    val gap = if (toTheRight) b.left - r.right else r.left - b.right
+                    if (kotlin.math.abs(gap) < bestGap) { bestGap = kotlin.math.abs(gap); best = Triple(n, b.centerX, b.centerY) }
+                }
             }
             for (i in 0 until n.childCount) n.childSafe(i)?.let(queue::addLast)
         }
-        return null
+        return best
     }
 
     private fun enqueueChildren(node: UiNode, queue: ArrayDeque<UiNode>, maxNodes: Int) {

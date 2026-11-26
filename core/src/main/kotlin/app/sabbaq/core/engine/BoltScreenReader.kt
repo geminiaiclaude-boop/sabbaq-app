@@ -21,7 +21,10 @@ class BoltScreenReader(private val config: EngineConfig) {
     private val activeWords = policy.list("bolt.active_words")
     private val cardWords = JeenyLexicon.paymentWords(policy.words("bolt.card"))
     private val cashWords = JeenyLexicon.paymentWords(policy.words("bolt.cash"))
-    private val noise = policy.words("bolt.noise")
+    // As words: «صافي» is in «حي الصافية», «bolt» in «Cobalt Tower», «البطا» in «البطاينة» (audit 08 UPG-01).
+    private val noise: Rx = policy.words("bolt.noise").filter { it.isNotBlank() }.let { l ->
+        if (l.isEmpty()) Rx.NOTHING else Rx(Rx.WORD_START + "(?:" + l.joinToString("|") { Rx.quote(it.trim()) } + ")" + Rx.WORD_END, true)
+    }
     private val acceptWords = policy.list("bolt.accept_words")
     private val acceptLabelWords = acceptWords + JeenyLexicon.STRONG_ACCEPT
     private val netWords = policy.list("bolt.net_words")
@@ -193,8 +196,8 @@ class BoltScreenReader(private val config: EngineConfig) {
     }
 
     private fun fare(text: String): Double? {
-        if (PRICE.found(text)) return PRICE.groupNotBlank(text, 1, 2)?.replace(',', '.')?.toDoubleOrNull()
-        if (NET_FARE.found(text)) return NET_FARE.group(text, 1, 2)?.replace(',', '.')?.toDoubleOrNull()
+        if (PRICE.found(text)) return JeenyLexicon.amount(PRICE.groupNotBlank(text, 1, 2))
+        if (NET_FARE.found(text)) return JeenyLexicon.amount(NET_FARE.group(text, 1, 2))
         return null
     }
 
@@ -241,7 +244,7 @@ class BoltScreenReader(private val config: EngineConfig) {
         if ('★' in t || '☆' in t) return false
         if (DISTANCE.found(t) || MINUTES.found(t) || PRICE.found(t)) return false
         val lower = t.lowercase()
-        if (noise.any { it in lower }) return false
+        if (noise.found(lower)) return false
         if (t.count { it.isLetter() } < 3) return false
         return ',' in t || '،' in t || CITY.found(t) || POSTCODE.found(t)
     }

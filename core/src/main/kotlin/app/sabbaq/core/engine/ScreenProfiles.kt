@@ -239,7 +239,10 @@ data class ProfileRead(
  * and never throws: any failure is no profile, and the built-in reader decides alone.
  */
 object ScreenProfiles {
-    private class Seen(val node: UiNode, val text: String, val bounds: app.sabbaq.core.Bounds)
+    /** [mark]: the text is an element's name taken from its description («ride_offer_card_earnings»). */
+    private class Seen(val node: UiNode, val text: String, val bounds: app.sabbaq.core.Bounds, val mark: Boolean = false)
+
+    private val ELEMENT_NAME = Regex("^[a-z]+(_[a-z0-9]+)+$")
 
     /** The first profile for [app] at [version] whose screen markers all match, read; null when none applies or the walk was cut. */
     fun read(
@@ -327,6 +330,8 @@ object ScreenProfiles {
         }
         val acceptText = label?.text
         val point = if (acceptRule?.point == ScreenProfile.Point.LABEL || accept === label?.node) label?.bounds else accept?.let { runCatching { it.bounds() }.getOrNull() }
+        // Payment is read from words only, never from an element's name (audit 08 UPG-07).
+        val words = if (p.cash.isEmpty() && p.card.isEmpty()) nodes else nodes.filter { !it.mark }
         return ProfileRead(
             p, accept, point?.centerX ?: 0, point?.centerY ?: 0,
             price = p.price?.let { number(it, nodes, height, acceptText, currency) },
@@ -335,11 +340,11 @@ object ScreenProfiles {
             pickup = p.pickup?.let { text(it, nodes, height, acceptText) },
             addresses = p.addresses?.let { rule -> rule.find.flatMap { s -> nodes.filter { matches(it, s, height, acceptText) && it.text.isNotBlank() } }
                 .mapNotNull { runCatching { it.node.text ?: it.node.description }.getOrNull()?.trim()?.take(120) }.distinct().take(6) },
-            paymentSeen = (p.cash.isNotEmpty() && p.cash.all { s -> nodes.any { matches(it, s, height, acceptText) } }) ||
-                (p.card.isNotEmpty() && p.card.all { s -> nodes.any { matches(it, s, height, acceptText) } }),
+            paymentSeen = (p.cash.isNotEmpty() && p.cash.all { s -> words.any { matches(it, s, height, acceptText) } }) ||
+                (p.card.isNotEmpty() && p.card.all { s -> words.any { matches(it, s, height, acceptText) } }),
             payment = run {
-                val cash = p.cash.isNotEmpty() && p.cash.all { s -> nodes.any { matches(it, s, height, acceptText) } }
-                val card = p.card.isNotEmpty() && p.card.all { s -> nodes.any { matches(it, s, height, acceptText) } }
+                val cash = p.cash.isNotEmpty() && p.cash.all { s -> words.any { matches(it, s, height, acceptText) } }
+                val card = p.card.isNotEmpty() && p.card.all { s -> words.any { matches(it, s, height, acceptText) } }
                 // Both on one card is a payment not known, as the built-in readers say (audit A1-14; rule 1.5).
                 when {
                     cash && card -> Payment.UNKNOWN
@@ -428,14 +433,18 @@ object ScreenProfiles {
      */
     internal fun fold(raw: String): String {
         val s = JeenyLexicon.latinDigits(raw.trim()).lowercase()
-        if (s.none { it.isWhitespace() }) return s
+        if (s.none { it.isWhitespace() || silent(it) }) return s
         val out = StringBuilder(s.length)
         var space = false
         for (c in s) {
+            if (silent(c)) continue
             if (c.isWhitespace()) { if (!space) out.append(' '); space = true } else { out.append(c); space = false }
         }
         return out.toString()
     }
+
+    /** Harakat and tatweel, folded on both sides: Jeeny writes «يبعُد», a profile «يبعد» (audit 08 UPG-06). */
+    private fun silent(c: Char): Boolean = c in '\u064B'..'\u065F' || c == '\u0670' || c == '\u0640'
 
     private fun matches(n: Seen, s: ScreenProfile.Selector, height: Int, acceptText: String?): Boolean {
         // «in»: "accept" is one more condition with the others, not instead of them (audit A1-14).
@@ -460,9 +469,10 @@ object ScreenProfiles {
         while (queue.isNotEmpty() && out.size < cap) {
             if (stop != null && (out.size and 7) == 0 && stop()) return null
             val n = queue.removeFirst()
-            val raw = runCatching { n.text?.takeIf { it.isNotBlank() } ?: n.description }.getOrNull().orEmpty()
+            val text = runCatching { n.text }.getOrNull()
+            val raw = runCatching { text?.takeIf { it.isNotBlank() } ?: n.description }.getOrNull().orEmpty()
             val b = runCatching { n.bounds() }.getOrNull() ?: app.sabbaq.core.Bounds(0, 0, 0, 0)
-            out += Seen(n, fold(raw), b)
+            out += Seen(n, fold(raw), b, mark = text.isNullOrBlank() && ELEMENT_NAME.matches(raw.trim()))
             val count = runCatching { n.childCount }.getOrDefault(0)
             // The queue holds no more than the walk can take: a wide tree no longer queues thousands it never visits.
             for (i in 0 until count) {

@@ -36,6 +36,9 @@ object SplitAddress {
     private val VAGUE_START = listOf("قرب ", "بالقرب من ", "near ", "unnamed road")
     private val CITY = BoltScreenReader.CITY
     private val JORDAN_CITY = PetraScreenReader.CITY
+    // The Saudi cities in Latin letters: «Unnamed Road» then «Riyadh» is one address too (audit 08 UPG-09).
+    private val LATIN_CITY = Rx("riyadh|jeddah|jiddah|makkah|mecca|madinah|medina|dammam|khobar|al khobar|taif|tabuk|buraidah|" +
+        "abha|jubail|yanbu|najran|jazan|jizan|hail|qatif|al ahsa|hofuf|khamis mushait|arar|sakaka", true)
 
     fun join(lines: List<String>): List<String> {
         val out = ArrayList<String>(lines.size)
@@ -53,5 +56,5 @@ object SplitAddress {
         return ',' !in lower && '،' !in lower && VAGUE_START.any { lower.startsWith(it) || lower == it.trim() }
     }
 
-    private fun isCityOnly(line: String): Boolean = line.trim().let { it.length <= 24 && (CITY.startsWith(it) || JORDAN_CITY.startsWith(it)) }
+    private fun isCityOnly(line: String): Boolean = line.trim().let { it.length <= 24 && (CITY.startsWith(it) || JORDAN_CITY.startsWith(it) || LATIN_CITY.startsWith(it)) }
 }

@@ -64,7 +64,8 @@ class JeenyLexicon(
 
     companion object {
         val ACCEPT = listOf("accept", "موافق", "مواعد", "offer", "عرض", "confirm", "تأكيد", "take", "استلام", "قبول")
-        val RULE_WORDS = listOf("rule", "قواعد", "شرط", "معدل القبول")
+        // A rate line carries the accept word and is no control: «Acceptance rate 92%», «نسبة القبول» (audit 08 UPG-01).
+        val RULE_WORDS = listOf("rule", "قواعد", "شرط", "معدل القبول", "نسبة القبول", "acceptance", "معدل الرفض", "rejection rate")
         val REJECT = listOf("reject", "رفض")
         val CURRENCY_SAR = listOf("sar", "﷼", "₡", "net", "earn", "⃁", "مستلام", "ريال", "ر.س", "صافي")
         val CURRENCY_JOD = listOf("jod", "دوج", "دينار", "مستلام")
@@ -201,21 +202,26 @@ class JeenyLexicon(
             if (l.isEmpty()) Rx.NOTHING else Rx(Rx.WORD_START + "(?:" + l.joinToString("|") { Rx.quote(it) } + ")" + Rx.WORD_END, true)
         }
 
-        fun split(csv: String): List<String> = csv.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        fun split(csv: String): List<String> = csv.split(*DecisionEngine.LIST_SEPARATORS).map { it.trim() }.filter { it.isNotEmpty() }
 
         /**
          * Payment words (production 2026-11-24): a Latin word only as a word of its own, never inside a view name or
          * another word. Jeeny 24.1 labels its offer card «ride_offer_card_earnings»; the published builds found «card» in
          * it on every offer, and a cash-only driver's offers were all refused as «not cash» (93 in 30 days, 2 drivers).
          * The reader no longer reads element names as text (1ef9154); this keeps a word inside any other text («discard»,
-         * «cashback») from deciding the payment too. An Arabic word is found anywhere, since Arabic writes «ال» and «ب»
-         * onto it («بالبطاقة»).
+         * «cashback») from deciding the payment too. An Arabic word may carry the prefixes Arabic writes onto it
+         * («بالبطاقة», «والنقد») and an adjective's ending («نقدًا», «نقدي», «الائتمانية»), never another word's letters:
+         * «نقدم لك مكافأة» is no cash offer (audit 08 UPG-01).
          */
         fun paymentWords(words: List<String>): Rx = words.filter { it.isNotEmpty() }.let { l ->
             if (l.isEmpty()) Rx.NOTHING else Rx(l.joinToString("|") { w ->
-                if (w.any { it in 'a'..'z' || it in 'A'..'Z' }) "(?<![A-Za-z0-9_])" + Rx.quote(w) + "(?![A-Za-z0-9_])" else Rx.quote(w)
+                if (w.any { it in 'a'..'z' || it in 'A'..'Z' }) "(?<![A-Za-z0-9_])" + Rx.quote(w) + "(?![A-Za-z0-9_])"
+                else "(?<![\\p{L}\\p{N}])$AR_PREFIX" + Rx.quote(w) + "$AR_ENDING(?![\\p{L}\\p{N}])"
             }, true)
         }
+
+        private const val AR_PREFIX = "(?:[وف]?(?:[بكل]?ال|لل|[بكل])?)"
+        private const val AR_ENDING = "(?:اً|ًا|ا|ية|يه|ي|ات)?"
 
         /** Arabic-Indic digits to Latin, the only digit folding the reference engine applies. */
         fun latinDigits(s: String): String {

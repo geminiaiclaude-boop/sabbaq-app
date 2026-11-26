@@ -120,7 +120,7 @@ data class EngineConfig(
      * hidden when an older page flipped the chip to «exclude», or with no words: it added an always-true check, so
      * under «or» every offer passed, one under the minimum fare included (ui review #25, 2026-11-20).
      */
-    val includeActive: Boolean get() = includeOn && destKeywords.split(',').any { it.isNotBlank() }
+    val includeActive: Boolean get() = includeOn && destKeywords.split(*DecisionEngine.LIST_SEPARATORS).any { it.isNotBlank() }
 
     /**
      * A condition that can turn an offer down is on, so turbo's instant tap (before any read) is off. The reference

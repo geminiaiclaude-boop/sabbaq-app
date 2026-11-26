@@ -17,6 +17,8 @@ object DistrictMatch {
     private val LATIN_NOISE = setOf("district", "dist", "hayy", "hay", "hai", "near", "saudi", "arabia", "ksa")
     private val ARABIC_NOISE = setOf("حي", "حى", "قرب", "بالقرب", "من")
     private val TASHKEEL = Regex("[ً-ٰٟـ]")
+    // Invisible direction marks Android and the ride apps put into addresses (audit 08 UPG-06).
+    private val BIDI = Regex("[\\u200B-\\u200F\\u061C\\u202A-\\u202E\\u2066-\\u2069\\uFEFF]")
 
     private class Keys(val list: List<CityIndex.District>, val arabic: Map<String, List<CityIndex.District>>,
                        val latin: List<Pair<List<String>, CityIndex.District>>)
@@ -102,7 +104,7 @@ object DistrictMatch {
     }
 
     /** An Arabic district name without «حي», articles, diacritics and letter variants. */
-    fun arabicKey(text: String): String = text.replace(TASHKEEL, "")
+    fun arabicKey(text: String): String = text.replace(TASHKEEL, "").replace(BIDI, "")
         .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا').replace('ة', 'ه').replace('ى', 'ي')
         .split(Regex("[\\s\\-]+")).filter { it.isNotEmpty() && it !in ARABIC_NOISE }
         .joinToString(" ") { if (it.startsWith("ال") && it.length > 3) it.substring(2) else it }

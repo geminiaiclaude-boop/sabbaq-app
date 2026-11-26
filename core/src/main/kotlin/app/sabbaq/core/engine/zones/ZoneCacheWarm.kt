@@ -288,7 +288,7 @@ object ZoneCacheWarm {
      * comma or newline separated) does not already hold, compared folded.
      */
     fun suggestions(inside: List<ZoneName>, keywords: String): List<String> {
-        val have = keywords.split(',', '،', '\n').map { DecisionEngine.fold(it.trim()) }.filter { it.isNotEmpty() }.toSet()
+        val have = keywords.split(*DecisionEngine.LIST_SEPARATORS).map { DecisionEngine.fold(it.trim()) }.filter { it.isNotEmpty() }.toSet()
         val seen = HashSet<String>()
         return inside.map { it.name }.filter { n ->
             val k = DecisionEngine.fold(n)
