@@ -24,7 +24,10 @@ language sql stable security definer set search_path = pg_catalog, public as $$
     -- The device and fingerprint a phone sign-up bound (audit 14 C-01), before any license call wrote them elsewhere.
     select pa.device_digest, 'device' from private.phone_accounts pa where pa.user_id = p_uid and pa.device_digest is not null
     union
-    select pa.fingerprint, 'fingerprint' from private.phone_accounts pa where pa.user_id = p_uid and pa.fingerprint is not null;
+    select pa.fingerprint, 'fingerprint' from private.phone_accounts pa where pa.user_id = p_uid and pa.fingerprint is not null
+    union
+    -- The last fingerprint the phone reported, even past the five kept (audit 14 H-03).
+    select af.fingerprint, 'fingerprint' from private.account_fingerprints af where af.account_id = p_uid and af.fingerprint is not null;
 $$;
 revoke all on function private.person_digests(uuid) from public, anon, authenticated;
 
@@ -69,3 +72,63 @@ do $$ begin
         execute 'grant execute on function public.phone_access_bind(text, uuid, text, text, text, text) to service_role';
     end if;
 end $$;
+
+-- H-02: a blocked account's token reads none of the engine's profiles, its own row or its receipts while it lives (up
+-- to an hour after the block). ensure_driver_profile stays open: it runs at every sign-in, and refusing it would show
+-- the blocked driver a sign-in failure instead of «حسابك موقوف»; app_update_info is the public release, served to anyone
+-- by the public download page and bucket.
+drop policy if exists profiles_read on public.ride_profiles;
+create policy profiles_read on public.ride_profiles for select to authenticated
+    using (public.is_admin() or (enabled and public.account_not_blocked()));
+drop policy if exists drivers_read on public.drivers;
+create policy drivers_read on public.drivers for select to authenticated
+    using (public.is_admin() or (id = auth.uid() and public.account_not_blocked()));
+do $$
+begin
+    if to_regclass('storage.objects') is not null then
+        drop policy if exists receipts_read on storage.objects;
+        create policy receipts_read on storage.objects for select to authenticated
+            using (bucket_id = 'receipts' and (public.is_admin()
+                or ((storage.foldername(name))[1] = auth.uid()::text and public.account_not_blocked())));
+    end if;
+end $$;
+
+-- H-03: five made-up fingerprints sent first filled the account's history, and the phone's real one was then dropped
+-- unseen: no trial claim, no block. The count runs under the driver's row; past five the fingerprint is still the
+-- account's last (account_fingerprints, which a block takes, person_digests above), it still claims the trial, and a
+-- blocked one blocks the account at once; the cap reached is told in the audit once a day.
+create or replace function public.report_device_fingerprint(p_fingerprint text) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_uid uuid := auth.uid(); v_capped boolean;
+begin
+    if v_uid is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
+    if private.account_blocked(v_uid) then raise exception 'account_blocked' using errcode = '42501'; end if;
+    if p_fingerprint is null or p_fingerprint !~ '^[0-9a-f]{64}$' then
+        raise exception 'bad_fingerprint' using errcode = '22023';
+    end if;
+    perform 1 from public.drivers where id = v_uid for update;
+    v_capped := not exists (select 1 from private.account_fingerprint_history h where h.account_id = v_uid and h.fingerprint = p_fingerprint)
+        and (select count(*) from private.account_fingerprint_history h where h.account_id = v_uid) >= 5;
+    if v_capped then
+        if not exists (select 1 from public.audit_log l where l.action = 'fingerprint_cap_hit' and l.target = v_uid::text
+                       and l.at > now() - interval '1 day') then
+            insert into public.audit_log (actor, action, target) values (v_uid, 'fingerprint_cap_hit', v_uid::text);
+        end if;
+    else
+        insert into private.account_fingerprint_history (account_id, fingerprint) values (v_uid, p_fingerprint)
+        on conflict (account_id, fingerprint) do nothing;
+    end if;
+    insert into private.account_fingerprints (account_id, fingerprint) values (v_uid, p_fingerprint)
+    on conflict (account_id) do update set fingerprint = excluded.fingerprint, reported_at = now();
+    if exists (select 1 from public.trial_claims c where c.account_id = v_uid and c.source <> 'deleted_identity') then
+        insert into private.trial_fingerprint_claims (fingerprint) values (p_fingerprint) on conflict (fingerprint) do nothing;
+    end if;
+    if exists (select 1 from private.blocklist b where b.digest = p_fingerprint) then
+        insert into private.block_collateral (account_id, digest) values (v_uid, p_fingerprint) on conflict do nothing;
+        perform private.sign_out_account(v_uid);
+        return jsonb_build_object('ok', false, 'error', 'account_blocked');
+    end if;
+    return jsonb_build_object('ok', true);
+end $$;
+revoke all on function public.report_device_fingerprint(text) from public, anon;
+grant execute on function public.report_device_fingerprint(text) to authenticated;

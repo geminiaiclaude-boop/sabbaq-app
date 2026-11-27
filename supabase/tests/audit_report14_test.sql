@@ -28,3 +28,39 @@ begin
     delete from public.drivers where id = v_uid;
     delete from auth.users where id = v_uid;
 end $$;
+
+-- H-02: a blocked account's token reads neither its own row nor the engine's profiles.
+do $$
+declare v_uid uuid := '13700000-0000-0000-0000-000000000003'; n int;
+begin
+    insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values (v_uid, 'h02@test.invalid', '{"provider":"google"}', '{}');
+    insert into public.drivers (id, full_name, status) values (v_uid, 'H02', 'banned');
+    perform set_config('request.jwt.claim.sub', v_uid::text, true);
+    set local role authenticated;
+    select count(*) into n from public.drivers where id = v_uid;
+    if n <> 0 then raise exception 'EXPECTATION FAILED: a blocked account read its row'; end if;
+    select count(*) into n from public.ride_profiles;
+    if n <> 0 then raise exception 'EXPECTATION FAILED: a blocked account read the profiles'; end if;
+    reset role;
+    delete from public.drivers where id = v_uid;
+    delete from auth.users where id = v_uid;
+end $$;
+
+-- H-03: five made-up fingerprints do not hide the phone's real one: past the cap it is still the person's and a
+-- blocked one blocks the account.
+do $$
+declare v_uid uuid := '13700000-0000-0000-0000-000000000004'; r jsonb; real_fp text := repeat('c', 64);
+begin
+    insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values (v_uid, 'h03@test.invalid', '{"provider":"google"}', '{}');
+    insert into public.drivers (id, full_name) values (v_uid, 'H03');
+    insert into private.blocklist (digest, kind, reason) values (real_fp, 'fingerprint', 'test H-03');
+    perform set_config('request.jwt.claim.sub', v_uid::text, true);
+    for i in 1..5 loop perform public.report_device_fingerprint(repeat(i::text, 64)); end loop;
+    r := public.report_device_fingerprint(real_fp);
+    if r ->> 'error' is distinct from 'account_blocked' then raise exception 'EXPECTATION FAILED: past the cap a blocked fingerprint passed: %', r; end if;
+    if not private.account_blocked(v_uid) then raise exception 'EXPECTATION FAILED: the account is not blocked'; end if;
+    if not exists (select 1 from private.person_digests(v_uid) where digest = real_fp) then raise exception 'EXPECTATION FAILED: the real fingerprint is not the person''s'; end if;
+    delete from private.blocklist where digest = real_fp;
+    delete from public.drivers where id = v_uid;
+    delete from auth.users where id = v_uid;
+end $$;
