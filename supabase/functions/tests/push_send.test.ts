@@ -18,11 +18,23 @@ async function serviceAccount(): Promise<string> {
   return JSON.stringify({ project_id: "sabbaq-test", client_email: "sa@p.iam", private_key: pem, token_uri: "https://oauth.test/token" });
 }
 
+// push_tokens_page (0138) served from the fake table: by token, after the last one, one driver's or all.
+function tokensPage(args: Record<string, unknown>) {
+  const after = (args.p_after as string | null) ?? "";
+  const limit = (args.p_limit as number) ?? 500;
+  const rows = (fake.tables.push_tokens ?? [])
+    .filter((t) => (!args.p_driver || t.driver_id === args.p_driver) && String(t.token) > after)
+    .sort((a, b) => String(a.token).localeCompare(String(b.token))).slice(0, limit)
+    .map((t) => ({ token: t.token, driver_id: t.driver_id }));
+  return { data: rows, error: null };
+}
+
 function authorizedOnce(rows: unknown[]) {
   let claimed = false;
-  fake.rpc = (name) => {
+  fake.rpc = (name, args) => {
     if (name === "push_send_authorized") return { data: true, error: null };
     if (name === "push_claim") { const out = claimed ? [] : rows; claimed = true; return { data: out, error: null }; }
+    if (name === "push_tokens_page") return tokensPage(args as Record<string, unknown>);
     return { data: null, error: null };
   };
 }

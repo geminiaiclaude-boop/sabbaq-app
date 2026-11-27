@@ -831,6 +831,8 @@ private fun AdminDriverAccessCard(
     var deletion by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<app.sabbaq.admin.AdminDeletionCheck?>(null) }
     var days by rememberSaveable(driverId) { androidx.compose.runtime.mutableStateOf("30") }
     var note by rememberSaveable(driverId) { androidx.compose.runtime.mutableStateOf("") }
+    // One id per extension: sent twice after a lost answer, the days are given once (0138, audit 15 §8.2).
+    var extendId by rememberSaveable(driverId) { androidx.compose.runtime.mutableStateOf(AdminRepository.newClientId()) }
     var busy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var confirm by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     // Which action runs now, and the outcome of the last one, shown inside this card right under
@@ -914,7 +916,8 @@ private fun AdminDriverAccessCard(
             onConfirm = {
                 confirm = null
                 if (what == "extend") run("extend", if (ar) "مُدّد اشتراك $name $n يومًا." else "$name's subscription was extended by $n days.",
-                    if (ar) "تعذر التمديد." else "Could not extend.") { AdminRepository.grantDays(driverId, n, note) }
+                    if (ar) "تعذر التمديد." else "Could not extend.") {
+                    AdminRepository.grantDays(driverId, n, note, extendId).onSuccess { extendId = AdminRepository.newClientId() } }
                 else if (what == "active") run("active", if (ar) "أُعيد تفعيل حساب $name." else "$name's account was reactivated.", if (ar) "تعذرت إعادة التفعيل." else "Could not reactivate.") {
                     AdminRepository.setStatus(driverId, "active", note) }
                 else if (what == "unblock") run("unblock", if (ar) "رُفع الحظر عن $name." else "The block on $name was lifted.", if (ar) "تعذر رفع الحظر." else "Could not lift the block.") {

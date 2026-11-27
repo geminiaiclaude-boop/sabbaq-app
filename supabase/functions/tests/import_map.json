@@ -1,6 +1,7 @@
 {
   "imports": {
     "https://esm.sh/@supabase/supabase-js@2.45.4": "./fakes.ts",
-    "npm:@anthropic-ai/sdk": "./fakes.ts"
+    "npm:@anthropic-ai/sdk": "./fakes.ts",
+    "npm:@anthropic-ai/sdk@1.8.0": "./fakes.ts"
   }
 }

@@ -152,16 +152,23 @@ Deno.serve(async (req: Request) => {
       const results = await pool(queue as { id: number; driver_id: string | null; reason: string }[], 4, (item) => (async () => {
         // A broadcast reaches every token, a page at a time by key (a single select stops at the API's row limit, and an
         // offset skipped tokens when another row deleted dead ones meanwhile).
+        // Read through the server (0138, audit 15 §8.7): never a refused or blocked account's token, never one the phone
+        // stopped renewing 90 days ago. A database before 0138 has no such function: the table as before.
         const tokens: { token: string }[] = [];
         for (let last = ""; ;) {
-          let q = supabase.from("push_tokens").select("token").order("token").gt("token", last).limit(1000);
-          if (item.driver_id) q = q.eq("driver_id", item.driver_id);
-          const { data: page, error } = await q;
+          let { data: page, error } = await supabase.rpc("push_tokens_page",
+            { p_secret: given, p_driver: item.driver_id, p_after: last === "" ? null : last, p_limit: 1000 });
+          if (error && (error.code === "PGRST202" || error.code === "42883")) {
+            let q = supabase.from("push_tokens").select("token").order("token").gt("token", last).limit(1000);
+            if (item.driver_id) q = q.eq("driver_id", item.driver_id);
+            ({ data: page, error } = await q);
+          }
           // Tokens not read are no push sent: the row stays unsent and is taken again (it was marked sent with 0/0).
           if (error) return 0;
-          tokens.push(...(page ?? []));
-          if (!page || page.length < 1000) break;
-          last = page[page.length - 1].token;
+          const rows = (page ?? []) as { token: string }[];
+          tokens.push(...rows);
+          if (rows.length < 1000) break;
+          last = rows[rows.length - 1].token;
         }
         const outcomes = await pool(tokens, 16, (t) => sendOne(sa.project_id, bearer, t.token, item.reason));
         // A 401 dropped the cached token: the pushes it refused are sent once more with a fresh one (a broadcast was

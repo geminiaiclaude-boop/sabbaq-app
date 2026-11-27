@@ -139,6 +139,8 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
     // A failed load shows its failure and «إعادة المحاولة», not «جارٍ التحميل» for ever.
     var loadFailed by remember { mutableStateOf(false) }
     var later by remember { mutableStateOf(false) }
+    // One id per announcement written: a retry after a lost answer publishes it once (0138, audit 15 §8.2).
+    var publishId by remember { mutableStateOf(java.util.UUID.randomUUID().toString()) }
     var day by remember { mutableIntStateOf(1) }
     var time by remember { mutableStateOf("09:00") }
 
@@ -158,7 +160,7 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
         SupabaseClient.adminRpc("admin_publish_announcement", buildJsonObject {
             put("p_title", title.trim()); put("p_body", body); put("p_icon", icon); put("p_audience", audience)
             put("p_days", days)
-            startsAt?.let { put("p_starts_at", it.toString()) }
+            put("p_starts_at", startsAt?.toString()); put("p_client_id", publishId)
             put("p_buttons", buildJsonArray { draft.buttons.forEach { b -> add(buildJsonObject { put("label", b.label); put("url", b.url) }) } })
         }).fold({ res ->
             val o = runCatching { Json.parseToJsonElement(res) as JsonObject }.getOrNull()
@@ -170,6 +172,7 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
                     else -> "Broadcast. Each driver sees it once when opening Sabbaq."
                 })
                 title = ""; body = ""; labels.clear(); urls.clear(); later = false; reload++
+                publishId = java.util.UUID.randomUUID().toString()
             } else notice = failure(AdminAnnouncements.errorText((o?.get("error") as? JsonPrimitive)?.contentOrNull ?: "unknown"))
         }, { notice = session.failureOf(it, if (ar) "تعذر البث." else "Could not broadcast.") })
         busy = false

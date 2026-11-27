@@ -147,6 +147,69 @@ insert into private.used_transfer_references (ref_hash)
 select private.transfer_ref_hash(transfer_reference) from public.payment_requests where status = 'approved'
 on conflict do nothing;
 
+-- M-04, H-08, F-04: a receipt behind a live request, an approved number whose account is gone, a loose photo name.
+create or replace function public.submit_payment_request(p_months integer, p_reference text, p_receipt_path text default null) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_uid uuid := auth.uid(); s public.payment_settings; v_ref text; v_id bigint; v_status text; v_country text;
+begin
+    if v_uid is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
+    -- The driver's row is held first: parallel requests count one after another (audit 14 M-01).
+    select status::text into v_status from public.drivers where id = v_uid for update;
+    if v_status is null then return jsonb_build_object('ok', false, 'error', 'no_driver'); end if;
+    if v_status in ('rejected', 'banned') then return jsonb_build_object('ok', false, 'error', v_status); end if;
+    if private.account_blocked(v_uid) then return jsonb_build_object('ok', false, 'error', 'banned'); end if;
+    v_country := coalesce(private.payment_country(v_uid), 'SA');
+    select * into s from public.payment_settings where country = v_country;
+    if not coalesce(s.enabled and s.account_name is not null and (s.iban is not null or s.cliq is not null), false) then
+        return jsonb_build_object('ok', false, 'error', 'transfer_off');
+    end if;
+    if p_months is null or p_months not between 1 and 24 then return jsonb_build_object('ok', false, 'error', 'bad_months'); end if;
+    v_ref := upper(regexp_replace(coalesce(p_reference, ''), '[[:space:]]', '', 'g'));
+    if v_ref !~ '^[A-Z0-9-]{3,40}$' then return jsonb_build_object('ok', false, 'error', 'bad_reference'); end if;
+    -- A receipt is the driver's own upload: their folder, one photo name, nothing else.
+    -- A photo name is the uuid the phone gives it, nothing looser (F-04: 36 dashes passed).
+    if p_receipt_path is not null and p_receipt_path !~ ('^' || v_uid::text || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$') then
+        return jsonb_build_object('ok', false, 'error', 'bad_receipt');
+    end if;
+    if exists (select 1 from public.payment_requests where driver_id = v_uid and status = 'pending') then
+        return jsonb_build_object('ok', false, 'error', 'pending_exists');
+    end if;
+    -- A number already used counts as a request: the five a day bound the «is this number used» answers too.
+    if (select count(*) from public.payment_requests where driver_id = v_uid and created_at > now() - interval '1 day')
+       + (select count(*) from private.payment_reference_misses where driver_id = v_uid and at > now() - interval '1 day') >= 5 then
+        return jsonb_build_object('ok', false, 'error', 'too_many');
+    end if;
+    -- A photo already behind a live request is not a second one's proof (M-04); the try is counted.
+    if p_receipt_path is not null and exists (select 1 from public.payment_requests
+                                              where receipt_path = p_receipt_path and status not in ('rejected', 'cancelled')) then
+        insert into private.payment_reference_misses (driver_id) values (v_uid);
+        return jsonb_build_object('ok', false, 'error', 'receipt_used');
+    end if;
+    -- An approved number stays used after its account is deleted (H-08).
+    if exists (select 1 from private.used_transfer_references u where u.ref_hash = private.transfer_ref_hash(v_ref)) then
+        insert into private.payment_reference_misses (driver_id) values (v_uid);
+        return jsonb_build_object('ok', false, 'error', 'reference_used');
+    end if;
+    if exists (select 1 from public.payment_requests where transfer_reference = v_ref and status not in ('rejected', 'cancelled')) then
+        insert into private.payment_reference_misses (driver_id) values (v_uid);
+        return jsonb_build_object('ok', false, 'error', 'reference_used');
+    end if;
+    begin
+        insert into public.payment_requests (driver_id, country, months, amount_minor, currency, discount_pct, transfer_reference, receipt_path)
+        values (v_uid, v_country, p_months, private.plan_amount(s, p_months), s.currency, private.plan_discount(s, p_months), v_ref, p_receipt_path)
+        returning id into v_id;
+    exception when unique_violation then
+        -- The checks above raced a concurrent request; the indexes decide.
+        return jsonb_build_object('ok', false, 'error', case when exists (select 1 from public.payment_requests
+            where transfer_reference = v_ref and status <> 'rejected') then 'reference_used' else 'pending_exists' end);
+    end;
+    insert into public.audit_log (actor, action, target, detail)
+    values (v_uid, 'payment_requested', v_id::text, jsonb_build_object('months', p_months, 'country', v_country));
+    return jsonb_build_object('ok', true, 'id', v_id);
+end $$;
+revoke all on function public.submit_payment_request(integer, text, text) from public, anon;
+grant execute on function public.submit_payment_request(integer, text, text) to authenticated;
+
 -- M-03: the same number written two ways (05… and +9665…) was two people at a referral claim.
 create or replace function private.referral_same_person(p_a uuid, p_b uuid) returns text
 language sql stable security definer set search_path = pg_catalog, public as $$
@@ -636,3 +699,369 @@ begin
     return jsonb_build_object('ok', true, 'count', v_count);
 end $$;
 revoke all on function public.admin_notify_segment(text, text, text, text, text, timestamptz) from public, anon, authenticated;
+
+-- ============================================================================================================
+-- Audit 15 §8: what the payments, support and communication functions lacked.
+-- ============================================================================================================
+
+-- Told to the administrators who handle it (payments: full and payments), in their inbox.
+create or replace function private.tell_admins(p_roles text[], p_title text, p_body text, p_kind text) returns void
+language sql security definer set search_path = pg_catalog, public as $$
+    insert into public.driver_notifications (driver_id, title, body, kind, action)
+    select a.user_id, p_title, p_body, p_kind, null from public.admins a
+    where a.role = any (p_roles) and exists (select 1 from public.drivers d where d.id = a.user_id)
+$$;
+revoke all on function private.tell_admins(text[], text, text, text) from public, anon, authenticated;
+
+-- 8.1: an approved transfer found refunded or approved by mistake is reversed (its months taken back, the driver told,
+-- the reason audited), and a leaked batch of codes is revoked in one call.
+alter table public.payment_requests drop constraint if exists payment_requests_status_check;
+alter table public.payment_requests add constraint payment_requests_status_check
+    check (status in ('pending', 'approved', 'rejected', 'refunded', 'cancelled'));
+
+create or replace function public.admin_refund_payment(p_id bigint, p_reason text) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare r public.payment_requests; v_reason text := nullif(left(btrim(coalesce(p_reason, '')), 200), ''); v_until timestamptz;
+begin
+    perform public.require_admin();
+    if v_reason is null then raise exception 'bad_reason' using errcode = '22023'; end if;
+    select * into r from public.payment_requests where id = p_id for update;
+    if not found then raise exception 'no_request' using errcode = '22023'; end if;
+    if r.status <> 'approved' then return jsonb_build_object('ok', false, 'error', 'not_approved'); end if;
+    perform 1 from public.drivers where id = r.driver_id for update;
+    update public.payment_requests set status = 'refunded', admin_note = v_reason, reviewed_at = now(), reviewed_by = auth.uid() where id = p_id;
+    update public.drivers
+    set pro_until = case when pro_until is null then null
+                         else greatest(least(pro_until, now()), pro_until - make_interval(months => r.months)) end
+    where id = r.driver_id
+    returning pro_until into v_until;
+    insert into public.driver_notifications (driver_id, title, body, kind, action, created_by)
+    values (r.driver_id, 'أُلغي تحويل مقبول',
+            v_reason || ' — خُصمت مدة هذا التحويل من اشتراكك. A transfer was reversed and its time taken back.',
+            'warning', 'open_account', auth.uid());
+    insert into public.audit_log (actor, action, target, detail)
+    values (auth.uid(), 'payment_refunded', r.driver_id::text,
+            jsonb_build_object('request', r.id, 'months', r.months, 'amount_minor', r.amount_minor, 'currency', r.currency, 'reason', v_reason));
+    return jsonb_build_object('ok', true, 'pro_until', v_until);
+end $$;
+revoke all on function public.admin_refund_payment(bigint, text) from public, anon;
+grant execute on function public.admin_refund_payment(bigint, text) to authenticated;
+
+create or replace function public.admin_revoke_batch(p_batch text, p_reason text) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_reason text := nullif(left(btrim(coalesce(p_reason, '')), 200), ''); v_n integer;
+begin
+    perform public.require_admin();
+    if v_reason is null then raise exception 'bad_reason' using errcode = '22023'; end if;
+    if p_batch is null or char_length(btrim(p_batch)) not between 1 and 40 then raise exception 'bad_batch' using errcode = '22023'; end if;
+    update public.activation_codes set revoked = true
+    where batch = btrim(p_batch) and redeemed_by is null and redeemed_at is null and not revoked;
+    get diagnostics v_n = row_count;
+    insert into public.audit_log (actor, action, target, detail)
+    values (auth.uid(), 'revoke_batch', btrim(p_batch), jsonb_build_object('count', v_n, 'reason', v_reason));
+    return jsonb_build_object('ok', true, 'revoked', v_n);
+end $$;
+revoke all on function public.admin_revoke_batch(text, text) from public, anon;
+grant execute on function public.admin_revoke_batch(text, text) to authenticated;
+insert into private.admin_role_functions (role, fn) values ('payments', 'admin_refund_payment'), ('payments', 'admin_revoke_batch')
+on conflict do nothing;
+
+-- 8.2: a tap sent twice (a retry after a dropped answer) gives days, codes, a schedule or an announcement once: each
+-- carries the panel's id for that action, and a second call with it answers the first one's result.
+create table if not exists private.admin_requests (
+    client_id uuid primary key,
+    fn        text not null,
+    actor     uuid,
+    result    jsonb,
+    at        timestamptz not null default now()
+);
+alter table private.admin_requests enable row level security;
+revoke all on private.admin_requests from public, anon, authenticated;
+
+-- The first result for this id (null: this call is the first and must do the work, then keep it).
+create or replace function private.admin_request_seen(p_client_id uuid, p_fn text) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v private.admin_requests;
+begin
+    if p_client_id is null then return null; end if;
+    insert into private.admin_requests (client_id, fn, actor) values (p_client_id, p_fn, auth.uid()) on conflict do nothing;
+    select * into v from private.admin_requests where client_id = p_client_id for update;
+    if v.fn <> p_fn or v.actor is distinct from auth.uid() then raise exception 'bad_client_id' using errcode = '22023'; end if;
+    return v.result;
+end $$;
+revoke all on function private.admin_request_seen(uuid, text) from public, anon, authenticated;
+create or replace function private.admin_request_done(p_client_id uuid, p_result jsonb) returns void
+language sql security definer set search_path = pg_catalog, public as $$
+    update private.admin_requests set result = p_result where client_id = p_client_id
+$$;
+revoke all on function private.admin_request_done(uuid, jsonb) from public, anon, authenticated;
+
+create or replace function public.admin_grant_days(p_driver uuid, p_days integer, p_reason text, p_client_id uuid) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_seen jsonb;
+begin
+    perform public.require_admin();
+    v_seen := private.admin_request_seen(p_client_id, 'admin_grant_days');
+    if v_seen is not null then return v_seen || jsonb_build_object('duplicate', true); end if;
+    perform public.admin_grant_days(p_driver, p_days, p_reason);
+    perform private.admin_request_done(p_client_id, jsonb_build_object('ok', true));
+    return jsonb_build_object('ok', true);
+end $$;
+revoke all on function public.admin_grant_days(uuid, integer, text, uuid) from public, anon;
+grant execute on function public.admin_grant_days(uuid, integer, text, uuid) to authenticated;
+
+create or replace function public.admin_generate_codes(p_days integer, p_count integer, p_batch text, p_client_id uuid) returns setof text
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_seen jsonb; v_codes text[];
+begin
+    perform public.require_admin();
+    v_seen := private.admin_request_seen(p_client_id, 'admin_generate_codes');
+    if v_seen is not null then return query select jsonb_array_elements_text(v_seen -> 'codes'); return; end if;
+    select array_agg(c) into v_codes from public.admin_generate_codes(p_days, p_count, p_batch) c;
+    perform private.admin_request_done(p_client_id, jsonb_build_object('codes', to_jsonb(coalesce(v_codes, '{}'::text[]))));
+    return query select unnest(coalesce(v_codes, '{}'::text[]));
+end $$;
+revoke all on function public.admin_generate_codes(integer, integer, text, uuid) from public, anon;
+grant execute on function public.admin_generate_codes(integer, integer, text, uuid) to authenticated;
+
+create or replace function public.admin_schedule_notification(p_target text, p_driver uuid, p_segment text, p_title text, p_body text,
+                                                             p_kind text, p_action text, p_days integer, p_send_at timestamptz,
+                                                             p_client_id uuid) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_seen jsonb; v_result jsonb;
+begin
+    perform public.require_admin();
+    v_seen := private.admin_request_seen(p_client_id, 'admin_schedule_notification');
+    if v_seen is not null then return v_seen || jsonb_build_object('duplicate', true); end if;
+    v_result := public.admin_schedule_notification(p_target, p_driver, p_segment, p_title, p_body, p_kind, p_action, p_days, p_send_at);
+    perform private.admin_request_done(p_client_id, v_result);
+    return v_result;
+end $$;
+revoke all on function public.admin_schedule_notification(text, uuid, text, text, text, text, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function public.admin_schedule_notification(text, uuid, text, text, text, text, text, integer, timestamptz, uuid) to authenticated;
+
+create or replace function public.admin_publish_announcement(p_title text, p_body text, p_icon text, p_buttons jsonb,
+    p_audience text, p_days integer, p_starts_at timestamptz, p_client_id uuid) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_seen jsonb; v_result jsonb;
+begin
+    perform public.require_admin();
+    v_seen := private.admin_request_seen(p_client_id, 'admin_publish_announcement');
+    if v_seen is not null then return v_seen || jsonb_build_object('duplicate', true); end if;
+    v_result := public.admin_publish_announcement(p_title, p_body, p_icon, p_buttons, p_audience, p_days, p_starts_at);
+    -- A refusal is not kept: the corrected one is sent with the same id.
+    if coalesce((v_result ->> 'ok')::boolean, false) then perform private.admin_request_done(p_client_id, v_result);
+    else delete from private.admin_requests where client_id = p_client_id; end if;
+    return v_result;
+end $$;
+revoke all on function public.admin_publish_announcement(text, text, text, jsonb, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function public.admin_publish_announcement(text, text, text, jsonb, text, integer, timestamptz, uuid) to authenticated;
+-- The inner signatures run inside the wrappers (as their owner); an account calls the ones with the id.
+revoke all on function public.admin_grant_days(uuid, integer, text) from public, anon, authenticated;
+revoke all on function public.admin_generate_codes(integer, integer, text) from public, anon, authenticated;
+revoke all on function public.admin_schedule_notification(text, uuid, text, text, text, text, text, integer, timestamptz) from public, anon, authenticated;
+revoke all on function public.admin_publish_announcement(text, text, text, jsonb, text, integer, timestamptz) from public, anon, authenticated;
+
+-- 8.3: the transfer requests page by page, searched by transfer number, name or phone.
+create or replace function public.admin_payment_requests_page(p_status text default 'pending', p_search text default null,
+                                                              p_offset integer default 0, p_limit integer default 50) returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+declare v_q text := nullif(btrim(coalesce(p_search, '')), ''); v_like text; v_total integer; v_items jsonb;
+begin
+    perform public.require_admin();
+    if p_status is not null and p_status not in ('pending', 'approved', 'rejected', 'refunded', 'cancelled') then
+        raise exception 'bad_status' using errcode = '22023';
+    end if;
+    if p_offset is null or p_offset < 0 or p_limit is null or p_limit not between 1 and 100 then raise exception 'bad_page' using errcode = '22023'; end if;
+    if v_q is not null and char_length(v_q) > 40 then raise exception 'bad_search' using errcode = '22023'; end if;
+    v_like := '%' || replace(replace(replace(coalesce(v_q, ''), '\', '\\'), '%', '\%'), '_', '\_') || '%';
+    with picked as (
+        select r.*, d.full_name, d.phone, d.pro_until as driver_pro_until
+        from public.payment_requests r join public.drivers d on d.id = r.driver_id
+        where (p_status is null or r.status = p_status)
+          and (v_q is null or r.transfer_reference ilike v_like or d.full_name ilike v_like
+               or (char_length(regexp_replace(v_q, '[^0-9]', '', 'g')) >= 3
+                   and regexp_replace(coalesce(d.phone, ''), '[^0-9]', '', 'g') like '%' || ltrim(regexp_replace(v_q, '[^0-9]', '', 'g'), '0') || '%'))
+    )
+    select (select count(*) from picked),
+           coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'driver_id', p.driver_id, 'name', p.full_name, 'phone', p.phone,
+                'country', p.country, 'months', p.months, 'amount_minor', p.amount_minor, 'currency', p.currency, 'discount_pct', p.discount_pct,
+                'reference', p.transfer_reference, 'receipt', p.receipt_path, 'status', p.status, 'note', p.admin_note,
+                'created_at', p.created_at, 'reviewed_at', p.reviewed_at, 'pro_until', p.driver_pro_until) order by p.created_at desc, p.id desc)
+            from (select * from picked order by created_at desc, id desc offset p_offset limit p_limit) p), '[]'::jsonb)
+    into v_total, v_items;
+    return jsonb_build_object('items', v_items, 'total', v_total, 'has_more', p_offset + p_limit < v_total);
+end $$;
+revoke all on function public.admin_payment_requests_page(text, text, integer, integer) from public, anon;
+grant execute on function public.admin_payment_requests_page(text, text, integer, integer) to authenticated;
+insert into private.admin_role_functions (role, fn) values ('payments', 'admin_payment_requests_page') on conflict do nothing;
+
+-- 8.4: a driver cancels a pending request sent with a wrong number (the one pending a driver may have blocked the
+-- corrected one), and a new request tells the administrators handling payments at once.
+create or replace function public.cancel_my_payment_request() returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_uid uuid := auth.uid(); v_id bigint;
+begin
+    if v_uid is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
+    if private.account_blocked(v_uid) then raise exception 'account_blocked' using errcode = '42501'; end if;
+    update public.payment_requests set status = 'cancelled', reviewed_at = now()
+    where driver_id = v_uid and status = 'pending' returning id into v_id;
+    if v_id is null then return jsonb_build_object('ok', false, 'error', 'no_pending'); end if;
+    insert into public.audit_log (actor, action, target, detail) values (v_uid, 'payment_cancelled', v_id::text, null);
+    return jsonb_build_object('ok', true, 'id', v_id);
+end $$;
+revoke all on function public.cancel_my_payment_request() from public, anon;
+grant execute on function public.cancel_my_payment_request() to authenticated;
+
+create or replace function private.payment_requested_tell() returns trigger
+language plpgsql security definer set search_path = pg_catalog, public as $$
+begin
+    perform private.tell_admins(array['full', 'payments'], 'طلب تحويل جديد',
+        format('طلب تفعيل %s شهر بتحويل بنكي ينتظر المراجعة في «طلبات الدفع بالتحويل». A transfer request waits for review.', new.months),
+        'account');
+    return new;
+end $$;
+revoke all on function private.payment_requested_tell() from public, anon, authenticated;
+drop trigger if exists payment_requested_tell on public.payment_requests;
+create trigger payment_requested_tell after insert on public.payment_requests
+    for each row execute function private.payment_requested_tell();
+
+-- 8.5: the signals of abuse in one place for the payments administrators: transfer numbers tried again, receipts sent
+-- twice, referrals refused as the same person, accounts reporting many fingerprints, and phones with many accounts.
+create or replace function public.admin_fraud_signals(p_days integer default 30) returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+declare v_since timestamptz := now() - make_interval(days => least(greatest(coalesce(p_days, 30), 1), 90));
+begin
+    perform public.require_admin();
+    return jsonb_build_object(
+        'reference_retries', coalesce((select jsonb_agg(x order by x.n desc) from (
+            select m.driver_id id, d.full_name name, count(*) n from private.payment_reference_misses m
+            join public.drivers d on d.id = m.driver_id group by m.driver_id, d.full_name order by count(*) desc limit 20) x), '[]'::jsonb),
+        'referrals_refused', coalesce((select jsonb_agg(x order by x.at desc) from (
+            select c.referred_id id, d.full_name name, c.rejection_reason reason, c.created_at at from public.referral_claims c
+            join public.drivers d on d.id = c.referred_id
+            where c.status = 'rejected_fraud' and c.created_at >= v_since order by c.created_at desc limit 20) x), '[]'::jsonb),
+        'many_fingerprints', coalesce((select jsonb_agg(x order by x.n desc) from (
+            select o.account_id id, d.full_name name, count(*) + 5 n from private.account_fingerprint_overflow o
+            join public.drivers d on d.id = o.account_id group by o.account_id, d.full_name order by count(*) desc limit 20) x), '[]'::jsonb),
+        'shared_devices', coalesce((select jsonb_agg(x order by x.n desc) from (
+            select left(md5(c.reported_device_id), 8) device, count(distinct c.account_id) n from public.trial_device_claims c
+            group by c.reported_device_id having count(distinct c.account_id) >= 2 order by 2 desc limit 20) x), '[]'::jsonb),
+        'refunded', (select count(*) from public.payment_requests where status = 'refunded' and reviewed_at >= v_since));
+end $$;
+revoke all on function public.admin_fraud_signals(integer) from public, anon;
+grant execute on function public.admin_fraud_signals(integer) to authenticated;
+insert into private.admin_role_functions (role, fn) values ('payments', 'admin_fraud_signals') on conflict do nothing;
+
+-- 8.6: the orphan files are swept by the server every day (the storage-sweep Edge function), not only when the owner
+-- opens the panel. The lists are the same as the panel's, for the service key.
+create or replace function public.storage_orphans(p_secret text, p_bucket text, p_limit integer default 200) returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+begin
+    if not public.push_send_authorized(p_secret) then raise exception 'unauthorized' using errcode = '42501'; end if;
+    if to_regclass('storage.objects') is null or p_bucket not in ('support', 'receipts') then return '[]'::jsonb; end if;
+    return coalesce((select jsonb_agg(f.name) from (
+        select o.name from storage.objects o
+        where o.bucket_id = p_bucket and o.created_at < now() - interval '1 day'
+          and case p_bucket when 'support' then not public.support_file_in_use(o.name)
+                            else not exists (select 1 from public.payment_requests r where r.receipt_path = o.name) end
+        order by o.created_at limit least(greatest(coalesce(p_limit, 200), 1), 500)) f), '[]'::jsonb);
+end $$;
+revoke all on function public.storage_orphans(text, text, integer) from public, anon, authenticated;
+do $$ begin
+    if exists (select 1 from pg_roles where rolname = 'service_role') then
+        execute 'grant execute on function public.storage_orphans(text, text, integer) to service_role';
+    end if;
+end $$;
+create or replace function private.storage_sweep_kick() returns void
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_secret text; v_url text := private.functions_url();
+begin
+    if v_url is null or not exists (select 1 from pg_extension where extname = 'pg_net') then return; end if;
+    select secret into v_secret from private.push_secret where id = 1;
+    execute $q$select net.http_post(url := $2 || '/storage-sweep',
+        headers := jsonb_build_object('Content-Type', 'application/json', 'x-sabbaq-push', $1),
+        body := '{}'::jsonb, timeout_milliseconds := 5000)$q$ using v_secret, v_url;
+exception when others then null;
+end $$;
+revoke all on function private.storage_sweep_kick() from public, anon, authenticated;
+do $$
+begin
+    if exists (select 1 from pg_extension where extname = 'pg_cron') then
+        perform cron.unschedule(jobid) from cron.job where jobname = 'storage_sweep';
+        perform cron.schedule('storage_sweep', '23 4 * * *', 'select private.storage_sweep_kick()');
+    end if;
+end $$;
+
+-- 8.7: push-send reads the tokens through the server: never a refused or blocked account's, never one not renewed in
+-- 90 days (the phone renews its token weekly), page by page by token; stale tokens are trimmed.
+create or replace function public.push_tokens_page(p_secret text, p_driver uuid, p_after text, p_limit integer default 500) returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+begin
+    if not public.push_send_authorized(p_secret) then raise exception 'unauthorized' using errcode = '42501'; end if;
+    return coalesce((select jsonb_agg(jsonb_build_object('token', t.token, 'driver_id', t.driver_id) order by t.token) from (
+        select pt.token, pt.driver_id from public.push_tokens pt join public.drivers d on d.id = pt.driver_id
+        where (p_driver is null or pt.driver_id = p_driver)
+          and (p_after is null or pt.token > p_after)
+          and pt.updated_at > now() - interval '90 days'
+          and d.status not in ('banned', 'rejected') and not private.account_blocked(pt.driver_id)
+        order by pt.token limit least(greatest(coalesce(p_limit, 500), 1), 1000)) t), '[]'::jsonb);
+end $$;
+revoke all on function public.push_tokens_page(text, uuid, text, integer) from public, anon, authenticated;
+do $$ begin
+    if exists (select 1 from pg_roles where rolname = 'service_role') then
+        execute 'grant execute on function public.push_tokens_page(text, uuid, text, integer) to service_role';
+    end if;
+end $$;
+create or replace function private.tries_trim() returns void
+language sql security definer set search_path = pg_catalog, public as $$
+    delete from private.password_change_tries where at < now() - interval '1 hour';
+    delete from private.referral_claim_failures where at < now() - interval '1 hour';
+    delete from private.payment_reference_misses where at < now() - interval '1 day';
+    delete from public.redeem_failures where at < now() - interval '1 day';
+    delete from private.scheduled_notifications where status <> 'pending' and coalesce(done_at, send_at) < now() - interval '90 days';
+    delete from public.push_tokens where updated_at < now() - interval '90 days';
+    delete from private.admin_requests where at < now() - interval '7 days';
+$$;
+revoke all on function private.tries_trim() from public, anon, authenticated;
+
+-- 8.8: a driver reads the support messages older than the last 200, page by page (no message lost at an equal time),
+-- and the bell reads the unread count alone.
+create or replace function public.support_my_older(p_before timestamptz, p_before_id uuid, p_limit integer default 100) returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+declare v_uid uuid := auth.uid(); v_limit integer := least(greatest(coalesce(p_limit, 100), 1), 200); v_rows jsonb; v_old timestamptz; v_old_id uuid;
+begin
+    if v_uid is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
+    if p_before is null or p_before_id is null then raise exception 'invalid_id' using errcode = '22023'; end if;
+    select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'client_id', m.client_id, 'sender', m.sender,
+                                                 'body', m.body, 'created_at', m.created_at, 'image_path', m.image_path,
+                                                 'audio_path', m.audio_path, 'audio_ms', m.audio_ms,
+                                                 'driver_reaction', m.driver_reaction, 'admin_reaction', m.admin_reaction,
+                                                 'auto', m.auto) order by m.created_at, m.id), '[]'::jsonb),
+           min(m.created_at), (array_agg(m.id order by m.created_at, m.id))[1]
+    into v_rows, v_old, v_old_id
+    from (select * from public.support_messages
+          where driver_id = v_uid and (created_at, id) < (p_before, p_before_id)
+          order by created_at desc, id desc limit v_limit) m;
+    return jsonb_build_object('messages', v_rows,
+        'more', v_old is not null and exists (select 1 from public.support_messages
+                                              where driver_id = v_uid and (created_at, id) < (v_old, v_old_id)));
+end $$;
+revoke all on function public.support_my_older(timestamptz, uuid, integer) from public, anon;
+grant execute on function public.support_my_older(timestamptz, uuid, integer) to authenticated;
+
+create or replace function public.my_notifications_unread() returns integer
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+declare v_uid uuid := auth.uid();
+begin
+    if v_uid is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
+    if private.account_blocked(v_uid) or not exists (select 1 from public.drivers where id = v_uid) then return 0; end if;
+    return (select count(*) from public.driver_notifications n
+            where (n.driver_id = v_uid or n.driver_id is null)
+              and (n.expires_at is null or n.expires_at > now())
+              and (n.driver_id = v_uid or n.created_at >= (select d.created_at - interval '1 day' from public.drivers d where d.id = v_uid))
+              and n.created_at > now() - interval '90 days'
+              and not exists (select 1 from public.driver_notification_reads r where r.driver_id = v_uid and r.notification_id = n.id));
+end $$;
+revoke all on function public.my_notifications_unread() from public, anon;
+grant execute on function public.my_notifications_unread() to authenticated;

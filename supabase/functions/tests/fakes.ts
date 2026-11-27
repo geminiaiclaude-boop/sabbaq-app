@@ -53,6 +53,9 @@ export function createClient(_url: string, _key: string, _opts?: unknown) {
   return {
     rpc: (name: string, args: Row) => { fake.log.push({ op: "rpc", name, args }); return Promise.resolve(fake.rpc(name, args)); },
     from: (table: string) => new Query(table),
+    storage: { from: (bucket: string) => ({
+      remove: (names: string[]) => { fake.log.push({ op: "remove", name: bucket, args: names }); return Promise.resolve({ data: null, error: null }); },
+    }) },
     auth: { admin: {
       generateLink: (a: Row) => { fake.log.push({ op: "auth", name: "generateLink", args: a }); return Promise.resolve(fake.auth.generateLink(a)); },
       createUser: (a: Row) => { fake.log.push({ op: "auth", name: "createUser", args: a }); return Promise.resolve(fake.auth.createUser(a)); },

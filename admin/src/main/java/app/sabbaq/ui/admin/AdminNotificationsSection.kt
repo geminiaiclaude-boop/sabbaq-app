@@ -99,7 +99,9 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
     fun schedule(target: String, driver: String?, s: DriverSegment?, at: java.time.Instant) {
         scope.launch {
             sending = true
-            AdminRepository.scheduleNotification(target, driver, s?.wire, title, body, kind, action, expiry, at).fold(
+            // The draft's id, apart from sending now's (another server function): sent twice, scheduled once.
+            AdminRepository.scheduleNotification(target, driver, s?.wire, title, body, kind, action, expiry, at,
+                java.util.UUID.nameUUIDFromBytes(("schedule:" + clientId).toByteArray()).toString()).fold(
                 onSuccess = {
                     notice = success(if (LocaleManager.isArabic()) "جُدول الإشعار: يُرسل ${formatDateTime(at)}." else "Scheduled: sent ${formatDateTime(at)}.")
                     title = ""; body = ""; kind = "info"; action = ""; expiry = 0; targetId = null; targetName = null; later = false

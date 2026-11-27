@@ -35,6 +35,7 @@ object AdminRoles {
             "admin_add_driver_note", "admin_delete_driver_note", "admin_payment_requests", "admin_review_payment",
             "admin_revenue_report", "admin_code_stats", "admin_generate_codes", "admin_export_codes", "admin_revoke_code",
             "admin_grant_days", "admin_clear_file", "admin_list_codes", "admin_linked_accounts",
+            "admin_refund_payment", "admin_revoke_batch", "admin_payment_requests_page", "admin_fraud_signals",
         ),
     )
 

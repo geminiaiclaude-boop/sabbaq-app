@@ -192,11 +192,13 @@ object AdminRepository {
     // ---- A driver's access: extend, end now, suspend or reactivate (all audited on the server)
 
     /** Adds [days] (1-3650) to the subscription, from the later of now and its current end. */
-    suspend fun grantDays(driverId: String, days: Int, reason: String? = null): Result<Unit> {
+    suspend fun grantDays(driverId: String, days: Int, reason: String? = null, clientId: String = newClientId()): Result<Unit> {
         if (!UUID_PATTERN.matches(driverId) || days !in 1..3650) return rejected()
-        // The reason goes to the audit and to the driver's notification (0137, audit 14 §8.7).
+        // The reason goes to the audit and to the driver's notification (0137, audit 14 §8.7); the id gives the days
+        // once though the tap is sent again (0138, audit 15 §8.2).
         return SupabaseClient.adminRpc("admin_grant_days", buildJsonObject {
-            put("p_driver", driverId); put("p_days", days); reason?.trim()?.takeIf { it.isNotEmpty() }?.let { put("p_reason", it.take(200)) }
+            put("p_driver", driverId); put("p_days", days); put("p_reason", reason?.trim()?.takeIf { it.isNotEmpty() }?.take(200))
+            put("p_client_id", clientId)
         }).map { }
     }
 
@@ -635,10 +637,10 @@ object AdminRepository {
         return Triple(count, days, batch.ifEmpty { null })
     }
 
-    suspend fun generateCodes(count: Int, days: Int, batch: String?): Result<List<String>> {
+    suspend fun generateCodes(count: Int, days: Int, batch: String?, clientId: String = newClientId()): Result<List<String>> {
         if (count !in 1..500 || days !in CODE_DAYS || (batch != null && (batch.length > 80 || batch.any { it.isISOControl() }))) return rejected()
         return SupabaseClient.adminRpc("admin_generate_codes", buildJsonObject {
-            put("p_days", days); put("p_count", count); put("p_batch", batch)
+            put("p_days", days); put("p_count", count); put("p_batch", batch); put("p_client_id", clientId)
         }).mapCatching { body ->
             (json.parseToJsonElement(body) as? JsonArray).orEmpty().mapNotNull { element ->
                 (element as? JsonPrimitive)?.contentOrNull ?: (element as? JsonObject)?.values?.firstOrNull()?.let { (it as? JsonPrimitive)?.contentOrNull }
@@ -881,7 +883,7 @@ object AdminRepository {
                                      val sendAt: Instant?, val status: String, val error: String?, val by: String?)
 
     suspend fun scheduleNotification(target: String, driverId: String?, segment: String?, title: String, body: String, kind: String,
-                                     action: String, expiryDays: Int, at: Instant): Result<Unit> {
+                                     action: String, expiryDays: Int, at: Instant, clientId: String = newClientId()): Result<Unit> {
         val cleanTitle = title.trim(); val cleanBody = body.trim()
         val targetOk = when (target) { "all" -> driverId == null && segment == null; "driver" -> driverId != null && UUID_PATTERN.matches(driverId) && segment == null
             "segment" -> driverId == null && segment != null; else -> false }
@@ -890,6 +892,7 @@ object AdminRepository {
         return SupabaseClient.adminRpc("admin_schedule_notification", buildJsonObject {
             put("p_target", target); put("p_driver", driverId); put("p_segment", segment); put("p_title", cleanTitle); put("p_body", cleanBody)
             put("p_kind", kind); put("p_action", action.ifEmpty { null }); put("p_days", expiryDays.takeIf { it > 0 }); put("p_send_at", at.toString())
+            put("p_client_id", clientId)
         }).map { }
     }
 
