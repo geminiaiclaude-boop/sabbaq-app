@@ -76,3 +76,19 @@ begin
     if exists (select 1 from public.push_claim(200) c where c.id = v_id) then raise exception 'EXPECTATION FAILED: claimed before its next attempt'; end if;
     delete from public.push_queue where id = v_id;
 end $$;
+
+-- §8.3: sign-ups from one sender are bounded by the setting.
+do $$
+declare i int; d jsonb;
+begin
+    insert into public.app_config (key, value) values ('phone_access_sender_registers', '2')
+        on conflict (key) do update set value = excluded.value;
+    for i in 1..2 loop
+        insert into private.phone_access_attempts (sender, phone, outcome)
+        values (left(md5('device:none|' || coalesce((select salt from private.login_report_salt), '')), 32), '+96650001360' || i, 'register');
+    end loop;
+    d := public.phone_access_decide('0500013609', null, null, 'secret12', null, 'register', '');
+    if d ->> 'decision' <> 'limited' then raise exception 'EXPECTATION FAILED: a third sign-up in the hour: %', d; end if;
+    delete from public.app_config where key = 'phone_access_sender_registers';
+    delete from private.phone_access_attempts where phone like '+96650001360%';
+end $$;

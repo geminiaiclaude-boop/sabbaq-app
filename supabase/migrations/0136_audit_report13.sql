@@ -26,6 +26,10 @@ begin
         and outcome in ('wrong_password', 'wrong_reset', 'not_registered', 'taken', 'check_unknown')) >= coalesce(public.config_int('phone_access_sender_failures'), 30)
        or (select count(*) from private.phone_access_attempts where sender = v_sender and at > now() - interval '1 hour')
           >= coalesce(public.config_int('phone_access_sender_attempts'), 300)
+       -- Feature 3 (audit 13 §8.3): new accounts from one sender in an hour (no SMS proves a number, so a script could
+       -- make hundreds). A shared address (a café, a carrier's NAT) still signs up its drivers: the bound is a setting.
+       or (p_action = 'register' and (select count(*) from private.phone_access_attempts where sender = v_sender and outcome = 'register'
+           and at > now() - interval '1 hour') >= coalesce(public.config_int('phone_access_sender_registers'), 10))
        or (p_reset is null and p_action = 'login' and (
            (select count(*) from private.phone_access_attempts where phone = v_phone and outcome = 'wrong_password'
             and at > now() - interval '1 hour') >= 10
@@ -458,3 +462,25 @@ begin
 end $$;
 revoke all on function public.admin_server_health() from public, anon;
 grant execute on function public.admin_server_health() to authenticated;
+
+-- Feature 3: an account the function created and could neither bind nor remove (two failed deletes after a failed
+-- bind) is removed a day later: a synthetic phone address, no number bound, never signed in.
+create or replace function private.phone_orphans_sweep() returns integer
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_n integer;
+begin
+    delete from auth.users u
+    where lower(u.email) ~ '^phone-[0-9]{11,15}@users\.sabbaq\.invalid$'
+      and u.created_at < now() - interval '1 day' and u.last_sign_in_at is null
+      and not exists (select 1 from private.phone_accounts pa where pa.user_id = u.id);
+    get diagnostics v_n = row_count;
+    return v_n;
+end $$;
+revoke all on function private.phone_orphans_sweep() from public, anon, authenticated;
+do $$
+begin
+    if exists (select 1 from pg_extension where extname = 'pg_cron') then
+        perform cron.unschedule(jobid) from cron.job where jobname = 'phone_orphans_sweep';
+        perform cron.schedule('phone_orphans_sweep', '41 3 * * *', 'select private.phone_orphans_sweep()');
+    end if;
+end $$;
