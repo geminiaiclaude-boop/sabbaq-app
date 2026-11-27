@@ -523,3 +523,119 @@ begin
 end $$;
 revoke all on function public.admin_rotate_internal_secrets() from public, anon;
 grant execute on function public.admin_rotate_internal_secrets() to authenticated;
+
+-- Feature 7 (audit 13 §8.7): Google is asked from inside the database, holding a connection up to 4 s per call; at most
+-- three such calls at once (a pool of 60 connections stays for everything else). A call that finds no free slot answers
+-- «no answer» as a failed fetch does, and the phone goes on with its free lookups. The protocol phones use is unchanged.
+create or replace function private.geocode_fetch(p_text text, p_bounds text, p_key text) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_slot boolean := false; v_status integer; v_body text; v_json jsonb; v_points jsonb;
+begin
+    for i in 1..3 loop
+        if pg_try_advisory_xact_lock(hashtext('google_fetch'), i) then v_slot := true; exit; end if;
+    end loop;
+    if not v_slot then return null; end if;
+    if not exists (select 1 from pg_extension where extname = 'http') then return null; end if;
+    begin
+        execute 'select extensions.http_set_curlopt(''CURLOPT_TIMEOUT_MS'', ''4000'')';
+        execute format('select status, content from extensions.http_get(%L)',
+            'https://maps.googleapis.com/maps/api/geocode/json?language=ar&region=sa&address='
+                || private.url_encode(p_text)
+                || coalesce('&bounds=' || private.url_encode(p_bounds), '') || '&key=' || private.url_encode(p_key))
+            into v_status, v_body;
+    exception when others then
+        return null;
+    end;
+    if v_status is distinct from 200 then return null; end if;
+    begin
+        v_json := v_body::jsonb;
+    exception when others then
+        return null;
+    end;
+    if v_json ->> 'status' = 'ZERO_RESULTS' then return jsonb_build_object('points', '[]'::jsonb); end if;
+    if v_json ->> 'status' is distinct from 'OK' then return null; end if;
+    select coalesce(jsonb_agg(jsonb_build_object(
+               'lat', (r -> 'geometry' -> 'location' ->> 'lat')::double precision,
+               'lng', (r -> 'geometry' -> 'location' ->> 'lng')::double precision)), '[]'::jsonb)
+      into v_points
+      from (select r from jsonb_array_elements(v_json -> 'results') r limit 5) s;
+    return jsonb_build_object('points', v_points);
+end;
+$$;
+revoke all on function private.geocode_fetch(text, text, text) from public, anon, authenticated;
+
+create or replace function private.places_fetch(p_lat double precision, p_lng double precision, p_radius integer,
+                                                p_key text) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_slot boolean := false; v_status integer; v_body text; v_lang text; v_any boolean := false; v_out jsonb := '[]'::jsonb; v_seen text[] := '{}';
+        r jsonb; v_name text;
+begin
+    for i in 1..3 loop
+        if pg_try_advisory_xact_lock(hashtext('google_fetch'), i) then v_slot := true; exit; end if;
+    end loop;
+    if not v_slot then return null; end if;
+    if not exists (select 1 from pg_extension where extname = 'http') then return null; end if;
+    foreach v_lang in array array['ar', 'en'] loop
+        begin
+            execute 'select extensions.http_set_curlopt(''CURLOPT_TIMEOUT_MS'', ''6000'')';
+            execute 'select status, content from extensions.http((''POST'', $1, array[extensions.http_header(''X-Goog-Api-Key'', $2), '
+                 || 'extensions.http_header(''X-Goog-FieldMask'', ''places.displayName,places.location'')], ''application/json'', $3)::extensions.http_request)'
+               into v_status, v_body
+              using 'https://places.googleapis.com/v1/places:searchNearby', p_key,
+                    jsonb_build_object('languageCode', v_lang, 'maxResultCount', 20, 'rankPreference', 'DISTANCE',
+                        'locationRestriction', jsonb_build_object('circle', jsonb_build_object(
+                            'center', jsonb_build_object('latitude', p_lat, 'longitude', p_lng), 'radius', p_radius)))::text;
+        exception when others then
+            continue;
+        end;
+        if v_status is distinct from 200 then continue; end if;
+        -- A 200 that is not the JSON asked for (a portal's page, a cut answer), or a place without both coordinates, is
+        -- skipped like a failed call (audit 06 M-02; geocode_fetch got the same in 0125).
+        begin
+            for r in select x from jsonb_array_elements(coalesce(v_body::jsonb -> 'places', '[]'::jsonb)) x limit 20 loop
+                v_name := btrim(coalesce(r -> 'displayName' ->> 'text', ''));
+                if v_name = '' or r -> 'location' -> 'latitude' is null or r -> 'location' -> 'longitude' is null
+                   or lower(v_name) = any (v_seen) then continue; end if;
+                v_seen := v_seen || lower(v_name);
+                v_out := v_out || jsonb_build_array(jsonb_build_object('name', left(v_name, 120),
+                    'lat', (r -> 'location' ->> 'latitude')::double precision,
+                    'lng', (r -> 'location' ->> 'longitude')::double precision));
+            end loop;
+            v_any := true;
+        exception when others then
+            continue;
+        end;
+    end loop;
+    if not v_any then return null; end if;
+    return jsonb_build_object('places', v_out);
+end;
+$$;
+
+revoke all on function private.places_fetch(double precision, double precision, integer, text) from public, anon, authenticated;
+
+-- Feature 8 (audit 13 §8.8): the server's health in one answer for a check that runs outside it (the ops-health Edge
+-- function), so a database, cron or push failure is told even when the administration's inbox cannot be reached.
+create or replace function public.ops_health_probe(p_secret text) returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+declare v_cron_failed bigint := 0; v_cron_late bigint := 0; v_net jsonb := private.pg_net_health_summary();
+begin
+    if not public.push_send_authorized(p_secret) then raise exception 'unauthorized' using errcode = '42501'; end if;
+    begin
+        select count(*) filter (where d.status = 'failed'), 0 into v_cron_failed, v_cron_late
+        from cron.job_run_details d where d.start_time > now() - interval '1 hour';
+    exception when others then v_cron_failed := 0;
+    end;
+    return jsonb_build_object(
+        'at', now(),
+        'db_bytes', pg_database_size(current_database()),
+        'db_limit_bytes', 500 * 1024 * 1024,
+        'cron_failed_1h', v_cron_failed,
+        'push_stuck', (select count(*) from public.push_queue where sent_at is null and created_at between now() - interval '1 hour' and now() - interval '5 minutes'),
+        'functions_errors_1h', coalesce((v_net ->> 'errors_1h')::int, 0));
+end $$;
+revoke all on function public.ops_health_probe(text) from public, anon, authenticated;
+do $$ begin
+    if exists (select 1 from pg_roles where rolname = 'service_role') then
+        execute 'grant execute on function public.ops_health_probe(text) to service_role';
+    end if;
+end $$;
