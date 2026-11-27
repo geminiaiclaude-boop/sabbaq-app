@@ -26,6 +26,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.launch
 
 /** What admin_geocode_audit and admin_region_report answer (0139, audit 16 §8.5 and §8.7). */
 object AdminInsights {
@@ -99,5 +100,49 @@ internal fun AdminRegionCard(session: AdminSession) {
                 color = MaterialTheme.colorScheme.error)
             SabbaqButton(stringResource(app.sabbaq.R.string.ss_retry), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, fillWidth = false)
         })
+    }
+}
+
+/** The block list searched by a number, an e-mail, a device id or a digest (0140, audit 17 §3.4), with lifting one. */
+@Composable
+internal fun BlocklistInspectCard(session: AdminSession) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var reason by remember { mutableStateOf("") }
+    var rows by remember { mutableStateOf<List<JsonObject>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    fun search() = scope.launch {
+        busy = true
+        SupabaseClient.adminRpc("admin_blocklist_inspect", buildJsonObject { put("p_query", query.trim()) }).fold(
+            { body -> rows = (Json.parseToJsonElement(body) as? JsonArray).orEmpty().mapNotNull { it as? JsonObject } },
+            { AdminToast.show(session.failureOf(it, if (app.sabbaq.LocaleManager.isArabic()) "تعذر البحث." else "Could not search.")) })
+        busy = false
+    }
+    SabbaqCard(title = stringResource(R.string.ad_block_inspect_title), subtitle = stringResource(R.string.ad_block_inspect_sub),
+        modifier = Modifier.testTag("admin-blocklist-inspect")) {
+        AdminField(stringResource(R.string.ad_block_inspect_query), query, { query = it.take(200) }, ltr = true)
+        SabbaqButton(stringResource(R.string.ad_block_inspect_search), busy = busy, enabled = query.trim().length >= 3, onClick = { search() })
+        rows?.let { list ->
+            if (list.isEmpty()) Text(stringResource(R.string.ad_block_inspect_none), style = MaterialTheme.typography.bodySmall)
+            else AdminField(stringResource(R.string.ad_sec_reason), reason, { reason = it.take(200) })
+            list.forEach { r ->
+                fun s(k: String) = (r[k] as? JsonPrimitive)?.contentOrNull
+                val digest = s("digest").orEmpty()
+                HorizontalDivider()
+                AdminFact(app.sabbaq.admin.AdminSecurity.kindLabel(s("kind").orEmpty(), app.sabbaq.LocaleManager.isArabic()), digest.take(12) + "…", ltr = true)
+                s("reason")?.let { AdminFact(stringResource(R.string.ad_sec_block_reason), it) }
+                val names = (r["accounts"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let { a -> (a["name"] as? JsonPrimitive)?.contentOrNull } }
+                if (names.isNotEmpty()) AdminFact(stringResource(R.string.ad_sec_block_others), names.joinToString("، "))
+                TextButton(enabled = reason.isNotBlank() && !busy, onClick = {
+                    scope.launch {
+                        busy = true
+                        app.sabbaq.admin.AdminRepository.unblockDigest(digest, reason).fold(
+                            { AdminToast.show(success(if (app.sabbaq.LocaleManager.isArabic()) "رُفع الحظر عن البصمة." else "The digest's block was lifted.")); search() },
+                            { AdminToast.show(session.failureOf(it, if (app.sabbaq.LocaleManager.isArabic()) "تعذر رفع الحظر." else "Could not lift the block.")) })
+                        busy = false
+                    }
+                }) { Text(stringResource(R.string.ad_sec_unblock_digest), color = MaterialTheme.colorScheme.error) }
+            }
+        }
     }
 }

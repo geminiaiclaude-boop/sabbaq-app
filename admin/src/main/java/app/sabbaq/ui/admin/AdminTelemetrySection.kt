@@ -134,6 +134,7 @@ internal fun AdminTelemetrySection(session: AdminSession, consume: () -> AdminRe
                 AdminNoticeLine(notice)
             }
         }
+        if (session.role == AdminRoles.FULL) item(key = "blocklist") { BlocklistInspectCard(session) }
         when (val current = view) {
             is TelemetryView.Diagnosis -> diagnosisItems(current.result, open)
             is TelemetryView.Fleet -> fleetItems(current.result, onDiagnose = { id -> supportId = id; search() })

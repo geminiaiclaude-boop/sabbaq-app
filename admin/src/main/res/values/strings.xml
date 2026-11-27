@@ -898,4 +898,9 @@
     <string name="ad_region_sub">From each phone's newest region report</string>
     <string name="ad_region_none">No reports yet.</string>
     <string name="ad_region_line">%1$d drivers · %2$.1f working zones on average</string>
+    <string name="ad_block_inspect_title">Block list lookup</string>
+    <string name="ad_block_inspect_sub">By a phone number, an e-mail, a device id or a digest, without opening an account.</string>
+    <string name="ad_block_inspect_query">Number, e-mail or id</string>
+    <string name="ad_block_inspect_search">Search the block list</string>
+    <string name="ad_block_inspect_none">Not on the block list.</string>
 </resources>

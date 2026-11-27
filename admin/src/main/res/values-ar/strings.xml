@@ -898,4 +898,9 @@
     <string name="ad_region_sub">من أحدث تقرير منطقة لكل جوال</string>
     <string name="ad_region_none">لا تقارير بعد.</string>
     <string name="ad_region_line">%1$d سائقًا · %2$.1f منطقة عاملة في المتوسط</string>
+    <string name="ad_block_inspect_title">فحص قائمة الحظر</string>
+    <string name="ad_block_inspect_sub">برقم جوال أو بريد أو معرّف جهاز أو بصمة، بلا فتح حساب.</string>
+    <string name="ad_block_inspect_query">الرقم أو البريد أو المعرّف</string>
+    <string name="ad_block_inspect_search">بحث في قائمة الحظر</string>
+    <string name="ad_block_inspect_none">ليس في قائمة الحظر.</string>
 </resources>
