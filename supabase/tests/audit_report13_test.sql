@@ -41,3 +41,15 @@ do $$ begin
     end;
     perform set_config('request.jwt.claim.sub', '', true);
 end $$;
+
+-- EF-22: a row an hour old that reached no phone is closed with its attempts.
+do $$
+declare v_id bigint;
+begin
+    insert into public.push_queue (driver_id, reason, created_at, attempts) values (null, 'ef22', now() - interval '2 hours', 7) returning id into v_id;
+    perform private.push_retry();
+    if (select result from public.push_queue where id = v_id) is distinct from 'expired after 7 attempts' then
+        raise exception 'EXPECTATION FAILED: the stale row was not closed: %', (select result from public.push_queue where id = v_id);
+    end if;
+    delete from public.push_queue where id = v_id;
+end $$;

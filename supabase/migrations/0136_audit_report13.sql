@@ -287,3 +287,55 @@ revoke all on function private.engine_policy_note_reserved() from public, anon, 
 drop trigger if exists engine_policies_note_reserved on public.engine_policies;
 create trigger engine_policies_note_reserved before insert or update of note on public.engine_policies
     for each row execute function private.engine_policy_note_reserved();
+
+-- EF-22 (1): every claim counts an attempt, and a row an hour old that no phone was reached by is closed with its reason
+-- («expired after N attempts»), not left with no result for the health card to read as stuck.
+alter table public.push_queue add column if not exists attempts integer not null default 0;
+create or replace function public.push_claim(p_limit integer default 50) returns table (id bigint, driver_id uuid, reason text)
+language sql security definer set search_path = pg_catalog, public as $$
+    update public.push_queue q set claimed_at = now(), attempts = q.attempts + 1
+    where q.id in (select p.id from public.push_queue p
+                   where p.sent_at is null and p.created_at >= now() - interval '1 hour'
+                     and (p.claimed_at is null or p.claimed_at < now() - interval '2 minutes')
+                   order by p.id limit least(greatest(coalesce(p_limit, 50), 1), 200)
+                   for update skip locked)
+    returning q.id, q.driver_id, q.reason
+$$;
+revoke all on function public.push_claim(integer) from public, anon, authenticated;
+do $$ begin
+    if exists (select 1 from pg_roles where rolname = 'service_role') then
+        execute 'grant execute on function public.push_claim(integer) to service_role';
+    end if;
+end $$;
+
+create or replace function private.push_retry() returns void
+language plpgsql security definer set search_path = pg_catalog, public as $$
+begin
+    update public.push_queue set result = 'expired after ' || attempts || ' attempts'
+    where sent_at is null and result is null and created_at <= now() - interval '1 hour';
+    if exists (select 1 from public.push_queue where sent_at is null and created_at > now() - interval '1 hour'
+               and created_at < now() - interval '30 seconds'
+               and (claimed_at is null or claimed_at < now() - interval '2 minutes')) then
+        perform private.push_kick();
+    end if;
+end $$;
+revoke all on function private.push_retry() from public, anon, authenticated;
+
+-- EF-22 (2): one wake-up per transaction: a block or unblock queued its push through the drivers' trigger and woke the
+-- function again itself; the queued rows are all taken by the first call.
+create or replace function private.push_kick() returns void
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_secret text; v_url text := private.functions_url();
+begin
+    if current_setting('sabbaq.push_kicked', true) = txid_current()::text then return; end if;
+    perform set_config('sabbaq.push_kicked', txid_current()::text, true);
+    if v_url is not null and exists (select 1 from pg_extension where extname = 'pg_net') then
+        select secret into v_secret from private.push_secret where id = 1;
+        execute $q$select net.http_post(
+            url := $2 || '/push-send',
+            headers := jsonb_build_object('Content-Type', 'application/json', 'x-sabbaq-push', $1),
+            body := '{}'::jsonb, timeout_milliseconds := 5000)$q$ using v_secret, v_url;
+    end if;
+exception when others then null;  -- a push is a bonus: never fail the write that queued it
+end $$;
+revoke all on function private.push_kick() from public, anon, authenticated;
