@@ -107,7 +107,8 @@ class AdminSessionModel : ViewModel() {
         NotificationCenter.clear()
         // Drivers' support photos and voice notes cached while reading the inbox do not outlive the session.
         app.sabbaq.support.SupportFiles.clear()
-        viewModelScope.launch { SupabaseClient.revokeSession() }
+        // Not cancelled with the screen (audit 18 M1): signing out and closing the app at once still ends the server session.
+        viewModelScope.launch(kotlinx.coroutines.NonCancellable) { SupabaseClient.revokeSession() }
     }
 
     /** The server refused the panel: no longer an administrator, or the session is gone. Signed out, with the reason. */
@@ -133,7 +134,8 @@ class AdminActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Light status-bar icons over the navy bar, as the drivers' app (audit 18 M1).
+        enableEdgeToEdge(statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         // The recent-apps picture of the panel is hidden (audit 18 C2); the owner's own screenshots stay possible, which
         // FLAG_SECURE would forbid (they are sent to support and development).
         if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
@@ -197,6 +199,8 @@ class AdminActivity : AppCompatActivity() {
                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text(stringResource(R.string.admin_resume_failed), style = MaterialTheme.typography.bodyMedium)
                                 TextButton(onClick = session::resume) { Text(stringResource(R.string.admin_resume_retry)) }
+                                // Another account, or none: never a dead end (audit 18 M1).
+                                TextButton(onClick = { loginFlow.reset(); session.signOut() }) { Text(stringResource(R.string.admin_resume_sign_out)) }
                             }
                         }
                         AdminRoute.SIGN_IN -> LoginScreen(

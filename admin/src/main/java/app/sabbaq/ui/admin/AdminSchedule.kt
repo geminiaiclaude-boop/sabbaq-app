@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -20,9 +22,11 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** When a notification or an announcement goes out (0123): now, or a day of the coming week at a time of day. */
+/** When a notification or an announcement goes out (0123): now, or a day up to 89 days ahead at a time of day. */
 internal object SendTime {
+    /** The days offered as chips; any later day up to [MAX_DAY] is typed (audit 18 M3: the server takes 90 days). */
     const val DAYS = 7
+    const val MAX_DAY = 89
     private val TIME = Regex("^([01]?\\d|2[0-3]):([0-5]\\d)$")
 
     /** [dayOffset] days from [today] at [time] «HH:MM» (24 hours) in [zone]; null for a malformed time. */
@@ -55,6 +59,7 @@ internal fun SendTimePicker(later: Boolean, onLater: (Boolean) -> Unit, day: Int
     }
     if (!later) return
     val format = DateTimeFormatter.ofPattern("EEE d/M", if (ar) Locale.forLanguageTag("ar") else Locale.ENGLISH)
+    var typed by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(if (day >= SendTime.DAYS) day.toString() else "") }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         (0 until SendTime.DAYS).forEach { d ->
             SabbaqChip(selected = day == d, onClick = { onDay(d) }, enabled = enabled, modifier = Modifier.testTag("admin-send-day-$d"), label = {
@@ -62,10 +67,17 @@ internal fun SendTimePicker(later: Boolean, onLater: (Boolean) -> Unit, day: Int
             })
         }
     }
+    // A later day, typed as days from today (8 to 89): the chips cover the coming week.
+    AdminField(stringResource(R.string.ad_send_days_ahead), typed, { v ->
+        typed = app.sabbaq.admin.AdminInputs.normalizeDigits(v).filter { it in '0'..'9' }.take(2)
+        typed.toIntOrNull()?.takeIf { it in 0..SendTime.MAX_DAY }?.let(onDay)
+    }, ltr = true, hint = "30", enabled = enabled, modifier = Modifier.testTag("admin-send-days-ahead"))
     AdminField(stringResource(R.string.ad_send_clock), time, { v -> onTime(app.sabbaq.admin.AdminInputs.normalizeDigits(v).filter { it in '0'..'9' || it == ':' }.take(5)) }, ltr = true,
         hint = "21:30", enabled = enabled, modifier = Modifier.testTag("admin-send-clock"))
     val at = SendTime.at(day, time)
     val problem = SendTime.problem(at)
-    Text(problem ?: stringResource(R.string.ad_send_at_line, formatDateTime(at)), style = MaterialTheme.typography.bodySmall,
+    // The phone's own time zone named, so a time read from elsewhere is not taken as Riyadh's (audit 18 M3).
+    val zone = java.time.ZonedDateTime.now().format(DateTimeFormatter.ofPattern("'GMT'xxx"))
+    Text(problem ?: (stringResource(R.string.ad_send_at_line, formatDateTime(at)) + " ($zone)"), style = MaterialTheme.typography.bodySmall,
         color = if (problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
 }

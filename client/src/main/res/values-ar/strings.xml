@@ -1254,4 +1254,5 @@
     <string name="pay_cancel_q">يُسحب الطلب ولا تراجعه الإدارة، ويمكنك إرسال طلب مصحّح بعده مباشرة. أتلغيه؟</string>
     <string name="pay_cancel_failed">تعذر إلغاء الطلب. أعد المحاولة.</string>
     <string name="sup_older">رسائل أقدم</string>
+    <string name="login_admin_not_kept">دخلت، لكن تعذّر حفظ الجلسة على هذا الجوال: ستسجّل الدخول من جديد عند التشغيل التالي.</string>
 </resources>

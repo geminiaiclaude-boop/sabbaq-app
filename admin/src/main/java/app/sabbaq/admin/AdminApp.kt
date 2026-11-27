@@ -14,6 +14,9 @@ import kotlinx.coroutines.launch
  * services, jobs, telemetry or crash reports start here, so an administrator's phone never counts in the fleet's numbers.
  */
 class AdminApp : Application() {
+    /** The app's own work, kept for its life; one failure never cancels the rest (audit 18 M1). */
+    private val appScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         // The per-app language set from the system's settings arrives as a configuration change (audit A3-21).
@@ -35,7 +38,7 @@ class AdminApp : Application() {
         SupabaseClient.clearSession(forget = false)
         // The city list, so a driver's page names the city a phone reports from the first open (review 2026-11-24: it
         // was read only after the zones card had been opened).
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+        appScope.launch {
             runCatching { app.sabbaq.service.maps.MapPackStore.cities(this@AdminApp) }
         }
     }

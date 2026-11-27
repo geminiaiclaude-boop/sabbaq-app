@@ -273,8 +273,10 @@ fun LoginScreen(
 
     /** An administrator in the administration app: kept signed in for its next start, no licence asked. */
     fun completeAdminLogin() {
-        AndroidSettings.Secure.getString(context.contentResolver, AndroidSettings.Secure.ANDROID_ID)
-            ?.takeIf { it.isNotBlank() }?.let { SupabaseClient.persistAdminSession(it) }
+        // A session that could not be kept is said (audit 18 M2): the panel opens, and the next start asks to sign in.
+        val kept = AndroidSettings.Secure.getString(context.contentResolver, AndroidSettings.Secure.ANDROID_ID)
+            ?.takeIf { it.isNotBlank() }?.let { SupabaseClient.persistAdminSession(it) } == true
+        if (!kept) android.widget.Toast.makeText(context, context.getString(R.string.login_admin_not_kept), android.widget.Toast.LENGTH_LONG).show()
         clearPhoneInput()
         journey = AuthJourney.Idle
         onLoginSuccess()
@@ -304,7 +306,8 @@ fun LoginScreen(
                 val adminResult = SupabaseClient.isAdmin(token)
                 when {
                     adminResult.isFailure -> {
-                        SupabaseClient.clearSession()
+                        // The server session ends too, not only this phone's copy (audit 18 M2).
+                        SupabaseClient.revokeSession()
                         errorMessage = context.getString(R.string.login_err_confirm_account)
                     }
                     adminResult.getOrThrow() -> completeAdminLogin()
@@ -710,7 +713,8 @@ fun LoginScreen(
                             nameError = nameError,
                             serverError = errorMessage,
                             // A forced update is never a dead end: the button downloads and installs it (or opens the page).
-                            onUpdate = if (errorMessage != null && SupabaseClient.appUpdateRequired) ({
+                            // The administration app installs no drivers' update (audit 18 M2).
+                            onUpdate = if (!adminSignIn && errorMessage != null && SupabaseClient.appUpdateRequired) ({
                                 infoMessage = context.getString(R.string.login_update_downloading)
                                 scope.launch { startForcedUpdate(context) }
                             }) else null,

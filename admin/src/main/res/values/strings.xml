@@ -903,4 +903,6 @@
     <string name="ad_block_inspect_query">Number, e-mail or id</string>
     <string name="ad_block_inspect_search">Search the block list</string>
     <string name="ad_block_inspect_none">Not on the block list.</string>
+    <string name="admin_resume_sign_out">Sign out</string>
+    <string name="ad_send_days_ahead">Or days from today (8–89)</string>
 </resources>

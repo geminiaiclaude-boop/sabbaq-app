@@ -903,4 +903,6 @@
     <string name="ad_block_inspect_query">الرقم أو البريد أو المعرّف</string>
     <string name="ad_block_inspect_search">بحث في قائمة الحظر</string>
     <string name="ad_block_inspect_none">ليس في قائمة الحظر.</string>
+    <string name="admin_resume_sign_out">تسجيل الخروج</string>
+    <string name="ad_send_days_ahead">أو بعد كم يومًا من اليوم (8–89)</string>
 </resources>

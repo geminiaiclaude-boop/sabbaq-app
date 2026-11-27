@@ -1247,4 +1247,5 @@ Write your problem or question and our team will reply here during working hours
     <string name="pay_cancel_q">The request is withdrawn and the administration does not review it. You can send a corrected one right after. Cancel it?</string>
     <string name="pay_cancel_failed">Could not cancel the request. Try again.</string>
     <string name="sup_older">Older messages</string>
+    <string name="login_admin_not_kept">You are in, but this phone could not keep the session: you will sign in again at the next start.</string>
 </resources>

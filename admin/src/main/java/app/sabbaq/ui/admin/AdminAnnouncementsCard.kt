@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -107,6 +108,9 @@ internal object AdminAnnouncements {
             "bad_button_label" -> if (ar) "لكل زر كلمات من 1 إلى ${Announcements.MAX_LABEL} حرفًا." else "Each button needs 1 to ${Announcements.MAX_LABEL} characters."
             "bad_button_url" -> if (ar) "رابط الزر يجب أن يبدأ بـ https:// أو يكون صفحة من صفحات سبّاق." else "A button link must start with https:// or be one of Sabbaq's pages."
             "bad_buttons" -> if (ar) "ثلاثة أزرار على الأكثر." else "Three buttons at most."
+            "bad_send_at" -> if (ar) "اختر وقتًا بعد دقيقة على الأقل وخلال 90 يومًا." else "Choose a time at least a minute ahead and within 90 days."
+            "bad_audience" -> if (ar) "الجمهور غير معروف." else "The audience is not known."
+            "bad_icon" -> if (ar) "الأيقونة غير معروفة." else "The icon is not known."
             else -> if (ar) "رفض الخادم الإعلان ($code)." else "The server refused the announcement ($code)."
         }
     }
@@ -123,13 +127,13 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
     val ar = LocaleManager.isArabic()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    var title by remember { mutableStateOf("") }
-    var body by remember { mutableStateOf("") }
-    var icon by remember { mutableStateOf("campaign") }
-    var audience by remember { mutableStateOf("all") }
-    var days by remember { mutableStateOf<Int?>(7) }
-    val labels = remember { mutableStateListOf<String>() }
-    val urls = remember { mutableStateListOf<String>() }
+    var title by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var body by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var icon by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("campaign") }
+    var audience by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("all") }
+    var days by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(7) }
+    val labels = androidx.compose.runtime.saveable.rememberSaveable(saver = stringListSaver()) { mutableStateListOf<String>() }
+    val urls = androidx.compose.runtime.saveable.rememberSaveable(saver = stringListSaver()) { mutableStateListOf<String>() }
     var notice by remember { mutableStateOf<AdminNotice?>(null) }
     var busy by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
@@ -138,11 +142,11 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
     var reload by remember { mutableIntStateOf(0) }
     // A failed load shows its failure and «إعادة المحاولة», not «جارٍ التحميل» for ever.
     var loadFailed by remember { mutableStateOf(false) }
-    var later by remember { mutableStateOf(false) }
+    var later by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     // One id per announcement written: a retry after a lost answer publishes it once (0138, audit 15 §8.2).
-    var publishId by remember { mutableStateOf(java.util.UUID.randomUUID().toString()) }
-    var day by remember { mutableIntStateOf(1) }
-    var time by remember { mutableStateOf("09:00") }
+    var publishId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(java.util.UUID.randomUUID().toString()) }
+    var day by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(1) }
+    var time by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("09:00") }
 
     LaunchedEffect(reload) {
         loadFailed = false
@@ -284,3 +288,7 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
             }, onDismiss = { stopping = null })
     }
 }
+
+/** A list of texts kept across a rotation. */
+private fun stringListSaver() = androidx.compose.runtime.saveable.listSaver<androidx.compose.runtime.snapshots.SnapshotStateList<String>, String>(
+    save = { it.toList() }, restore = { it.toMutableStateList() })
