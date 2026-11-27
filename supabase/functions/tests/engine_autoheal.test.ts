@@ -67,7 +67,7 @@ Deno.test("the model's after_accept is dropped before the profile is submitted",
   packageWith({ passes: true, applied: 1, harms: [] });
   Deno.env.set("ANTHROPIC_API_KEY", "k");
   rpcs({ autoheal_authorized: true, autoheal_samples: [{ reason: "no_accept", nodes: [{ i: 0, p: -1, t: "قبول" }] }], autoheal_submit: { ok: true, version: 12 } });
-  fake.model = () => ({ stop_reason: "end_turn", content: [{ type: "text", text: 'Here: {"id":"p1","accept":{"text":"قبول"},"after_accept":[{"tap":"x"}]}' }] });
+  fake.model = () => ({ stop_reason: "end_turn", content: [{ type: "text", text: 'An example {"a":1}, then the profile: {"id":"p1","when":[{"starts":"قبول"}],"accept":{"text":"قبول"},"after_accept":[{"tap":"x"}]}' }] });
   const res = await handler(post({ provider: "jeeny", version: "24.1.0" }, secret));
   assert((await res.json()).ok === true, "submitted");
   const submit = fake.log.find((l) => l.name === "autoheal_submit")!.args as Record<string, Record<string, unknown>>;
@@ -87,7 +87,7 @@ for (const [what, setup, reason] of [
     fake.reset();
     Deno.env.set("ANTHROPIC_API_KEY", "k");
     rpcs({ autoheal_authorized: true, autoheal_samples: [{ reason: "no_accept", nodes: [] }], autoheal_submit: { ok: true } });
-    fake.model = () => ({ stop_reason: "end_turn", content: [{ type: "text", text: '{"id":"p1","accept":{"find":[{"starts":"x"}]}}' }] });
+    fake.model = () => ({ stop_reason: "end_turn", content: [{ type: "text", text: '{"id":"p1","when":[{"starts":"x"}],"accept":{"find":[{"starts":"x"}]}}' }] });
     await setup();
     try {
       const res = await handler(post({ provider: "jeeny", version: "24.1.0" }, secret));
@@ -112,7 +112,7 @@ Deno.test("no engine package deployed with the function: nothing is submitted", 
   fake.reset();
   Deno.env.set("ANTHROPIC_API_KEY", "k");
   rpcs({ autoheal_authorized: true, autoheal_samples: [{ reason: "no_accept", nodes: [] }], autoheal_submit: { ok: true } });
-  fake.model = () => ({ stop_reason: "end_turn", content: [{ type: "text", text: '{"id":"p1","accept":{"find":[{"starts":"x"}]}}' }] });
+  fake.model = () => ({ stop_reason: "end_turn", content: [{ type: "text", text: '{"id":"p1","when":[{"starts":"x"}],"accept":{"find":[{"starts":"x"}]}}' }] });
   // A package without the gate (or none at all) leaves the bridge undefined.
   // deno-lint-ignore no-explicit-any
   const saved = (globalThis as any).sabbaq_engine; (globalThis as any).sabbaq_engine = undefined;
