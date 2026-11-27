@@ -870,4 +870,23 @@
     <string name="ad_phone_access_wrong">%1$d wrong passwords · %2$d wrong reset codes · %3$d asks about unregistered numbers</string>
     <string name="ad_phone_access_resets">Passwords set with the administration code: %1$d</string>
     <string name="ad_phone_access_limited">The server stopped %1$d senders at the try limit: possibly password guessing or number listing.</string>
+    <string name="ad_pay_search">Search by transfer number, name or phone</string>
+    <string name="ad_pay_shown">%1$d of %2$d shown</string>
+    <string name="ad_pay_more">Older requests</string>
+    <string name="ad_pay_refunded">Reversed</string>
+    <string name="ad_pay_cancelled">Cancelled by the driver</string>
+    <string name="ad_pay_refund">Reverse the transfer</string>
+    <string name="ad_pay_refund_reason">Reason for reversing (the driver sees it)</string>
+    <string name="ad_pay_refund_q">The transfer of %1$s is reversed, %2$s are taken from the subscription, and they are told why: «%3$s». Reverse it?</string>
+    <string name="ad_fraud_title">Abuse signals (30 days)</string>
+    <string name="ad_fraud_none">No signals.</string>
+    <string name="ad_fraud_references">Transfer numbers or receipts tried again</string>
+    <string name="ad_fraud_referrals">Referrals refused</string>
+    <string name="ad_fraud_fingerprints">Accounts reporting many fingerprints</string>
+    <string name="ad_fraud_devices">Devices with more than one account</string>
+    <string name="ad_fraud_refunded">Transfers reversed: %1$d</string>
+    <string name="ad_codes_revoke_batch">Revoke the batch</string>
+    <string name="ad_codes_revoke_batch_n">Revoke %1$d unused codes</string>
+    <string name="ad_codes_revoke_reason">Reason for revoking a batch</string>
+    <string name="ad_codes_revoke_batch_q">Every unused code of the batch «%1$s» is revoked and stops working. Reason: «%2$s». Revoke them?</string>
 </resources>

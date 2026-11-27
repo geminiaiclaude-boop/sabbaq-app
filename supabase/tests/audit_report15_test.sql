@@ -92,3 +92,70 @@ do $$ begin
         raise exception 'EXPECTATION FAILED: a good group notification refused';
     end if;
 end $$;
+
+-- §8: a refund takes the months back, a batch is revoked, one id gives days once, a driver cancels a pending request,
+-- the requests page finds a number, push tokens skip a refused account, the older support page and the unread count.
+do $$
+declare v_admin uuid := '13800000-0000-0000-0000-000000000010'; v_drv uuid := '13800000-0000-0000-0000-000000000011';
+        v_bad uuid := '13800000-0000-0000-0000-000000000012'; v_req bigint; r jsonb; v_until timestamptz; v_id uuid := gen_random_uuid();
+        v_secret text;
+begin
+    insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
+        (v_admin, 'r15s8a@test.invalid', '{"provider":"google"}', '{}'), (v_drv, 'r15s8d@test.invalid', '{"provider":"google"}', '{}'),
+        (v_bad, 'r15s8b@test.invalid', '{"provider":"google"}', '{}');
+    insert into public.drivers (id, full_name, pro_until) values (v_drv, 'S8 driver', now() + interval '70 days'), (v_admin, 'S8 admin', null);
+    insert into public.drivers (id, full_name, status) values (v_bad, 'S8 bad', 'rejected');
+    insert into public.admins (user_id) values (v_admin);
+    perform set_config('request.jwt.claim.sub', v_admin::text, true);
+
+    -- 8.1
+    insert into public.payment_requests (driver_id, country, months, amount_minor, currency, transfer_reference, status)
+    values (v_drv, 'SA', 1, 1000, 'SAR', 'R15S8-REF-1', 'approved') returning id into v_req;
+    r := public.admin_refund_payment(v_req, 'chargeback');
+    if (select status from public.payment_requests where id = v_req) <> 'refunded' then raise exception 'EXPECTATION FAILED: refund status'; end if;
+    if (select pro_until from public.drivers where id = v_drv) > now() + interval '45 days' then raise exception 'EXPECTATION FAILED: the month was not taken back'; end if;
+    insert into public.activation_codes (code, days, batch) values ('R15A-AAAA-AAAA-AAA1', 30, 'r15-batch'), ('R15A-AAAA-AAAA-AAA2', 30, 'r15-batch');
+    r := public.admin_revoke_batch('r15-batch', 'leaked');
+    if (r ->> 'revoked')::int <> 2 then raise exception 'EXPECTATION FAILED: revoke batch: %', r; end if;
+
+    -- 8.2
+    select pro_until into v_until from public.drivers where id = v_drv;
+    perform public.admin_grant_days(v_drv, 5, null, v_id);
+    perform public.admin_grant_days(v_drv, 5, null, v_id);
+    if (select pro_until from public.drivers where id = v_drv) > greatest(v_until, now()) + interval '5 days 1 minute' then
+        raise exception 'EXPECTATION FAILED: one id gave the days twice';
+    end if;
+
+    -- 8.3
+    r := public.admin_payment_requests_page(null, 'R15S8-REF', 0, 10);
+    if (r ->> 'total')::int <> 1 then raise exception 'EXPECTATION FAILED: the page did not find the number: %', r; end if;
+
+    -- 8.4
+    insert into public.payment_requests (driver_id, country, months, amount_minor, currency, transfer_reference)
+    values (v_drv, 'SA', 1, 1000, 'SAR', 'R15S8-REF-2');
+    perform set_config('request.jwt.claim.sub', v_drv::text, true);
+    r := public.cancel_my_payment_request();
+    if not coalesce((r ->> 'ok')::boolean, false) then raise exception 'EXPECTATION FAILED: cancel: %', r; end if;
+    if public.my_notifications_unread() < 0 then raise exception 'EXPECTATION FAILED: unread count'; end if;
+    r := public.support_my_older(now(), gen_random_uuid(), 10);
+    if r -> 'messages' is null then raise exception 'EXPECTATION FAILED: older page'; end if;
+
+    -- 8.7
+    insert into public.push_tokens (token, driver_id) values (repeat('g', 30), v_drv), (repeat('h', 30), v_bad);
+    select secret into v_secret from private.push_secret where id = 1;
+    if v_secret is not null then
+        r := public.push_tokens_page(v_secret, null, null, 1000);
+        if exists (select 1 from jsonb_array_elements(r) t where t ->> 'driver_id' = v_bad::text) then
+            raise exception 'EXPECTATION FAILED: a refused account''s token was served';
+        end if;
+    end if;
+
+    reset role;
+    delete from public.push_tokens where driver_id in (v_drv, v_bad);
+    delete from public.activation_codes where batch = 'r15-batch';
+    delete from public.payment_requests where driver_id = v_drv;
+    delete from public.driver_notifications where driver_id in (v_drv, v_admin);
+    delete from public.admins where user_id = v_admin;
+    delete from public.drivers where id in (v_drv, v_bad, v_admin);
+    delete from auth.users where id in (v_admin, v_drv, v_bad);
+end $$;

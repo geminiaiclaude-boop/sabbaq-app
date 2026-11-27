@@ -75,6 +75,9 @@ data class SupportThread(
 )
 
 object SupportConversation {
+    /** The newest messages support_my_thread sends (SupabaseClient.fetchSupportThread). */
+    const val PAGE = 100
+
     /** The server's limit is 20 messages in a sliding hour (0033): a refused message is tried again an hour later. */
     const val RATE_LIMIT_WAIT_MS = 60L * 60 * 1000
 

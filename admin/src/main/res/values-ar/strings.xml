@@ -870,4 +870,23 @@
     <string name="ad_phone_access_wrong">كلمة مرور خاطئة %1$d · رمز استعادة خاطئ %2$d · سؤال عن رقم غير مسجّل %3$d</string>
     <string name="ad_phone_access_resets">كلمات مرور جديدة برمز الإدارة: %1$d</string>
     <string name="ad_phone_access_limited">أوقف الخادم %1$d مرسلًا بلغ حد المحاولات: قد يكون تخمينًا لكلمات المرور أو حصرًا للأرقام.</string>
+    <string name="ad_pay_search">بحث برقم التحويل أو الاسم أو الجوال</string>
+    <string name="ad_pay_shown">يظهر %1$d من %2$d</string>
+    <string name="ad_pay_more">طلبات أقدم</string>
+    <string name="ad_pay_refunded">مسترد</string>
+    <string name="ad_pay_cancelled">ألغاه السائق</string>
+    <string name="ad_pay_refund">استرداد التحويل</string>
+    <string name="ad_pay_refund_reason">سبب الاسترداد (يصل السائق)</string>
+    <string name="ad_pay_refund_q">يُلغى تحويل %1$s، وتُخصم %2$s من اشتراكه، ويُبلَّغ بالسبب: «%3$s». أتسترده؟</string>
+    <string name="ad_fraud_title">مؤشرات الاحتيال (30 يومًا)</string>
+    <string name="ad_fraud_none">لا مؤشرات.</string>
+    <string name="ad_fraud_references">أرقام تحويل أو إيصالات مكررة</string>
+    <string name="ad_fraud_referrals">دعوات رُفضت</string>
+    <string name="ad_fraud_fingerprints">حسابات أبلغت بصمات كثيرة</string>
+    <string name="ad_fraud_devices">أجهزة عليها أكثر من حساب</string>
+    <string name="ad_fraud_refunded">تحويلات استُردت: %1$d</string>
+    <string name="ad_codes_revoke_batch">إلغاء الدفعة</string>
+    <string name="ad_codes_revoke_batch_n">إلغاء %1$d كود غير مستخدم</string>
+    <string name="ad_codes_revoke_reason">سبب إلغاء دفعة</string>
+    <string name="ad_codes_revoke_batch_q">تُلغى كل أكواد الدفعة «%1$s» التي لم تُستخدم، ولا تعمل بعدها. السبب: «%2$s». أتلغيها؟</string>
 </resources>

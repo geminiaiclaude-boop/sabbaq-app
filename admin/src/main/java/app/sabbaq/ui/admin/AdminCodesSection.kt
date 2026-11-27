@@ -128,7 +128,7 @@ internal fun AdminCodesSection(session: AdminSession) {
             Text((if (LocaleManager.isArabic()) "أنشئ دفعات محددة المدة وصدّر الأكواد المتاحة فقط." else "Create fixed-duration batches and export the available codes only."), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        stats?.let { st -> item(key = "stats") { CodeStatsCard(st) } }
+        stats?.let { st -> item(key = "stats") { CodeStatsCard(st, session) { reload++ } } }
         if (stats == null && statsFailed) item(key = "stats-failed") {
             Text(stringResource(R.string.ad_code_stats_failed), color = MaterialTheme.colorScheme.error)
         }
@@ -242,7 +242,21 @@ internal fun AdminCodesSection(session: AdminSession) {
 /** Activation codes at a glance: what is left to sell, what was used, per duration and per batch. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CodeStatsCard(st: AdminCodeStats) {
+private fun CodeStatsCard(st: AdminCodeStats, session: AdminSession, onChanged: () -> Unit) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var revoking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var reason by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    revoking?.let { batch ->
+        AdminConfirm(stringResource(R.string.ad_codes_revoke_batch), stringResource(R.string.ad_codes_revoke_batch_q, batch, reason),
+            stringResource(R.string.ad_codes_revoke_batch), onConfirm = {
+                revoking = null
+                scope.launch {
+                    app.sabbaq.admin.AdminPayments.revokeBatch(batch, reason).fold(
+                        { n -> AdminToast.show(success(if (LocaleManager.isArabic()) "أُلغي $n كود من الدفعة." else "$n codes of the batch were revoked.")); onChanged() },
+                        { AdminToast.show(session.failureOf(it, if (LocaleManager.isArabic()) "تعذر إلغاء الدفعة." else "Could not revoke the batch.")) })
+                }
+            }, onDismiss = { revoking = null })
+    }
     SabbaqCard(title = stringResource(R.string.ad_code_statistics)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             CodeStat(stringResource(R.string.ad_available), st.available)
@@ -263,7 +277,14 @@ private fun CodeStatsCard(st: AdminCodeStats) {
             st.byBatch.forEach { b ->
                 AdminFact(b.batch.ifBlank { stringResource(R.string.ad_unnamed) },
                     stringResource(R.string.ad_available_redeemed_total, b.available, b.redeemed, b.total))
+                // A leaked batch is revoked in one call, with a reason (0138, audit 15 §8.1).
+                if (b.batch.isNotBlank() && b.available > 0 && AdminRoles.can(session.role, AdminRoles.Ability.REVOKE_BATCH))
+                    androidx.compose.material3.TextButton(onClick = { if (reason.isNotBlank()) revoking = b.batch }, enabled = reason.isNotBlank()) {
+                        Text(stringResource(R.string.ad_codes_revoke_batch_n, b.available), color = MaterialTheme.colorScheme.error)
+                    }
             }
+            if (st.byBatch.any { it.batch.isNotBlank() && it.available > 0 } && AdminRoles.can(session.role, AdminRoles.Ability.REVOKE_BATCH))
+                AdminField(stringResource(R.string.ad_codes_revoke_reason), reason, { reason = it.take(200) })
         }
     }
 }

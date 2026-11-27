@@ -87,6 +87,13 @@ object NotificationCenter {
     suspend fun refresh(): Boolean = syncMutex.withLock {
         val key = SupabaseClient.accountKey() ?: return@withLock false
         if (accountRules) addAccountItems(key)
+        // Nothing unread on the server, nothing unread here and no receipt to send: the list is not fetched again
+        // (0138, audit 15 §8.8: the bell's sync downloaded 50 notifications every time). A server before 0138 fetches.
+        val serverUnread = SupabaseClient.driverRpc("my_notifications_unread").getOrNull()?.trim()?.toIntOrNull()
+        if (serverUnread == 0 && _state.value.owner == key && NotificationInbox.unread(_state.value) == 0 && _state.value.pendingReadIds.isEmpty()) {
+            _lastFailure.value = null
+            return@withLock true
+        }
         val result = SupabaseClient.fetchNotifications()
         val fetched = result.getOrNull() ?: run {
             _lastFailure.value = SupabaseClient.featureFailureOf(result.exceptionOrNull())

@@ -62,6 +62,11 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<String?>("pending") }
     var rows by remember { mutableStateOf<List<AdminPayments.AdminRequest>>(emptyList()) }
+    // Searched and paged on the server (0138, audit 15 §8.3): a number from months ago is found, past the 200 newest.
+    var search by remember { mutableStateOf("") }
+    var total by remember { mutableIntStateOf(0) }
+    var hasMore by remember { mutableStateOf(false) }
+    var refunding by remember { mutableStateOf<AdminPayments.AdminRequest?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<AdminNotice?>(null) }
@@ -72,12 +77,41 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
     // The request and the decision waiting for the administrator's yes: a tap moves money and months.
     var reviewing by remember { mutableStateOf<Pair<AdminPayments.AdminRequest, Boolean>?>(null) }
 
-    LaunchedEffect(reload, status) {
+    LaunchedEffect(reload, status, search) {
+        if (search.isNotEmpty()) kotlinx.coroutines.delay(400)
         busy = true
-        AdminPayments.adminRequests(status).fold({ rows = it }, {
+        AdminPayments.requestsPage(status, search, 0).fold({ rows = it.items; total = it.total; hasMore = it.hasMore }, {
             message = session.failureOf(it, if (ar) "تعذر تحميل طلبات الدفع." else "Could not load the payment requests.")
         })
         busy = false
+    }
+
+    fun more() = scope.launch {
+        busy = true
+        AdminPayments.requestsPage(status, search, rows.size).fold({ p ->
+            rows = (rows + p.items).distinctBy { it.id }; total = p.total; hasMore = p.hasMore
+        }, { message = session.failureOf(it, if (ar) "تعذر تحميل المزيد." else "Could not load more.") })
+        busy = false
+    }
+
+    refunding?.let { r ->
+        val reason = notes[r.id].orEmpty()
+        AdminConfirm(
+            title = stringResource(R.string.ad_pay_refund),
+            text = stringResource(R.string.ad_pay_refund_q, r.name ?: "—", app.sabbaq.ui.ArabicCount.months(r.months), reason),
+            confirm = stringResource(R.string.ad_pay_refund),
+            onConfirm = {
+                refunding = null
+                scope.launch {
+                    busy = true
+                    AdminPayments.refund(r.id, reason).fold({ error ->
+                        message = if (error != null) failure(AdminPayments.reviewErrorText(error, ar))
+                            else success(if (ar) "استُرد التحويل وخُصمت مدته وأُبلغ السائق." else "Reversed; its time was taken back and the driver told.")
+                        reload++
+                    }, { message = session.failureOf(it, if (ar) "تعذر الاسترداد." else "Could not reverse it.") })
+                    busy = false
+                }
+            }, onDismiss = { refunding = null })
     }
 
     fun review(r: AdminPayments.AdminRequest, approve: Boolean) = scope.launch {
@@ -134,12 +168,15 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
         modifier = Modifier.testTag("admin-payments")) {
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf("pending" to (stringResource(R.string.ad_pending)), "approved" to (stringResource(R.string.ad_approved_2)),
-                "rejected" to (stringResource(R.string.ad_rejected_3)), null to (stringResource(app.sabbaq.R.string.afe_target_all))).forEach { (key, label) ->
+                "rejected" to (stringResource(R.string.ad_rejected_3)), "refunded" to stringResource(R.string.ad_pay_refunded),
+                "cancelled" to stringResource(R.string.ad_pay_cancelled), null to (stringResource(app.sabbaq.R.string.afe_target_all))).forEach { (key, label) ->
                 SabbaqChip(selected = status == key, onClick = { status = key }, label = { Text(label) })
             }
         }
+        AdminField(stringResource(R.string.ad_pay_search), search, { search = it.take(40) })
         if (rows.isEmpty() && !busy) Text(stringResource(R.string.ad_no_requests), style = MaterialTheme.typography.bodySmall)
-        AdminCapNote(rows.size, AdminPayments.REQUESTS_CAP)
+        if (total > 0) Text(stringResource(R.string.ad_pay_shown, rows.size, total), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         rows.forEach { r ->
             HorizontalDivider()
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -179,13 +216,54 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
                             onClick = { reviewing = r to false }, modifier = Modifier.weight(1f))
                     }
                 } else {
-                    Text(if (r.status == "approved") (stringResource(R.string.ad_approved_3)) else (stringResource(R.string.ad_rejected_4)),
-                        color = if (r.status == "approved") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                    Text(when (r.status) {
+                        "approved" -> stringResource(R.string.ad_approved_3)
+                        "refunded" -> stringResource(R.string.ad_pay_refunded)
+                        "cancelled" -> stringResource(R.string.ad_pay_cancelled)
+                        else -> stringResource(R.string.ad_rejected_4)
+                    }, color = if (r.status == "approved") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                    // A transfer found refunded or approved by mistake is reversed with a reason (0138, audit 15 §8.1).
+                    if (r.status == "approved") {
+                        AdminField(stringResource(R.string.ad_pay_refund_reason), notes[r.id].orEmpty(), { notes[r.id] = it.take(200) }, enabled = !busy)
+                        SabbaqButton(stringResource(R.string.ad_pay_refund), enabled = !busy && !notes[r.id].isNullOrBlank(),
+                            style = SabbaqButtonStyle.Secondary, onClick = { refunding = r })
+                    }
                 }
             }
         }
+        if (hasMore) SabbaqButton(stringResource(R.string.ad_pay_more), onClick = { more() }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
         AdminNoticeLine(message)
         SabbaqButton(stringResource(R.string.ad_reload), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
+    }
+    AdminFraudSignalsCard(session)
+}
+
+/** The signals of abuse for the payments administrators (0138, audit 15 §8.5). */
+@Composable
+private fun AdminFraudSignalsCard(session: AdminSession) {
+    val ar = LocaleManager.isArabic()
+    var data by remember { mutableStateOf<Result<AdminPayments.FraudSignals>?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(reload) { data = AdminPayments.fraudSignals() }
+    SabbaqCard(title = stringResource(R.string.ad_fraud_title), modifier = Modifier.testTag("admin-fraud")) {
+        val r = data ?: run { Text(stringResource(app.sabbaq.R.string.ref_loading)); return@SabbaqCard }
+        r.fold(onSuccess = { s ->
+            @Composable fun section(title: String, lines: List<AdminPayments.FraudLine>) {
+                if (lines.isEmpty()) return
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                lines.forEach { l -> AdminFact(l.name ?: "—", l.count.toString() + (l.note?.let { " · $it" } ?: "")) }
+            }
+            if (s.referenceRetries.isEmpty() && s.referralsRefused.isEmpty() && s.manyFingerprints.isEmpty() && s.sharedDevices.isEmpty())
+                Text(stringResource(R.string.ad_fraud_none), style = MaterialTheme.typography.bodySmall)
+            section(stringResource(R.string.ad_fraud_references), s.referenceRetries)
+            section(stringResource(R.string.ad_fraud_referrals), s.referralsRefused)
+            section(stringResource(R.string.ad_fraud_fingerprints), s.manyFingerprints)
+            section(stringResource(R.string.ad_fraud_devices), s.sharedDevices)
+            if (s.refunded > 0) Text(stringResource(R.string.ad_fraud_refunded, s.refunded), style = MaterialTheme.typography.bodySmall)
+        }, onFailure = {
+            Text(session.failureOf(it, if (ar) "تعذر تحميل المؤشرات." else "Could not load the signals.").text, color = MaterialTheme.colorScheme.error)
+            SabbaqButton(stringResource(app.sabbaq.R.string.ss_retry), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, fillWidth = false)
+        })
     }
 }
 

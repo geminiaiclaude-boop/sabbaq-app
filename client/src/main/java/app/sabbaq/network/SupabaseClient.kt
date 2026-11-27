@@ -235,6 +235,12 @@ object SupabaseClient {
         }
     }
 
+    /** The messages before [beforeIso]/[beforeId] (support_my_older, 0138; audit 15 §8.8), page by page. */
+    suspend fun fetchSupportOlder(beforeIso: String, beforeId: String): Result<String> =
+        supportCall("rpc/support_my_older", buildJsonObject { put("p_before", beforeIso); put("p_before_id", beforeId); put("p_limit", 100) }) { response ->
+            if (response.isSuccessful) Result.success(response.body) else Result.failure(FeatureException.fromStatus(response.code))
+        }
+
     /** The signed-in driver's support conversation (`support_my_thread`); reading it clears the reply badge. */
     suspend fun fetchSupportThread(): Result<String> = supportCall("rpc/support_my_thread", buildJsonObject { put("p_limit", 100) }) { response ->
         if (response.isSuccessful) Result.success(response.body) else Result.failure(FeatureException.fromStatus(response.code))
@@ -717,7 +723,7 @@ object SupabaseClient {
 
     /** The signed-in driver's own RPCs the payment page uses (0029); anything else is refused here. */
     private val DRIVER_RPCS = setOf("payment_offer", "submit_payment_request", "my_phone", "set_my_phone", "set_my_name", "change_my_password", "my_subscription_history",
-        "my_sessions", "revoke_my_session")
+        "my_sessions", "revoke_my_session", "cancel_my_payment_request", "my_notifications_unread")
 
     suspend fun driverRpc(function: String, body: JsonObject = buildJsonObject { }): Result<String> {
         if (function !in DRIVER_RPCS) return Result.failure(FeatureException(FeatureFailure.REJECTED))

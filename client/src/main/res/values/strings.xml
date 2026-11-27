@@ -1243,4 +1243,8 @@ Write your problem or question and our team will reply here during working hours
     <string name="acc_sessions_ended">The other phones were signed out.</string>
     <string name="acc_sessions_end_failed">Could not sign them out. Try again.</string>
     <string name="pay_err_receipt_used">This receipt photo is already on another request. Attach the photo of this transfer.</string>
+    <string name="pay_cancel">Cancel the request</string>
+    <string name="pay_cancel_q">The request is withdrawn and the administration does not review it. You can send a corrected one right after. Cancel it?</string>
+    <string name="pay_cancel_failed">Could not cancel the request. Try again.</string>
+    <string name="sup_older">Older messages</string>
 </resources>

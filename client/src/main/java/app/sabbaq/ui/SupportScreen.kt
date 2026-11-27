@@ -223,6 +223,14 @@ internal fun SupportPage() {
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    if (ui.olderAvailable) item(key = "older") {
+                        val olderScope = androidx.compose.runtime.rememberCoroutineScope()
+                        var loadingOlder by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                        SabbaqButton(stringResource(R.string.sup_older), busy = loadingOlder, style = SabbaqButtonStyle.Secondary,
+                            modifier = Modifier.testTag("support-older"), onClick = {
+                                olderScope.launch { loadingOlder = true; SupportRepository.loadOlder(); loadingOlder = false }
+                            })
+                    }
                     items(rows, key = { it.key }) { row ->
                         when (row) {
                             SupportRow.Welcome -> SupportWelcomeBubble()

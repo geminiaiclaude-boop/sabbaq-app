@@ -28,6 +28,8 @@ data class SupportUiState(
     val failure: SupabaseClient.FeatureFailure? = null,
     /** The conversation as the server sent it, for the read times. */
     val thread: SupportThread = SupportThread(),
+    /** More messages before the oldest shown, read on asking (support_my_older, 0138). */
+    val olderAvailable: Boolean = false,
 )
 
 /** A photo or voice note staged in [SupportRepository.outbox] files, waiting to be sent. */
@@ -111,7 +113,10 @@ object SupportRepository {
             else SupabaseClient.FeatureFailure.UNAVAILABLE
         synchronized(lock) {
             if (parsed != null && SupabaseClient.accountKey() == key) {
-                thread = parsed
+                // The older pages read on asking stay above the newest 100 the refresh brings.
+                thread = if (older.isEmpty()) parsed
+                    else parsed.copy(messages = (older + parsed.messages).distinctBy { it.id ?: it.clientId })
+                if (older.isEmpty()) olderMore = parsed.messages.size >= SupportConversation.PAGE
                 val before = outbox.pending
                 outbox = SupportConversation.reconcile(outbox, parsed)
                 before.filter { it !in outbox.pending }.forEach(::deleteLocalFiles)
@@ -121,6 +126,24 @@ object SupportRepository {
         }
         flushLocked(key)
         parsed != null
+    }
+
+    /** The messages before the oldest shown (0138, audit 15 §8.8: a driver saw only the newest 100). */
+    suspend fun loadOlder(): Boolean {
+        val key = SupabaseClient.accountKey() ?: return false
+        val oldest = synchronized(lock) { thread.messages.firstOrNull { it.id != null } } ?: return false
+        val body = SupabaseClient.fetchSupportOlder(java.time.Instant.ofEpochMilli(oldest.createdAtEpochMs).toString(), oldest.id!!).getOrNull() ?: return false
+        val page = SupportConversation.parseThread(json, body) ?: return false
+        val more = runCatching { (json.parseToJsonElement(body) as kotlinx.serialization.json.JsonObject)["more"]
+            ?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content == "true" } }.getOrNull() == true
+        synchronized(lock) {
+            if (SupabaseClient.accountKey() != key) return false
+            older = (page.messages + older).distinctBy { it.id ?: it.clientId }
+            olderMore = more
+            thread = thread.copy(messages = (page.messages + thread.messages).distinctBy { it.id ?: it.clientId })
+            publish()
+        }
+        return true
     }
 
     /** Badge count only; leaves the replies unread until the conversation is opened. */
@@ -353,12 +376,17 @@ object SupportRepository {
     private fun SupportOutbox.markPending(clientId: String, change: (PendingSupportMessage) -> PendingSupportMessage) =
         copy(pending = pending.map { if (it.clientId == clientId) change(it) else it })
 
+    // The pages before the newest the server sends, read on asking; cleared with the account.
+    private var older: List<SupportMessage> = emptyList()
+    private var olderMore = false
+
     private fun bindOwner(key: String) {
         if (outbox.owner == key) return
         outbox.pending.forEach(::deleteLocalFiles)
         SupportFiles.clear()
         outbox = SupportOutbox(owner = key)
         thread = SupportThread()
+        older = emptyList(); olderMore = false
         _state.value = SupportUiState()
         persist()
     }
@@ -378,6 +406,7 @@ object SupportRepository {
             loadFailed = loadFailed,
             failure = if (loadFailed) failure else null,
             thread = thread,
+            olderAvailable = olderMore,
         )
     }
 

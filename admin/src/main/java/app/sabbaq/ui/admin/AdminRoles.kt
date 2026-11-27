@@ -56,6 +56,7 @@ object AdminRoles {
         FILE_CLEANUP("admin_support_orphans", "admin_receipt_orphans"),
         SIGN_OUT("admin_sign_out_driver"),
         LINKED_ACCOUNTS("admin_linked_accounts"),
+        REVOKE_BATCH("admin_revoke_batch"),
     }
 
     fun can(role: String, ability: Ability): Boolean =

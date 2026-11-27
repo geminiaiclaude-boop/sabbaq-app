@@ -158,6 +158,21 @@ internal fun TransferPaymentCard(
             Text(stringResource(R.string.pay_pending, pending.months, Payments.money(pending.amountMinor), currency, pending.reference),
                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("pay-pending"))
             SabbaqButton(stringResource(R.string.pay_refresh), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary)
+            // A request sent with a wrong number is withdrawn and sent again (0138, audit 15 §8.4).
+            var askCancel by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            val cancelScope = androidx.compose.runtime.rememberCoroutineScope()
+            val cancelFailed = stringResource(R.string.pay_cancel_failed)
+            SabbaqButton(stringResource(R.string.pay_cancel), onClick = { askCancel = true }, style = SabbaqButtonStyle.Secondary,
+                modifier = Modifier.testTag("pay-cancel"))
+            if (askCancel) androidx.compose.material3.AlertDialog(onDismissRequest = { askCancel = false },
+                title = { Text(stringResource(R.string.pay_cancel)) }, text = { Text(stringResource(R.string.pay_cancel_q)) },
+                confirmButton = { androidx.compose.material3.TextButton(onClick = {
+                    askCancel = false
+                    cancelScope.launch {
+                        SupabaseClient.driverRpc("cancel_my_payment_request").fold({ reload++ }, { onMessage(cancelFailed) })
+                    }
+                }) { Text(stringResource(R.string.pay_cancel)) } },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { askCancel = false }) { Text(stringResource(R.string.ss_cancel)) } })
             WhatsAppButton(loaded, accountLabel, expired, onMessage)
             return@SabbaqCard
         }

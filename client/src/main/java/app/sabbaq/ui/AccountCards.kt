@@ -350,6 +350,8 @@ internal fun SubscriptionHistoryCard() {
                 val status = when (s(t, "status")) {
                     "approved" -> if (ar) "مقبول" else "Approved"
                     "rejected" -> (if (ar) "مرفوض" else "Rejected") + (s(t, "note")?.let { " — $it" } ?: "")
+                    "refunded" -> (if (ar) "مسترد" else "Reversed") + (s(t, "note")?.let { " — $it" } ?: "")
+                    "cancelled" -> if (ar) "ألغيته" else "You cancelled it"
                     else -> if (ar) "قيد المراجعة" else "Under review"
                 }
                 val title = (if (ar) "تحويل بنكي · ${app.sabbaq.ui.ArabicCount.months(months)}" else "Bank transfer · ${app.sabbaq.ui.ArabicCount.months(months)}") +
