@@ -916,4 +916,10 @@
     <string name="ad_reason_compensation">Compensation for a fault</string>
     <string name="ad_reason_multi_accounts">Multiple-account abuse</string>
     <string name="ad_reason_abuse">Misuse</string>
+    <string name="ad_announcement_reach_now">It reaches %1$s now.</string>
+    <string name="ad_schedule_announcement">Schedule the announcement: %1$s</string>
+    <string name="ad_announcement_starts">It starts showing at %1$s.</string>
+    <string name="ad_ann_filter_all">All</string>
+    <string name="ad_ann_filter_scheduled">Scheduled</string>
+    <string name="ad_ann_copy">Copy to a new one</string>
 </resources>

@@ -916,4 +916,10 @@
     <string name="ad_reason_compensation">تعويض عطل تقني</string>
     <string name="ad_reason_multi_accounts">تلاعب بحسابات متعددة</string>
     <string name="ad_reason_abuse">إساءة استخدام</string>
+    <string name="ad_announcement_reach_now">يصل الآن إلى %1$s.</string>
+    <string name="ad_schedule_announcement">جدولة الإعلان: %1$s</string>
+    <string name="ad_announcement_starts">يبدأ ظهوره في %1$s.</string>
+    <string name="ad_ann_filter_all">الكل</string>
+    <string name="ad_ann_filter_scheduled">مجدولة</string>
+    <string name="ad_ann_copy">نسخ لإعلان جديد</string>
 </resources>

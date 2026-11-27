@@ -196,3 +196,19 @@ revoke all on function public.admin_add_driver_note(uuid, text) from public, ano
 revoke all on function public.admin_end_access(uuid, text) from public, anon, authenticated;
 revoke all on function public.admin_block_account(uuid, text) from public, anon, authenticated;
 revoke all on function public.admin_set_status(uuid, public.driver_status, text) from public, anon, authenticated;
+
+-- M-08: how many accounts an announcement's audience reaches now, by the rule announcements() itself applies (plan state,
+-- no blocked account, no administrator), before it is broadcast.
+create or replace function public.admin_announcement_audience_count(p_audience text) returns integer
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+begin
+    perform public.require_admin();
+    if p_audience not in ('all', 'trial', 'subscribed', 'expired', 'none') then raise exception 'bad_audience' using errcode = '22023'; end if;
+    return (select count(*) from public.drivers d
+            where not exists (select 1 from public.admins a where a.user_id = d.id)
+              and not private.account_blocked(d.id)
+              and (p_audience = 'all' or private.plan_state(d.trial_until, d.pro_until) = p_audience));
+end $$;
+revoke all on function public.admin_announcement_audience_count(text) from public, anon;
+grant execute on function public.admin_announcement_audience_count(text) to authenticated;
+-- The roles that publish announcements (the full role only; 0124 gives the support role one driver's announcement).

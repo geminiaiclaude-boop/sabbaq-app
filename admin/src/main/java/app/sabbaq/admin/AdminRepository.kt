@@ -355,6 +355,29 @@ object AdminRepository {
             .mapCatching { body -> okOrError(body) }
     }
 
+    // The announcement board's calls (audit 19 M-08: the card called the server itself, apart from every check here).
+    suspend fun announcementsBody(): Result<String> = SupabaseClient.adminRpc("admin_announcements")
+
+    suspend fun publishAnnouncement(title: String, body: String, icon: String, audience: String, days: Int?, startsAt: Instant?,
+                                    buttons: List<Pair<String, String>>, clientId: String): Result<String> {
+        if (!UUID_PATTERN.matches(clientId) || audience !in setOf("all", "subscribed", "trial", "expired", "none")) return rejected()
+        return SupabaseClient.adminRpc("admin_publish_announcement", buildJsonObject {
+            put("p_title", title.trim()); put("p_body", body); put("p_icon", icon); put("p_audience", audience)
+            put("p_days", days); put("p_starts_at", startsAt?.toString()); put("p_client_id", clientId)
+            put("p_buttons", kotlinx.serialization.json.buildJsonArray { buttons.forEach { (label, url) -> add(buildJsonObject { put("label", label); put("url", url) }) } })
+        })
+    }
+
+    suspend fun stopAnnouncement(id: Long): Result<String> =
+        SupabaseClient.adminRpc("admin_stop_announcement", buildJsonObject { put("p_id", id) })
+
+    /** How many accounts [audience] reaches now (0141), shown before the broadcast. */
+    suspend fun announcementAudienceCount(audience: String): Result<Int> {
+        if (audience !in setOf("all", "subscribed", "trial", "expired", "none")) return rejected()
+        return SupabaseClient.adminRpc("admin_announcement_audience_count", buildJsonObject { put("p_audience", audience) })
+            .mapCatching { body -> (json.parseToJsonElement(body) as JsonPrimitive).content.toInt() }
+    }
+
     suspend fun segmentCount(segment: DriverSegment): Result<Int> =
         SupabaseClient.adminRpc("admin_segment_count", buildJsonObject { put("p_segment", segment.wire) })
             .mapCatching { body -> (json.parseToJsonElement(body) as JsonPrimitive).content.toInt() }

@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import app.sabbaq.LocaleManager
-import app.sabbaq.network.SupabaseClient
+import app.sabbaq.admin.AdminRepository
 import app.sabbaq.notifications.Announcement
 import app.sabbaq.notifications.AnnouncementButton
 import app.sabbaq.notifications.Announcements
@@ -51,11 +51,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
-import kotlinx.serialization.json.put
 import java.time.Instant
 
 /** A sent announcement as the administration lists it, with how many accounts saw it and tapped a button. */
@@ -138,6 +135,11 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
     var busy by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     var stopping by remember { mutableStateOf<SentAnnouncement?>(null) }
+    // The one being stopped: its button waits, so a second tap sends nothing (audit 19 M-08).
+    var stoppingId by remember { mutableStateOf<Long?>(null) }
+    // Who the audience reaches now, asked again when it changes; null while unknown.
+    var reach by remember { mutableStateOf<Int?>(null) }
+    var show by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("all") }
     var sent by remember { mutableStateOf<List<SentAnnouncement>?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     // A failed load shows its failure and «إعادة المحاولة», not «جارٍ التحميل» for ever.
@@ -148,9 +150,10 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
     var day by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(1) }
     var time by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("09:00") }
 
+    LaunchedEffect(audience) { reach = null; AdminRepository.announcementAudienceCount(audience).onSuccess { reach = it } }
     LaunchedEffect(reload) {
         loadFailed = false
-        SupabaseClient.adminRpc("admin_announcements").fold({ sent = AdminAnnouncements.parse(it) },
+        AdminRepository.announcementsBody().fold({ sent = AdminAnnouncements.parse(it) },
             { loadFailed = true; notice = session.failureOf(it, if (ar) "تعذر تحميل الإعلانات." else "Could not load the announcements.") })
     }
 
@@ -161,12 +164,7 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
     fun publish() = scope.launch {
         busy = true
         val startsAt = if (later) SendTime.at(day, time) else null
-        SupabaseClient.adminRpc("admin_publish_announcement", buildJsonObject {
-            put("p_title", title.trim()); put("p_body", body); put("p_icon", icon); put("p_audience", audience)
-            put("p_days", days)
-            put("p_starts_at", startsAt?.toString()); put("p_client_id", publishId)
-            put("p_buttons", buildJsonArray { draft.buttons.forEach { b -> add(buildJsonObject { put("label", b.label); put("url", b.url) }) } })
-        }).fold({ res ->
+        AdminRepository.publishAnnouncement(title, body, icon, audience, days, startsAt, draft.buttons.map { it.label to it.url }, publishId).fold({ res ->
             val o = runCatching { Json.parseToJsonElement(res) as JsonObject }.getOrNull()
             if ((o?.get("ok") as? JsonPrimitive)?.booleanOrNull == true) {
                 notice = success(when {
@@ -230,7 +228,11 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
                     color = if (title.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error) }
                 SendTimePicker(later, { later = it }, day, { day = it }, time, { time = it }, enabled = !busy)
                 val timeProblem = if (later) SendTime.problem(SendTime.at(day, time)) else null
-                SabbaqButton(stringResource(R.string.ad_broadcast), onClick = { confirm = true }, enabled = !busy && draftError == null && timeProblem == null,
+                reach?.let { Text(stringResource(R.string.ad_announcement_reach_now, app.sabbaq.ui.ArabicCount.drivers(it)),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                val publishAt = if (later) SendTime.at(day, time) else null
+                SabbaqButton(publishAt?.let { stringResource(R.string.ad_schedule_announcement, formatFull(it)) } ?: stringResource(R.string.ad_broadcast),
+                    onClick = { confirm = true }, enabled = !busy && draftError == null && timeProblem == null,
                     busy = busy, busyText = stringResource(R.string.ad_broadcasting), modifier = Modifier.testTag("announcement-publish"))
             }
         }
@@ -241,8 +243,16 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
                 SabbaqButton(stringResource(app.sabbaq.R.string.ss_retry), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, fillWidth = false)
             } else if (sent == null) Text(stringResource(app.sabbaq.R.string.ref_loading))
             else if (sent!!.isEmpty()) Text(stringResource(R.string.ad_no_announcement_yet), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // By state (audit 19 M-08): live, scheduled, ended.
+            else FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("all" to R.string.ad_ann_filter_all, "live" to R.string.ad_live, "scheduled" to R.string.ad_ann_filter_scheduled,
+                    "ended" to R.string.ad_ended).forEach { (k, label) ->
+                    SabbaqChip(selected = show == k, onClick = { show = k }, label = { Text(stringResource(label)) })
+                }
+            }
         }
-        items(sent.orEmpty(), key = { it.item.id }) { s ->
+        items(sent.orEmpty().filter { s -> when (show) { "live" -> s.live; "scheduled" -> s.scheduled; "ended" -> !s.live && !s.scheduled; else -> true } },
+            key = { it.item.id }) { s ->
             SabbaqCard {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(announcementIcon(s.item.icon), contentDescription = null)
@@ -255,22 +265,38 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
                 }
                 Text(stringResource(R.string.ad_announcement_reach,
                         AdminAnnouncements.audienceLabel(s.audience) + (s.driverName?.let { ": $it" } ?: ""), s.shown, s.clicked) +
-                        (s.endsAt?.let { stringResource(R.string.ad_announcement_until, formatDateTime(it)) } ?: ""),
+                        (s.endsAt?.let { stringResource(R.string.ad_announcement_until, formatDateTime(it)) } ?: "") +
+                        // The share of those who saw it that pressed a button.
+                        (if (s.shown > 0) " · ${s.clicked * 100 / s.shown}%" else ""),
                     style = MaterialTheme.typography.bodySmall)
-                if (s.live || s.scheduled) SabbaqButton(stringResource(app.sabbaq.R.string.ss_stop), onClick = { stopping = s }, style = SabbaqButtonStyle.Destructive, fillWidth = false)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (s.live || s.scheduled) SabbaqButton(stringResource(app.sabbaq.R.string.ss_stop), onClick = { stopping = s }, style = SabbaqButtonStyle.Destructive,
+                        fillWidth = false, enabled = stoppingId != s.item.id, busy = stoppingId == s.item.id)
+                    // A new draft from this one: its text, icon and buttons, sent again as a new announcement.
+                    SabbaqButton(stringResource(R.string.ad_ann_copy), style = SabbaqButtonStyle.Secondary, fillWidth = false, enabled = !busy, onClick = {
+                        title = s.item.title; body = s.item.body; icon = s.item.icon
+                        labels.clear(); urls.clear(); s.item.buttons.forEach { b -> labels.add(b.label); urls.add(b.url) }
+                        publishId = java.util.UUID.randomUUID().toString()
+                        notice = info(if (ar) "نُسخ الإعلان إلى المحرر أعلى الصفحة." else "Copied into the editor at the top.")
+                    })
+                }
             }
         }
     }
 
     if (confirm) AdminConfirm(stringResource(R.string.ad_broadcast_2),
-        stringResource(R.string.ad_it_reaches_and_shows_once, AdminAnnouncements.audienceLabel(audience)),
+        stringResource(R.string.ad_it_reaches_and_shows_once, AdminAnnouncements.audienceLabel(audience)) +
+            (reach?.let { "\n" + stringResource(R.string.ad_announcement_reach_now, app.sabbaq.ui.ArabicCount.drivers(it)) } ?: "") +
+            ((if (later) SendTime.at(day, time) else null)?.let { "\n" + stringResource(R.string.ad_announcement_starts, formatFull(it)) } ?: ""),
         stringResource(R.string.ad_broadcast_3), onConfirm = { publish() }, onDismiss = { confirm = false })
     stopping?.let { s ->
         AdminConfirm(stringResource(R.string.ad_stop_it),
             stringResource(R.string.ad_drivers_who_have_not_seen),
             stringResource(app.sabbaq.R.string.ss_stop), onConfirm = {
+                if (stoppingId == s.item.id) return@AdminConfirm
+                stoppingId = s.item.id
                 scope.launch {
-                    SupabaseClient.adminRpc("admin_stop_announcement", buildJsonObject { put("p_id", s.item.id) }).fold(
+                    AdminRepository.stopAnnouncement(s.item.id).fold(
                         { res ->
                             // The server answers {"ok": false, "error": "not_found"} for one that ended or is gone: said, not «stopped».
                             val o = runCatching { Json.parseToJsonElement(res) as JsonObject }.getOrNull()
@@ -284,6 +310,7 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
                             reload++
                         },
                         { notice = session.failureOf(it, if (ar) "تعذر الإيقاف." else "Could not stop it.") })
+                    stoppingId = null
                 }
             }, onDismiss = { stopping = null })
     }

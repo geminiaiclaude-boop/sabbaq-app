@@ -67,3 +67,14 @@ exception when insufficient_privilege then null;
 end $$;
 reset role;
 select pg_temp.expect19((select status = 'banned' from public.drivers where id = 'a1910000-0000-0000-0000-000000000002'), 'the account is suspended');
+
+-- M-08: the audience count follows announcements()'s own rule.
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a1910000-0000-0000-0000-000000000001', false);
+select pg_temp.expect19(public.admin_announcement_audience_count('all') >= public.admin_announcement_audience_count('trial'), 'all counts at least the trials');
+do $$ begin
+    perform public.admin_announcement_audience_count('driver');
+    raise exception 'EXPECTATION FAILED: an unknown audience is counted';
+exception when sqlstate '22023' then null;
+end $$;
+reset role;
