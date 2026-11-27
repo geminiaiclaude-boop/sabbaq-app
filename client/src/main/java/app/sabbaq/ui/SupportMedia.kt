@@ -170,10 +170,24 @@ internal fun SupportImage(path: String?, localFile: String?, modifier: Modifier 
     if (open) file?.let { f ->
         Dialog(onDismissRequest = { open = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             var full by remember { mutableStateOf<ImageBitmap?>(null) }
-            LaunchedEffect(f) { full = withContext(Dispatchers.IO) { decodeScaled(f, 1600) } }
+            var fullFailed by remember { mutableStateOf(false) }
+            var fullAttempt by remember { mutableStateOf(0) }
+            LaunchedEffect(f, fullAttempt) {
+                fullFailed = false
+                // The cache may have dropped the file since the thumbnail (audit 19 M-05): it is fetched again.
+                val source = if (f.isFile) f else path?.let { SupportFiles.fetch(it) }?.also { file = it }
+                full = source?.let { withContext(Dispatchers.IO) { decodeScaled(it, 1600) } }
+                fullFailed = full == null
+            }
             Box(Modifier.fillMaxSize().background(Color.Black).clickable { open = false }, contentAlignment = Alignment.Center) {
-                full?.let { Image(it, contentDescription = cd, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
-                    ?: CircularProgressIndicator(color = Color.White)
+                val shown = full
+                when {
+                    shown != null -> Image(shown, contentDescription = cd, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                    fullFailed -> androidx.compose.material3.TextButton(onClick = { fullAttempt++ }) {
+                        Text(stringResource(R.string.sup_media_retry), color = Color.White)
+                    }
+                    else -> CircularProgressIndicator(color = Color.White)
+                }
                 IconButton(onClick = { open = false }, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
                     Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.sup_close_photo), tint = Color.White)
                 }
@@ -199,12 +213,41 @@ object SupportVoicePlayback {
     private val _now = MutableStateFlow<Now?>(null)
     val now = _now.asStateFlow()
 
+    private var focus: android.media.AudioFocusRequest? = null
+    private var audio: android.media.AudioManager? = null
+    private val speech = android.media.AudioAttributes.Builder()
+        .setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build()
+
+    /** Plays with the phone's audio focus; a call or another app taking it pauses the note. */
+    fun toggle(context: android.content.Context, key: String, file: File) {
+        audio = audio ?: context.applicationContext.getSystemService(android.content.Context.AUDIO_SERVICE) as? android.media.AudioManager
+        toggle(key, file)
+    }
+
+    private fun takeFocus(): Boolean {
+        val manager = audio ?: return true
+        if (android.os.Build.VERSION.SDK_INT < 26) return true
+        val request = focus ?: android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(speech)
+            .setOnAudioFocusChangeListener { change ->
+                if (change == android.media.AudioManager.AUDIOFOCUS_LOSS) stop()
+                else if (change < 0) player?.let { p -> runCatching { if (p.isPlaying) p.pause() }; _now.value = _now.value?.copy(playing = false) }
+            }.build().also { focus = it }
+        return runCatching { manager.requestAudioFocus(request) }.getOrDefault(android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED) !=
+            android.media.AudioManager.AUDIOFOCUS_REQUEST_FAILED
+    }
+
+    private fun dropFocus() {
+        val request = focus ?: return
+        if (android.os.Build.VERSION.SDK_INT >= 26) runCatching { audio?.abandonAudioFocusRequest(request) }
+    }
+
     fun toggle(key: String, file: File) {
         val current = _now.value
         val active = player
         if (current?.key == key && active != null) {
             // A player in its error state throws on any call (audit 04 3.10): it is stopped, never a crash.
-            val playing = runCatching { if (active.isPlaying) active.pause() else active.start(); active.isPlaying }.getOrNull()
+            val playing = runCatching { if (active.isPlaying) active.pause() else if (takeFocus()) active.start(); active.isPlaying }.getOrNull()
                 ?: return stop()
             _now.value = current.copy(playing = playing)
             return
@@ -214,12 +257,13 @@ object SupportVoicePlayback {
         // Prepared off the main thread (audit 04 3.10: prepare() read the file and set up the decoder on it), and started
         // when ready, only if it is still the one asked for.
         val queued = runCatching {
+            media.setAudioAttributes(speech)
             media.setDataSource(file.path)
             media.setOnCompletionListener { if (player === media) stop() }
             media.setOnErrorListener { _, _, _ -> if (player === media) stop(); true }
             media.setOnPreparedListener { ready ->
                 if (player !== ready) return@setOnPreparedListener
-                if (runCatching { ready.start() }.isFailure) { stop(); return@setOnPreparedListener }
+                if (!takeFocus() || runCatching { ready.start() }.isFailure) { stop(); return@setOnPreparedListener }
                 _now.value = Now(key, true, 0, runCatching { ready.duration }.getOrDefault(0).coerceAtLeast(0))
             }
             player = media
@@ -241,6 +285,7 @@ object SupportVoicePlayback {
         player?.let { runCatching { it.stop() }; runCatching { it.release() } }
         player = null
         _now.value = null
+        dropFocus()
     }
 }
 
@@ -251,6 +296,7 @@ internal fun SupportVoice(path: String?, localFile: String?, durationMs: Int?, m
     val now by SupportVoicePlayback.now.collectAsState()
     val mine = now?.takeIf { it.key == key }
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var loading by remember(key) { mutableStateOf(false) }
     var failed by remember(key) { mutableStateOf(false) }
     LaunchedEffect(mine?.playing) {
@@ -271,7 +317,7 @@ internal fun SupportVoice(path: String?, localFile: String?, durationMs: Int?, m
                 } finally {
                     loading = false
                 }
-                if (file == null) failed = true else SupportVoicePlayback.toggle(key, file)
+                if (file == null) failed = true else SupportVoicePlayback.toggle(context, key, file)
             }
         }, modifier = Modifier.size(40.dp).semantics { contentDescription = playCd }) {
             if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
