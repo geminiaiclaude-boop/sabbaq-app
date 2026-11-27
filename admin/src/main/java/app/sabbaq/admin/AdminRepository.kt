@@ -1007,7 +1007,9 @@ object AdminRepository {
     }
 
     /** One page of the inbox as the server filters it, how many match, and every unread reply of the open conversations. */
-    data class AdminInbox(val threads: List<AdminThread>, val total: Int, val unreadTotal: Int)
+    data class AdminInbox(val threads: List<AdminThread>, val total: Int, val unreadTotal: Int,
+                          /** Open conversations with unread messages, and those waiting for a reply (0141); null before it. */
+                          val unreadThreads: Int? = null, val waiting: Int? = null)
 
     const val INBOX_PAGE = 50
 
@@ -1015,18 +1017,20 @@ object AdminRepository {
      * The inbox searched and filtered on the server over every conversation, a page at a time (0115
      * admin_support_inbox, review admin #39): the 200 newest were all the old list, its search and its badge knew.
      */
-    suspend fun inbox(status: String?, search: String, unreadOnly: Boolean, offset: Int): Result<AdminInbox> {
+    /** [waiting]: the open conversations whose last message is the driver's, the longest waiting first (0141, audit 19 §7.3). */
+    suspend fun inbox(status: String?, search: String, unreadOnly: Boolean, offset: Int, waiting: Boolean = false): Result<AdminInbox> {
         if ((status != null && status != "open" && status != "closed") || offset < 0) return rejected()
         return SupabaseClient.adminRpc("admin_support_inbox", buildJsonObject {
             put("p_status", status?.let { JsonPrimitive(it) } ?: JsonNull); put("p_search", AdminInputs.normalizeDigits(search).trim().take(40).ifEmpty { null })
-            put("p_unread", unreadOnly); put("p_limit", INBOX_PAGE); put("p_offset", offset)
+            put("p_unread", unreadOnly); put("p_limit", INBOX_PAGE); put("p_offset", offset); put("p_waiting", waiting)
         }).mapCatching(::inboxOf)
     }
 
     internal fun inboxOf(body: String): AdminInbox {
         val o = json.parseToJsonElement(body) as JsonObject
         val list = (o["threads"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::threadRow) }
-        return AdminInbox(list, o.int("total")?.coerceAtLeast(list.size) ?: list.size, o.int("unread_total")?.coerceAtLeast(0) ?: 0)
+        return AdminInbox(list, o.int("total")?.coerceAtLeast(list.size) ?: list.size, o.int("unread_total")?.coerceAtLeast(0) ?: 0,
+            o.int("unread_threads")?.coerceAtLeast(0), o.int("waiting")?.coerceAtLeast(0))
     }
 
     /** Messages older than [beforeEpochMs] in one conversation (0115 admin_support_older), and whether still older ones exist. */

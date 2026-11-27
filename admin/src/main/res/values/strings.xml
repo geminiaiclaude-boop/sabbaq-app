@@ -928,4 +928,6 @@
     <string name="ad_social_hide_q">Drivers see it now; once saved it disappears from their apps.</string>
     <string name="ad_driver_announce_no_body">No text: the title shows alone.</string>
     <string name="ad_support_old_build">The driver is on an old build (%1$s): your photos and voice notes do not reach them. Write in words, and ask them to update.</string>
+    <string name="ad_tell_copy">Copy the advice</string>
+    <string name="ad_tell_whatsapp">Send on WhatsApp</string>
 </resources>

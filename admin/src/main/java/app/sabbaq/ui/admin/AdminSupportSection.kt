@@ -104,6 +104,9 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
     var openedUnread by rememberSaveable { mutableIntStateOf(0) }
     // The server's unread count over every page (audit 19 M-02: the chip counted the open page only); null before 0115.
     var unreadAll by remember { mutableStateOf<Int?>(null) }
+    // «Waiting for our reply» (audit 19 §7.3): the conversations whose last word is the driver's, the oldest first.
+    var waitingOnly by rememberSaveable { mutableStateOf(false) }
+    var waitingCount by remember { mutableStateOf<Int?>(null) }
     // The inbox is searched, filtered and paged on the server (review admin #39); a server before 0115 keeps the old
     // 200-row list filtered here.
     var page by rememberSaveable { mutableIntStateOf(0) }
@@ -127,9 +130,9 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
     suspend fun loadList(quiet: Boolean) {
         loadingList = !quiet
         if (serverInbox) {
-            val inbox = AdminRepository.inbox(filter.takeIf { it != "all" }, query, unreadOnly, page * AdminRepository.INBOX_PAGE)
+            val inbox = AdminRepository.inbox(filter.takeIf { it != "all" }, query, unreadOnly, page * AdminRepository.INBOX_PAGE, waitingOnly)
             if (inbox.isSuccess) {
-                inbox.getOrThrow().let { threads = it.threads; total = it.total; unreadAll = it.unreadTotal; onUnread(it.unreadTotal) }
+                inbox.getOrThrow().let { threads = it.threads; total = it.total; unreadAll = it.unreadThreads ?: it.unreadTotal; waitingCount = it.waiting; onUnread(it.unreadTotal) }
                 loadingList = false
                 return
             }
@@ -160,7 +163,7 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(lifecycleOwner, filter, selected, refreshTick, query, unreadOnly, page, session.locked) {
+    LaunchedEffect(lifecycleOwner, filter, selected, refreshTick, query, unreadOnly, waitingOnly, page, session.locked) {
         // No conversation is fetched under the idle lock (audit A6-03).
         if (session.locked != null) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -322,7 +325,7 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
             },
             onDiagnose = { conversation?.correlationId?.let { open(AdminRequest.DiagnoseSupportId(it)) } },
             onOpenDriver = { open(AdminRequest.OpenDriver(current)) },
-            onQuickReply = { text -> reply = text.take(1000); pendingClientId = null },
+            onQuickReply = { text -> reply = (if (reply.isBlank()) text else reply.trimEnd() + "\n" + text).take(1000); pendingClientId = null },
             focusReply = focusReply,
             onReplyFocused = { focusReply = false },
         )
@@ -338,6 +341,8 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(value = search, onValueChange = { search = it.take(40) }, singleLine = true, modifier = Modifier.weight(1f),
                         placeholder = { Text(if (LocaleManager.isArabic()) "بحث بالاسم أو رقم الجوال" else "Search by name or phone number") })
+                    SabbaqChip(selected = waitingOnly, onClick = { waitingOnly = !waitingOnly; page = 0 },
+                        label = { Text((if (LocaleManager.isArabic()) "بانتظار ردنا" else "Waiting for us") + (waitingCount?.let { " $it" } ?: "")) })
                     SabbaqChip(selected = unreadOnly, onClick = { unreadOnly = !unreadOnly; page = 0 },
                         label = { Text((if (LocaleManager.isArabic()) "غير المقروءة" else "Unread") + " ${unreadAll ?: threads.orEmpty().sumOf { it.unread }}") })
                 }
@@ -377,6 +382,13 @@ private fun ThreadRow(thread: AdminThread, onClick: () -> Unit) {
                     fontWeight = if (thread.unread > 0) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f, fill = false))
                 if (thread.closed) Text(if (LocaleManager.isArabic()) "مغلقة" else "closed", style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Waiting for a reply: under 15 minutes calm, up to an hour a warning, beyond in red.
+                val waited = thread.lastAt?.takeIf { !thread.closed && thread.preview != null && !thread.previewFromAdmin }
+                    ?.let { java.time.Duration.between(it, java.time.Instant.now()).toMinutes().coerceAtLeast(0) }
+                if (waited != null) Text(
+                    if (LocaleManager.isArabic()) "ينتظر منذ " + (if (waited < 60) "$waited د" else "${waited / 60} س") else "waiting " + (if (waited < 60) "${waited}m" else "${waited / 60}h"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = when { waited < 15 -> MaterialTheme.colorScheme.primary; waited < 60 -> MaterialTheme.colorScheme.tertiary; else -> MaterialTheme.colorScheme.error })
             }
             Text(thread.preview?.let { (if (thread.previewFromAdmin) (if (LocaleManager.isArabic()) "أنت: " else "You: ") else "") + it } ?: (if (LocaleManager.isArabic()) "لا رسائل" else "No messages"),
                 style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,

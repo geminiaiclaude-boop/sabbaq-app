@@ -928,4 +928,6 @@
     <string name="ad_social_hide_q">يراه السائقون الآن؛ بعد الحفظ يختفي من تطبيقاتهم.</string>
     <string name="ad_driver_announce_no_body">بلا نص: يظهر العنوان وحده.</string>
     <string name="ad_support_old_build">السائق على نسخة قديمة (%1$s): لا تصله صورك ولا رسائلك الصوتية. اكتب له بالكلمات، واطلب منه التحديث.</string>
+    <string name="ad_tell_copy">نسخ التوجيه</string>
+    <string name="ad_tell_whatsapp">إرساله على واتساب</string>
 </resources>

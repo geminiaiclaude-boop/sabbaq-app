@@ -255,6 +255,9 @@ private fun DriversTable(session: AdminSession, state: DriversTableState, flash:
                 OutlinedTextField(
                     value = query, onValueChange = { query = it.take(40); offset = 0 }, singleLine = true,
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    // Cleared in one tap (audit 19 §7.2).
+                    trailingIcon = { if (query.isNotEmpty()) androidx.compose.material3.IconButton(onClick = { query = ""; offset = 0 }) {
+                        Icon(androidx.compose.material.icons.Icons.Outlined.Close, contentDescription = stringResource(app.sabbaq.R.string.ss_cancel)) } },
                     label = { Text(stringResource(R.string.ad_search_by_name_or_phone)) },
                     modifier = Modifier.fillMaxWidth().testTag("admin-drivers-search"),
                 )
@@ -725,10 +728,10 @@ private fun ComplaintAssistantCard(d: app.sabbaq.admin.AdminDriverDetail) {
         val shown = problems.filter { it.level == app.sabbaq.admin.ComplaintAssistant.Level.PROBLEM }
         val risks = problems.filter { it.level == app.sabbaq.admin.ComplaintAssistant.Level.RISK }
         if (shown.isEmpty()) Text(stringResource(R.string.ad_no_visible_problem_in_their), style = MaterialTheme.typography.bodyMedium)
-        else shown.forEach { FindingLine(it) }
+        else shown.forEach { FindingLine(it, d.row.phone, d.row.name) }
         if (risks.isNotEmpty()) {
             Text(stringResource(R.string.ad_complaint_risks), style = MaterialTheme.typography.labelLarge)
-            risks.forEach { FindingLine(it) }
+            risks.forEach { FindingLine(it, d.row.phone, d.row.name) }
         }
         HorizontalDivider()
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -741,13 +744,13 @@ private fun ComplaintAssistantCard(d: app.sabbaq.admin.AdminDriverDetail) {
         if (complaint != null) {
             val answer = remember(d, complaint) { app.sabbaq.admin.ComplaintAssistant.answer(complaint, d, now) }
             Text(answer.summary, style = MaterialTheme.typography.titleSmall)
-            answer.findings.forEach { FindingLine(it) }
+            answer.findings.forEach { FindingLine(it, d.row.phone, d.row.name) }
         }
     }
 }
 
 @Composable
-private fun FindingLine(f: app.sabbaq.admin.ComplaintAssistant.Finding) {
+private fun FindingLine(f: app.sabbaq.admin.ComplaintAssistant.Finding, phone: String? = null, name: String = "") {
     val color = when (f.level) {
         app.sabbaq.admin.ComplaintAssistant.Level.PROBLEM -> MaterialTheme.colorScheme.error
         app.sabbaq.admin.ComplaintAssistant.Level.RISK -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -756,7 +759,28 @@ private fun FindingLine(f: app.sabbaq.admin.ComplaintAssistant.Finding) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text("• " + f.text, style = MaterialTheme.typography.bodySmall, color = color)
-        f.tell?.let { Text((stringResource(R.string.ad_tell_them)) + it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        f.tell?.let { tell ->
+            Text((stringResource(R.string.ad_tell_them)) + tell, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // What to tell them, sent in one tap (audit 19 §7.2): copied, or in a WhatsApp chat with their number.
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val copied = stringResource(app.sabbaq.R.string.pay_copied)
+            val openFailed = stringResource(R.string.ad_whatsapp_open_failed)
+            val greeting = stringResource(R.string.ad_whatsapp_driver_greeting, name.ifBlank { stringResource(R.string.ad_stuck_no_name) })
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = {
+                    (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)
+                        ?.setPrimaryClip(android.content.ClipData.newPlainText("sabbaq", tell))
+                    AdminToast.show(success(copied))
+                }) { Text(stringResource(R.string.ad_tell_copy), style = MaterialTheme.typography.labelMedium) }
+                (app.sabbaq.admin.AdminInputs.whatsapp(phone.orEmpty()) as? app.sabbaq.admin.AdminInputs.Whatsapp.Valid)?.digits?.let { digits ->
+                    TextButton(onClick = {
+                        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse(app.sabbaq.admin.AdminInputs.whatsappLink(digits, greeting + "\n" + tell)))) }
+                            .onFailure { AdminToast.show(failure(openFailed)) }
+                    }) { Text(stringResource(R.string.ad_tell_whatsapp), style = MaterialTheme.typography.labelMedium) }
+                }
+            }
+        }
     }
 }
 

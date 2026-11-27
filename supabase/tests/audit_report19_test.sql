@@ -78,3 +78,16 @@ do $$ begin
 exception when sqlstate '22023' then null;
 end $$;
 reset role;
+
+-- §7.3: «waiting for our reply» lists the open conversations whose last word is the driver's.
+reset role;
+insert into public.support_threads (driver_id, status, admin_unread, last_message_at)
+    values ('a1910000-0000-0000-0000-000000000002', 'open', 1, now() - interval '2 hours') on conflict (driver_id) do nothing;
+insert into public.support_messages (driver_id, sender, body, client_id, created_at)
+    values ('a1910000-0000-0000-0000-000000000002', 'driver', 'help', gen_random_uuid(), now() - interval '2 hours');
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a1910000-0000-0000-0000-000000000001', false);
+select pg_temp.expect19(exists (select 1 from jsonb_array_elements(public.admin_support_inbox('open', null, false, 50, 0, true) -> 'threads') t
+    where t ->> 'driver_id' = 'a1910000-0000-0000-0000-000000000002'), 'a driver waiting is in the queue');
+select pg_temp.expect19((public.admin_support_inbox(null, null, false, 50, 0, false) ->> 'waiting')::int >= 1, 'the waiting count');
+reset role;
