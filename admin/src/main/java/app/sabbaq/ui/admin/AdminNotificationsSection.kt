@@ -63,6 +63,10 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
     var notice by remember { mutableStateOf<AdminNotice?>(null) }
     var sending by remember { mutableStateOf(false) }
     var confirmBroadcast by remember { mutableStateOf(false) }
+    // One driver is asked like a group or everyone (audit 19 M-03: one tap sent it).
+    var confirmDriver by remember { mutableStateOf(false) }
+    var scheduledFailed by remember { mutableStateOf(false) }
+    var cancellingId by remember { mutableStateOf<Long?>(null) }
     var sent by remember { mutableStateOf<List<AdminNotification>?>(null) }
     var listFailed by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
@@ -93,7 +97,10 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
     var scheduledReload by remember { mutableIntStateOf(0) }
     var cancelling by remember { mutableStateOf<AdminRepository.ScheduledNotification?>(null) }
     LaunchedEffect(scheduledReload) {
+        scheduledFailed = false
+        // A failure is said in its own card with a retry (audit 19 M-03), not only as a passing message.
         AdminRepository.scheduledNotifications().fold({ scheduled = it }, {
+            scheduledFailed = true
             notice = session.failureOf(it, if (LocaleManager.isArabic()) "تعذر تحميل الإشعارات المجدولة." else "Could not load the scheduled notifications.")
         })
     }
@@ -172,10 +179,13 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
 
     cancelling?.let { c ->
         AdminConfirm(stringResource(R.string.ad_scheduled_cancel_title), c.title, stringResource(app.sabbaq.R.string.ss_cancel), onConfirm = {
+            if (cancellingId == c.id) return@AdminConfirm
+            cancellingId = c.id
             scope.launch {
                 AdminRepository.cancelScheduledNotification(c.id).fold(
                     { notice = success(if (LocaleManager.isArabic()) "أُلغي الإشعار المجدول." else "The scheduled notification was cancelled.") },
                     { notice = session.failureOf(it, if (LocaleManager.isArabic()) "لم نتأكد من الإلغاء؛ أعد التحميل." else "We could not confirm the cancellation; reload.") })
+                cancellingId = null
                 scheduledReload++
             }
         }, onDismiss = { cancelling = null })
@@ -207,12 +217,15 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
                 AdminChoice((if (LocaleManager.isArabic()) "ينتهي بعد" else "Expires after"), AdminRepository.notificationExpiry().toList(), expiry, onSelect = { expiry = it }, enabled = !sending)
                 SendTimePicker(later, { later = it }, day, { day = it }, time, { time = it }, enabled = !sending)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                // A scheduled send says so and when, on the button and in its confirmation (audit 19 M-03).
+                val at = if (later) SendTime.at(day, time) else null
+                val whenText = at?.let { (if (LocaleManager.isArabic()) " في " else " at ") + formatFull(it) }.orEmpty()
                 SabbaqButton(
-                    when {
+                    (if (at != null) (if (LocaleManager.isArabic()) "جدولة " else "Schedule ") else "") + when {
                         targetId != null -> if (LocaleManager.isArabic()) "إرسال إلى $targetName" else "Send to $targetName"
                         segment != null -> if (LocaleManager.isArabic()) "إرسال إلى ${AdminControl.segmentLabel(segment!!)}" else "Send to ${AdminControl.segmentLabel(segment!!)}"
                         else -> if (LocaleManager.isArabic()) "إرسال لكل السائقين" else "Send to all drivers"
-                    },
+                    } + whenText,
                     onClick = {
                         error = when {
                             title.trim().length !in 2..80 -> (if (LocaleManager.isArabic()) "العنوان بين حرفين و80 حرفًا." else "The title must be between 2 and 80 characters.")
@@ -221,8 +234,9 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
                             else -> null
                         }
                         if (error == null) when {
-                            targetId != null -> send()
-                            segment != null -> if (segmentSize == 0) notice = info(if (LocaleManager.isArabic()) "لا يوجد سائق في هذه المجموعة الآن." else "No driver is in this group now.") else confirmSegment = true
+                            targetId != null -> confirmDriver = true
+                            // An empty group now may not be empty when a scheduled one is sent: its drivers are counted then.
+                            segment != null -> if (segmentSize == 0 && !later) notice = info(if (LocaleManager.isArabic()) "لا يوجد سائق في هذه المجموعة الآن." else "No driver is in this group now.") else confirmSegment = true
                             else -> confirmBroadcast = true
                         }
                     },
@@ -232,12 +246,16 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
             }
         }
         val waiting = scheduled.orEmpty()
-        if (waiting.isNotEmpty()) item(key = "scheduled") {
+        if (waiting.isNotEmpty() || scheduledFailed) item(key = "scheduled") {
             SabbaqCard(title = stringResource(R.string.ad_scheduled_title)) {
+                if (scheduledFailed) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.ad_load_failed_retry), color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { scheduledReload++ }) { Text(stringResource(app.sabbaq.R.string.ss_retry)) }
+                }
                 waiting.forEach { s ->
                     val who = when (s.target) {
                         "driver" -> s.driverName ?: stringResource(R.string.ad_scheduled_one_driver)
-                        "segment" -> s.segment?.let { w -> DriverSegment.entries.firstOrNull { it.wire == w }?.let(AdminControl::segmentLabel) } ?: w(s.segment)
+                        "segment" -> s.segment?.let { w -> DriverSegment.entries.firstOrNull { it.wire == w }?.let(AdminControl::segmentLabel) } ?: s.segment.orEmpty()
                         else -> stringResource(R.string.ad_scheduled_all)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().testTag("admin-scheduled-${s.id}")) {
@@ -247,7 +265,7 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (s.status == "failed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        if (s.status == "pending") TextButton(onClick = { cancelling = s }) {
+                        if (s.status == "pending") TextButton(onClick = { cancelling = s }, enabled = cancellingId != s.id) {
                             Text(stringResource(app.sabbaq.R.string.ss_cancel), color = MaterialTheme.colorScheme.error)
                         }
                     }
@@ -282,9 +300,17 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
         }
     }
 
+    val scheduledFor = laterAt()?.let { (if (LocaleManager.isArabic()) "\nيُرسل في " else "\nIt is sent at ") + formatFull(it) + "." }.orEmpty()
+    if (confirmDriver) AdminConfirm(
+        title = (if (LocaleManager.isArabic()) "إرسال إلى ${targetName.orEmpty()}" else "Send to ${targetName.orEmpty()}"),
+        text = (if (LocaleManager.isArabic()) "سيصل هذا الإشعار إلى ${targetName.orEmpty()} وحده. هل تريد الإرسال؟" else "This notification reaches ${targetName.orEmpty()} only. Send it?") + scheduledFor,
+        confirm = (if (LocaleManager.isArabic()) "إرسال" else "Send"),
+        onConfirm = ::send,
+        onDismiss = { confirmDriver = false },
+    )
     if (confirmBroadcast) AdminConfirm(
         title = (if (LocaleManager.isArabic()) "إرسال لكل السائقين" else "Send to all drivers"),
-        text = (if (LocaleManager.isArabic()) "سيصل هذا الإشعار إلى كل السائقين. هل تريد الإرسال؟" else "This notification will reach all drivers. Do you want to send it?"),
+        text = (if (LocaleManager.isArabic()) "سيصل هذا الإشعار إلى كل السائقين. هل تريد الإرسال؟" else "This notification will reach all drivers. Do you want to send it?") + scheduledFor,
         confirm = (if (LocaleManager.isArabic()) "إرسال" else "Send"),
         onConfirm = ::send,
         onDismiss = { confirmBroadcast = false },
@@ -292,8 +318,8 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
     if (confirmSegment) segment?.let { s ->
         AdminConfirm(
             title = if (LocaleManager.isArabic()) "إرسال إلى مجموعة" else "Send to a group",
-            text = if (LocaleManager.isArabic()) "سيصل هذا الإشعار إلى ${segmentSize?.let { app.sabbaq.ui.ArabicCount.drivers(it.toInt()) } ?: "كل سائق"} في «${AdminControl.segmentLabel(s)}» (عدا الموقوفين). هل تريد الإرسال؟"
-                else "This notification will reach ${segmentSize?.let { app.sabbaq.ui.ArabicCount.drivers(it.toInt()) } ?: "every driver"} in «${AdminControl.segmentLabel(s)}» (suspended accounts excluded). Send it?",
+            text = (if (LocaleManager.isArabic()) "سيصل هذا الإشعار إلى ${segmentSize?.let { app.sabbaq.ui.ArabicCount.drivers(it.toInt()) } ?: "كل سائق"} في «${AdminControl.segmentLabel(s)}» (عدا الموقوفين). هل تريد الإرسال؟"
+                else "This notification will reach ${segmentSize?.let { app.sabbaq.ui.ArabicCount.drivers(it.toInt()) } ?: "every driver"} in «${AdminControl.segmentLabel(s)}» (suspended accounts excluded). Send it?") + scheduledFor,
             confirm = if (LocaleManager.isArabic()) "إرسال" else "Send",
             onConfirm = { sendSegment(s) },
             onDismiss = { confirmSegment = false },
@@ -328,4 +354,3 @@ private fun scheduledStatus(status: String): String = stringResource(when (statu
     else -> R.string.ad_scheduled_pending
 })
 
-private fun w(text: String?): String = text.orEmpty()

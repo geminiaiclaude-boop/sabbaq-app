@@ -102,6 +102,8 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
     var unreadOnly by rememberSaveable { mutableStateOf(false) }
     // The driver's unread messages when the conversation was opened: it opens at the first of them (audit 19 H-05).
     var openedUnread by rememberSaveable { mutableIntStateOf(0) }
+    // The server's unread count over every page (audit 19 M-02: the chip counted the open page only); null before 0115.
+    var unreadAll by remember { mutableStateOf<Int?>(null) }
     // The inbox is searched, filtered and paged on the server (review admin #39); a server before 0115 keeps the old
     // 200-row list filtered here.
     var page by rememberSaveable { mutableIntStateOf(0) }
@@ -125,7 +127,7 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
         if (serverInbox) {
             val inbox = AdminRepository.inbox(filter.takeIf { it != "all" }, query, unreadOnly, page * AdminRepository.INBOX_PAGE)
             if (inbox.isSuccess) {
-                inbox.getOrThrow().let { threads = it.threads; total = it.total; onUnread(it.unreadTotal) }
+                inbox.getOrThrow().let { threads = it.threads; total = it.total; unreadAll = it.unreadTotal; onUnread(it.unreadTotal) }
                 loadingList = false
                 return
             }
@@ -164,7 +166,9 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
             while (true) {
                 // Back after the idle limit: locked before anything is read (audit 05 M-04).
                 if (session.lockIfIdle()) break
-                loadList(quiet)
+                // The list only while it is shown: an open conversation asks for itself (audit 19 M-02), and the list is read
+                // again when the conversation is left.
+                if (selected == null) loadList(quiet)
                 selected?.let { loadConversation(it, quiet) }
                 quiet = true
                 delay(POLL_MILLIS)
@@ -326,16 +330,17 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                 AdminChoice((if (LocaleManager.isArabic()) "العرض" else "View"), listOf("open" to (if (LocaleManager.isArabic()) "المفتوحة" else "Open"), "closed" to (if (LocaleManager.isArabic()) "المغلقة" else "Closed"), "all" to (if (LocaleManager.isArabic()) "الكل" else "All")), filter, onSelect = { filter = it; page = 0 })
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(value = search, onValueChange = { search = it.take(40) }, singleLine = true, modifier = Modifier.weight(1f),
-                        placeholder = { Text(if (LocaleManager.isArabic()) "بحث باسم السائق" else "Search by driver name") })
+                        placeholder = { Text(if (LocaleManager.isArabic()) "بحث بالاسم أو رقم الجوال" else "Search by name or phone number") })
                     SabbaqChip(selected = unreadOnly, onClick = { unreadOnly = !unreadOnly; page = 0 },
-                        label = { Text((if (LocaleManager.isArabic()) "غير المقروءة" else "Unread") + " ${threads.orEmpty().count { it.unread > 0 }}") })
+                        label = { Text((if (LocaleManager.isArabic()) "غير المقروءة" else "Unread") + " ${unreadAll ?: threads.orEmpty().sumOf { it.unread }}") })
                 }
                 OutlinedButton(onClick = { refreshTick++ }, enabled = !loadingList) { Text(if (loadingList) (if (LocaleManager.isArabic()) "جارٍ التحديث…" else "Refreshing…") else (if (LocaleManager.isArabic()) "تحديث" else "Refresh")) }
                 AdminNoticeLine(notice)
             }
         }
         val list = if (serverInbox) threads else threads?.filter { t ->
-            (!unreadOnly || t.unread > 0) && (search.isBlank() || t.name.contains(app.sabbaq.admin.AdminInputs.normalizeDigits(search).trim(), ignoreCase = true))
+            (!unreadOnly || t.unread > 0) && (search.isBlank() || app.sabbaq.admin.AdminInputs.normalizeDigits(search).trim().let { q ->
+                t.name.contains(q, ignoreCase = true) || app.sabbaq.admin.AdminInputs.digits(q).let { n -> n.length >= 3 && app.sabbaq.admin.AdminInputs.digits(t.phone).contains(n) } })
         }
         when {
             // The refresh button above retries; after a failure the line says so, not «loading» (audit 05 M-03).

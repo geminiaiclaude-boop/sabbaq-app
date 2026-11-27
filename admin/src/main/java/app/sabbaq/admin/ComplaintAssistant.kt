@@ -84,14 +84,17 @@ object ComplaintAssistant {
                     t("حسابك موقوف؛ تواصل مع الإدارة.", "Your account is suspended; contact the administration."), key = "status")
                 "pending" -> f += Finding(Level.PROBLEM, t("الحساب معلّق ولم يُفعَّل.", "The account is pending and not activated."),
                     t("فعّل التجربة أو أرسل طلب الاشتراك من صفحة «حسابي».", "Start the trial or send the subscription request from «My account»."), key = "status")
+                // Audit 19 M-01: a refused account was not said at all.
+                "rejected" -> f += Finding(Level.PROBLEM, t("الحساب مرفوض، فلا يعمل سبّاق عنده.", "The account is refused, so Sabbaq does not work for them."),
+                    t("حسابك مرفوض؛ تواصل مع الإدارة.", "Your account is refused; contact the administration."), key = "status")
             }
             when (r.plan) {
                 PlanState.EXPIRED -> f += Finding(Level.PROBLEM, t("انتهى اشتراكه في ${fmtDate(r.planUntil)}، فالمحرك متوقف.", "Their access ended on ${fmtDate(r.planUntil)}, so the engine is stopped."),
                     t("جدّد اشتراكك من «حسابي» ← «تجديد الاشتراك»، ويعود سبّاق فور التفعيل.", "Renew from «My account» → «Renew», and Sabbaq resumes as soon as it is activated."), key = "plan")
                 PlanState.NONE -> f += Finding(Level.PROBLEM, t("لا تجربة ولا اشتراك على حسابه.", "No trial and no subscription on the account."),
                     t("ابدأ التجربة المجانية من «حسابي» أو اشترك.", "Start the free trial from «My account» or subscribe."), key = "plan")
-                else -> r.planUntil?.let { Duration.between(now, it).toDays() }?.takeIf { it in 0..3 }?.let {
-                    f += Finding(Level.NOTE, t("اشتراكه ينتهي خلال $it يوم.", "Their access ends in $it days."), key = "plan")
+                else -> AdminConsole.daysLeft(r.planUntil, now)?.takeIf { it in 1..3 }?.let {
+                    f += Finding(Level.NOTE, t("اشتراكه ينتهي خلال " + app.sabbaq.ui.ArabicCount.days(it.toInt()) + ".", "Their access ends in $it days."), key = "plan")
                 }
             }
         }
@@ -111,6 +114,13 @@ object ComplaintAssistant {
                 t("الإعدادات ← إمكانية الوصول ← التطبيقات المثبتة ← سبّاق ← تشغيل.", "Settings → Accessibility → Installed apps → Sabbaq → On."), key = "a11y")
             else if (flagOff("svc")) f += Finding(Level.PROBLEM, t("الإذن مفعّل لكن أندرويد أوقف خدمة سبّاق", "The permission is on but Android stopped Sabbaq's service") + stale + ".",
                 t("أطفئ إذن إمكانية الوصول لسبّاق وشغّله مرة أخرى، أو أعد تشغيل الجوال.", "Turn Sabbaq's accessibility permission off and on, or restart the phone."), key = "svc")
+            if (flagOff("dis")) f += Finding(Level.PROBLEM, t("لم يوافق على شرح سبّاق، فلا ينقر سبّاق أي طلب", "They have not accepted Sabbaq's explanation, so Sabbaq taps no offer") + stale + ".",
+                t("افتح سبّاق واقرأ الشرح واضغط «أوافق».", "Open Sabbaq, read the explanation and press «I agree»."), key = "dis")
+            if (flagOff("ses")) f += Finding(Level.PROBLEM, t("الجوال بلا جلسة دخول", "The phone has no signed-in session") + stale + ".",
+                t("سجّل الدخول في سبّاق من جديد.", "Sign in to Sabbaq again."), key = "ses")
+            if (d.flags["oth"] == true) f += Finding(Level.PROBLEM, t("تطبيق الرحلات مثبت في ملف مستخدم آخر أو مساحة مزدوجة لا يراها سبّاق", "The ride app is installed in another user profile or a dual space Sabbaq cannot see") + stale + ".",
+                t("ثبّت تطبيق الرحلات في الملف الرئيسي للجوال نفسه الذي فيه سبّاق.", "Install the ride app in the phone's main profile, the same one as Sabbaq."), key = "oth")
+            if (d.flags["unk"] == true) f += Finding(Level.NOTE, t("تطبيق رحلات بحزمة لا يعرفها سبّاق مثبت على الجوال", "A ride app with a package Sabbaq does not know is installed") + stale + ".", key = "unk")
             if (flagOff("lic")) f += Finding(Level.PROBLEM, t("الجوال يرى الاشتراك غير صالح", "The phone sees the subscription as not valid") + stale + ".",
                 t("افتح سبّاق مع الإنترنت ليتحقق من اشتراكك، أو سجّل الدخول من جديد.", "Open Sabbaq online so it checks your subscription, or sign in again."), key = "lic")
             if (flagOff("net")) f += Finding(stateLevel, t("الجوال بلا إنترنت عند آخر نبضة.", "The phone had no internet at the last heartbeat."), key = "net")
@@ -130,7 +140,13 @@ object ComplaintAssistant {
 
         // A restriction is a risk: the data shows the setting, not that Android stopped Sabbaq because of it.
         fun battery() {
-            if (flagOff("bat") || d.device["bat"] == "0" || r.issue in BATTERY_ISSUES)
+            val restricted = flagOff("bat") || d.device["bat"] == "0" || r.issue in BATTERY_ISSUES
+            // One battery line: the background restriction is said only when the battery line below is not.
+            if (d.flags["bg"] == true && !restricted) f += Finding(Level.RISK, t("أندرويد يقيّد سبّاق في الخلفية", "Android restricts Sabbaq in the background") + stale + ".",
+                t("الإعدادات ← التطبيقات ← سبّاق ← البطارية ← «السماح بالنشاط في الخلفية».", "Settings → Apps → Sabbaq → Battery → «Allow background activity»."), key = "bg")
+            if (d.flags["pwr"] == true && f.none { it.key == "power_save" }) f += Finding(Level.RISK, t("وضع توفير الطاقة مفعّل على الجوال", "Power saving is on on the phone") + stale + ".",
+                t("أطفئ توفير الطاقة أثناء العمل.", "Turn power saving off while working."), key = "power_save")
+            if (restricted)
                 f += Finding(Level.RISK, t("قيود البطارية مفعّلة: قد يوقف أندرويد سبّاق في الخلفية", "Battery restrictions are on: Android may stop Sabbaq in the background") + stale + ".",
                     t("الإعدادات ← التطبيقات ← سبّاق ← البطارية ← «غير مقيّد».", "Settings → Apps → Sabbaq → Battery → «Unrestricted»."), key = "bat")
             if (d.device["hib"] == "1" || r.issue == "hibernation_on")
@@ -167,7 +183,10 @@ object ComplaintAssistant {
         }
 
         fun activity() {
-            if (d.dayOffers == 0L && r.live == LiveState.MONITORING) f += Finding(Level.PROBLEM, t("لم يرَ سبّاق أي طلب خلال 24 ساعة رغم أنه يراقب.", "Sabbaq saw no offer in 24 hours although it is monitoring."),
+            val newToday = r.createdAt?.let { Duration.between(it, now).toHours() < 24 } == true
+            if (d.dayOffers == 0L && r.live == LiveState.MONITORING) f += Finding(if (newToday) Level.NOTE else Level.PROBLEM,
+                t("لم يرَ سبّاق أي طلب خلال 24 ساعة رغم أنه يراقب", "Sabbaq saw no offer in 24 hours although it is monitoring") +
+                    (if (newToday) t(" (سجّل اليوم).", " (signed up today).") else "."),
                 t("تأكد أنك متصل في تطبيق الرحلات وتصلك طلبات فيه، وأن تطبيق الرحلات المختار في سبّاق هو نفسه.", "Make sure you are online in the ride app and get offers there, and that Sabbaq's chosen ride app is the same."), key = "no_offers")
             if (d.dayOffers > 0) f += Finding(Level.OK, t("آخر 24 ساعة: رأى ${d.dayOffers} طلبًا، طابق ${d.dayMatched}، رُفض ${d.dayRejected}، نقر ${d.dayTaps}، تأكد ${d.dayConfirmed}.",
                 "Last 24 hours: ${d.dayOffers} seen, ${d.dayMatched} matched, ${d.dayRejected} rejected, ${d.dayTaps} taps, ${d.dayConfirmed} confirmed."), key = "day")
@@ -181,8 +200,8 @@ object ComplaintAssistant {
                 // A new ride-app version that moved its button breaks every driver on it (Jeeny 24.1.0, 2026-11-08): it is fixed
                 // remotely, not by the driver.
                 d.rideAppVersion?.let { v ->
-                    f += Finding(Level.NOTE, t("تطبيق الرحلات عنده بالنسخة $v. إن كانت النسخة نفسها تهبط عند سائقين آخرين فالخلل في قراءتها: «الإحصائيات» ← «إصلاح المحرك الذاتي» يُظهر طلب الإصلاح، وClaude Code يصلحه عن بعد بلا تحديث.",
-                        "Their ride app is version $v. If the same version drops for other drivers, reading it is broken: «Statistics» → «The engine's self-repair» shows the repair request, and Claude Code fixes it remotely with no update."), key = "ride_version")
+                    f += Finding(Level.NOTE, t("تطبيق الرحلات عنده بالنسخة $v. إن كانت النسخة نفسها تهبط عند سائقين آخرين فالخلل في قراءتها ويُصلح عن بعد بلا تحديث: أرسل للمدير طلب الإصلاح «إصلاح محرك سبّاق: $v».",
+                        "Their ride app is version $v. If the same version drops for other drivers, reading it is broken and is fixed remotely with no update: send the administrator the repair request «Sabbaq engine repair: $v»."), key = "ride_version")
                 }
             }
             val top = d.rejectReasonsDay.firstOrNull() ?: d.rejectReasons.firstOrNull()
