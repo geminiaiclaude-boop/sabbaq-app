@@ -911,4 +911,5 @@
     <string name="ad_quiet_nights">Quiet nights: silent notices 1–7 am, except the server's alarms</string>
     <string name="ad_lock_now">Lock the panel now</string>
     <string name="admin_tampered">This is a modified copy of the administration app, so the panel does not open. Install the original.</string>
+    <string name="jr_capped">The page shows the newest %1$d of %2$d drivers; the counts and shares are theirs only.</string>
 </resources>

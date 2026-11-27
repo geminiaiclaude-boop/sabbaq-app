@@ -92,7 +92,12 @@ internal fun AdminJourneyPage(session: AdminSession, initialScope: String, onOpe
                 if (channel == "call") android.content.Intent.ACTION_DIAL else android.content.Intent.ACTION_VIEW, android.net.Uri.parse(uri)))
         }.onSuccess {
             // Recorded once the chat or the dialer opened: the driver's card then shows the contact.
-            scope.launch { AdminRepository.journeyContact(d.id, d.step, channel).onSuccess { reload++ } }
+            // Recorded on the server, then this driver's line updated here: the page is not read again (audit 19 H-02).
+            scope.launch {
+                AdminRepository.journeyContact(d.id, d.step, channel).fold(
+                    { report = report?.let { r -> r.copy(drivers = r.drivers.map { if (it.id == d.id) it.contacted(channel) else it }) } },
+                    { AdminToast.show(session.failureOf(it, if (app.sabbaq.LocaleManager.isArabic()) "فُتح التواصل لكن لم يُسجَّل في صفحته." else "The contact opened but was not recorded on the page.")) })
+            }
         }.onFailure { AdminToast.show(failure(openFailed)) }
     }
 
@@ -109,6 +114,11 @@ internal fun AdminJourneyPage(session: AdminSession, initialScope: String, onOpe
                 }
                 Text(stringResource(if (audience == DriverJourneys.ACTIVE) R.string.jr_scope_active_note else R.string.jr_scope_new_note),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // A scope larger than the server's list: the counts are the newest drivers', said in words (audit 19 H-02).
+                r?.total?.takeIf { it > r.drivers.size }?.let { total ->
+                    Text(stringResource(R.string.jr_capped, r.drivers.size, total), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error)
+                }
                 AdminNoticeLine(notice)
                 if (notice != null && r == null) SabbaqButton(stringResource(app.sabbaq.R.string.ss_retry), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary)
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())

@@ -911,4 +911,5 @@
     <string name="ad_quiet_nights">ليالٍ هادئة: إشعارات بلا صوت من 1 إلى 7 صباحًا، إلا تنبيهات الخادم</string>
     <string name="ad_lock_now">قفل اللوحة الآن</string>
     <string name="admin_tampered">هذه نسخة معدّلة من تطبيق الإدارة، فلا تفتح اللوحة. ثبّت النسخة الأصلية.</string>
+    <string name="jr_capped">تعرض الصفحة أحدث %1$d سائقًا من %2$d؛ الأعداد والنسب لهم وحدهم.</string>
 </resources>

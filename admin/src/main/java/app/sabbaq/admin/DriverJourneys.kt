@@ -30,9 +30,15 @@ data class JourneyDriver(
 )
 
 /** The page's answer: the scope, the median to the first accept, and every driver of the scope. */
-data class JourneyReport(val scope: String, val days: Int, val medianHoursToAccept: Double?, val drivers: List<JourneyDriver>)
+data class JourneyReport(val scope: String, val days: Int, val medianHoursToAccept: Double?, val drivers: List<JourneyDriver>,
+                         /** The scope's own size (0141; null before it): more than [drivers] when the list is capped. */
+                         val total: Int? = null)
 
 /** A stage of the cycle: how many reached it, how many stopped right before it, and the share of the scope it holds. */
+/** The driver after a contact the page recorded itself (audit 19 H-02: the whole page was asked again after each one). */
+fun JourneyDriver.contacted(channel: String, at: Instant = Instant.now()): JourneyDriver =
+    copy(contactAt = at, contactChannel = channel, contactStep = step, contacts = contacts + 1)
+
 data class JourneyStage(val stage: String, val reached: Int, val stoppedBefore: Int, val reachedPct: Int)
 
 /**
@@ -88,7 +94,8 @@ object DriverJourneys {
                     contactStep = d.str("contact_step"),
                     contacts = d.int("contacts") ?: 0,
                 )
-            },
+            },,
+            total = o.int("cohort_total")
         )
     }
 

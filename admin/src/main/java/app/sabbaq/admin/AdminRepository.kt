@@ -143,7 +143,8 @@ object AdminRepository {
     /** The drivers table: plan and live state per account, searched and filtered on the server (0020). */
     suspend fun driverList(search: String, filter: DriverFilter, offset: Int, limit: Int = PAGE_SIZE): Result<AdminDriverList> =
         SupabaseClient.adminRpc("admin_driver_list", buildJsonObject {
-            put("p_search", search.trim().take(40)); put("p_filter", filter.wire); put("p_offset", offset.coerceAtLeast(0)); put("p_limit", limit.coerceIn(1, 100))
+            // Hindi digits as digits (audit 19 H-03: the server keeps 0-9 only, so a typed «٠٥٥…» found nobody).
+            put("p_search", AdminInputs.normalizeDigits(search).trim().take(40)); put("p_filter", filter.wire); put("p_offset", offset.coerceAtLeast(0)); put("p_limit", limit.coerceIn(1, 100))
         }).mapCatching { body -> AdminConsole.list(json.parseToJsonElement(body) as JsonObject) }
 
     /** Everything about one driver for the driver page (0020). */
@@ -973,7 +974,7 @@ object AdminRepository {
     suspend fun inbox(status: String?, search: String, unreadOnly: Boolean, offset: Int): Result<AdminInbox> {
         if ((status != null && status != "open" && status != "closed") || offset < 0) return rejected()
         return SupabaseClient.adminRpc("admin_support_inbox", buildJsonObject {
-            put("p_status", status?.let { JsonPrimitive(it) } ?: JsonNull); put("p_search", search.trim().take(40).ifEmpty { null })
+            put("p_status", status?.let { JsonPrimitive(it) } ?: JsonNull); put("p_search", AdminInputs.normalizeDigits(search).trim().take(40).ifEmpty { null })
             put("p_unread", unreadOnly); put("p_limit", INBOX_PAGE); put("p_offset", offset)
         }).mapCatching(::inboxOf)
     }

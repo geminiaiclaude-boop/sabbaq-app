@@ -330,7 +330,7 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
             }
         }
         val list = if (serverInbox) threads else threads?.filter { t ->
-            (!unreadOnly || t.unread > 0) && (search.isBlank() || t.name.contains(search.trim(), ignoreCase = true))
+            (!unreadOnly || t.unread > 0) && (search.isBlank() || t.name.contains(app.sabbaq.admin.AdminInputs.normalizeDigits(search).trim(), ignoreCase = true))
         }
         when {
             // The refresh button above retries; after a failure the line says so, not «loading» (audit 05 M-03).
