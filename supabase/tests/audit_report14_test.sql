@@ -110,3 +110,36 @@ begin
     delete from public.drivers where id = v_drv;
     delete from auth.users where id in (v_admin, v_drv);
 end $$;
+
+-- M-04, M-05, M-02: ending a never-paid account writes no subscription end; a lift that leaves the account refused says
+-- so; a blocked account's device is not reset.
+do $$
+declare v_drv uuid := '13700000-0000-0000-0000-000000000008'; v_other uuid := '13700000-0000-0000-0000-000000000009'; r jsonb;
+begin
+    insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
+        (v_drv, 'm04@test.invalid', '{"provider":"google"}', '{}'), (v_other, 'm05@test.invalid', '{"provider":"google"}', '{}');
+    insert into public.drivers (id, full_name) values (v_drv, 'M04');
+    insert into public.drivers (id, full_name, status) values (v_other, 'M05', 'banned');
+    perform public.admin_end_access(v_drv, null);
+    if (select pro_until from public.drivers where id = v_drv) is not null then raise exception 'EXPECTATION FAILED: a never-paid account got a subscription end'; end if;
+    insert into private.blocklist (digest, kind, reason) values (repeat('7', 64), 'fingerprint', 'test M-05');
+    insert into private.account_fingerprint_history (account_id, fingerprint) values (v_other, repeat('7', 64)), (v_drv, repeat('7', 64));
+    begin
+        perform public.admin_reset_device(v_drv);
+        raise exception 'EXPECTATION FAILED: a blocked account''s device was reset';
+    exception when insufficient_privilege then null;
+    end;
+    r := public.admin_unblock_account(v_drv);
+    if r ->> 'error' is distinct from 'still_blocked_by_other' then raise exception 'EXPECTATION FAILED: the lift said done: %', r; end if;
+    delete from private.blocklist where digest = repeat('7', 64);
+    delete from public.drivers where id in (v_drv, v_other);
+    delete from auth.users where id in (v_drv, v_other);
+end $$;
+
+-- M-07: no account calls the signatures 0115 wraps.
+do $$ begin
+    if has_function_privilege('authenticated', 'public.admin_send_notification(uuid, text, text, text, text, timestamptz)', 'execute')
+       or has_function_privilege('authenticated', 'public.admin_set_zone_limits(integer, numeric)', 'execute') then
+        raise exception 'EXPECTATION FAILED: an old signature is still callable';
+    end if;
+end $$;

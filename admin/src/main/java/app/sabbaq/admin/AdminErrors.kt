@@ -17,6 +17,7 @@ object AdminErrors {
         "role_scope" to ("هذا الملف خارج صلاحيات دورك: الدعم يحذف ملفات المحادثات، والمدفوعات صور الإيصالات." to "This file is outside your role: support deletes conversation files, payments the receipt photos."),
         "not_your_note" to ("تحذف ملاحظاتك أنت فقط؛ ملاحظة مدير آخر يحذفها هو أو مدير بصلاحيات كاملة." to "You delete only your own notes; another administrator's note is theirs or a full administrator's to delete."),
         "limited_days" to ("صلاحيتك تمنح حتى 744 يومًا في المرة (أطول خطة اشتراك)؛ الأكثر لمدير كامل الصلاحيات." to "Your role grants up to 744 days at a time (the longest plan); more needs a full administrator."),
+        "still_blocked_by_other" to ("رُفع حظره، لكنه ما زال مرفوضًا: جواله أو رقمه أو بصمته مشتركة مع حساب محظور آخر. ارفع حظر ذلك الحساب." to "The block was lifted, but the account is still refused: its phone, number or fingerprint is shared with another blocked account. Lift that account's block."),
         "full_admin_only" to ("هذا الإجراء لمدير كامل الصلاحيات فقط." to "Only a full administrator does this."),
         "reserved_note" to ("الملاحظة لا تبدأ بكلمة «autoheal»: هذه البادئة للإصلاح الذاتي وحده." to "A note never starts with «autoheal»: that prefix is the self-repair's own."),
         "self_grant" to ("لا يمدّد مدير محدود الصلاحيات اشتراك حسابه بنفسه." to "A limited administrator does not extend their own account."),
