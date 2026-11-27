@@ -913,7 +913,9 @@ private fun AdminDriverAccessCard(
                 "extend" -> stringResource(R.string.ad_extend_the_subscription); "active" -> stringResource(R.string.ad_reactivate_the_account)
                 "unblock" -> stringResource(R.string.ad_lift_the_block); else -> stringResource(R.string.ad_suspend)
             },
-            destructive = what in setOf("end", "block", "ban"),
+            // Every decision on an account's access asks the phone's own unlock (security review: lifting a block or
+            // giving days changed access as much as ending it).
+            destructive = true,
             onConfirm = {
                 confirm = null
                 if (what == "extend") run("extend", if (ar) "مُدّد اشتراك $name $n يومًا." else "$name's subscription was extended by $n days.",
