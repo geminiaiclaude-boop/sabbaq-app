@@ -7,6 +7,7 @@
 // A fixed SDK release (audit 13 EF-16): a new major one changed nothing here unseen.
 import Anthropic from "npm:@anthropic-ai/sdk@1.8.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { jsonResp } from "../_shared/http.ts";
 
 const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -115,8 +116,7 @@ async function cappedText(req: Request, limit: number): Promise<string | null> {
 }
 
 // Every answer is JSON and says what kind of failure it is, never the database's own words (audit 06 M-04).
-const reply = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+const reply = jsonResp;
 
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return reply({ error: "method" }, 405);

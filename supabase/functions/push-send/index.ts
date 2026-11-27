@@ -4,6 +4,7 @@
 // (x-sabbaq-push, generated inside the database by migration 0035 and never typed by anyone).
 // Secret FCM_SERVICE_ACCOUNT: the Firebase service account JSON (project kassab-387401).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { jsonResp, logFailure } from "../_shared/http.ts";
 
 const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -47,7 +48,7 @@ async function fetchToken(sa: { client_email: string; private_key: string; token
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok || typeof json.access_token !== "string") {
-    console.error("fcm oauth refused", res.status, typeof json.error === "string" ? json.error : "");
+    logFailure("push-send", "oauth", res.status);
     throw new Error("token_failed");
   }
   // Kept until a little before Google's own expiry, never past it (audit 13 EF-21: a short expires_in was kept 300 s
@@ -108,23 +109,23 @@ async function pool<T, R>(items: T[], limit: number, work: (item: T) => Promise<
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method !== "POST") return new Response(JSON.stringify({ error: "method" }), { status: 405 });
+  if (req.method !== "POST") return jsonResp({ error: "method" }, 405);
   const given = req.headers.get("x-sabbaq-push") ?? "";
   // The database's secret is 64 hex characters: anything else is refused before any call to the database (audit 13 EF-11).
-  if (!/^[0-9a-f]{64}$/.test(given)) return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });
+  if (!/^[0-9a-f]{64}$/.test(given)) return jsonResp({ error: "unauthorized" }, 401);
   const { data: authorized, error: authError } = given
     ? await supabase.rpc("push_send_authorized", { p_secret: given })
     : { data: false, error: null };
-  if (authError) return new Response(JSON.stringify({ error: "server" }), { status: 503 });
-  if (authorized !== true) return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });
+  if (authError) return jsonResp({ error: "server" }, 503);
+  if (authorized !== true) return jsonResp({ error: "unauthorized" }, 401);
   const raw = Deno.env.get("FCM_SERVICE_ACCOUNT");
-  if (!raw) return new Response(JSON.stringify({ sent: 0, reason: "no_service_account" }), { status: 200 });
+  if (!raw) return jsonResp({ sent: 0, reason: "no_service_account" }, 200);
   let sa!: { project_id: string; client_email: string; private_key: string; token_uri?: string };
-  try { sa = JSON.parse(raw); } catch { return new Response(JSON.stringify({ sent: 0, reason: "bad_service_account" }), { status: 200 }); }
+  try { sa = JSON.parse(raw); } catch { return jsonResp({ sent: 0, reason: "bad_service_account" }, 500); }
   // A service account without its three fields is no account: nothing is sent and no token is judged by it.
   if (!sa || typeof sa.project_id !== "string" || !/^[a-z][a-z0-9-]{4,62}$/.test(sa.project_id)
       || typeof sa.client_email !== "string" || typeof sa.private_key !== "string") {
-    return new Response(JSON.stringify({ sent: 0, reason: "bad_service_account" }), { status: 200 });
+    return jsonResp({ sent: 0, reason: "bad_service_account" }, 500);
   }
   // The database's call gives up after 5 s (pg_net): the sends run after the answer, as long as they need inside the
   // function's budget (audit 13 EF-04: a cut call could stop the batch midway). Where the runtime has no waitUntil (tests,
@@ -139,12 +140,12 @@ Deno.serve(async (req: Request) => {
     while (Date.now() - started < 60_000) {
       // Claimed rows (0114, FOR UPDATE SKIP LOCKED): the database's wake-up and the minute job never send one row twice.
       const { data: queue, error: claimError } = await supabase.rpc("push_claim", { p_limit: 50 });
-      if (claimError) return new Response(JSON.stringify({ sent, error: "claim_failed" }), { status: 500 });
+      if (claimError) return jsonResp({ sent, error: "claim_failed" }, 500);
       if (!queue || queue.length === 0) break;
       let bearer: string;
       try { bearer = await accessToken(sa); } catch {
         // The claimed rows stay unsent and are taken again when their claim ends.
-        return new Response(JSON.stringify({ sent, error: "token_failed" }), { status: 503 });
+        return jsonResp({ sent, error: "token_failed" }, 503);
       }
       // Four rows at a time, 16 pushes each: at most 64 connections in flight (audit 06 H-06: 50 × 16 = 800).
       // One row's failure never loses the others' results (they were settled one by one before).
@@ -188,18 +189,18 @@ Deno.serve(async (req: Request) => {
         if (ok === 0 && retry > 0) return 0;
         const { error: markError } = await supabase.from("push_queue").update({ sent_at: new Date().toISOString(), result: `ok=${ok}/${tokens.length}` }).eq("id", item.id);
         // Not marked: its claim ends and it is sent again; said in the function's log (audit 13 EF-13).
-        if (markError) console.error("push_queue mark failed", item.id, markError.message);
+        if (markError) logFailure("push-send", "mark", markError.code ?? null);
         return ok;
       })().catch(() => 0));
       sent += results.reduce((a, r) => a + r, 0);
     }
-    return new Response(JSON.stringify({ sent }), { status: 200 });
+    return jsonResp({ sent }, 200);
   };
   // deno-lint-ignore no-explicit-any
   const runtime = (globalThis as any).EdgeRuntime;
   if (runtime?.waitUntil) {
     runtime.waitUntil(work().catch(() => undefined));
-    return new Response(JSON.stringify({ accepted: true }), { status: 202 });
+    return jsonResp({ accepted: true }, 202);
   }
   return await work();
 });

@@ -6,16 +6,14 @@
 // Body: {"action":"check"|"login"|"register","phone":"05…","password":"…","reset":"<6 digits>?","full_name":"…",
 //        "device_id":"<Android id>?","fingerprint":"<64 hex>?"}
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { jsonResp, logFailure } from "../_shared/http.ts";
 
 const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
 });
 
 // A one-time sign-in hash is in some answers: never kept by a cache on the way (audit A8-01).
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: {
-    "Content-Type": "application/json", "Cache-Control": "no-store, private", "Pragma": "no-cache", "X-Content-Type-Options": "nosniff",
-  } });
+const json = jsonResp;
 
 // One sender a day: Cloudflare's own header, else the last X-Forwarded-For hop (the first one is the caller's word).
 async function sender(req: Request): Promise<string> {
@@ -102,14 +100,14 @@ Deno.serve(async (req: Request) => {
       const { data: squatter } = await supabase.rpc("phone_access_squatter", { p_email: email });
       if (squatter) {
         const { error: squatError } = await supabase.auth.admin.deleteUser(squatter as string);
-        if (squatError) { console.error("phone-access squatter delete failed"); return json({ error: "server" }, 500); }
+        if (squatError) { logFailure("phone-access", "squatter_delete"); return json({ error: "server" }, 500); }
         ({ data: created, error: createError } = await create());
       }
     }
     if (createError || !created?.user) {
       // Supabase Auth's own code goes to the function's log, not to the caller (audit 13 EF-24).
       const code = (createError as { code?: string } | null)?.code ?? "unknown";
-      if (code !== "email_exists") console.error("phone-access createUser failed", code);
+      if (code !== "email_exists") logFailure("phone-access", "create_user", code);
       return code === "email_exists" ? json({ error: "taken" }, 409) : json({ error: "server" }, 500);
     }
     const { data: bound, error: bindError } = await supabase.rpc("phone_access_bind", {
