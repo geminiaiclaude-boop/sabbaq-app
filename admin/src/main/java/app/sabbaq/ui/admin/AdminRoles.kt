@@ -41,7 +41,7 @@ object AdminRoles {
 
     /** One thing a button does, by the server functions it needs. */
     enum class Ability(vararg val functions: String) {
-        EXPORT_DRIVERS("admin_export_drivers"),
+        EXPORT_DRIVERS("admin_export_drivers_page"),
         RENEW_EXPIRED("admin_renew_expired"),
         PHONE("admin_verify_phone", "admin_password_reset_code"),
         REFERRAL_CODE("admin_set_referral_code"),

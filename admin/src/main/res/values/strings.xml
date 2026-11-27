@@ -889,4 +889,13 @@
     <string name="ad_codes_revoke_batch_n">Revoke %1$d unused codes</string>
     <string name="ad_codes_revoke_reason">Reason for revoking a batch</string>
     <string name="ad_codes_revoke_batch_q">Every unused code of the batch «%1$s» is revoked and stops working. Reason: «%2$s». Revoke them?</string>
+    <string name="ad_geo_audit_title">Addresses the phones placed</string>
+    <string name="ad_geo_audit_sources">By source</string>
+    <string name="ad_geo_audit_disputed">Disagreeing votes (over 500 m): check and forget a wrong one</string>
+    <string name="ad_geo_audit_forget">Forget «%1$s» (%2$d drivers)</string>
+    <string name="ad_geo_audit_top">Most used</string>
+    <string name="ad_region_title">Where the fleet works (7 days)</string>
+    <string name="ad_region_sub">From each phone's newest region report</string>
+    <string name="ad_region_none">No reports yet.</string>
+    <string name="ad_region_line">%1$d drivers · %2$.1f working zones on average</string>
 </resources>

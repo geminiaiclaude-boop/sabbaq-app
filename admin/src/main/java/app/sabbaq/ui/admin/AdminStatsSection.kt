@@ -195,6 +195,8 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
                 }
             }
         }
+        // Where the fleet works, per country and city (0139, audit 16 §8.7).
+        if (fleetCards) item(key = "regions") { AdminRegionCard(session) }
         // Where the phones place new destinations and how fast (0119): the first-time share and the lookup time, per city.
         if (fleetCards) failedCard(places, "places", { stringResource(R.string.pl_title) }) { reload++ }
         if (fleetCards) places?.getOrNull()?.let { p ->

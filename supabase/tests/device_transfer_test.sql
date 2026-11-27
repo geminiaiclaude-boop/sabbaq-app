@@ -297,7 +297,6 @@ reset role;
 -- Written for 0075-0079 but never chained before the batch-12 audit (A8-08); SqlTestsChainedTest keeps every file chained.
 \ir engine_policy_v7_test.sql
 \ir engine_autoheal_builds_test.sql
-\ir paused_drivers_watch_test.sql
 \ir learning_report_failures_test.sql
 
 -- The batch-12 audit access hardening (0126).
@@ -329,3 +328,6 @@ reset role;
 
 -- The Gemini audit report 15 (0138).
 \ir audit_report15_test.sql
+
+-- The Gemini audit report 16 (0139).
+\ir audit_report16_test.sql

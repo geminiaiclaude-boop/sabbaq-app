@@ -155,5 +155,6 @@ internal fun AdminGeocodeCard(session: AdminSession) {
                     busy = false
                 }
             })
+        GeocodeAuditSection(session) { address -> forget = address }
     }
 }

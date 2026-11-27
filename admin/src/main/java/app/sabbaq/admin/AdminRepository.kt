@@ -365,9 +365,20 @@ object AdminRepository {
         }
     }
 
-    /** The drivers file as CSV, and how many rows it holds. */
-    suspend fun exportDrivers(): Result<Pair<String, Int>> = SupabaseClient.adminRpc("admin_export_drivers").mapCatching { body ->
-        val rows = json.parseToJsonElement(body) as JsonArray
+    /** The drivers file as CSV, and how many rows it holds: read a thousand at a time (0139, audit 16 8.2: one answer of
+     * 20 000 rows passed the panel's 2 MB limit), 20 000 at most as before. */
+    suspend fun exportDrivers(): Result<Pair<String, Int>> = runCatching {
+        val all = ArrayList<kotlinx.serialization.json.JsonElement>()
+        var afterCreated: String? = null; var afterId: String? = null
+        while (all.size < 20_000) {
+            val body = SupabaseClient.adminRpc("admin_export_drivers_page", buildJsonObject {
+                put("p_after_created", afterCreated); put("p_after_id", afterId); put("p_limit", 1000)
+            }).getOrThrow()
+            val o = json.parseToJsonElement(body) as JsonObject
+            all += (o["rows"] as? JsonArray).orEmpty()
+            afterCreated = o.str("next_created") ?: break; afterId = o.str("next_id") ?: break
+        }
+        val rows = JsonArray(all.take(20_000))
         AdminControl.driversCsv(rows) to rows.size
     }
 
@@ -911,8 +922,21 @@ object AdminRepository {
     /** The audit log as CSV over [days] with the screen's filters (0123), and how many rows it holds. */
     suspend fun exportAudit(days: Int, action: String?, actor: String?): Result<Pair<String, Int>> {
         if (days !in 1..365) return rejected()
-        return SupabaseClient.adminRpc("admin_export_audit", buildJsonObject { put("p_days", days); put("p_action", action); put("p_actor", actor) })
-            .mapCatching { body -> val rows = json.parseToJsonElement(body) as JsonArray; AdminControl.auditCsv(rows) to rows.size }
+        // A thousand rows at a time by id (0139, audit 16 8.2), 20 000 at most as before.
+        return runCatching {
+            val all = ArrayList<kotlinx.serialization.json.JsonElement>()
+            var before: Long? = null
+            while (all.size < 20_000) {
+                val body = SupabaseClient.adminRpc("admin_export_audit_page", buildJsonObject {
+                    put("p_days", days); put("p_action", action); put("p_actor", actor); put("p_before", before); put("p_limit", 1000)
+                }).getOrThrow()
+                val o = json.parseToJsonElement(body) as JsonObject
+                all += (o["rows"] as? JsonArray).orEmpty()
+                before = (o["next"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: break
+            }
+            val rows = JsonArray(all.take(20_000))
+            AdminControl.auditCsv(rows) to rows.size
+        }
     }
 
     suspend fun deleteNotification(id: String): Result<Unit> {

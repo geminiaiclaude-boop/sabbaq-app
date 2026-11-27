@@ -889,4 +889,13 @@
     <string name="ad_codes_revoke_batch_n">إلغاء %1$d كود غير مستخدم</string>
     <string name="ad_codes_revoke_reason">سبب إلغاء دفعة</string>
     <string name="ad_codes_revoke_batch_q">تُلغى كل أكواد الدفعة «%1$s» التي لم تُستخدم، ولا تعمل بعدها. السبب: «%2$s». أتلغيها؟</string>
+    <string name="ad_geo_audit_title">العناوين التي حددتها الجوالات</string>
+    <string name="ad_geo_audit_sources">حسب المصدر</string>
+    <string name="ad_geo_audit_disputed">أصوات متعارضة (أكثر من 500 م): راجعها وانسها إن كانت خاطئة</string>
+    <string name="ad_geo_audit_forget">نسيان «%1$s» (%2$d سائقين)</string>
+    <string name="ad_geo_audit_top">الأكثر استعمالًا</string>
+    <string name="ad_region_title">أين يعمل الأسطول (7 أيام)</string>
+    <string name="ad_region_sub">من أحدث تقرير منطقة لكل جوال</string>
+    <string name="ad_region_none">لا تقارير بعد.</string>
+    <string name="ad_region_line">%1$d سائقًا · %2$.1f منطقة عاملة في المتوسط</string>
 </resources>
