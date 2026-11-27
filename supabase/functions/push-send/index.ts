@@ -19,8 +19,16 @@ function base64url(data: ArrayBuffer | string): string {
 // One token per isolate while it is valid (a new RSA signature and OAuth call on every wake-up was waste).
 let cachedToken: { value: string; until: number } | null = null;
 
-async function accessToken(sa: { client_email: string; private_key: string; token_uri?: string }): Promise<string> {
-  if (cachedToken && cachedToken.until > Date.now()) return cachedToken.value;
+// One token fetch at a time (audit 13 EF-21): parallel pushes that met a 401 together each signed and fetched their own.
+let fetching: Promise<string> | null = null;
+
+function accessToken(sa: { client_email: string; private_key: string; token_uri?: string }): Promise<string> {
+  if (cachedToken && cachedToken.until > Date.now()) return Promise.resolve(cachedToken.value);
+  if (!fetching) fetching = fetchToken(sa).finally(() => { fetching = null; });
+  return fetching;
+}
+
+async function fetchToken(sa: { client_email: string; private_key: string; token_uri?: string }): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const header = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claim = base64url(JSON.stringify({
@@ -37,10 +45,16 @@ async function accessToken(sa: { client_email: string; private_key: string; toke
     body: `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=${header}.${claim}.${base64url(sig)}`,
     signal: AbortSignal.timeout(8_000),
   });
-  const json = await res.json();
-  if (!json.access_token) throw new Error("token_failed");
-  // Renewed five minutes before Google's expiry.
-  cachedToken = { value: json.access_token, until: Date.now() + (Math.max(Number(json.expires_in) || 3600, 600) - 300) * 1000 };
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || typeof json.access_token !== "string") {
+    console.error("fcm oauth refused", res.status, typeof json.error === "string" ? json.error : "");
+    throw new Error("token_failed");
+  }
+  // Kept until a little before Google's own expiry, never past it (audit 13 EF-21: a short expires_in was kept 300 s
+  // after it ended): five minutes early for an hour's token, a tenth early for a short one.
+  const life = Number(json.expires_in) > 0 ? Number(json.expires_in) : 3600;
+  const keep = life > 600 ? life - 300 : life * 0.9;
+  cachedToken = { value: json.access_token, until: Date.now() + keep * 1000 };
   return json.access_token;
 }
 
