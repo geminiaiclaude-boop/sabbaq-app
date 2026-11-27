@@ -104,7 +104,7 @@ select pg_temp.expect(public.license_status('device-bbbbbbbbbbbbbbbb') ->> 'stat
 
 -- ban wins over a paid period
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
-select public.admin_set_status('00000000-0000-0000-0000-00000000000b', 'banned', 'abuse');
+select public.admin_set_status('00000000-0000-0000-0000-00000000000b', 'banned', 'abuse', gen_random_uuid());
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
 select pg_temp.expect(public.license_status('device-bbbbbbbbbbbbbbbb') ->> 'state' = 'banned', 'banned driver blocked');
 

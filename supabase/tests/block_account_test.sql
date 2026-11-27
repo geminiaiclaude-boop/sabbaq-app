@@ -34,16 +34,16 @@ select public.license_status('rival-android-id-0002', 1);
 set role authenticated;
 select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000002', false);
 do $$ begin
-    perform public.admin_block_account('fd000000-0000-0000-0000-000000000002');
+    perform public.admin_block_account('fd000000-0000-0000-0000-000000000002', 'test reason', gen_random_uuid());
     raise exception 'EXPECTATION FAILED: a driver blocked an account';
 exception when insufficient_privilege then null;
 end $$;
 select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000001', false);
-select pg_temp.expect_blk(public.admin_block_account('fd000000-0000-0000-0000-000000000001') ->> 'error' = 'admin_account', 'an administrator is never blocked');
-select pg_temp.expect_blk(public.admin_block_account('fd000000-0000-0000-0000-0000000000ff') ->> 'error' = 'not_found', 'an unknown account');
+select pg_temp.expect_blk(public.admin_block_account('fd000000-0000-0000-0000-000000000001', 'test reason', gen_random_uuid()) ->> 'error' = 'admin_account', 'an administrator is never blocked');
+select pg_temp.expect_blk(public.admin_block_account('fd000000-0000-0000-0000-0000000000ff', 'test reason', gen_random_uuid()) ->> 'error' = 'not_found', 'an unknown account');
 
 -- Block the rival: the account is banned and its digests are on the blocklist.
-select pg_temp.expect_blk((public.admin_block_account('fd000000-0000-0000-0000-000000000002', 'competitor') ->> 'ok')::boolean, 'the rival is blocked');
+select pg_temp.expect_blk((public.admin_block_account('fd000000-0000-0000-0000-000000000002', 'competitor', gen_random_uuid()) ->> 'ok')::boolean, 'the rival is blocked');
 reset role;
 select pg_temp.expect_blk((select status = 'banned' from public.drivers where id = 'fd000000-0000-0000-0000-000000000002'), 'the account is banned');
 select pg_temp.expect_blk(exists (select 1 from private.blocklist where kind = 'email'
@@ -116,7 +116,7 @@ insert into auth.refresh_tokens (user_id, session_id) values
 
 set role authenticated;
 select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000001', false);
-select public.admin_block_account('fd000000-0000-0000-0000-000000000011', 'test');
+select public.admin_block_account('fd000000-0000-0000-0000-000000000011', 'test', gen_random_uuid());
 reset role;
 select pg_temp.expect_blk(not exists (select 1 from auth.sessions where user_id = 'fd000000-0000-0000-0000-000000000011'), 'a block ends the sessions');
 select pg_temp.expect_blk(not exists (select 1 from auth.refresh_tokens where user_id = 'fd000000-0000-0000-0000-000000000011'), 'a block ends every refresh token');
@@ -227,7 +227,7 @@ select public.report_device_fingerprint(repeat('a', 64));
 select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000022', false);
 select public.ensure_driver_profile('Lift Second');
 select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000001', false);
-select public.admin_block_account('fd000000-0000-0000-0000-000000000021', 'test');
+select public.admin_block_account('fd000000-0000-0000-0000-000000000021', 'test', gen_random_uuid());
 select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000021', false);
 do $$ begin
     perform public.report_device_fingerprint(repeat('b', 64));
@@ -240,11 +240,11 @@ do $$ begin
 exception when insufficient_privilege then null;
 end $$;
 select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000001', false);
-select public.admin_set_status('fd000000-0000-0000-0000-000000000021', 'active', null);
+select public.admin_set_status('fd000000-0000-0000-0000-000000000021', 'active', null, gen_random_uuid());
 select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000021', false);
 select pg_temp.expect_blk(public.license_status('lift-android-id-0021', 1) ->> 'state' <> 'banned', 'reactivating lifts the block at every gate');
 select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000001', false);
-select public.admin_block_account('fd000000-0000-0000-0000-000000000021', 'test');
+select public.admin_block_account('fd000000-0000-0000-0000-000000000021', 'test', gen_random_uuid());
 select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000022', false);
 select pg_temp.expect_blk(public.license_status('lift-android-id-0021', 1) ->> 'state' = 'banned', 'the second account is refused on the device');
 reset role;
@@ -259,7 +259,7 @@ reset role;
 -- 0050: a banned account keeps its files; its side account, and the administration, may delete.
 set role authenticated;
 select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000001', false);
-select public.admin_block_account('fd000000-0000-0000-0000-000000000022', 'test');
+select public.admin_block_account('fd000000-0000-0000-0000-000000000022', 'test', gen_random_uuid());
 select pg_temp.expect_blk(public.account_may_delete_files(), 'the administration may delete');
 select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000022', false);
 select pg_temp.expect_blk(not public.account_may_delete_files(), 'a banned account erases nothing');
@@ -284,7 +284,7 @@ select public.report_device_fingerprint(repeat('c', 64));
 select public.report_device_fingerprint(repeat('e', 64));
 select pg_temp.expect_blk(public.account_not_blocked(), 'nothing blocks the side account before the block');
 select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000001', false);
-select public.admin_block_account('fd000000-0000-0000-0000-000000000023', 'test');
+select public.admin_block_account('fd000000-0000-0000-0000-000000000023', 'test', gen_random_uuid());
 select set_config('request.jwt.claim.sub', 'fd000000-0000-0000-0000-000000000024', false);
 select pg_temp.expect_blk(public.license_status('swap-side-android-0024', 1) ->> 'state' = 'banned', 'a digest swapped away before the block still refuses');
 select pg_temp.expect_blk(not public.account_not_blocked(), 'a refused account uploads no receipt');

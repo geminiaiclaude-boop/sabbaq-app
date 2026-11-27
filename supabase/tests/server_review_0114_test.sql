@@ -270,16 +270,16 @@ rollback;
 set role authenticated;
 select set_config('request.jwt.claim.sub', 'b1140000-0000-0000-0000-0000000000a1', false);
 do $$ begin
-    perform public.admin_set_status('b1140000-0000-0000-0000-0000000000a1', 'banned');
+    perform public.admin_set_status('b1140000-0000-0000-0000-0000000000a1', 'banned', 'test reason', gen_random_uuid());
     raise exception 'EXPECTATION FAILED: banned oneself';
 exception when others then if sqlerrm <> 'admin_account' then raise; end if;
 end $$;
 do $$ begin
-    perform public.admin_set_status('b1140000-0000-0000-0000-0000000000a2', 'banned');
+    perform public.admin_set_status('b1140000-0000-0000-0000-0000000000a2', 'banned', 'test reason', gen_random_uuid());
     raise exception 'EXPECTATION FAILED: banned another administrator';
 exception when others then if sqlerrm <> 'admin_account' then raise; end if;
 end $$;
-select public.admin_set_status('b1140000-0000-0000-0000-000000000012', 'banned');
+select public.admin_set_status('b1140000-0000-0000-0000-000000000012', 'banned', 'test reason', gen_random_uuid());
 reset role;
 select pg_temp.expect14((select status from public.drivers where id = 'b1140000-0000-0000-0000-000000000012') = 'banned', 'a driver is still banned');
 select pg_temp.expect14((select status from public.drivers where id = 'b1140000-0000-0000-0000-0000000000a2') = 'active', 'the administrator is not');

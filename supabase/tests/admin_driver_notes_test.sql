@@ -20,14 +20,14 @@ insert into public.admins (user_id) values ('12200000-0000-0000-0000-00000000000
 
 set role authenticated;
 select set_config('request.jwt.claim.sub', '12200000-0000-0000-0000-000000000001', false);
-create temp table dn_one as select public.admin_add_driver_note('12200000-0000-0000-0000-000000000002', '  Called him: Xiaomi battery saver  ') r;
-create temp table dn_two as select public.admin_add_driver_note('12200000-0000-0000-0000-000000000002', 'Second note') r;
+create temp table dn_one as select public.admin_add_driver_note('12200000-0000-0000-0000-000000000002', '  Called him: Xiaomi battery saver  ', gen_random_uuid()) r;
+create temp table dn_two as select public.admin_add_driver_note('12200000-0000-0000-0000-000000000002', 'Second note', gen_random_uuid()) r;
 do $$ begin
-    perform public.admin_add_driver_note('12200000-0000-0000-0000-000000000002', '   ');
+    perform public.admin_add_driver_note('12200000-0000-0000-0000-000000000002', '   ', gen_random_uuid());
     raise exception 'EXPECTATION FAILED: an empty note is refused';
 exception when sqlstate '22023' then null; end $$;
 do $$ begin
-    perform public.admin_add_driver_note('12200000-0000-0000-0000-0000000000ff', 'x');
+    perform public.admin_add_driver_note('12200000-0000-0000-0000-0000000000ff', 'x', gen_random_uuid());
     raise exception 'EXPECTATION FAILED: a note on no account is refused';
 exception when sqlstate 'P0002' then null; end $$;
 create temp table dn_after_delete as

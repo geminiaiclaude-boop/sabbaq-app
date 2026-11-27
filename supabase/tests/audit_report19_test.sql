@@ -1,0 +1,69 @@
+-- Audit 19 (0141): the journeys answer carries the scope's size; the actions that take access away need a reason; a
+-- request sent twice is done once; the signatures without the id are closed to accounts.
+reset role;
+create or replace function pg_temp.expect19(ok boolean, what text) returns void language plpgsql as $$
+begin
+    if ok is not true then raise exception 'EXPECTATION FAILED: %', what; end if;
+end $$;
+
+insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
+    ('a1910000-0000-0000-0000-000000000001', 'a19-admin@test.invalid', '{"provider":"google"}', '{}'),
+    ('a1910000-0000-0000-0000-000000000002', 'a19-driver@test.invalid', '{"provider":"google"}', '{}')
+on conflict do nothing;
+insert into public.drivers (id, full_name, status, trial_until) values
+    ('a1910000-0000-0000-0000-000000000002', 'A19 Driver', 'active', now() + interval '3 days')
+on conflict (id) do nothing;
+insert into public.admins (user_id) values ('a1910000-0000-0000-0000-000000000001') on conflict do nothing;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a1910000-0000-0000-0000-000000000001', false);
+
+-- H-02: the scope's own size beside the capped list.
+select pg_temp.expect19((public.admin_driver_journeys('active', 30) ->> 'cohort_total')::int
+    >= jsonb_array_length(public.admin_driver_journeys('active', 30) -> 'drivers'), 'the scope size is at least the list');
+select pg_temp.expect19((public.admin_driver_journeys('new', 30) ->> 'cohort_cap')::int = 1000, 'the cap is named');
+
+-- H-04: no reason, no suspension, block or end.
+select pg_temp.expect19(public.admin_set_status('a1910000-0000-0000-0000-000000000002', 'banned', '  ', gen_random_uuid()) ->> 'error' = 'reason_required',
+    'a suspension without a reason is refused');
+select pg_temp.expect19(public.admin_block_account('a1910000-0000-0000-0000-000000000002', null, gen_random_uuid()) ->> 'error' = 'reason_required',
+    'a block without a reason is refused');
+select pg_temp.expect19(public.admin_end_access('a1910000-0000-0000-0000-000000000002', 'ab', gen_random_uuid()) ->> 'error' = 'reason_required',
+    'two characters are no reason');
+reset role;
+select pg_temp.expect19((select status = 'active' from public.drivers where id = 'a1910000-0000-0000-0000-000000000002'), 'nothing changed without a reason');
+select pg_temp.expect19((select trial_until > now() from public.drivers where id = 'a1910000-0000-0000-0000-000000000002'), 'the trial is untouched');
+set role authenticated;
+
+-- A request sent twice: one announcement, one note.
+create temp table r19 as select gen_random_uuid() a, gen_random_uuid() n;
+select public.admin_announce_to_driver('a1910000-0000-0000-0000-000000000002', 'مرة واحدة', 'نص', 'info', 7, (select a from r19));
+select pg_temp.expect19((public.admin_announce_to_driver('a1910000-0000-0000-0000-000000000002', 'مرة واحدة', 'نص', 'info', 7, (select a from r19))
+    ->> 'duplicate')::boolean, 'the second send is the first one');
+select public.admin_add_driver_note('a1910000-0000-0000-0000-000000000002', 'one note', (select n from r19));
+select pg_temp.expect19(jsonb_array_length(public.admin_add_driver_note('a1910000-0000-0000-0000-000000000002', 'one note', (select n from r19))) = 1,
+    'the note is written once');
+reset role;
+select pg_temp.expect19((select count(*) = 1 from public.announcements where driver_id = 'a1910000-0000-0000-0000-000000000002' and title = 'مرة واحدة'),
+    'one announcement reached the driver');
+set role authenticated;
+
+-- With a reason, once: the suspension is done and kept in the audit.
+select set_config('request.jwt.claim.sub', 'a1910000-0000-0000-0000-000000000001', false);
+create temp table r19s as select gen_random_uuid() s;
+select pg_temp.expect19((public.admin_set_status('a1910000-0000-0000-0000-000000000002', 'banned', 'misuse test', (select s from r19s)) ->> 'ok')::boolean, 'suspended with a reason');
+select pg_temp.expect19((public.admin_set_status('a1910000-0000-0000-0000-000000000002', 'banned', 'misuse test', (select s from r19s)) ->> 'duplicate')::boolean, 'suspended once');
+
+-- The signatures without the id are closed to accounts.
+do $$ begin
+    perform public.admin_block_account('a1910000-0000-0000-0000-000000000002', 'x reason');
+    raise exception 'EXPECTATION FAILED: the old block signature is open';
+exception when insufficient_privilege then null;
+end $$;
+do $$ begin
+    perform public.admin_add_driver_note('a1910000-0000-0000-0000-000000000002', 'x');
+    raise exception 'EXPECTATION FAILED: the old note signature is open';
+exception when insufficient_privilege then null;
+end $$;
+reset role;
+select pg_temp.expect19((select status = 'banned' from public.drivers where id = 'a1910000-0000-0000-0000-000000000002'), 'the account is suspended');

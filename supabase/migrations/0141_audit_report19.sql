@@ -96,3 +96,103 @@ begin
 end $$;
 revoke all on function public.admin_driver_journeys(text, int) from public, anon;
 grant execute on function public.admin_driver_journeys(text, int) to authenticated;
+
+-- H-04: a tap sent again after a lost answer announced to a driver twice or wrote a note twice, and an account could be
+-- ended, suspended or blocked with no reason on record. Each now has a signature with a request id (0138's
+-- admin_requests: the second send answers the first's result) and, for the three that take access away, a reason of
+-- 3 to 200 characters the audit keeps; the signatures without the id are closed to accounts.
+create or replace function private.admin_reason_ok(p_reason text) returns text
+language sql immutable set search_path = pg_catalog as $$
+    select case when length(btrim(coalesce(p_reason, ''))) between 3 and 200 then btrim(p_reason) end
+$$;
+revoke all on function private.admin_reason_ok(text) from public, anon, authenticated;
+
+create or replace function public.admin_announce_to_driver(p_driver uuid, p_title text, p_body text, p_icon text,
+                                                           p_days integer, p_client_id uuid) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_seen jsonb; v_result jsonb;
+begin
+    perform public.require_admin();
+    v_seen := private.admin_request_seen(p_client_id, 'admin_announce_to_driver');
+    if v_seen is not null then return v_seen || jsonb_build_object('duplicate', true); end if;
+    v_result := public.admin_announce_to_driver(p_driver, p_title, p_body, p_icon, p_days);
+    -- A refusal is not kept: the corrected one is sent with the same id.
+    if coalesce((v_result ->> 'ok')::boolean, false) then perform private.admin_request_done(p_client_id, v_result);
+    else delete from private.admin_requests where client_id = p_client_id; end if;
+    return v_result;
+end $$;
+revoke all on function public.admin_announce_to_driver(uuid, text, text, text, integer, uuid) from public, anon;
+grant execute on function public.admin_announce_to_driver(uuid, text, text, text, integer, uuid) to authenticated;
+
+create or replace function public.admin_add_driver_note(p_driver uuid, p_body text, p_client_id uuid) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_seen jsonb; v_result jsonb;
+begin
+    perform public.require_admin();
+    v_seen := private.admin_request_seen(p_client_id, 'admin_add_driver_note');
+    -- A note sent again answers the notes as they are now, without writing it a second time.
+    if v_seen is not null then return public.admin_driver_notes(p_driver); end if;
+    -- A refused note raises, and the raise takes the request row with it.
+    v_result := public.admin_add_driver_note(p_driver, p_body);
+    perform private.admin_request_done(p_client_id, jsonb_build_object('ok', true));
+    return v_result;
+end $$;
+revoke all on function public.admin_add_driver_note(uuid, text, uuid) from public, anon;
+grant execute on function public.admin_add_driver_note(uuid, text, uuid) to authenticated;
+
+create or replace function public.admin_end_access(p_driver uuid, p_note text, p_client_id uuid) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_seen jsonb; v_reason text := private.admin_reason_ok(p_note);
+begin
+    perform public.require_admin();
+    if v_reason is null then return jsonb_build_object('ok', false, 'error', 'reason_required'); end if;
+    v_seen := private.admin_request_seen(p_client_id, 'admin_end_access');
+    if v_seen is not null then return v_seen || jsonb_build_object('duplicate', true); end if;
+    perform public.admin_end_access(p_driver, v_reason);
+    perform private.admin_request_done(p_client_id, jsonb_build_object('ok', true));
+    return jsonb_build_object('ok', true);
+end $$;
+revoke all on function public.admin_end_access(uuid, text, uuid) from public, anon;
+grant execute on function public.admin_end_access(uuid, text, uuid) to authenticated;
+
+create or replace function public.admin_block_account(p_driver uuid, p_reason text, p_client_id uuid) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_seen jsonb; v_result jsonb; v_reason text := private.admin_reason_ok(p_reason);
+begin
+    perform public.require_admin();
+    if v_reason is null then return jsonb_build_object('ok', false, 'error', 'reason_required'); end if;
+    v_seen := private.admin_request_seen(p_client_id, 'admin_block_account');
+    if v_seen is not null then return v_seen || jsonb_build_object('duplicate', true); end if;
+    v_result := public.admin_block_account(p_driver, v_reason);
+    if coalesce((v_result ->> 'ok')::boolean, false) then perform private.admin_request_done(p_client_id, v_result);
+    else delete from private.admin_requests where client_id = p_client_id; end if;
+    return v_result;
+end $$;
+revoke all on function public.admin_block_account(uuid, text, uuid) from public, anon;
+grant execute on function public.admin_block_account(uuid, text, uuid) to authenticated;
+
+-- Suspending needs a reason; reactivating keeps its note optional (nothing is taken away).
+create or replace function public.admin_set_status(p_driver uuid, p_status public.driver_status, p_note text, p_client_id uuid) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_seen jsonb; v_note text := nullif(btrim(coalesce(p_note, '')), '');
+begin
+    perform public.require_admin();
+    if p_status = 'banned' then
+        v_note := private.admin_reason_ok(p_note);
+        if v_note is null then return jsonb_build_object('ok', false, 'error', 'reason_required'); end if;
+    end if;
+    v_seen := private.admin_request_seen(p_client_id, 'admin_set_status');
+    if v_seen is not null then return v_seen || jsonb_build_object('duplicate', true); end if;
+    perform public.admin_set_status(p_driver, p_status, v_note);
+    perform private.admin_request_done(p_client_id, jsonb_build_object('ok', true));
+    return jsonb_build_object('ok', true);
+end $$;
+revoke all on function public.admin_set_status(uuid, public.driver_status, text, uuid) from public, anon;
+grant execute on function public.admin_set_status(uuid, public.driver_status, text, uuid) to authenticated;
+
+-- The signatures without an id run inside the ones with it; an account calls the ones with the id.
+revoke all on function public.admin_announce_to_driver(uuid, text, text, text, integer) from public, anon, authenticated;
+revoke all on function public.admin_add_driver_note(uuid, text) from public, anon, authenticated;
+revoke all on function public.admin_end_access(uuid, text) from public, anon, authenticated;
+revoke all on function public.admin_block_account(uuid, text) from public, anon, authenticated;
+revoke all on function public.admin_set_status(uuid, public.driver_status, text) from public, anon, authenticated;

@@ -120,7 +120,7 @@ begin
         (v_drv, 'm04@test.invalid', '{"provider":"google"}', '{}'), (v_other, 'm05@test.invalid', '{"provider":"google"}', '{}');
     insert into public.drivers (id, full_name) values (v_drv, 'M04');
     insert into public.drivers (id, full_name, status) values (v_other, 'M05', 'banned');
-    perform public.admin_end_access(v_drv, null);
+    perform public.admin_end_access(v_drv, 'test reason', gen_random_uuid());
     if (select pro_until from public.drivers where id = v_drv) is not null then raise exception 'EXPECTATION FAILED: a never-paid account got a subscription end'; end if;
     insert into private.blocklist (digest, kind, reason) values (repeat('7', 64), 'fingerprint', 'test M-05');
     insert into private.account_fingerprint_history (account_id, fingerprint) values (v_other, repeat('7', 64)), (v_drv, repeat('7', 64));

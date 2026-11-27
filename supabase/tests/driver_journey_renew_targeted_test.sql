@@ -70,9 +70,9 @@ select pg_temp.expect_dj(exists (select 1 from public.audit_log where action = '
 -- 3. An announcement for one driver: only that driver receives it.
 set role authenticated;
 select set_config('request.jwt.claim.sub', '92000000-0000-0000-0000-000000000001', false);
-select pg_temp.expect_dj((public.admin_announce_to_driver('92000000-0000-0000-0000-000000000004', 'لك وحدك', 'نص', 'info', 7) ->> 'ok')::boolean, 'sent to one driver');
-select pg_temp.expect_dj(public.admin_announce_to_driver('92000000-0000-0000-0000-000000000004', '', 'نص', 'info', 7) ->> 'error' = 'bad_title', 'checked like any announcement');
-select pg_temp.expect_dj(public.admin_announce_to_driver('92000000-0000-0000-0000-000000000009', 'x', '', 'info', 7) ->> 'error' = 'no_driver', 'only an existing driver');
+select pg_temp.expect_dj((public.admin_announce_to_driver('92000000-0000-0000-0000-000000000004', 'لك وحدك', 'نص', 'info', 7, gen_random_uuid()) ->> 'ok')::boolean, 'sent to one driver');
+select pg_temp.expect_dj(public.admin_announce_to_driver('92000000-0000-0000-0000-000000000004', '', 'نص', 'info', 7, gen_random_uuid()) ->> 'error' = 'bad_title', 'checked like any announcement');
+select pg_temp.expect_dj(public.admin_announce_to_driver('92000000-0000-0000-0000-000000000009', 'x', '', 'info', 7, gen_random_uuid()) ->> 'error' = 'no_driver', 'only an existing driver');
 select pg_temp.expect_dj(exists (select 1 from jsonb_array_elements(public.admin_announcements()) a
     where a ->> 'title' = 'لك وحدك' and a ->> 'audience' = 'driver' and a ->> 'driver_name' = 'يقبل'), 'the board names the driver');
 select set_config('request.jwt.claim.sub', '92000000-0000-0000-0000-000000000004', false);
@@ -93,7 +93,7 @@ exception when insufficient_privilege or raise_exception then
     if sqlerrm like 'EXPECTATION FAILED%' then raise; end if;
 end $$;
 do $$ begin
-    perform public.admin_announce_to_driver('92000000-0000-0000-0000-000000000004', 'x', '', 'info', 7);
+    perform public.admin_announce_to_driver('92000000-0000-0000-0000-000000000004', 'x', '', 'info', 7, gen_random_uuid());
     raise exception 'EXPECTATION FAILED: a driver sent an announcement';
 exception when insufficient_privilege or raise_exception then
     if sqlerrm like 'EXPECTATION FAILED%' then raise; end if;

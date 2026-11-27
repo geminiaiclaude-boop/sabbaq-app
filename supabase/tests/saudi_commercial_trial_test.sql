@@ -180,7 +180,7 @@ select pg_temp.expect(
 select public.admin_set_commercial_policy(true, 3, 1875, 30, null);
 
 -- admin_set_status can change an account state but cannot auto-mint a trial.
-select public.admin_set_status('10000000-0000-0000-0000-000000000002', 'active', 'verified');
+select public.admin_set_status('10000000-0000-0000-0000-000000000002', 'active', 'verified', gen_random_uuid());
 set request.jwt.claim.sub = '10000000-0000-0000-0000-000000000002';
 select pg_temp.expect(
     public.license_status('device-google-00000000', 1) ->> 'state' = 'expired',
@@ -262,7 +262,7 @@ do $$ begin
 exception when insufficient_privilege then null; end $$;
 
 set request.jwt.claim.sub = '10000000-0000-0000-0000-000000000001';
-select public.admin_set_status('10000000-0000-0000-0000-000000000002', 'pending');
+select public.admin_set_status('10000000-0000-0000-0000-000000000002', 'pending', null, gen_random_uuid());
 set request.jwt.claim.sub = '10000000-0000-0000-0000-000000000002';
 select pg_temp.expect(
     public.license_status('device-google-00000000', 1) ->> 'state' = 'pending',
@@ -275,7 +275,7 @@ exception when insufficient_privilege then null;
 end $$;
 set request.jwt.claim.sub = '10000000-0000-0000-0000-000000000001';
 select public.admin_grant_days('10000000-0000-0000-0000-000000000009', 30);
-select public.admin_set_status('10000000-0000-0000-0000-000000000009', 'active');
+select public.admin_set_status('10000000-0000-0000-0000-000000000009', 'active', null, gen_random_uuid());
 set request.jwt.claim.sub = '10000000-0000-0000-0000-000000000009';
 select pg_temp.expect(
     not (public.license_status('device-canonical-00000000', 1) ->> 'trial_eligible')::boolean,

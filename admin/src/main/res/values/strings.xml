@@ -912,4 +912,8 @@
     <string name="ad_lock_now">Lock the panel now</string>
     <string name="admin_tampered">This is a modified copy of the administration app, so the panel does not open. Install the original.</string>
     <string name="jr_capped">The page shows the newest %1$d of %2$d drivers; the counts and shares are theirs only.</string>
+    <string name="ad_reason_transfer">Manual bank transfer</string>
+    <string name="ad_reason_compensation">Compensation for a fault</string>
+    <string name="ad_reason_multi_accounts">Multiple-account abuse</string>
+    <string name="ad_reason_abuse">Misuse</string>
 </resources>

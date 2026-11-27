@@ -862,18 +862,28 @@ private fun AdminDriverAccessCard(
         })
         val account = AdminRoles.can(session.role, AdminRoles.Ability.ACCOUNT)
         // The reason reaches the driver with the days too (0137, audit 14 §8.7), so the payments role sees it.
-        if (account || AdminRoles.can(session.role, AdminRoles.Ability.GRANT_DAYS)) AdminField(stringResource(R.string.ad_reason_for_the_driver_when),
-            note, { note = it.take(200) }, enabled = !busy)
+        if (account || AdminRoles.can(session.role, AdminRoles.Ability.GRANT_DAYS)) {
+            AdminField(stringResource(R.string.ad_reason_for_the_driver_when), note, { note = it.take(200) }, enabled = !busy)
+            // The usual reasons in one tap (audit 19 H-04); ending, suspending and blocking need one.
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf(R.string.ad_reason_transfer, R.string.ad_reason_compensation, R.string.ad_reason_multi_accounts, R.string.ad_reason_abuse).forEach { id ->
+                    val text = stringResource(id)
+                    app.sabbaq.ui.SabbaqChip(selected = note.trim() == text, enabled = !busy, onClick = { note = text }, label = { Text(text) })
+                }
+            }
+        }
+        val needReason = if (ar) "اكتب السبب (3 أحرف على الأقل): يُحفظ في سجل التدقيق." else "Write the reason (3 characters or more): the audit keeps it."
+        fun withReason(what: String) { if (AdminRepository.reasonOk(note)) confirm = what else onFailed(AdminNotice(needReason, app.sabbaq.ui.SabbaqTone.Error)) }
         if (account) SabbaqButton(if (running == "end") working else stringResource(R.string.ad_end_the_subscription_now), style = SabbaqButtonStyle.Destructive, enabled = !busy,
-            onClick = { confirm = "end" })
+            onClick = { withReason("end") })
         if (account && DriverAccessButtons.reactivate(status)) SabbaqButton(if (running == "active") working else stringResource(R.string.ad_reactivate_the_account), enabled = !busy, style = SabbaqButtonStyle.Secondary,
             modifier = Modifier.testTag("admin-reactivate"), onClick = { confirm = "active" })
         if (account && DriverAccessButtons.suspend(status)) SabbaqButton(if (running == "ban") working else stringResource(R.string.ad_suspend_the_account), style = SabbaqButtonStyle.Destructive, enabled = !busy,
-            onClick = { confirm = "ban" })
+            onClick = { withReason("ban") })
         // Blocks the person behind the account, not only this one account: a competitor who opens a
         // new Google account on the same phone is refused too. Reversible with «رفع الحظر».
         if (account) SabbaqButton(if (running == "block") working else stringResource(R.string.ad_block_the_person_and_device), style = SabbaqButtonStyle.Destructive, enabled = !busy,
-            modifier = Modifier.testTag("admin-block"), onClick = { confirm = "block" })
+            modifier = Modifier.testTag("admin-block"), onClick = { withReason("block") })
         if (account) SabbaqButton(if (running == "unblock") working else stringResource(R.string.ad_lift_the_block), style = SabbaqButtonStyle.Secondary, enabled = !busy,
             modifier = Modifier.testTag("admin-unblock"), onClick = { confirm = "unblock" })
         if (account) SabbaqButton(if (running == "delete") working else stringResource(R.string.ad_delete_the_account_permanently), style = SabbaqButtonStyle.Destructive, enabled = !busy,

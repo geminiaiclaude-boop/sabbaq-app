@@ -912,4 +912,8 @@
     <string name="ad_lock_now">قفل اللوحة الآن</string>
     <string name="admin_tampered">هذه نسخة معدّلة من تطبيق الإدارة، فلا تفتح اللوحة. ثبّت النسخة الأصلية.</string>
     <string name="jr_capped">تعرض الصفحة أحدث %1$d سائقًا من %2$d؛ الأعداد والنسب لهم وحدهم.</string>
+    <string name="ad_reason_transfer">تحويل بنكي يدوي</string>
+    <string name="ad_reason_compensation">تعويض عطل تقني</string>
+    <string name="ad_reason_multi_accounts">تلاعب بحسابات متعددة</string>
+    <string name="ad_reason_abuse">إساءة استخدام</string>
 </resources>

@@ -137,6 +137,10 @@ object AdminRepository {
     private val PROFILE_ID = Regex("^[a-z0-9_]{2,32}$")
 
     private fun rejected(): Result<Nothing> = Result.failure(FeatureException(FeatureFailure.REJECTED))
+    private fun rejected(code: String): Result<Nothing> = Result.failure(FeatureException(FeatureFailure.REJECTED, code))
+
+    /** A reason the server keeps for an action that takes access away: 3 to 200 characters (0141, audit 19 H-04). */
+    fun reasonOk(reason: String?): Boolean = reason?.trim()?.length in 3..200
 
     // ---- Drivers
 
@@ -204,11 +208,13 @@ object AdminRepository {
     }
 
     /** Ends the trial and the subscription now (0029); [note] reaches the driver. */
-    suspend fun endAccess(driverId: String, note: String?): Result<Unit> {
+    suspend fun endAccess(driverId: String, note: String?, clientId: String = newClientId()): Result<Unit> {
         if (!UUID_PATTERN.matches(driverId)) return rejected()
+        if (!reasonOk(note)) return rejected("reason_required")
+        // The reason is required and the id gives the action once (0141, audit 19 H-04).
         return SupabaseClient.adminRpc("admin_end_access", buildJsonObject {
-            put("p_driver", driverId); put("p_note", note?.trim()?.take(200)?.ifBlank { null })
-        }).map { }
+            put("p_driver", driverId); put("p_note", note!!.trim().take(200)); put("p_client_id", clientId)
+        }).mapCatching(::okOrRefused)
     }
 
     /**
@@ -216,14 +222,12 @@ object AdminRepository {
      * identifies them (device, trial devices, hardware fingerprint, verified email and phone) is put
      * on the blocklist, so any account they open on the same phone or identity is refused.
      */
-    suspend fun blockAccount(driverId: String, reason: String?): Result<Unit> {
+    suspend fun blockAccount(driverId: String, reason: String?, clientId: String = newClientId()): Result<Unit> {
         if (!UUID_PATTERN.matches(driverId)) return rejected()
+        if (!reasonOk(reason)) return rejected("reason_required")
         return SupabaseClient.adminRpc("admin_block_account", buildJsonObject {
-            put("p_driver", driverId); put("p_reason", reason?.trim()?.take(200)?.ifBlank { null })
-        }).mapCatching { body ->
-            if ((json.parseToJsonElement(body) as JsonObject)["ok"]?.jsonPrimitive?.booleanOrNull == true) Unit
-            else throw FeatureException(FeatureFailure.REJECTED)
-        }
+            put("p_driver", driverId); put("p_reason", reason!!.trim().take(200)); put("p_client_id", clientId)
+        }).mapCatching(::okOrRefused)
     }
 
     /** Lifts the block: removes this person's digests and restores the account. */
@@ -249,11 +253,13 @@ object AdminRepository {
     }
 
     /** «active» lets the driver work again; «banned» suspends the account (the app shows «حسابك موقوف»). */
-    suspend fun setStatus(driverId: String, status: String, note: String?): Result<Unit> {
+    suspend fun setStatus(driverId: String, status: String, note: String?, clientId: String = newClientId()): Result<Unit> {
         if (!UUID_PATTERN.matches(driverId) || status !in setOf("active", "banned")) return rejected()
+        if (status == "banned" && !reasonOk(note)) return rejected("reason_required")
         return SupabaseClient.adminRpc("admin_set_status", buildJsonObject {
-            put("p_driver", driverId); put("p_status", status); put("p_note", note?.trim()?.take(500)?.ifBlank { null })
-        }).map { }
+            put("p_driver", driverId); put("p_status", status); put("p_note", note?.trim()?.take(200)?.ifBlank { null })
+            put("p_client_id", clientId)
+        }).mapCatching(::okOrRefused)
     }
 
     /** What deleting this account would take with it, or why it cannot be deleted (0039). */
@@ -540,10 +546,12 @@ object AdminRepository {
     }
 
     /** An announcement only [driverId] receives (0092); the server's error code, or null when it was sent. */
-    suspend fun announceToDriver(driverId: String, title: String, body: String, icon: String, days: Int?): Result<String?> {
+    suspend fun announceToDriver(driverId: String, title: String, body: String, icon: String, days: Int?,
+                                 clientId: String = newClientId()): Result<String?> {
         if (!UUID_PATTERN.matches(driverId)) return rejected()
         return SupabaseClient.adminRpc("admin_announce_to_driver", buildJsonObject {
             put("p_driver", driverId); put("p_title", title.trim()); put("p_body", body); put("p_icon", icon); put("p_days", days)
+            put("p_client_id", clientId)
         }).mapCatching { res ->
             val o = json.parseToJsonElement(res) as JsonObject
             if ((o["ok"] as? JsonPrimitive)?.booleanOrNull == true) null else (o["error"] as? JsonPrimitive)?.contentOrNull ?: "unknown"
@@ -560,9 +568,11 @@ object AdminRepository {
         return SupabaseClient.adminRpc("admin_driver_notes", buildJsonObject { put("p_driver", driverId) }).mapCatching(::parseNotes)
     }
 
-    suspend fun addDriverNote(driverId: String, body: String): Result<List<DriverNote>> {
+    suspend fun addDriverNote(driverId: String, body: String, clientId: String = newClientId()): Result<List<DriverNote>> {
         if (!UUID_PATTERN.matches(driverId) || body.trim().length !in 1..NOTE_MAX) return rejected()
-        return SupabaseClient.adminRpc("admin_add_driver_note", buildJsonObject { put("p_driver", driverId); put("p_body", body.trim()) })
+        return SupabaseClient.adminRpc("admin_add_driver_note", buildJsonObject {
+            put("p_driver", driverId); put("p_body", body.trim()); put("p_client_id", clientId)
+        })
             .mapCatching(::parseNotes)
     }
 

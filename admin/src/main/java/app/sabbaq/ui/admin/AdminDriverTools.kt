@@ -109,15 +109,18 @@ internal fun DriverAnnouncementCard(session: AdminSession, driverId: String, nam
     var title by androidx.compose.runtime.saveable.rememberSaveable(driverId) { mutableStateOf("") }
     var body by androidx.compose.runtime.saveable.rememberSaveable(driverId) { mutableStateOf("") }
     var days by androidx.compose.runtime.saveable.rememberSaveable(driverId) { mutableStateOf<Int?>(7) }
+    // One id per draft: a send repeated after a lost answer is the same announcement (0141, audit 19 H-04).
+    var sendId by androidx.compose.runtime.saveable.rememberSaveable(driverId) { mutableStateOf(AdminRepository.newClientId()) }
     var busy by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<AdminNotice?>(null) }
     AdminNoticeLine(notice)
     SabbaqCard(title = stringResource(R.string.ad_driver_announce_title), subtitle = stringResource(R.string.ad_driver_announce_sub, name),
         modifier = Modifier.testTag("admin-driver-announce")) {
-        AdminField(stringResource(R.string.ad_title), title, { title = it }, maxLength = app.sabbaq.notifications.Announcements.MAX_TITLE, enabled = !busy)
-        AdminField(stringResource(R.string.ad_text), body, { body = it }, maxLength = app.sabbaq.notifications.Announcements.MAX_BODY,
-            singleLine = false, minLines = 3, enabled = !busy)
+        AdminField(stringResource(R.string.ad_title), title, { title = it; sendId = AdminRepository.newClientId() },
+            maxLength = app.sabbaq.notifications.Announcements.MAX_TITLE, enabled = !busy)
+        AdminField(stringResource(R.string.ad_text), body, { body = it; sendId = AdminRepository.newClientId() },
+            maxLength = app.sabbaq.notifications.Announcements.MAX_BODY, singleLine = false, minLines = 3, enabled = !busy)
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf<Int?>(1, 3, 7, 30, null).forEach { d ->
                 SabbaqChip(selected = days == d, onClick = { days = d }, enabled = !busy,
@@ -131,10 +134,10 @@ internal fun DriverAnnouncementCard(session: AdminSession, driverId: String, nam
         stringResource(R.string.ad_broadcast_3), onConfirm = {
             scope.launch {
                 busy = true
-                AdminRepository.announceToDriver(driverId, title, body, "campaign", days).fold({ error ->
+                AdminRepository.announceToDriver(driverId, title, body, "campaign", days, sendId).fold({ error ->
                     if (error == null) {
                         notice = success(if (ar) "أُرسل الإعلان إلى $name؛ يظهر له مرة واحدة عند فتحه سبّاق." else "Sent to $name; it shows once when they open Sabbaq.")
-                        title = ""; body = ""
+                        title = ""; body = ""; sendId = AdminRepository.newClientId()""
                     } else notice = failure(AdminAnnouncements.errorText(error))
                 }, { notice = session.failureOf(it, if (ar) "تعذر إرسال الإعلان." else "Could not send the announcement.") })
                 busy = false
@@ -238,7 +241,8 @@ internal fun DriverNotesCard(session: AdminSession, driverId: String, reload: In
     var notes by remember(driverId) { mutableStateOf<List<AdminRepository.DriverNote>?>(null) }
     var failed by remember(driverId) { mutableStateOf(false) }
     var attempt by remember(driverId) { mutableIntStateOf(0) }
-    var draft by remember(driverId) { mutableStateOf("") }
+    var draft by androidx.compose.runtime.saveable.rememberSaveable(driverId) { mutableStateOf("") }
+    var noteId by androidx.compose.runtime.saveable.rememberSaveable(driverId) { mutableStateOf(AdminRepository.newClientId()) }
     var busy by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<AdminRepository.DriverNote?>(null) }
     var message by remember { mutableStateOf<AdminNotice?>(null) }
@@ -248,7 +252,7 @@ internal fun DriverNotesCard(session: AdminSession, driverId: String, reload: In
     }
     SabbaqCard(title = stringResource(R.string.ad_notes_title), modifier = Modifier.testTag("admin-driver-notes")) {
         Text(stringResource(R.string.ad_notes_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        androidx.compose.material3.OutlinedTextField(draft, { draft = it.take(AdminRepository.NOTE_MAX) }, minLines = 2,
+        androidx.compose.material3.OutlinedTextField(draft, { draft = it.take(AdminRepository.NOTE_MAX); noteId = AdminRepository.newClientId() }, minLines = 2,
             label = { Text(stringResource(R.string.ad_notes_field)) }, enabled = !busy,
             supportingText = { Text("${draft.length}/${AdminRepository.NOTE_MAX}") },
             modifier = Modifier.fillMaxWidth().testTag("admin-driver-note-field"))
@@ -256,7 +260,7 @@ internal fun DriverNotesCard(session: AdminSession, driverId: String, reload: In
             modifier = Modifier.testTag("admin-driver-note-add"), onClick = {
                 scope.launch {
                     busy = true
-                    AdminRepository.addDriverNote(driverId, draft).fold({ notes = it; draft = ""; message = null },
+                    AdminRepository.addDriverNote(driverId, draft, noteId).fold({ notes = it; draft = ""; noteId = AdminRepository.newClientId(); message = null },
                         { message = session.failureOf(it, if (ar) "لم تُحفظ الملاحظة." else "The note was not saved.") })
                     busy = false
                 }
