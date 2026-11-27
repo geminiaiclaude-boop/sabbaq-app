@@ -178,6 +178,9 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
             SupportVoicePlayback.stop()
         }
         BackHandler { leave() }
+        // Every result that arrives after a suspension lands only while this driver's conversation is still the open one
+        // (audit 19 C-03: a reply, an upload or a reaction finished after switching wrote into the other driver's screen).
+        fun stillOpen() = selected == current
         deletingFile?.let { (message, audio) ->
             val ar = LocaleManager.isArabic()
             androidx.compose.material3.AlertDialog(onDismissRequest = { deletingFile = null },
@@ -223,7 +226,8 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
             sending = sending,
             toggling = toggling,
             staged = staged,
-            onStage = { staged = it; uploadedPath = null; pendingClientId = null },
+            // A recording stopped as the conversation closes (the composer leaving) is this driver's, never the next one's.
+            onStage = { if (stillOpen()) { staged = it; uploadedPath = null; pendingClientId = null } else it?.file?.delete() },
             onReplyChange = { reply = it.take(1000); pendingClientId = null },
             onSend = {
                 val body = reply.trim()
@@ -236,7 +240,9 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                     if (attachment != null && uploadedPath == null) {
                         val bytes = withContext(Dispatchers.IO) { runCatching { attachment.file.readBytes() }.getOrNull() }
                         val uploaded = if (bytes == null) null else AdminRepository.uploadSupportFile(current, bytes, attachment.audio)
-                        uploaded?.getOrNull()?.let { uploadedPath = it }
+                        val uploadedHere = uploaded?.getOrNull()
+                        if (!stillOpen()) { sending = false; return@launch }
+                        uploadedHere?.let { uploadedPath = it }
                         if (uploadedPath == null) {
                             notice = if (uploaded == null) failure(if (LocaleManager.isArabic()) "تعذر قراءة المرفق؛ أرفقه من جديد." else "Could not read the attachment; attach it again.")
                                 else session.failureOf(uploaded.exceptionOrNull() ?: IllegalStateException(), if (LocaleManager.isArabic()) "تعذر رفع المرفق. أعد المحاولة." else "Could not upload the attachment. Try again.")
@@ -252,11 +258,12 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                         onSuccess = {
                             // The sent file becomes the cached copy, so it is not downloaded back.
                             if (attachment != null && path != null) SupportFiles.adopt(attachment.file, path)
+                            if (!stillOpen()) return@fold
                             pendingClientId = null; reply = ""; staged = null; uploadedPath = null
                             notice = success((if (LocaleManager.isArabic()) "أُرسل الرد وسيصل السائق كإشعار." else "The reply was sent and reaches the driver as a notification."))
                             loadConversation(current, quiet = true); loadList(quiet = true)
                         },
-                        onFailure = { notice = session.failureOf(it, (if (LocaleManager.isArabic()) "تعذر إرسال الرد. أعد المحاولة؛ لن يتكرر الرد." else "Could not send the reply. Try again; the reply will not be duplicated.")) },
+                        onFailure = { if (stillOpen()) notice = session.failureOf(it, (if (LocaleManager.isArabic()) "تعذر إرسال الرد. أعد المحاولة؛ لن يتكرر الرد." else "Could not send the reply. Try again; the reply will not be duplicated.")) },
                     )
                     sending = false
                 }
@@ -264,15 +271,20 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
             onDeleteFile = { message, audio -> deletingFile = message to audio },
             onReact = { message, emoji ->
                 val id = message.id
-                val loaded = conversation
-                if (id != null && loaded != null) scope.launch {
+                if (id != null && conversation != null) scope.launch {
                     val reaction = SupportConversation.toggled(message.adminReaction, emoji)
-                    fun with(value: String?) = loaded.copy(thread = loaded.thread.copy(messages = loaded.messages.map { if (it.id == id) it.copy(adminReaction = value) else it }))
-                    conversation = with(reaction)
+                    // Applied to the conversation as it is now, never to a copy taken before the call (audit 19 C-03: a
+                    // failure restored an old snapshot over new messages or over another driver's conversation).
+                    fun set(value: String?) {
+                        val now = conversation ?: return
+                        if (!stillOpen()) return
+                        conversation = now.copy(thread = now.thread.copy(messages = now.messages.map { if (it.id == id) it.copy(adminReaction = value) else it }))
+                    }
+                    set(reaction)
                     // Through failureOf (audit 05 M-03): a lost session locks the panel and the server's reason is shown.
                     val result = AdminRepository.react(id, reaction)
-                    if (result.getOrNull() != true) {
-                        conversation = with(message.adminReaction)
+                    if (result.getOrNull() != true && stillOpen()) {
+                        set(message.adminReaction)
                         notice = session.failureOf(result.exceptionOrNull(),
                             if (LocaleManager.isArabic()) "لم يُحفظ التفاعل. أعد المحاولة." else "The reaction was not saved. Try again.")
                     }

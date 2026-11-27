@@ -261,7 +261,7 @@ object SupabaseClient {
      * A failed feature call. [serverCode] is the refusal the server named (`raise exception '<code>'`), when it named one:
      * the administration says it in words (AdminErrors, review admin #6). The message is «KIND» or «KIND:code».
      */
-    class FeatureException(val kind: FeatureFailure, val serverCode: String? = null) :
+    class FeatureException(val kind: FeatureFailure, val serverCode: String? = null, val status: Int? = null) :
         Exception(serverCode?.let { "${kind.name}:$it" } ?: kind.name) {
         companion object {
             private val CODE = Regex("^[a-z][a-z0-9_]{1,48}$")
@@ -279,7 +279,7 @@ object SupabaseClient {
                     403 -> if (named in NOT_SESSION) FeatureFailure.REJECTED else FeatureFailure.SESSION
                     400, 409, 422 -> FeatureFailure.REJECTED
                     else -> FeatureFailure.UNAVAILABLE
-                }, named)
+                }, named, code)
             }
         }
     }

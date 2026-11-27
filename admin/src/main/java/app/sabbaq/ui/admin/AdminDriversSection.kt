@@ -156,7 +156,8 @@ internal fun AdminDriversSection(session: AdminSession, consume: () -> AdminRequ
         AdminJourneyPage(session, journeyScope, onOpen = { openDriver = it })
     } else {
         Column(Modifier.fillMaxSize()) {
-            TextButton(onClick = { journeyScope = app.sabbaq.admin.DriverJourneys.ACTIVE; showJourney = true }, modifier = Modifier.padding(horizontal = 12.dp).testTag("admin-stuck-open")) {
+            // The journeys are the support's and the full role's (audit 19 C-02: payments opened a page the server refuses).
+            if (AdminRoles.can(session.role, AdminRoles.Ability.JOURNEY)) TextButton(onClick = { journeyScope = app.sabbaq.admin.DriverJourneys.ACTIVE; showJourney = true }, modifier = Modifier.padding(horizontal = 12.dp).testTag("admin-stuck-open")) {
                 Text(stringResource(R.string.ad_stuck_open))
             }
             DriversTable(session, table, flash, onOpen = { flash = null; openDriver = it })

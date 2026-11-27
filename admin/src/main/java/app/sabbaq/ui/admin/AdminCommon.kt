@@ -1,5 +1,6 @@
 package app.sabbaq.ui.admin
 
+import kotlinx.coroutines.launch
 import app.sabbaq.ui.SabbaqChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -93,14 +94,37 @@ class AdminSession(startLocked: Boolean = false) {
     /** The administrator's role (0124); a limited one is refused calls outside it, which does not end the session. */
     var role by mutableStateOf(AdminRoles.FULL)
 
+    @Volatile private var rechecking = false
+
+    /** Asks the server for this account's role once at a time; not an administrator any more, or another role, locks. */
+    private fun recheckRole() {
+        if (rechecking) return
+        rechecking = true
+        val held = role
+        roleScope.launch {
+            val answer = app.sabbaq.admin.AdminRepository.myRole()
+            rechecking = false
+            val gone = answer.isFailure && SupabaseClient.featureFailureOf(answer.exceptionOrNull()) == FeatureFailure.SESSION
+            val changed = answer.isSuccess && AdminRoles.of(answer.getOrNull()) != held
+            if (gone || changed) lock(if (LocaleManager.isArabic()) "تغيّرت صلاحيات هذا الحساب أو أُزيلت؛ أكّد من جديد." else "This account's role changed or was removed; confirm again.")
+        }
+    }
+
     /**
      * The message for a failed operation. A refused session locks the panel at once, so nothing
      * else is attempted on a session the server no longer accepts.
      */
     fun failureOf(error: Throwable?, fallback: String): AdminNotice {
         val kind = SupabaseClient.featureFailureOf(error)
-        if (kind == FeatureFailure.SESSION && role != AdminRoles.FULL) return failure(if (LocaleManager.isArabic())
+        // A limited role's 403 may be a call outside the role or a role taken away: the session is asked again, and a
+        // panel whose account is no longer an administrator, or whose role changed, locks (audit 19 H-01: it never did).
+        // A 401 is the session itself and locks every role.
+        val status = (error as? SupabaseClient.FeatureException)?.status
+        if (kind == FeatureFailure.SESSION && role != AdminRoles.FULL && status != 401) {
+            recheckRole()
+            return failure(if (LocaleManager.isArabic())
             "هذه العملية خارج صلاحيات دورك (${AdminRoles.label(role)})، أو انتهت الجلسة." else "This operation is outside your role (${AdminRoles.label(role)}), or the session ended.")
+        }
         if (kind == FeatureFailure.SESSION) lock(if (LocaleManager.isArabic()) "انتهت الجلسة أو لم يعد الحساب مخوّلًا لتنفيذ هذه العملية." else "The session ended or the account is no longer authorized to perform this operation.")
         return failure(when (kind) {
             FeatureFailure.OFFLINE -> (if (LocaleManager.isArabic()) "لا يوجد اتصال بالشبكة؛ لم تُرسل أي عملية." else "No network connection; no operation was sent.")
@@ -112,6 +136,9 @@ class AdminSession(startLocked: Boolean = false) {
 
     companion object {
         const val IDLE_LIMIT_MILLIS = 15 * 60 * 1000L
+
+        /** Where a role check outlives the screen that asked it. */
+        private val roleScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
 
         /** The idle limit the administrator chose (1, 5 or 15 minutes; audit 18 §8.3), set from the app's settings. */
         @Volatile var idleLimitMillis: Long = IDLE_LIMIT_MILLIS

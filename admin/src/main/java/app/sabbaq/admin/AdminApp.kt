@@ -32,6 +32,9 @@ class AdminApp : Application() {
         ZoneStore.init(this)
         runCatching { NotificationCenter.init(this) }
         NotificationCenter.accountRules = false
+        // The support composer stages a photo or a recording in the repository's folder (audit 19 C-01: never set up here,
+        // every attachment and voice note from the administration failed).
+        runCatching { app.sabbaq.support.SupportRepository.init(this) }
         runCatching { SupportFiles.init(this) }
         SupabaseClient.init(this)
         // A new process starts with no session in memory; AdminActivity resumes the saved one.
