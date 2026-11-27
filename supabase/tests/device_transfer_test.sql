@@ -326,3 +326,6 @@ reset role;
 
 -- The Gemini audit report 14 (0137).
 \ir audit_report14_test.sql
+
+-- The Gemini audit report 15 (0138).
+\ir audit_report15_test.sql

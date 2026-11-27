@@ -1249,4 +1249,5 @@
     <string name="acc_sessions_end_others">إنهاء الدخول على الجوالات الأخرى</string>
     <string name="acc_sessions_ended">انتهى الدخول على الجوالات الأخرى.</string>
     <string name="acc_sessions_end_failed">تعذر إنهاء الدخول. أعد المحاولة.</string>
+    <string name="pay_err_receipt_used">صورة الإيصال هذه مرفقة بطلب آخر. أرفق صورة إيصال هذا التحويل.</string>
 </resources>

@@ -150,12 +150,14 @@ fun AdminPanel(
     LaunchedEffect(access) {
         if (access != Access.GRANTED || !AdminRoles.can(session.role, AdminRoles.Ability.FILE_CLEANUP)) return@LaunchedEffect
         val now = System.currentTimeMillis()
-        if (now - app.sabbaq.Settings.supportCleanupAtMs < 24 * 3_600_000L) return@LaunchedEffect
-        // Receipt photos no request names any more go in the same daily sweep (0114); a server before 0114 has no
-        // listing, which fails here without stopping the support sweep.
-        val support = SupabaseClient.adminDeleteSupportOrphans()
-        SupabaseClient.adminDeleteReceiptOrphans()
-        if (support.isSuccess) app.sabbaq.Settings.supportCleanupAtMs = now
+        // Each sweep keeps its own day (audit 15 D-02): a receipt sweep that failed is tried at the next opening, not a
+        // day later because the support sweep worked.
+        if (now - app.sabbaq.Settings.supportCleanupAtMs >= 24 * 3_600_000L) {
+            if (SupabaseClient.adminDeleteSupportOrphans().isSuccess) app.sabbaq.Settings.supportCleanupAtMs = now
+        }
+        if (now - app.sabbaq.Settings.receiptCleanupAtMs >= 24 * 3_600_000L) {
+            if (SupabaseClient.adminDeleteReceiptOrphans().isSuccess) app.sabbaq.Settings.receiptCleanupAtMs = now
+        }
     }
     // Inactivity locks the panel; the lock is checked again whenever the screen comes back.
     val lifecycleOwner = LocalLifecycleOwner.current

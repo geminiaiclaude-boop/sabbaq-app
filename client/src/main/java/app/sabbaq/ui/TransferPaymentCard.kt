@@ -311,6 +311,7 @@ private fun errorTexts(): Map<String, String> = mapOf(
     "too_many" to stringResource(R.string.pay_err_too_many),
     "transfer_off" to stringResource(R.string.pay_err_off),
     "bad_receipt" to stringResource(R.string.pay_err_receipt),
+    "receipt_used" to stringResource(R.string.pay_err_receipt_used),
     "receipt" to stringResource(R.string.pay_err_receipt),
     "banned" to stringResource(R.string.pay_err_account),
     "rejected" to stringResource(R.string.pay_err_account),

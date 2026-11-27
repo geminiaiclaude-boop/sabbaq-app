@@ -1242,4 +1242,5 @@ Write your problem or question and our team will reply here during working hours
     <string name="acc_sessions_end_others">Sign out the other phones</string>
     <string name="acc_sessions_ended">The other phones were signed out.</string>
     <string name="acc_sessions_end_failed">Could not sign them out. Try again.</string>
+    <string name="pay_err_receipt_used">This receipt photo is already on another request. Attach the photo of this transfer.</string>
 </resources>

@@ -119,6 +119,11 @@ object Settings {
         get() = runCatching { prefs().getLong("admin_support_cleanup_at", 0L) }.getOrDefault(0L)
         set(value) { runCatching { prefs().edit().putLong("admin_support_cleanup_at", value).apply() } }
 
+    /** When this administrator's app last deleted orphaned receipt photos (0114); once a day, apart from support's. */
+    var receiptCleanupAtMs: Long
+        get() = runCatching { prefs().getLong("admin_receipt_cleanup_at", 0L) }.getOrDefault(0L)
+        set(value) { runCatching { prefs().edit().putLong("admin_receipt_cleanup_at", value).apply() } }
+
     /** When a start failed for want of something on the phone; 0 = none (PendingStart, MonitoringStarter). */
     var startPendingAtMs: Long
         get() = runCatching { prefs().getLong("monitoring_start_pending_at", 0L) }.getOrDefault(0L)

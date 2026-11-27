@@ -256,7 +256,7 @@ begin
     v_ref := upper(regexp_replace(coalesce(p_reference, ''), '[[:space:]]', '', 'g'));
     if v_ref !~ '^[A-Z0-9-]{3,40}$' then return jsonb_build_object('ok', false, 'error', 'bad_reference'); end if;
     -- A receipt is the driver's own upload: their folder, one photo name, nothing else.
-    if p_receipt_path is not null and p_receipt_path !~ ('^' || v_uid::text || '/[0-9a-f-]{36}\.jpg$') then
+    if p_receipt_path is not null and p_receipt_path !~ ('^' || v_uid::text || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$') then
         return jsonb_build_object('ok', false, 'error', 'bad_receipt');
     end if;
     if exists (select 1 from public.payment_requests where driver_id = v_uid and status = 'pending') then
@@ -266,6 +266,16 @@ begin
     if (select count(*) from public.payment_requests where driver_id = v_uid and created_at > now() - interval '1 day')
        + (select count(*) from private.payment_reference_misses where driver_id = v_uid and at > now() - interval '1 day') >= 5 then
         return jsonb_build_object('ok', false, 'error', 'too_many');
+    end if;
+    -- A photo already behind a live request is not a second one's proof (audit 15 M-04).
+    if p_receipt_path is not null and exists (select 1 from public.payment_requests where receipt_path = p_receipt_path and status <> 'rejected') then
+        return jsonb_build_object('ok', false, 'error', 'receipt_used');
+    end if;
+    -- An approved number stays used after its account is deleted (audit 15 H-08, private.used_transfer_references, 0138).
+    if to_regclass('private.used_transfer_references') is not null
+       and exists (select 1 from private.used_transfer_references u where u.ref_hash = encode(sha256(convert_to('transfer:' || v_ref, 'UTF8')), 'hex')) then
+        insert into private.payment_reference_misses (driver_id) values (v_uid);
+        return jsonb_build_object('ok', false, 'error', 'reference_used');
     end if;
     if exists (select 1 from public.payment_requests where transfer_reference = v_ref and status <> 'rejected') then
         insert into private.payment_reference_misses (driver_id) values (v_uid);
