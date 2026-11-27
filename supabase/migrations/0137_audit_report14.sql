@@ -262,10 +262,9 @@ begin
     if exists (select 1 from public.payment_requests where driver_id = v_uid and status = 'pending') then
         return jsonb_build_object('ok', false, 'error', 'pending_exists');
     end if;
-    delete from private.payment_reference_misses where at < now() - interval '1 day';
     -- A number already used counts as a request: the five a day bound the «is this number used» answers too.
     if (select count(*) from public.payment_requests where driver_id = v_uid and created_at > now() - interval '1 day')
-       + (select count(*) from private.payment_reference_misses where driver_id = v_uid) >= 5 then
+       + (select count(*) from private.payment_reference_misses where driver_id = v_uid and at > now() - interval '1 day') >= 5 then
         return jsonb_build_object('ok', false, 'error', 'too_many');
     end if;
     if exists (select 1 from public.payment_requests where transfer_reference = v_ref and status <> 'rejected') then
@@ -330,6 +329,9 @@ begin
         update public.drivers
         set device_id = v_device, device_bound_at = coalesce(device_bound_at, now())
         where id = v_uid;
+        if v_d.device_id is null then
+            insert into public.audit_log (actor, action, target) values (v_uid, 'device_bound', v_uid::text);
+        end if;
         return jsonb_build_object('ok', true, 'transferred', false);
     end if;
 
@@ -432,8 +434,12 @@ begin
     if not exists (select 1 from public.drivers d where d.id = p_driver) then
         return jsonb_build_object('ok', false, 'error', 'not_found');
     end if;
-    perform private.lift_block(p_driver);
-    update public.drivers set status = 'active' where id = p_driver and status = 'banned';
+    -- A banned account's block is lifted by its trigger when the status leaves banned (0043); a refused one by hand.
+    if exists (select 1 from public.drivers d where d.id = p_driver and d.status = 'banned') then
+        update public.drivers set status = 'active' where id = p_driver;
+    else
+        perform private.lift_block(p_driver);
+    end if;
     insert into public.audit_log (actor, action, target)
     values (auth.uid(), 'unblock_account', p_driver::text);
     perform private.push_kick();
@@ -518,3 +524,500 @@ drop function if exists public.admin_set_config(text, jsonb);
 revoke all on function public.admin_stuck_drivers(integer) from public, anon, authenticated;
 revoke all on function public.admin_onboarding_funnel(integer) from public, anon, authenticated;
 delete from private.admin_role_functions where fn in ('admin_driver_versions', 'admin_stuck_drivers', 'admin_onboarding_funnel', 'admin_set_config');
+
+-- N-02: an administrator's number is read as the sign-in reads it (07 Jordanian, Arabic-Indic digits).
+create or replace function public.admin_add_admin(p_identity text) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_id text := btrim(coalesce(p_identity, '')); v_phone text; v_ids uuid[]; v_user uuid; v_email text; v_found_phone text;
+begin
+    perform public.require_admin();
+    if char_length(v_id) not between 5 and 120 then return jsonb_build_object('ok', false, 'error', 'bad_identity'); end if;
+    if position('@' in v_id) = 0 then
+        -- The sign-in's own reading of a number (Arabic-Indic digits, 05 and 07 local forms; audit 14 N-02).
+        v_phone := ltrim(private.phone_e164(v_id), '+');
+        if v_phone is null then return jsonb_build_object('ok', false, 'error', 'bad_identity'); end if;
+    end if;
+    select array_agg(distinct x.id) into v_ids from (
+        select u.id from auth.users u
+        where u.last_sign_in_at is not null
+          and case when v_phone is null then lower(u.email) = lower(v_id)
+                   else regexp_replace(coalesce(u.phone, ''), '[^0-9]', '', 'g') = v_phone end
+        union
+        select u.id from private.phone_accounts pa join auth.users u on u.id = pa.user_id
+        where v_phone is not null and u.last_sign_in_at is not null and pa.phone = '+' || v_phone) x;
+    if v_ids is null then return jsonb_build_object('ok', false, 'error', 'no_account'); end if;
+    if cardinality(v_ids) > 1 then return jsonb_build_object('ok', false, 'error', 'ambiguous'); end if;
+    v_user := v_ids[1];
+    if exists (select 1 from public.admins where user_id = v_user) then return jsonb_build_object('ok', false, 'error', 'already_admin'); end if;
+    -- A blocked or refused account is never made an administrator (it was, with the full role by default).
+    if private.account_blocked(v_user) or exists (select 1 from public.drivers where id = v_user and status in ('banned', 'rejected')) then
+        return jsonb_build_object('ok', false, 'error', 'blocked_account');
+    end if;
+    select u.email, coalesce(u.phone, pa.phone) into v_email, v_found_phone
+    from auth.users u left join private.phone_accounts pa on pa.user_id = u.id where u.id = v_user;
+    insert into public.admins (user_id) values (v_user);
+    insert into public.audit_log (actor, action, target, detail)
+    values (auth.uid(), 'add_admin', v_user::text, jsonb_build_object('identity', coalesce(v_email, v_found_phone)));
+    return jsonb_build_object('ok', true, 'user_id', v_user, 'email', v_email, 'phone', v_found_phone);
+end $$;
+revoke all on function public.admin_add_admin(text) from public, anon;
+grant execute on function public.admin_add_admin(text) to authenticated;
+
+-- N-03: a backslash in the search ended the LIKE pattern on an escape (an error); %, _ and \ are literal now.
+create or replace function public.admin_driver_list(
+    p_search text default null, p_filter text default 'all', p_offset integer default 0, p_limit integer default 50)
+returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+declare
+    v_search text := nullif(btrim(coalesce(p_search, '')), '');
+    v_filter text := coalesce(p_filter, 'all');
+    v_items jsonb;
+    v_total integer;
+    v_counts jsonb;
+begin
+    perform public.require_admin();
+    if v_filter not in ('all', 'subscribed', 'trial', 'expired', 'none', 'monitoring', 'online', 'offline', 'pending', 'banned',
+                        'expiring', 'awaiting_payment', 'new') then
+        raise exception 'bad_filter' using errcode = '22023';
+    end if;
+    if p_offset is null or p_offset < 0 or p_limit is null or p_limit not between 1 and 100 then
+        raise exception 'bad_page' using errcode = '22023';
+    end if;
+    if v_search is not null and char_length(v_search) > 40 then raise exception 'bad_search' using errcode = '22023'; end if;
+
+    with rows as materialized (
+        select r.*,
+               (r.plan in ('subscribed', 'trial') and greatest(coalesce(r.pro_until, '-infinity'), coalesce(r.trial_until, '-infinity'))
+                    <= now() + interval '3 days') as ending,
+               exists (select 1 from public.payment_requests q where q.driver_id = r.id and q.status = 'pending') as awaiting
+        from private.admin_driver_rows() r),
+    picked as (
+        select * from rows r
+        where (v_search is null
+               or r.full_name ilike '%' || replace(replace(replace(v_search, '\', '\\'), '%', '\%'), '_', '\_') || '%'
+               or (v_search ~* '^[0-9a-f]{6,32}$' and replace(r.id::text, '-', '') like lower(v_search) || '%')
+               or (char_length(ltrim(regexp_replace(v_search, '[^0-9]', '', 'g'), '0')) >= 3
+                   and regexp_replace(coalesce(r.phone, ''), '[^0-9]', '', 'g')
+                       like '%' || ltrim(regexp_replace(v_search, '[^0-9]', '', 'g'), '0') || '%'))
+          and case v_filter
+                when 'all' then true
+                when 'subscribed' then r.plan = 'subscribed'
+                when 'trial' then r.plan = 'trial'
+                when 'expired' then r.plan = 'expired'
+                when 'none' then r.plan = 'none'
+                when 'monitoring' then r.live = 'monitoring'
+                when 'online' then r.live in ('monitoring', 'online')
+                when 'offline' then r.live in ('offline', 'never')
+                when 'pending' then r.status = 'pending'
+                when 'banned' then r.status = 'banned'
+                when 'expiring' then r.ending
+                when 'awaiting_payment' then r.awaiting
+                when 'new' then r.created_at > now() - interval '24 hours'
+              end
+    )
+    select
+        (select jsonb_build_object(
+            'all', count(*),
+            'subscribed', count(*) filter (where plan = 'subscribed'),
+            'trial', count(*) filter (where plan = 'trial'),
+            'expired', count(*) filter (where plan = 'expired'),
+            'none', count(*) filter (where plan = 'none'),
+            'monitoring', count(*) filter (where live = 'monitoring'),
+            'online', count(*) filter (where live in ('monitoring', 'online')),
+            'offline', count(*) filter (where live in ('offline', 'never')),
+            'pending', count(*) filter (where status = 'pending'),
+            'banned', count(*) filter (where status = 'banned'),
+            'expiring', count(*) filter (where ending),
+            'awaiting_payment', count(*) filter (where awaiting),
+            'new', count(*) filter (where created_at > now() - interval '24 hours')) from rows),
+        (select count(*) from picked),
+        coalesce((select jsonb_agg(to_jsonb(p) - 'ending' - 'awaiting' order by p.last_seen desc nulls last, p.created_at desc, p.id)
+                  from (select * from picked order by last_seen desc nulls last, created_at desc, id
+                        offset p_offset limit p_limit) p), '[]'::jsonb)
+    into v_counts, v_total, v_items;
+
+    return jsonb_build_object('items', v_items, 'total', v_total, 'counts', v_counts,
+                              'has_more', p_offset + p_limit < v_total);
+end $$;
+
+-- N-05: a confirmed Jordanian number is an identity too, as a Saudi one.
+create or replace function public.verified_identity_digests(p_user_id uuid)
+returns table (identity_hash text, kind text)
+language sql stable security definer set search_path = pg_catalog, public as $$
+    select public.identity_digest('phone', u.phone), 'phone'
+    from auth.users u
+    where u.id = p_user_id and u.phone_confirmed_at is not null and u.phone ~ '^[+]?(9665[0-9]{8}|9627[789][0-9]{7})$'
+    union all
+    select public.identity_digest('phone', pa.phone), 'phone'
+    from private.phone_accounts pa
+    -- A password account owns its number (one account per number, 0060): verified or not, it is the identity.
+    where pa.user_id = p_user_id
+    union all
+    select public.identity_digest('email', u.email), 'email'
+    from auth.users u
+    where u.id = p_user_id and u.email is not null
+      and (coalesce(u.raw_app_meta_data ->> 'provider', '') = 'google'
+           or coalesce(u.raw_app_meta_data -> 'providers', '[]'::jsonb) ? 'google');
+$$;
+
+-- D-03: start_trial read an owner it never used.
+create or replace function public.start_trial(p_device_id text, p_version_code integer) returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+    v_uid             uuid := auth.uid();
+    v_device          text;
+    v_d               public.drivers%rowtype;
+    v_policy          public.commercial_policy%rowtype;
+    v_claim           public.trial_claims%rowtype;
+    v_device_inserted text;
+    v_now             timestamptz := now();
+    v_until           timestamptz;
+begin
+    if v_uid is null then
+        raise exception 'not_authenticated' using errcode = '42501';
+    end if;
+    if p_device_id is null or octet_length(p_device_id) not between 16 and 256 then
+        raise exception 'bad_device' using errcode = '22023';
+    end if;
+    v_device := btrim(p_device_id);
+    if octet_length(v_device) not between 16 and 256 then
+        raise exception 'bad_device' using errcode = '22023';
+    end if;
+    if p_version_code is null or p_version_code < 1 then
+        raise exception 'bad_version_code' using errcode = '22023';
+    end if;
+    if not public.is_supported_customer_identity(v_uid) then
+        raise exception 'unsupported_or_unverified_identity' using errcode = '42501';
+    end if;
+
+    -- FOR SHARE serialises the policy snapshot with an administrative UPDATE.
+    select * into v_policy from public.commercial_policy where singleton for share;
+    if not found then
+        raise exception 'commercial_policy_missing' using errcode = '55000';
+    end if;
+    if not v_policy.trial_enabled then
+        return jsonb_build_object('ok', false, 'created', false, 'error', 'trial_disabled');
+    end if;
+
+    -- The account-row lock makes repeated/concurrent claims idempotent.
+    select * into v_d from public.drivers where id = v_uid for update;
+    if not found then
+        return jsonb_build_object('ok', false, 'created', false, 'error', 'unregistered');
+    end if;
+    if v_d.status in ('rejected', 'banned') then
+        return jsonb_build_object('ok', false, 'created', false, 'error', v_d.status::text);
+    end if;
+    -- A blocked person is refused a trial on any account (0041).
+    if private.account_refused(v_uid, v_device) then
+        return jsonb_build_object('ok', false, 'created', false, 'error', 'banned');
+    end if;
+    if v_d.device_id is not null and v_d.device_id <> v_device then
+        return jsonb_build_object('ok', false, 'created', false, 'error', 'device_mismatch');
+    end if;
+    if coalesce(v_d.pro_until, '-infinity'::timestamptz) > v_now then
+        return jsonb_build_object('ok', false, 'created', false, 'error', 'paid_license_active');
+    end if;
+
+    select * into v_claim from public.trial_claims where account_id = v_uid;
+    if found then
+        -- A retry is an idempotent acknowledgement, never a renewed trial. The
+        -- client must call license_status because this acknowledgement is no lease.
+        return jsonb_build_object(
+            'ok', true,
+            'created', false,
+            'trial_until', v_claim.trial_until
+        );
+    end if;
+
+    insert into public.trial_device_claims (reported_device_id, account_id)
+    values (v_device, v_uid)
+    on conflict (reported_device_id) do nothing
+    returning reported_device_id into v_device_inserted;
+    if v_device_inserted is null then
+        return jsonb_build_object('ok', false, 'created', false,
+                                  'error', 'device_trial_already_claimed');
+    end if;
+
+    v_until := v_now + make_interval(days => v_policy.trial_days);
+    insert into public.trial_claims (
+        account_id, reported_device_id, policy_trial_days, claimed_at, trial_until, source
+    ) values (v_uid, v_device, v_policy.trial_days, v_now, v_until, 'start_trial');
+
+    update public.drivers
+    set trial_until = v_until,
+        status = 'active',
+        device_id = coalesce(device_id, v_device),
+        device_bound_at = coalesce(device_bound_at, v_now),
+        app_version = p_version_code,
+        last_seen_at = v_now
+    where id = v_uid;
+    if v_d.device_id is null then
+        insert into public.audit_log (actor, action, target)
+        values (v_uid, 'device_bound', v_uid::text);
+    end if;
+    insert into public.audit_log (actor, action, target, detail)
+    values (v_uid, 'start_trial', v_uid::text,
+            jsonb_build_object('days', v_policy.trial_days, 'trial_until', v_until));
+
+    return jsonb_build_object('ok', true, 'created', true, 'trial_until', v_until);
+end;
+$$;
+
+-- P-01: a driver's page built every driver's row (the security-definer list cannot be inlined) to keep one.
+create or replace function private.admin_driver_rows(p_id uuid) returns table (
+    id uuid, full_name text, phone text, status text, created_at timestamptz,
+    trial_until timestamptz, pro_until timestamptz, plan text,
+    device_linked boolean, version_code integer, version_name text,
+    heartbeat_at timestamptz, live text, issue text, last_seen timestamptz)
+language sql stable security definer set search_path = pg_catalog, public as $$
+    select d.id, d.full_name, d.phone, d.status::text, d.created_at,
+           d.trial_until, d.pro_until, private.plan_state(d.trial_until, d.pro_until),
+           d.device_id is not null, d.app_version, hb.app_version,
+           hb.received_at, private.live_state(hb.received_at, hb.detail), hb.reason_code,
+           greatest(d.last_seen_at, hb.received_at)
+    from public.drivers d
+    left join lateral (
+        select e.received_at, e.detail, e.reason_code, e.app_version
+        from public.offer_telemetry_events e
+        where e.ingested_by = d.id and e.stage = 'HEARTBEAT' and e.detail ~ '(^|,)act=[01](,|$)'
+        order by e.received_at desc limit 1
+    ) hb on true
+    where d.id = p_id
+$$;
+revoke all on function private.admin_driver_rows(uuid) from public, anon, authenticated;
+
+create or replace function public.admin_driver_detail(p_driver uuid) returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+declare
+    d public.drivers%rowtype;
+    v_row record;
+    v_email text;
+begin
+    perform public.require_admin();
+    select * into d from public.drivers where id = p_driver;
+    if not found then raise exception 'driver_not_found' using errcode = 'P0002'; end if;
+    select * into v_row from private.admin_driver_rows(p_driver) r;
+    select u.email into v_email from auth.users u where u.id = p_driver;
+
+    return jsonb_build_object(
+        'account', jsonb_build_object(
+            'id', d.id, 'full_name', d.full_name, 'phone', d.phone, 'email', v_email,
+            'status', d.status, 'note', d.note, 'created_at', d.created_at,
+            'device_id', d.device_id, 'device_bound_at', d.device_bound_at,
+            'referral_code', d.referral_code, 'max_active_zones', d.max_active_zones,
+            -- The country the app itself uses (0066): the phone number, else the network the phone reported, else SA. A
+            -- driver signed in with Google in Jordan showed as Saudi here (audit 06 M-07).
+            'country', private.driver_country(d.id),
+            'country_source', case when regexp_replace(coalesce(d.phone, ''), '[^0-9]', '', 'g') <> '' then 'phone'
+                when exists (select 1 from public.offer_telemetry_events e where e.ingested_by = d.id and e.stage = 'DEVICE_INFO'
+                             and e.reason_code = 'region' and e.detail ~ '(^|,)cc=(sa|jo)(,|$)') then 'network'
+                else 'default' end,
+            -- A number registered without a code (0060): unverified until the administration confirms it.
+            'phone_account', (select jsonb_build_object('phone', pa.phone, 'verified_at', pa.verified_at, 'created_at', pa.created_at,
+                                                       'last_login_at', pa.last_login_at, 'reset_until', case when pa.reset_until > now() then pa.reset_until end)
+                              from private.phone_accounts pa where pa.user_id = d.id)),
+        'plan', jsonb_build_object(
+            'state', v_row.plan, 'trial_until', d.trial_until, 'pro_until', d.pro_until,
+            'codes', coalesce((select jsonb_agg(jsonb_build_object('code', c.code, 'days', c.days, 'batch', c.batch, 'redeemed_at', c.redeemed_at)
+                                                order by c.redeemed_at desc)
+                               from public.activation_codes c where c.redeemed_by = d.id), '[]'::jsonb)),
+        'live', jsonb_build_object(
+            'state', v_row.live, 'heartbeat_at', v_row.heartbeat_at, 'issue', v_row.issue,
+            'last_seen', v_row.last_seen, 'licence_check_at', d.last_seen_at,
+            'version_code', d.app_version, 'version_name', v_row.version_name,
+            'flags', (select e.detail from public.offer_telemetry_events e
+                      where e.ingested_by = d.id and e.stage = 'HEARTBEAT' and e.detail ~ '(^|,)act=[01](,|$)' order by e.received_at desc limit 1),
+            -- Only the device report itself (periodic, it carries mf=): conditions, setup, ride apps and region are other DEVICE_INFO reasons.
+            'device', (select e.detail from public.offer_telemetry_events e
+                       where e.ingested_by = d.id and e.stage = 'DEVICE_INFO' and (e.reason_code = 'periodic' or e.detail like '%mf=%')
+                       order by e.received_at desc limit 1),
+            -- Where the driver works and how their zones stand (RegionReport), and which ride apps the phone has (RideAppsReport).
+            'region', (select jsonb_build_object('detail', e.detail, 'at', e.received_at) from public.offer_telemetry_events e
+                       where e.ingested_by = d.id and e.stage = 'DEVICE_INFO' and e.reason_code = 'region'
+                       order by e.received_at desc limit 1),
+            'ride_apps', (select jsonb_build_object('detail', e.detail, 'at', e.received_at) from public.offer_telemetry_events e
+                          where e.ingested_by = d.id and e.stage = 'DEVICE_INFO' and e.reason_code = 'ride_apps'
+                          order by e.received_at desc limit 1),
+            -- Which of the driver's conditions are on, flags only (ConditionFlags), so a rejection is explained without asking.
+            'conditions', (select jsonb_build_object('flags', e.detail, 'at', e.received_at) from public.offer_telemetry_events e
+                           where e.ingested_by = d.id and e.stage = 'DEVICE_INFO' and e.reason_code = 'conditions'
+                           order by e.received_at desc limit 1),
+            'android_api', (select e.android_api from public.offer_telemetry_events e
+                            where e.ingested_by = d.id order by e.received_at desc limit 1),
+            'ride_app_version', (select e.target_app_version from public.offer_telemetry_events e
+                                 where e.ingested_by = d.id and e.target_app_version is not null order by e.received_at desc limit 1)),
+        'activity', jsonb_build_object(
+            'day', private.driver_activity(d.id, interval '24 hours'),
+            'week', private.driver_activity(d.id, interval '7 days'),
+            -- A current app appends the side, distance and fare source to the reason ("failed_price.p-lo-25-cur"):
+            -- the reasons list groups by the plain reason, the insight keeps the detail for the verdict.
+            'reject_reasons', coalesce((select jsonb_agg(jsonb_build_object('reason', reason, 'count', total) order by total desc)
+                                        from (select split_part(reason_code, '.', 1) reason, sum(event_count) total from public.offer_telemetry_events
+                                              where ingested_by = d.id and stage = 'REJECTED' and received_at >= now() - interval '7 days'
+                                                and reason_code is not null
+                                              group by 1 order by sum(event_count) desc limit 5) r), '[]'::jsonb),
+            -- The same reasons over the last 24 hours, beside the week (owner, 2026-11-08).
+            'reject_reasons_day', coalesce((select jsonb_agg(jsonb_build_object('reason', reason, 'count', total) order by total desc)
+                                        from (select split_part(reason_code, '.', 1) reason, sum(event_count) total from public.offer_telemetry_events
+                                              where ingested_by = d.id and stage = 'REJECTED' and received_at >= now() - interval '24 hours'
+                                                and reason_code is not null
+                                              group by 1 order by sum(event_count) desc limit 5) r), '[]'::jsonb),
+            'reject_insight', coalesce((select jsonb_agg(jsonb_build_object('reason', reason_code, 'count', total) order by total desc)
+                                        from (select reason_code, sum(event_count) total from public.offer_telemetry_events
+                                              where ingested_by = d.id and stage = 'REJECTED' and received_at >= now() - interval '7 days'
+                                                and reason_code like 'failed\_%.%'
+                                              group by 1 order by 2 desc limit 40) r), '[]'::jsonb)),
+        'referrals', jsonb_build_object(
+            'referred_by', (select jsonb_build_object('id', r.id, 'full_name', r.full_name) from public.drivers r where r.id = d.referred_by),
+            'invited', (select count(*) from public.referral_claims where referrer_id = d.id),
+            'rewarded', (select count(*) from public.referral_claims where referrer_id = d.id and status = 'rewarded')),
+        'support', (select jsonb_build_object('status', t.status, 'admin_unread', t.admin_unread, 'last_message_at', t.last_message_at,
+                                              'messages', (select count(*) from public.support_messages m where m.driver_id = t.driver_id))
+                    from public.support_threads t where t.driver_id = d.id),
+        'notifications_30d', (select count(*) from public.driver_notifications n
+                              where n.driver_id = d.id and n.created_at >= now() - interval '30 days'));
+end $$;
+revoke all on function public.admin_driver_detail(uuid) from public, anon;
+grant execute on function public.admin_driver_detail(uuid) to authenticated;
+
+-- P-02: a lifted block cascades by digest; a move counts by actor and action; an erased account's mentions are
+-- looked for only since it was created.
+create index if not exists block_collateral_digest on private.block_collateral (digest);
+create index if not exists audit_log_actor_action_at on public.audit_log (actor, action, at desc);
+
+create or replace function private.erase_account(p_uid uuid) returns boolean
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_had_trial boolean;
+begin
+    v_had_trial := exists (select 1 from public.trial_claims c where c.account_id = p_uid);
+
+    -- The only reference without a delete rule: a former administrator's generated codes.
+    update public.activation_codes set created_by = null where created_by = p_uid;
+    update public.audit_log set actor = null where actor = p_uid;
+    update public.audit_log set target = null where target = p_uid::text;
+    update public.audit_log set detail = null
+    where at >= coalesce((select u.created_at from auth.users u where u.id = p_uid), '-infinity')
+      and detail::text like '%' || p_uid::text || '%';
+
+    perform set_config('sabbaq.erasing_account', 'on', true);
+    delete from auth.users where id = p_uid;
+    perform set_config('sabbaq.erasing_account', 'off', true);
+    return v_had_trial;
+end $$;
+revoke all on function private.erase_account(uuid) from public, anon, authenticated;
+
+-- P-03: the hot paths trimmed their tries tables on every call; the counts read their own window and a job trims.
+create or replace function public.change_my_password(p_current text, p_new text) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare a private.phone_accounts;
+begin
+    if auth.uid() is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
+    if private.account_blocked(auth.uid()) then return jsonb_build_object('ok', false, 'error', 'account_blocked'); end if;
+    -- The account's row is held: parallel tries count one after another (audit A7-11).
+    select * into a from private.phone_accounts where user_id = auth.uid() for update;
+    if not found then return jsonb_build_object('ok', false, 'error', 'not_phone_account'); end if;
+    if (select count(*) from private.password_change_tries where user_id = auth.uid() and at > now() - interval '1 hour') >= 5 then
+        return jsonb_build_object('ok', false, 'error', 'too_many');
+    end if;
+    if p_current is null or extensions.crypt(p_current, a.password_hash) <> a.password_hash then
+        insert into private.password_change_tries (user_id) values (auth.uid());
+        return jsonb_build_object('ok', false, 'error', 'wrong_password');
+    end if;
+    if not private.phone_password_ok(p_new) then return jsonb_build_object('ok', false, 'error', 'weak_password'); end if;
+    update private.phone_accounts set password_hash = extensions.crypt(p_new, extensions.gen_salt('bf', 10)),
+                                      reset_hash = null, reset_until = null, reset_tries = 0
+    where user_id = auth.uid();
+    delete from private.password_change_tries where user_id = auth.uid();
+    insert into public.audit_log (actor, action, target) values (auth.uid(), 'password_changed', auth.uid()::text);
+    perform private.end_other_sessions(auth.uid());
+    return jsonb_build_object('ok', true);
+end $$;
+revoke all on function public.change_my_password(text, text) from public, anon;
+grant execute on function public.change_my_password(text, text) to authenticated;
+
+create or replace function public.claim_referral_code(p_code text) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare
+    v_uid uuid := auth.uid();
+    v_code text := upper(btrim(coalesce(p_code, '')));
+    v_me public.drivers;
+    v_referrer public.drivers;
+    v_referrer_id uuid;
+    v_settings record;
+    v_same text;
+    v_hop uuid;
+    v_depth int := 0;
+begin
+    if v_uid is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
+    if private.account_blocked(v_uid) then return jsonb_build_object('ok', false, 'code', 'invalid_code'); end if;
+    perform 1 from public.drivers where id = v_uid for update;
+    if not found then raise exception 'unregistered' using errcode = '42501'; end if;
+    -- Wrong codes count like wrong activation codes (redeem_failures_per_hour): guessing a code names its owner.
+    if (select count(*) from private.referral_claim_failures where account_id = v_uid and at > now() - interval '1 hour') >= public.config_int('redeem_failures_per_hour') then
+        return jsonb_build_object('ok', false, 'code', 'too_many_attempts');
+    end if;
+    if v_code !~ '^[A-Z0-9-]{4,20}$' then
+        insert into private.referral_claim_failures (account_id) values (v_uid);
+        return jsonb_build_object('ok', false, 'code', 'invalid_code');
+    end if;
+    select * into v_settings from private.referral_settings();
+    if not v_settings.enabled then return jsonb_build_object('ok', false, 'code', 'referrals_paused'); end if;
+
+    select id into v_referrer_id from public.drivers where referral_code = v_code;
+    if v_referrer_id is null then
+        insert into private.referral_claim_failures (account_id) values (v_uid);
+        return jsonb_build_object('ok', false, 'code', 'invalid_code');
+    end if;
+    if v_referrer_id = v_uid then return jsonb_build_object('ok', false, 'code', 'self_referral'); end if;
+    -- Both rows, lowest id first: two drivers claiming each other at once wait for one another instead of both passing.
+    perform 1 from public.drivers where id in (v_uid, v_referrer_id) order by id for update;
+    select * into v_me from public.drivers where id = v_uid;
+    select * into v_referrer from public.drivers where id = v_referrer_id;
+    if v_me.referred_by is not null then return jsonb_build_object('ok', false, 'code', 'already_claimed'); end if;
+    if v_me.has_ever_paid then return jsonb_build_object('ok', false, 'code', 'already_paid'); end if;
+    if now() > v_me.created_at + make_interval(days => v_settings.claim_window_days) then
+        return jsonb_build_object('ok', false, 'code', 'claim_window_expired');
+    end if;
+    if v_referrer.status in ('banned', 'rejected') or private.account_blocked(v_referrer.id) or v_referrer.referral_code is distinct from v_code then
+        insert into private.referral_claim_failures (account_id) values (v_uid);
+        return jsonb_build_object('ok', false, 'code', 'invalid_code');
+    end if;
+    -- The referrer's own chain upwards: reaching the caller is a loop (A → B → C → A is one reward circle).
+    v_hop := v_referrer.referred_by;
+    while v_hop is not null and v_depth < 1000 loop
+        if v_hop = v_me.id then return jsonb_build_object('ok', false, 'code', 'self_referral'); end if;
+        select referred_by into v_hop from public.drivers where id = v_hop;
+        v_depth := v_depth + 1;
+    end loop;
+    v_same := private.referral_same_person(v_me.id, v_referrer.id);
+    if v_same = 'same_phone' then return jsonb_build_object('ok', false, 'code', 'self_referral'); end if;
+    if v_same = 'same_device' then return jsonb_build_object('ok', false, 'code', 'same_device'); end if;
+
+    update public.drivers set referred_by = v_referrer.id, referred_at = now() where id = v_me.id;
+    insert into public.referral_claims (referred_id, referrer_id) values (v_me.id, v_referrer.id)
+    on conflict (referred_id) do nothing;
+    insert into public.audit_log (actor, action, target, detail)
+    values (v_me.id, 'referral_claimed', v_referrer.id::text, jsonb_build_object('code', v_code));
+    return jsonb_build_object('ok', true, 'status', 'awaiting_first_payment', 'referrer_name', v_referrer.full_name);
+end;
+$$;
+revoke all on function public.claim_referral_code(text) from public, anon;
+grant execute on function public.claim_referral_code(text) to authenticated;
+
+create or replace function private.tries_trim() returns void
+language sql security definer set search_path = pg_catalog, public as $$
+    delete from private.password_change_tries where at < now() - interval '1 hour';
+    delete from private.referral_claim_failures where at < now() - interval '1 hour';
+    delete from private.payment_reference_misses where at < now() - interval '1 day';
+$$;
+revoke all on function private.tries_trim() from public, anon, authenticated;
+do $$
+begin
+    if exists (select 1 from pg_extension where extname = 'pg_cron') then
+        perform cron.unschedule(jobid) from cron.job where jobname = 'tries_trim';
+        perform cron.schedule('tries_trim', '*/15 * * * *', 'select private.tries_trim()');
+    end if;
+end $$;

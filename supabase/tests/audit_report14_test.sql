@@ -143,3 +143,43 @@ do $$ begin
         raise exception 'EXPECTATION FAILED: an old signature is still callable';
     end if;
 end $$;
+
+-- N-03: a backslash, a percent or an underscore in the search is a letter, not a pattern (it ended one in an error).
+do $$
+declare v_admin uuid := (select user_id from public.admins where role = 'full' limit 1); r jsonb;
+begin
+    if v_admin is null then return; end if;
+    perform set_config('request.jwt.claim.sub', v_admin::text, true);
+    r := public.admin_driver_list('a\', 'all', 0, 10);
+    r := public.admin_driver_list('100%', 'all', 0, 10);
+end $$;
+
+-- N-02: a Jordanian local number and Arabic-Indic digits are read as the sign-in reads them.
+do $$
+declare v_admin uuid := (select user_id from public.admins where role = 'full' limit 1); r jsonb;
+begin
+    if v_admin is null then return; end if;
+    perform set_config('request.jwt.claim.sub', v_admin::text, true);
+    r := public.admin_add_admin('0791234567');
+    if r ->> 'error' = 'bad_identity' then raise exception 'EXPECTATION FAILED: a 07 Jordanian number is not read: %', r; end if;
+    r := public.admin_add_admin('٠٥٠٠٠١٣٧٩٩');
+    if r ->> 'error' = 'bad_identity' then raise exception 'EXPECTATION FAILED: Arabic-Indic digits are not read: %', r; end if;
+end $$;
+
+-- P-03: the tries count their own window, so a stale row never counts.
+do $$
+declare v_uid uuid := '13700000-0000-0000-0000-000000000010';
+begin
+    insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values (v_uid, 'p03@test.invalid', '{"provider":"google"}', '{}');
+    insert into public.drivers (id, full_name) values (v_uid, 'P03');
+    insert into private.referral_claim_failures (account_id, at) select v_uid, now() - interval '2 hours' from generate_series(1, 50);
+    perform set_config('request.jwt.claim.sub', v_uid::text, true);
+    if public.claim_referral_code('ZZZZZZ') ->> 'code' = 'too_many_attempts' then raise exception 'EXPECTATION FAILED: two-hour-old failures counted'; end if;
+    perform private.tries_trim();
+    if exists (select 1 from private.referral_claim_failures where account_id = v_uid and at < now() - interval '1 hour') then
+        raise exception 'EXPECTATION FAILED: the trim left old rows';
+    end if;
+    delete from private.referral_claim_failures where account_id = v_uid;
+    delete from public.drivers where id = v_uid;
+    delete from auth.users where id = v_uid;
+end $$;
