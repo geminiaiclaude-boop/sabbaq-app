@@ -53,3 +53,13 @@ begin
     end if;
     delete from public.push_queue where id = v_id;
 end $$;
+
+-- EF-23: one leading zero is no international prefix; a sign-in without a password says nothing about the number.
+do $$ begin
+    if private.phone_e164('09665' || '00013603') is not null then raise exception 'EXPECTATION FAILED: a single 0 prefix'; end if;
+    if private.phone_e164('009665' || '00013603') is distinct from '+966500013603' then raise exception 'EXPECTATION FAILED: 00 prefix'; end if;
+    if public.phone_access_decide('0500013603', null, null, null, null, 'login', 'ef23') ->> 'decision' <> 'wrong_password' then
+        raise exception 'EXPECTATION FAILED: no password';
+    end if;
+    delete from private.phone_access_attempts where phone = '+966500013603';
+end $$;

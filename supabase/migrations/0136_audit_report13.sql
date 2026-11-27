@@ -62,6 +62,13 @@ begin
         return jsonb_build_object('decision', 'register', 'phone', v_phone);
     end if;
 
+    -- A sign-in with no password (and no code) is refused the same way for any number, before anything tells whether it
+    -- is registered, and with the same bcrypt work (audit 13 EF-23: a registered number skipped it).
+    if p_action = 'login' and p_password is null and p_reset is null then
+        perform extensions.crypt('', extensions.gen_salt('bf', 10));
+        insert into private.phone_access_attempts (sender, phone, outcome) values (v_sender, v_phone, 'wrong_password');
+        return jsonb_build_object('decision', 'wrong_password');
+    end if;
     if not v_found then
         -- The same bcrypt work as a registered number, so the time of the answer tells nothing (audit A8-01).
         perform extensions.crypt(coalesce(p_password, ''), extensions.gen_salt('bf', 10));
@@ -246,10 +253,10 @@ language sql immutable set search_path = pg_catalog as $$
     select case
         when v ~ '^05[0-9]{8}$' then '+966' || substr(v, 2)
         when v ~ '^9665[0-9]{8}$' then '+' || v
-        when v ~ '^00?9665[0-9]{8}$' then '+' || ltrim(v, '0')
+        when v ~ '^009665[0-9]{8}$' then '+' || ltrim(v, '0')
         when v ~ '^07[789][0-9]{7}$' then '+962' || substr(v, 2)
         when v ~ '^9627[789][0-9]{7}$' then '+' || v
-        when v ~ '^00?9627[789][0-9]{7}$' then '+' || ltrim(v, '0')
+        when v ~ '^009627[789][0-9]{7}$' then '+' || ltrim(v, '0')
     end from d
 $$;
 

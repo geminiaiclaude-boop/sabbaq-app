@@ -90,7 +90,6 @@ Deno.serve(async (req: Request) => {
   if (decision === "check") return json({ ok: true, registered: decided.registered === true });
   if (decision === "login") return await session(decided.email);
   if (decision === "register") {
-    if (fullName.length < 2) return json({ error: "name_required" }, 400);
     const digits = String(decided.phone).replace(/[^0-9]/g, "");
     const email = `phone-${digits}@users.sabbaq.invalid`;
     const create = () => supabase.auth.admin.createUser({
@@ -103,14 +102,15 @@ Deno.serve(async (req: Request) => {
       const { data: squatter } = await supabase.rpc("phone_access_squatter", { p_email: email });
       if (squatter) {
         const { error: squatError } = await supabase.auth.admin.deleteUser(squatter as string);
-        if (squatError) return json({ error: "server", reason: "squatter_delete" }, 500);
+        if (squatError) { console.error("phone-access squatter delete failed"); return json({ error: "server" }, 500); }
         ({ data: created, error: createError } = await create());
       }
     }
     if (createError || !created?.user) {
-      // Supabase Auth's own code tells support what failed.
+      // Supabase Auth's own code goes to the function's log, not to the caller (audit 13 EF-24).
       const code = (createError as { code?: string } | null)?.code ?? "unknown";
-      return code === "email_exists" ? json({ error: "taken" }, 409) : json({ error: "server", reason: code }, 500);
+      if (code !== "email_exists") console.error("phone-access createUser failed", code);
+      return code === "email_exists" ? json({ error: "taken" }, 409) : json({ error: "server" }, 500);
     }
     const { data: bound, error: bindError } = await supabase.rpc("phone_access_bind", {
       p_phone: decided.phone, p_user: created.user.id, p_device: device, p_fingerprint: fingerprint, p_password: password, p_full_name: fullName,
