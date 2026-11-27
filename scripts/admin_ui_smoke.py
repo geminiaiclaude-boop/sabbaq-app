@@ -148,7 +148,16 @@ time.sleep(2)
 crash = own_crash()
 if crash:
     fail('a crash was logged after turn, restart or back: ' + crash[0])
+# 5. No «application not responding» of the app in the whole run (audit 18 §7.3).
+anr = [l for l in adb('logcat', '-d', '-v', 'time').splitlines() if 'ANR in ' + args.package in l]
+if anr:
+    fail('the app did not respond: ' + anr[0])
+# 6. No push component of the drivers' app is registered for the administration app (its FCM is removed on purpose).
+package = adb('shell', 'dumpsys', 'package', args.package)
+firebase = [l.strip() for l in package.splitlines() if 'com.google.firebase' in l and ('Service' in l or 'Receiver' in l)]
+if firebase:
+    fail('a Firebase component is registered: ' + firebase[0])
 with open(os.path.join(args.out, 'admin-after.png'), 'wb') as f:
     f.write(adb('exec-out', 'screencap', '-p', binary=True))
-print('admin app: no driver-only offer, survives a turn, a cold start and back', flush=True)
+print('admin app: no driver-only offer, survives a turn, a cold start and back, no ANR, no push component', flush=True)
 

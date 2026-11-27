@@ -974,7 +974,8 @@ private fun SabbaqDrawerSheet(
             // «مجتمع سبّاق» (owner, 2026-11-04): the accounts the administration switched on, each opening in its
             // own app; the section is absent while none is on.
             val socialLinks by app.sabbaq.fleet.SocialLinks.links.collectAsState()
-            if (socialLinks.isNotEmpty()) {
+            // A driver's community: not the administration app's drawer (audit 18 §7.1).
+            if (socialLinks.isNotEmpty() && !isAdmin) {
                 DrawerSectionTitle(stringResource(R.string.settings_community))
                 socialLinks.forEach { link ->
                     DrawerEntry(
