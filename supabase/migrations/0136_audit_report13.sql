@@ -270,3 +270,20 @@ do $$ begin
         execute 'grant execute on function public.phone_access_squatter(text) to service_role';
     end if;
 end $$;
+
+-- EF-20: a policy whose note starts with «autoheal» is the self-repair's (autoheal_job, the guard and engine_policy read
+-- the note so). The prefix is the server's own: a note an administrator writes never starts with it, so no draft is ever
+-- taken for a repair, whatever the save path (a signed-in caller; the server's jobs and the writer run with no user).
+create or replace function private.engine_policy_note_reserved() returns trigger
+language plpgsql security definer set search_path = pg_catalog, public as $$
+begin
+    if auth.uid() is not null and new.note is not null and lower(btrim(new.note)) like 'autoheal%'
+       and (tg_op = 'INSERT' or new.note is distinct from old.note) then
+        raise exception 'reserved_note' using errcode = '22023';
+    end if;
+    return new;
+end $$;
+revoke all on function private.engine_policy_note_reserved() from public, anon, authenticated;
+drop trigger if exists engine_policies_note_reserved on public.engine_policies;
+create trigger engine_policies_note_reserved before insert or update of note on public.engine_policies
+    for each row execute function private.engine_policy_note_reserved();

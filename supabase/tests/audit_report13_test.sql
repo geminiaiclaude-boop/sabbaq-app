@@ -29,3 +29,15 @@ do $$ begin
     if private.phone_e164('۰۵۰۰۰۱۳۶۰۲') is distinct from '+966500013602' then raise exception 'EXPECTATION FAILED: Persian digits'; end if;
     if private.phone_e164('٠٥٠٠٠١٣٦٠٢') is distinct from '+966500013602' then raise exception 'EXPECTATION FAILED: Arabic-Indic digits'; end if;
 end $$;
+
+-- EF-20: an administrator's note never takes the self-repair's prefix; the server's own write does.
+do $$ begin
+    perform set_config('request.jwt.claim.sub', '13600000-0000-0000-0000-000000000001', true);
+    begin
+        insert into public.engine_policies (body, note, status) values ('{"schema":1}'::jsonb, 'autoheal:jeeny:24.1.0', 'draft');
+        raise exception 'EXPECTATION FAILED: a signed-in note took the autoheal prefix';
+    exception when sqlstate '22023' then
+        if sqlerrm <> 'reserved_note' then raise; end if;
+    end;
+    perform set_config('request.jwt.claim.sub', '', true);
+end $$;
