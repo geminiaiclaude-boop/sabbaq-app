@@ -349,3 +349,105 @@ begin
 exception when others then null;  -- a push is a bonus: never fail the write that queued it
 end $$;
 revoke all on function private.push_kick() from public, anon, authenticated;
+
+-- Feature 1 (audit 13 §8.1): the database's calls to the Edge functions (pg_net, fire and forget) were read by nobody: a
+-- wrong deployment, a lost secret or a refused call stayed silent. Their last 24 hours in the server card, and the
+-- administration told once in six hours when they keep failing.
+create or replace function private.pg_net_health_summary() returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+declare v jsonb;
+begin
+    if to_regclass('net._http_response') is null then return jsonb_build_object('available', false); end if;
+    execute $q$
+        select jsonb_build_object('available', true,
+            'calls_24h', count(*),
+            'errors_24h', count(*) filter (where error_msg is not null or coalesce(status_code, 0) >= 400),
+            'errors_1h', count(*) filter (where (error_msg is not null or coalesce(status_code, 0) >= 400) and created > now() - interval '1 hour'),
+            'last_error', (select left(coalesce(error_msg, 'http ' || status_code), 160) from net._http_response
+                           where error_msg is not null or coalesce(status_code, 0) >= 400 order by created desc limit 1))
+        from net._http_response where created > now() - interval '24 hours'
+    $q$ into v;
+    return v;
+exception when others then return jsonb_build_object('available', false);
+end $$;
+revoke all on function private.pg_net_health_summary() from public, anon, authenticated;
+
+create or replace function private.pg_net_health_watch() returns text
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v jsonb := private.pg_net_health_summary();
+begin
+    -- Three failed calls in an hour: one is a passing network blip, three is a function that does not answer.
+    if coalesce((v ->> 'errors_1h')::int, 0) >= 3
+       and not exists (select 1 from public.audit_log where action = 'pg_net_told' and at > now() - interval '6 hours') then
+        insert into public.audit_log (actor, action, target, detail) values (null, 'pg_net_told', 'edge', v);
+        perform private.engine_policy_tell('دوال الخادم لا تجيب',
+            format('فشلت %s نداءات من قاعدة البيانات إلى دوال Edge (push-send أو engine-autoheal) في الساعة الأخيرة. آخر خطأ: %s. تحقق من نشر الدوال وأسرارها.',
+                   v ->> 'errors_1h', coalesce(v ->> 'last_error', '—')), 'warning');
+        return 'told';
+    end if;
+    return 'ok';
+end $$;
+revoke all on function private.pg_net_health_watch() from public, anon, authenticated;
+do $$
+begin
+    if exists (select 1 from pg_extension where extname = 'pg_cron') then
+        perform cron.unschedule(jobid) from cron.job where jobname = 'pg_net_health_watch';
+        perform cron.schedule('pg_net_health_watch', '4,19,34,49 * * * *', 'select private.pg_net_health_watch()');
+    end if;
+end $$;
+
+create or replace function public.admin_server_health() returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+declare v_cron jsonb := '[]'::jsonb; v_storage jsonb := '[]'::jsonb;
+begin
+    perform public.require_admin();
+    begin
+        select coalesce(jsonb_agg(j order by j.failed_24h desc, j.name), '[]'::jsonb) into v_cron from (
+            select jb.jobname name, jb.schedule, jb.active,
+                   (select max(d.start_time) from cron.job_run_details d where d.jobid = jb.jobid) last_run,
+                   (select d.status from cron.job_run_details d where d.jobid = jb.jobid order by d.start_time desc limit 1) last_status,
+                   (select count(*) from cron.job_run_details d where d.jobid = jb.jobid and d.status = 'failed'
+                      and d.start_time > now() - interval '24 hours') failed_24h,
+                   (select left(d.return_message, 160) from cron.job_run_details d where d.jobid = jb.jobid and d.status = 'failed'
+                      order by d.start_time desc limit 1) last_error
+            from cron.job jb) j;
+    exception when others then v_cron := '[]'::jsonb;
+    end;
+    begin
+        execute $s$select coalesce(jsonb_agg(b order by b.bytes desc), '[]'::jsonb) from (
+            select bucket_id bucket, count(*) files, coalesce(sum((metadata ->> 'size')::bigint), 0) bytes
+            from storage.objects group by 1) b$s$ into v_storage;
+    exception when others then v_storage := '[]'::jsonb;
+    end;
+    return jsonb_build_object(
+        'at', now(),
+        'db_bytes', pg_database_size(current_database()),
+        'db_limit_bytes', 500 * 1024 * 1024,
+        'storage', v_storage,
+        'storage_limit_bytes', 1024 * 1024 * 1024,
+        'connections', (select count(*) from pg_stat_activity),
+        'max_connections', current_setting('max_connections')::int,
+        'cache_hit_pct', (select round(100.0 * sum(blks_hit) / nullif(sum(blks_hit + blks_read), 0), 1)
+                          from pg_stat_database where datname = current_database()),
+        'tables', coalesce((select jsonb_agg(t order by t.bytes desc) from (
+            select c.relname name, pg_total_relation_size(c.oid) bytes, s.n_live_tup rows
+            from pg_class c join pg_namespace n on n.oid = c.relnamespace
+            left join pg_stat_user_tables s on s.relid = c.oid
+            where c.relkind = 'r' and n.nspname in ('public', 'private')
+            order by pg_total_relation_size(c.oid) desc limit 8) t), '[]'::jsonb),
+        'cron', v_cron,
+        'push', jsonb_build_object(
+            'waiting', (select count(*) from public.push_queue where sent_at is null and created_at > now() - interval '1 hour'),
+            'stuck', (select count(*) from public.push_queue where sent_at is null and created_at between now() - interval '1 hour' and now() - interval '5 minutes'),
+            'sent_24h', (select count(*) from public.push_queue where sent_at > now() - interval '24 hours'),
+            'expired_24h', (select count(*) from public.push_queue where result like 'expired%' and created_at > now() - interval '25 hours')),
+        'functions', private.pg_net_health_summary(),
+        'telemetry', jsonb_build_object(
+            'rows', (select count(*) from public.offer_telemetry_events),
+            'rows_24h', (select count(*) from public.offer_telemetry_events where received_at > now() - interval '24 hours'),
+            'oldest', (select min(received_at) from public.offer_telemetry_events)),
+        'accounts', (select count(*) from auth.users),
+        'sessions', (select count(*) from auth.sessions));
+end $$;
+revoke all on function public.admin_server_health() from public, anon;
+grant execute on function public.admin_server_health() to authenticated;

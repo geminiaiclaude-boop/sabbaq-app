@@ -24,6 +24,8 @@ data class AdminServerHealth(
     val tables: List<Triple<String, Long, Long>>,
     val jobs: List<ServerJob>,
     val pushWaiting: Long, val pushStuck: Long, val pushSent24h: Long,
+    /** The database's calls to the Edge functions in 24 hours (0136); null where the server does not say (before 0136). */
+    val functionCalls24h: Long? = null, val functionErrors24h: Long = 0, val functionLastError: String? = null, val pushExpired24h: Long = 0,
     val telemetryRows: Long, val telemetryRows24h: Long, val telemetryOldest: Instant?,
     val accounts: Long, val sessions: Long,
 )
@@ -58,6 +60,10 @@ object ServerHealth {
                     j.instant("last_run"), j.str("last_status"), j.long("failed_24h"), j.str("last_error"), j.str("schedule"))
             },
             pushWaiting = push.long("waiting"), pushStuck = push.long("stuck"), pushSent24h = push.long("sent_24h"),
+            pushExpired24h = push.long("expired_24h"),
+            functionCalls24h = (o["functions"] as? JsonObject)?.takeIf { (it["available"] as? JsonPrimitive)?.booleanOrNull == true }?.long("calls_24h"),
+            functionErrors24h = (o["functions"] as? JsonObject)?.long("errors_24h") ?: 0L,
+            functionLastError = (o["functions"] as? JsonObject)?.str("last_error"),
             telemetryRows = tel.long("rows"), telemetryRows24h = tel.long("rows_24h"), telemetryOldest = tel.instant("oldest"),
             accounts = o.long("accounts"), sessions = o.long("sessions"),
         )
@@ -130,6 +136,15 @@ object ServerHealth {
             if (h.pushStuck > 10) AppStats.Health.BAD else if (h.pushStuck > 0) AppStats.Health.WATCH else AppStats.Health.GOOD,
             t("العالقة لم تصل للجوالات منذ أكثر من 5 دقائق.", "Stuck ones have not reached the phones for over 5 minutes."),
             t("تحقق من دالة push-send ومفتاح Firebase.", "Check the push-send function and the Firebase key."))
+        h.functionCalls24h?.let { calls ->
+            out += m(t("دوال الخادم", "Server functions"),
+                t("$calls نداء في 24 ساعة · ${h.functionErrors24h} فشل · ${h.pushExpired24h} إشعار انتهى بلا وصول",
+                  "$calls calls in 24 h · ${h.functionErrors24h} failed · ${h.pushExpired24h} pushes expired unsent"),
+                if (h.functionErrors24h >= 3 || h.pushExpired24h > 0) AppStats.Health.BAD else if (h.functionErrors24h > 0) AppStats.Health.WATCH else AppStats.Health.GOOD,
+                t("نداءات قاعدة البيانات إلى push-send وengine-autoheal.", "The database's calls to push-send and engine-autoheal."),
+                h.functionLastError?.let { t("آخر خطأ: $it — تحقق من نشر الدالة وأسرارها.", "Last error: $it — check the function's deployment and secrets.") }
+                    ?: t("لا شيء يُفعل.", "Nothing to do."))
+        }
         val oldestDays = h.telemetryOldest?.let { Duration.between(it, now).toDays() }
         out += m(t("التليمتري", "Telemetry"),
             t("${h.telemetryRows} صف · ${h.telemetryRows24h} في 24 ساعة", "${h.telemetryRows} rows · ${h.telemetryRows24h} in 24 h"),
