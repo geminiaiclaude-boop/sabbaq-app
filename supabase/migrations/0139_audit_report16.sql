@@ -1528,7 +1528,25 @@ revoke all on function public.admin_region_report(integer) from public, anon;
 grant execute on function public.admin_region_report(integer) to authenticated;
 
 -- 8.2 / 4.1: the audit and drivers exports were one answer of up to 20 000 rows, past the panel's 2 MB answer limit;
--- they are read a thousand rows at a time by key, the export audited once, on its first page.
+-- they are read a thousand rows at a time by key, every page audited (one row per export, its page count).
+-- Every export page is audited (a call with a cursor skipped it, security review): one row per administrator and kind
+-- in ten minutes, its page count raised by each page.
+create or replace function private.audit_export_page(p_action text, p_detail jsonb) returns void
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_id bigint;
+begin
+    select id into v_id from public.audit_log
+    where action = p_action and actor is not distinct from auth.uid() and at > now() - interval '10 minutes'
+    order by id desc limit 1 for update;
+    if v_id is null then
+        insert into public.audit_log (actor, action, target, detail) values (auth.uid(), p_action, null, coalesce(p_detail, '{}'::jsonb) || '{"pages":1}'::jsonb);
+    else
+        update public.audit_log set detail = jsonb_set(coalesce(detail, '{}'::jsonb), '{pages}',
+            to_jsonb(coalesce((detail ->> 'pages')::int, 1) + 1)) where id = v_id;
+    end if;
+end $$;
+revoke all on function private.audit_export_page(text, jsonb) from public, anon, authenticated;
+
 create or replace function public.admin_export_audit_page(p_days integer, p_action text, p_actor text, p_before bigint,
                                                           p_limit integer default 1000) returns jsonb
 language plpgsql security definer set search_path = pg_catalog, public as $$
@@ -1552,10 +1570,7 @@ begin
     left join auth.users u on u.id = a.actor
     left join public.drivers d on d.id = a.actor
     left join public.drivers td on td.id::text = a.target;
-    if p_before is null then
-        insert into public.audit_log (actor, action, target, detail)
-        values (auth.uid(), 'export_audit', null, jsonb_build_object('days', p_days));
-    end if;
+    perform private.audit_export_page('export_audit', jsonb_build_object('days', p_days, 'action', p_action, 'actor', p_actor));
     return jsonb_build_object('rows', v_rows, 'next', case when jsonb_array_length(v_rows) = v_limit then v_next end);
 end $$;
 revoke all on function public.admin_export_audit_page(integer, text, text, bigint, integer) from public, anon;
@@ -1574,9 +1589,7 @@ begin
                'trial_until', p.trial_until, 'pro_until', p.pro_until, 'created_at', p.created_at, 'last_seen', p.last_seen,
                'live', p.live, 'version', p.version_name, '_id', p.id) order by p.created_at, p.id), '[]'::jsonb)
     into v_rows from page p;
-    if p_after_created is null then
-        insert into public.audit_log (actor, action, target, detail) values (auth.uid(), 'export_drivers', 'drivers', null);
-    end if;
+    perform private.audit_export_page('export_drivers', null);
     return jsonb_build_object('rows', v_rows,
         'next_created', case when jsonb_array_length(v_rows) = v_limit then v_rows -> -1 -> 'created_at' end,
         'next_id', case when jsonb_array_length(v_rows) = v_limit then v_rows -> -1 -> '_id' end);
