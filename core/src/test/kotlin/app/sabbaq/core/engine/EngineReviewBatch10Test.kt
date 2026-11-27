@@ -265,8 +265,7 @@ class EngineReviewBatch10Test {
 
     /** E19: no root read on the main thread while a tap waits; the late capture reads on the reader pool. */
     @Test fun e19_no_root_read_on_the_main_thread_after_a_tap() {
-        val host = (repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText() + "
-" + repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHostRemote.kt").readText()).replace("\r\n", "\n")
+        val host = (repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText() + "\n" + repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHostRemote.kt").readText()).replace("\r\n", "\n")
         val late = host.substringAfter("private fun lateCapture").substringBefore("\n    }\n")
         // The root read is the active window's or, on the lock screen, the ride app's window in front (activeOrFrontRideRoot).
         assertTrue("the late capture reads on the reader pool", late.indexOf("readerPool.execute") in 0 until late.indexOf("activeOrFrontRideRoot("))

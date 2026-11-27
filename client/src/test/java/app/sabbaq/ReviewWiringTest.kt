@@ -41,8 +41,7 @@ class ReviewWiringTest {
     }
 
     @Test fun an_offer_gesture_checks_the_gate_at_the_last_moment() {
-        val host = (src("service/engine/EngineHost.kt") + "
-" + src("service/engine/EngineHostRemote.kt"))
+        val host = (src("service/engine/EngineHost.kt") + "\n" + src("service/engine/EngineHostRemote.kt"))
         val body = host.substringAfter("private fun gestureAt(").substringBefore("service.dispatchGesture(")
         assertTrue(body.contains("if (offerTouch && !allowed()) return false"))
     }
@@ -56,8 +55,7 @@ class ReviewWiringTest {
         val settings = src("Settings.kt")
         for (key in listOf("KEY_MONITORING_WANTED", "KEY_A11Y_DISCLOSURE_VERSION", "KEY_SUBSCRIPTION_ENDS_AT", "KEY_NEWEST_SEEN"))
             assertTrue(key, settings.substringAfter("GATE_KEYS by lazy").substringBefore(")").contains(key))
-        assertTrue((src("service/KeeperService.kt") + "
-" + src("service/KeeperNotifications.kt")).contains("EngineGate.refresh(this)"))
+        assertTrue((src("service/KeeperService.kt") + "\n" + src("service/KeeperNotifications.kt")).contains("EngineGate.refresh(this)"))
     }
 
     /** Owner, 2026-11-22: the circle never says «working» while accessibility is off. */
@@ -97,8 +95,7 @@ class ReviewWiringTest {
         assertTrue("the output drains apart", restore.contains("sabbaq-a11y-restore-out") && restore.contains("destroyForcibly"))
         assertTrue("only after root was granted", restore.contains("if (!Settings.rootGranted) return"))
         assertTrue(src("service/engine/RootShell.kt").contains("if (ok) app.sabbaq.Settings.rootGranted = true"))
-        val keeper = (src("service/KeeperService.kt") + "
-" + src("service/KeeperNotifications.kt"))
+        val keeper = (src("service/KeeperService.kt") + "\n" + src("service/KeeperNotifications.kt"))
         assertTrue(keeper.contains("A11yRestore.tryRestore(this)"))
         assertTrue("the ongoing notification tells the truth", keeper.contains("a11yOff -> (if (LocaleManager.isArabic()) \"سبّاق متوقف: إمكانية الوصول مطفأة\""))
         assertTrue(keeper.contains("\"a11y_off\"") && keeper.contains("\"a11y_back\""))
@@ -109,8 +106,7 @@ class ReviewWiringTest {
         assertTrue(g.gapDetail(0L, 10_000_000L, null) == null)
         assertTrue(g.gapDetail(1_000L, 1_000L + g.GAP_MS - 1, null) == null)
         assertTrue(g.gapDetail(0L + 1, 1 + 61 * 60_000L, "app.sabbaq.action.WATCHDOG") == "m=61,via=watchdog")
-        val keeper = (src("service/KeeperService.kt") + "
-" + src("service/KeeperNotifications.kt"))
+        val keeper = (src("service/KeeperService.kt") + "\n" + src("service/KeeperNotifications.kt"))
         assertTrue(keeper.contains("KeeperGap.started(intent?.action)") && keeper.contains("KeeperGap.alive()"))
     }
 

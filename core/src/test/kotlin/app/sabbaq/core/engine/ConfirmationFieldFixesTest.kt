@@ -42,8 +42,7 @@ class ConfirmationFieldFixesTest {
         assertEquals(RideWindow.ACTIVE, RideWindow.pick(RideApps.JEENY_PACKAGE, emptyList(), ride))
         assertEquals(1, RideWindow.pick("com.whatsapp", listOf("com.android.systemui", RideApps.JEENY_PACKAGE), ride))
         assertNull(RideWindow.pick("com.whatsapp", listOf("com.android.systemui", null, "com.ubercab.driver"), ride))
-        val host = (repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText() + "
-" + repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHostRemote.kt").readText())
+        val host = (repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText() + "\n" + repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHostRemote.kt").readText())
         val verify = host.substringAfter("private fun verifyActiveWindow").substringBefore("\n    }")
         assertTrue("the watchdog's last read looks behind the active window", "rideAppRoot(" in verify)
         assertTrue("so does the read while a tap waits", "if (flow.pending != null) rideAppRoot(cfg)" in host)
@@ -79,8 +78,7 @@ class ConfirmationFieldFixesTest {
         assertTrue(RideWindow.mayTapAt(RideApps.JEENY_PACKAGE, ride))
         assertFalse(RideWindow.mayTapAt("com.whatsapp", ride))
         assertFalse(RideWindow.mayTapAt(null, ride))
-        val host = (repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText() + "
-" + repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHostRemote.kt").readText())
+        val host = (repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText() + "\n" + repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHostRemote.kt").readText())
         assertTrue("the read drops a background offer", "if (!RideWindow.usable(fromBackground, parsed?.isActiveRide == true)) { parsed = null; miss = null }" in host)
         val gesture = host.substringAfter("private fun gestureAt").substringBefore("\n    }")
         assertTrue("every gesture checks the window in front", "if (!rideAppInFront()) return false" in gesture)

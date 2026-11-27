@@ -23,8 +23,7 @@ import org.junit.Test
  * set from the administration (E22). Each test fails on the code before its fix.
  */
 class EngineReviewBatch12Test {
-    private val host = (repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText() + "
-" + repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHostRemote.kt").readText()).replace("\r\n", "\n")
+    private val host = (repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText() + "\n" + repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHostRemote.kt").readText()).replace("\r\n", "\n")
     private val service = repoFile("client/src/main/java/app/sabbaq/service/SabbaqA11yService.kt").readText().replace("\r\n", "\n")
     private val shell = repoFile("client/src/main/java/app/sabbaq/service/engine/RootShell.kt").readText().replace("\r\n", "\n")
     private fun body(source: String, signature: String) = source.substringAfter(signature).substringBefore("\n    }\n")
@@ -411,9 +410,9 @@ class EngineReviewBatch12Test {
         assertFalse(DirectionsButton.searches(RideApp.PETRA, RideApp.JEENY))
         assertFalse(DirectionsButton.searches(null, RideApp.JEENY))
         assertTrue("an accept whose app is unknown keeps the search", DirectionsButton.searches(RideApp.BOLT, null))
-        val open = body(host, "private fun openDirections")
+        val open = body(host, "internal fun openDirections")
         assertTrue("val mine = DirectionsButton.searches(app, accepted)" in open)
-        assertTrue("app == null || !mine) null else" in open)
+        assertTrue("root == null || app == null || !mine) null else" in open)
         assertTrue("if (mine) root?.let { listener.onDirectionsMissing(" in open)
     }
 

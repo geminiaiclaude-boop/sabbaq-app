@@ -10,8 +10,7 @@ import java.io.File
  * phone and in the engine package.
  */
 class TapWaitsTelemetryTest {
-    private val host = (File("src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText() + "
-" + File("src/main/java/app/sabbaq/service/engine/EngineHostRemote.kt").readText())
+    private val host = (File("src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText() + "\n" + File("src/main/java/app/sabbaq/service/engine/EngineHostRemote.kt").readText())
     private val pkg = File("../core/src/main/kotlin/app/sabbaq/core/engine/remote/AcceptHost.kt").readText()
 
     @Test fun the_phone_s_tap_carries_its_waits() {
