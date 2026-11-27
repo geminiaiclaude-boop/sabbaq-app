@@ -192,9 +192,12 @@ object AdminRepository {
     // ---- A driver's access: extend, end now, suspend or reactivate (all audited on the server)
 
     /** Adds [days] (1-3650) to the subscription, from the later of now and its current end. */
-    suspend fun grantDays(driverId: String, days: Int): Result<Unit> {
+    suspend fun grantDays(driverId: String, days: Int, reason: String? = null): Result<Unit> {
         if (!UUID_PATTERN.matches(driverId) || days !in 1..3650) return rejected()
-        return SupabaseClient.adminRpc("admin_grant_days", buildJsonObject { put("p_driver", driverId); put("p_days", days) }).map { }
+        // The reason goes to the audit and to the driver's notification (0137, audit 14 §8.7).
+        return SupabaseClient.adminRpc("admin_grant_days", buildJsonObject {
+            put("p_driver", driverId); put("p_days", days); reason?.trim()?.takeIf { it.isNotEmpty() }?.let { put("p_reason", it.take(200)) }
+        }).map { }
     }
 
     /** Ends the trial and the subscription now (0029); [note] reaches the driver. */
@@ -418,6 +421,41 @@ object AdminRepository {
 
     /** «الإحصائيات»: the fleet's performance, efficiency and quality over [days], against the period before (0056). */
     /** The server that runs the app: database, files, connections, jobs, pushes (0067). */
+    /** Signs the driver out on every phone, without blocking (0137, audit 14 §8.1). */
+    suspend fun signOutDriver(driverId: String, reason: String?): Result<Unit> {
+        if (!UUID_PATTERN.matches(driverId)) return rejected()
+        return SupabaseClient.adminRpc("admin_sign_out_driver", buildJsonObject {
+            put("p_driver", driverId); reason?.trim()?.takeIf { it.isNotEmpty() }?.let { put("p_reason", it.take(200)) }
+        }).mapCatching(::okOrRefused)
+    }
+
+    /** Moves the driver to a new number (0137, §8.3, a full administrator); answers the number as stored. */
+    suspend fun changeDriverPhone(driverId: String, phone: String, verified: Boolean): Result<String> {
+        if (!UUID_PATTERN.matches(driverId)) return rejected()
+        return SupabaseClient.adminRpc("admin_change_driver_phone", buildJsonObject {
+            put("p_driver", driverId); put("p_phone", AdminInputs.normalizeDigits(phone).trim()); put("p_verified", verified)
+        }).mapCatching { body -> okOrRefused(body); (json.parseToJsonElement(body) as JsonObject)["phone"]?.jsonPrimitive?.contentOrNull.orEmpty() }
+    }
+
+    suspend fun blockInfo(driverId: String): Result<BlockInfo> {
+        if (!UUID_PATTERN.matches(driverId)) return rejected()
+        return SupabaseClient.adminRpc("admin_driver_block_info", buildJsonObject { put("p_driver", driverId) })
+            .mapCatching { AdminSecurity.blockInfo(json.parseToJsonElement(it) as JsonObject) }
+    }
+
+    /** Lifts one digest from the block list, with a reason (0137, §8.4, a full administrator). */
+    suspend fun unblockDigest(digest: String, reason: String): Result<Unit> {
+        if (!Regex("^[0-9a-f]{64}$").matches(digest) || reason.isBlank()) return rejected()
+        return SupabaseClient.adminRpc("admin_unblock_digest", buildJsonObject { put("p_digest", digest); put("p_reason", reason.trim().take(200)) })
+            .mapCatching(::okOrRefused)
+    }
+
+    suspend fun linkedAccounts(driverId: String): Result<LinkedAccounts> {
+        if (!UUID_PATTERN.matches(driverId)) return rejected()
+        return SupabaseClient.adminRpc("admin_linked_accounts", buildJsonObject { put("p_driver", driverId) })
+            .mapCatching { AdminSecurity.linked(json.parseToJsonElement(it) as JsonObject) }
+    }
+
     /** Renews the database's internal secrets (0136, a full administrator). */
     suspend fun rotateInternalSecrets(): Result<Unit> =
         SupabaseClient.adminRpc("admin_rotate_internal_secrets", buildJsonObject { }).map { }
@@ -566,6 +604,12 @@ object AdminRepository {
                 },
                 signins = LoginSignins(s?.int("google_users") ?: 0, s?.int("phone_users") ?: 0, s?.instant("last_google"), s?.instant("last_phone"),
                     s?.int("new_24h") ?: 0, s?.int("signins_24h") ?: 0),
+                // A server before 0137 has no such key: no line, not zeros.
+                phoneAccess = (root["phone_access"] as? JsonObject)?.let { p ->
+                    PhoneAccessDay(
+                        byOutcome = (p["by_outcome"] as? JsonObject).orEmpty().mapNotNull { (k, v) -> (v as? JsonPrimitive)?.intOrNull?.let { k to it } }.toMap(),
+                        senders = p.int("senders") ?: 0, limitedSenders = p.int("limited_senders") ?: 0, resetsUsed = p.int("resets_used") ?: 0)
+                },
             )
         }
 

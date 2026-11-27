@@ -28,12 +28,13 @@ object AdminRoles {
             "admin_support_reply", "admin_support_set_status", "admin_support_thread", "admin_support_threads",
             "admin_offer_telemetry_for_driver", "admin_login_health", "admin_announce_to_driver",
             "admin_driver_zone_limit", "admin_offer_telemetry", "admin_offer_telemetry_overview", "admin_clear_file",
+            "admin_sign_out_driver", "admin_linked_accounts",
         ),
         PAYMENTS to setOf(
             "is_admin", "admin_session_status", "admin_home", "admin_driver_list", "admin_driver_detail", "admin_driver_notes",
             "admin_add_driver_note", "admin_delete_driver_note", "admin_payment_requests", "admin_review_payment",
             "admin_revenue_report", "admin_code_stats", "admin_generate_codes", "admin_export_codes", "admin_revoke_code",
-            "admin_grant_days", "admin_clear_file", "admin_list_codes",
+            "admin_grant_days", "admin_clear_file", "admin_list_codes", "admin_linked_accounts",
         ),
     )
 
@@ -52,6 +53,8 @@ object AdminRoles {
         ANNOUNCE_DRIVER("admin_announce_to_driver"),
         REVENUE("admin_revenue_report"),
         FILE_CLEANUP("admin_support_orphans", "admin_receipt_orphans"),
+        SIGN_OUT("admin_sign_out_driver"),
+        LINKED_ACCOUNTS("admin_linked_accounts"),
     }
 
     fun can(role: String, ability: Ability): Boolean =

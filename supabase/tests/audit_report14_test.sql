@@ -183,3 +183,70 @@ begin
     delete from public.drivers where id = v_uid;
     delete from auth.users where id = v_uid;
 end $$;
+
+-- §8: sessions, a removed administrator, a changed number, a lifted digest, linked accounts, days with a reason.
+do $$
+declare v_admin uuid := '13700000-0000-0000-0000-000000000011'; v_drv uuid := '13700000-0000-0000-0000-000000000012';
+        v_twin uuid := '13700000-0000-0000-0000-000000000013'; r jsonb; v_sess uuid := gen_random_uuid();
+begin
+    insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
+        (v_admin, 's8a@test.invalid', '{"provider":"google"}', '{}'),
+        (v_drv, 'phone-966500013712@users.sabbaq.invalid', '{}', '{}'),
+        (v_twin, 's8t@test.invalid', '{"provider":"google"}', '{}');
+    insert into public.drivers (id, full_name, phone, device_id) values
+        (v_drv, 'S8', '+966500013712', 's8device000000000001'), (v_twin, 'S8 twin', null, 's8device000000000001');
+    insert into private.phone_accounts (phone, user_id, password_hash) values ('+966500013712', v_drv, 'x');
+    insert into public.admins (user_id) values (v_admin);
+    insert into auth.sessions (id, user_id) values (v_sess, v_drv);
+
+    -- 8.1: the driver sees the session, an administrator signs them out.
+    perform set_config('request.jwt.claim.sub', v_drv::text, true);
+    if jsonb_array_length(public.my_sessions()) <> 1 then raise exception 'EXPECTATION FAILED: my_sessions'; end if;
+    perform set_config('request.jwt.claim.sub', v_admin::text, true);
+    r := public.admin_sign_out_driver(v_drv, 'test');
+    if exists (select 1 from auth.sessions where user_id = v_drv) then raise exception 'EXPECTATION FAILED: the driver kept a session'; end if;
+
+    -- 8.3: the number moves, the sign-in address with it; another account's number is refused.
+    r := public.admin_change_driver_phone(v_drv, '0500013713', true);
+    if r ->> 'phone' is distinct from '+966500013713' then raise exception 'EXPECTATION FAILED: change phone: %', r; end if;
+    if (select phone from private.phone_accounts where user_id = v_drv) <> '+966500013713'
+       or (select email from auth.users where id = v_drv) <> 'phone-966500013713@users.sabbaq.invalid' then
+        raise exception 'EXPECTATION FAILED: the password account did not follow';
+    end if;
+
+    -- 8.5: the twin on the same device is linked.
+    r := public.admin_linked_accounts(v_drv);
+    if not exists (select 1 from jsonb_array_elements(r -> 'accounts') a where a ->> 'id' = v_twin::text and a -> 'links' ? 'device') then
+        raise exception 'EXPECTATION FAILED: the twin on the same device: %', r;
+    end if;
+
+    -- 8.4: a digest blocking the driver is shown and lifted alone, with a reason.
+    insert into private.blocklist (digest, kind, reason) values (public.identity_digest('device', 's8device000000000001'), 'device', 'test');
+    r := public.admin_driver_block_info(v_drv);
+    if jsonb_array_length(r -> 'matches') <> 1 then raise exception 'EXPECTATION FAILED: block info: %', r; end if;
+    r := public.admin_unblock_digest(public.identity_digest('device', 's8device000000000001'), 'sold phone');
+    if private.account_blocked(v_drv) then raise exception 'EXPECTATION FAILED: still refused after the digest was lifted'; end if;
+
+    -- 8.7: days carry a reason to the audit and tell the driver.
+    perform public.admin_grant_days(v_drv, 7, 'compensation');
+    if not exists (select 1 from public.audit_log where action = 'grant_days' and target = v_drv::text and detail ->> 'reason' = 'compensation') then
+        raise exception 'EXPECTATION FAILED: the reason is not in the audit';
+    end if;
+    if not exists (select 1 from public.driver_notifications where driver_id = v_drv and title like '%7%') then
+        raise exception 'EXPECTATION FAILED: the driver was not told';
+    end if;
+
+    -- 8.2 and 8.7: an administrator removed is signed out, and the change is in the audit.
+    insert into auth.sessions (id, user_id) values (gen_random_uuid(), v_admin);
+    reset role;
+    delete from public.admins where user_id = v_admin;
+    if exists (select 1 from auth.sessions where user_id = v_admin) then raise exception 'EXPECTATION FAILED: a removed administrator kept a session'; end if;
+    if not exists (select 1 from public.audit_log where action = 'admins_delete' and target = v_admin::text) then
+        raise exception 'EXPECTATION FAILED: the removal is not in the audit';
+    end if;
+
+    delete from public.driver_notifications where driver_id = v_drv;
+    delete from private.phone_accounts where user_id = v_drv;
+    delete from public.drivers where id in (v_drv, v_twin);
+    delete from auth.users where id in (v_admin, v_drv, v_twin);
+end $$;

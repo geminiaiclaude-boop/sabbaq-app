@@ -1241,4 +1241,12 @@
     <string name="upd_open_download">فتح صفحة التحميل</string>
     <string name="map_pack_failed">تعذّر تنزيل خريطة المدينة دون اتصال؛ تظهر الخريطة من الإنترنت في الأثناء.</string>
     <string name="zp_tab_all">الكل (%1$d)</string>
+    <string name="acc_sessions_title">الجوالات المسجّل دخولها</string>
+    <string name="acc_sessions_sub">كل جوال دخل حسابك الآن. إن رأيت جوالًا لا تعرفه أنهِ دخوله.</string>
+    <string name="acc_sessions_failed">تعذر تحميل الجوالات.</string>
+    <string name="acc_sessions_phone">جوال</string>
+    <string name="acc_sessions_this_phone">هذا الجوال</string>
+    <string name="acc_sessions_end_others">إنهاء الدخول على الجوالات الأخرى</string>
+    <string name="acc_sessions_ended">انتهى الدخول على الجوالات الأخرى.</string>
+    <string name="acc_sessions_end_failed">تعذر إنهاء الدخول. أعد المحاولة.</string>
 </resources>

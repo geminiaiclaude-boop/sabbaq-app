@@ -18,7 +18,16 @@ data class LoginSignins(
     val googleUsers: Int, val phoneUsers: Int, val lastGoogle: Instant?, val lastPhone: Instant?, val new24h: Int, val signins24h: Int,
 )
 
-data class AdminLoginHealth(val groups: List<LoginFailureGroup>, val recent: List<LoginFailure>, val signins: LoginSignins)
+/**
+ * What the number sign-in met in the last day (0137, audit 14 §8.8): each answer counted, the senders, those the server
+ * already limited, and the passwords set with the administration's code. A guessing or number-listing run shows here.
+ */
+data class PhoneAccessDay(val byOutcome: Map<String, Int>, val senders: Int, val limitedSenders: Int, val resetsUsed: Int) {
+    val failures get() = listOf("wrong_password", "wrong_reset", "not_registered", "check_unknown", "taken", "blocked").sumOf { byOutcome[it] ?: 0 }
+}
+
+data class AdminLoginHealth(val groups: List<LoginFailureGroup>, val recent: List<LoginFailure>, val signins: LoginSignins,
+                            val phoneAccess: PhoneAccessDay? = null)
 
 /**
  * Turns each failure into what the administration can act on: who must act (the driver, the phone, a setting,

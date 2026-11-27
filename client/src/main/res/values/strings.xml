@@ -1234,4 +1234,12 @@ Write your problem or question and our team will reply here during working hours
     <string name="upd_open_download">Open the download page</string>
     <string name="map_pack_failed">The offline city map could not be downloaded; the map shows from the internet meanwhile.</string>
     <string name="zp_tab_all">All (%1$d)</string>
+    <string name="acc_sessions_title">Phones signed in</string>
+    <string name="acc_sessions_sub">Every phone signed in to your account now. End any you do not know.</string>
+    <string name="acc_sessions_failed">Could not load the phones.</string>
+    <string name="acc_sessions_phone">Phone</string>
+    <string name="acc_sessions_this_phone">This phone</string>
+    <string name="acc_sessions_end_others">Sign out the other phones</string>
+    <string name="acc_sessions_ended">The other phones were signed out.</string>
+    <string name="acc_sessions_end_failed">Could not sign them out. Try again.</string>
 </resources>

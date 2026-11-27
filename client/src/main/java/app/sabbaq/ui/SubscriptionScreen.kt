@@ -382,6 +382,7 @@ fun SubscriptionScreen(
         )
 
         SubscriptionHistoryCard()
+        SignedInPhonesCard()
 
         AccountSectionHeader(stringResource(R.string.sub_sec_device))
         DeviceCard(leaseInMemory = licenseInMemory, state = snapshot?.state)

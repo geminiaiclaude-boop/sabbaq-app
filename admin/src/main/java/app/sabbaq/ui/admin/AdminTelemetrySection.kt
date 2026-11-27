@@ -205,6 +205,19 @@ private fun androidx.compose.foundation.lazy.LazyListScope.loginItems(result: Ad
             Text(stringResource(R.string.ad_last_24_hours_sign_ins, s.signins24h, s.new24h), style = MaterialTheme.typography.bodySmall)
         }
     }
+    result.phoneAccess?.let { p ->
+        item(key = "login-phone-access") {
+            SabbaqCard(title = stringResource(R.string.ad_phone_access_day)) {
+                Text(stringResource(R.string.ad_phone_access_counts, p.byOutcome["login"] ?: 0, p.byOutcome["register"] ?: 0, p.failures, p.senders),
+                    style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.ad_phone_access_wrong, p.byOutcome["wrong_password"] ?: 0, p.byOutcome["wrong_reset"] ?: 0,
+                    p.byOutcome["check_unknown"] ?: 0), style = MaterialTheme.typography.bodySmall)
+                if (p.resetsUsed > 0) Text(stringResource(R.string.ad_phone_access_resets, p.resetsUsed), style = MaterialTheme.typography.bodySmall)
+                if (p.limitedSenders > 0) app.sabbaq.ui.SabbaqMessage(stringResource(R.string.ad_phone_access_limited, p.limitedSenders),
+                    tone = app.sabbaq.ui.SabbaqTone.Error)
+            }
+        }
+    }
     itemsIndexed(result.groups, key = { index, _ -> "lg$index" }) { _, g ->
         val e = LoginHealth.explain(g.stage, g.code, g.http, g.providerCode, g.detail)
         SabbaqCard(title = stringResource(R.string.ad_times_devices, LoginHealth.stageLabel(g.stage), g.count, g.devices),

@@ -1021,3 +1021,306 @@ begin
         perform cron.schedule('tries_trim', '*/15 * * * *', 'select private.tries_trim()');
     end if;
 end $$;
+
+-- ============================================================================================================
+-- Audit 14 §8: what the server lacked around sessions, numbers, blocks and linked accounts.
+-- ============================================================================================================
+
+-- 8.1: a driver sees the phones signed in to the account and ends one or all the others (Google accounts had no way
+-- but a password they do not have); an administrator signs a driver out without blocking.
+create or replace function public.my_sessions() returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+declare v_uid uuid := auth.uid(); v_cur text := nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'session_id'; v_out jsonb;
+begin
+    if v_uid is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
+    if private.account_blocked(v_uid) then raise exception 'account_blocked' using errcode = '42501'; end if;
+    if to_regclass('auth.sessions') is null then return '[]'::jsonb; end if;
+    execute $q$
+        select coalesce(jsonb_agg(jsonb_build_object(
+                   'id', j ->> 'id', 'created_at', j -> 'created_at',
+                   'used_at', coalesce(j -> 'refreshed_at', j -> 'updated_at', j -> 'created_at'),
+                   'device', left(j ->> 'user_agent', 120), 'current', (j ->> 'id') = $2)
+               order by coalesce(j ->> 'refreshed_at', j ->> 'updated_at', j ->> 'created_at') desc), '[]'::jsonb)
+        from (select to_jsonb(s) j from auth.sessions s where s.user_id = $1) x $q$
+    into v_out using v_uid, v_cur;
+    return v_out;
+end $$;
+revoke all on function public.my_sessions() from public, anon;
+grant execute on function public.my_sessions() to authenticated;
+
+create or replace function public.revoke_my_session(p_session uuid default null) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_uid uuid := auth.uid(); v_n int := 0;
+begin
+    if v_uid is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
+    if private.account_blocked(v_uid) then raise exception 'account_blocked' using errcode = '42501'; end if;
+    if to_regclass('auth.sessions') is null then return jsonb_build_object('ok', true, 'ended', 0); end if;
+    if p_session is null then
+        perform private.end_other_sessions(v_uid);
+    else
+        execute 'delete from auth.sessions where user_id = $1 and id = $2' using v_uid, p_session;
+        get diagnostics v_n = row_count;
+        if v_n = 0 then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
+    end if;
+    insert into public.audit_log (actor, action, target) values (v_uid, 'session_revoked', v_uid::text);
+    return jsonb_build_object('ok', true);
+end $$;
+revoke all on function public.revoke_my_session(uuid) from public, anon;
+grant execute on function public.revoke_my_session(uuid) to authenticated;
+
+create or replace function public.admin_sign_out_driver(p_driver uuid, p_reason text default null) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_reason text := nullif(left(btrim(coalesce(p_reason, '')), 200), '');
+begin
+    perform public.require_admin();
+    if not exists (select 1 from public.drivers where id = p_driver) then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
+    if exists (select 1 from public.admins where user_id = p_driver) and coalesce(public.admin_role(), 'full') <> 'full' then
+        raise exception 'full_admin_only' using errcode = '42501';
+    end if;
+    perform private.sign_out_account(p_driver);
+    perform private.push_kick();
+    insert into public.audit_log (actor, action, target, detail)
+    values (auth.uid(), 'admin_sign_out', p_driver::text, case when v_reason is null then null else jsonb_build_object('reason', v_reason) end);
+    return jsonb_build_object('ok', true);
+end $$;
+revoke all on function public.admin_sign_out_driver(uuid, text) from public, anon;
+grant execute on function public.admin_sign_out_driver(uuid, text) to authenticated;
+insert into private.admin_role_functions (role, fn) values ('support', 'admin_sign_out_driver') on conflict do nothing;
+
+-- 8.2: an administrator removed or lowered from full is signed out everywhere: a phone taken with the panel open keeps
+-- no session that still reads the old role's data.
+create or replace function private.admins_change_sign_out() returns trigger
+language plpgsql security definer set search_path = pg_catalog, public as $$
+begin
+    if tg_op = 'DELETE' then
+        if current_setting('sabbaq.erasing_account', true) is distinct from 'on' then perform private.sign_out_account(old.user_id); end if;
+        return old;
+    end if;
+    if old.role = 'full' and new.role <> 'full' then perform private.sign_out_account(new.user_id); end if;
+    return new;
+end $$;
+revoke all on function private.admins_change_sign_out() from public, anon, authenticated;
+drop trigger if exists admins_change_sign_out on public.admins;
+create trigger admins_change_sign_out after delete or update of role on public.admins
+    for each row execute function private.admins_change_sign_out();
+
+-- 8.3: «changing a number goes through the administration» (0096), and nothing did it. A full administrator moves a
+-- driver to a new number: read as the sign-in reads it, never one another account carries nor a blocked one; the
+-- password account and its sign-in address follow, the code to reset is void, and the old phone is signed out.
+create or replace function public.admin_change_driver_phone(p_driver uuid, p_phone text, p_verified boolean default false) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_phone text := private.phone_e164(p_phone); v_old text;
+begin
+    perform public.require_admin();
+    if coalesce(public.admin_role(), 'full') <> 'full' then raise exception 'full_admin_only' using errcode = '42501'; end if;
+    if v_phone is null then return jsonb_build_object('ok', false, 'error', 'bad_phone'); end if;
+    perform pg_advisory_xact_lock(hashtext('phone:' || v_phone));
+    select phone into v_old from public.drivers where id = p_driver for update;
+    if not found then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
+    if v_old is not distinct from v_phone then return jsonb_build_object('ok', false, 'error', 'same_phone'); end if;
+    if private.phone_taken(v_phone, p_driver, true) then return jsonb_build_object('ok', false, 'error', 'taken'); end if;
+    if private.identity_blocked(v_phone, null, null) then return jsonb_build_object('ok', false, 'error', 'blocked_phone'); end if;
+    update public.drivers set phone = v_phone where id = p_driver;
+    update private.phone_accounts set phone = v_phone, verified_at = case when p_verified then now() end,
+                                      reset_hash = null, reset_until = null, reset_tries = 0
+    where user_id = p_driver;
+    update auth.users set email = 'phone-' || substr(v_phone, 2) || '@users.sabbaq.invalid'
+    where id = p_driver and email like 'phone-%@users.sabbaq.invalid';
+    perform private.sign_out_account(p_driver);
+    perform private.push_kick();
+    insert into public.audit_log (actor, action, target, detail)
+    values (auth.uid(), 'change_driver_phone', p_driver::text,
+            jsonb_build_object('from_last4', right(coalesce(v_old, ''), 4), 'to_last4', right(v_phone, 4), 'verified', coalesce(p_verified, false)));
+    return jsonb_build_object('ok', true, 'phone', v_phone);
+exception when unique_violation then
+    return jsonb_build_object('ok', false, 'error', 'taken');
+end $$;
+revoke all on function public.admin_change_driver_phone(uuid, text, boolean) from public, anon;
+grant execute on function public.admin_change_driver_phone(uuid, text, boolean) to authenticated;
+
+-- 8.4: why an account is refused, and lifting one digest. A blocked account deleted leaves its digests; a phone sold on
+-- refused its innocent buyer with no way to see or lift that one digest.
+create or replace function public.admin_driver_block_info(p_driver uuid) returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+begin
+    perform public.require_admin();
+    return jsonb_build_object(
+        'banned', exists (select 1 from public.drivers where id = p_driver and status = 'banned'),
+        'refused', private.account_blocked(p_driver),
+        'matches', coalesce((select jsonb_agg(jsonb_build_object(
+            'digest', b.digest, 'kind', b.kind, 'reason', b.reason, 'blocked_at', b.blocked_at,
+            'others', coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'name', o.full_name, 'status', o.status))
+                from public.drivers o
+                where o.id <> p_driver and o.status = 'banned' and exists (select 1 from private.person_digests(o.id) pd where pd.digest = b.digest)), '[]'::jsonb))
+            order by b.blocked_at desc)
+            from private.blocklist b
+            where b.digest in (select digest from private.matched_block_digests(p_driver, null))
+               or b.digest in (select bc.digest from private.block_collateral bc where bc.account_id = p_driver)), '[]'::jsonb));
+end $$;
+revoke all on function public.admin_driver_block_info(uuid) from public, anon;
+grant execute on function public.admin_driver_block_info(uuid) to authenticated;
+
+create or replace function public.admin_unblock_digest(p_digest text, p_reason text) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_reason text := nullif(left(btrim(coalesce(p_reason, '')), 200), ''); v_kind text;
+begin
+    perform public.require_admin();
+    if coalesce(public.admin_role(), 'full') <> 'full' then raise exception 'full_admin_only' using errcode = '42501'; end if;
+    if v_reason is null then raise exception 'bad_reason' using errcode = '22023'; end if;
+    delete from private.blocklist where digest = p_digest returning kind into v_kind;
+    if v_kind is null then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
+    insert into public.audit_log (actor, action, target, detail)
+    values (auth.uid(), 'unblock_digest', left(p_digest, 12), jsonb_build_object('kind', v_kind, 'reason', v_reason));
+    perform private.push_kick();
+    return jsonb_build_object('ok', true);
+end $$;
+revoke all on function public.admin_unblock_digest(text, text) from public, anon;
+grant execute on function public.admin_unblock_digest(text, text) to authenticated;
+
+-- 8.5: the other accounts on the same phone, device, fingerprint or number, and who referred whom between them: a
+-- farm of free trials or a referral loop is seen from the driver's page.
+create or replace function public.admin_linked_accounts(p_driver uuid) returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+begin
+    perform public.require_admin();
+    return jsonb_build_object(
+        'fingerprints', (select count(*) from private.account_fingerprint_history h where h.account_id = p_driver),
+        'fingerprints_past_cap', (select count(*) from private.account_fingerprint_overflow o where o.account_id = p_driver),
+        'accounts', coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'name', d.full_name, 'status', d.status,
+                'plan', private.plan_state(d.trial_until, d.pro_until), 'links', l.links) order by d.created_at desc)
+            from (
+                select x.id, jsonb_agg(distinct x.link) links from (
+                    select o.id, 'device' link from public.drivers me join public.drivers o on o.device_id = me.device_id
+                        where me.id = p_driver and me.device_id is not null and o.id <> p_driver
+                    union all
+                    select c.account_id, 'trial_device' from public.trial_device_claims c
+                        where c.reported_device_id = (select device_id from public.drivers where id = p_driver) and c.account_id <> p_driver
+                    union all
+                    select f2.account_id, 'fingerprint' from private.person_digests(p_driver) pd
+                        join private.account_fingerprint_history f2 on f2.fingerprint = pd.digest
+                        where pd.kind = 'fingerprint' and f2.account_id <> p_driver
+                    union all
+                    select o.id, 'phone' from public.drivers me join public.drivers o on o.phone = me.phone
+                        where me.id = p_driver and me.phone is not null and o.id <> p_driver
+                    union all
+                    select o.id, 'referral' from public.drivers o
+                        where (o.referred_by = p_driver or o.id = (select referred_by from public.drivers where id = p_driver)) and o.id <> p_driver
+                ) x group by x.id
+            ) l join public.drivers d on d.id = l.id), '[]'::jsonb));
+end $$;
+revoke all on function public.admin_linked_accounts(uuid) from public, anon;
+grant execute on function public.admin_linked_accounts(uuid) to authenticated;
+insert into private.admin_role_functions (role, fn) values ('support', 'admin_linked_accounts'), ('payments', 'admin_linked_accounts')
+on conflict do nothing;
+
+-- 8.7: days given or taken carry a reason and tell the driver; a change to the administrators, the block list or the
+-- offer, made from anywhere (the dashboard too), is in the audit.
+drop function if exists public.admin_grant_days(uuid, integer);
+
+create or replace function public.admin_grant_days(p_driver uuid, p_days integer, p_reason text default null) returns void
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_reason text := nullif(left(btrim(coalesce(p_reason, '')), 200), '');
+begin
+    perform public.require_admin();
+    if p_days is null or p_days not between -3660 and 3660 or p_days = 0 then
+        raise exception 'bad_days' using errcode = '22023';
+    end if;
+    if abs(p_days) > 24 * 31 and coalesce(public.admin_role(), 'full') <> 'full' then
+        raise exception 'limited_days' using errcode = '22023';
+    end if;
+    -- Days taken away end or shorten a subscription, which the payments role does not do (admin_end_access is not
+    -- its); a full administrator's (audit 14 H-05).
+    if p_days < 0 and coalesce(public.admin_role(), 'full') <> 'full' then
+        raise exception 'full_admin_only' using errcode = '42501';
+    end if;
+    if p_days > 0 and p_driver = auth.uid() and coalesce(public.admin_role(), 'full') <> 'full' then
+        raise exception 'self_grant' using errcode = '22023';
+    end if;
+    if p_days > 0 and (private.account_blocked(p_driver)
+                       or exists (select 1 from public.drivers where id = p_driver and status in ('banned', 'rejected'))) then
+        raise exception 'driver_blocked' using errcode = '22023';
+    end if;
+    update public.drivers
+    set pro_until = greatest(now(), coalesce(pro_until, now()), case when p_days > 0 then coalesce(trial_until, now()) else now() end) + make_interval(days => p_days),
+        status = case when p_days > 0 and status = 'pending' then 'active'::public.driver_status else status end
+    where id = p_driver;
+    if not found then
+        raise exception 'no_driver' using errcode = '22023';
+    end if;
+    insert into public.audit_log (actor, action, target, detail)
+    values (auth.uid(), 'grant_days', p_driver::text, jsonb_build_object('days', p_days, 'reason', v_reason));
+    insert into public.driver_notifications (driver_id, title, body, kind, action, created_by)
+    values (p_driver,
+            case when p_days > 0 then 'أُضيفت ' || p_days || ' يومًا إلى اشتراكك' else 'خُصمت ' || abs(p_days) || ' يومًا من اشتراكك' end,
+            coalesce(v_reason || ' ', '') || case when p_days > 0 then p_days || ' days were added to your subscription.'
+                                                   else abs(p_days) || ' days were taken from your subscription.' end,
+            'account', 'open_account', auth.uid());
+end $$;
+revoke all on function public.admin_grant_days(uuid, integer, text) from public, anon;
+grant execute on function public.admin_grant_days(uuid, integer, text) to authenticated;
+
+create or replace function private.audit_sensitive_change() returns trigger
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_row jsonb := to_jsonb(coalesce(new, old));
+begin
+    if current_setting('sabbaq.erasing_account', true) = 'on' then return coalesce(new, old); end if;
+    insert into public.audit_log (actor, action, target, detail)
+    values (auth.uid(), lower(tg_table_name) || '_' || lower(tg_op),
+            coalesce(v_row ->> 'user_id', left(v_row ->> 'digest', 12), v_row ->> 'id'),
+            jsonb_strip_nulls(jsonb_build_object('role', v_row ->> 'role', 'kind', v_row ->> 'kind', 'reason', v_row ->> 'reason',
+                                                 'by', case when auth.uid() is null then current_user end)));
+    return coalesce(new, old);
+end $$;
+revoke all on function private.audit_sensitive_change() from public, anon, authenticated;
+do $$
+declare t text;
+begin
+    foreach t in array array['public.admins', 'private.blocklist', 'public.commercial_policy'] loop
+        if to_regclass(t) is not null then
+            execute format('drop trigger if exists audit_sensitive_change on %s', t);
+            execute format('create trigger audit_sensitive_change after insert or update or delete on %s for each row execute function private.audit_sensitive_change()', t);
+        end if;
+    end loop;
+end $$;
+
+-- 8.8 (2): the sign-in card shows the number sign-in's day.
+create or replace function public.admin_login_health(p_days int default 7) returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+declare
+    v_since timestamptz := now() - make_interval(days => least(greatest(coalesce(p_days, 7), 1), 30));
+begin
+    if not public.is_admin() then raise exception 'not_admin' using errcode = '42501'; end if;
+    return jsonb_build_object(
+        'since', v_since,
+        'groups', coalesce((select jsonb_agg(g order by g.last_at desc) from (
+            select stage, code, http, provider_code, count(*) n, count(distinct source) devices, max(at) last_at,
+                   (array_agg(detail order by at desc) filter (where detail is not null))[1] detail,
+                   (array_agg(app_version order by at desc) filter (where app_version is not null))[1] app_version
+            from private.login_failures where at >= v_since
+            group by stage, code, http, provider_code
+            order by max(at) desc limit 40) g), '[]'::jsonb),
+        'recent', coalesce((select jsonb_agg(r order by r.at desc) from (
+            select at, stage, code, http, provider_code, detail, support_id, app_version, maker, sdk
+            from private.login_failures order by at desc limit 30) r), '[]'::jsonb),
+        -- 8.8: what the number sign-in met in a day, so a password-guessing or number-listing run is seen.
+        'phone_access', (select jsonb_build_object(
+            'by_outcome', coalesce((select jsonb_object_agg(outcome, n) from (
+                select outcome, count(*) n from private.phone_access_attempts where at > now() - interval '24 hours' group by outcome) o), '{}'::jsonb),
+            'senders', (select count(distinct sender) from private.phone_access_attempts where at > now() - interval '24 hours'),
+            'limited_senders', (select count(distinct sender) from private.phone_access_attempts
+                                where at > now() - interval '24 hours' and outcome = 'limited'),
+            'resets_used', (select count(*) from public.audit_log where action = 'phone_password_reset_used' and at > now() - interval '24 hours'))),
+        'signins', (select jsonb_build_object(
+            'google_users', count(*) filter (where u.raw_app_meta_data -> 'providers' ? 'google'),
+            -- A number-and-password account (0060) signs in by e-mail link: its sign-ins are private.phone_accounts'.
+            'phone_users', count(*) filter (where (u.raw_app_meta_data -> 'providers' ? 'phone' and u.phone_confirmed_at is not null)
+                                           or exists (select 1 from private.phone_accounts pa where pa.user_id = u.id)),
+            'last_google', max(u.last_sign_in_at) filter (where u.raw_app_meta_data -> 'providers' ? 'google'),
+            'last_phone', greatest(max(u.last_sign_in_at) filter (where u.raw_app_meta_data -> 'providers' ? 'phone'),
+                                   (select max(pa.last_login_at) from private.phone_accounts pa)),
+            'new_24h', count(*) filter (where u.created_at > now() - interval '24 hours'),
+            'signins_24h', count(*) filter (where u.last_sign_in_at > now() - interval '24 hours'))
+            from auth.users u)
+    );
+end;
+$$;

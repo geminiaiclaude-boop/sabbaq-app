@@ -716,7 +716,8 @@ object SupabaseClient {
     }
 
     /** The signed-in driver's own RPCs the payment page uses (0029); anything else is refused here. */
-    private val DRIVER_RPCS = setOf("payment_offer", "submit_payment_request", "my_phone", "set_my_phone", "set_my_name", "change_my_password", "my_subscription_history")
+    private val DRIVER_RPCS = setOf("payment_offer", "submit_payment_request", "my_phone", "set_my_phone", "set_my_name", "change_my_password", "my_subscription_history",
+        "my_sessions", "revoke_my_session")
 
     suspend fun driverRpc(function: String, body: JsonObject = buildJsonObject { }): Result<String> {
         if (function !in DRIVER_RPCS) return Result.failure(FeatureException(FeatureFailure.REJECTED))

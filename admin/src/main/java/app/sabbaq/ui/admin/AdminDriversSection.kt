@@ -627,6 +627,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 }
             }
         }
+        item(key = "security") { AdminDriverSecurityCard(session, d.row.id, d.row.name, onChanged = { reload++ }) }
         if (AdminRoles.can(session.role, AdminRoles.Ability.GRANT_DAYS) || AdminRoles.can(session.role, AdminRoles.Ability.ACCOUNT)) item(key = "access") {
             AdminDriverAccessCard(session, d.row.id, d.row.name, d.row.status, d.row.trialUntil, d.row.proUntil, onChanged = { reload++ }, onDeleted = onDeleted)
         }
@@ -857,7 +858,8 @@ private fun AdminDriverAccessCard(
             confirm = "extend"
         })
         val account = AdminRoles.can(session.role, AdminRoles.Ability.ACCOUNT)
-        if (account) AdminField(stringResource(R.string.ad_reason_for_the_driver_when),
+        // The reason reaches the driver with the days too (0137, audit 14 §8.7), so the payments role sees it.
+        if (account || AdminRoles.can(session.role, AdminRoles.Ability.GRANT_DAYS)) AdminField(stringResource(R.string.ad_reason_for_the_driver_when),
             note, { note = it.take(200) }, enabled = !busy)
         if (account) SabbaqButton(if (running == "end") working else stringResource(R.string.ad_end_the_subscription_now), style = SabbaqButtonStyle.Destructive, enabled = !busy,
             onClick = { confirm = "end" })
@@ -896,7 +898,7 @@ private fun AdminDriverAccessCard(
             "unblock" -> stringResource(R.string.ad_ask_unblock, name)
             else -> stringResource(R.string.ad_sabbaq_will_not_run_on, name)
         }
-        val carriesNote = what == "end" || what == "block" || what == "ban" || what == "active"
+        val carriesNote = what == "end" || what == "block" || what == "ban" || what == "active" || what == "extend"
         AdminConfirm(
             title = when (what) {
                 "end" -> stringResource(R.string.ad_end_the_subscription); "block" -> stringResource(R.string.ad_block_the_person_and_device)
@@ -912,7 +914,7 @@ private fun AdminDriverAccessCard(
             onConfirm = {
                 confirm = null
                 if (what == "extend") run("extend", if (ar) "مُدّد اشتراك $name $n يومًا." else "$name's subscription was extended by $n days.",
-                    if (ar) "تعذر التمديد." else "Could not extend.") { AdminRepository.grantDays(driverId, n) }
+                    if (ar) "تعذر التمديد." else "Could not extend.") { AdminRepository.grantDays(driverId, n, note) }
                 else if (what == "active") run("active", if (ar) "أُعيد تفعيل حساب $name." else "$name's account was reactivated.", if (ar) "تعذرت إعادة التفعيل." else "Could not reactivate.") {
                     AdminRepository.setStatus(driverId, "active", note) }
                 else if (what == "unblock") run("unblock", if (ar) "رُفع الحظر عن $name." else "The block on $name was lifted.", if (ar) "تعذر رفع الحظر." else "Could not lift the block.") {

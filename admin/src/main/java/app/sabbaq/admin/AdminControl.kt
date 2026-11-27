@@ -195,10 +195,10 @@ object AdminControl {
     private val TABLE_CHANGE = Regex("^([a-z_]+)_(insert|update|delete)$")
     private val TABLES_AR = mapOf("driver_notifications" to "إشعار", "support_messages" to "رسالة دعم", "support_threads" to "محادثة دعم",
         "screen_samples" to "عيّنة شاشة", "app_config" to "إعداد التطبيق", "geocode_settings" to "إعدادات المواقع", "geocode_cache" to "عنوان محفوظ",
-        "lexicon_proposals" to "كلمة مقترحة")
+        "lexicon_proposals" to "كلمة مقترحة", "admins" to "مدير", "blocklist" to "بصمة محظورة", "commercial_policy" to "سياسة العرض")
     private val TABLES_EN = mapOf("driver_notifications" to "Notification", "support_messages" to "Support message", "support_threads" to "Support chat",
         "screen_samples" to "Screen sample", "app_config" to "App setting", "geocode_settings" to "Geocoding settings", "geocode_cache" to "Stored address",
-        "lexicon_proposals" to "Proposed word")
+        "lexicon_proposals" to "Proposed word", "admins" to "Administrator", "blocklist" to "Blocked digest", "commercial_policy" to "Offer policy")
 
     /** «2026-11» as the month's name and year. */
     fun monthLabel(month: String): String {
@@ -309,6 +309,11 @@ object AdminControl {
         "pg_net_told" to "دوال الخادم لا تجيب",
         "rotate_internal_secrets" to "تجديد الأسرار الداخلية",
         "fingerprint_cap_hit" to "جوال أبلغ أكثر من 5 بصمات",
+        "session_revoked" to "سائق أنهى جلسة دخول",
+        "admin_sign_out" to "تسجيل خروج سائق",
+        "change_driver_phone" to "تغيير رقم سائق",
+        "unblock_digest" to "رفع حظر بصمة",
+        "phone_password_reset_used" to "كلمة مرور جديدة برمز الإدارة",
         "seed_default_zones" to "المناطق الافتراضية الأولى",
         "set_global_zones" to "نشر مناطق الإدارة",
         "set_zone_limits" to "حدود المناطق",
@@ -391,6 +396,11 @@ object AdminControl {
         "pg_net_told" to "The server functions do not answer",
         "rotate_internal_secrets" to "Internal secrets renewed",
         "fingerprint_cap_hit" to "A phone reported more than 5 fingerprints",
+        "session_revoked" to "A driver ended a sign-in",
+        "admin_sign_out" to "Driver signed out",
+        "change_driver_phone" to "Driver number changed",
+        "unblock_digest" to "Digest block lifted",
+        "phone_password_reset_used" to "New password by the administration code",
         "seed_default_zones" to "Default zones seeded",
         "set_global_zones" to "Administration zones published",
         "set_zone_limits" to "Zone limits",

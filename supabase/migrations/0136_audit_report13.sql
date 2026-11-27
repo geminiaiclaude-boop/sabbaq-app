@@ -93,6 +93,7 @@ begin
             update private.phone_accounts set password_hash = extensions.crypt(p_password, extensions.gen_salt('bf', 10)),
                                               reset_hash = null, reset_until = null, reset_tries = 0
             where phone = v_phone;
+            insert into public.audit_log (actor, action, target) values (a.user_id, 'phone_password_reset_used', a.user_id::text);
             v_ok := true;
         else
             update private.phone_accounts set reset_tries = reset_tries + 1 where phone = v_phone;
