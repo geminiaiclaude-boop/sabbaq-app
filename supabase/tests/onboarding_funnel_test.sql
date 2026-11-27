@@ -35,6 +35,8 @@ do $$ begin
 exception when insufficient_privilege then null;
 end $$;
 select set_config('request.jwt.claim.sub', '71000000-0000-0000-0000-000000000001', false);
+-- Served to no account since 0137 (audit 14 D-01): read as the owner.
+reset role;
 create temp table of_f as select public.admin_onboarding_funnel(30) f;
 reset role;
 select pg_temp.expect_of((select (f ->> 'signed_up')::int >= 3 from of_f), 'the three new drivers, not the admin');

@@ -27,7 +27,7 @@ insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id
 values (gen_random_uuid(), now(), 'e8e8e8e8e8e8e8e8e8e8e8e8e8e8e804', 'sabbaq', '2.0.4-x', 34, 'jeeny', 'CONFIRMATION_CONFIRMED', 'ok', 1,
         '86000000-0000-0000-0000-000000000004', now());
 
-set role authenticated;
+-- Served to no account since 0137 (audit 14 D-01): read here as the owner, the journey page's reference.
 select set_config('request.jwt.claim.sub', '86000000-0000-0000-0000-000000000001', false);
 select set_config('test.sd', public.admin_stuck_drivers(30)::text, false);
 reset role;

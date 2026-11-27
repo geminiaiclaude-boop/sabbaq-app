@@ -53,10 +53,6 @@ do $$ begin
     perform public.admin_generate_codes(0, 1, null);
     raise exception 'EXPECTATION FAILED: admin generated a zero-day code';
 exception when invalid_parameter_value then null; end $$;
-do $$ begin
-    perform public.admin_set_config('trial_days', '1.5'::jsonb);
-    raise exception 'EXPECTATION FAILED: admin set a fractional day count';
-exception when invalid_parameter_value then null; end $$;
 create temp table issued as select public.admin_generate_codes(30, 2, 'test') as code;
 select pg_temp.expect((select count(*) from issued) = 2, 'two codes issued');
 select pg_temp.expect((select bool_and(code ~ '^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}$') from issued), 'code format');

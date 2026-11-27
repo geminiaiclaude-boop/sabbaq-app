@@ -49,7 +49,10 @@ exception when insufficient_privilege then null;
 end $$;
 
 select set_config('request.jwt.claim.sub', '11800000-0000-0000-0000-000000000001', false);
+-- The card's function serves no account since 0137 (audit 14 D-01); it stays the reference the page is held to.
+reset role;
 create temp table jp_card as select public.admin_onboarding_funnel(30) f;
+set role authenticated;
 create temp table jp_page as select public.admin_driver_journeys('new', 30) p;
 create temp table jp_active as select public.admin_driver_journeys('active', 30) p;
 create temp table jp_bad as select public.admin_driver_journeys('everyone', 30) p;

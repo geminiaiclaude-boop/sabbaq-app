@@ -167,11 +167,6 @@ do $$ begin
 exception when invalid_parameter_value then null;
 end $$;
 do $$ begin
-    perform public.admin_set_config('trial_days', '4'::jsonb);
-    raise exception 'EXPECTATION FAILED: retired app_config.trial_days was silently accepted';
-exception when invalid_parameter_value then null;
-end $$;
-do $$ begin
     perform public.admin_set_commercial_policy(true, 7, 2500, 31, 'https://user:pass@example.test');
     raise exception 'EXPECTATION FAILED: URL credentials were accepted';
 exception when invalid_parameter_value then null;

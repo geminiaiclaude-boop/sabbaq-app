@@ -47,11 +47,13 @@ select pg_temp.expect_dj(public.admin_driver_journey('92000000-0000-0000-0000-00
 select pg_temp.expect_dj(public.admin_driver_journey('92000000-0000-0000-0000-000000000004') ->> 'step' = 'ok', 'an accepting driver has gone all the way');
 select pg_temp.expect_dj(public.admin_driver_journey('92000000-0000-0000-0000-000000000005') ->> 'step' = 'no_report', 'an expired driver who never reported');
 select pg_temp.expect_dj(public.admin_driver_journey('92000000-0000-0000-0000-000000000009') is null, 'no such driver');
--- The journey and the stuck drivers page agree on every stuck driver.
+-- The journey and the stuck drivers page agree on every stuck driver (that function is the owner's reference since 0137).
+reset role;
 select pg_temp.expect_dj(not exists (
     select 1 from jsonb_array_elements(public.admin_stuck_drivers(30)) s
     where s ->> 'id' like '92000000-%' and s ->> 'step' <> public.admin_driver_journey((s ->> 'id')::uuid) ->> 'step'),
     'the driver page and the stuck drivers page name the same step');
+set role authenticated;
 
 -- 2. Renewing every expired subscription: a count first, then the extension; never a banned account.
 select pg_temp.expect_dj((public.admin_renew_expired(30) ->> 'applied')::boolean = false, 'without apply it only counts');

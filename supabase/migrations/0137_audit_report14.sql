@@ -509,3 +509,12 @@ revoke all on function public.admin_set_global_zones(text, boolean, jsonb) from 
 revoke all on function public.admin_set_zone_limits(integer, numeric) from public, anon, authenticated;
 revoke all on function public.admin_send_notification(uuid, text, text, text, text, timestamptz) from public, anon, authenticated;
 revoke all on function public.admin_notify_segment(text, text, text, text, text, timestamptz) from public, anon, authenticated;
+
+-- D-01: functions no app calls. admin_driver_versions and admin_set_config go; the new-driver card and the stuck
+-- drivers list (0071, 0086) were replaced by the journey page (0118) and serve no account now, kept as the owner's
+-- reference the page's tests compare against. None is in a role's list any more. (register_driver went in 0130.)
+drop function if exists public.admin_driver_versions(uuid[]);
+drop function if exists public.admin_set_config(text, jsonb);
+revoke all on function public.admin_stuck_drivers(integer) from public, anon, authenticated;
+revoke all on function public.admin_onboarding_funnel(integer) from public, anon, authenticated;
+delete from private.admin_role_functions where fn in ('admin_driver_versions', 'admin_stuck_drivers', 'admin_onboarding_funnel', 'admin_set_config');

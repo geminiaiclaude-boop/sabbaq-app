@@ -23,10 +23,10 @@ object AdminRoles {
     val FUNCTIONS: Map<String, Set<String>> = mapOf(
         SUPPORT to setOf(
             "is_admin", "admin_session_status", "admin_home", "admin_driver_list", "admin_driver_detail", "admin_driver_journey",
-            "admin_driver_journeys", "admin_journey_contact", "admin_journey_guide", "admin_stuck_drivers", "admin_driver_notes",
+            "admin_driver_journeys", "admin_journey_contact", "admin_journey_guide", "admin_driver_notes",
             "admin_add_driver_note", "admin_delete_driver_note", "admin_support_inbox", "admin_support_older", "admin_support_react",
             "admin_support_reply", "admin_support_set_status", "admin_support_thread", "admin_support_threads",
-            "admin_offer_telemetry_for_driver", "admin_driver_versions", "admin_login_health", "admin_announce_to_driver",
+            "admin_offer_telemetry_for_driver", "admin_login_health", "admin_announce_to_driver",
             "admin_driver_zone_limit", "admin_offer_telemetry", "admin_offer_telemetry_overview", "admin_clear_file",
         ),
         PAYMENTS to setOf(

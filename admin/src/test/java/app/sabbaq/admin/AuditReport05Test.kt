@@ -53,8 +53,14 @@ class AuditReport05Test {
     @Test fun h06_role_functions_match_the_server() {
         val grants = mutableMapOf<String, MutableSet<String>>()
         File("../supabase/migrations").listFiles()!!.filter { it.name.endsWith(".sql") }.sortedBy { it.name }.forEach { f ->
-            Regex("""\('(support|payments)', '((?:admin_[a-z_]+)|is_admin)'\)""").findAll(f.readText()).forEach {
+            val text = f.readText()
+            Regex("""\('(support|payments)', '((?:admin_[a-z_]+)|is_admin)'\)""").findAll(text).forEach {
                 grants.getOrPut(it.groupValues[1]) { mutableSetOf() }.add(it.groupValues[2])
+            }
+            // A later migration takes names out of every role (0137, audit 14 D-01).
+            Regex("""delete from private\.admin_role_functions where fn in \(([^)]*)\)""").findAll(text).forEach { m ->
+                val gone = Regex("""'([a-z_]+)'""").findAll(m.groupValues[1]).map { it.groupValues[1] }.toSet()
+                grants.values.forEach { it.removeAll(gone) }
             }
         }
         assertTrue(grants["support"] == app.sabbaq.ui.admin.AdminRoles.FUNCTIONS["support"])
