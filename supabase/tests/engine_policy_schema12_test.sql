@@ -7,7 +7,7 @@ begin
 end $$;
 
 reset role;
-select pg_temp.expect_s12((private.engine_policy_spec() ->> 'schema')::int = 12, 'the spec is schema 12');
+select pg_temp.expect_s12((private.engine_policy_spec() ->> 'schema')::int >= 12, 'the spec is schema 12 or later (13 since 0135)');
 select pg_temp.expect_s12(cardinality(private.engine_policy_errors('{"schema":12,"decision":{"skip_needless_holds":false}}'::jsonb)) = 0,
     'schema 12 takes the rule');
 select pg_temp.expect_s12('schema_needs_12' = any(private.engine_policy_errors('{"schema":11,"decision":{"skip_needless_holds":false}}'::jsonb)),

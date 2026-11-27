@@ -22,19 +22,19 @@ insert into public.admins (user_id) values ('12300000-0000-0000-0000-00000000000
 set role authenticated;
 select set_config('request.jwt.claim.sub', '12300000-0000-0000-0000-000000000001', false);
 do $$ begin
-    perform public.admin_schedule_notification('driver', '12300000-0000-0000-0000-000000000002', null, 'Hello', 'Body text', 'info', null, null, now());
+    perform public.admin_schedule_notification('driver', '12300000-0000-0000-0000-000000000002', null, 'Hello', 'Body text', 'info', null, null, now(), gen_random_uuid());
     raise exception 'EXPECTATION FAILED: a time now is refused';
 exception when sqlstate '22023' then null; end $$;
 do $$ begin
-    perform public.admin_schedule_notification('driver', '12300000-0000-0000-0000-0000000000ff', null, 'Hello', 'Body text', 'info', null, null, now() + interval '1 hour');
+    perform public.admin_schedule_notification('driver', '12300000-0000-0000-0000-0000000000ff', null, 'Hello', 'Body text', 'info', null, null, now() + interval '1 hour', gen_random_uuid());
     raise exception 'EXPECTATION FAILED: an unknown driver is refused when scheduling, not at its time';
 exception when sqlstate '22023' then null; end $$;
 create temp table sc_one as select public.admin_schedule_notification('driver', '12300000-0000-0000-0000-000000000002', null,
-    'Scheduled hello', 'Body text', 'info', null, null, now() + interval '1 hour') r;
+    'Scheduled hello', 'Body text', 'info', null, null, now() + interval '1 hour', gen_random_uuid()) r;
 create temp table sc_two as select public.admin_schedule_notification('driver', '12300000-0000-0000-0000-000000000002', null,
-    'Cancelled hello', 'Body text', 'info', null, null, now() + interval '1 hour') r;
+    'Cancelled hello', 'Body text', 'info', null, null, now() + interval '1 hour', gen_random_uuid()) r;
 select public.admin_cancel_scheduled_notification((select (r ->> 'id')::bigint from sc_two));
-create temp table sc_ann as select public.admin_publish_announcement('Later', 'Body', 'campaign', '[]'::jsonb, 'all', 2, now() + interval '2 hours') r;
+create temp table sc_ann as select public.admin_publish_announcement('Later', 'Body', 'campaign', '[]'::jsonb, 'all', 2, now() + interval '2 hours', gen_random_uuid()) r;
 reset role;
 
 select pg_temp.expect_sc((select count(*) = 0 from public.driver_notifications where title in ('Scheduled hello', 'Cancelled hello')),
@@ -54,7 +54,7 @@ select pg_temp.expect_sc(nullif(current_setting('request.jwt.claim.sub', true), 
 -- An administrator removed before the time sends nothing.
 set role authenticated;
 select set_config('request.jwt.claim.sub', '12300000-0000-0000-0000-000000000001', false);
-create temp table sc_three as select public.admin_schedule_notification('all', null, null, 'Lost right', 'Body text', 'info', null, null, now() + interval '1 hour') r;
+create temp table sc_three as select public.admin_schedule_notification('all', null, null, 'Lost right', 'Body text', 'info', null, null, now() + interval '1 hour', gen_random_uuid()) r;
 reset role;
 delete from public.admins where user_id = '12300000-0000-0000-0000-000000000001';
 update private.scheduled_notifications set send_at = now() - interval '1 second' where title = 'Lost right';

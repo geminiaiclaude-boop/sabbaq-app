@@ -16,6 +16,8 @@ select ('f1ee0000-0000-0000-0000-00000000000' || n)::uuid, 'fleet-' || n || '@ex
        '{"provider":"google","providers":["google"]}'::jsonb, jsonb_build_object('full_name', 'Fleet ' || n)
 from generate_series(1, 3) n;
 insert into public.admins (user_id) values ('f1ee0000-0000-0000-0000-000000000001');
+-- 0129 stores telemetry and samples only for an account with a driver's row (audit 06).
+insert into public.drivers (id, full_name) values ('f1ee0000-0000-0000-0000-000000000002', 'Fleet 2') on conflict (id) do nothing;
 
 -- Tables stay closed to clients.
 set role authenticated;

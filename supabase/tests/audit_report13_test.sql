@@ -46,7 +46,7 @@ end $$;
 do $$
 declare v_id bigint;
 begin
-    insert into public.push_queue (driver_id, reason, created_at, attempts) values (null, 'ef22', now() - interval '2 hours', 7) returning id into v_id;
+    insert into public.push_queue (driver_id, reason, created_at, attempts) values (null, 'ef_stale', now() - interval '2 hours', 7) returning id into v_id;
     perform private.push_retry();
     if (select result from public.push_queue where id = v_id) is distinct from 'expired after 7 attempts' then
         raise exception 'EXPECTATION FAILED: the stale row was not closed: %', (select result from public.push_queue where id = v_id);
@@ -68,7 +68,7 @@ end $$;
 do $$
 declare v_id bigint; v_next timestamptz;
 begin
-    insert into public.push_queue (driver_id, reason, created_at, attempts) values (null, 'ef82', now() - interval '1 minute', 2) returning id into v_id;
+    insert into public.push_queue (driver_id, reason, created_at, attempts) values (null, 'ef_fresh', now() - interval '1 minute', 2) returning id into v_id;
     perform 1 from public.push_claim(200) c where c.id = v_id;
     select next_attempt_at into v_next from public.push_queue where id = v_id;
     if v_next < now() + interval '3 minutes' or v_next > now() + interval '5 minutes' then raise exception 'EXPECTATION FAILED: backoff after 2 attempts: %', v_next; end if;

@@ -34,8 +34,10 @@ do $$ begin
     raise exception 'EXPECTATION FAILED: driver updated own licence state';
 exception when insufficient_privilege then null; end $$;
 do $$ begin
-    insert into public.calibration_captures (package, tree) values ('app.sabbaq', '{}'::jsonb);
-    raise exception 'EXPECTATION FAILED: pending driver uploaded a capture';
+    if to_regclass('public.calibration_captures') is not null then
+        execute $q$insert into public.calibration_captures (package, tree) values ('app.sabbaq', '{}'::jsonb)$q$;
+        raise exception 'EXPECTATION FAILED: pending driver uploaded a capture';
+    end if;
 exception when insufficient_privilege then null; end $$;
 
 -- a driver cannot call admin functions
@@ -50,10 +52,10 @@ select pg_temp.expect((select count(*) from public.activation_codes) = 0, 'drive
 -- admin generates a code
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 do $$ begin
-    perform public.admin_generate_codes(0, 1, null);
+    perform public.admin_generate_codes(0, 1, null, gen_random_uuid());
     raise exception 'EXPECTATION FAILED: admin generated a zero-day code';
 exception when invalid_parameter_value then null; end $$;
-create temp table issued as select public.admin_generate_codes(30, 2, 'test') as code;
+create temp table issued as select public.admin_generate_codes(30, 2, 'test', gen_random_uuid()) as code;
 select pg_temp.expect((select count(*) from issued) = 2, 'two codes issued');
 select pg_temp.expect((select bool_and(code ~ '^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}$') from issued), 'code format');
 
@@ -77,8 +79,10 @@ select pg_temp.expect(
 select pg_temp.expect(public.license_status('device-aaaaaaaaaaaaaaaa') ->> 'state' = 'active', 'active after redeem');
 -- The retired calibration table takes no rows from drivers any more (0021, M-13).
 do $$ begin
-    insert into public.calibration_captures (package, tree) values ('app.sabbaq', '{}'::jsonb);
-    raise exception 'EXPECTATION FAILED: driver inserted into the retired calibration table';
+    if to_regclass('public.calibration_captures') is not null then
+        execute $q$insert into public.calibration_captures (package, tree) values ('app.sabbaq', '{}'::jsonb)$q$;
+        raise exception 'EXPECTATION FAILED: driver inserted into the retired calibration table';
+    end if;
 exception when insufficient_privilege then null; end $$;
 
 -- code is single use

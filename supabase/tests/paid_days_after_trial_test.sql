@@ -16,7 +16,7 @@ insert into public.drivers (id, full_name, status, trial_until) values
 
 set role authenticated;
 select set_config('request.jwt.claim.sub', '84000000-0000-0000-0000-000000000001', false);
-select public.admin_grant_days('84000000-0000-0000-0000-000000000002', 30);
+select public.admin_grant_days('84000000-0000-0000-0000-000000000002', 30, null, gen_random_uuid());
 reset role;
 select pg_temp.expect_pt((select pro_until > now() + interval '34 days 23 hours' and pro_until < now() + interval '35 days 1 hour'
     from public.drivers where id = '84000000-0000-0000-0000-000000000002'), 'a month paid on trial day 2 of 7 ends 35 days from now');
@@ -24,7 +24,7 @@ select pg_temp.expect_pt((select pro_until > now() + interval '34 days 23 hours'
 -- Days taken away during a trial count from the subscription alone: no paid days are created by a removal.
 update public.drivers set pro_until = null where id = '84000000-0000-0000-0000-000000000002';
 set role authenticated;
-select public.admin_grant_days('84000000-0000-0000-0000-000000000002', -3);
+select public.admin_grant_days('84000000-0000-0000-0000-000000000002', -3, null, gen_random_uuid());
 reset role;
 select pg_temp.expect_pt((select coalesce(pro_until, now()) <= now() + interval '1 minute'
     from public.drivers where id = '84000000-0000-0000-0000-000000000002'), 'taking days away grants nothing during a trial');

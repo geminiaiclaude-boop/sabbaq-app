@@ -98,7 +98,8 @@ select pg_temp.expect_v2(public.admin_add_admin('nobody@example.test') ->> 'erro
 select pg_temp.expect_v2((public.admin_add_admin('V2-Helper@example.test') ->> 'ok')::boolean, 'added by e-mail, any case');
 select pg_temp.expect_v2(public.admin_add_admin('v2-helper@example.test') ->> 'error' = 'already_admin', 'already an administrator');
 select pg_temp.expect_v2(public.admin_add_admin('0500000532') ->> 'error' = 'no_account', 'an account that never signed in is not found');
-select pg_temp.expect_v2(public.admin_add_admin('0790000043') ->> 'error' = 'bad_identity', 'a local number other than Saudi needs its country code');
+-- A Jordanian local number is read as sign-in reads it (0137, audit 14 N-02): no account has it here.
+select pg_temp.expect_v2(public.admin_add_admin('0790000043') ->> 'error' = 'no_account', 'a Jordanian local number is read like sign-in');
 select pg_temp.expect_v2(public.admin_add_admin('500000531') ->> 'error' = 'bad_identity', 'a partial number never matches');
 select pg_temp.expect_v2(public.admin_add_admin('v2-twin@example.test') ->> 'error' = 'ambiguous', 'two accounts, none chosen');
 select pg_temp.expect_v2(public.admin_add_admin('0500000531') ->> 'phone' = '966500000531', 'added by a Saudi local number, the account named back');
@@ -128,14 +129,14 @@ reset role;
 select set_config('test.push_before', (select count(*) from public.push_queue)::text, false);
 set role authenticated;
 select set_config('request.jwt.claim.sub', 'fa500000-0000-0000-0000-000000000001', false);
-select pg_temp.expect_v2(public.admin_notify_segment('expiring', 'x', 'نص الرسالة') ->> 'error' = 'bad_text', 'title too short');
+select pg_temp.expect_v2(public.admin_notify_segment('expiring', 'x', 'نص الرسالة', 'info', null, null, gen_random_uuid()) ->> 'error' = 'bad_text', 'title too short');
 do $$ begin
-    perform public.admin_notify_segment('everyone', 'تنبيه', 'نص الرسالة');
+    perform public.admin_notify_segment('everyone', 'تنبيه', 'نص الرسالة', 'info', null, null, gen_random_uuid());
     raise exception 'EXPECTATION FAILED: an unknown group was accepted';
 exception when invalid_parameter_value then null;
 end $$;
 select set_config('test.segment', public.admin_segment_count('expiring')::text, false);
-select pg_temp.expect_v2((public.admin_notify_segment('expiring', 'اشتراكك ينتهي', 'جدّد اشتراكك الآن', 'account', 'open_account', now() + interval '3 days') ->> 'count')::int
+select pg_temp.expect_v2((public.admin_notify_segment('expiring', 'اشتراكك ينتهي', 'جدّد اشتراكك الآن', 'account', 'open_account', 3, gen_random_uuid()) ->> 'count')::int
     = current_setting('test.segment')::int, 'every driver of the group');
 reset role;
 select pg_temp.expect_v2(exists (select 1 from public.driver_notifications where driver_id = 'fa500000-0000-0000-0000-000000000003' and title = 'اشتراكك ينتهي'

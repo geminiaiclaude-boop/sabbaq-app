@@ -9,6 +9,12 @@ begin
 end;
 $$;
 grant execute on function pg_temp.expect_zt(boolean, text) to authenticated, anon;
+-- The country as it is now, as the panel sends it with a save (0115 p_expected; 0137 closed the save without it).
+create or replace function pg_temp.zones_now(p_country text) returns jsonb language sql security definer set search_path = pg_catalog, public as $zn$
+    select jsonb_build_object('enabled', coalesce((c ->> 'enabled')::boolean, false), 'zones', coalesce(c -> 'zones', '[]'::jsonb))
+    from (select coalesce(private.zone_policy_row() -> 'countries' -> p_country, '{}'::jsonb) c) x
+$zn$;
+grant execute on function pg_temp.zones_now(text) to authenticated, anon;
 
 reset role;
 insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
@@ -46,7 +52,7 @@ exception when sqlstate '22023' then null; end $$;
 -- A zone of a tab that does not exist yet is refused.
 do $$ begin
     perform public.admin_set_global_zones('SA', true,
-        '[{"name":"Mall One","city":"riyadh","category":"malls","points":[[24.6,46.6],[24.6,46.7],[24.7,46.7]]}]'::jsonb);
+        '[{"name":"Mall One","city":"riyadh","category":"malls","points":[[24.6,46.6],[24.6,46.7],[24.7,46.7]]}]'::jsonb, pg_temp.zones_now('SA'));
     raise exception 'EXPECTATION FAILED: an unknown tab is refused';
 exception when sqlstate '22023' then null; end $$;
 
@@ -56,7 +62,7 @@ do $$ begin
     raise exception 'EXPECTATION FAILED: a save over stale tabs is refused';
 exception when sqlstate '22023' then null; end $$;
 create temp table zt_zones as select public.admin_set_global_zones('SA', true,
-    '[{"name":"Mall One","city":"riyadh","category":"malls","points":[[24.6,46.6],[24.6,46.7],[24.7,46.7]]}]'::jsonb) r;
+    '[{"name":"Mall One","city":"riyadh","category":"malls","points":[[24.6,46.6],[24.6,46.7],[24.7,46.7]]}]'::jsonb, pg_temp.zones_now('SA')) r;
 do $$ begin
     perform public.admin_set_zone_categories('[]'::jsonb, '[{"id":"malls","ar":"المولات","en":"Malls"}]'::jsonb);
     raise exception 'EXPECTATION FAILED: a tab holding places is not removed';

@@ -16,6 +16,9 @@ create or replace function pg_temp.ev(p_driver text, p_stage text, p_reason text
 $$;
 
 reset role;
+-- The self-repair runs with no signed-in user (the writer and the skill use the service key): no account left set by an
+-- earlier file in the same run (0136 refuses an autoheal note from a signed-in caller).
+select set_config('request.jwt.claim.sub', '', false);
 delete from public.engine_policies;
 delete from private.autoheal_log;
 insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values

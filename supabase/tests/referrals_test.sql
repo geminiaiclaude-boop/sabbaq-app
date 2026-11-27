@@ -67,7 +67,7 @@ reset role;
 -- B pays (days granted by the administration): A is rewarded once, and A does not count as paying.
 set role authenticated;
 set request.jwt.claim.sub = '5e5e0000-0000-0000-0000-000000000001';
-select public.admin_grant_days('5e5e0000-0000-0000-0000-000000000003', 30);
+select public.admin_grant_days('5e5e0000-0000-0000-0000-000000000003', 30, null, gen_random_uuid());
 reset role;
 select pg_temp.expect((select status from public.referral_claims where referred_id = '5e5e0000-0000-0000-0000-000000000003') = 'rewarded', 'claim rewarded');
 select pg_temp.expect((select pro_until between now() + interval '6 days 23 hours' and now() + interval '7 days 1 hour'
@@ -80,7 +80,7 @@ select pg_temp.expect((select referral_days_earned from public.drivers where id 
 -- A second payment by B gives nothing more.
 set role authenticated;
 set request.jwt.claim.sub = '5e5e0000-0000-0000-0000-000000000001';
-select public.admin_grant_days('5e5e0000-0000-0000-0000-000000000003', 30);
+select public.admin_grant_days('5e5e0000-0000-0000-0000-000000000003', 30, null, gen_random_uuid());
 reset role;
 select pg_temp.expect((select referral_days_earned from public.drivers where id = '5e5e0000-0000-0000-0000-000000000002') = 7, 'rewarded once only');
 

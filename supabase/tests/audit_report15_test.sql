@@ -8,10 +8,13 @@ declare v_uid uuid := '13800000-0000-0000-0000-000000000001'; v_path text := '13
 begin
     insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values (v_uid, 'r15a@test.invalid', '{"provider":"google"}', '{}');
     insert into public.drivers (id, full_name) values (v_uid, 'R15');
+    -- A message belongs to its conversation (0011).
+    insert into public.support_threads (driver_id) values (v_uid);
     insert into public.support_messages (driver_id, client_id, sender, body, image_path) values (v_uid, gen_random_uuid(), 'driver', '', v_path);
     if not public.support_file_in_use(v_path) then raise exception 'EXPECTATION FAILED: a sent photo is not in use'; end if;
     if public.support_file_in_use(replace(v_path, 'aaaaaaaa-', 'bbbbbbbb-')) then raise exception 'EXPECTATION FAILED: a draft is in use'; end if;
     delete from public.support_messages where driver_id = v_uid;
+    delete from public.support_threads where driver_id = v_uid;
     delete from public.drivers where id = v_uid;
     delete from auth.users where id = v_uid;
 end $$;
@@ -57,7 +60,7 @@ declare a uuid := '13800000-0000-0000-0000-000000000003'; b uuid := '13800000-00
 begin
     insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
         (a, 'r15c@test.invalid', '{"provider":"google"}', '{}'), (b, 'r15d@test.invalid', '{"provider":"google"}', '{}');
-    insert into public.drivers (id, full_name, phone) values (a, 'A', '+966500013803'), (b, 'B', '966500013803');
+    insert into public.drivers (id, full_name, phone) values (a, 'Driver A', '+966500013803'), (b, 'Driver B', '966500013803');
     if private.referral_same_person(a, b) is distinct from 'same_phone' then raise exception 'EXPECTATION FAILED: two writings of one number'; end if;
     delete from public.drivers where id in (a, b);
     delete from auth.users where id in (a, b);

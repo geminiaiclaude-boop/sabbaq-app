@@ -1693,7 +1693,7 @@ begin
                       order by id desc limit p_limit) a
                 left join auth.users u on u.id = a.actor
                 left join public.drivers d on d.id = a.actor
-                left join public.drivers td on a.target ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' and td.id = a.target::uuid), '[]'::jsonb),
+                left join public.drivers td on a.target ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' and td.id = case when a.target ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then a.target::uuid end), '[]'::jsonb),
         -- On the first page only, as the actors (§7.5): an older page read 90 days of actions again.
         'actions', case when p_before is not null then '[]'::jsonb else coalesce((select jsonb_agg(action order by action)
                 from (select distinct action from public.audit_log where at > now() - interval '90 days') x), '[]'::jsonb) end,

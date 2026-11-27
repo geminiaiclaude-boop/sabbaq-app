@@ -249,7 +249,7 @@ select pg_temp.expect(
 -- A paid period remains valid while trials are disabled; price display itself never
 -- creates entitlement. The capture RLS policy follows that paid entitlement.
 set request.jwt.claim.sub = '10000000-0000-0000-0000-000000000001';
-select public.admin_grant_days('10000000-0000-0000-0000-000000000002', 30);
+select public.admin_grant_days('10000000-0000-0000-0000-000000000002', 30, null, gen_random_uuid());
 set request.jwt.claim.sub = '10000000-0000-0000-0000-000000000002';
 select pg_temp.expect(
     public.license_status('device-google-00000000', 1) ->> 'state' = 'active',
@@ -257,8 +257,10 @@ select pg_temp.expect(
 );
 -- The retired calibration table takes no rows, paid or not (0021, M-13).
 do $$ begin
-    insert into public.calibration_captures (package, tree) values ('app.sabbaq', '{}'::jsonb);
-    raise exception 'EXPECTATION FAILED: retired calibration table accepted a row';
+    if to_regclass('public.calibration_captures') is not null then
+        execute $q$insert into public.calibration_captures (package, tree) values ('app.sabbaq', '{}'::jsonb)$q$;
+        raise exception 'EXPECTATION FAILED: retired calibration table accepted a row';
+    end if;
 exception when insufficient_privilege then null; end $$;
 
 set request.jwt.claim.sub = '10000000-0000-0000-0000-000000000001';
@@ -269,12 +271,14 @@ select pg_temp.expect(
     'administrative pending suspension overrides stored paid dates'
 );
 do $$ begin
-    insert into public.calibration_captures (package, tree) values ('app.sabbaq', '{}'::jsonb);
-    raise exception 'EXPECTATION FAILED: pending account ingested a capture';
+    if to_regclass('public.calibration_captures') is not null then
+        execute $q$insert into public.calibration_captures (package, tree) values ('app.sabbaq', '{}'::jsonb)$q$;
+        raise exception 'EXPECTATION FAILED: pending account ingested a capture';
+    end if;
 exception when insufficient_privilege then null;
 end $$;
 set request.jwt.claim.sub = '10000000-0000-0000-0000-000000000001';
-select public.admin_grant_days('10000000-0000-0000-0000-000000000009', 30);
+select public.admin_grant_days('10000000-0000-0000-0000-000000000009', 30, null, gen_random_uuid());
 select public.admin_set_status('10000000-0000-0000-0000-000000000009', 'active', null, gen_random_uuid());
 set request.jwt.claim.sub = '10000000-0000-0000-0000-000000000009';
 select pg_temp.expect(

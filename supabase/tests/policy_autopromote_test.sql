@@ -23,6 +23,8 @@ create or replace function pg_temp.reset() returns void language sql as $$
 $$;
 
 reset role;
+-- The guard and the self-repair run with no signed-in user: no account left set by an earlier file in the same run.
+select set_config('request.jwt.claim.sub', '', false);
 delete from public.engine_policies;
 insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
     ('7a000000-0000-0000-0000-000000000001', 'ap-driver1@example.test', '{}'::jsonb, '{}'::jsonb),

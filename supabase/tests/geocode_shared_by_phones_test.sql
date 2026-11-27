@@ -21,6 +21,8 @@ insert into public.drivers (id, full_name, status, trial_until) values
     ('12000000-0000-0000-0000-000000000002', 'Driver Bravo', 'active', now() + interval '3 days'),
     ('12000000-0000-0000-0000-000000000003', 'Driver Charlie', 'active', now() + interval '3 days'),
     ('12000000-0000-0000-0000-000000000004', 'Driver Expired', 'active', now() - interval '3 days');
+-- Only accounts two days old or more share addresses (0139, audit 16).
+update public.drivers set created_at = now() - interval '3 days' where id::text like '12000000-0000-0000-0000-00000000000%';
 insert into public.geocode_cache (key, points, source) values
     (private.geocode_fold('Paid Place') || '@24.5,46.5', '[{"lat":24.6,"lng":46.6}]'::jsonb, 'google');
 

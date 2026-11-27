@@ -56,6 +56,8 @@ reset role;
 select pg_temp.expect_r6((select r ->> 'code' = 'self_referral' from r6_loop), 'a referral circle of three is refused');
 
 -- H-05: a shared point moves to the place more people agree on.
+-- Only accounts two days old or more share addresses (0139, audit 16).
+update public.drivers set created_at = now() - interval '3 days' where id::text like '12900000-0000-0000-0000-00000000000%';
 set role authenticated;
 select set_config('request.jwt.claim.sub', '12900000-0000-0000-0000-000000000001', false);
 select public.geocode_contribute('R6 Moving Place', 24.6000, 46.6000, 24.7, 46.6);
@@ -84,13 +86,15 @@ insert into public.admins (user_id, role) values ('12900000-0000-0000-0000-00000
 -- M-03: the support role's home shows no money. F-04: a limited administrator deletes only their own notes.
 insert into private.driver_admin_notes (driver_id, author, body) values
     ('12900000-0000-0000-0000-000000000001', '12900000-0000-0000-0000-000000000005', 'full admin note');
+-- The note's id, read here: an account never reads the private notes table.
+select set_config('r6.note', (select id::text from private.driver_admin_notes where body = 'full admin note'), false);
 set role authenticated;
 select set_config('request.jwt.claim.sub', '12900000-0000-0000-0000-000000000004', false);
 select set_config('request.path', '/rpc/admin_home', false);
 create temp table r6_home as select public.admin_home() r;
 select set_config('request.path', '/rpc/admin_delete_driver_note', false);
 do $$ begin
-    perform public.admin_delete_driver_note((select id from private.driver_admin_notes where body = 'full admin note'));
+    perform public.admin_delete_driver_note(current_setting('r6.note')::bigint);
     raise exception 'EXPECTATION FAILED: support deleted the full administrator''s note';
 exception when sqlstate '22023' then
     if sqlerrm <> 'not_your_note' then raise; end if;
@@ -104,7 +108,7 @@ set role authenticated;
 select set_config('request.jwt.claim.sub', '12900000-0000-0000-0000-000000000005', false);
 select set_config('request.path', '/rpc/admin_grant_days', false);
 do $$ begin
-    perform public.admin_grant_days('12900000-0000-0000-0000-000000000006', 30);
+    perform public.admin_grant_days('12900000-0000-0000-0000-000000000006', 30, null, gen_random_uuid());
     raise exception 'EXPECTATION FAILED: days to a blocked account';
 exception when sqlstate '22023' then
     if sqlerrm <> 'driver_blocked' then raise; end if;

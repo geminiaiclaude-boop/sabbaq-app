@@ -22,7 +22,7 @@ select public.ensure_driver_profile('Grant Banned');
 
 -- The administration extends the new driver by a month: that is a payment recorded outside the app (0066).
 select set_config('request.jwt.claim.sub', '82000000-0000-0000-0000-000000000001', false);
-select public.admin_grant_days('82000000-0000-0000-0000-000000000002', 30);
+select public.admin_grant_days('82000000-0000-0000-0000-000000000002', 30, null, gen_random_uuid());
 select set_config('request.jwt.claim.sub', '82000000-0000-0000-0000-000000000002', false);
 select set_config('sabbaq.gd_after', public.license_status('grant-pending-device-0002', 1) ->> 'state', false);
 select set_config('sabbaq.gd_until', public.license_status('grant-pending-device-0002', 1) ->> 'valid_until', false);
@@ -38,9 +38,14 @@ update public.drivers set status = 'pending' where id = '82000000-0000-0000-0000
 update public.drivers set status = 'banned' where id = '82000000-0000-0000-0000-000000000003';
 set role authenticated;
 select set_config('request.jwt.claim.sub', '82000000-0000-0000-0000-000000000001', false);
-select public.admin_grant_days('82000000-0000-0000-0000-000000000002', -5);
-select public.admin_grant_days('82000000-0000-0000-0000-000000000003', 30);
+select public.admin_grant_days('82000000-0000-0000-0000-000000000002', -5, null, gen_random_uuid());
+-- A banned account gets no days at all (0133, audit 06): refused, so it is never extended behind the ban.
+do $$ begin
+    perform public.admin_grant_days('82000000-0000-0000-0000-000000000003', 30, null, gen_random_uuid());
+    raise exception 'EXPECTATION FAILED: a banned account was given days';
+exception when others then if sqlerrm <> 'driver_blocked' then raise; end if;
+end $$;
 reset role;
 select pg_temp.expect_gd((select status = 'pending' from public.drivers where id = '82000000-0000-0000-0000-000000000002'), 'days taken away activate nothing');
 select pg_temp.expect_gd((select status = 'banned' from public.drivers where id = '82000000-0000-0000-0000-000000000003'), 'an extension never lifts a ban');
-select pg_temp.expect_gd((select count(*) = 3 from public.audit_log where action = 'grant_days' and actor = '82000000-0000-0000-0000-000000000001'), 'every extension is in the audit log');
+select pg_temp.expect_gd((select count(*) = 2 from public.audit_log where action = 'grant_days' and actor = '82000000-0000-0000-0000-000000000001'), 'every extension done is in the audit log');

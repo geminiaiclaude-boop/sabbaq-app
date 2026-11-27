@@ -102,7 +102,7 @@ begin
     perform set_config('request.jwt.claim.sub', v_admin::text, true);
     perform set_config('request.path', '/rpc/admin_grant_days', true);
     begin
-        perform public.admin_grant_days(v_drv, -30);
+        perform public.admin_grant_days(v_drv, -30, null, gen_random_uuid());
         raise exception 'EXPECTATION FAILED: the payments role took days away';
     exception when insufficient_privilege then null;
     end;
@@ -114,10 +114,16 @@ end $$;
 -- M-04, M-05, M-02: ending a never-paid account writes no subscription end; a lift that leaves the account refused says
 -- so; a blocked account's device is not reset.
 do $$
-declare v_drv uuid := '13700000-0000-0000-0000-000000000008'; v_other uuid := '13700000-0000-0000-0000-000000000009'; r jsonb;
+declare v_drv uuid := '13700000-0000-0000-0000-000000000008'; v_other uuid := '13700000-0000-0000-0000-000000000009';
+        v_admin uuid := '13700000-0000-0000-0000-00000000000a'; r jsonb;
 begin
+    -- Its own administrator: nothing is borrowed from an earlier file.
     insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
-        (v_drv, 'm04@test.invalid', '{"provider":"google"}', '{}'), (v_other, 'm05@test.invalid', '{"provider":"google"}', '{}');
+        (v_drv, 'm04@test.invalid', '{"provider":"google"}', '{}'), (v_other, 'm05@test.invalid', '{"provider":"google"}', '{}'),
+        (v_admin, 'm04-admin@test.invalid', '{"provider":"google"}', '{}');
+    insert into public.drivers (id, full_name) values (v_admin, 'M04 Admin');
+    insert into public.admins (user_id) values (v_admin);
+    perform set_config('request.jwt.claim.sub', v_admin::text, true);
     insert into public.drivers (id, full_name) values (v_drv, 'M04');
     insert into public.drivers (id, full_name, status) values (v_other, 'M05', 'banned');
     perform public.admin_end_access(v_drv, 'test reason', gen_random_uuid());
@@ -132,8 +138,9 @@ begin
     r := public.admin_unblock_account(v_drv);
     if r ->> 'error' is distinct from 'still_blocked_by_other' then raise exception 'EXPECTATION FAILED: the lift said done: %', r; end if;
     delete from private.blocklist where digest = repeat('7', 64);
-    delete from public.drivers where id in (v_drv, v_other);
-    delete from auth.users where id in (v_drv, v_other);
+    delete from public.admins where user_id = v_admin;
+    delete from public.drivers where id in (v_drv, v_other, v_admin);
+    delete from auth.users where id in (v_drv, v_other, v_admin);
 end $$;
 
 -- M-07: no account calls the signatures 0115 wraps.
@@ -228,7 +235,7 @@ begin
     if private.account_blocked(v_drv) then raise exception 'EXPECTATION FAILED: still refused after the digest was lifted'; end if;
 
     -- 8.7: days carry a reason to the audit and tell the driver.
-    perform public.admin_grant_days(v_drv, 7, 'compensation');
+    perform public.admin_grant_days(v_drv, 7, 'compensation', gen_random_uuid());
     if not exists (select 1 from public.audit_log where action = 'grant_days' and target = v_drv::text and detail ->> 'reason' = 'compensation') then
         raise exception 'EXPECTATION FAILED: the reason is not in the audit';
     end if;

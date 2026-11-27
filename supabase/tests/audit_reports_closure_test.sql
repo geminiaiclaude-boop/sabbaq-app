@@ -24,21 +24,21 @@ insert into public.admins (user_id, role) values ('13300000-0000-0000-0000-00000
 set role authenticated;
 select set_config('request.path', '/rpc/admin_grant_days', false);
 select set_config('request.jwt.claim.sub', '13300000-0000-0000-0000-000000000002', false);
-select public.admin_grant_days('13300000-0000-0000-0000-000000000003', 744);
+select public.admin_grant_days('13300000-0000-0000-0000-000000000003', 744, null, gen_random_uuid());
 do $$ begin
-    perform public.admin_grant_days('13300000-0000-0000-0000-000000000003', 745);
+    perform public.admin_grant_days('13300000-0000-0000-0000-000000000003', 745, null, gen_random_uuid());
     raise exception 'EXPECTATION FAILED: payments granted 745 days';
 exception when sqlstate '22023' then
     if sqlerrm <> 'limited_days' then raise; end if;
 end $$;
 do $$ begin
-    perform public.admin_grant_days('13300000-0000-0000-0000-000000000003', -745);
+    perform public.admin_grant_days('13300000-0000-0000-0000-000000000003', -745, null, gen_random_uuid());
     raise exception 'EXPECTATION FAILED: payments removed 745 days';
 exception when sqlstate '22023' then
     if sqlerrm <> 'limited_days' then raise; end if;
 end $$;
 select set_config('request.jwt.claim.sub', '13300000-0000-0000-0000-000000000001', false);
-select public.admin_grant_days('13300000-0000-0000-0000-000000000003', 3660);
+select public.admin_grant_days('13300000-0000-0000-0000-000000000003', 3660, null, gen_random_uuid());
 reset role;
 select pg_temp.expect_cl((select pro_until > now() + interval '4400 days' from public.drivers where id = '13300000-0000-0000-0000-000000000003'),
     'the full administrator granted 3,660 days after the 744');

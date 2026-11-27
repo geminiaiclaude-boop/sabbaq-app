@@ -199,6 +199,9 @@ from (select string_agg(p.proname, ', ') missing
                               'report_login_failure',
                               -- 0114: storage policy helpers (the upload count, a receipt a request carries); the policies hold the block.
                               'storage_upload_ok', 'receipt_in_use',
+                              -- 0138: the account's older support messages (support stays open for an appeal) and the
+                              -- storage policy helper that keeps a file a message carries.
+                              'support_my_older', 'support_file_in_use',
                               'social_links', 'support_my_thread', 'support_react', 'support_send', 'support_unread')
         and pg_get_functiondef(p.oid) !~ 'account_blocked|account_refused') s;
 
@@ -297,7 +300,9 @@ select public.report_device_fingerprint(repeat('3', 64));
 select public.report_device_fingerprint(repeat('4', 64));
 reset role;
 select pg_temp.expect_blk((select count(*) from private.account_fingerprint_history where account_id = 'fd000000-0000-0000-0000-000000000023') = 5, 'an account keeps five digests at most');
-select pg_temp.expect_blk((select fingerprint from private.account_fingerprints where account_id = 'fd000000-0000-0000-0000-000000000023') = repeat('3', 64), 'the sixth digest changes nothing');
+-- Past five the digest is kept apart (0137, audit 14 H-03): it is the phone's current one and the block still sees it.
+select pg_temp.expect_blk((select fingerprint from private.account_fingerprints where account_id = 'fd000000-0000-0000-0000-000000000023') = repeat('4', 64), 'the sixth digest is the current one');
+select pg_temp.expect_blk(exists (select 1 from private.account_fingerprint_overflow where account_id = 'fd000000-0000-0000-0000-000000000023' and fingerprint = repeat('4', 64)), 'the sixth digest is kept in the overflow');
 
 select pg_temp.expect_blk(not has_table_privilege('authenticated', 'private.blocklist', 'select'), 'the blocklist is closed to clients');
 select set_config('request.jwt.claim.sub', '', false);

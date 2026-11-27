@@ -12,7 +12,7 @@ $$;
 grant execute on function pg_temp.expect(boolean, text) to authenticated, anon;
 
 create table private.geocode_stub_calls (n serial, text text, bounds text);
-create or replace function private.geocode_fetch(p_text text, p_bounds text, p_key text) returns jsonb
+create or replace function private.geocode_fetch(p_text text, p_bounds text, p_key text, p_country text default null) returns jsonb
 language plpgsql security definer set search_path = pg_catalog, public as $$
 begin
     insert into private.geocode_stub_calls (text, bounds) values (p_text, p_bounds);

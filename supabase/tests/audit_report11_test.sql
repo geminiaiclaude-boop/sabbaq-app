@@ -66,6 +66,8 @@ select pg_temp.expect_11((select (x ->> 'version')::int = 9103 and (x -> 'body' 
     'a phone of the policy''s schema gets it as it is');
 
 -- UPG-01: a repair's «recover» reports count as agreement.
+-- The self-repair job runs as the server, with no signed-in user.
+select set_config('request.jwt.claim.sub', '', false);
 insert into private.autoheal_settings (id) values (1) on conflict (id) do nothing;
 update public.drivers set device_id = null where id::text like 'b1100000-%';
 insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage,

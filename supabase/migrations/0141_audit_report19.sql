@@ -372,8 +372,10 @@ grant execute on function public.admin_delete_canned_reply(bigint) to authentica
 create or replace function public.admin_driver_timeline(p_driver uuid, p_before timestamptz default null) returns jsonb
 language plpgsql stable security definer set search_path = pg_catalog, public as $$
 declare v_before timestamptz := coalesce(p_before, now() + interval '1 minute');
+        v_payments boolean := public.admin_role() in ('full', 'payments');
 begin
     perform public.require_admin();
+    if exists (select 1 from public.admins a where a.user_id = p_driver) then return '[]'::jsonb; end if;
     return coalesce((select jsonb_agg(jsonb_build_object('at', e.at, 'kind', e.kind, 'what', e.what, 'by', e.by) order by e.at desc)
         from (select * from (
             select d.created_at at, 'signup'::text kind, null::text what, null::text by from public.drivers d where d.id = p_driver
@@ -382,7 +384,7 @@ begin
             from public.audit_log a where a.target = p_driver::text
             union all
             select r.created_at, 'payment', r.status || ':' || r.months || ':' || r.amount_minor || ':' || r.currency, null
-            from public.payment_requests r where r.driver_id = p_driver
+            from public.payment_requests r where r.driver_id = p_driver and v_payments
             union all
             select c.redeemed_at, 'code', c.days::text, null from public.activation_codes c where c.redeemed_by = p_driver and c.redeemed_at is not null
             union all

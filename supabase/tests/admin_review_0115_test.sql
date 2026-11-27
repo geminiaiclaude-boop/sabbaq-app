@@ -16,6 +16,12 @@ exception when others then
 end $$;
 -- The checks run as the signed-in administrator too.
 grant execute on function pg_temp.expect15(boolean, text) to authenticated;
+-- The country as it is now, as the panel sends it with a save (0115 p_expected; 0137 closed the save without it).
+create or replace function pg_temp.zones_now(p_country text) returns jsonb language sql security definer set search_path = pg_catalog, public as $zn$
+    select jsonb_build_object('enabled', coalesce((c ->> 'enabled')::boolean, false), 'zones', coalesce(c -> 'zones', '[]'::jsonb))
+    from (select coalesce(private.zone_policy_row() -> 'countries' -> p_country, '{}'::jsonb) c) x
+$zn$;
+grant execute on function pg_temp.zones_now(text) to authenticated, anon;
 grant execute on function pg_temp.error15(text) to authenticated;
 
 reset role;
@@ -77,7 +83,7 @@ begin
     perform public.admin_set_global_zones('JO', not (v_base ->> 'enabled')::boolean, v_base -> 'zones', v_base);
     v_err := pg_temp.error15(format('select public.admin_set_global_zones(%L, %L::boolean, %L::jsonb, %L::jsonb)', 'JO', (v_base ->> 'enabled'), (v_base -> 'zones')::text, v_base::text));
     perform pg_temp.expect15(v_err = 'stale_version', 'the second save from the same base is refused, got ' || coalesce(v_err, 'success'));
-    perform public.admin_set_global_zones('JO', (v_base ->> 'enabled')::boolean, v_base -> 'zones');
+    perform public.admin_set_global_zones('JO', (v_base ->> 'enabled')::boolean, v_base -> 'zones', pg_temp.zones_now('JO'));
 end $$;
 
 -- #36. Two calls with one client id make one notification.

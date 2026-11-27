@@ -5,6 +5,7 @@ create or replace function pg_temp.expect19(ok boolean, what text) returns void 
 begin
     if ok is not true then raise exception 'EXPECTATION FAILED: %', what; end if;
 end $$;
+grant execute on function pg_temp.expect19(boolean, text) to authenticated, anon;
 
 insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
     ('a1910000-0000-0000-0000-000000000001', 'a19-admin@test.invalid', '{"provider":"google"}', '{}'),

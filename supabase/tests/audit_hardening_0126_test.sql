@@ -53,7 +53,11 @@ do $$ begin
     perform public.my_subscription_history();
     raise exception 'EXPECTATION FAILED: a blocked account read its transfers';
 exception when insufficient_privilege then null; end $$;
-select public.register_push_token(repeat('t', 40));
+-- Refused in words since 0137 (audit 14): either way no token is kept.
+do $$ begin
+    perform public.register_push_token(repeat('t', 40));
+exception when others then if sqlerrm <> 'account_blocked' then raise; end if;
+end $$;
 reset role;
 select pg_temp.expect_ah(not exists (select 1 from public.push_tokens where driver_id = 'a1260000-0000-0000-0000-000000000003'),
     'a blocked account keeps no push token');
