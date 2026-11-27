@@ -100,6 +100,8 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
 
     var search by rememberSaveable { mutableStateOf("") }
     var unreadOnly by rememberSaveable { mutableStateOf(false) }
+    // The driver's unread messages when the conversation was opened: it opens at the first of them (audit 19 H-05).
+    var openedUnread by rememberSaveable { mutableIntStateOf(0) }
     // The inbox is searched, filtered and paged on the server (review admin #39); a server before 0115 keeps the old
     // 200-row list filtered here.
     var page by rememberSaveable { mutableIntStateOf(0) }
@@ -209,8 +211,11 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
         }
         ConversationView(
             conversation = shown,
+            openedUnread = openedUnread,
+            onOpenedAtUnread = { openedUnread = 0 },
             // The newest 200 come with the conversation; anything before them on request.
-            onOlder = if (olderMore && (shown?.messages?.size ?: 0) >= 200) ({
+            // Offered while the server sent a full page (its row count, not the parsed one) or said there are more.
+            onOlder = if (olderMore && (conversation?.rowsSent ?: 0) >= 200) ({
                 val first = shown?.messages?.firstOrNull()?.createdAtEpochMs
                 if (first != null && !loadingOlder) scope.launch {
                     loadingOlder = true
@@ -338,7 +343,8 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                 else (if (LocaleManager.isArabic()) "جارٍ تحميل المحادثات…" else "Loading conversations…"), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             list.isEmpty() -> item(key = "empty") { Text((if (LocaleManager.isArabic()) "لا توجد محادثات في هذا العرض." else "No conversations in this view."), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             else -> items(list, key = { it.driverId }) { thread ->
-                ThreadRow(thread, onClick = { notice = null; reply = ""; pendingClientId = null; conversation = null; older = emptyList(); olderMore = true; selected = thread.driverId })
+                ThreadRow(thread, onClick = { notice = null; reply = ""; pendingClientId = null; conversation = null; older = emptyList(); olderMore = true
+                    openedUnread = thread.unread; selected = thread.driverId })
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
@@ -375,6 +381,8 @@ private fun ThreadRow(thread: AdminThread, onClick: () -> Unit) {
 @Composable
 private fun ConversationView(
     conversation: AdminConversation?,
+    openedUnread: Int = 0,
+    onOpenedAtUnread: () -> Unit = {},
     notice: AdminNotice?,
     reply: String,
     sending: Boolean,
@@ -401,12 +409,27 @@ private fun ConversationView(
     val count = conversation?.messages?.size ?: 0
     // A new message moves the list only for an administrator already at the bottom, or for their own reply; one reading
     // older messages stays where they are (review admin #38; the driver's chat rule, SupportScroll).
+    // Moved by the newest message only (audit 19 H-05: keyed by the count, loading older messages counted as new ones and
+    // an administrator whose own reply was last was pulled to the bottom). Older messages come in above with their own
+    // keys, so the list keeps the message being read in place.
     var countBefore by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    LaunchedEffect(count) {
+    val lastKey = conversation?.messages?.lastOrNull()?.clientId
+    var opened by remember { mutableStateOf(false) }
+    LaunchedEffect(lastKey) {
         val before = countBefore
         countBefore = count
-        if (count > 0 && app.sabbaq.ui.SupportScroll.follow((listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) - head, before,
-                conversation?.messages?.lastOrNull()?.sender == app.sabbaq.support.SupportSender.ADMIN)) listState.animateScrollToItem(count - 1 + head)
+        val messages = conversation?.messages.orEmpty()
+        if (count == 0) return@LaunchedEffect
+        if (!opened) {
+            opened = true
+            // First open: at the first message the administration has not read, else the newest.
+            val at = app.sabbaq.support.SupportConversation.firstUnreadIndex(messages, openedUnread, app.sabbaq.support.SupportSender.ADMIN)
+            listState.scrollToItem((at ?: (count - 1)) + head)
+            onOpenedAtUnread()
+            return@LaunchedEffect
+        }
+        if (app.sabbaq.ui.SupportScroll.follow((listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) - head, before,
+                messages.lastOrNull()?.sender == app.sabbaq.support.SupportSender.ADMIN)) listState.animateScrollToItem(count - 1 + head)
     }
     // The keyboard opening keeps the newest message in sight, and the extra rows give way to the reply.
     val typing = WindowInsets.isImeVisible

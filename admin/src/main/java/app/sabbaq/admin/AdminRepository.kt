@@ -89,6 +89,8 @@ data class AdminConversation(
     val correlationId: String?,
     /** The messages with their files, reactions and read times, parsed as the driver's app does. */
     val thread: SupportThread,
+    /** How many rows the server sent before parsing (audit 19 H-05: a dropped row hid «older messages» at 199). */
+    val rowsSent: Int = thread.messages.size,
 ) {
     val messages: List<SupportMessage> get() = thread.messages
 }
@@ -1017,6 +1019,7 @@ object AdminRepository {
                 appVersion = root.str("last_app_version")?.takeIf(VERSION_NAME::matches),
                 correlationId = root.str("last_correlation_id")?.takeIf(AdminDiagnostics.SUPPORT_ID::matches),
                 thread = SupportConversation.parseThread(json, body) ?: SupportThread(),
+                rowsSent = (root["messages"] as? JsonArray)?.size ?: 0,
             )
         }
     }

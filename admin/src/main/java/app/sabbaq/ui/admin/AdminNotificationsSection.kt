@@ -74,7 +74,9 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
     var clientId by rememberSaveable { mutableStateOf(AdminRepository.newClientId()) }
     var draftKey by rememberSaveable { mutableStateOf("") }
     val nowKey = listOf(title, body, kind, action, expiry, targetId, segment).joinToString("\u0001")
-    LaunchedEffect(nowKey) { if (nowKey != draftKey) { draftKey = nowKey; clientId = AdminRepository.newClientId() } }
+    // The id is frozen while a send is on its way: nothing in the draft changes then (audit 19 H-06), and a retry is the
+    // same message.
+    LaunchedEffect(nowKey) { if (nowKey != draftKey && !sending) { draftKey = nowKey; clientId = AdminRepository.newClientId() } }
     LaunchedEffect(segment) {
         segmentSize = null
         // A count that failed is said: the confirmation then says the group's size is unknown, not «every driver».
@@ -189,20 +191,20 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
                     if (targetId != null) TextButton(onClick = { targetId = null; targetName = null }) { Text((if (LocaleManager.isArabic()) "إرسال للجميع بدلًا من ذلك" else "Send to everyone instead")) }
                 }
                 if (targetId == null) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SabbaqChip(selected = segment == null, onClick = { segment = null }, label = { Text(if (LocaleManager.isArabic()) "كل السائقين" else "All drivers") })
+                    SabbaqChip(selected = segment == null, enabled = !sending, onClick = { segment = null }, label = { Text(if (LocaleManager.isArabic()) "كل السائقين" else "All drivers") })
                     DriverSegment.entries.forEach { s ->
-                        SabbaqChip(selected = segment == s, onClick = { segment = s }, label = { Text(AdminControl.segmentLabel(s), maxLines = 1) },
+                        SabbaqChip(selected = segment == s, enabled = !sending, onClick = { segment = s }, label = { Text(AdminControl.segmentLabel(s), maxLines = 1) },
                             modifier = Modifier.testTag("admin-segment-${s.wire}"))
                     }
                 }
                 Text((if (LocaleManager.isArabic()) "لاختيار سائق واحد اضغط «إرسال إشعار» بجانبه في قسم السائقين." else "To choose one driver, press \u00ab Send notification \u00bb next to them in the drivers section."), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                AdminField((if (LocaleManager.isArabic()) "العنوان" else "Title"), title, { title = it; error = null }, maxLength = 80, modifier = Modifier.testTag("admin-notification-title").focusRequester(titleFocus))
-                AdminField((if (LocaleManager.isArabic()) "النص" else "Text"), body, { body = it; error = null }, maxLength = 500, singleLine = false, minLines = 3,
+                AdminField((if (LocaleManager.isArabic()) "العنوان" else "Title"), title, { title = it; error = null }, maxLength = 80, enabled = !sending, modifier = Modifier.testTag("admin-notification-title").focusRequester(titleFocus))
+                AdminField((if (LocaleManager.isArabic()) "النص" else "Text"), body, { body = it; error = null }, maxLength = 500, singleLine = false, minLines = 3, enabled = !sending,
                     hint = "${body.length} / 500", modifier = Modifier.testTag("admin-notification-body"))
-                AdminChoice((if (LocaleManager.isArabic()) "النوع" else "Kind"), AdminRepository.notificationKinds().toList(), kind, onSelect = { kind = it })
-                AdminChoice((if (LocaleManager.isArabic()) "زر في الإشعار" else "Button in the notification"), AdminRepository.notificationActions().toList(), action, onSelect = { action = it })
-                AdminChoice((if (LocaleManager.isArabic()) "ينتهي بعد" else "Expires after"), AdminRepository.notificationExpiry().toList(), expiry, onSelect = { expiry = it })
+                AdminChoice((if (LocaleManager.isArabic()) "النوع" else "Kind"), AdminRepository.notificationKinds().toList(), kind, onSelect = { kind = it }, enabled = !sending)
+                AdminChoice((if (LocaleManager.isArabic()) "زر في الإشعار" else "Button in the notification"), AdminRepository.notificationActions().toList(), action, onSelect = { action = it }, enabled = !sending)
+                AdminChoice((if (LocaleManager.isArabic()) "ينتهي بعد" else "Expires after"), AdminRepository.notificationExpiry().toList(), expiry, onSelect = { expiry = it }, enabled = !sending)
                 SendTimePicker(later, { later = it }, day, { day = it }, time, { time = it }, enabled = !sending)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 SabbaqButton(
