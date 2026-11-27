@@ -132,3 +132,34 @@ begin
 end $$;
 revoke all on function public.report_device_fingerprint(text) from public, anon;
 grant execute on function public.report_device_fingerprint(text) to authenticated;
+
+-- H-04: only the last fingerprint was claimed with a check; two accounts on one phone whose last fingerprints differed
+-- (one sent a second) each took a trial at the same moment. Every fingerprint of the account is claimed, in one order
+-- (no deadlock between two such claims), and one already taken by another account refuses this trial; the ones claimed
+-- are the same phone's and stay spent.
+create or replace function public.reject_deleted_device_trial() returns trigger
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_expected int; v_inserted int;
+begin
+    if exists (
+        select 1 from public.deleted_identity_tombstones t
+        where t.identity_hash = public.identity_digest('device', new.reported_device_id)
+    ) then
+        return null;
+    end if;
+    if exists (select 1 from public.trial_claims c where c.account_id = new.account_id) then
+        return new;
+    end if;
+    with fps as (
+        select h.fingerprint from private.account_fingerprint_history h where h.account_id = new.account_id
+        union select f.fingerprint from private.account_fingerprints f where f.account_id = new.account_id and f.fingerprint is not null
+    ), ins as (
+        insert into private.trial_fingerprint_claims (fingerprint)
+        select fingerprint from fps order by fingerprint
+        on conflict (fingerprint) do nothing
+        returning 1
+    )
+    select (select count(*) from fps), (select count(*) from ins) into v_expected, v_inserted;
+    if v_inserted < v_expected then return null; end if;
+    return new;
+end $$;

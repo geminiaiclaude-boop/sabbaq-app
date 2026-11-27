@@ -67,3 +67,21 @@ begin
     delete from public.drivers where id = v_uid;
     delete from auth.users where id = v_uid;
 end $$;
+
+-- H-04: a fingerprint of the account another trial already claimed refuses this one, whichever is the last.
+do $$
+declare v_uid uuid := '13700000-0000-0000-0000-000000000005';
+begin
+    insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values (v_uid, 'h04@test.invalid', '{"provider":"google"}', '{}');
+    insert into public.drivers (id, full_name) values (v_uid, 'H04');
+    insert into private.account_fingerprint_history (account_id, fingerprint) values (v_uid, repeat('d', 64)), (v_uid, repeat('e', 64));
+    insert into private.account_fingerprints (account_id, fingerprint) values (v_uid, repeat('e', 64));
+    insert into private.trial_fingerprint_claims (fingerprint) values (repeat('d', 64));
+    insert into public.trial_device_claims (account_id, reported_device_id) values (v_uid, 'h04device0000000001');
+    if exists (select 1 from public.trial_device_claims where account_id = v_uid) then
+        raise exception 'EXPECTATION FAILED: a trial on a phone whose older fingerprint already took one';
+    end if;
+    delete from private.trial_fingerprint_claims where fingerprint in (repeat('d', 64), repeat('e', 64));
+    delete from public.drivers where id = v_uid;
+    delete from auth.users where id = v_uid;
+end $$;
