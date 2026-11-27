@@ -525,6 +525,8 @@ declare
     v_agree_drivers bigint; v_recover_drivers bigint; v_conf_drivers bigint;
     v_body jsonb; v_new integer; r record;
 begin
+    -- One run at a time (audit 16 §7.2): a slow run and the next one never overlap, nor wait holding a connection.
+    if not pg_try_advisory_xact_lock(hashtext('autoheal_job_run')) then return 'busy'; end if;
     perform pg_advisory_xact_lock(hashtext('engine_policies'));
     select * into s from private.autoheal_settings where id = 1;
     if not coalesce(s.enabled, false) then return 'off'; end if;
@@ -1175,6 +1177,8 @@ declare
     v_btag text; v_bothers boolean; v_bs timestamptz; v_bu timestamptz;
     c_read numeric; b_read numeric; c_conf numeric; b_conf numeric; v_outcomes numeric := 0;
 begin
+    -- One run at a time (audit 16 §7.2): a slow run and the next one never overlap, nor wait holding a connection.
+    if not pg_try_advisory_xact_lock(hashtext('engine_policy_guard_run')) then return 'busy'; end if;
     -- One writer of engine_policies at a time: the guard (every 10 min) and the self-repair (every 30) meet at :00 and :30.
     perform pg_advisory_xact_lock(hashtext('engine_policies'));
     select * into a from public.engine_policies where status = 'active';
