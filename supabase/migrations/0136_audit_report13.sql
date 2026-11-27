@@ -253,12 +253,15 @@ language sql immutable set search_path = pg_catalog as $$
     select case
         when v ~ '^05[0-9]{8}$' then '+966' || substr(v, 2)
         when v ~ '^9665[0-9]{8}$' then '+' || v
-        when v ~ '^009665[0-9]{8}$' then '+' || ltrim(v, '0')
+        when v ~ '^00?9665[0-9]{8}$' then '+' || ltrim(v, '0')
         when v ~ '^07[789][0-9]{7}$' then '+962' || substr(v, 2)
         when v ~ '^9627[789][0-9]{7}$' then '+' || v
-        when v ~ '^009627[789][0-9]{7}$' then '+' || ltrim(v, '0')
+        when v ~ '^00?9627[789][0-9]{7}$' then '+' || ltrim(v, '0')
     end from d
 $$;
+-- The form with one leading zero stays read as before (EF-23): numbers already stored keep their meaning, and the phone
+-- never sends it (NetworkInputValidator.mobileE164). An index built on this function is rebuilt with it.
+reindex index public.drivers_phone_e164;
 
 -- EF-17: an account the function created and could not bind or remove frees its number after 3 minutes, not 10. A
 -- sign-up still in flight (another call creating the same account) cannot be older: an Edge function lives 150 s.
