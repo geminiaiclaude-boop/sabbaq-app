@@ -530,7 +530,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 RejectionVerdict(d.rejectInsight)
             }
         }
-        item(key = "complaints") { ComplaintAssistantCard(d, ar) }
+        item(key = "complaints") { ComplaintAssistantCard(d) }
         item(key = "announce") { DriverAnnouncementCard(session, driverId, r.name) }
         item(key = "account") {
             SabbaqCard(title = stringResource(app.sabbaq.R.string.ma_sec_account)) {
@@ -715,7 +715,7 @@ private fun FlagsRow(flags: Map<String, Boolean>) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ComplaintAssistantCard(d: app.sabbaq.admin.AdminDriverDetail, ar: Boolean) {
+private fun ComplaintAssistantCard(d: app.sabbaq.admin.AdminDriverDetail) {
     var picked by rememberSaveable(d.row.id) { mutableStateOf<String?>(null) }
     val now = remember(d) { java.time.Instant.now() }
     val problems = remember(d) { app.sabbaq.admin.ComplaintAssistant.scan(d, now) }
