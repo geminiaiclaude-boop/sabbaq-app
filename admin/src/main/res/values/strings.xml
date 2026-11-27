@@ -840,4 +840,9 @@
     <string name="ad_role_line">Role: %1$s · %2$s</string>
     <string name="ad_list_capped">Only the newest %1$d are shown; older ones are not in this list.</string>
     <string name="ad_export_capped">The file holds the first %1$d drivers only: the server exports no more at once.</string>
+    <string name="ad_rotate_secrets">Renew the internal secrets</string>
+    <string name="ad_rotate_secrets_q">The database gets new secrets for push-send and engine-autoheal at once; the old ones still work 10 minutes for a call already sent. Nothing stops. Renew them now?</string>
+    <string name="ad_rotate_secrets_confirm">Renew</string>
+    <string name="ad_rotate_secrets_done">The internal secrets were renewed.</string>
+    <string name="ad_rotate_secrets_failed">Could not renew the secrets (a full administrator only). Try again.</string>
 </resources>

@@ -484,3 +484,42 @@ begin
         perform cron.schedule('phone_orphans_sweep', '41 3 * * *', 'select private.phone_orphans_sweep()');
     end if;
 end $$;
+
+-- Feature 4 (audit 13 §8.4): the database's two internal secrets (push-send, engine-autoheal) are rotated without a
+-- stop: the new one at once for every new call, the previous one still accepted for 10 minutes (a call already sent).
+alter table private.push_secret add column if not exists previous_secret text;
+alter table private.push_secret add column if not exists previous_until timestamptz;
+alter table private.push_secret add column if not exists rotated_at timestamptz;
+alter table private.autoheal_secret add column if not exists previous_secret text;
+alter table private.autoheal_secret add column if not exists previous_until timestamptz;
+alter table private.autoheal_secret add column if not exists rotated_at timestamptz;
+
+create or replace function public.push_send_authorized(p_secret text) returns boolean
+language sql stable security definer set search_path = pg_catalog, public as $$
+    select coalesce(p_secret, '') <> '' and exists (select 1 from private.push_secret where id = 1
+        and (sha256(convert_to(secret, 'UTF8')) = sha256(convert_to(p_secret, 'UTF8'))
+             or (previous_secret is not null and previous_until > now()
+                 and sha256(convert_to(previous_secret, 'UTF8')) = sha256(convert_to(p_secret, 'UTF8')))))
+$$;
+create or replace function public.autoheal_authorized(p_secret text) returns boolean
+language sql stable security definer set search_path = pg_catalog, public as $$
+    select coalesce(p_secret, '') <> '' and exists (select 1 from private.autoheal_secret where id = 1
+        and (sha256(convert_to(secret, 'UTF8')) = sha256(convert_to(p_secret, 'UTF8'))
+             or (previous_secret is not null and previous_until > now()
+                 and sha256(convert_to(previous_secret, 'UTF8')) = sha256(convert_to(p_secret, 'UTF8')))))
+$$;
+
+create or replace function public.admin_rotate_internal_secrets() returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+begin
+    perform public.require_admin();
+    if coalesce(public.admin_role(), 'full') <> 'full' then raise exception 'full_admin_only' using errcode = '42501'; end if;
+    update private.push_secret set previous_secret = secret, previous_until = now() + interval '10 minutes', rotated_at = now(),
+        secret = replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '') where id = 1;
+    update private.autoheal_secret set previous_secret = secret, previous_until = now() + interval '10 minutes', rotated_at = now(),
+        secret = replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '') where id = 1;
+    insert into public.audit_log (actor, action, target, detail) values (auth.uid(), 'rotate_internal_secrets', 'push,autoheal', null);
+    return jsonb_build_object('ok', true, 'rotated_at', now());
+end $$;
+revoke all on function public.admin_rotate_internal_secrets() from public, anon;
+grant execute on function public.admin_rotate_internal_secrets() to authenticated;

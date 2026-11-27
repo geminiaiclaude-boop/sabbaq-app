@@ -840,4 +840,9 @@
     <string name="ad_role_line">الصلاحيات: %1$s · %2$s</string>
     <string name="ad_list_capped">تُعرض أحدث %1$d فقط؛ الأقدم ليست في هذه القائمة.</string>
     <string name="ad_export_capped">الملف فيه أول %1$d سائق فقط: الخادم لا يصدّر أكثر دفعة واحدة.</string>
+    <string name="ad_rotate_secrets">تجديد الأسرار الداخلية</string>
+    <string name="ad_rotate_secrets_q">تحصل قاعدة البيانات على سرّين جديدين لـpush-send وengine-autoheal فورًا، ويبقى القديمان يعملان 10 دقائق لنداء أُرسل. لا يتوقف شيء. أتجدّدها الآن؟</string>
+    <string name="ad_rotate_secrets_confirm">جدّد</string>
+    <string name="ad_rotate_secrets_done">جُدّدت الأسرار الداخلية.</string>
+    <string name="ad_rotate_secrets_failed">تعذّر تجديد الأسرار (لمدير كامل الصلاحيات فقط). أعد المحاولة.</string>
 </resources>

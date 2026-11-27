@@ -27,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.dp
 import app.sabbaq.LocaleManager
 import app.sabbaq.admin.AdminAppStats
@@ -244,6 +245,7 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
                     }
                     Text(stringResource(R.string.ad_accounts_sessions_supabase_free_plan, sv.accounts, sv.sessions),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    RotateInternalSecrets()
                 }
             }
         }
@@ -372,4 +374,33 @@ private fun target(m: AppStats.Manage): Pair<String, HomeTarget>? {
         AppStats.Manage.DRIVERS -> (if (ar) "السائقون" else "Drivers") to HomeTarget.Drivers(DriverFilter.ALL)
         AppStats.Manage.NONE -> null
     }
+}
+
+/**
+ * The database's internal secrets renewed (audit 13 §8.4): the new ones at once, the previous ones still accepted 10
+ * minutes for a call already sent; asked first, a full administrator only.
+ */
+@Composable
+private fun RotateInternalSecrets() {
+    var asking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var busy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val done = stringResource(R.string.ad_rotate_secrets_done)
+    val failed = stringResource(R.string.ad_rotate_secrets_failed)
+    app.sabbaq.ui.SabbaqButton(stringResource(R.string.ad_rotate_secrets), busy = busy, onClick = { asking = true },
+        modifier = Modifier.testTag("admin-rotate-secrets"))
+    if (asking) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { asking = false },
+        title = { Text(stringResource(R.string.ad_rotate_secrets)) },
+        text = { Text(stringResource(R.string.ad_rotate_secrets_q)) },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = {
+            asking = false; busy = true
+            scope.launch {
+                app.sabbaq.admin.AdminRepository.rotateInternalSecrets()
+                    .onSuccess { AdminToast.show(success(done)) }.onFailure { AdminToast.show(failure(failed)) }
+                busy = false
+            }
+        }) { Text(stringResource(R.string.ad_rotate_secrets_confirm)) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { asking = false }) { Text(stringResource(app.sabbaq.R.string.ss_cancel)) } },
+    )
 }

@@ -92,3 +92,16 @@ begin
     delete from public.app_config where key = 'phone_access_sender_registers';
     delete from private.phone_access_attempts where phone like '+96650001360%';
 end $$;
+
+-- §8.4: after a rotation the new secret passes, the previous one passes for its 10 minutes only.
+do $$
+declare v_old text; v_new text;
+begin
+    select secret into v_old from private.push_secret where id = 1;
+    update private.push_secret set previous_secret = secret, previous_until = now() + interval '10 minutes',
+        secret = replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '') where id = 1;
+    select secret into v_new from private.push_secret where id = 1;
+    if not public.push_send_authorized(v_new) or not public.push_send_authorized(v_old) then raise exception 'EXPECTATION FAILED: rotation window'; end if;
+    update private.push_secret set previous_until = now() - interval '1 second' where id = 1;
+    if public.push_send_authorized(v_old) then raise exception 'EXPECTATION FAILED: the previous secret after its window'; end if;
+end $$;
