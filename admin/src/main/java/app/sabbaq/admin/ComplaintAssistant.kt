@@ -199,7 +199,8 @@ object ComplaintAssistant {
                     t("فعّل «التيربو» إن لم يكن مفعّلًا، وأغلق التطبيقات التي تظهر فوق الشاشة.", "Turn on «Turbo» if it is off, and close apps that draw over the screen."), key = "unconfirmed")
                 // A new ride-app version that moved its button breaks every driver on it (Jeeny 24.1.0, 2026-11-08): it is fixed
                 // remotely, not by the driver.
-                d.rideAppVersion?.let { v ->
+                // The phone's own text: used only when it is a plain version (security review: it goes into a repair request).
+                d.rideAppVersion?.takeIf { Regex("^[0-9A-Za-z._-]{1,32}$").matches(it) }?.let { v ->
                     f += Finding(Level.NOTE, t("تطبيق الرحلات عنده بالنسخة $v. إن كانت النسخة نفسها تهبط عند سائقين آخرين فالخلل في قراءتها ويُصلح عن بعد بلا تحديث: أرسل للمدير طلب الإصلاح «إصلاح محرك سبّاق: $v».",
                         "Their ride app is version $v. If the same version drops for other drivers, reading it is broken and is fixed remotely with no update: send the administrator the repair request «Sabbaq engine repair: $v»."), key = "ride_version")
                 }

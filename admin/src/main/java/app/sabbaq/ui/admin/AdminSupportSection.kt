@@ -118,6 +118,8 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
     var focusReply by remember { mutableStateOf(false) }
     // A photo (false) or voice note (true) the administration asked to delete, awaiting confirmation.
     var deletingFile by remember { mutableStateOf<Pair<SupportMessage, Boolean>?>(null) }
+    // The file being deleted: its button waits, so a second tap sends nothing (audit 19 M-04).
+    var deletingPath by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         (consume() as? AdminRequest.MessageDriver)?.let { selected = it.driverId; reply = ""; pendingClientId = null; focusReply = true }
     }
@@ -197,14 +199,19 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                         deletingFile = null
                         val id = message.id
                         val path = if (audio) message.audioPath else message.imagePath
-                        if (id != null && path != null) scope.launch {
+                        if (id != null && path != null && deletingPath != path) scope.launch {
+                            deletingPath = path
+                            // A voice note playing stops before its file goes (audit 19 M-04).
+                            if (audio) SupportVoicePlayback.stop()
                             app.sabbaq.admin.AdminFiles.deleteFile(if (audio) "support_audio" else "support_image", id, path).fold(
                                 onSuccess = {
+                                    SupportFiles.evict(path)
                                     notice = success(if (ar) "حُذف الملف." else "The file was deleted.")
                                     loadConversation(current, quiet = true)
                                 },
                                 onFailure = { notice = session.failureOf(it, if (ar) "تعذر حذف الملف. أعد المحاولة." else "Could not delete the file. Try again.") },
                             )
+                            deletingPath = null
                         }
                     }) { Text(stringResource(app.sabbaq.R.string.sup_discard), color = MaterialTheme.colorScheme.error) }
                 },
@@ -277,7 +284,7 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                     sending = false
                 }
             },
-            onDeleteFile = { message, audio -> deletingFile = message to audio },
+            onDeleteFile = { message, audio -> if (deletingPath == null) deletingFile = message to audio },
             onReact = { message, emoji ->
                 val id = message.id
                 if (id != null && conversation != null) scope.launch {
@@ -510,6 +517,7 @@ private fun AdminSupportBubble(message: SupportMessage, conversation: AdminConve
     val ar = LocaleManager.isArabic()
     val fromAdmin = message.sender == app.sabbaq.support.SupportSender.ADMIN
     var menu by remember { mutableStateOf(false) }
+    var fileActions by remember { mutableStateOf(false) }
     val what = listOfNotNull(message.body.takeIf { it.isNotBlank() }, if (message.hasImage) (stringResource(R.string.ad_photo)) else null,
         if (message.hasAudio) (stringResource(R.string.ad_voice_message)) else null).joinToString(" · ")
     // The administration's messages sit on the reading side's end, like the driver's own view.
@@ -521,18 +529,19 @@ private fun AdminSupportBubble(message: SupportMessage, conversation: AdminConve
                 contentColor = if (fromAdmin) colors.onPrimary else colors.onSurface,
                 modifier = Modifier.widthIn(max = 320.dp)
                     .semantics { contentDescription = (if (fromAdmin) (if (ar) "الإدارة: " else "Administration: ") else (if (ar) "السائق: " else "Driver: ")) + what }
-                    .let { if (message.id != null) it.combinedClickable(onClick = {}, onLongClick = { menu = true }) else it },
+                    .let { if (message.id != null) it.combinedClickable(onClick = { fileActions = false }, onLongClick = { menu = true; fileActions = true }) else it },
             ) { SupportMessageContent(message.body, message.imagePath, null, message.audioPath, null, message.audioMs) }
             ReactionMenu(expanded = menu, current = message.adminReaction, onDismiss = { menu = false }, onPick = onReact)
         }
         ReactionPills(message.adminReaction, message.driverReaction, onClick = if (message.id != null) ({ menu = true }) else null,
             modifier = Modifier.padding(horizontal = 10.dp))
-        // The administration removes an unsuitable photo or voice note (0035); the message stays.
-        if (message.id != null) Row {
-            if (message.imagePath != null) androidx.compose.material3.TextButton(onClick = { onDeleteFile(false) }) {
+        // The administration removes an unsuitable photo or voice note (0035); the message stays. Offered after a long press
+        // only (audit 19 M-04: red buttons under every file were read through and tapped while scrolling).
+        if (message.id != null && fileActions) Row {
+            if (message.imagePath != null) androidx.compose.material3.TextButton(onClick = { fileActions = false; onDeleteFile(false) }) {
                 Text(stringResource(R.string.ad_delete_the_photo_2), style = MaterialTheme.typography.labelMedium, color = colors.error)
             }
-            if (message.audioPath != null) androidx.compose.material3.TextButton(onClick = { onDeleteFile(true) }) {
+            if (message.audioPath != null) androidx.compose.material3.TextButton(onClick = { fileActions = false; onDeleteFile(true) }) {
                 Text(stringResource(R.string.ad_delete_the_voice_message_2), style = MaterialTheme.typography.labelMedium, color = colors.error)
             }
         }

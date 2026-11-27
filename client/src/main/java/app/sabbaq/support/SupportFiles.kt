@@ -64,6 +64,12 @@ object SupportFiles {
 
     private val sweeper = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
+    /** Forgets one file the administration deleted, so it is neither shown nor played from this phone again (audit 19 M-04). */
+    fun evict(path: String) {
+        val file = target(path) ?: return
+        sweeper.launch { mutex.withLock { runCatching { file.delete() } } }
+    }
+
     /**
      * Forgets every cached file. The generation moves at once, so a download still on the wire is never written; the
      * files go under the write lock, off the main thread (audit 05 M-05: a write that had passed the generation check
