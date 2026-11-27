@@ -63,3 +63,16 @@ do $$ begin
     end if;
     delete from private.phone_access_attempts where phone = '+966500013603';
 end $$;
+
+-- §8.2: each claim pushes the next attempt further (1, 2, 4… minutes) and a row is not claimed before it.
+do $$
+declare v_id bigint; v_next timestamptz;
+begin
+    insert into public.push_queue (driver_id, reason, created_at, attempts) values (null, 'ef82', now() - interval '1 minute', 2) returning id into v_id;
+    perform 1 from public.push_claim(200) c where c.id = v_id;
+    select next_attempt_at into v_next from public.push_queue where id = v_id;
+    if v_next < now() + interval '3 minutes' or v_next > now() + interval '5 minutes' then raise exception 'EXPECTATION FAILED: backoff after 2 attempts: %', v_next; end if;
+    update public.push_queue set claimed_at = now() - interval '3 minutes' where id = v_id;
+    if exists (select 1 from public.push_claim(200) c where c.id = v_id) then raise exception 'EXPECTATION FAILED: claimed before its next attempt'; end if;
+    delete from public.push_queue where id = v_id;
+end $$;

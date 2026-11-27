@@ -301,12 +301,18 @@ create trigger engine_policies_note_reserved before insert or update of note on 
 -- EF-22 (1): every claim counts an attempt, and a row an hour old that no phone was reached by is closed with its reason
 -- («expired after N attempts»), not left with no result for the health card to read as stuck.
 alter table public.push_queue add column if not exists attempts integer not null default 0;
+-- Feature 2 (audit 13 §8.2): a growing wait between attempts (1, 2, 4, 8, then 15 minutes) so an FCM outage is not hit
+-- every two minutes, and the last failure's reason kept on the row.
+alter table public.push_queue add column if not exists next_attempt_at timestamptz;
+alter table public.push_queue add column if not exists last_error text check (last_error is null or char_length(last_error) <= 80);
 create or replace function public.push_claim(p_limit integer default 50) returns table (id bigint, driver_id uuid, reason text)
 language sql security definer set search_path = pg_catalog, public as $$
-    update public.push_queue q set claimed_at = now(), attempts = q.attempts + 1
+    update public.push_queue q set claimed_at = now(), attempts = q.attempts + 1,
+        next_attempt_at = now() + interval '1 minute' * least(power(2, q.attempts)::int, 15)
     where q.id in (select p.id from public.push_queue p
                    where p.sent_at is null and p.created_at >= now() - interval '1 hour'
                      and (p.claimed_at is null or p.claimed_at < now() - interval '2 minutes')
+                     and (p.next_attempt_at is null or p.next_attempt_at <= now())
                    order by p.id limit least(greatest(coalesce(p_limit, 50), 1), 200)
                    for update skip locked)
     returning q.id, q.driver_id, q.reason
@@ -325,7 +331,8 @@ begin
     where sent_at is null and result is null and created_at <= now() - interval '1 hour';
     if exists (select 1 from public.push_queue where sent_at is null and created_at > now() - interval '1 hour'
                and created_at < now() - interval '30 seconds'
-               and (claimed_at is null or claimed_at < now() - interval '2 minutes')) then
+               and (claimed_at is null or claimed_at < now() - interval '2 minutes')
+               and (next_attempt_at is null or next_attempt_at <= now())) then
         perform private.push_kick();
     end if;
 end $$;

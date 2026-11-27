@@ -186,7 +186,11 @@ Deno.serve(async (req: Request) => {
         // A row that reached no phone and only met a busy or unreachable FCM is tried again, a broadcast too (audit 13
         // EF-02: a broadcast lost to a short outage was marked sent): nobody got it, so nobody gets it twice. A broadcast that
         // reached some phones is marked sent: the others are not worth a second push to those.
-        if (ok === 0 && retry > 0) return 0;
+        if (ok === 0 && retry > 0) {
+        // Why, on the row (audit 13 §8.2): its next attempt waits longer each time (push_claim).
+        await supabase.from("push_queue").update({ last_error: "fcm_unavailable" }).eq("id", item.id);
+        return 0;
+      }
         const { error: markError } = await supabase.from("push_queue").update({ sent_at: new Date().toISOString(), result: `ok=${ok}/${tokens.length}` }).eq("id", item.id);
         // Not marked: its claim ends and it is sent again; said in the function's log (audit 13 EF-13).
         if (markError) logFailure("push-send", "mark", markError.code ?? null);
