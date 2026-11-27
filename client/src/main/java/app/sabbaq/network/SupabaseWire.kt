@@ -9,6 +9,12 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import app.sabbaq.BuildConfig
+import app.sabbaq.network.SupabaseClient.MAX_OFFER_DAYS
+import app.sabbaq.network.SupabaseClient.MAX_PRICE_MINOR
+import app.sabbaq.network.SupabaseClient.MIN_OFFER_DAYS
+import app.sabbaq.network.SupabaseClient.MIN_PRICE_MINOR
+import app.sabbaq.network.SupabaseClient.asResponseObject
+import app.sabbaq.network.SupabaseClient.instantOrNull
 import app.sabbaq.core.OfferTelemetryContract
 import app.sabbaq.core.OfferTelemetryEvent
 import app.sabbaq.core.TelemetryUploadPolicy

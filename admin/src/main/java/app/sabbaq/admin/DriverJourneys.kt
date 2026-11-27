@@ -94,7 +94,7 @@ object DriverJourneys {
                     contactStep = d.str("contact_step"),
                     contacts = d.int("contacts") ?: 0,
                 )
-            },,
+            },
             total = o.int("cohort_total")
         )
     }

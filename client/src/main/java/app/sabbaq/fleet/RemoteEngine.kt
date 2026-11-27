@@ -486,7 +486,7 @@ object RemoteEngine {
         return try {
             val (tree, _) = EngineCode.encodeTree(root, 2000)
             val answer = eval(a, "$ENGINE.engineVerify(${quote(app.name.lowercase())}, ${appVersion?.let(::quote) ?: "null"}, ${quote(tree)})", READ_TIMEOUT_MS)
-            EngineCode.decodeVerify(answer) ?: run { failed("api", a); null }
+            answer?.let(EngineCode::decodeVerify) ?: run { failed("api", a); null }
         } catch (e: Exception) {
             if (e !is QueuedTimeout) failed(e.javaClass.simpleName.take(24), a)
             null
@@ -505,7 +505,7 @@ object RemoteEngine {
         return try {
             val call = "$ENGINE.engineRead(${quote(app.name.lowercase())}, ${appVersion?.let(::quote) ?: "null"}, $screenHeight, " +
                 "${quote(tree)}, $minutesSettled, $collectAddresses, ${frame.elapsedMs}, ${frame.priceHolds}, ${frame.rereads}, ${frame.waiting})"
-            val answer = eval(a, call, timeoutMs)
+            val answer = eval(a, call, timeoutMs) ?: run { failed("api", a); return null }
             EngineCode.decodeRide(answer, nodes).also { if (it.missReason == "api_mismatch") failed("api", a) }
         } catch (e: Exception) {
             if (e !is QueuedTimeout) failed(e.javaClass.simpleName.take(24), a)

@@ -169,7 +169,7 @@ internal fun TransferPaymentCard(
                 confirmButton = { androidx.compose.material3.TextButton(onClick = {
                     askCancel = false
                     cancelScope.launch {
-                        SupabaseClient.driverRpc("cancel_my_payment_request").fold({ reload++ }, { onMessage(cancelFailed) })
+                        SupabaseClient.driverRpc("cancel_my_payment_request").fold({ reload++ }, { onMessage(cancelFailed, true) })
                     }
                 }) { Text(stringResource(R.string.pay_cancel)) } },
                 dismissButton = { androidx.compose.material3.TextButton(onClick = { askCancel = false }) { Text(stringResource(R.string.ss_cancel)) } })

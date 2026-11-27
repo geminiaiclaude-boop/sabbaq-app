@@ -555,7 +555,7 @@ class EngineHost(
             // Jeeny's trip screen confirms a waiting tap only through the whole window's check (RideWindow.partDecides).
             if (parsed?.let { RideWindow.partDecides(it.aborted, it.acceptNode != null, it.isActiveRide, app == RideApp.JEENY, flow.pending != null) } != true) parsed = null
             // Decided by the full read, which holds an offer whose fare has not drawn yet.
-            if (parsed?.acceptNode != null && parsed?.price == null && app.sabbaq.core.engine.FramePlan.fareMatters(cfg) && cfg.policy.switches.partialReread) parsed = null
+            if (parsed?.acceptNode != null && parsed?.price == null && FramePlan.fareMatters(cfg) && cfg.policy.switches.partialReread) parsed = null
         }
         if (parsed == null && booked == null) {
             if (allowAsyncBook) {

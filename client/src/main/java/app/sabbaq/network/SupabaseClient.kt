@@ -70,11 +70,12 @@ object SupabaseClient {
     private const val ADMIN_RESPONSE_BYTES = 2 * 1024 * 1024
     private const val MAX_ANON_KEY_LENGTH = 8 * 1024
     private const val ACCOUNT_DELETION_CONFIRMATION = "DELETE"
-    private const val MIN_OFFER_DAYS = 1
-    private const val MAX_OFFER_DAYS = 365
+    // Read by SupabaseWire too, the server's answers (audit 03 I-01).
+    internal const val MIN_OFFER_DAYS = 1
+    internal const val MAX_OFFER_DAYS = 365
     // حد عرض دفاعي مطابق لسياسة الخادم: لا يقبل العميل قيمة سالبة/صفرية أو غير معقولة.
-    private const val MIN_PRICE_MINOR = 1
-    private const val MAX_PRICE_MINOR = 100_000_000
+    internal const val MIN_PRICE_MINOR = 1
+    internal const val MAX_PRICE_MINOR = 100_000_000
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -1729,7 +1730,7 @@ object SupabaseClient {
         }
     }
 
-    private fun JsonObject.instantOrNull(name: String): Instant? =
+    internal fun JsonObject.instantOrNull(name: String): Instant? =
         this[name]?.jsonPrimitive?.contentOrNull?.let { raw ->
             // «Z» or an offset («+00:00», as PostgREST may write timestamptz): both read (audit A4-16).
             try {
@@ -1739,7 +1740,7 @@ object SupabaseClient {
             }
         }
 
-    private fun JsonElement.asResponseObject(): JsonObject? = when (this) {
+    internal fun JsonElement.asResponseObject(): JsonObject? = when (this) {
         is JsonObject -> this
         is JsonArray -> singleOrNull() as? JsonObject
         else -> null

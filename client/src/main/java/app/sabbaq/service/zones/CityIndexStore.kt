@@ -10,6 +10,7 @@ import app.sabbaq.core.engine.zones.CityIndex
 import app.sabbaq.core.engine.zones.CityPlace
 import app.sabbaq.core.engine.zones.GeoBox
 import app.sabbaq.core.engine.zones.ZoneCacheWarm
+import app.sabbaq.service.ElapsedGate
 import app.sabbaq.service.maps.MapPackStore
 import app.sabbaq.telemetry.TelemetryRepository
 import kotlinx.coroutines.CoroutineScope
@@ -272,7 +273,7 @@ object CityIndexStore {
         appContext = app
         // The elapsed clock, as MapPackStore.ensure (audit F-02: a wall clock set back held the check for as long).
         val now = android.os.SystemClock.elapsedRealtime()
-        if (loaded && !app.sabbaq.service.ElapsedGate.due(lastCheck, now, 10 * 60_000L)) return
+        if (loaded && !ElapsedGate.due(lastCheck, now, 10 * 60_000L)) return
         lastCheck = now
         // The city's names, districts or index not reached: asked again in the background (owner, 2026-11-11).
         scope.launch {

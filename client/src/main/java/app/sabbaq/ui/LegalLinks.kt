@@ -37,9 +37,9 @@ internal object PublicLinks {
 
     /** One short line when no app on the phone opens a link or a share; shown on the main thread. */
     fun cannotOpen(context: Context) {
-        val app = context.applicationContext
+        val appContext = context.applicationContext
         android.os.Handler(android.os.Looper.getMainLooper()).post {
-            runCatching { android.widget.Toast.makeText(app, app.getString(app.sabbaq.R.string.link_open_failed), android.widget.Toast.LENGTH_SHORT).show() }
+            runCatching { android.widget.Toast.makeText(appContext, appContext.getString(app.sabbaq.R.string.link_open_failed), android.widget.Toast.LENGTH_SHORT).show() }
         }
     }
 }

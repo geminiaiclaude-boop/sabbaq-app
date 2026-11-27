@@ -255,14 +255,14 @@ internal fun rememberDeviceConfirm(onUnavailable: () -> Unit, onConfirmed: () ->
             val allowed = androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK or
                 androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
             if (keyguard?.isDeviceSecure != true) latest.value()
-            else if (activity != null && AdminLock.usePrompt(android.os.Build.VERSION.SDK_INT,
+            else if (activity != null && app.sabbaq.admin.AdminLock.usePrompt(android.os.Build.VERSION.SDK_INT,
                     androidx.biometric.BiometricManager.from(context).canAuthenticate(allowed))) {
                 val prompt = androidx.biometric.BiometricPrompt(activity, androidx.core.content.ContextCompat.getMainExecutor(context),
                     object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
                         override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) { latest.value() }
                         // Cancelled or refused: the panel stays locked and «continue» asks again.
                         override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                            if (AdminLock.unavailable(errorCode)) latestUnavailable.value()
+                            if (app.sabbaq.admin.AdminLock.unavailable(errorCode)) latestUnavailable.value()
                         }
                     })
                 val info = androidx.biometric.BiometricPrompt.PromptInfo.Builder()

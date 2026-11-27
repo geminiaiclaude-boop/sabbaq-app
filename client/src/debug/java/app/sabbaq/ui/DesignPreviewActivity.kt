@@ -55,6 +55,7 @@ class DesignPreviewActivity : ComponentActivity() {
             "setup" -> DriverDestination.Setup
             else -> DriverDestination.Dashboard
         }
+        val loginFlow = androidx.lifecycle.ViewModelProvider(this)[LoginFlowModel::class.java]
         setContent {
             SabbaqTheme(darkTheme = dark) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -72,8 +73,8 @@ class DesignPreviewActivity : ComponentActivity() {
                         onOpenDriverDestination = { previewNavigationRequest.value = it },
                     ) {
                         if (screen == "intro") SabbaqLaunchIntro(onFinished = {}, staticFrame = true)
-                        else if (screen == "login") LoginScreen(onLoginSuccess = { finish() })
-                        else if (screen == "login-trial") LoginScreen(onLoginSuccess = { finish() }, initialIntent = AccessIntent.Trial)
+                        else if (screen == "login") LoginScreen(onLoginSuccess = { finish() }, flow = loginFlow)
+                        else if (screen == "login-trial") LoginScreen(onLoginSuccess = { finish() }, initialIntent = AccessIntent.Trial, flow = loginFlow)
                         else if (screen == "welcome") OnboardingScreen(onContinue = { finish() }, initialPage = OnboardingPage.INTRODUCTION)
                         else if (screen == "welcome-features" || screen == "welcome-ready") OnboardingScreen(onContinue = { finish() }, initialPage = OnboardingPage.FEATURES)
                         else if (screen == "welcome-example") OnboardingScreen(onContinue = { finish() }, initialPage = OnboardingPage.HOW_IT_WORKS)

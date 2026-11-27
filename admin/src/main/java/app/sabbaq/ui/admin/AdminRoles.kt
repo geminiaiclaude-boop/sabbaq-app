@@ -73,7 +73,7 @@ object AdminRoles {
         role == FULL || FUNCTIONS[role].orEmpty().containsAll(ability.functions.toList())
 
     /** Whether a home-page line or tile leads somewhere this role can open (it bounced back to the home page before). */
-    fun reaches(role: String, target: HomeTarget): Boolean {
+    internal fun reaches(role: String, target: HomeTarget): Boolean {
         val sections = sections(role)
         return when (target) {
             is HomeTarget.Drivers -> AdminSection.DRIVERS in sections
