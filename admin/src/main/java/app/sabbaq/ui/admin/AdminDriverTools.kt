@@ -292,7 +292,20 @@ internal fun DriverNotesCard(session: AdminSession, driverId: String, reload: In
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             else -> list.forEach { n ->
                 Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                    // A pinned note leads with its category (audit 19 §8.7).
+                    if (n.pinned || n.category != null) Text(listOfNotNull(if (n.pinned) "📌" else null, n.category?.let { noteCategoryLabel(it) }).joinToString(" "),
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     Text(n.body, style = MaterialTheme.typography.bodyMedium)
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SabbaqChip(selected = n.pinned, enabled = !busy, onClick = {
+                            scope.launch { busy = true; AdminRepository.setNotePin(n.id, !n.pinned, n.category).fold({ notes = it }, { message = session.failureOf(it, if (ar) "لم يتغير التثبيت." else "The pin did not change.") }); busy = false }
+                        }, label = { Text(stringResource(R.string.ad_note_pin)) })
+                        AdminRepository.NOTE_CATEGORIES.forEach { c ->
+                            SabbaqChip(selected = n.category == c, enabled = !busy, onClick = {
+                                scope.launch { busy = true; AdminRepository.setNotePin(n.id, n.pinned, if (n.category == c) null else c).fold({ notes = it }, { message = session.failureOf(it, if (ar) "لم يتغير التصنيف." else "The category did not change.") }); busy = false }
+                            }, label = { Text(noteCategoryLabel(c)) })
+                        }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(listOfNotNull(n.author ?: stringResource(R.string.ad_notes_removed_admin), n.at?.let { formatDateTime(it) }).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
@@ -324,5 +337,58 @@ internal fun DriverNotesCard(session: AdminSession, driverId: String, reload: In
             },
             dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(app.sabbaq.R.string.ss_cancel)) } },
         )
+    }
+}
+
+@Composable
+internal fun noteCategoryLabel(c: String): String = stringResource(when (c) {
+    "billing" -> R.string.ad_note_cat_billing
+    "technical" -> R.string.ad_note_cat_technical
+    "warning" -> R.string.ad_note_cat_warning
+    else -> R.string.ad_note_cat_vip
+})
+
+/** «سجل السائق» (audit 19 §8.6): sign-up, the administration's actions, transfers, codes and contacts in time order. */
+@Composable
+internal fun DriverTimelineCard(session: AdminSession, driverId: String) {
+    val scope = rememberCoroutineScope()
+    var open by androidx.compose.runtime.saveable.rememberSaveable(driverId) { mutableStateOf(false) }
+    var events by remember(driverId) { mutableStateOf<List<AdminRepository.TimelineEvent>?>(null) }
+    var failed by remember(driverId) { mutableStateOf(false) }
+    SabbaqCard(title = stringResource(R.string.ad_timeline_title), modifier = Modifier.testTag("admin-driver-timeline")) {
+        if (!open) TextButton(onClick = {
+            open = true
+            scope.launch { AdminRepository.driverTimeline(driverId).fold({ events = it }, { failed = true; AdminToast.show(session.failureOf(it, "")) }) }
+        }) { Text(stringResource(R.string.ad_timeline_show)) }
+        else when {
+            failed && events == null -> Text(stringResource(R.string.ad_load_failed_retry), color = MaterialTheme.colorScheme.error)
+            events == null -> Text(stringResource(app.sabbaq.R.string.ref_loading))
+            events!!.isEmpty() -> Text(stringResource(R.string.ad_timeline_empty))
+            else -> {
+                events!!.forEach { e ->
+                    Text(listOfNotNull(e.at?.let(::formatDateTime), timelineLine(e), e.by).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                }
+                // Older lines, a page of 100 at a time.
+                if (events!!.size % 100 == 0) TextButton(onClick = {
+                    val last = events!!.lastOrNull()?.at
+                    scope.launch { AdminRepository.driverTimeline(driverId, last).onSuccess { more -> events = events.orEmpty() + more } }
+                }) { Text(stringResource(R.string.ad_support_older)) }
+            }
+        }
+    }
+}
+
+private fun timelineLine(e: AdminRepository.TimelineEvent): String {
+    val ar = LocaleManager.isArabic()
+    return when (e.kind) {
+        "signup" -> if (ar) "سجّل في سبّاق" else "Signed up"
+        "code" -> if (ar) "فعّل كودًا (${e.what} يومًا)" else "Redeemed a code (${e.what} days)"
+        "payment" -> e.what.orEmpty().split(':').let { p ->
+            val status = when (p.getOrNull(0)) { "approved" -> if (ar) "مقبول" else "approved"; "rejected" -> if (ar) "مرفوض" else "rejected"
+                "refunded" -> if (ar) "مسترد" else "refunded"; "cancelled" -> if (ar) "ملغى" else "cancelled"; else -> if (ar) "قيد المراجعة" else "pending" }
+            (if (ar) "طلب تحويل ${p.getOrNull(1)} شهر: " else "Transfer request, ${p.getOrNull(1)} months: ") + status
+        }
+        "contact" -> (if (ar) "تواصل: " else "Contact: ") + e.what.orEmpty().substringBefore(':')
+        else -> app.sabbaq.admin.AdminControl.actionLabel(e.what.orEmpty())
     }
 }

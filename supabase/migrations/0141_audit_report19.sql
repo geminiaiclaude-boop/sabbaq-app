@@ -270,3 +270,192 @@ begin
 end $$;
 revoke all on function public.admin_support_inbox(text, text, boolean, integer, integer, boolean) from public, anon;
 grant execute on function public.admin_support_inbox(text, text, boolean, integer, integer, boolean) to authenticated;
+
+-- §8.3: who has a conversation in hand, and who is reading it now. One call opens and refreshes it: it records that
+-- this administrator is reading (for a minute) and answers who holds it and who else is reading.
+alter table public.support_threads add column if not exists assigned_to uuid references auth.users (id) on delete set null;
+alter table public.support_threads add column if not exists viewing_by uuid references auth.users (id) on delete set null;
+alter table public.support_threads add column if not exists viewing_at timestamptz;
+
+create or replace function private.admin_name(p_uid uuid) returns text
+language sql stable security definer set search_path = pg_catalog, public as $$
+    select coalesce(nullif(btrim(d.full_name), ''), u.email, 'مدير') from auth.users u left join public.drivers d on d.id = u.id where u.id = p_uid
+$$;
+revoke all on function private.admin_name(uuid) from public, anon, authenticated;
+
+create or replace function public.admin_support_presence(p_driver uuid) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare t public.support_threads;
+begin
+    perform public.require_admin();
+    select * into t from public.support_threads where driver_id = p_driver;
+    if not found then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
+    -- Another reader within the minute is said before this one takes the mark.
+    update public.support_threads set viewing_by = auth.uid(), viewing_at = now() where driver_id = p_driver;
+    return jsonb_build_object('ok', true,
+        'assigned_to', t.assigned_to, 'assigned_name', case when t.assigned_to is not null then private.admin_name(t.assigned_to) end,
+        'mine', t.assigned_to = auth.uid(),
+        'viewing_name', case when t.viewing_by is not null and t.viewing_by <> auth.uid() and t.viewing_at > now() - interval '1 minute'
+                             then private.admin_name(t.viewing_by) end);
+end $$;
+revoke all on function public.admin_support_presence(uuid) from public, anon;
+grant execute on function public.admin_support_presence(uuid) to authenticated;
+
+create or replace function public.admin_support_claim(p_driver uuid, p_take boolean) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+begin
+    perform public.require_admin();
+    update public.support_threads set assigned_to = case when coalesce(p_take, true) then auth.uid() end where driver_id = p_driver;
+    if not found then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
+    insert into public.audit_log (actor, action, target, detail)
+    values (auth.uid(), case when coalesce(p_take, true) then 'support_claim' else 'support_release' end, p_driver::text, '{}'::jsonb);
+    return jsonb_build_object('ok', true);
+end $$;
+revoke all on function public.admin_support_claim(uuid, boolean) from public, anon;
+grant execute on function public.admin_support_claim(uuid, boolean) to authenticated;
+
+-- §8.5: the administration's own quick replies, kept on the server, edited in the panel; the panel's built-in ones stay
+-- when none is written.
+create table if not exists private.admin_canned_replies (
+    id         bigint generated always as identity primary key,
+    title      text not null check (char_length(btrim(title)) between 1 and 40),
+    body       text not null check (char_length(btrim(body)) between 1 and 1000),
+    created_by uuid references auth.users (id) on delete set null,
+    created_at timestamptz not null default now()
+);
+alter table private.admin_canned_replies enable row level security;
+revoke all on private.admin_canned_replies from public, anon, authenticated;
+
+create or replace function public.admin_canned_replies() returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+begin
+    perform public.require_admin();
+    return coalesce((select jsonb_agg(jsonb_build_object('id', id, 'title', title, 'body', body) order by created_at, id)
+                     from (select * from private.admin_canned_replies order by created_at, id limit 50) r), '[]'::jsonb);
+end $$;
+revoke all on function public.admin_canned_replies() from public, anon;
+grant execute on function public.admin_canned_replies() to authenticated;
+
+create or replace function public.admin_save_canned_reply(p_id bigint, p_title text, p_body text) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+begin
+    perform public.require_admin();
+    if char_length(btrim(coalesce(p_title, ''))) not between 1 and 40 or char_length(btrim(coalesce(p_body, ''))) not between 1 and 1000 then
+        return jsonb_build_object('ok', false, 'error', 'bad_reply');
+    end if;
+    if p_id is null then
+        if (select count(*) from private.admin_canned_replies) >= 50 then return jsonb_build_object('ok', false, 'error', 'too_many'); end if;
+        insert into private.admin_canned_replies (title, body, created_by) values (btrim(p_title), btrim(p_body), auth.uid());
+    else
+        update private.admin_canned_replies set title = btrim(p_title), body = btrim(p_body) where id = p_id;
+        if not found then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
+    end if;
+    insert into public.audit_log (actor, action, target, detail) values (auth.uid(), 'canned_reply_save', coalesce(p_id::text, 'new'), '{}'::jsonb);
+    return public.admin_canned_replies();
+end $$;
+revoke all on function public.admin_save_canned_reply(bigint, text, text) from public, anon;
+grant execute on function public.admin_save_canned_reply(bigint, text, text) to authenticated;
+
+create or replace function public.admin_delete_canned_reply(p_id bigint) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+begin
+    perform public.require_admin();
+    delete from private.admin_canned_replies where id = p_id;
+    insert into public.audit_log (actor, action, target, detail) values (auth.uid(), 'canned_reply_delete', p_id::text, '{}'::jsonb);
+    return public.admin_canned_replies();
+end $$;
+revoke all on function public.admin_delete_canned_reply(bigint) from public, anon;
+grant execute on function public.admin_delete_canned_reply(bigint) to authenticated;
+
+-- §8.6: one driver's story in time order: sign-up, the administration's actions on them (the audit), transfer requests,
+-- codes redeemed and contacts from the journeys page; a page of 100 before [p_before].
+create or replace function public.admin_driver_timeline(p_driver uuid, p_before timestamptz default null) returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+declare v_before timestamptz := coalesce(p_before, now() + interval '1 minute');
+begin
+    perform public.require_admin();
+    return coalesce((select jsonb_agg(jsonb_build_object('at', e.at, 'kind', e.kind, 'what', e.what, 'by', e.by) order by e.at desc)
+        from (select * from (
+            select d.created_at at, 'signup'::text kind, null::text what, null::text by from public.drivers d where d.id = p_driver
+            union all
+            select a.at, 'audit', a.action, case when a.actor is not null then private.admin_name(a.actor) end
+            from public.audit_log a where a.target = p_driver::text
+            union all
+            select r.created_at, 'payment', r.status || ':' || r.months || ':' || r.amount_minor || ':' || r.currency, null
+            from public.payment_requests r where r.driver_id = p_driver
+            union all
+            select c.redeemed_at, 'code', c.days::text, null from public.activation_codes c where c.redeemed_by = p_driver and c.redeemed_at is not null
+            union all
+            select k.created_at, 'contact', k.channel || ':' || k.step, private.admin_name(k.admin_id)
+            from public.driver_journey_contacts k where k.driver_id = p_driver
+        ) x where x.at < v_before order by x.at desc limit 100) e), '[]'::jsonb);
+end $$;
+revoke all on function public.admin_driver_timeline(uuid, timestamptz) from public, anon;
+grant execute on function public.admin_driver_timeline(uuid, timestamptz) to authenticated;
+
+-- §8.7: a note can be pinned (shown first, at the top of the driver's page) and given a category.
+alter table private.driver_admin_notes add column if not exists pinned boolean not null default false;
+alter table private.driver_admin_notes add column if not exists category text
+    check (category is null or category in ('billing', 'technical', 'warning', 'vip'));
+create or replace function private.driver_notes_of(p_driver uuid) returns jsonb
+language sql stable security definer set search_path = pg_catalog, public as $$
+    select coalesce(jsonb_agg(jsonb_build_object(
+        'id', n.id, 'body', n.body, 'at', n.created_at, 'author_id', n.author, 'pinned', n.pinned, 'category', n.category,
+        'author', coalesce(nullif(btrim(d.full_name), ''), u.email)) order by n.pinned desc, n.created_at desc, n.id desc), '[]'::jsonb)
+    from (select * from private.driver_admin_notes where driver_id = p_driver order by pinned desc, created_at desc, id desc limit 200) n
+    left join public.drivers d on d.id = n.author
+    left join auth.users u on u.id = n.author
+$$;
+revoke all on function private.driver_notes_of(uuid) from public, anon, authenticated;
+
+create or replace function public.admin_set_note_pin(p_id bigint, p_pinned boolean, p_category text) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_driver uuid;
+begin
+    perform public.require_admin();
+    if p_category is not null and p_category not in ('billing', 'technical', 'warning', 'vip') then raise exception 'bad_category' using errcode = '22023'; end if;
+    update private.driver_admin_notes set pinned = coalesce(p_pinned, false), category = p_category where id = p_id returning driver_id into v_driver;
+    if v_driver is null then raise exception 'no_note' using errcode = 'P0002'; end if;
+    insert into public.audit_log (actor, action, target, detail)
+    values (auth.uid(), 'driver_note_pin', v_driver::text, jsonb_build_object('pinned', coalesce(p_pinned, false), 'category', p_category));
+    return private.driver_notes_of(v_driver);
+end $$;
+revoke all on function public.admin_set_note_pin(bigint, boolean, text) from public, anon;
+grant execute on function public.admin_set_note_pin(bigint, boolean, text) to authenticated;
+
+-- §8.8: a driver waiting more than 15 minutes for a reply is told to the support once per wait (the inbox job shows it).
+alter table public.support_threads add column if not exists waiting_told_at timestamptz;
+create or replace function private.support_wait_watch() returns void
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare r record;
+begin
+    if not pg_try_advisory_xact_lock(hashtext('support_wait_watch')) then return; end if;
+    for r in
+        select t.driver_id, coalesce(nullif(btrim(d.full_name), ''), 'سائق') name
+        from public.support_threads t join public.drivers d on d.id = t.driver_id
+        where t.status = 'open' and t.last_message_at < now() - interval '15 minutes' and t.last_message_at > now() - interval '1 day'
+          and (t.waiting_told_at is null or t.waiting_told_at < t.last_message_at)
+          and (select x.sender from public.support_messages x where x.driver_id = t.driver_id and not x.auto
+               order by x.created_at desc, x.id desc limit 1) = 'driver'
+        limit 20
+    loop
+        perform private.tell_admins(array['full', 'support'], 'رسالة دعم بانتظار الرد',
+            r.name || ' ينتظر ردًا منذ أكثر من 15 دقيقة.', 'warning');
+        update public.support_threads set waiting_told_at = now() where driver_id = r.driver_id;
+    end loop;
+end $$;
+revoke all on function private.support_wait_watch() from public, anon, authenticated;
+do $$
+begin
+    if exists (select 1 from pg_extension where extname = 'pg_cron') then
+        perform cron.unschedule(jobid) from cron.job where jobname = 'support_wait_watch';
+        perform cron.schedule('support_wait_watch', '*/5 * * * *', 'select private.support_wait_watch()');
+    end if;
+end $$;
+
+-- The new functions for the roles that use them (0124's rule: a limited role is refused what is not listed).
+insert into private.admin_role_functions (role, fn) values
+    ('support', 'admin_support_presence'), ('support', 'admin_support_claim'), ('support', 'admin_canned_replies'),
+    ('support', 'admin_driver_timeline'), ('support', 'admin_set_note_pin'),
+    ('payments', 'admin_driver_timeline'), ('payments', 'admin_set_note_pin')
+on conflict do nothing;

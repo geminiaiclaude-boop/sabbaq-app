@@ -91,3 +91,22 @@ select pg_temp.expect19(exists (select 1 from jsonb_array_elements(public.admin_
     where t ->> 'driver_id' = 'a1910000-0000-0000-0000-000000000002'), 'a driver waiting is in the queue');
 select pg_temp.expect19((public.admin_support_inbox(null, null, false, 50, 0, false) ->> 'waiting')::int >= 1, 'the waiting count');
 reset role;
+
+-- §8: presence, claim, quick replies, the timeline, pinned notes, the wait watch.
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a1910000-0000-0000-0000-000000000001', false);
+select pg_temp.expect19((public.admin_support_presence('a1910000-0000-0000-0000-000000000002') ->> 'ok')::boolean, 'presence answers');
+select pg_temp.expect19((public.admin_support_claim('a1910000-0000-0000-0000-000000000002', true) ->> 'ok')::boolean, 'a conversation is taken');
+select pg_temp.expect19((public.admin_support_presence('a1910000-0000-0000-0000-000000000002') ->> 'mine')::boolean, 'it is mine');
+select pg_temp.expect19(jsonb_array_length(public.admin_save_canned_reply(null, 'ترحيب', 'مرحبًا بك')) = 1, 'a quick reply is saved');
+select pg_temp.expect19(public.admin_save_canned_reply(null, '', 'x') ->> 'error' = 'bad_reply', 'an empty title is refused');
+select pg_temp.expect19(exists (select 1 from jsonb_array_elements(public.admin_driver_timeline('a1910000-0000-0000-0000-000000000002')) e
+    where e ->> 'kind' = 'signup'), 'the timeline starts at sign-up');
+select pg_temp.expect19(exists (select 1 from jsonb_array_elements(public.admin_driver_timeline('a1910000-0000-0000-0000-000000000002')) e
+    where e ->> 'what' = 'support_claim'), 'the timeline holds the administration''s actions');
+select pg_temp.expect19((public.admin_set_note_pin((select (jsonb_array_elements(public.admin_driver_notes('a1910000-0000-0000-0000-000000000002')) ->> 'id')::bigint limit 1),
+    true, 'warning') -> 0 ->> 'pinned')::boolean, 'a pinned note comes first');
+reset role;
+select private.support_wait_watch();
+select pg_temp.expect19((select waiting_told_at is not null from public.support_threads where driver_id = 'a1910000-0000-0000-0000-000000000002'),
+    'a driver waiting over 15 minutes is told once');

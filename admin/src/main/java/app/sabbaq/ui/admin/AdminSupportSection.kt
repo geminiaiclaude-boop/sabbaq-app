@@ -123,6 +123,9 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
     var deletingFile by remember { mutableStateOf<Pair<SupportMessage, Boolean>?>(null) }
     // The file being deleted: its button waits, so a second tap sends nothing (audit 19 M-04).
     var deletingPath by remember { mutableStateOf<String?>(null) }
+    // The administration's saved quick replies (0141, audit 19 §8.5), beside the built-in ones.
+    var canned by remember { mutableStateOf<List<AdminRepository.CannedReply>>(emptyList()) }
+    LaunchedEffect(Unit) { AdminRepository.cannedReplies().onSuccess { canned = it } }
     LaunchedEffect(AdminRequestTick.n) {
         (consume() as? AdminRequest.MessageDriver)?.let { selected = it.driverId; reply = ""; pendingClientId = null; focusReply = true }
     }
@@ -225,6 +228,16 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
         }
         ConversationView(
             conversation = shown,
+            assist = { ConversationAssist(session, current, onSuggest = { text -> reply = (if (reply.isBlank()) text else reply.trimEnd() + "\n" + text).take(1000); pendingClientId = null }) },
+            savedReplies = canned.map { it.title to it.body },
+            onSaveReply = if (reply.isNotBlank() && AdminRoles.FULL == session.role) ({
+                scope.launch {
+                    AdminRepository.saveCannedReply(reply.trim().lineSequence().first().take(40), reply).fold(
+                        { canned = it; notice = success(if (LocaleManager.isArabic()) "حُفظ الرد السريع." else "Quick reply saved.") },
+                        { notice = session.failureOf(it, if (LocaleManager.isArabic()) "لم يُحفظ الرد السريع." else "The quick reply was not saved.") })
+                }
+                Unit
+            }) else null,
             openedUnread = openedUnread,
             onOpenedAtUnread = { openedUnread = 0 },
             // The newest 200 come with the conversation; anything before them on request.
@@ -405,6 +418,9 @@ private fun ThreadRow(thread: AdminThread, onClick: () -> Unit) {
 @Composable
 private fun ConversationView(
     conversation: AdminConversation?,
+    assist: @Composable () -> Unit = {},
+    savedReplies: List<Pair<String, String>> = emptyList(),
+    onSaveReply: (() -> Unit)? = null,
     openedUnread: Int = 0,
     onOpenedAtUnread: () -> Unit = {},
     notice: AdminNotice?,
@@ -478,6 +494,7 @@ private fun ConversationView(
             }
         }
         AdminNoticeLine(notice)
+        if (!typing) assist()
         // A driver on a build before the support layer sees no photo or voice note from here (audit 19 N-04): said where
         // the reply is written, so it is written in words.
         if (app.sabbaq.admin.AdminFleet.lacksSupportMedia(conversation?.appVersion)) app.sabbaq.ui.SabbaqMessage(
@@ -503,9 +520,10 @@ private fun ConversationView(
         HorizontalDivider()
         if (!typing) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            quickReplies().forEach { (label, text) ->
+            (savedReplies + quickReplies()).forEach { (label, text) ->
                 AssistChip(onClick = { onQuickReply(text) }, label = { Text(label, maxLines = 1) })
             }
+            onSaveReply?.let { save -> AssistChip(onClick = save, label = { Text(stringResource(R.string.ad_support_save_reply), maxLines = 1) }) }
         }
         SupportMediaComposer(
             value = reply,
@@ -588,3 +606,59 @@ private fun quickReplies(): List<Pair<String, String>> = if (LocaleManager.isAra
     "Battery" to "Set Sabbaq's battery use to «Unrestricted» from the work status page so Android does not stop it when the screen locks.",
     "Solved" to "The problem is solved, thank you. Write to us here if you need anything else.",
 )
+
+/**
+ * Above the conversation (audit 19 §8.3–8.5): who holds it and who else reads it now, «take it» or «release it», and a
+ * folded summary of the driver (plan, the app now, what the data shows) with a reply drafted from the diagnosis.
+ */
+@Composable
+private fun ConversationAssist(session: AdminSession, driverId: String, onSuggest: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val ar = LocaleManager.isArabic()
+    var presence by remember(driverId) { mutableStateOf<AdminRepository.SupportPresence?>(null) }
+    var tick by remember(driverId) { mutableIntStateOf(0) }
+    LaunchedEffect(driverId, tick, session.locked) {
+        if (session.locked != null) return@LaunchedEffect
+        while (true) {
+            AdminRepository.supportPresence(driverId).onSuccess { presence = it }
+            delay(30_000)
+        }
+    }
+    var open by rememberSaveable(driverId) { mutableStateOf(false) }
+    var detail by remember(driverId) { mutableStateOf<app.sabbaq.admin.AdminDriverDetail?>(null) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val p = presence
+            Text(listOfNotNull(p?.assignedName?.let { stringResource(R.string.ad_support_taken_by, it) },
+                    p?.viewingName?.let { stringResource(R.string.ad_support_viewing, it) }).joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (p?.viewingName != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f))
+            if (p != null) androidx.compose.material3.TextButton(onClick = {
+                scope.launch {
+                    AdminRepository.supportClaim(driverId, !p.mine).fold({ tick++ },
+                        { AdminToast.show(session.failureOf(it, if (ar) "تعذر تغيير من يتولى المحادثة." else "Could not change who handles it.")) })
+                }
+            }) { Text(stringResource(if (p.mine) R.string.ad_support_release else R.string.ad_support_take), style = MaterialTheme.typography.labelMedium) }
+            androidx.compose.material3.TextButton(onClick = {
+                open = !open
+                if (open && detail == null) scope.launch { AdminRepository.driverDetail(driverId).onSuccess { detail = it } }
+            }) { Text(stringResource(R.string.ad_support_driver_summary), style = MaterialTheme.typography.labelMedium) }
+        }
+        val d = detail
+        if (open && d != null) {
+            val r = d.row
+            Text(listOfNotNull(app.sabbaq.admin.AdminConsole.planLabel(r.plan), r.planUntil?.let(::formatDate), app.sabbaq.admin.AdminConsole.liveLabel(r.live)).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall)
+            val top = remember(d) { app.sabbaq.admin.ComplaintAssistant.scan(d).firstOrNull() }
+            top?.let { f ->
+                Text("• " + f.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                f.tell?.let { tell ->
+                    androidx.compose.material3.TextButton(onClick = {
+                        onSuggest((if (ar) "مرحبًا ${r.name.ifBlank { "" }}، " else "Hello ${r.name}, ").replace("  ", " ") + tell)
+                    }) { Text(stringResource(R.string.ad_support_suggest), style = MaterialTheme.typography.labelMedium) }
+                }
+            }
+        } else if (open) Text(stringResource(app.sabbaq.R.string.ref_loading), style = MaterialTheme.typography.bodySmall)
+    }
+}

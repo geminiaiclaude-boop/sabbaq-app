@@ -441,6 +441,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
         }
         if (AdminRoles.can(session.role, AdminRoles.Ability.JOURNEY)) item(key = "journey") { DriverJourneyCard(session, driverId, r.name, r.phone, reload) }
         item(key = "notes") { DriverNotesCard(session, driverId, reload) }
+        item(key = "timeline") { DriverTimelineCard(session, driverId) }
         item(key = "live") {
             SabbaqCard(title = stringResource(R.string.ad_the_app_now)) {
                 AdminFact(stringResource(R.string.ad_state), AdminConsole.liveLabel(r.live))

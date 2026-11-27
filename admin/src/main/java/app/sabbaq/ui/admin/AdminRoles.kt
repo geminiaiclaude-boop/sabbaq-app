@@ -37,6 +37,7 @@ object AdminRoles {
             "admin_offer_telemetry_for_driver", "admin_login_health", "admin_announce_to_driver",
             "admin_driver_zone_limit", "admin_offer_telemetry", "admin_offer_telemetry_overview", "admin_clear_file",
             "admin_sign_out_driver", "admin_linked_accounts",
+            "admin_support_presence", "admin_support_claim", "admin_canned_replies", "admin_driver_timeline", "admin_set_note_pin",
         ),
         PAYMENTS to setOf(
             "is_admin", "admin_session_status", "admin_home", "admin_driver_list", "admin_driver_detail", "admin_driver_notes",
@@ -44,6 +45,7 @@ object AdminRoles {
             "admin_revenue_report", "admin_code_stats", "admin_generate_codes", "admin_export_codes", "admin_revoke_code",
             "admin_grant_days", "admin_clear_file", "admin_list_codes", "admin_linked_accounts",
             "admin_refund_payment", "admin_revoke_batch", "admin_payment_requests_page", "admin_fraud_signals",
+            "admin_driver_timeline", "admin_set_note_pin",
         ),
     )
 

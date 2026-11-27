@@ -930,4 +930,19 @@
     <string name="ad_support_old_build">The driver is on an old build (%1$s): your photos and voice notes do not reach them. Write in words, and ask them to update.</string>
     <string name="ad_tell_copy">Copy the advice</string>
     <string name="ad_tell_whatsapp">Send on WhatsApp</string>
+    <string name="ad_note_pin">Pin</string>
+    <string name="ad_note_cat_billing">Billing</string>
+    <string name="ad_note_cat_technical">Technical</string>
+    <string name="ad_note_cat_warning">Warning</string>
+    <string name="ad_note_cat_vip">VIP</string>
+    <string name="ad_timeline_title">The driver's history</string>
+    <string name="ad_timeline_show">Show the history</string>
+    <string name="ad_timeline_empty">Nothing in their history yet.</string>
+    <string name="ad_support_taken_by">Handled by: %1$s</string>
+    <string name="ad_support_viewing">Reading now: %1$s</string>
+    <string name="ad_support_take">Take the conversation</string>
+    <string name="ad_support_release">Release it</string>
+    <string name="ad_support_save_reply">Save as a quick reply</string>
+    <string name="ad_support_suggest">Suggest a reply from the diagnosis</string>
+    <string name="ad_support_driver_summary">Driver summary</string>
 </resources>

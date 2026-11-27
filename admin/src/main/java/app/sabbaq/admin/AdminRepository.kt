@@ -593,7 +593,65 @@ object AdminRepository {
     }
 
     /** The administration's own notes on a driver (0122), newest first; never seen by the driver. */
-    data class DriverNote(val id: Long, val body: String, val author: String?, val authorId: String?, val at: Instant?)
+    data class DriverNote(val id: Long, val body: String, val author: String?, val authorId: String?, val at: Instant?,
+                          /** Pinned first and on the driver's page top, and its category (0141, audit 19 §8.7). */
+                          val pinned: Boolean = false, val category: String? = null)
+
+    val NOTE_CATEGORIES = listOf("billing", "technical", "warning", "vip")
+
+    suspend fun setNotePin(id: Long, pinned: Boolean, category: String?): Result<List<DriverNote>> {
+        if (category != null && category !in NOTE_CATEGORIES) return rejected()
+        return SupabaseClient.adminRpc("admin_set_note_pin", buildJsonObject { put("p_id", id); put("p_pinned", pinned); put("p_category", category) })
+            .mapCatching(::parseNotes)
+    }
+
+    /** Who holds a support conversation and who else reads it now (0141, audit 19 §8.3); asked with the conversation. */
+    data class SupportPresence(val assignedName: String?, val mine: Boolean, val viewingName: String?)
+
+    suspend fun supportPresence(driverId: String): Result<SupportPresence> {
+        if (!UUID_PATTERN.matches(driverId)) return rejected()
+        return SupabaseClient.adminRpc("admin_support_presence", buildJsonObject { put("p_driver", driverId) }).mapCatching { body ->
+            val o = json.parseToJsonElement(body) as JsonObject
+            if (o.bool("ok") != true) throw FeatureException(FeatureFailure.REJECTED, o.str("error"))
+            SupportPresence(o.str("assigned_name"), o.bool("mine") == true, o.str("viewing_name"))
+        }
+    }
+
+    suspend fun supportClaim(driverId: String, take: Boolean): Result<Unit> {
+        if (!UUID_PATTERN.matches(driverId)) return rejected()
+        return SupabaseClient.adminRpc("admin_support_claim", buildJsonObject { put("p_driver", driverId); put("p_take", take) }).mapCatching(::okOrRefused)
+    }
+
+    /** The administration's own quick replies (0141, audit 19 §8.5). */
+    data class CannedReply(val id: Long, val title: String, val body: String)
+
+    private fun parseCanned(body: String): List<CannedReply> = rows(body).mapNotNull { o ->
+        val id = (o["id"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: return@mapNotNull null
+        CannedReply(id, o.str("title") ?: return@mapNotNull null, o.str("body") ?: return@mapNotNull null)
+    }
+
+    suspend fun cannedReplies(): Result<List<CannedReply>> = SupabaseClient.adminRpc("admin_canned_replies").mapCatching(::parseCanned)
+
+    suspend fun saveCannedReply(title: String, body: String): Result<List<CannedReply>> {
+        if (title.trim().length !in 1..40 || body.trim().length !in 1..1000) return rejected("bad_reply")
+        return SupabaseClient.adminRpc("admin_save_canned_reply", buildJsonObject { put("p_id", null as Long?); put("p_title", title.trim()); put("p_body", body.trim()) })
+            .mapCatching { b ->
+                (runCatching { json.parseToJsonElement(b) as? JsonObject }.getOrNull())?.let { o -> throw FeatureException(FeatureFailure.REJECTED, o.str("error")) }
+                parseCanned(b)
+            }
+    }
+
+    suspend fun deleteCannedReply(id: Long): Result<List<CannedReply>> =
+        SupabaseClient.adminRpc("admin_delete_canned_reply", buildJsonObject { put("p_id", id) }).mapCatching(::parseCanned)
+
+    /** One line of a driver's story (0141, audit 19 §8.6). */
+    data class TimelineEvent(val at: Instant?, val kind: String, val what: String?, val by: String?)
+
+    suspend fun driverTimeline(driverId: String, before: Instant? = null): Result<List<TimelineEvent>> {
+        if (!UUID_PATTERN.matches(driverId)) return rejected()
+        return SupabaseClient.adminRpc("admin_driver_timeline", buildJsonObject { put("p_driver", driverId); put("p_before", before?.toString()) })
+            .mapCatching { body -> rows(body).map { o -> TimelineEvent(o.instant("at"), o.str("kind") ?: "audit", o.str("what"), o.str("by")) } }
+    }
 
     const val NOTE_MAX = 1000
 
@@ -616,7 +674,7 @@ object AdminRepository {
     internal fun parseNotes(body: String): List<DriverNote> = rows(body).mapNotNull { o ->
         val id = (o["id"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: return@mapNotNull null
         val text = o.str("body") ?: return@mapNotNull null
-        DriverNote(id, text, o.str("author"), o.str("author_id"), o.instant("at"))
+        DriverNote(id, text, o.str("author"), o.str("author_id"), o.instant("at"), o.bool("pinned") == true, o.str("category"))
     }
 
     /** The ride apps of [version]'s drivers alone (0093), or of the whole fleet. */

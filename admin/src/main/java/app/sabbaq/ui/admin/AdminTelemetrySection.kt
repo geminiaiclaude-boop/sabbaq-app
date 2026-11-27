@@ -1,5 +1,6 @@
 package app.sabbaq.ui.admin
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -138,7 +139,8 @@ internal fun AdminTelemetrySection(session: AdminSession, consume: () -> AdminRe
         when (val current = view) {
             is TelemetryView.Diagnosis -> diagnosisItems(current.result, open)
             is TelemetryView.Fleet -> fleetItems(current.result, onDiagnose = { id -> supportId = id; search() })
-            is TelemetryView.Login -> loginItems(current.result)
+            // A failed sign-in with a support id opens that phone's diagnosis (audit 19 §8.10).
+            is TelemetryView.Login -> loginItems(current.result) { id -> supportId = id; search() }
             null -> if (failed) item(key = "none") { Text((if (LocaleManager.isArabic()) "لا تتوفر نتائج مؤكدة." else "No confirmed results available."), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
@@ -187,7 +189,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.diagnosisItems(result
 }
 
 /** «مشاكل الدخول»: the state of sign-in in one line, who must act for each cause, and the latest failures. */
-private fun androidx.compose.foundation.lazy.LazyListScope.loginItems(result: AdminLoginHealth) {
+private fun androidx.compose.foundation.lazy.LazyListScope.loginItems(result: AdminLoginHealth, onDiagnose: (String) -> Unit = {}) {
     item(key = "login-head") {
         val headline = LoginHealth.headline(result)
         when {
@@ -238,7 +240,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.loginItems(result: Ad
         Text(stringResource(R.string.ad_latest_failed_attempts_search_by), style = MaterialTheme.typography.titleMedium)
     }
     itemsIndexed(result.recent, key = { index, _ -> "lr$index" }) { index, f ->
-        Text(buildString {
+        val id = f.supportId?.takeIf(app.sabbaq.admin.AdminDiagnostics.SUPPORT_ID::matches)
+        Text(modifier = if (id != null) Modifier.clickable { onDiagnose(id) } else Modifier, text = buildString {
             append("${index + 1}. "); append(formatDateTime(f.at)); append(" · "); append(LoginHealth.stageLabel(f.stage)); append(" · "); append(f.code)
             f.supportId?.let { append(stringResource(R.string.ad_support_id)); append(it) }
             f.maker?.let { append(" · "); append(it) }

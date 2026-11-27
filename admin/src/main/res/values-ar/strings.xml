@@ -930,4 +930,19 @@
     <string name="ad_support_old_build">السائق على نسخة قديمة (%1$s): لا تصله صورك ولا رسائلك الصوتية. اكتب له بالكلمات، واطلب منه التحديث.</string>
     <string name="ad_tell_copy">نسخ التوجيه</string>
     <string name="ad_tell_whatsapp">إرساله على واتساب</string>
+    <string name="ad_note_pin">تثبيت</string>
+    <string name="ad_note_cat_billing">الدفع</string>
+    <string name="ad_note_cat_technical">تقني</string>
+    <string name="ad_note_cat_warning">تحذير</string>
+    <string name="ad_note_cat_vip">مهم</string>
+    <string name="ad_timeline_title">سجل السائق</string>
+    <string name="ad_timeline_show">عرض السجل</string>
+    <string name="ad_timeline_empty">لا شيء في سجله بعد.</string>
+    <string name="ad_support_taken_by">يتولاها: %1$s</string>
+    <string name="ad_support_viewing">يقرؤها الآن: %1$s</string>
+    <string name="ad_support_take">تولي المحادثة</string>
+    <string name="ad_support_release">ترك المحادثة</string>
+    <string name="ad_support_save_reply">حفظ كرد سريع</string>
+    <string name="ad_support_suggest">اقترح ردًا من التشخيص</string>
+    <string name="ad_support_driver_summary">ملخص السائق</string>
 </resources>
