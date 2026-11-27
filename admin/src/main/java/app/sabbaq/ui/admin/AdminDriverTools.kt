@@ -49,11 +49,14 @@ internal fun DriverJourneyCard(session: AdminSession, driverId: String, name: St
     var journey by remember(driverId) { mutableStateOf<DriverJourney?>(null) }
     var failed by remember(driverId) { mutableStateOf(false) }
     var again by remember { mutableIntStateOf(0) }
+    val journeyScope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(driverId, reload, again) {
         AdminRepository.driverJourney(driverId).fold({ journey = it; failed = false }, {
-            // A lost session locks the panel (audit 05 M-03); an older journey on screen stays, its refresh failed.
-            session.failureOf(it, "")
+            // A lost session locks the panel (audit 05 M-03); an older journey on screen stays and the failed refresh is
+            // said (audit 19 M-06: it was swallowed).
+            val notice = session.failureOf(it, if (LocaleManager.isArabic()) "تعذر تحديث «أين وصل السائق»." else "Could not refresh «where the driver got to».")
             failed = journey == null
+            if (!failed) AdminToast.show(notice)
         })
     }
     SabbaqCard(title = stringResource(R.string.ad_journey_title), modifier = Modifier.testTag("admin-driver-journey")) {
@@ -92,6 +95,8 @@ internal fun DriverJourneyCard(session: AdminSession, driverId: String, name: St
                 SabbaqButton(stringResource(R.string.ad_journey_whatsapp), modifier = Modifier.testTag("admin-journey-whatsapp"), onClick = {
                     runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
                         android.net.Uri.parse(AdminInputs.whatsappLink(digits, message)))) }
+                        // Recorded like the journeys page records it, so another administrator sees the contact (audit 19 M-06).
+                        .onSuccess { journeyScope.launch { AdminRepository.journeyContact(driverId, known.step, "whatsapp") } }
                         .onFailure { AdminToast.show(failure(failedText)) }
                 })
             }

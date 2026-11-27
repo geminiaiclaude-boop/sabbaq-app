@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.verticalScroll
 import app.sabbaq.LocaleManager
 import app.sabbaq.admin.R
 import app.sabbaq.admin.AdminConsole
@@ -101,7 +102,16 @@ internal fun AdminJourneyPage(session: AdminSession, initialScope: String, onOpe
         }.onFailure { AdminToast.show(failure(openFailed)) }
     }
 
-    LazyColumn(Modifier.fillMaxSize().testTag("admin-journey"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // Picking a stage moves the list to its drivers (audit 19 M-07: the tap seemed to do nothing).
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(stage) {
+        if (stage == null) return@LaunchedEffect
+        // The stages card was just tapped, so it (or the filter below it) is on screen; the stage's card comes right after.
+        val seen = listState.layoutInfo.visibleItemsInfo
+        val anchor = seen.firstOrNull { it.key == "filter" }?.index ?: seen.firstOrNull { it.key == "stages" }?.let { it.index + 1 } ?: return@LaunchedEffect
+        runCatching { listState.animateScrollToItem(anchor + 1) }
+    }
+    LazyColumn(Modifier.fillMaxSize().testTag("admin-journey"), state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "head") {
             SabbaqCard(title = stringResource(R.string.jr_title), subtitle = stringResource(R.string.jr_sub)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -254,7 +264,8 @@ private fun GuideDialog(session: AdminSession, g: GuideDraft, noName: String, on
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(stringResource(R.string.jr_guide_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Scrolls: a stage of many steps and its error stay reachable on a small phone (audit 19 M-07).
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (single != null) {
                     Text(stringResource(R.string.jr_guide_to_one, single.name.ifBlank { noName }))
                     AdminField(stringResource(R.string.ad_title), title, { title = it }, maxLength = 80, enabled = !busy)
