@@ -128,3 +128,9 @@ The Edge function `ops-health` checks the server from outside it. To turn it on:
 `OPS_HEALTH_TOKEN` (32+ random characters) and, for an alert outside the app, `OPS_ALERT_WEBHOOK` (an https webhook, e.g.
 a Telegram or Slack incoming webhook); deploy it with verify_jwt off; and have an outside scheduler call it every 15 minutes
 with the header `x-ops-token` (a free cron service, or a GitHub Actions schedule, which needs your approval for workflows).
+
+## 0137–0138 (audits 14–15) — with the other pending migrations after the tests
+- Deploy the Edge function `storage-sweep` with verify_jwt off (it answers only the database's push secret); the daily job
+  `storage_sweep` (04:23) calls it. Redeploy `push-send` (it reads tokens through `push_tokens_page`) and `phone-access`.
+- The administration app must be the build that sends `p_client_id` (0138 revokes the inner signatures of
+  admin_grant_days, admin_generate_codes, admin_schedule_notification and admin_publish_announcement from accounts).
