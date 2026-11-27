@@ -118,7 +118,8 @@ Deno.serve(async (req: Request) => {
       const { error: undoError } = await supabase.auth.admin.deleteUser(created.user.id);
       if (undoError) await supabase.auth.admin.deleteUser(created.user.id);
       // A failed call is the server's fault, never «this number is registered» (audit A8-05).
-      return bindError ? json({ error: "server" }, 500) : json({ error: bound?.error ?? "taken" }, 409);
+      return bindError ? json({ error: "server" }, 500)
+        : bound?.error === "blocked" ? json({ error: "blocked" }, 403) : json({ error: bound?.error ?? "taken" }, 409);
     }
     return await session(email);
   }
