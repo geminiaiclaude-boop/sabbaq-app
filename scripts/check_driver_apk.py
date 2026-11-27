@@ -26,11 +26,10 @@ def sources(*dirs):
 
 
 # The «admin_…» words the shared code may carry, each for a reason (audit 07 H-04: subtracting whatever the shared code
-# held hid any function that moved there). Settings and fields the drivers' app reads, and the three server functions of
-# the administration's file cleanup that still live in SupabaseClient.
+# held hid any function that moved there). Settings and fields the drivers' app reads; the administration's file cleanup
+# lives in the admin app since audit 18 H3 (AdminFiles).
 SHARED_ADMIN_WORDS = {
     "admin_account", "admin_level", "admin_reaction", "admin_read_at", "admin_whatsapp", "admin_support_cleanup_at", "admin_receipt_cleanup_at",
-    "admin_clear_file", "admin_support_orphans", "admin_receipt_orphans",
 }
 
 

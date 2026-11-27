@@ -117,7 +117,7 @@ fun AdminPanel(
      */
     onOpenChange: (Boolean) -> Unit = {},
 ) {
-    val session = remember { AdminSession() }
+    val session = remember { AdminSession.current() }
     var attempt by remember { mutableIntStateOf(0) }
     var access by remember { mutableStateOf(Access.CHECKING) }
     var accessFailure by remember { mutableStateOf<FeatureFailure?>(null) }
@@ -136,9 +136,11 @@ fun AdminPanel(
         if (role?.isFailure == true) accessFailure = SupabaseClient.featureFailureOf(role.exceptionOrNull())
         access = when {
             role?.isFailure == true -> if (accessFailure == FeatureFailure.SESSION) Access.DENIED else Access.FAILED
+            // A grant never lifts the lock: only the phone's confirmation does (audit 18 C1: a check made again after a
+            // rotation opened a locked panel).
             result.getOrNull() == true -> Access.GRANTED.also {
                 session.role = AdminRoles.of(role?.getOrNull())
-                session.unlock(); everGranted = true
+                session.lockIfIdle(); everGranted = true
             }
             result.getOrNull() == false -> Access.DENIED.also { everGranted = false }
             // SESSION is now only a refusal (a renewal lost to the network is OFFLINE, audit 05 H-05).
@@ -153,10 +155,10 @@ fun AdminPanel(
         // Each sweep keeps its own day (audit 15 D-02): a receipt sweep that failed is tried at the next opening, not a
         // day later because the support sweep worked.
         if (now - app.sabbaq.Settings.supportCleanupAtMs >= 24 * 3_600_000L) {
-            if (SupabaseClient.adminDeleteSupportOrphans().isSuccess) app.sabbaq.Settings.supportCleanupAtMs = now
+            if (app.sabbaq.admin.AdminFiles.deleteSupportOrphans().isSuccess) app.sabbaq.Settings.supportCleanupAtMs = now
         }
         if (now - app.sabbaq.Settings.receiptCleanupAtMs >= 24 * 3_600_000L) {
-            if (SupabaseClient.adminDeleteReceiptOrphans().isSuccess) app.sabbaq.Settings.receiptCleanupAtMs = now
+            if (app.sabbaq.admin.AdminFiles.deleteReceiptOrphans().isSuccess) app.sabbaq.Settings.receiptCleanupAtMs = now
         }
     }
     // Inactivity locks the panel; the lock is checked again whenever the screen comes back.
@@ -201,7 +203,7 @@ fun AdminPanel(
                 // (audit A6-03: the same tap reopened the panel for anyone holding an unlocked phone).
                 else -> {
                     var unavailable by remember { mutableStateOf(false) }
-                    val confirm = rememberDeviceConfirm(onUnavailable = { unavailable = true }) { attempt++ }
+                    val confirm = rememberDeviceConfirm(onUnavailable = { unavailable = true }) { session.unlock(); attempt++ }
                     AdminGate(
                         if (unavailable) stringResource(R.string.adm_lock_unavailable) else session.locked.orEmpty(),
                         retry = { unavailable = false; confirm() },

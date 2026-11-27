@@ -61,8 +61,13 @@ internal fun AdminCapNote(shown: Int, cap: Int) {
         color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-class AdminSession {
-    var locked by mutableStateOf<String?>(null)
+/**
+ * The panel's lock and role. One per signed-in session, held by the process (audit 18 C1: the panel made a new one on
+ * every rotation or language change, unlocked, and the idle lock fell away). A process started again finds the panel
+ * locked: the phone's own confirmation opens it.
+ */
+class AdminSession(startLocked: Boolean = false) {
+    var locked by mutableStateOf<String?>(if (startLocked) startReason() else null)
         private set
     @Volatile private var lastActivity = SystemClock.elapsedRealtime()
 
@@ -106,6 +111,19 @@ class AdminSession {
 
     companion object {
         const val IDLE_LIMIT_MILLIS = 15 * 60 * 1000L
+
+        @Volatile private var held: AdminSession? = null
+
+        /** The session the panel shows; a new process starts locked. */
+        fun current(): AdminSession = held ?: synchronized(this) { held ?: AdminSession(startLocked = true).also { held = it } }
+
+        /** A fresh sign-in: open, nothing to confirm again. */
+        fun fresh() { synchronized(this) { held = AdminSession() } }
+
+        /** Signed out: the next one starts again. */
+        fun clear() { synchronized(this) { held = null } }
+
+        private fun startReason() = if (LocaleManager.isArabic()) "أكّد أنك صاحب الجوال لفتح اللوحة." else "Confirm it is you to open the panel."
     }
 }
 

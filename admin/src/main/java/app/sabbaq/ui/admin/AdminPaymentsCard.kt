@@ -153,7 +153,7 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
                     deleting = null
                     if (path != null) scope.launch {
                         busy = true
-                        SupabaseClient.adminDeleteFile("receipt", r.id.toString(), path).fold({
+                        app.sabbaq.admin.AdminFiles.deleteFile("receipt", r.id.toString(), path).fold({
                             message = success(if (ar) "حُذفت صورة الإيصال." else "The receipt photo was deleted.")
                             reload++
                         }, { message = session.failureOf(it, if (ar) "تعذر حذف الصورة. أعد المحاولة." else "Could not delete the photo. Try again.") })

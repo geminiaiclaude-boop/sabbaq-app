@@ -189,7 +189,7 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                         val id = message.id
                         val path = if (audio) message.audioPath else message.imagePath
                         if (id != null && path != null) scope.launch {
-                            SupabaseClient.adminDeleteFile(if (audio) "support_audio" else "support_image", id, path).fold(
+                            app.sabbaq.admin.AdminFiles.deleteFile(if (audio) "support_audio" else "support_image", id, path).fold(
                                 onSuccess = {
                                     notice = success(if (ar) "حُذف الملف." else "The file was deleted.")
                                     loadConversation(current, quiet = true)

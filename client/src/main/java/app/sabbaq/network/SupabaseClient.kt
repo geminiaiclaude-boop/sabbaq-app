@@ -559,30 +559,6 @@ object SupabaseClient {
         }) { response -> if (response.isSuccessful) Result.success(Unit) else Result.failure(FeatureException.fromStatus(response.code)) }
     }
 
-    /**
-     * The administration deletes a stored file (0035): a receipt photo ([kind] "receipt", [id] the
-     * payment request) or a support photo / voice note ("support_image" / "support_audio", [id] the
-     * message). The row forgets its path first, then the object goes (audit A6-04); repeating after a failure is safe,
-     * since deleting an object that is already gone succeeds.
-     */
-    suspend fun adminDeleteFile(kind: String, id: String, path: String): Result<Unit> {
-        val bucket = if (kind == "receipt") "receipts" else "support"
-        val pattern = if (kind == "receipt") RECEIPT_PATH else SupportConversation.FILE_PATH
-        if (kind !in setOf("receipt", "support_image", "support_audio") || !pattern.matches(path)) {
-            return Result.failure(FeatureException(FeatureFailure.REJECTED))
-        }
-        // The row first, the stored file after: a refused clear no longer leaves a request or message pointing at a file
-        // that is gone (audit A6-04). A file left by a failed delete is no row's, so the daily orphan cleanup takes it.
-        val body = adminRpc("admin_clear_file", buildJsonObject { put("p_kind", kind); put("p_id", id) }).getOrElse { return Result.failure(it) }
-        val ok = runCatching { (json.parseToJsonElement(body) as JsonObject)["ok"]?.jsonPrimitive?.booleanOrNull }.getOrNull() == true
-        if (!ok) return Result.failure(FeatureException(FeatureFailure.REJECTED))
-        val deleteBody = buildJsonObject { put("prefixes", JsonArray(listOf(JsonPrimitive(path)))) }.toString().toRequestBody(jsonMediaType)
-        featureCall({ token ->
-            requestBuilder(endpoint("storage/v1/object/$bucket")).header("Authorization", "Bearer $token").delete(deleteBody).build()
-        }) { response -> if (response.isSuccessful) Result.success(Unit) else Result.failure(FeatureException.fromStatus(response.code)) }
-        return Result.success(Unit)
-    }
-
     /** Deletes the driver's support photos and voice notes; called before the account is deleted. */
     suspend fun deleteMySupportFiles(): Result<Unit> = deleteMyFiles("support", SupportConversation.FILE_PATH)
 
@@ -595,34 +571,12 @@ object SupabaseClient {
         return deleteFolderFiles(bucket, folder, pattern)
     }
 
-    /** The administration deletes a driver's receipts and support files before deleting the account (0039). */
-    suspend fun adminDeleteDriverFiles(driverId: String): Result<Unit> {
-        deleteFolderFiles("receipts", driverId, RECEIPT_PATH).onFailure { return Result.failure(it) }
-        return deleteFolderFiles("support", driverId, SupportConversation.FILE_PATH)
-    }
-
     /**
-     * Support files no message names any more (0085: purged threads left them in storage): deleted in pages of 100;
-     * the number deleted. Only paths of the support files' own shape are ever deleted.
+     * Deletes [paths] from [bucket], a hundred per request; the server's storage policies decide what this account may
+     * delete. The administration app's file cleanup uses it (audit 18 H3: its functions left the shared code).
      */
-    suspend fun adminDeleteSupportOrphans(): Result<Int> = adminDeleteOrphans("admin_support_orphans", "support", SupportConversation.FILE_PATH)
-
-    /**
-     * Receipt photos no transfer request names any more, older than a day (0114 admin_receipt_orphans): deleted with the
-     * support sweep, once a day from an administrator's panel. Only names shaped like a receipt path are ever deleted.
-     */
-    suspend fun adminDeleteReceiptOrphans(): Result<Int> = adminDeleteOrphans("admin_receipt_orphans", "receipts", RECEIPT_PATH)
-
-    /** The paths in an orphan listing that match [pattern]; anything else in the answer is ignored, never deleted. */
-    fun orphanPaths(body: String, pattern: Regex): List<String> =
-        runCatching { (json.parseToJsonElement(body) as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull } }
-            .getOrDefault(emptyList()).filter { pattern.matches(it) }.distinct()
-
-    fun receiptOrphanPaths(body: String): List<String> = orphanPaths(body, RECEIPT_PATH)
-
-    private suspend fun adminDeleteOrphans(function: String, bucket: String, pattern: Regex): Result<Int> {
-        val body = adminRpc(function, buildJsonObject { put("p_limit", 500) }).getOrElse { return Result.failure(it) }
-        val paths = orphanPaths(body, pattern)
+    suspend fun deleteStorageObjects(bucket: String, paths: List<String>): Result<Unit> {
+        if (!Regex("^[a-z_]{3,32}$").matches(bucket)) return Result.failure(FeatureException(FeatureFailure.REJECTED))
         for (chunk in paths.chunked(100)) {
             val deleteBody = buildJsonObject { put("prefixes", JsonArray(chunk.map { JsonPrimitive(it) })) }.toString().toRequestBody(jsonMediaType)
             featureCall({ token ->
@@ -630,8 +584,14 @@ object SupabaseClient {
             }) { response -> if (response.isSuccessful) Result.success(Unit) else Result.failure(FeatureException.fromStatus(response.code)) }
                 .onFailure { return Result.failure(it) }
         }
-        return Result.success(paths.size)
+        return Result.success(Unit)
     }
+
+    /** Every file of [folder] in [bucket] whose path matches [pattern], deleted page by page (the storage policies decide). */
+    suspend fun deleteStorageFolder(bucket: String, folder: String, pattern: Regex): Result<Unit> = deleteFolderFiles(bucket, folder, pattern)
+
+    /** A receipt photo's path: the owner's folder and one uuid name. */
+    val receiptPath: Regex get() = RECEIPT_PATH
 
     private suspend fun deleteFolderFiles(bucket: String, folder: String, pattern: Regex): Result<Unit> {
         // Entries kept (not ours to delete) stay at the head of the listing: the next page starts past them, and the

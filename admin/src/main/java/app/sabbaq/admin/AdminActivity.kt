@@ -95,11 +95,13 @@ class AdminSessionModel : ViewModel() {
     fun signedIn() {
         failures = 0
         notice = null
+        app.sabbaq.ui.admin.AdminSession.fresh()
         route = AdminRoute.PANEL
     }
 
     fun signOut(reason: Int? = null) {
         job?.cancel()
+        app.sabbaq.ui.admin.AdminSession.clear()
         notice = reason
         route = AdminRoute.SIGN_IN
         NotificationCenter.clear()
@@ -132,6 +134,9 @@ class AdminActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // The recent-apps picture of the panel is hidden (audit 18 C2); the owner's own screenshots stay possible, which
+        // FLAG_SECURE would forbid (they are sent to support and development).
+        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         val session = ViewModelProvider(this)[AdminSessionModel::class.java]
         val loginFlow = ViewModelProvider(this)[LoginFlowModel::class.java]
         session.start()

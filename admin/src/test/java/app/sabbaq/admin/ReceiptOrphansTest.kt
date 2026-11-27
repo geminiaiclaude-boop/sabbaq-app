@@ -13,14 +13,14 @@ class ReceiptOrphansTest {
 
     @Test fun only_receipt_shaped_names_are_deleted() {
         val body = """["$a/$b.jpg", "$a/../$b.jpg", "$a/$b.png", "other/$b.jpg", "$a/$b.jpg", 7, null]"""
-        assertEquals(listOf("$a/$b.jpg"), SupabaseClient.receiptOrphanPaths(body))
-        assertEquals(emptyList<String>(), SupabaseClient.receiptOrphanPaths("""{"not":"a list"}"""))
+        assertEquals(listOf("$a/$b.jpg"), AdminFiles.receiptOrphanPaths(body))
+        assertEquals(emptyList<String>(), AdminFiles.receiptOrphanPaths("""{"not":"a list"}"""))
     }
 
     @Test fun the_sweep_runs_with_the_support_sweep() {
         val panel = File("src/main/java/app/sabbaq/ui/admin/AdminPanel.kt").readText()
-        assertTrue("SupabaseClient.adminDeleteReceiptOrphans()" in panel)
-        val client = File("../client/src/main/java/app/sabbaq/network/SupabaseClient.kt").readText()
-        assertTrue("adminDeleteOrphans(\"admin_receipt_orphans\", \"receipts\", RECEIPT_PATH)" in client)
+        assertTrue("AdminFiles.deleteReceiptOrphans()" in panel)
+        val files = File("src/main/java/app/sabbaq/admin/AdminFiles.kt").readText()
+        assertTrue("deleteOrphans(\"admin_receipt_orphans\", \"receipts\", SupabaseClient.receiptPath)" in files)
     }
 }

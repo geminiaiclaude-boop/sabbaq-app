@@ -13,7 +13,15 @@ object AdminRoles {
     const val PAYMENTS = "payments"
     val ALL = listOf(FULL, SUPPORT, PAYMENTS)
 
-    fun of(wire: String?): String = wire?.takeIf { it in ALL } ?: FULL
+    /** A role this panel does not know (a newer server's): nothing opens but the home page (audit 18 H1: it was full).
+     * A server before 0124 answers no role at all: full, as it was. */
+    const val UNKNOWN = "unknown"
+
+    fun of(wire: String?): String = when {
+        wire == null -> FULL
+        wire in ALL -> wire
+        else -> UNKNOWN
+    }
 
     /**
      * What a limited role may call: the server's private.admin_role_functions (0124, 0128), the same names
@@ -85,7 +93,8 @@ object AdminRoles {
     fun sections(role: String): List<AdminSection> = when (role) {
         SUPPORT -> listOf(AdminSection.HOME, AdminSection.DRIVERS, AdminSection.COMMS, AdminSection.DIAGNOSIS)
         PAYMENTS -> listOf(AdminSection.HOME, AdminSection.DRIVERS, AdminSection.PAYMENTS)
-        else -> AdminSection.entries
+        FULL -> AdminSection.entries
+        else -> listOf(AdminSection.HOME)
     }
 
     fun commsParts(role: String): List<CommsPart> = if (role == SUPPORT) listOf(CommsPart.SUPPORT) else CommsPart.entries
@@ -99,7 +108,8 @@ object AdminRoles {
         return when (role) {
             SUPPORT -> if (ar) "الدعم" else "Support"
             PAYMENTS -> if (ar) "المدفوعات" else "Payments"
-            else -> if (ar) "كاملة" else "Full"
+            FULL -> if (ar) "كاملة" else "Full"
+            else -> if (ar) "دور غير معروف لهذه النسخة" else "A role this version does not know"
         }
     }
 

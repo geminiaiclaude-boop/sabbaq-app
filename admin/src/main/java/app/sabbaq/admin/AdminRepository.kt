@@ -276,7 +276,7 @@ object AdminRepository {
         val refusal = SupabaseClient.adminRpc("admin_delete_account", buildJsonObject { put("p_driver", driverId); put("p_confirmation", "DELETE") })
             .mapCatching { body -> AdminControl.deletionCheck(json.parseToJsonElement(body) as JsonObject).refusal }
             .getOrElse { return Result.failure(it) }
-        if (refusal == null) runCatching { SupabaseClient.adminDeleteDriverFiles(driverId.lowercase()) }
+        if (refusal == null) runCatching { AdminFiles.deleteDriverFiles(driverId.lowercase()) }
         return Result.success(refusal)
     }
 
