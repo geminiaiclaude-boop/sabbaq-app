@@ -63,6 +63,11 @@ begin
     if r ->> 'error' is distinct from 'account_blocked' then raise exception 'EXPECTATION FAILED: past the cap a blocked fingerprint passed: %', r; end if;
     if not private.account_blocked(v_uid) then raise exception 'EXPECTATION FAILED: the account is not blocked'; end if;
     if not exists (select 1 from private.person_digests(v_uid) where digest = real_fp) then raise exception 'EXPECTATION FAILED: the real fingerprint is not the person''s'; end if;
+    -- A later fingerprint does not push the real one out.
+    delete from private.block_collateral where account_id = v_uid;
+    delete from private.blocklist where digest = real_fp;
+    perform public.report_device_fingerprint(repeat('f', 64));
+    if not exists (select 1 from private.person_digests(v_uid) where digest = real_fp) then raise exception 'EXPECTATION FAILED: a later fingerprint pushed the real one out'; end if;
     delete from private.blocklist where digest = real_fp;
     delete from public.drivers where id = v_uid;
     delete from auth.users where id = v_uid;
@@ -84,4 +89,24 @@ begin
     delete from private.trial_fingerprint_claims where fingerprint in (repeat('d', 64), repeat('e', 64));
     delete from public.drivers where id = v_uid;
     delete from auth.users where id = v_uid;
+end $$;
+
+-- H-05: the payments role takes no days away.
+do $$
+declare v_admin uuid := '13700000-0000-0000-0000-000000000006'; v_drv uuid := '13700000-0000-0000-0000-000000000007';
+begin
+    insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
+        (v_admin, 'h05a@test.invalid', '{"provider":"google"}', '{}'), (v_drv, 'h05d@test.invalid', '{"provider":"google"}', '{}');
+    insert into public.drivers (id, full_name, pro_until) values (v_drv, 'H05', now() + interval '30 days');
+    insert into public.admins (user_id, role) values (v_admin, 'payments');
+    perform set_config('request.jwt.claim.sub', v_admin::text, true);
+    perform set_config('request.path', '/rpc/admin_grant_days', true);
+    begin
+        perform public.admin_grant_days(v_drv, -30);
+        raise exception 'EXPECTATION FAILED: the payments role took days away';
+    exception when insufficient_privilege then null;
+    end;
+    delete from public.admins where user_id = v_admin;
+    delete from public.drivers where id = v_drv;
+    delete from auth.users where id in (v_admin, v_drv);
 end $$;
