@@ -615,11 +615,11 @@ revoke all on function private.places_fetch(double precision, double precision, 
 
 -- Feature 8 (audit 13 §8.8): the server's health in one answer for a check that runs outside it (the ops-health Edge
 -- function), so a database, cron or push failure is told even when the administration's inbox cannot be reached.
-create or replace function public.ops_health_probe(p_secret text) returns jsonb
+-- Served to the service key only (the ops-health function), never to a signed-in or anonymous caller.
+create or replace function public.ops_health_probe() returns jsonb
 language plpgsql stable security definer set search_path = pg_catalog, public as $$
 declare v_cron_failed bigint := 0; v_cron_late bigint := 0; v_net jsonb := private.pg_net_health_summary();
 begin
-    if not public.push_send_authorized(p_secret) then raise exception 'unauthorized' using errcode = '42501'; end if;
     begin
         select count(*) filter (where d.status = 'failed'), 0 into v_cron_failed, v_cron_late
         from cron.job_run_details d where d.start_time > now() - interval '1 hour';
@@ -633,9 +633,9 @@ begin
         'push_stuck', (select count(*) from public.push_queue where sent_at is null and created_at between now() - interval '1 hour' and now() - interval '5 minutes'),
         'functions_errors_1h', coalesce((v_net ->> 'errors_1h')::int, 0));
 end $$;
-revoke all on function public.ops_health_probe(text) from public, anon, authenticated;
+revoke all on function public.ops_health_probe() from public, anon, authenticated;
 do $$ begin
     if exists (select 1 from pg_roles where rolname = 'service_role') then
-        execute 'grant execute on function public.ops_health_probe(text) to service_role';
+        execute 'grant execute on function public.ops_health_probe() to service_role';
     end if;
 end $$;
