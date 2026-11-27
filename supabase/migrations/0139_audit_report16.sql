@@ -761,7 +761,8 @@ begin
         'lexicon', private.shared_lexicon_row(),
         'accept_signatures', coalesce((select jsonb_agg(a order by a.count desc) from (
             select provider, target_app_version, detail, sum(event_count) count from public.offer_telemetry_events
-            where received_at >= p_since and stage = 'ACCEPT_LEARNED' group by 1, 2, 3 limit 100) a), '[]'::jsonb),
+            where received_at >= p_since and stage = 'ACCEPT_LEARNED' group by 1, 2, 3
+            order by sum(event_count) desc limit 100) a), '[]'::jsonb),
         'misses', coalesce((select jsonb_agg(m order by m.count desc) from (
             select provider, target_app_version, stage, reason_code, sum(event_count) count from public.offer_telemetry_events
             where received_at >= p_since and stage in ('OFFER_NOT_PARSED', 'CONFIRMATION_TIMEOUT', 'ROOT_UNAVAILABLE', 'TREE_REJECTED')
@@ -769,7 +770,7 @@ begin
               and reason_code not in ('online_screen', 'not_offer_screen', 'trip_screen', 'cancel_screen', 'other_app')
               -- Only builds that still run: a stopped build's misses are not the ride app's (0076, 0079).
               and coalesce(private.app_code_of(app_version), 2147483647) >= coalesce(public.config_int('min_version_code'), 1)
-            group by 1, 2, 3, 4 limit 100) m), '[]'::jsonb),
+            group by 1, 2, 3, 4 order by sum(event_count) desc limit 100) m), '[]'::jsonb),
         'samples', jsonb_build_object(
             'new', (select count(*) from public.screen_samples where status = 'new'),
             'by_reason', coalesce((select jsonb_agg(r order by r.count desc) from (
@@ -1620,3 +1621,88 @@ begin
     return jsonb_build_object('ok', true, 'id', v_id, 'send_at', p_send_at);
 end $$;
 revoke all on function public.admin_schedule_notification(text, uuid, text, text, text, text, text, integer, timestamptz) from public, anon, authenticated;
+
+-- 4.7: the learning lists kept a random hundred and sorted those.
+create or replace function public.admin_lexicon_proposals() returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+begin
+    if not public.is_admin() then raise exception 'not_admin' using errcode = '42501'; end if;
+    return coalesce((select jsonb_agg(p order by p.status = 'awaiting_approval' desc, p.status = 'shadow' desc, p.shadow_hits desc, p.drivers desc) from (
+        select id, category, word, status, drivers, samples, shadow_hits, shadow_drivers, confirmed_by_manual, created_at, decided_at
+        from public.lexicon_proposals
+        where status in ('shadow', 'awaiting_approval', 'adopted', 'approved') or decided_at > now() - interval '30 days'
+        -- The hundred kept are the ones to decide first (4.7: an unordered limit could drop a waiting word).
+        order by status = 'awaiting_approval' desc, status = 'shadow' desc, shadow_hits desc, drivers desc
+        limit 100) p), '[]'::jsonb);
+end $$;
+revoke all on function public.admin_lexicon_proposals() from public, anon;
+grant execute on function public.admin_lexicon_proposals() to authenticated;
+
+create or replace function public.admin_app_stats(p_days int default 7, p_version text default null) returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+declare v jsonb;
+begin
+    if not public.is_admin() then raise exception 'not_admin' using errcode = '42501'; end if;
+    v := public.admin_app_stats_0112(p_days, p_version);
+    return v || jsonb_build_object('ride_versions', coalesce((select jsonb_agg(r order by r.first_seen desc) from (
+        select provider, target_app_version, min(received_at) first_seen, count(distinct ingested_by) drivers,
+               coalesce(sum(event_count) filter (where stage = 'CLICK_RESULT' and reason_code not like 'not\_dispatched%'), 0) taps,
+               coalesce(sum(event_count) filter (where stage = 'CONFIRMATION_CONFIRMED'), 0) confirmed,
+               coalesce(sum(event_count) filter (where stage = 'OFFER_DETECTED' and reason_code = 'new_offer'), 0) offers,
+               private.misses_per_offer(coalesce(sum(event_count) filter (where private.telemetry_is_read_miss(stage, reason_code)), 0),
+                   coalesce(sum(event_count) filter (where stage = 'OFFER_DETECTED' and reason_code is distinct from 'new_offer'), 0),
+                   coalesce(sum(event_count) filter (where stage = 'OFFER_DETECTED' and reason_code = 'new_offer'), 0)) read_misses
+        from public.offer_telemetry_events
+        where received_at >= now() - interval '48 hours' and target_app_version is not null
+          and provider in ('jeeny', 'bolt', 'petra')
+          and (p_version is null or app_version = p_version)
+          -- Running then, as every other figure of this card counts it (4.7: the current minimum version alone here).
+          and (p_version is not null or private.app_build_ran(app_version, received_at))
+        group by provider, target_app_version
+        having count(*) filter (where stage = 'CLICK_RESULT') > 0 or count(*) filter (where private.telemetry_is_read_miss(stage, reason_code)) > 0
+        order by min(received_at) desc limit 12) r), '[]'::jsonb));
+end $$;
+revoke all on function public.admin_app_stats(int, text) from public, anon;
+grant execute on function public.admin_app_stats(int, text) to authenticated;
+
+-- §7.5: an older audit page listed every action again, and each row's driver was matched as text.
+create or replace function public.admin_audit_log(p_before bigint default null, p_limit integer default 50, p_action text default null,
+                                                  p_actor text default null) returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+declare v_actor uuid;
+begin
+    perform public.require_admin();
+    if p_limit is null or p_limit not between 1 and 100 then raise exception 'bad_page' using errcode = '22023'; end if;
+    if p_action is not null and p_action !~ '^[a-z_]{1,48}$' then raise exception 'bad_action' using errcode = '22023'; end if;
+    if p_actor is not null and p_actor <> 'server' then
+        begin v_actor := p_actor::uuid; exception when others then raise exception 'bad_actor' using errcode = '22023'; end;
+    end if;
+    return jsonb_build_object(
+        'items', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'at', a.at, 'action', a.action, 'target', a.target,
+                    'detail', a.detail, 'actor', coalesce(u.email, u.phone, d.full_name), 'actor_id', a.actor, 'target_name', td.full_name) order by a.id desc)
+                from (select * from public.audit_log
+                      where (p_before is null or id < p_before) and (p_action is null or action = p_action)
+                        and (p_actor is null or (p_actor = 'server' and actor is null) or actor = v_actor)
+                      order by id desc limit p_limit) a
+                left join auth.users u on u.id = a.actor
+                left join public.drivers d on d.id = a.actor
+                left join public.drivers td on a.target ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' and td.id = a.target::uuid), '[]'::jsonb),
+        -- On the first page only, as the actors (§7.5): an older page read 90 days of actions again.
+        'actions', case when p_before is not null then '[]'::jsonb else coalesce((select jsonb_agg(action order by action)
+                from (select distinct action from public.audit_log where at > now() - interval '90 days') x), '[]'::jsonb) end,
+        'actors', case when p_before is not null then '[]'::jsonb else coalesce((select jsonb_agg(jsonb_build_object('id', coalesce(x.actor::text, 'server'),
+                    'label', case when x.actor is null then null else coalesce(u.email, u.phone, d.full_name, left(x.actor::text, 8)) end)
+                    order by x.actor is null, coalesce(u.email, u.phone, d.full_name))
+                from (select distinct l.actor from public.audit_log l
+                      where l.at > now() - interval '90 days'
+                        and (l.actor is null or exists (select 1 from public.admins m where m.user_id = l.actor))) x
+                left join auth.users u on u.id = x.actor
+                left join public.drivers d on d.id = x.actor), '[]'::jsonb) end);
+end $$;
+revoke all on function public.admin_audit_log(bigint, integer, text, text) from public, anon;
+grant execute on function public.admin_audit_log(bigint, integer, text, text) to authenticated;
+
+-- §7.3: reports that only read are marked so.
+alter function public.admin_offer_telemetry(text, timestamptz) stable;
+alter function public.admin_offer_telemetry_for_driver(uuid, timestamptz) stable;
+alter function public.admin_offer_telemetry_overview(timestamptz) stable;
