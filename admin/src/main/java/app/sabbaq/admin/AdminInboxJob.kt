@@ -57,7 +57,8 @@ class AdminInboxJob : JobService() {
 
     companion object {
         private const val JOB_ID = 61_001
-        private const val PERIOD_MS = 30 * 60_000L
+        // The shortest period JobScheduler keeps (audit 18 §8.1: urgent notices waited up to half an hour).
+        private const val PERIOD_MS = 15 * 60_000L
         private const val CHANNEL_ID = "sabbaq_admin_inbox"
         private const val PREFS = "sabbaq_admin_inbox"
         private const val KEY_ALERTED = "alerted"
@@ -154,6 +155,9 @@ class AdminInboxJob : JobService() {
                 .setPublicVersion(generic)
                 .setAutoCancel(true)
                 .setContentIntent(open)
+                // Quiet nights (audit 18 §8.8): a notice arrives without sound, the server's alarms still ring.
+                .setSilent(ctx.getSharedPreferences(AdminPrefs.FILE, Context.MODE_PRIVATE).getBoolean(AdminPrefs.QUIET_NIGHTS, false)
+                    && AdminPrefs.quietNow() && !AdminPrefs.alarm(title))
                 .build()
             runCatching { manager.notify(tag, BASE_ID, n) }
         }

@@ -170,7 +170,7 @@ fun AdminPanel(
             while (true) {
                 if (session.lockIfIdle()) break
                 // Woken at the moment the limit is reached, not up to half a minute after (audit 18 F1).
-                delay((AdminSession.IDLE_LIMIT_MILLIS - session.idleMillis()).coerceIn(1_000L, 30_000L))
+                delay((AdminSession.idleLimitMillis - session.idleMillis()).coerceIn(1_000L, 30_000L))
             }
         }
     }
@@ -240,7 +240,7 @@ private fun AdminCover(opaque: Boolean, content: @Composable () -> Unit) {
  * prompt (the keyguard intent is deprecated since Android 10); the intent stays only where the prompt cannot run.
  */
 @Composable
-private fun rememberDeviceConfirm(onUnavailable: () -> Unit, onConfirmed: () -> Unit): () -> Unit {
+internal fun rememberDeviceConfirm(onUnavailable: () -> Unit, onConfirmed: () -> Unit): () -> Unit {
     val context = androidx.compose.ui.platform.LocalContext.current
     val latest = androidx.compose.runtime.rememberUpdatedState(onConfirmed)
     val latestUnavailable = androidx.compose.runtime.rememberUpdatedState(onUnavailable)
@@ -336,6 +336,7 @@ private fun AdminWorkspace(session: AdminSession) {
             HomeTarget.Releases -> { section = AdminSection.SETTINGS; settingsPart = SettingsPart.RELEASES }
             HomeTarget.LoginProblems -> open(AdminRequest.LoginHealth)
             HomeTarget.Journey -> open(AdminRequest.OpenJourney(app.sabbaq.admin.DriverJourneys.NEW))
+            is HomeTarget.SupportId -> open(AdminRequest.DiagnoseSupportId(target.id))
         }
     }
     // Only what the role can use (0124); a section asked for outside it shows the home page.
@@ -433,7 +434,8 @@ private fun AdminWorkspace(session: AdminSession) {
             // Each section and part keeps its saved drafts while another one is open (review admin #14, #19).
             val pages = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
             pages.SaveableStateProvider(shownSection.name) { when (shownSection) {
-                AdminSection.HOME -> AdminHomeSection(h, homeFailure, homeLoading, onRefresh = { homeReload++ }, go = go, role = session.role)
+                AdminSection.HOME -> AdminHomeSection(h, homeFailure, homeLoading, onRefresh = { homeReload++ }, go = go, role = session.role,
+                    onLockNow = { session.lock(if (ar) "أُقفلت اللوحة." else "The panel is locked.") })
                 AdminSection.STATS -> AdminStatsSection(session, go)
                 AdminSection.DRIVERS -> AdminDriversSection(session, consume, open)
                 AdminSection.PAYMENTS -> Column(Modifier.fillMaxSize()) {

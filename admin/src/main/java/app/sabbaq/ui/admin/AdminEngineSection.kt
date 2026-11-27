@@ -324,7 +324,7 @@ internal fun AdminEngineSection(session: AdminSession) {
             confirm = stringResource(R.string.ad_drops_live_confirm),
             onConfirm = { engineAct(ask.done) { _ -> ask.call(true) } },
             onDismiss = { dropsAsk = null },
-        )
+         destructive = true)
     }
     rollbackFor?.let { p ->
         AdminConfirm(
@@ -334,7 +334,7 @@ internal fun AdminEngineSection(session: AdminSession) {
             confirm = stringResource(R.string.ad_roll_back),
             onConfirm = { act(if (ar) "تم التراجع عن السياسة ${p.version}." else "Policy ${p.version} rolled back.") { AdminEngine.rollback(p.version, "") } },
             onDismiss = { rollbackFor = null },
-        )
+         destructive = true)
     }
 }
 

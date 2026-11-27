@@ -99,6 +99,7 @@ internal sealed interface HomeTarget {
     data object Releases : HomeTarget
     data object LoginProblems : HomeTarget
     data object Journey : HomeTarget
+    data class SupportId(val id: String) : HomeTarget
 }
 
 /**
@@ -108,7 +109,7 @@ internal sealed interface HomeTarget {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AdminHomeSection(home: AdminHome?, failure: String?, refreshing: Boolean, onRefresh: () -> Unit, go: (HomeTarget) -> Unit,
-                               role: String = AdminRoles.FULL) {
+                               role: String = AdminRoles.FULL, onLockNow: () -> Unit = {}) {
     fun reaches(target: HomeTarget) = AdminRoles.reaches(role, target)
     var query by rememberSaveable { mutableStateOf("") }
     LazyColumn(Modifier.fillMaxSize().testTag("admin-home"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -118,10 +119,16 @@ internal fun AdminHomeSection(home: AdminHome?, failure: String?, refreshing: Bo
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                 label = { Text(stringResource(R.string.ad_find_a_driver_by_name)) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { if (query.isNotBlank()) go(HomeTarget.Drivers(DriverFilter.ALL, query.trim())) }),
+                // A support id (the hex the phone shows) opens its diagnosis; anything else finds drivers (audit 18 §8.6).
+                keyboardActions = KeyboardActions(onSearch = {
+                    val q = query.trim()
+                    if (q.isNotEmpty()) go(if (Regex("^[a-fA-F0-9]{16,64}$").matches(q) && reaches(HomeTarget.SupportId(q))) HomeTarget.SupportId(q.lowercase())
+                                           else HomeTarget.Drivers(DriverFilter.ALL, q))
+                }),
                 modifier = Modifier.fillMaxWidth().testTag("admin-home-search"),
             )
         }
+        item(key = "lock") { AdminLockSettings(onLockNow) }
         failure?.let { item(key = "failure") { SabbaqAnimatedMessage(it, SabbaqTone.Error) } }
         if (home == null) {
             item(key = "loading") {
@@ -434,6 +441,16 @@ internal fun AdminAdminsCard(session: AdminSession) {
                                 }
                             }
                         }
+                        // Signed out on every phone without losing the role (audit 18 §8.4: a phone lost with the panel open).
+                        if (!a.me && session.role == AdminRoles.FULL) TextButton(enabled = !busy, onClick = {
+                            scope.launch {
+                                busy = true
+                                AdminRepository.signOutDriver(a.userId, "admin_sign_out").fold(
+                                    { notice = success(if (ar) "سُجّل خروج ${a.label} من كل الأجهزة." else "${a.label} was signed out on every phone.") },
+                                    { notice = session.failureOf(it, if (ar) "تعذر تسجيل الخروج." else "Could not sign out.") })
+                                busy = false
+                            }
+                        }) { Text(stringResource(R.string.ad_admin_sign_out_all)) }
                         if (!a.me && l.size > 1) TextButton(onClick = { confirmRemove = a }, enabled = !busy) {
                             Text(stringResource(R.string.ad_remove), color = MaterialTheme.colorScheme.error)
                         }
@@ -466,7 +483,7 @@ internal fun AdminAdminsCard(session: AdminSession) {
             }
         },
         onDismiss = { confirmAdd = false },
-    )
+     destructive = true)
     confirmRemove?.let { a ->
         AdminConfirm(
             title = stringResource(R.string.ad_remove_an_administrator),
@@ -482,6 +499,35 @@ internal fun AdminAdminsCard(session: AdminSession) {
                 }
             },
             onDismiss = { confirmRemove = null },
-        )
+         destructive = true)
+    }
+}
+
+/**
+ * The panel's own lock (audit 18 §8.3, §8.8): lock it now, how long it may sit idle, and quiet nights for the inbox's
+ * notifications (sound only for the server's alarms between 01:00 and 07:00).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AdminLockSettings(onLockNow: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences(app.sabbaq.admin.AdminPrefs.FILE, android.content.Context.MODE_PRIVATE) }
+    var idle by remember { mutableStateOf(prefs.getLong(app.sabbaq.admin.AdminPrefs.IDLE_MS, AdminSession.IDLE_LIMIT_MILLIS)) }
+    var quiet by remember { mutableStateOf(prefs.getBoolean(app.sabbaq.admin.AdminPrefs.QUIET_NIGHTS, false)) }
+    app.sabbaq.ui.SabbaqCard(title = stringResource(R.string.ad_lock_title)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf(60_000L, 5 * 60_000L, 15 * 60_000L).forEach { ms ->
+                app.sabbaq.ui.SabbaqChip(selected = idle == ms, onClick = {
+                    idle = ms; AdminSession.idleLimitMillis = ms
+                    prefs.edit().putLong(app.sabbaq.admin.AdminPrefs.IDLE_MS, ms).apply()
+                }, label = { Text(stringResource(R.string.ad_lock_after, (ms / 60_000L).toInt())) })
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Switch(checked = quiet, onCheckedChange = { quiet = it; prefs.edit().putBoolean(app.sabbaq.admin.AdminPrefs.QUIET_NIGHTS, it).apply() })
+            Text(stringResource(R.string.ad_quiet_nights), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp))
+        }
+        app.sabbaq.ui.SabbaqButton(stringResource(R.string.ad_lock_now), onClick = onLockNow, style = app.sabbaq.ui.SabbaqButtonStyle.Secondary,
+            modifier = Modifier.testTag("admin-lock-now"))
     }
 }

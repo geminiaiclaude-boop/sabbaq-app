@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,7 +84,7 @@ class AdminSession(startLocked: Boolean = false) {
      * conversation before the lock fell.
      */
     fun lockIfIdle(): Boolean {
-        if (idleMillis() >= IDLE_LIMIT_MILLIS) lock(if (LocaleManager.isArabic()) "انتهت الجلسة بسبب عدم النشاط." else "The session ended due to inactivity.")
+        if (idleMillis() >= idleLimitMillis) lock(if (LocaleManager.isArabic()) "انتهت الجلسة بسبب عدم النشاط." else "The session ended due to inactivity.")
         return locked != null
     }
 
@@ -111,6 +112,9 @@ class AdminSession(startLocked: Boolean = false) {
 
     companion object {
         const val IDLE_LIMIT_MILLIS = 15 * 60 * 1000L
+
+        /** The idle limit the administrator chose (1, 5 or 15 minutes; audit 18 §8.3), set from the app's settings. */
+        @Volatile var idleLimitMillis: Long = IDLE_LIMIT_MILLIS
 
         @Volatile private var held: AdminSession? = null
 
@@ -143,11 +147,16 @@ internal val monoStyle @Composable get() = MaterialTheme.typography.bodyMedium.c
 @Composable
 internal fun AdminConfirm(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit,
                            destructive: Boolean = false) {
+    // A dangerous action asks the phone's own unlock first (audit 18 §8.2): a phone left open is not enough to delete,
+    // block, publish to the fleet or change an administrator. A phone with no lock has nothing to ask.
+    var unavailable by remember { mutableStateOf(false) }
+    val stepUp = rememberDeviceConfirm(onUnavailable = { unavailable = true }) { onDismiss(); onConfirm() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { Text(text) },
-        confirmButton = { TextButton(onClick = { onDismiss(); onConfirm() }) { Text(confirm, color = if (destructive) androidx.compose.material3.MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified) } },
+        text = { Text(if (unavailable) text + "\n\n" + stringResource(R.string.adm_lock_unavailable) else text) },
+        confirmButton = { TextButton(onClick = { if (destructive) stepUp() else { onDismiss(); onConfirm() } }) {
+            Text(confirm, color = if (destructive) androidx.compose.material3.MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(app.sabbaq.R.string.ss_cancel)) } },
     )
 }
@@ -200,7 +209,8 @@ internal fun AdminAskDialog(ask: AdminAsk?, onDone: () -> Unit) {
             Triple(stringResource(R.string.ad_ask_release_t), lines.joinToString("\n\n"), stringResource(R.string.ad_ask_publish))
         }
     }
-    AdminConfirm(title, text, confirm, onConfirm = ask.run, onDismiss = onDone)
+    // Every fleet-wide action is one the phone's owner confirms (§8.2).
+    AdminConfirm(title, text, confirm, onConfirm = ask.run, onDismiss = onDone, destructive = true)
 }
 
 /** One choice among a few, as chips: easier on a phone than a drop-down. */

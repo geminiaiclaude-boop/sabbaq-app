@@ -145,6 +145,15 @@ class AdminActivity : AppCompatActivity() {
         // The recent-apps picture of the panel is hidden (audit 18 C2); the owner's own screenshots stay possible, which
         // FLAG_SECURE would forbid (they are sent to support and development).
         if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
+        app.sabbaq.ui.admin.AdminSession.idleLimitMillis = getSharedPreferences(AdminPrefs.FILE, android.content.Context.MODE_PRIVATE)
+            .getLong(AdminPrefs.IDLE_MS, app.sabbaq.ui.admin.AdminSession.IDLE_LIMIT_MILLIS)
+        // A release whose signature is not ours, or a debugger on it, never opens the panel (audit 18 §8.7).
+        if (app.sabbaq.security.TamperInspector.tampered(this)) {
+            setContent { SabbaqTheme { Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.admin_tampered), style = MaterialTheme.typography.bodyLarge)
+            } } }
+            return
+        }
         val session = ViewModelProvider(this)[AdminSessionModel::class.java]
         val loginFlow = ViewModelProvider(this)[LoginFlowModel::class.java]
         session.start()

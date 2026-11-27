@@ -905,4 +905,10 @@
     <string name="ad_block_inspect_none">Not on the block list.</string>
     <string name="admin_resume_sign_out">Sign out</string>
     <string name="ad_send_days_ahead">Or days from today (8–89)</string>
+    <string name="ad_admin_sign_out_all">Sign out on every phone</string>
+    <string name="ad_lock_title">Panel lock</string>
+    <string name="ad_lock_after">After %1$d min idle</string>
+    <string name="ad_quiet_nights">Quiet nights: silent notices 1–7 am, except the server's alarms</string>
+    <string name="ad_lock_now">Lock the panel now</string>
+    <string name="admin_tampered">This is a modified copy of the administration app, so the panel does not open. Install the original.</string>
 </resources>

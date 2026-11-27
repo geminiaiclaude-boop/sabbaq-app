@@ -143,14 +143,14 @@ internal fun AdminDriverSecurityCard(session: AdminSession, driverId: String, na
                     stringResource0(ar, "تعذر تغيير الرقم.", "Could not change the number.")) {
                     AdminRepository.changeDriverPhone(driverId, phone, verified).onSuccess { phone = ""; verified = false }
                 }
-            }, onDismiss = { ask = null })
+            }, onDismiss = { ask = null }, destructive = true)
         "digest" -> AdminConfirm(stringResource(R.string.ad_sec_unblock_digest), stringResource(R.string.ad_sec_unblock_digest_q),
             stringResource(R.string.ad_sec_unblock_digest), onConfirm = {
                 ask = null
                 val d = digest ?: return@AdminConfirm
                 run(stringResource0(ar, "رُفع الحظر عن هذه البصمة.", "That digest's block was lifted."),
                     stringResource0(ar, "تعذر رفع الحظر عن البصمة.", "Could not lift that digest's block.")) { AdminRepository.unblockDigest(d, reason) }
-            }, onDismiss = { ask = null })
+            }, onDismiss = { ask = null }, destructive = true)
     }
 }
 

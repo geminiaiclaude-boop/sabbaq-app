@@ -133,7 +133,7 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
                 r.name ?: "—", app.sabbaq.ui.ArabicCount.months(r.months), amount),
             confirm = stringResource(if (approve) R.string.ad_approve_2 else R.string.ad_reject),
             onConfirm = { review(r, approve) }, onDismiss = { reviewing = null },
-        )
+         destructive = true)
     }
 
     receipt?.let { image ->

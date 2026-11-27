@@ -82,6 +82,7 @@ object AdminRoles {
             HomeTarget.Learning, HomeTarget.Engine, HomeTarget.Releases -> AdminSection.SETTINGS in sections
             HomeTarget.LoginProblems -> AdminSection.DIAGNOSIS in sections
             HomeTarget.Journey -> AdminSection.STATS in sections || AdminSection.DRIVERS in sections && can(role, Ability.JOURNEY)
+            is HomeTarget.SupportId -> AdminSection.DIAGNOSIS in sections
         }
     }
 

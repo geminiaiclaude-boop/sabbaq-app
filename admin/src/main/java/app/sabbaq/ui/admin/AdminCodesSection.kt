@@ -255,7 +255,7 @@ private fun CodeStatsCard(st: AdminCodeStats, session: AdminSession, onChanged: 
                         { n -> AdminToast.show(success(if (LocaleManager.isArabic()) "أُلغي $n كود من الدفعة." else "$n codes of the batch were revoked.")); onChanged() },
                         { AdminToast.show(session.failureOf(it, if (LocaleManager.isArabic()) "تعذر إلغاء الدفعة." else "Could not revoke the batch.")) })
                 }
-            }, onDismiss = { revoking = null })
+            }, onDismiss = { revoking = null }, destructive = true)
     }
     SabbaqCard(title = stringResource(R.string.ad_code_statistics)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

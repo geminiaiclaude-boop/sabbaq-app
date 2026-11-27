@@ -905,4 +905,10 @@
     <string name="ad_block_inspect_none">ليس في قائمة الحظر.</string>
     <string name="admin_resume_sign_out">تسجيل الخروج</string>
     <string name="ad_send_days_ahead">أو بعد كم يومًا من اليوم (8–89)</string>
+    <string name="ad_admin_sign_out_all">تسجيل خروجه من كل الأجهزة</string>
+    <string name="ad_lock_title">قفل اللوحة</string>
+    <string name="ad_lock_after">بعد %1$d د خمول</string>
+    <string name="ad_quiet_nights">ليالٍ هادئة: إشعارات بلا صوت من 1 إلى 7 صباحًا، إلا تنبيهات الخادم</string>
+    <string name="ad_lock_now">قفل اللوحة الآن</string>
+    <string name="admin_tampered">هذه نسخة معدّلة من تطبيق الإدارة، فلا تفتح اللوحة. ثبّت النسخة الأصلية.</string>
 </resources>
