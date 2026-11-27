@@ -922,4 +922,8 @@
     <string name="ad_ann_filter_all">الكل</string>
     <string name="ad_ann_filter_scheduled">مجدولة</string>
     <string name="ad_ann_copy">نسخ لإعلان جديد</string>
+    <string name="ad_social_unsaved">تعديل غير محفوظ</string>
+    <string name="ad_social_saved_at">حُفظ %1$s</string>
+    <string name="ad_social_hide_t">إخفاء %1$s عن السائقين؟</string>
+    <string name="ad_social_hide_q">يراه السائقون الآن؛ بعد الحفظ يختفي من تطبيقاتهم.</string>
 </resources>

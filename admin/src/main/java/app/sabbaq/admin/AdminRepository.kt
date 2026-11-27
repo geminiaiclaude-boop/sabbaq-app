@@ -355,6 +355,12 @@ object AdminRepository {
             .mapCatching { body -> okOrError(body) }
     }
 
+    // The social accounts' calls (audit 19 M-09: the card called the server itself).
+    suspend fun socialLinksBody(): Result<String> = SupabaseClient.adminRpc("admin_social_links")
+
+    suspend fun setSocialLink(kind: String, url: String?, enabled: Boolean): Result<String> =
+        SupabaseClient.adminRpc("admin_set_social_link", buildJsonObject { put("p_kind", kind); put("p_url", url); put("p_enabled", enabled) })
+
     // The announcement board's calls (audit 19 M-08: the card called the server itself, apart from every check here).
     suspend fun announcementsBody(): Result<String> = SupabaseClient.adminRpc("admin_announcements")
 

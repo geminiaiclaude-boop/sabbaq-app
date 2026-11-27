@@ -922,4 +922,8 @@
     <string name="ad_ann_filter_all">All</string>
     <string name="ad_ann_filter_scheduled">Scheduled</string>
     <string name="ad_ann_copy">Copy to a new one</string>
+    <string name="ad_social_unsaved">Not saved</string>
+    <string name="ad_social_saved_at">Saved %1$s</string>
+    <string name="ad_social_hide_t">Hide %1$s from drivers?</string>
+    <string name="ad_social_hide_q">Drivers see it now; once saved it disappears from their apps.</string>
 </resources>
