@@ -123,7 +123,7 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
     }
 
     val titleFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(AdminRequestTick.n) {
         when (val r = consume()) {
             is AdminRequest.NotifyDriver -> { targetId = r.driverId; targetName = r.name; segment = null; runCatching { titleFocus.requestFocus() } }
             AdminRequest.NotifyGroup -> { targetId = null; targetName = null; segment = DriverSegment.EXPIRING }

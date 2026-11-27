@@ -120,7 +120,7 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
     var deletingFile by remember { mutableStateOf<Pair<SupportMessage, Boolean>?>(null) }
     // The file being deleted: its button waits, so a second tap sends nothing (audit 19 M-04).
     var deletingPath by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(AdminRequestTick.n) {
         (consume() as? AdminRequest.MessageDriver)?.let { selected = it.driverId; reply = ""; pendingClientId = null; focusReply = true }
     }
 

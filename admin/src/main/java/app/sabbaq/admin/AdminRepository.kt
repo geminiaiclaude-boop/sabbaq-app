@@ -398,7 +398,8 @@ object AdminRepository {
             put("p_kind", kind); put("p_action", action.ifEmpty { null }); put("p_days", expiryDays.takeIf { it > 0 }); put("p_client_id", clientId)
         }).mapCatching { text ->
             val o = json.parseToJsonElement(text) as JsonObject
-            if (o.bool("ok") != true) throw FeatureException(FeatureFailure.REJECTED)
+            // The server's reason in words (audit 19 M-10: it was dropped).
+            if (o.bool("ok") != true) throw FeatureException(FeatureFailure.REJECTED, o.str("error"))
             o.int("count") ?: 0
         }
     }
@@ -534,7 +535,7 @@ object AdminRepository {
         if (!UUID_PATTERN.matches(driverId) || step !in StuckDrivers.STEPS || channel !in setOf("whatsapp", "call")) return rejected()
         return SupabaseClient.adminRpc("admin_journey_contact", buildJsonObject {
             put("p_driver", driverId); put("p_step", step); put("p_channel", channel)
-        }).mapCatching { body -> okOrError(body)?.let { throw FeatureException(FeatureFailure.REJECTED) } }
+        }).mapCatching { body -> okOrError(body)?.let { throw FeatureException(FeatureFailure.REJECTED, it) } }
     }
 
     /** How many drivers a guidance send reached, or the server's error code (nobody, bad_text, too_many, bad_step). */
@@ -571,7 +572,7 @@ object AdminRepository {
         return SupabaseClient.adminRpc("admin_renew_expired", buildJsonObject { put("p_days", days); put("p_apply", apply) })
             .mapCatching { body ->
                 val o = json.parseToJsonElement(body) as JsonObject
-                if ((o["ok"] as? JsonPrimitive)?.booleanOrNull != true) throw FeatureException(FeatureFailure.REJECTED)
+                if ((o["ok"] as? JsonPrimitive)?.booleanOrNull != true) throw FeatureException(FeatureFailure.REJECTED, (o["error"] as? JsonPrimitive)?.contentOrNull)
                 (o["count"] as? JsonPrimitive)?.intOrNull ?: 0
             }
     }
@@ -1061,7 +1062,8 @@ object AdminRepository {
         val text = SupportConversation.bodyFor(body, imagePath != null || audioPath != null)
         val filesOk = listOfNotNull(imagePath, audioPath).all { SupportConversation.FILE_PATH.matches(it) && it.startsWith("$driverId/") } &&
             (imagePath == null || imagePath.endsWith(".jpg")) && (audioPath == null || (audioPath.endsWith(".m4a") && SupportConversation.audioLengthOk(audioMs)))
-        if (!UUID_PATTERN.matches(driverId) || text == null || !filesOk) return rejected()
+        // The reply's id is checked like every other send's (audit 19 M-10).
+        if (!UUID_PATTERN.matches(driverId) || !UUID_PATTERN.matches(clientId) || text == null || !filesOk) return rejected()
         return SupabaseClient.adminRpc("admin_support_reply", buildJsonObject {
             put("p_driver", driverId); put("p_client_id", clientId); put("p_body", text)
             imagePath?.let { put("p_image_path", it) }

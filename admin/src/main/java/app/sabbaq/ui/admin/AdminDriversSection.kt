@@ -136,7 +136,7 @@ internal fun AdminDriversSection(session: AdminSession, consume: () -> AdminRequ
     // statistics on the new drivers; a driver's page opens over it and «back» returns to it.
     var showJourney by rememberSaveable { mutableStateOf(false) }
     var journeyScope by rememberSaveable { mutableStateOf(app.sabbaq.admin.DriverJourneys.ACTIVE) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(AdminRequestTick.n) {
         when (val r = consume()) {
             is AdminRequest.OpenDriver -> openDriver = r.driverId
             // Applied once here: the table's own effect ran again each time it came back from a driver's page.
@@ -555,10 +555,13 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                     pa.resetUntil?.let { AdminFact(stringResource(R.string.ad_password_code_valid_until), formatDateTime(it)) }
                     pa.lastLoginAt?.let { AdminFact(stringResource(R.string.ad_last_phone_sign_in), formatDateTime(it)) }
                     if (AdminRoles.can(session.role, AdminRoles.Ability.PHONE)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(modifier = Modifier.testTag("admin-verify-phone"), onClick = { phoneAsk = if (pa.verifiedAt == null) "verify" else "unverify" }) {
+                        TextButton(modifier = Modifier.testTag("admin-verify-phone"), enabled = !accountActing, onClick = { phoneAsk = if (pa.verifiedAt == null) "verify" else "unverify" }) {
                             Text(if (pa.verifiedAt == null) (stringResource(R.string.ad_confirm_the_number)) else (stringResource(R.string.ad_withdraw)))
                         }
-                        TextButton(modifier = Modifier.testTag("admin-reset-code"), onClick = { phoneAsk = "reset" }) { Text(stringResource(R.string.ad_code_for_a_new_password)) }
+                        // A blocked account gets no password code (the server refuses it, account_blocked): not offered.
+                        if (r.status != "banned") TextButton(modifier = Modifier.testTag("admin-reset-code"), enabled = !accountActing, onClick = { phoneAsk = "reset" }) {
+                            Text(stringResource(R.string.ad_code_for_a_new_password))
+                        }
                     }
                     phoneAsk?.let { what ->
                         AdminConfirm(

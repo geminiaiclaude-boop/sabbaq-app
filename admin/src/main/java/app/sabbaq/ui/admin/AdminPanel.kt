@@ -317,6 +317,7 @@ private fun AdminWorkspace(session: AdminSession) {
     var supportUnread by remember { mutableStateOf<Int?>(null) }
     val open: (AdminRequest) -> Unit = { next ->
         request = next
+        AdminRequestTick.n++
         when (next) {
             is AdminRequest.DiagnoseDriver, is AdminRequest.DiagnoseSupportId, AdminRequest.LoginHealth -> section = AdminSection.DIAGNOSIS
             is AdminRequest.NotifyDriver, AdminRequest.NotifyGroup -> { section = AdminSection.COMMS; commsPart = CommsPart.NOTIFICATIONS }
@@ -503,4 +504,9 @@ private fun AdminWorkspace(session: AdminSession) {
 @Composable
 private fun AdminScrollPage(content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
+}
+
+/** Moves with every request the panel hands a section, so a section already open reads the new one too (audit 19 M-10). */
+internal object AdminRequestTick {
+    var n by androidx.compose.runtime.mutableIntStateOf(0)
 }

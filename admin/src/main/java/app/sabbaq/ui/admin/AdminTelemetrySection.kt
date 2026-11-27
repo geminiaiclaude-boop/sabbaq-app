@@ -84,7 +84,7 @@ internal fun AdminTelemetrySection(session: AdminSession, consume: () -> AdminRe
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(AdminRequestTick.n) {
         when (val request = consume()) {
             is AdminRequest.DiagnoseDriver -> {
                 busy = true; notice = info((if (LocaleManager.isArabic()) "يجري تحميل تشخيص ${request.name}…" else "Loading ${request.name}'s diagnosis…"))
