@@ -23,7 +23,7 @@ begin
     perform pg_advisory_xact_lock(hashtext('phone_access_sender:' || v_sender));
     perform pg_advisory_xact_lock(hashtext('phone_access_phone:' || v_phone));
     if (select count(*) from private.phone_access_attempts where sender = v_sender and at > now() - interval '1 hour'
-        and outcome in ('wrong_password', 'wrong_reset', 'not_registered', 'taken', 'check_unknown')) >= coalesce(public.config_int('phone_access_sender_failures'), 30)
+        and outcome in ('wrong_password', 'wrong_reset', 'not_registered', 'taken', 'check_unknown', 'blocked')) >= coalesce(public.config_int('phone_access_sender_failures'), 30)
        or (select count(*) from private.phone_access_attempts where sender = v_sender and at > now() - interval '1 hour')
           >= coalesce(public.config_int('phone_access_sender_attempts'), 300)
        -- Feature 3 (audit 13 §8.3): new accounts from one sender in an hour (no SMS proves a number, so a script could
@@ -56,15 +56,16 @@ begin
         return jsonb_build_object('decision', 'weak_password');
     end if;
     if p_action = 'register' then
-        -- A blocked number, device or fingerprint opens no new account (audit 14 C-01; private.identity_blocked, 0137).
-        if private.identity_blocked(v_phone, v_device, v_fp) then
-            insert into private.phone_access_attempts (sender, phone, outcome) values (v_sender, v_phone, 'blocked');
-            return jsonb_build_object('decision', 'blocked');
-        end if;
         -- Never a number another account carries, a typed-in one included: a sign-up proves no possession (no SMS), so
         -- a number held by a squatter is the administration's to resolve (admin_verify_phone, account deletion).
         if v_found or private.phone_taken(v_phone, null, true) then
             insert into private.phone_access_attempts (sender, phone, outcome) values (v_sender, v_phone, 'taken');
+            return jsonb_build_object('decision', 'taken');
+        end if;
+        -- A blocked number, device or fingerprint opens no new account (audit 14 C-01; private.identity_blocked, 0137),
+        -- answered as a taken number and counted as a failure, so the answer never tells a number is blocked.
+        if private.identity_blocked(v_phone, v_device, v_fp) then
+            insert into private.phone_access_attempts (sender, phone, outcome) values (v_sender, v_phone, 'blocked');
             return jsonb_build_object('decision', 'taken');
         end if;
         insert into private.phone_access_attempts (sender, phone, outcome) values (v_sender, v_phone, 'register');

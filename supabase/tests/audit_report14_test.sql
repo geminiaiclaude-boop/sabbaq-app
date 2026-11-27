@@ -8,7 +8,10 @@ declare d jsonb; b jsonb; v_uid uuid := '13700000-0000-0000-0000-000000000001';
 begin
     insert into private.blocklist (digest, kind, reason) values (public.identity_digest('phone', '+966500013701'), 'phone', 'test');
     d := public.phone_access_decide('0500013701', null, null, 'secret12', null, 'register', 'c01');
-    if d ->> 'decision' <> 'blocked' then raise exception 'EXPECTATION FAILED: register with a blocked number: %', d; end if;
+    if d ->> 'decision' <> 'taken' then raise exception 'EXPECTATION FAILED: register with a blocked number: %', d; end if;
+    if not exists (select 1 from private.phone_access_attempts where phone = '+966500013701' and outcome = 'blocked') then
+        raise exception 'EXPECTATION FAILED: the blocked try is not counted';
+    end if;
     insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values (v_uid, 'phone-966500013701@users.sabbaq.invalid', '{}', '{}');
     b := public.phone_access_bind('0500013701', v_uid, null, null, 'secret12', 'سائق');
     if b ->> 'error' is distinct from 'blocked' then raise exception 'EXPECTATION FAILED: bind with a blocked number: %', b; end if;
