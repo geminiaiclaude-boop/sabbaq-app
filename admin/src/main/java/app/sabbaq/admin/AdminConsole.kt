@@ -187,7 +187,8 @@ object AdminConsole {
             deviceLinked = account.str("device_id") != null,
             createdAt = account.instant("created_at"),
         )
-        fun long(x: JsonObject?, k: String) = x?.int(k)?.toLong() ?: 0L
+        // Read as a long (audit 18 F3: an int first lost counts past two billion).
+        fun long(x: JsonObject?, k: String) = (x?.get(k) as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toLong() ?: 0L
         // A server before 0106 sends no «undecided»: the same rule from the counts it sends.
         fun undecided(x: JsonObject?) = if (x?.containsKey("undecided") == true) long(x, "undecided")
             else (long(x, "offers") - maxOf(long(x, "matched"), long(x, "confirmed")) - long(x, "rejected")).coerceAtLeast(0)
@@ -311,7 +312,7 @@ object AdminConsole {
             d.toMinutes() < 1 -> if (ar) "الآن" else "now"
             d.toMinutes() < 60 -> if (ar) "منذ ${d.toMinutes()} د" else "${d.toMinutes()} min ago"
             d.toHours() < 24 -> if (ar) "منذ ${d.toHours()} س" else "${d.toHours()} h ago"
-            else -> if (ar) "منذ ${d.toDays()} يوم" else "${d.toDays()} d ago"
+            else -> if (ar) "منذ " + app.sabbaq.ui.ArabicCount.days(d.toDays().toInt()) else "${d.toDays()} d ago"
         }
     }
 

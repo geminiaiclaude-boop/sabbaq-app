@@ -135,6 +135,7 @@ class AdminInboxJob : JobService() {
             manager.createNotificationChannel(NotificationChannel(CHANNEL_ID,
                 if (ar) "رسائل الإدارة" else "Administration messages", NotificationManager.IMPORTANCE_HIGH))
             val intent = Intent(ctx, AdminActivity::class.java).putExtra(EXTRA_OPEN_INBOX, true)
+                .putExtra(AdminDeepLink.EXTRA_TARGET, AdminDeepLink.targetOf(title))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             val open = PendingIntent.getActivity(ctx, BASE_ID, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             // An administration notice can name a driver or an amount: on a locked screen only a generic line shows, the

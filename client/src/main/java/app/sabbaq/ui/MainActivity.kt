@@ -965,7 +965,8 @@ private fun SabbaqDrawerSheet(
             }
             if (isAdmin) {
                 DrawerSectionTitle(stringResource(R.string.ma_sec_admin))
-                DrawerEntry(stringResource(R.string.ma_drawer_admin), Icons.Outlined.Tune, selected = true, onClick = {})
+                // The page already open: a tap closes the drawer onto it (audit 18 D5: it did nothing).
+                DrawerEntry(stringResource(R.string.ma_drawer_admin), Icons.Outlined.Tune, selected = true, onClick = onClose)
             }
             if (!isAuthenticated) {
                 DrawerEntry(stringResource(R.string.ma_sign_in), Icons.Outlined.AccountCircle, selected = false, onClick = onOpenLogin)

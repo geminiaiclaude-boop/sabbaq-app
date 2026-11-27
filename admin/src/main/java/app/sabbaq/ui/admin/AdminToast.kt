@@ -40,12 +40,15 @@ internal object AdminToast {
     /** Bumped by every new notice, so two equal texts in a row each show and each get their own time. */
     var shownCount by mutableIntStateOf(0)
         private set
-    private var lastShown: AdminNotice? = null
+    /** The notices shown lately, by identity: a card composing its old notice again (two cards on screen) never shows it
+     * again (audit 18 M4: only the last one was remembered). */
+    private val shown = ArrayDeque<AdminNotice>()
 
     /** Shows [notice] once: the same notice composed again (its card scrolled back into view) is not shown twice. */
     fun show(notice: AdminNotice) {
-        if (notice === lastShown) return
-        lastShown = notice
+        if (shown.any { it === notice }) return
+        shown.addLast(notice)
+        while (shown.size > 32) shown.removeFirst()
         current = notice
         shownCount++
     }
@@ -56,7 +59,7 @@ internal object AdminToast {
     fun lifetimeMs(notice: AdminNotice): Long? = if (notice.tone == SabbaqTone.Error) null else SHOW_MS
 
     /** Leaving the panel forgets what was shown. */
-    fun reset() { current = null; lastShown = null }
+    fun reset() { current = null; shown.clear() }
 }
 
 /** Hands a section's result to the floating bar instead of drawing it inside the card. */

@@ -129,6 +129,12 @@ class AdminActivity : AppCompatActivity() {
     private fun openInboxIfAsked(intent: android.content.Intent?) {
         if (intent?.getBooleanExtra(AdminInboxJob.EXTRA_OPEN_INBOX, false) != true) return
         intent.removeExtra(AdminInboxJob.EXTRA_OPEN_INBOX)
+        // A notice naming a page opens that page instead of the inbox (audit 18 M4).
+        intent.getStringExtra(AdminDeepLink.EXTRA_TARGET)?.let { target ->
+            intent.removeExtra(AdminDeepLink.EXTRA_TARGET)
+            AdminDeepLink.open(target)
+            if (AdminDeepLink.pending != null) return
+        }
         inboxRequests.intValue += 1
     }
 

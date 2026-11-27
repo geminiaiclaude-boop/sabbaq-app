@@ -5,7 +5,7 @@ import app.sabbaq.LocaleManager
 /**
  * The administration's input rules, pure so they are unit tested: Arabic and Persian digits are
  * accepted, money is parsed from text into halalas without floating point, and CSV fields are
- * neutralised against spreadsheet formula injection. Same rules as the server and the web panel.
+ * neutralised against spreadsheet formula injection. Same rules as the server.
  */
 object AdminInputs {
     private val ar: Boolean get() = LocaleManager.isArabic()

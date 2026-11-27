@@ -30,7 +30,7 @@ data class AdminEvent(
 )
 
 /**
- * The «تشخيص الشكوى» verdict for one driver, the same rules and wording as the web panel: the
+ * The «تشخيص الشكوى» verdict for one driver, the same rules and wording as the server's diagnosis: the
  * earliest place where offers stop, and whether support can fix it by guiding the driver or it
  * needs a release. Events arrive newest first, as admin_offer_telemetry returns them.
  */

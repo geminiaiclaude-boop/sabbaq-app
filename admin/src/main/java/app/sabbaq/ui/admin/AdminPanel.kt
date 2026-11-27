@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -167,8 +168,9 @@ fun AdminPanel(
         if (access != Access.GRANTED) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                session.lockIfIdle()
-                delay(30_000)
+                if (session.lockIfIdle()) break
+                // Woken at the moment the limit is reached, not up to half a minute after (audit 18 F1).
+                delay((AdminSession.IDLE_LIMIT_MILLIS - session.idleMillis()).coerceIn(1_000L, 30_000L))
             }
         }
     }
@@ -291,12 +293,10 @@ private fun AdminCentered(content: @Composable () -> Unit) {
 
 @Composable
 private fun AdminGate(message: String, retry: () -> Unit, retryText: String = "") {
-    run {
-        Column(Modifier.widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            SabbaqCard(title = stringResource(R.string.adm_panel_title)) {
-                SabbaqMessage(message, isError = true)
-                SabbaqButton(retryText.ifEmpty { stringResource(app.sabbaq.R.string.ss_retry) }, onClick = retry, modifier = Modifier.testTag("admin-retry"))
-            }
+    Column(Modifier.widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        SabbaqCard(title = stringResource(R.string.adm_panel_title)) {
+            SabbaqMessage(message, isError = true)
+            SabbaqButton(retryText.ifEmpty { stringResource(app.sabbaq.R.string.ss_retry) }, onClick = retry, modifier = Modifier.testTag("admin-retry"))
         }
     }
 }
@@ -341,7 +341,25 @@ private fun AdminWorkspace(session: AdminSession) {
     // Only what the role can use (0124); a section asked for outside it shows the home page.
     val allowed = AdminRoles.sections(session.role)
     val shownSection = section.takeIf { it in allowed } ?: AdminSection.HOME
-    BackHandler(enabled = shownSection != AdminSection.HOME) { section = AdminSection.HOME }
+    // Back returns to the section opened before, then home (audit 18 M4: it went home at once).
+    val visited = rememberSaveable(saver = androidx.compose.runtime.saveable.listSaver<androidx.compose.runtime.snapshots.SnapshotStateList<String>, String>(
+        save = { it.toList() }, restore = { it.toMutableStateList() })) { androidx.compose.runtime.mutableStateListOf<String>() }
+    var lastSection by rememberSaveable { mutableStateOf(shownSection.name) }
+    LaunchedEffect(shownSection) {
+        if (shownSection.name != lastSection) {
+            if (visited.lastOrNull() == shownSection.name) visited.removeAt(visited.lastIndex) else visited.add(lastSection)
+            while (visited.size > 10) visited.removeAt(0)
+            lastSection = shownSection.name
+        }
+    }
+    BackHandler(enabled = shownSection != AdminSection.HOME) {
+        section = visited.removeLastOrNull()?.let { name -> AdminSection.entries.firstOrNull { it.name == name } }?.takeIf { it in allowed } ?: AdminSection.HOME
+    }
+    // A tapped notice that names a place opens it once the panel is open (audit 18 M4, §8.5).
+    val deepLink = app.sabbaq.admin.AdminDeepLink.pending
+    LaunchedEffect(deepLink, session.locked) {
+        if (deepLink != null && session.locked == null) { app.sabbaq.admin.AdminDeepLink.pending = null; if (AdminRoles.reaches(session.role, deepLink)) go(deepLink) }
+    }
 
     // One poll feeds the home page and every badge, in every section.
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -349,14 +367,17 @@ private fun AdminWorkspace(session: AdminSession) {
     LaunchedEffect(lifecycleOwner, homeReload, session.locked) {
         if (session.locked != null) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var failures = 0
             while (true) {
-                homeLoading = true
+                // The spinner only for a first load: a refresh in the background does not flicker the page (audit 18 F2).
+                homeLoading = home == null
                 AdminRepository.home().fold(
-                    onSuccess = { home = it; homeFailure = null; supportUnread = null },
-                    onFailure = { homeFailure = session.failureOf(it, if (ar) "تعذر تحميل الرئيسية. تحقق من الاتصال." else "Could not load the home page. Check the connection.").text },
+                    onSuccess = { home = it; homeFailure = null; supportUnread = null; failures = 0 },
+                    onFailure = { failures++; homeFailure = session.failureOf(it, if (ar) "تعذر تحميل الرئيسية. تحقق من الاتصال." else "Could not load the home page. Check the connection.").text },
                 )
                 homeLoading = false
-                delay(HOME_POLL_MILLIS)
+                // Failing (offline, a server down): asked again less often, up to five minutes; back to every 30 s once it answers.
+                delay((HOME_POLL_MILLIS shl failures.coerceAtMost(4)).coerceAtMost(300_000L))
             }
         }
     }
@@ -417,14 +438,15 @@ private fun AdminWorkspace(session: AdminSession) {
                 AdminSection.DRIVERS -> AdminDriversSection(session, consume, open)
                 AdminSection.PAYMENTS -> Column(Modifier.fillMaxSize()) {
                     val payParts = AdminRoles.paymentsParts(session.role)
-                    if (paymentsPart !in payParts) paymentsPart = payParts.first()
+                    // A part outside the role shows the first allowed one; nothing is written while composing (audit 18 F4).
+                    val shownPay = paymentsPart.takeIf { it in payParts } ?: payParts.first()
                     AdminSubTabs(listOf(PaymentsPart.REQUESTS to (stringResource(R.string.ad_transfer_requests)),
                         PaymentsPart.REVENUE to (stringResource(R.string.ad_revenue)), PaymentsPart.CODES to stringResource(R.string.adm_sec_codes),
                         PaymentsPart.BANK to (stringResource(R.string.ad_bank_transfer))).filter { it.first in payParts },
-                        paymentsPart, { paymentsPart = it }, tag = { "admin-payments-${it.name.lowercase()}" },
+                        shownPay, { paymentsPart = it }, tag = { "admin-payments-${it.name.lowercase()}" },
                         badge = { if (it == PaymentsPart.REQUESTS) h?.pendingPayments ?: 0 else 0 })
                     Box(Modifier.weight(1f)) {
-                        when (paymentsPart) {
+                        when (shownPay) {
                             PaymentsPart.REQUESTS -> pages.SaveableStateProvider("payments-requests") { AdminScrollPage { AdminPaymentRequestsCard(session) } }
                             PaymentsPart.REVENUE -> pages.SaveableStateProvider("payments-revenue") { AdminScrollPage { AdminRevenueCard(session) } }
                             PaymentsPart.CODES -> pages.SaveableStateProvider("payments-codes") { AdminCodesSection(session) }
@@ -434,13 +456,13 @@ private fun AdminWorkspace(session: AdminSession) {
                 }
                 AdminSection.COMMS -> Column(Modifier.fillMaxSize()) {
                     val commParts = AdminRoles.commsParts(session.role)
-                    if (commsPart !in commParts) commsPart = commParts.first()
+                    val shownComms = commsPart.takeIf { it in commParts } ?: commParts.first()
                     if (!typing && commParts.size > 1) AdminSubTabs(listOf(CommsPart.SUPPORT to stringResource(R.string.adm_sec_support), CommsPart.NOTIFICATIONS to stringResource(R.string.adm_sec_notifications),
                         CommsPart.ANNOUNCEMENTS to (stringResource(R.string.ad_announcements)), CommsPart.SOCIAL to (stringResource(R.string.ad_sabbaq_accounts))).filter { it.first in commParts },
-                        commsPart, { commsPart = it }, tag = { "admin-comms-${it.name.lowercase()}" },
+                        shownComms, { commsPart = it }, tag = { "admin-comms-${it.name.lowercase()}" },
                         badge = { if (it == CommsPart.SUPPORT) badges[AdminSection.COMMS] ?: 0 else 0 })
                     Box(Modifier.weight(1f)) {
-                        pages.SaveableStateProvider("comms-" + commsPart.name) { when (commsPart) {
+                        pages.SaveableStateProvider("comms-" + shownComms.name) { when (shownComms) {
                             CommsPart.SUPPORT -> AdminSupportSection(session, consume, open, onUnread = { supportUnread = it })
                             CommsPart.NOTIFICATIONS -> AdminNotificationsSection(session, consume)
                             CommsPart.ANNOUNCEMENTS -> AdminAnnouncementsSection(session)

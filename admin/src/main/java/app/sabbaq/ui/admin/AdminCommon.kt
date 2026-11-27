@@ -47,7 +47,7 @@ internal fun failure(text: String) = AdminNotice(text, SabbaqTone.Error)
 
 /**
  * The admin session as the screen sees it: when the server refuses the session the whole panel
- * locks, and inactivity locks it after 15 minutes like the web panel.
+ * locks, and inactivity locks it after 15 minutes.
  */
 @Stable
 /**
@@ -141,12 +141,13 @@ internal val monoStyle @Composable get() = MaterialTheme.typography.bodyMedium.c
 
 /** Asks before an action that reaches every driver or cannot be undone. */
 @Composable
-internal fun AdminConfirm(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun AdminConfirm(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit,
+                           destructive: Boolean = false) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(text) },
-        confirmButton = { TextButton(onClick = { onDismiss(); onConfirm() }) { Text(confirm) } },
+        confirmButton = { TextButton(onClick = { onDismiss(); onConfirm() }) { Text(confirm, color = if (destructive) androidx.compose.material3.MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(app.sabbaq.R.string.ss_cancel)) } },
     )
 }
@@ -216,7 +217,7 @@ internal fun <T> AdminChoice(label: String, options: List<Pair<T, String>>, sele
     }
 }
 
-/** A field with its hint and its own error line, as the web panel shows them. */
+/** A field with its hint and its own error line. */
 @Composable
 internal fun AdminField(
     label: String,

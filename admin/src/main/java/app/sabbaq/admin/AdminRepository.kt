@@ -120,7 +120,7 @@ data class DiagnosedDriver(
  * Native administration: every call goes through SupabaseClient with the signed-in admin's
  * session, and the server's require_admin() decides access. Parsing is tolerant: one malformed
  * row is skipped, never the whole list. Inputs are checked with the same rules as the server and
- * the web panel, so a refused value never leaves the phone.
+ * the server, so a refused value never leaves the phone.
  */
 object AdminRepository {
     const val PAGE_SIZE = 100
