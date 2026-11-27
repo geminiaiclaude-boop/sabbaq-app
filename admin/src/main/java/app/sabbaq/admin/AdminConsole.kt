@@ -104,7 +104,7 @@ data class AdminAcceptLearning(val live: List<String>, val confirmed30d: Long, v
 
 /** Parsing and wording for the console; pure, so the rules are unit tested. */
 object AdminConsole {
-    private val ID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+    private val ID = AdminInputs.UUID
     private val ar: Boolean get() = LocaleManager.isArabic()
 
     fun plan(wire: String?): PlanState = when (wire) {

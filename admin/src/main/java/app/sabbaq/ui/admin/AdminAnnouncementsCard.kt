@@ -66,7 +66,7 @@ internal object AdminAnnouncements {
         val o = e as? JsonObject ?: return@mapNotNull null
         fun s(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
         fun n(k: String) = (o[k] as? JsonPrimitive)?.longOrNull ?: s(k)?.toLongOrNull() ?: 0L
-        val item = Announcements.parse(JsonArray(listOf(o)).toString()).firstOrNull() ?: return@mapNotNull null
+        val item = Announcements.parseOne(o) ?: return@mapNotNull null
         SentAnnouncement(item, s("audience") ?: "all", (o["live"] as? JsonPrimitive)?.booleanOrNull == true,
             s("ends_at")?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() }, n("shown"), n("clicked"),
             s("driver_name"), (o["scheduled"] as? JsonPrimitive)?.booleanOrNull == true,

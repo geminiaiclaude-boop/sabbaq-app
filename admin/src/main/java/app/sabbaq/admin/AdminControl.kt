@@ -133,7 +133,7 @@ object AdminControl {
 
     /** The audit log's own id for what the server did by itself (0113). */
     const val SERVER_ACTOR = "server"
-    private val UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+    private val UUID = AdminInputs.UUID
 
     fun admins(a: JsonArray?): List<AdminAccount> = a.orEmpty().mapNotNull { e ->
         val r = e as? JsonObject ?: return@mapNotNull null

@@ -134,7 +134,7 @@ object AdminRepository {
 
     private val json = Json { ignoreUnknownKeys = true }
     private val prettyJson = Json { prettyPrint = true }
-    private val UUID_PATTERN = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
+    private val UUID_PATTERN = AdminInputs.UUID
     private val VERSION_NAME = Regex("^[A-Za-z0-9._-]{1,32}$")
     private val PROFILE_ID = Regex("^[a-z0-9_]{2,32}$")
 
@@ -580,7 +580,9 @@ object AdminRepository {
     /** An announcement only [driverId] receives (0092); the server's error code, or null when it was sent. */
     suspend fun announceToDriver(driverId: String, title: String, body: String, icon: String, days: Int?,
                                  clientId: String = newClientId()): Result<String?> {
-        if (!UUID_PATTERN.matches(driverId)) return rejected()
+        if (!UUID_PATTERN.matches(driverId) || (days != null && days !in 1..365)) return rejected()
+        // The board's own rule (audit 19 N-05): a refusal named here, before the server is asked.
+        app.sabbaq.notifications.Announcements.error(title.trim(), body, icon, emptyList())?.let { return Result.success(it) }
         return SupabaseClient.adminRpc("admin_announce_to_driver", buildJsonObject {
             put("p_driver", driverId); put("p_title", title.trim()); put("p_body", body); put("p_icon", icon); put("p_days", days)
             put("p_client_id", clientId)

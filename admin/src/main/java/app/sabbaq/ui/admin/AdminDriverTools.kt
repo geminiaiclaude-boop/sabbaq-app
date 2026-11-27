@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -114,6 +115,8 @@ internal fun DriverAnnouncementCard(session: AdminSession, driverId: String, nam
     var title by androidx.compose.runtime.saveable.rememberSaveable(driverId) { mutableStateOf("") }
     var body by androidx.compose.runtime.saveable.rememberSaveable(driverId) { mutableStateOf("") }
     var days by androidx.compose.runtime.saveable.rememberSaveable(driverId) { mutableStateOf<Int?>(7) }
+    // The board's icons and a preview as the driver sees it (audit 19 N-05: «campaign» was fixed and nothing was shown).
+    var icon by androidx.compose.runtime.saveable.rememberSaveable(driverId) { mutableStateOf("campaign") }
     // One id per draft: a send repeated after a lost answer is the same announcement (0141, audit 19 H-04).
     var sendId by androidx.compose.runtime.saveable.rememberSaveable(driverId) { mutableStateOf(AdminRepository.newClientId()) }
     var busy by remember { mutableStateOf(false) }
@@ -127,6 +130,17 @@ internal fun DriverAnnouncementCard(session: AdminSession, driverId: String, nam
         AdminField(stringResource(R.string.ad_text), body, { body = it; sendId = AdminRepository.newClientId() },
             maxLength = app.sabbaq.notifications.Announcements.MAX_BODY, singleLine = false, minLines = 3, enabled = !busy)
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            app.sabbaq.notifications.Announcements.ICONS.forEach { name ->
+                SabbaqChip(selected = icon == name, onClick = { icon = name; sendId = AdminRepository.newClientId() }, enabled = !busy,
+                    label = { androidx.compose.material3.Icon(app.sabbaq.ui.announcementIcon(name), contentDescription = name, modifier = Modifier.size(20.dp)) })
+            }
+        }
+        if (title.isNotBlank()) app.sabbaq.ui.AnnouncementCard(app.sabbaq.notifications.Announcement(0, title.trim(), body, icon, emptyList()),
+            onButton = {}, onClose = {})
+        // A title alone is allowed; said, so it is a choice.
+        if (title.isNotBlank() && body.isBlank()) Text(stringResource(R.string.ad_driver_announce_no_body), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf<Int?>(1, 3, 7, 30, null).forEach { d ->
                 SabbaqChip(selected = days == d, onClick = { days = d }, enabled = !busy,
                     label = { Text(d?.let { stringResource(R.string.ad_days, it) } ?: stringResource(R.string.ad_until_stopped)) })
@@ -139,10 +153,10 @@ internal fun DriverAnnouncementCard(session: AdminSession, driverId: String, nam
         stringResource(R.string.ad_broadcast_3), onConfirm = {
             scope.launch {
                 busy = true
-                AdminRepository.announceToDriver(driverId, title, body, "campaign", days, sendId).fold({ error ->
+                AdminRepository.announceToDriver(driverId, title, body, icon, days, sendId).fold({ error ->
                     if (error == null) {
                         notice = success(if (ar) "أُرسل الإعلان إلى $name؛ يظهر له مرة واحدة عند فتحه سبّاق." else "Sent to $name; it shows once when they open Sabbaq.")
-                        title = ""; body = ""; sendId = AdminRepository.newClientId()""
+                        title = ""; body = ""; sendId = AdminRepository.newClientId()
                     } else notice = failure(AdminAnnouncements.errorText(error))
                 }, { notice = session.failureOf(it, if (ar) "تعذر إرسال الإعلان." else "Could not send the announcement.") })
                 busy = false

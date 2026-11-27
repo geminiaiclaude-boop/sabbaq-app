@@ -58,10 +58,12 @@ object Announcements {
 
     /** The server's list; anything the app cannot show safely is dropped, never shown half. */
     fun parse(body: String): List<Announcement> = runCatching { Json.parseToJsonElement(body) as JsonArray }.getOrNull().orEmpty()
-        .mapNotNull { e ->
-            val o = e as? JsonObject ?: return@mapNotNull null
+        .mapNotNull { e -> (e as? JsonObject)?.let(::parseOne) }
+
+    /** One announcement from its object, or null when the app cannot show it safely. */
+    fun parseOne(o: JsonObject): Announcement? = run {
             fun s(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
-            val id = (o["id"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null
+            val id = (o["id"] as? JsonPrimitive)?.longOrNull ?: return@run null
             val buttons = (o["buttons"] as? JsonArray).orEmpty().mapNotNull { b ->
                 val x = b as? JsonObject ?: return@mapNotNull null
                 AnnouncementButton((x["label"] as? JsonPrimitive)?.contentOrNull?.trim() ?: return@mapNotNull null,

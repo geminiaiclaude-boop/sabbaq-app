@@ -466,6 +466,11 @@ private fun ConversationView(
             }
         }
         AdminNoticeLine(notice)
+        // A driver on a build before the support layer sees no photo or voice note from here (audit 19 N-04): said where
+        // the reply is written, so it is written in words.
+        if (app.sabbaq.admin.AdminFleet.lacksSupportMedia(conversation?.appVersion)) app.sabbaq.ui.SabbaqMessage(
+            stringResource(R.string.ad_support_old_build, conversation?.appVersion.orEmpty()), tone = app.sabbaq.ui.SabbaqTone.Error,
+            modifier = Modifier.padding(horizontal = 8.dp))
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when {

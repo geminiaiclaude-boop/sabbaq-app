@@ -8,6 +8,9 @@ import app.sabbaq.LocaleManager
  * neutralised against spreadsheet formula injection. Same rules as the server.
  */
 object AdminInputs {
+    /** An account id as the server writes it (any UUID, either case); the one pattern the administration checks with (audit 19 N-06). */
+    val UUID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
     private val ar: Boolean get() = LocaleManager.isArabic()
 
     const val MIN_MINOR = 1L

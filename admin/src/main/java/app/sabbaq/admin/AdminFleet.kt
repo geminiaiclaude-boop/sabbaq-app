@@ -111,6 +111,15 @@ object AdminFleet {
         }.getOrNull()
     }
 
+    /** The first published build that shows the administration's photos and voice notes (0033; handbook «مراسلة الدعم»). */
+    const val SUPPORT_MEDIA_BUILD = "2.0.3-20261104.1518"
+
+    /** Whether a driver's build cannot show the administration's photos and voice notes; false when its name tells no code. */
+    fun lacksSupportMedia(version: String?): Boolean {
+        val code = version?.let(::codeOfName) ?: return false
+        return code < (codeOfName(SUPPORT_MEDIA_BUILD) ?: return false)
+    }
+
     /** Drivers a new minimum stops: on a build below it ([blocked]), and on builds whose name tells no code ([unknown]). */
     data class ReleaseImpact(val blocked: Long, val unknown: Long)
 

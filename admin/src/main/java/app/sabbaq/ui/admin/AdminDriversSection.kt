@@ -197,19 +197,25 @@ private fun DriversTable(session: AdminSession, state: DriversTableState, flash:
     var reload by remember { mutableIntStateOf(0) }
     var exporting by remember { mutableStateOf(false) }
     var renewing by remember { mutableStateOf(false) }
-    var pendingCsv by remember { mutableStateOf<Pair<String, Int>?>(null) }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     val saveFile = app.sabbaq.ui.rememberLauncherOrNull(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        val export = pendingCsv
-        pendingCsv = null
-        if (uri == null || export == null) return@rememberLauncherOrNull
+        // The file is chosen first, then the drivers are read and written into it (audit 19 N-03: the read file waited in
+        // memory for the picker and was lost when the screen was rebuilt meanwhile).
+        if (uri == null) return@rememberLauncherOrNull
         scope.launch {
+            exporting = true
+            val export = AdminRepository.exportDrivers().getOrElse {
+                notice = session.failureOf(it, if (ar) "تعذر تصدير السائقين." else "Could not export the drivers.")
+                exporting = false
+                return@launch
+            }
             val written = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(export.first.toByteArray(Charsets.UTF_8)) } != null }
                     .getOrDefault(false)
             }
+            exporting = false
             notice = if (written) success((if (ar) "حُفظ ملف فيه ${export.second} سائقًا. فيه أرقام جوالات: احفظه في مكان آمن." else "Saved a file with ${export.second} drivers. It holds phone numbers: keep it safe.") +
                 // At the server's limit the file is not every driver (audit 05 M-08).
                 (if (export.second >= AdminRepository.EXPORT_DRIVERS_CAP) " " + context.getString(R.string.ad_export_capped, AdminRepository.EXPORT_DRIVERS_CAP) else ""))
@@ -217,6 +223,12 @@ private fun DriversTable(session: AdminSession, state: DriversTableState, flash:
         }
     }
 
+    // The minute's refresh moves «quiet» only (audit 19 N-02: it waited like typing and flashed the spinner over the list).
+    var quietTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(quietTick) {
+        if (quietTick == 0) return@LaunchedEffect
+        AdminRepository.driverList(query, filter, offset, PAGE).onSuccess { page = it }
+    }
     LaunchedEffect(query, filter, offset, reload) {
         // Typing waits a moment so every letter is not a request.
         if (query.isNotEmpty()) delay(400L)
@@ -233,7 +245,7 @@ private fun DriversTable(session: AdminSession, state: DriversTableState, flash:
     LaunchedEffect(session.locked, tableLifecycle) {
         if (session.locked != null) return@LaunchedEffect
         tableLifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-            while (true) { delay(60_000L); if (session.lockIfIdle()) break; reload++ }
+            while (true) { delay(60_000L); if (session.lockIfIdle()) break; quietTick++ }
         }
     }
 
@@ -260,14 +272,7 @@ private fun DriversTable(session: AdminSession, state: DriversTableState, flash:
                 val message = notice ?: flash
                 AdminNoticeLine(message)
                 if (AdminRoles.can(session.role, AdminRoles.Ability.EXPORT_DRIVERS)) OutlinedButton(enabled = !exporting && saveFile != null, modifier = Modifier.testTag("admin-drivers-export"), onClick = {
-                    scope.launch {
-                        exporting = true
-                        AdminRepository.exportDrivers().fold(
-                            onSuccess = { csv -> pendingCsv = csv; saveFile?.launch("sabbaq_drivers.csv") },
-                            onFailure = { notice = session.failureOf(it, if (ar) "تعذر تصدير السائقين." else "Could not export the drivers.") },
-                        )
-                        exporting = false
-                    }
+                    saveFile?.launch("sabbaq_drivers.csv")
                 }) { Text(if (exporting) (stringResource(R.string.ad_exporting)) else (stringResource(R.string.ad_export_every_driver_csv))) }
                 if (AdminRoles.can(session.role, AdminRoles.Ability.RENEW_EXPIRED)) OutlinedButton(onClick = { renewing = true }, modifier = Modifier.testTag("admin-renew-expired")) {
                     Text(stringResource(R.string.ad_renew_expired))
