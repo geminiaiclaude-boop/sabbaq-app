@@ -89,3 +89,12 @@ Deno.test("a name keeps no control or invisible character, and a big body is ref
   const big = new Request("http://edge.test/", { method: "POST", headers: { "content-length": "9000" }, body: "x".repeat(9000) });
   assert((await handler(big)).status === 413, "413");
 });
+
+Deno.test("a streamed body past the limit is refused though it names no length (audit 13 EF-11)", async () => {
+  fake.reset();
+  const chunk = new TextEncoder().encode("x".repeat(4096));
+  const stream = new ReadableStream<Uint8Array>({ start(c) { for (let i = 0; i < 3; i++) c.enqueue(chunk); c.close(); } });
+  const res = await handler(new Request("http://edge.test/", { method: "POST", body: stream }));
+  assert(res.status === 413, "413");
+  assert(fake.log.length === 0, "nothing asked");
+});

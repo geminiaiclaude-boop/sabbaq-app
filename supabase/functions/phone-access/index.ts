@@ -29,6 +29,27 @@ async function sender(req: Request): Promise<string> {
   return [...new Uint8Array(digest)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// The body read up to [limit] bytes (audit 13 EF-11): the bytes actually read, a chunked body or a false
+// Content-Length included; null past the limit.
+async function cappedText(req: Request, limit: number): Promise<string | null> {
+  if (Number(req.headers.get("content-length") ?? "0") > limit) return null;
+  const reader = req.body?.getReader();
+  if (!reader) return "";
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) { await reader.cancel().catch(() => undefined); return null; }
+    parts.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) { all.set(p, at); at += p.byteLength; }
+  return new TextDecoder().decode(all);
+}
+
 async function session(email: string) {
   const { data, error } = await supabase.auth.admin.generateLink({ type: "magiclink", email });
   if (error || !data?.properties?.hashed_token) return json({ error: "session_failed" }, 500);
@@ -38,8 +59,9 @@ async function session(email: string) {
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "method" }, 405);
   // A sign-in body is a few hundred bytes (audit 13 EF-11).
-  if (Number(req.headers.get("content-length") ?? "0") > 8_192) return json({ error: "too_large" }, 413);
-  const body = await req.json().catch(() => null);
+  const text = await cappedText(req, 8_192);
+  if (text === null) return json({ error: "too_large" }, 413);
+  const body = (() => { try { return JSON.parse(text); } catch { return null; } })();
   const action = typeof body?.action === "string" ? body.action : "";
   const phone = typeof body?.phone === "string" ? body.phone.slice(0, 32) : "";
   const device = typeof body?.device_id === "string" ? body.device_id.slice(0, 64) : "";

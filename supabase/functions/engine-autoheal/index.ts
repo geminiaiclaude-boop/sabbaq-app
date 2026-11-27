@@ -91,6 +91,27 @@ function firstJsonObject(text: string): Record<string, unknown> | null {
   return null;
 }
 
+// The body read up to [limit] bytes (audit 13 EF-11): the bytes actually read, a chunked body or a false
+// Content-Length included; null past the limit.
+async function cappedText(req: Request, limit: number): Promise<string | null> {
+  if (Number(req.headers.get("content-length") ?? "0") > limit) return null;
+  const reader = req.body?.getReader();
+  if (!reader) return "";
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) { await reader.cancel().catch(() => undefined); return null; }
+    parts.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) { all.set(p, at); at += p.byteLength; }
+  return new TextDecoder().decode(all);
+}
+
 // Every answer is JSON and says what kind of failure it is, never the database's own words (audit 06 M-04).
 const reply = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -101,14 +122,16 @@ Deno.serve(async (req: Request) => {
   // The database's secret is 64 hex characters: anything else is refused here, before any call to the database (audit 13
   // EF-11), and a body past 16 KB before it is read.
   if (!/^[0-9a-f]{64}$/.test(given)) return reply({ error: "unauthorized" }, 401);
-  if (Number(req.headers.get("content-length") ?? "0") > 16_384) return reply({ error: "too_large" }, 413);
+
   const { data: authorized, error: authError } = given
     ? await supabase.rpc("autoheal_authorized", { p_secret: given })
     : { data: false, error: null };
   // A database that did not answer is not a wrong secret (push-send answers the same).
   if (authError) return reply({ error: "server" }, 503);
   if (authorized !== true) return reply({ error: "unauthorized" }, 401);
-  const { provider, version } = await req.json().catch(() => ({}));
+  const text = await cappedText(req, 16_384);
+  if (text === null) return reply({ error: "too_large" }, 413);
+  const { provider, version } = (() => { try { return JSON.parse(text); } catch { return {}; } })();
   // Checked before anything is noted or read: a wrong target reached the log and the samples before (audit 06 M-04).
   if (typeof provider !== "string" || typeof version !== "string"
       || !/^(jeeny|bolt|petra)$/.test(provider) || !/^[0-9]{1,4}(\.[0-9]{1,5}){0,3}$/.test(version)) {
