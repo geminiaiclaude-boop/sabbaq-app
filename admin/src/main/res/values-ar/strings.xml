@@ -959,4 +959,6 @@
     <string name="ad_driver_tab_journey">الرحلة والملاحظات</string>
     <string name="ad_driver_tab_activity">النشاط والشروط</string>
     <string name="ad_driver_tab_account">التحكم بالحساب</string>
+    <string name="ad_cycle">كود دورة القبول</string>
+    <string name="ad_cycle_hint">المدمج: %1$s. «machine» يشغّل دورة القبول على الآلة نفسها التي يشغّلها المحرك عن بعد (كود واحد للمسارين)، و«phone» دورة الجوال الخاصة. جرّبه على جوال واحد أولًا وقارن نسبة القبول.</string>
 </resources>

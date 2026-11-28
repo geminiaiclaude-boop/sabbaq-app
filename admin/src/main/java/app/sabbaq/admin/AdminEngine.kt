@@ -67,6 +67,8 @@ data class EngineDraft(
     val tapMethods: String = "",
     /** How a rooted phone writes its touch (schema 14, RootTap.WRITES); "" the built-in sendevent lines. */
     val tapRootWrite: String = "",
+    /** Which code runs the accept cycle (schema 14, TapRules.CYCLES); "" the phone's own. */
+    val tapCycle: String = "",
     /** Screen profiles as a JSON array (schema 5, docs/REMOTE_ENGINE_V5.md); "" none. */
     val profiles: String = "",
     /** Zone and place rules (schema 5), by key of EnginePolicy.ZONE_KEYS as typed; "" built-in. */
@@ -128,12 +130,13 @@ data class EngineDraft(
 
     /** The «tap» section, or null when every field keeps the built-in value. */
     private fun tap(): JsonObject? {
-        if (tapClimb.isBlank() && tapShare.isBlank() && tapMethods.isBlank() && tapRootWrite.isBlank()) return null
+        if (tapClimb.isBlank() && tapShare.isBlank() && tapMethods.isBlank() && tapRootWrite.isBlank() && tapCycle.isBlank()) return null
         return buildJsonObject {
             tapClimb.trim().takeIf { it.isNotEmpty() }?.let { v -> val n = v.toIntOrNull(); if (n != null) put("climb_hops", n) else put("climb_hops", v) }
             tapShare.trim().takeIf { it.isNotEmpty() }?.let { v -> val d = v.toDoubleOrNull(); if (d != null) put("max_target_share", d) else put("max_target_share", v) }
             if (tapMethods.isNotBlank()) putJsonArray("methods") { split(tapMethods).forEach { add(JsonPrimitive(it)) } }
             tapRootWrite.trim().takeIf { it.isNotEmpty() }?.let { put("root_write", it) }
+            tapCycle.trim().takeIf { it.isNotEmpty() }?.let { put("cycle", it) }
         }
     }
 
@@ -256,7 +259,7 @@ data class EngineDraft(
         private val EDITED_SECTIONS = setOf("lists", "timing", "switches", "reading", "tap", "zones", "decision")
         private val DECISION_FIELDS = setOf("destination_hold_ms", "max_holds", "clock_tamper_hours", "zone_hold_ms", "zone_holds", "place_terms")
         private val READING_FIELDS = setOf("jeeny_missing_minutes", "unknown_time", "jeeny_time_phrases")
-        private val TAP_FIELDS = setOf("climb_hops", "max_target_share", "methods", "root_write")
+        private val TAP_FIELDS = setOf("climb_hops", "max_target_share", "methods", "root_write", "cycle")
 
         /** What [of] cannot turn into fields: kept for [body] (see [passthrough]). */
         internal fun passthroughOf(body: JsonObject): JsonObject {
@@ -321,6 +324,7 @@ data class EngineDraft(
                 tapShare = (tap?.get("max_target_share") as? JsonPrimitive)?.content.orEmpty(),
                 tapMethods = (tap?.get("methods") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }.joinToString(", "),
                 tapRootWrite = (tap?.get("root_write") as? JsonPrimitive)?.content.orEmpty(),
+                tapCycle = (tap?.get("cycle") as? JsonPrimitive)?.content.orEmpty(),
                 profiles = body["profiles"]?.let { prettyJson.encodeToString(JsonElement.serializer(), it) }.orEmpty(),
                 missingMinutes = (reading?.get("jeeny_missing_minutes") as? JsonPrimitive)?.content.orEmpty(),
                 unknownTime = (reading?.get("unknown_time") as? JsonPrimitive)?.content.orEmpty(),
@@ -503,8 +507,9 @@ object AdminEngine {
             "max_target_share" -> "النقر: أطول هدف بين 0.05 و1.0."
             "methods" -> "النقر: الطرق من semantic وparent وgesture، بلا تكرار."
             "root_write" -> "النقر: كتابة لمسة root إما sendevent أو binary."
+            "cycle" -> "النقر: دورة القبول إما phone أو machine."
             else -> "النقر: حقل غير معروف."
-        } else "Tapping: climb 0–6, tallest target 0.05–1.0, methods from semantic, parent, gesture without repeats, root write sendevent or binary."
+        } else "Tapping: climb 0–6, tallest target 0.05–1.0, methods from semantic, parent, gesture without repeats, root write sendevent or binary, cycle phone or machine."
         if (code.startsWith("zones:") || code.startsWith("unknown_zones:")) return if (ar)
             "المناطق والأماكن: «${code.substringAfter(':')}» خارج حدوده (البُعد 1–50 كم، الحفظ 0–3600000، النطاق 0.2–3 درجة، الطريق 30000–600000، والمصادر من server وphone وphoton وnominatim بلا تكرار)."
             else "Zones and places: «${code.substringAfter(':')}» is out of bounds (distance 1–50 km, keep 0–3600000, region 0.2–3°, corridor 30000–600000, sources from server, phone, photon, nominatim without repeats)."

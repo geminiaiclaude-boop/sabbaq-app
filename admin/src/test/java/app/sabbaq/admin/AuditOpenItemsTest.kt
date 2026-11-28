@@ -47,6 +47,19 @@ class AuditOpenItemsTest {
             for (res in listOf("values", "values-ar")) assertTrue("$res $key", "name=\"$key\"" in File("src/main/res/$res/strings.xml").readText())
     }
 
+    /**
+     * §7.1: the panel is not rebuilt by turning the phone, a resize or a keyboard, so no section loses what it holds or
+     * cuts an action under way; the support outbox, whose send must outlive even a rebuild, is on the activity's model.
+     * Language and dark mode still rebuild it (each reads its strings and colours once).
+     */
+    @Test fun the_panel_keeps_its_state() {
+        val m = File("src/main/AndroidManifest.xml").readText()
+        val activity = m.substringAfter("android:name=\"app.sabbaq.admin.AdminActivity\"").substringBefore(">")
+        val changes = Regex("""android:configChanges="([^"]+)"""").find(activity)!!.groupValues[1].split("|").toSet()
+        assertTrue(changes.containsAll(setOf("orientation", "screenSize", "screenLayout", "smallestScreenSize", "keyboardHidden")))
+        assertFalse("locale" in changes || "uiMode" in changes)
+    }
+
     /** §8.9: the export takes the table's search and filter; the whole fleet asks as before. */
     @Test fun the_narrowed_export() {
         val repo = src("admin/AdminRepository.kt")

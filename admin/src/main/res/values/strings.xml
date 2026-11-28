@@ -959,4 +959,6 @@
     <string name="ad_driver_tab_journey">Journey and notes</string>
     <string name="ad_driver_tab_activity">Activity and conditions</string>
     <string name="ad_driver_tab_account">Account control</string>
+    <string name="ad_cycle">Accept cycle code</string>
+    <string name="ad_cycle_hint">Built in: %1$s. «machine» runs the accept cycle on the same machine the remote engine runs (one code for both paths); «phone» the phone’s own cycle. Try it on one phone first and compare the acceptance rate.</string>
 </resources>

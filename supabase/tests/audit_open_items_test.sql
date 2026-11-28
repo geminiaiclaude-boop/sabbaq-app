@@ -58,3 +58,8 @@ select pg_temp.expect142(private.engine_policy_errors('{"schema":14,"tap":{"root
 select pg_temp.expect142('schema_needs_14' = any(private.engine_policy_errors('{"schema":13,"tap":{"root_write":"binary"}}'::jsonb)), 'schema 13 cannot carry it');
 select pg_temp.expect142('tap:root_write' = any(private.engine_policy_errors('{"schema":14,"tap":{"root_write":"fast"}}'::jsonb)), 'only the known writes');
 select pg_temp.expect142((private.engine_policy_spec() ->> 'schema')::int = 14, 'the spec says 14');
+
+-- 0144: «tap.cycle» is a schema-14 tap key of two values.
+select pg_temp.expect142(private.engine_policy_errors('{"schema":14,"tap":{"cycle":"machine"}}'::jsonb) = '{}', 'schema 14 takes the cycle');
+select pg_temp.expect142('schema_needs_14' = any(private.engine_policy_errors('{"schema":13,"tap":{"cycle":"machine"}}'::jsonb)), 'schema 13 cannot carry it');
+select pg_temp.expect142('tap:cycle' = any(private.engine_policy_errors('{"schema":14,"tap":{"cycle":"js"}}'::jsonb)), 'only phone or machine');

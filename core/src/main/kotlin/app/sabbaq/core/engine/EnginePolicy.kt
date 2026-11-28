@@ -401,7 +401,7 @@ data class EnginePolicy(
         }
 
         /** How a rooted phone writes its touch (schema 14, audit 09 P0-3): older phones refuse the tap key. */
-        val SCHEMA14_KEYS = setOf("root_write")
+        val SCHEMA14_KEYS = setOf("root_write", "cycle")
 
         /** The notification path's switch and wait (schema 11): a policy using one is never served to older phones. */
         val SCHEMA11_KEYS = setOf("notification_accept", "notif_grace_ms")
@@ -717,8 +717,11 @@ data class EnginePolicy(
                 val rootWrite = obj["root_write"]?.let { v ->
                     (v as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it in RootTap.WRITES } ?: run { errors += "tap:root_write"; null }
                 }
+                val cycle = obj["cycle"]?.let { v ->
+                    (v as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it in TapRules.CYCLES } ?: run { errors += "tap:cycle"; null }
+                }
                 tap = TapRules(climb ?: TapRules().climbHops, share ?: TapRules().maxTargetShare, methods ?: TapRules.DEFAULT_METHODS,
-                    rootWrite ?: RootTap.WRITE_SENDEVENT)
+                    rootWrite ?: RootTap.WRITE_SENDEVENT, cycle ?: TapRules.CYCLE_PHONE)
             }
             val profiles = if (body.containsKey("profiles")) ScreenProfile.parseAll(body["profiles"], errors) else emptyList()
             var zones = ZoneRules()
@@ -779,7 +782,7 @@ data class EnginePolicy(
         }
 
         val READING_KEYS = setOf("jeeny_missing_minutes", "unknown_time", "jeeny_time_phrases")
-        val TAP_KEYS = setOf("climb_hops", "max_target_share", "methods", "root_write")
+        val TAP_KEYS = setOf("climb_hops", "max_target_share", "methods", "root_write", "cycle")
         val ZONE_KEYS = setOf("unknown_exclude_radius_km", "verdict_ttl_ms", "region_deg", "geocode_order", "corridor_every_ms")
         val ZONE_REGION = 0.2..3.0
         val ZONE_CORRIDOR = 30_000L..600_000L

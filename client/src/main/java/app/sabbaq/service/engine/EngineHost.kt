@@ -242,7 +242,7 @@ class EngineHost(
      * of the phone's own still waiting for its confirmation is finished by the phone first.
      */
     private fun hosting(): Boolean {
-        val hosts = RemoteEngine.hosts
+        val hosts = cycleHosted()
         if (hosts && !hostMode && flow.pending == null) {
             hostMode = true
             synchronized(bookingLock) { inFlight.forEach { it.set(true) }; inFlight.clear(); bookedFrame = null }
@@ -265,6 +265,10 @@ class EngineHost(
         return hostMode
     }
     @Volatile private var hostMode = false
+    /** The accept cycle's machine run on the phone itself (tap.cycle = "machine", audit 10 UPG-13). */
+    internal val localCycle by lazy { app.sabbaq.core.engine.remote.AcceptHost({ config() }) }
+    /** Whether a machine runs the cycle: the remote package's, or the phone's own when the policy says so. */
+    internal fun cycleHosted(): Boolean = RemoteEngine.hosts || config().policy.tap.cycle == app.sabbaq.core.engine.TapRules.CYCLE_MACHINE
 
     fun onEvent(event: AccessibilityEvent) {
         if (destroyed) return
@@ -684,7 +688,7 @@ class EngineHost(
     internal val hostDrain: Runnable = object : Runnable {
         override fun run() {
             if (destroyed) return
-            if (!RemoteEngine.hosts) { hostBacklog.clear(); return }
+            if (!cycleHosted()) { hostBacklog.clear(); return }
             while (true) {
                 val next = hostBacklog.first() ?: break
                 if (!hostCall(next)) { main.postDelayed(this, HOST_RETRY_MS); break }
@@ -695,7 +699,7 @@ class EngineHost(
 
     /** The answer the held ones waited for did not come within a read's time: it was lost, and they run as they are. */
     internal val hostFlush: Runnable = Runnable {
-        if (destroyed || !RemoteEngine.hosts) { hostOrder.clear(); return@Runnable }
+        if (destroyed || !cycleHosted()) { hostOrder.clear(); return@Runnable }
         val cfg = config()
         hostOrder.flush().forEach { hostRun(it, cfg) }
     }

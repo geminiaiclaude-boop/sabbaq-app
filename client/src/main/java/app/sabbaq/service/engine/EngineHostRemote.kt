@@ -65,10 +65,26 @@ internal fun EngineHost.hostSend(input: kotlinx.serialization.json.JsonObject) {
     // A command's answer (a tap's result, a refusal) goes back to the package at once, inside the same call; a
     // package looping on them would nest without end on the main thread. Past [HOST_MAX_DEPTH] the answer goes on the
     // next turn of the main thread instead (audit A3-04).
-    if (hostDepth >= HOST_MAX_DEPTH) { postSafe("host") { if (RemoteEngine.hosts) hostSend(input) }; return }
+    if (hostDepth >= HOST_MAX_DEPTH) { postSafe("host") { if (cycleHosted()) hostSend(input) }; return }
     val stampedInput = stamped(input)
     if (!hostBacklog.isEmpty) { hostBacklog.add(stampedInput); return }
     if (!hostCall(stampedInput)) { hostBacklog.add(stampedInput); main.removeCallbacks(hostDrain); main.postDelayed(hostDrain, HOST_RETRY_MS) }
+}
+
+/**
+ * One input to the accept cycle's machine (audit 10 UPG-13): the remote package's when it runs the cycle, else, with
+ * tap.cycle = "machine", the same machine (AcceptHost) on the phone itself, so the built-in path and the remote one are
+ * one code. The phone's machine answers at once; it is called by one thread at a time, as the package's isolate is.
+ */
+internal fun EngineHost.cycleCall(input: kotlinx.serialization.json.JsonObject, cfg: EngineConfig,
+                                  timeoutMs: Long = RemoteEngine.HOOK_TIMEOUT_MS, onMain: Boolean = true): RemoteEngine.HostCall = when {
+    RemoteEngine.hosts -> RemoteEngine.host(input, cfg, timeoutMs, onMain)
+    cfg.policy.tap.cycle == app.sabbaq.core.engine.TapRules.CYCLE_MACHINE ->
+        runCatching { RemoteEngine.HostCall.Answer(synchronized(localCycle) { localCycle.handle(input) }) }.getOrElse {
+            TelemetryRepository.trace(TelemetryStage.UPDATE_STATE, "rc_machine_fail", detail = app.sabbaq.ErrorWhere.of(it))
+            RemoteEngine.HostCall.Lost
+        }
+    else -> RemoteEngine.HostCall.Lost
 }
 
 /** One call on the main thread; false when the package could not take it yet. */
@@ -76,7 +92,7 @@ internal fun EngineHost.hostCall(input: kotlinx.serialization.json.JsonObject): 
     val cfg = config()
     hostDepth++
     try {
-        return when (val r = RemoteEngine.host(input, cfg)) {
+        return when (val r = cycleCall(input, cfg)) {
             is RemoteEngine.HostCall.Answer -> { hostApply(r.json, cfg); true }
             RemoteEngine.HostCall.Busy -> false
             RemoteEngine.HostCall.Lost -> true
@@ -109,11 +125,11 @@ internal fun EngineHost.hostRun(answer: kotlinx.serialization.json.JsonObject, c
  * the main thread's hook budget, so it gets a read's budget on the read thread; its commands run on the main thread.
  */
 internal fun EngineHost.hostDeliverRead(input: kotlinx.serialization.json.JsonObject) {
-    if (!RemoteEngine.hosts) return
+    if (!cycleHosted()) return
     val cfg = config()
-    val answer = (RemoteEngine.host(stamped(input), cfg, RemoteEngine.READ_TIMEOUT_MS, onMain = false) as? RemoteEngine.HostCall.Answer)?.json ?: return
+    val answer = (cycleCall(stamped(input), cfg, RemoteEngine.READ_TIMEOUT_MS, onMain = false) as? RemoteEngine.HostCall.Answer)?.json ?: return
     postSafe("host") {
-        if (!RemoteEngine.hosts) return@postSafe
+        if (!cycleHosted()) return@postSafe
         hostApply(answer, cfg)
         // The main thread's inputs that waited behind this read go now.
         if (!hostBacklog.isEmpty) { main.removeCallbacks(hostDrain); main.post(hostDrain) }
@@ -121,7 +137,7 @@ internal fun EngineHost.hostDeliverRead(input: kotlinx.serialization.json.JsonOb
 }
 
 /** Posts [input] to the package from any thread, on the main thread where its commands run. */
-internal fun EngineHost.hostPost(input: kotlinx.serialization.json.JsonObject) { postSafe("host") { if (RemoteEngine.hosts) hostSend(input) } }
+internal fun EngineHost.hostPost(input: kotlinx.serialization.json.JsonObject) { postSafe("host") { if (cycleHosted()) hostSend(input) } }
 
 internal fun EngineHost.hostNode(c: kotlinx.serialization.json.JsonObject): UiNode? = c.s("read")?.let { hostReads[it] }?.getOrNull(c.i("node") ?: -1)
 internal fun EngineHost.hostApp(name: String?) = RideApp.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
@@ -260,10 +276,10 @@ internal fun EngineHost.hostCommand(c: kotlinx.serialization.json.JsonObject, cf
                     clearHostTimers()
                     releaseHostScreens()
                     // Told, so the package does not wait for these timers for ever (audit A2-01).
-                    if (RemoteEngine.hosts) hostSend(kotlinx.serialization.json.buildJsonObject { put("e", "reset") })
+                    if (cycleHosted()) hostSend(kotlinx.serialization.json.buildJsonObject { put("e", "reset") })
                     return@Runnable
                 }
-                if (RemoteEngine.hosts) hostSend(kotlinx.serialization.json.buildJsonObject { put("e", "timer"); put("id", id) })
+                if (cycleHosted()) hostSend(kotlinx.serialization.json.buildJsonObject { put("e", "timer"); put("id", id) })
             }
             hostTimers[id] = r
             main.postDelayed(r, (c.i("ms") ?: 0).toLong().coerceIn(0L, 120_000L))

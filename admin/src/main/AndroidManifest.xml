@@ -38,9 +38,13 @@
         android:localeConfig="@xml/locales_config"
         android:theme="@style/Theme.Sabbaq">
 
+        <!-- Turning the phone, a window resize or a keyboard does not rebuild the panel (audit 19 §7.1): every section keeps
+             what was typed and loaded, and an action under way is not cut. Compose redraws for the new size itself. A
+             language or dark-mode change still rebuilds it, as each reads its strings and colours once. -->
         <activity
             android:name="app.sabbaq.admin.AdminActivity"
             android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

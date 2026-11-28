@@ -20,8 +20,16 @@ data class TapRules(
     val methods: List<String> = DEFAULT_METHODS,
     /** How a rooted phone writes its touch (schema 14, RootTap.WRITES); the reference's sendevent lines by default. */
     val rootWrite: String = RootTap.WRITE_SENDEVENT,
+    /**
+     * Which code runs the accept cycle when no remote package does (schema 14, audit 10 UPG-13): "phone" the host's own
+     * cycle, "machine" the cycle machine the remote package runs (AcceptHost), on the phone, so both paths are one code.
+     */
+    val cycle: String = CYCLE_PHONE,
 ) {
     companion object {
+        const val CYCLE_PHONE = "phone"
+        const val CYCLE_MACHINE = "machine"
+        val CYCLES = listOf(CYCLE_PHONE, CYCLE_MACHINE)
         val DEFAULT_METHODS = listOf("semantic", "parent", "gesture")
         val METHODS = setOf("semantic", "parent", "gesture")
         val CLIMB = 0..6
