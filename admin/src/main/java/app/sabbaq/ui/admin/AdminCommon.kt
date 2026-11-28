@@ -71,11 +71,11 @@ internal fun AdminCapNote(shown: Int, cap: Int) {
 class AdminSession(startLocked: Boolean = false) {
     var locked by mutableStateOf<String?>(if (startLocked) startReason() else null)
         private set
-    @Volatile private var lastActivity = SystemClock.elapsedRealtime()
+    @Volatile private var lastActivity = clock()
 
-    fun touch() { lastActivity = SystemClock.elapsedRealtime() }
+    fun touch() { lastActivity = clock() }
 
-    fun idleMillis(): Long = SystemClock.elapsedRealtime() - lastActivity
+    fun idleMillis(): Long = clock() - lastActivity
 
     fun lock(reason: String) { if (locked == null) locked = reason }
 
@@ -139,6 +139,9 @@ class AdminSession(startLocked: Boolean = false) {
 
         /** Where a role check outlives the screen that asked it. */
         private val roleScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
+
+        /** The elapsed clock (it counts deep sleep, so a phone left asleep is idle); a JVM test sets its own. */
+        @Volatile internal var clock: () -> Long = { SystemClock.elapsedRealtime() }
 
         /** The idle limit the administrator chose (1, 5 or 15 minutes; audit 18 §8.3), set from the app's settings. */
         @Volatile var idleLimitMillis: Long = IDLE_LIMIT_MILLIS

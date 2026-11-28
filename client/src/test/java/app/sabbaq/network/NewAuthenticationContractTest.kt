@@ -50,7 +50,7 @@ class NewAuthenticationContractTest {
 
     @Test
     fun `اللقطة ترتبط بجيل الجلسة وتمسح عند الالغاء`() {
-        val store = AuthSessionStore()
+        val store = AuthSessionStore(MonotonicClock { 0L })
         val attempt = store.beginAuthentication()
         assertTrue(store.activate(attempt, "session-token"))
 

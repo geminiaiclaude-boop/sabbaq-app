@@ -36,7 +36,8 @@ class AdminLogicTest {
         assertTrue(rules.cause.contains("الحد الأدنى"))
         val noDestination = diagnose(listOf(row("HEARTBEAT", 1, "healthy"), row("PACKAGE_SEEN", 9), row("OFFER_DETECTED", 3),
             row("REJECTED", 1, "fare_too_low"), row("REJECTED", 5, "destination_missing")).joinToString(","), beat("healthy"))
-        assertTrue(noDestination.advice.contains("بلا وجهة"))
+        // Fixed in Sabbaq's reading, not by the driver (handbook rule 13).
+        assertTrue(noDestination.advice.contains("الوجهة"))
         val keeper = diagnose(listOf(row("HEARTBEAT", 1, "healthy"), row("PAUSED", 1, "keeper_restore_timeout")).joinToString(","),
             """{"stage":"PAUSED","reason_code":"keeper_restore_timeout","occurred_at":"2026-10-26T11:00:00Z"},${beat("healthy")}""")
         assertEquals(AdminAction.USER, keeper.action)
@@ -170,7 +171,7 @@ class AdminLogicTest {
         assertEquals(mapOf("a11y" to true, "act" to false), AdminConsole.flags("a11y=1,act=0,mf=x"))
         val now = Instant.parse("2026-10-30T12:00:00Z")
         assertEquals("منذ 5 د", AdminConsole.ago(now.minusSeconds(300), now))
-        assertEquals("منذ 2 يوم", AdminConsole.ago(now.minusSeconds(2 * 86_400), now))
+        assertEquals("منذ يومين", AdminConsole.ago(now.minusSeconds(2 * 86_400), now))
         assertEquals(3L, AdminConsole.daysLeft(now.plusSeconds(2 * 86_400 + 3_600), now))
         assertNull(AdminConsole.daysLeft(now.minusSeconds(1), now))
         assertEquals("الأجرة خارج نطاقه", AdminConsole.reasonLabel("failed_price"))

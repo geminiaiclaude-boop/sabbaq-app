@@ -1217,7 +1217,7 @@ object SupabaseClient {
         // The account first, its files after (audit 03 H-04, as the administration's deletion, A6-04): files deleted first
         // were gone for good when the deletion itself then failed on the network. The files go with the token still in
         // memory; any a failed request leaves, no row names any more, so the daily orphan cleanup takes them
-        // (admin_receipt_orphans, admin_support_orphans).
+        // of the administration app.
         var deleted: String? = null
         val result = accountCall({ token ->
             authenticatedRequest(

@@ -10,7 +10,7 @@ import java.io.File
 
 /** Gemini audit report 03 (network, security, fleet, payments): each item that was true, held by a test. */
 class AuditReport03Test {
-    private fun src(path: String) = File("src/main/java/$path").readText()
+    private fun src(path: String) = app.sabbaq.SplitSources.read("src/main/java/$path")
 
     /** H-01: a sign-out between the saved session's exchange and its activation wins; the old session never returns. */
     @Test fun h01_a_sign_out_during_the_resume_wins() {

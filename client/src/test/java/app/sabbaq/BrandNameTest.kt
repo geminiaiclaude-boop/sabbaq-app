@@ -18,7 +18,7 @@ class BrandNameTest {
             .map { File(root, it) }
             .filter { it.exists() }
             // Build output (admin/ is a Gradle module since 2026-11-23) is written while the test runs: never read.
-            .flatMap { it.walkTopDown().onEnter { d -> d.name !in setOf("build", ".gradle", ".kotlin") }.filter(File::isFile).toList() }
+            .flatMap { it.walkTopDown().onEnter { d -> d.name !in setOf("build", ".gradle", ".kotlin", "__pycache__") }.filter(File::isFile).toList() }
             .filterNot { it.extension in setOf("ttf", "jar", "png", "webp") }
         assertTrue("nothing scanned", scanned.size > 50)
         val offenders = scanned.flatMap { file ->

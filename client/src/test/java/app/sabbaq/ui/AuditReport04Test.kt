@@ -7,7 +7,7 @@ import java.io.File
 
 /** Gemini audit report 04 (driver UI and resources): each item that was true, held by a test. */
 class AuditReport04Test {
-    private fun src(path: String) = File("src/main/java/$path").readText().replace("\r\n", "\n")
+    private fun src(path: String) = app.sabbaq.SplitSources.read("src/main/java/$path").replace("\r\n", "\n")
 
     /** 3.1, 3.2: a broken ready zone is skipped, and a corner removed under the finger is not dragged. */
     @Test fun r3_1_and_3_2_no_crash_on_zones() {
@@ -196,7 +196,7 @@ class AuditReport04Test {
             .joinToString("\n") { it.readText() }
         val screens = listOf(
             src("app/sabbaq/ui/LoginScreen.kt").let { s ->
-                listOf("private fun licenseErrorMessage(", "private fun activationErrorMessage(", "internal object TrialError").joinToString("\n") { s.substringAfter(it).substringBefore("\n}\n") }
+                listOf("internal fun licenseErrorMessage(", "internal fun activationErrorMessage(", "internal object TrialError").joinToString("\n") { s.substringAfter(it).substringBefore("\n}\n") }
             },
             src("app/sabbaq/ui/SubscriptionScreen.kt").let { s ->
                 listOf("fun subscriptionRequestError(", "fun directCodeError(").joinToString("\n") { s.substringAfter(it, "").substringBefore("\n}\n") }

@@ -10,7 +10,7 @@ import java.io.File
  * and a button downloads and installs the update, or opens the download page.
  */
 class ForcedUpdateLoginTest {
-    private val login = File("src/main/java/app/sabbaq/ui/LoginScreen.kt").readText()
+    private val login = app.sabbaq.SplitSources.read("src/main/java/app/sabbaq/ui/LoginScreen.kt")
 
     @Test fun the_update_message_names_the_installed_version() {
         assertTrue(login.contains("\"يلزم تحديث التطبيق قبل استخدام الخدمة\" -> updateRequiredMessage(context)"))
@@ -18,7 +18,7 @@ class ForcedUpdateLoginTest {
     }
 
     @Test fun the_sign_in_card_offers_the_update() {
-        assertTrue(login.contains("onUpdate = if (errorMessage != null && SupabaseClient.appUpdateRequired)"))
+        assertTrue(login.contains("onUpdate = if (!adminSignIn && errorMessage != null && SupabaseClient.appUpdateRequired)"))
         assertTrue(login.contains("Text(stringResource(R.string.login_update_now))"))
         // The installer runs with the application context; the download page is the one public link (audit A4).
         assertTrue(login.contains("app.sabbaq.fleet.ApkUpdater.update(context.applicationContext, release)"))

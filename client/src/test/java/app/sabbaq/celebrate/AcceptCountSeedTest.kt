@@ -26,7 +26,7 @@ class AcceptCountSeedTest {
     @Test fun the_licence_answer_carries_it_to_the_count() {
         val center = File("src/main/java/app/sabbaq/celebrate/CelebrationCenter.kt").readText()
         assertTrue("CelebrationRules.seededCount(local, server)" in center)
-        val client = File("src/main/java/app/sabbaq/network/SupabaseClient.kt").readText()
+        val client = app.sabbaq.SplitSources.read("src/main/java/app/sabbaq/network/SupabaseClient.kt")
         assertTrue("response[\"confirmed_accepts\"]" in client)
     }
 }

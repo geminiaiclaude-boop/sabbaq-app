@@ -16,7 +16,7 @@ class SupportConversationTest {
         assertEquals("مرحبا", SupportConversation.bodyFor("  مرحبا \n", hasAttachment = false))
         assertNull(SupportConversation.bodyFor("   ", hasAttachment = false))
         assertNull(SupportConversation.bodyFor("a".repeat(SupportConversation.MAX_LENGTH + 1), hasAttachment = false))
-        assertEquals(SupportConversation.MAX_LENGTH, SupportConversation.normalize("a".repeat(SupportConversation.MAX_LENGTH))!!.length)
+        assertEquals(SupportConversation.MAX_LENGTH, SupportConversation.bodyFor("a".repeat(SupportConversation.MAX_LENGTH), false)!!.length)
     }
 
     @Test

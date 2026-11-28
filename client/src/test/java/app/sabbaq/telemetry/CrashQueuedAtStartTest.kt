@@ -18,6 +18,6 @@ class CrashQueuedAtStartTest {
         assertTrue("init queues the crash", queued >= 0)
         assertTrue("before the loop (and its 20 s delay) starts", queued < init.indexOf("startLoop()"))
         val body = source.substring(source.indexOf("private fun queueCrashNow("))
-        assertTrue("into the persistent queue", body.substring(0, 400).contains("crashEventOnce(id, app, System.currentTimeMillis())?.let { enqueue(listOf(it)) }"))
+        assertTrue("into the persistent queue", body.substring(0, 400).contains("crashEventOnce(id, app, System.currentTimeMillis())?.let { enqueue(listOf(it)); commitCrashMarker(app) }"))
     }
 }

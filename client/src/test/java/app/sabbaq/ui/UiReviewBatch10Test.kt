@@ -12,7 +12,7 @@ import java.io.File
 /** The drivers' UI items of the batch-10 review (U1–U20); the administration's are in the admin app's tests. */
 class UiReviewBatch10Test {
     @After fun language() { LocaleManager.testLanguage = null }
-    private fun src(path: String) = File("src/main/java/app/sabbaq/$path").readText()
+    private fun src(path: String) = app.sabbaq.SplitSources.read("src/main/java/app/sabbaq/$path")
 
     /** U4: a reset code typed in Arabic-Indic digits is the same code. */
     @Test fun u4_reset_code_digits() {

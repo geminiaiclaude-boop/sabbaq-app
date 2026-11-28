@@ -8,7 +8,7 @@ import java.io.File
 
 /** Audit report 02 (2026-11-24): the wiring of the phone's services, held on the source as the project's wiring tests do. */
 class AuditReport02Test {
-    private fun src(path: String) = sequenceOf(File("src/main/java/$path"), File("client/src/main/java/$path")).first { it.exists() }.readText()
+    private fun src(path: String) = app.sabbaq.SplitSources.read(sequenceOf(File("src/main/java/$path"), File("client/src/main/java/$path")).first { it.exists() })
 
     /** H-02: the zone warm-up's lock is released whatever the wait's timeout did. */
     @Test fun h02_the_warm_up_lock_is_never_left_held() {
@@ -95,7 +95,7 @@ class AuditReport02Test {
         val h = (src("app/sabbaq/service/engine/EngineHost.kt") + "\n" + src("app/sabbaq/service/engine/EngineHostRemote.kt"))
         assertTrue("main.postDelayed(releaseIdleHost, HOST_IDLE_RELEASE_MS)" in h)
         assertTrue("if (hostTimers.isEmpty()) releaseHostScreens() else" in h)
-        assertTrue("clearHostTimers()\n                        releaseHostScreens()" in h.replace("\r\n", "\n"))
+        assertTrue("clearHostTimers()\n            releaseHostScreens()" in h.replace("\r\n", "\n"))
         assertTrue("\"source\" -> source" in h)
         assertFalse("\"source\" -> hostSource" in h)
     }
@@ -104,7 +104,7 @@ class AuditReport02Test {
     @Test fun m04_the_main_thread_does_no_store_work() {
         val t = src("app/sabbaq/telemetry/TelemetryRepository.kt")
         assertTrue("toEvent(id, emission, score, latencyMs, observedAt, withTargetVersion = false)" in t)
-        assertTrue("it.copy(targetAppVersion = installedVersion(it.provider))" in t)
+        assertTrue("next.copy(targetAppVersion = installedVersion(next.provider))" in t)
         for (store in listOf("app/sabbaq/stats/OfferDecisionLogStore.kt", "app/sabbaq/stats/OfferStatsStore.kt")) {
             val s = src(store)
             assertTrue(store, "writer.submit(lock" in s)

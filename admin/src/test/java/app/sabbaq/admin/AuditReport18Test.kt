@@ -14,6 +14,7 @@ import java.io.File
 /** Audit 18: the administration app's lock, role, links and alerts. */
 class AuditReport18Test {
     @Test fun c1_a_new_process_starts_locked_and_a_sign_in_opens() {
+        AdminSession.clock = { 1_000L }
         AdminSession.clear()
         assertNotNull("a new process is locked", AdminSession.current().locked)
         assertTrue("the same session after a rotation", AdminSession.current() === AdminSession.current())

@@ -312,7 +312,8 @@ object AdminConsole {
             d.toMinutes() < 1 -> if (ar) "الآن" else "now"
             d.toMinutes() < 60 -> if (ar) "منذ ${d.toMinutes()} د" else "${d.toMinutes()} min ago"
             d.toHours() < 24 -> if (ar) "منذ ${d.toHours()} س" else "${d.toHours()} h ago"
-            else -> if (ar) "منذ " + app.sabbaq.ui.ArabicCount.days(d.toDays().toInt()) else "${d.toDays()} d ago"
+            else -> if (ar) d.toDays().toInt().let { n -> when (n) { 1 -> "منذ يوم"; 2 -> "منذ يومين"; else -> "منذ " + app.sabbaq.ui.ArabicCount.days(n) } }
+                else "${d.toDays()} d ago"
         }
     }
 

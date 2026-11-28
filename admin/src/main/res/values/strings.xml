@@ -895,7 +895,7 @@
     <string name="ad_geo_audit_forget">Forget «%1$s» (%2$d drivers)</string>
     <string name="ad_geo_audit_top">Most used</string>
     <string name="ad_region_title">Where the fleet works (7 days)</string>
-    <string name="ad_region_sub">From each phone's newest region report</string>
+    <string name="ad_region_sub">From each phone’s newest region report</string>
     <string name="ad_region_none">No reports yet.</string>
     <string name="ad_region_line">%1$d drivers · %2$.1f working zones on average</string>
     <string name="ad_block_inspect_title">Block list lookup</string>
@@ -908,7 +908,7 @@
     <string name="ad_admin_sign_out_all">Sign out on every phone</string>
     <string name="ad_lock_title">Panel lock</string>
     <string name="ad_lock_after">After %1$d min idle</string>
-    <string name="ad_quiet_nights">Quiet nights: silent notices 1–7 am, except the server's alarms</string>
+    <string name="ad_quiet_nights">Quiet nights: silent notices 1–7 am, except the server’s alarms</string>
     <string name="ad_lock_now">Lock the panel now</string>
     <string name="admin_tampered">This is a modified copy of the administration app, so the panel does not open. Install the original.</string>
     <string name="jr_capped">The page shows the newest %1$d of %2$d drivers; the counts and shares are theirs only.</string>
@@ -935,7 +935,7 @@
     <string name="ad_note_cat_technical">Technical</string>
     <string name="ad_note_cat_warning">Warning</string>
     <string name="ad_note_cat_vip">VIP</string>
-    <string name="ad_timeline_title">The driver's history</string>
+    <string name="ad_timeline_title">The driver’s history</string>
     <string name="ad_timeline_show">Show the history</string>
     <string name="ad_timeline_empty">Nothing in their history yet.</string>
     <string name="ad_support_taken_by">Handled by: %1$s</string>

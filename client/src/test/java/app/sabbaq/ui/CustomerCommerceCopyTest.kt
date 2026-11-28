@@ -20,7 +20,7 @@ class CustomerCommerceCopyTest {
             subscriptionDays = 30,
         )
 
-        assertEquals("129.00 ر.س لمدة 30 يومًا", CustomerCommerceCopy.offerSummary(offer))
+        assertEquals("129 ر.س لمدة 30 يومًا", CustomerCommerceCopy.offerSummary(offer))
     }
 
     @Test

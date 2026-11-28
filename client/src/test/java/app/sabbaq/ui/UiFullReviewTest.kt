@@ -9,7 +9,7 @@ import java.io.File
 
 /** The UI items of the full-app review (2026-11-19, verified_ui #n); each test fails on the code before its fix. */
 class UiFullReviewTest {
-    private fun src(path: String) = File("src/main/java/app/sabbaq/$path").readText().replace("\r\n", "\n")
+    private fun src(path: String) = app.sabbaq.SplitSources.read("src/main/java/app/sabbaq/$path").replace("\r\n", "\n")
 
     /** #3: «ابدأ» accepts the saved paid period offline, as MonitoringStarter does (rule 1.6), and says why it failed. */
     @Test fun n03_start_accepts_the_saved_paid_period_offline() {
@@ -359,7 +359,7 @@ class UiFullReviewTest {
         assertEquals("966500000000", AdminContact.pick("966500000000", "962790000000"))
         assertEquals(null, AdminContact.pick(" ", null))
         val page = src("ui/SubscriptionRequired.kt")
-        assertTrue("whatsapp ?: AdminContact.whatsapp()" in page)
+        assertTrue("AdminContact.pick(whatsapp, null) ?: AdminContact.whatsapp()" in page)
         assertTrue("subscription-closed-support" in page)
         assertTrue("whatsapp = AdminContact.whatsapp()" in src("ui/SupportScreen.kt"))
         assertTrue("onOpenSupport = { navigateTo(DriverDestination.Support) }" in src("ui/SettingsScreen.kt"))
@@ -395,7 +395,7 @@ class UiFullReviewTest {
         val card = src("ui/DiagnosisCard.kt")
         assertTrue("v.code == \"gate_update_required\" -> DiagnosisAction.UPDATE" in card)
         assertFalse("R.string.upd_required_b, \"\")" in card)
-        assertTrue("DiagnosisAction.UPDATE -> scope.launch" in src("ui/SettingsScreen.kt"))
+        assertTrue("DiagnosisAction.UPDATE -> app.sabbaq.fleet.ApkUpdater.start(" in src("ui/SettingsScreen.kt"))
     }
 
     /** #42: every maker package the setup screens name is visible to the app (<queries>), or its launch fallback is null. */

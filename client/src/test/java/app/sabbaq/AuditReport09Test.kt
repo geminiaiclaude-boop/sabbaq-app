@@ -7,7 +7,7 @@ import java.io.File
 
 /** Audit report 09 (the accept cycle, tapping and the host): the app-side items, held by what the code says. */
 class AuditReport09Test {
-    private fun src(path: String) = File("src/main/java/app/sabbaq/$path").readText().replace("\r\n", "\n")
+    private fun src(path: String) = app.sabbaq.SplitSources.read("src/main/java/app/sabbaq/$path").replace("\r\n", "\n")
 
     /** P0-2: an offer decided from Jeeny's notification is counted seen, then matched or rejected, like a window offer. */
     @Test fun p02_notification_offers_are_counted() {
@@ -39,8 +39,7 @@ class AuditReport09Test {
     @Test fun p12_the_diagnosis_counts_ledger_offers() {
         val s = src("service/SabbaqA11yService.kt")
         assertFalse("funnel.offer(fingerprint(ride))" in s)
-        val counted = s.substringAfter("private fun offerCounted(").substringBefore("
-    }")
+        val counted = s.substringAfter("private fun offerCounted(").substringBefore("\n    }")
         assertTrue("DiagnosisRepository.funnel.offer()" in counted)
     }
 
@@ -66,15 +65,15 @@ class AuditReport09Test {
     /** P1-5: the part read gives way to the full read when the fare is missing and the decision needs it, the bypass too. */
     @Test fun p15_the_part_read_waits_for_a_fare_the_bypass_needs() {
         val host = (src("service/engine/EngineHost.kt") + "\n" + src("service/engine/EngineHostRemote.kt"))
-        assertTrue("parsed?.price == null && app.sabbaq.core.engine.FramePlan.fareMatters(cfg)" in host)
+        assertTrue("parsed?.price == null && FramePlan.fareMatters(cfg)" in host)
         assertFalse("parsed?.price == null && cfg.priceFilterOn && cfg.policy.switches.partialReread" in host)
     }
 
     /** P1-5: a pause the remote package asks for alone is counted as no fare wait. */
     @Test fun p15_a_package_pause_is_no_fare_wait() {
         val host = (src("service/engine/EngineHost.kt") + "\n" + src("service/engine/EngineHostRemote.kt"))
-        assertTrue("priceHold > 0L -> frame.afterPriceHold(hold, 0L)
-                    else -> frame.afterPriceHold(0L, 0L)" in host)
+        // One call with each part's hold since audit 12 (the price and the destination wait apart).
+        assertTrue("frame.afterPriceHold(pricePart, destinationPart)" in host)
     }
 
     /** P1-6: the phone's default map and home apps are asked again, not once for the process's life. */

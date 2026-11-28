@@ -9,7 +9,7 @@ import java.io.File
  * each one is dead code until its caller is wired, so the wiring itself is checked.
  */
 class ReviewWiringTest {
-    private fun src(path: String) = File("src/main/java/app/sabbaq/$path").readText()
+    private fun src(path: String) = app.sabbaq.SplitSources.read("src/main/java/app/sabbaq/$path")
 
     @Test fun boot_refusal_raises_the_alert() =
         assertTrue(src("receiver/BootReceiver.kt").contains("BootStartAlert.show(context, why)"))

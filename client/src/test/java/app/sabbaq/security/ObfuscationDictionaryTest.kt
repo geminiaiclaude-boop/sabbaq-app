@@ -32,7 +32,10 @@ class ObfuscationDictionaryTest {
         assertTrue(Regex("""(?m)^-obfuscationdictionary\s+\.\./app/obfuscation-dictionary\.txt\s*$""").containsMatchIn(admin))
         // Every other rule of the drivers' app is in the administration's, so neither ships weaker than the other.
         val rules = { t: String -> t.lines().map { it.trim() }.filter { it.startsWith("-") && "dictionary" !in it }.toSet() }
-        assertEquals(rules(proguard), rules(admin))
+        // The drivers' app keeps the names of its own engine service and remote engine, which the administration app does not have.
+        val driverOnly = setOf("-keepnames class app.sabbaq.service.engine.** { *; }", "-keepnames class app.sabbaq.service.SabbaqA11yService { *; }",
+            "-keepnames class app.sabbaq.fleet.RemoteEngine* { *; }")
+        assertEquals(rules(proguard) - driverOnly, rules(admin))
     }
 
     @Test

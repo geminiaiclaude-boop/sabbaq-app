@@ -33,6 +33,8 @@ class NoWebAdminTest {
             .filterNot { it.startsWith("supabase/functions/") }
             // The remote engine's build checks, run by node on the developer's machine (docs/REMOTE_ENGINE_CODE.md), not a page.
             .filterNot { it.startsWith("scripts/engine_js/") }
+            // The engine repair's session replay runs under node on the owner's machine (audit 10 UPG-15), no page.
+            .filterNot { it.startsWith("scripts/engine_repair/") }
             .filterNot { it == guard }
             .toList()
         assertTrue("web files are not allowed (the administration is in the app only): $pages", pages.isEmpty())

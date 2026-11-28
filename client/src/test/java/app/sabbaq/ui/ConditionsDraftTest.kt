@@ -36,14 +36,14 @@ class ConditionsDraftTest {
         // Owner 2026-11-24: Jeeny's and Petra's offer cards name no payment, rating or «wait and save» (175 fleet cards).
         val set = FilterDraft(paymentMode = app.sabbaq.core.engine.PaymentMode.CASH, paymentRejectOnUnknown = true,
             ratingEnabled = true, minRating = "4.5", ratingRejectOnUnknown = true, excludeWaitSave = true)
-        for (app in listOf(app.sabbaq.core.engine.TargetApp.JEENY, app.sabbaq.core.engine.TargetApp.PETRA)) {
-            val d = set.copy(targetApp = app)
+        for (target in listOf(app.sabbaq.core.engine.TargetApp.JEENY, app.sabbaq.core.engine.TargetApp.PETRA)) {
+            val d = set.copy(targetApp = target)
             assertEquals(0, d.activeCount())
-            assertEquals(EngineConfig(targetApp = app), d.validate().config)
+            assertEquals(EngineConfig(targetApp = target), d.validate().config)
             assertFalse(FilterDraft.canStartWith(d.validate().config!!))
         }
-        for (app in listOf(app.sabbaq.core.engine.TargetApp.BOLT, app.sabbaq.core.engine.TargetApp.BOTH)) {
-            val c = set.copy(targetApp = app).validate().config!!
+        for (target in listOf(app.sabbaq.core.engine.TargetApp.BOLT, app.sabbaq.core.engine.TargetApp.BOTH)) {
+            val c = set.copy(targetApp = target).validate().config!!
             assertEquals(app.sabbaq.core.engine.PaymentMode.CASH, c.paymentFilterMode)
             assertTrue(c.ratingFilterEnabled && c.ratingRejectOnUnknown && c.paymentRejectOnUnknown)
             assertTrue(FilterDraft.canStartWith(c))

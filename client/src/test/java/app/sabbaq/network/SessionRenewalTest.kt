@@ -14,7 +14,7 @@ import java.io.File
  * 401; only the auth server's refusal of the refresh token (or a session with no refresh token) ends the session.
  */
 class SessionRenewalTest {
-    private val source = File("src/main/java/app/sabbaq/network/SupabaseClient.kt").readText()
+    private val source = app.sabbaq.SplitSources.read("src/main/java/app/sabbaq/network/SupabaseClient.kt")
 
     private fun body(signature: String): String {
         val start = source.indexOf(signature)

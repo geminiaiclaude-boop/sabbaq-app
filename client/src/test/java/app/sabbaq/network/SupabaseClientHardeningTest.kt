@@ -37,7 +37,7 @@ class SupabaseClientHardeningTest {
 
     @Test
     fun `جلسة الدخول الأحدث فقط هي التي يمكنها التفعيل والربط`() {
-        val store = AuthSessionStore()
+        val store = AuthSessionStore(MonotonicClock { 0L })
         val firstAttempt = store.beginAuthentication()
         val secondAttempt = store.beginAuthentication()
 

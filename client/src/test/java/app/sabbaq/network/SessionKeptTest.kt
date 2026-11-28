@@ -19,7 +19,7 @@ class SessionKeptTest {
     }
 
     @Test fun only_the_auth_server_s_refusal_wipes_the_saved_session() {
-        val client = File("src/main/java/app/sabbaq/network/SupabaseClient.kt").readText()
+        val client = app.sabbaq.SplitSources.read("src/main/java/app/sabbaq/network/SupabaseClient.kt")
         assertTrue("isPermanentRefreshTokenRejection(response.code, response.body)" in client)
         // The saved session is wiped in four places only: a refusal, the driver signing out, a new sign-in, and the
         // account deleted on the server (audit A4-04). Every wipe goes through the vault writer, the one place that

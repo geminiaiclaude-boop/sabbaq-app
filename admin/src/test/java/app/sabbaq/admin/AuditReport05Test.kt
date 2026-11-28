@@ -168,7 +168,8 @@ class AuditReport05Test {
     @Test fun m08_capped_lists_say_so() {
         assertTrue("AdminCapNote(list.size, app.sabbaq.admin.AdminRepository.NOTIFICATIONS_CAP)" in src("ui/admin/AdminNotificationsSection.kt"))
         assertTrue("AdminCapNote(it.size, AdminFleet.SAMPLES_CAP)" in src("ui/admin/AdminFleetCards.kt"))
-        assertTrue("AdminCapNote(rows.size, AdminPayments.REQUESTS_CAP)" in src("ui/admin/AdminPaymentsCard.kt"))
+        // Paged on the server since 0138 (audit 15): every request is reachable, so no cap is said.
+        assertTrue("AdminPayments.requestsPage(status, search, rows.size)" in src("ui/admin/AdminPaymentsCard.kt"))
         assertTrue("export.second >= AdminRepository.EXPORT_DRIVERS_CAP" in src("ui/admin/AdminDriversSection.kt"))
         val sql = File("../supabase/migrations").listFiles()!!.filter { it.name.endsWith(".sql") }.joinToString("\n") { it.readText() }
         assertTrue("limit 20000" in sql)

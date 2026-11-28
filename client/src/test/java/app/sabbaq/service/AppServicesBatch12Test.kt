@@ -9,7 +9,7 @@ import java.io.File
 
 /** The app items of the batch-12 review (A1 to A6); each test fails on the code before its fix. */
 class AppServicesBatch12Test {
-    private val keeper = (File("src/main/java/app/sabbaq/service/KeeperService.kt").readText() + "\n" + File("src/main/java/app/sabbaq/service/KeeperNotifications.kt").readText()).replace("\r\n", "\n")
+    private val keeper = (app.sabbaq.SplitSources.read("src/main/java/app/sabbaq/service/KeeperService.kt") + "\n" + File("src/main/java/app/sabbaq/service/KeeperNotifications.kt").readText()).replace("\r\n", "\n")
     private fun body(source: String, signature: String) = source.substringAfter(signature).substringBefore("\n    }\n")
 
     /**
@@ -36,7 +36,7 @@ class AppServicesBatch12Test {
 
     /** A3: a refused notification permission never stops monitoring from the dashboard; it is asked for, not required. */
     @Test fun a3_the_dashboard_never_stops_monitoring_for_notifications() {
-        val screen = File("src/main/java/app/sabbaq/ui/SettingsScreen.kt").readText().replace("\r\n", "\n")
+        val screen = app.sabbaq.SplitSources.read("src/main/java/app/sabbaq/ui/SettingsScreen.kt").replace("\r\n", "\n")
         val refresh = body(screen, "fun refreshRuntimePrerequisites()")
         assertFalse("!notifications) {" in refresh)
         assertTrue("persistedActive && !a11y" in refresh)
@@ -64,7 +64,7 @@ class AppServicesBatch12Test {
 
     /** A6: a password reset with a short code marks the code field; the sign-in button answered with nothing. */
     @Test fun a6_a_short_reset_code_is_shown() {
-        val login = File("src/main/java/app/sabbaq/ui/LoginScreen.kt").readText()
+        val login = app.sabbaq.SplitSources.read("src/main/java/app/sabbaq/ui/LoginScreen.kt")
         assertTrue("resetError = passwordValidationRequested && forgot && resetCode.length != 6" in login)
         assertTrue("isError = resetError" in login)
     }

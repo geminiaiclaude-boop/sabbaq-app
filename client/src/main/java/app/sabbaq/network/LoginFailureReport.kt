@@ -29,7 +29,7 @@ object LoginFailureReport {
 
     /** Supabase's words without anything that can be a phone number, code or token. */
     fun detail(raw: String?): String? =
-        raw?.replace(CONTROL, " ")?.replace(EMAIL, "@")?.replace(TOKEN, "*")?.replace(SPACED_NUMBER, "#")?.replace(DIGIT_RUN, "#")
+        raw?.replace(CONTROL, " ")?.replace(EMAIL, "@")?.replace(TOKEN, "*")?.replace(DIGIT_RUN, "#")?.replace(SPACED_NUMBER, "#")
             ?.trim()?.take(200)?.takeIf { it.isNotEmpty() }
 
     fun body(

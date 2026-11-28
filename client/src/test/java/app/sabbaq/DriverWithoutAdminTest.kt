@@ -62,8 +62,9 @@ class DriverWithoutAdminTest {
         assertTrue("android:name=\"app.sabbaq.admin.AdminActivity\"" in admin)
         // The administration app reads and taps nothing: its one service is the inbox job, and the push library's
         // merged components are removed; no accessibility, overlay, foreground service or installs.
-        val services = Regex("""<service\s+android:name="([^"]+)"""").findAll(admin).map { it.groupValues[1] }.toList()
-        assertEquals(listOf("app.sabbaq.admin.AdminInboxJob", "com.google.firebase.messaging.FirebaseMessagingService"), services)
+        // Declared ones only: a merged library component removed with tools:node="remove" is not a service of the app.
+        val services = Regex("""<service\s+android:name="([^"]+)"([^>]*)>""").findAll(admin).filterNot { "tools:node=\"remove\"" in it.groupValues[2] }.map { it.groupValues[1] }.toList()
+        assertEquals(listOf("app.sabbaq.admin.AdminInboxJob"), services)
         assertTrue("android.permission.BIND_JOB_SERVICE" in admin)
         for (removed in listOf("com.google.firebase.iid.FirebaseInstanceIdReceiver", "com.google.firebase.messaging.FirebaseMessagingService",
                 "com.google.firebase.provider.FirebaseInitProvider"))
