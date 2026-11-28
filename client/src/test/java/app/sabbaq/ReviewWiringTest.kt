@@ -2,7 +2,6 @@ package app.sabbaq
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * The review fixes of 2026-11-20 that live in one file and are used from another (services/infra pending items):

@@ -2,6 +2,10 @@
 # The shared code's keep rules (serialization, the network library's warnings) come from client/consumer-rules.pro,
 # which the build applies to every app that ships :client (audit 07 N-05: they were copied here word for word).
 
+# The shared code's PushSetup compiles against the push library, which only the drivers' app ships (audit 05 I-01);
+# nothing here reaches it, so R8 drops it and its missing parents are not an error.
+-dontwarn com.google.firebase.**
+
 # --- Reverse-engineering resistance (owner, 2026-11-06) ---
 # Let R8 rename past access modifiers and flatten the package tree, so the decompiled result keeps
 # no readable package or member layout. R8 full mode (gradle.properties) does the heavy renaming.

@@ -63,8 +63,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import app.sabbaq.LocaleManager
 import app.sabbaq.R
-import app.sabbaq.network.SupabaseClient
-import app.sabbaq.payments.Payments
 import app.sabbaq.support.SupportAttachment
 import app.sabbaq.support.SupportConversation
 import app.sabbaq.support.SupportDelivery

@@ -138,6 +138,7 @@
     <string name="ad_search_by_name_or_phone">Search by name or phone</string>
     <string name="ad_exporting">Exporting…</string>
     <string name="ad_export_every_driver_csv">Export every driver (CSV)</string>
+    <string name="ad_export_shown_drivers_csv">Export the drivers shown (CSV)</string>
     <string name="ad_no_driver_matches_the_search">No driver matches the search or filter.</string>
     <string name="ad_driver">Driver</string>
     <string name="ad_plan">Plan</string>
@@ -406,6 +407,8 @@
     <string name="ad_tallest_tap_target_as_a">Tallest tap target as a share of the screen (0.05–1.0)</string>
     <string name="ad_built_in_anything_taller_is">Built-in: %1$s · anything taller is a whole card and is never tapped</string>
     <string name="ad_tap_method_order">Tap method order</string>
+    <string name="ad_root_write">Root touch writing (rooted phones)</string>
+    <string name="ad_root_write_hint">Built in: %1$s. «binary» writes the whole touch at once (two writes instead of fourteen programs) on the panel’s last touch slot; a panel without slots keeps sendevent. Try it on one rooted phone first.</string>
     <string name="ad_semantic_the_node_parent_its">" · semantic the node, parent its parent, gesture a touch"</string>
     <string name="ad_screen_profiles_json">Screen profiles (JSON)</string>
     <string name="ad_profiles">Profiles</string>
@@ -945,4 +948,15 @@
     <string name="ad_support_save_reply">Save as a quick reply</string>
     <string name="ad_support_suggest">Suggest a reply from the diagnosis</string>
     <string name="ad_support_driver_summary">Driver summary</string>
+    <string name="ad_outgoing_sending">Sending…</string>
+    <string name="ad_outgoing_failed">Not sent</string>
+    <string name="ad_outgoing_retry">Try again</string>
+    <string name="ad_outgoing_discard">Remove</string>
+    <string name="ad_outgoing_photo">📷 Photo</string>
+    <string name="ad_outgoing_voice">🎤 Voice message</string>
+    <string name="ad_driver_tab_all">All</string>
+    <string name="ad_driver_tab_overview">Overview and diagnosis</string>
+    <string name="ad_driver_tab_journey">Journey and notes</string>
+    <string name="ad_driver_tab_activity">Activity and conditions</string>
+    <string name="ad_driver_tab_account">Account control</string>
 </resources>

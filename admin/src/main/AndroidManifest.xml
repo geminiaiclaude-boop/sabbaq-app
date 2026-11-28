@@ -53,18 +53,8 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
-        <!-- No push in this app (no token is registered, PushSetup is the drivers' app's): the push library's receiver,
-             service and start-up provider merged from the shared code are not shipped. -->
-        <receiver android:name="com.google.firebase.iid.FirebaseInstanceIdReceiver" tools:node="remove" />
-        <service android:name="com.google.firebase.messaging.FirebaseMessagingService" tools:node="remove" />
-        <provider android:name="com.google.firebase.provider.FirebaseInitProvider" android:authorities="${applicationId}.firebaseinitprovider" tools:node="remove" />
-        <!-- Firebase's component registry: nothing of Firebase starts here, so nothing reads it (audit 05 M-01). -->
-        <service android:name="com.google.firebase.components.ComponentDiscoveryService" tools:node="remove" />
-        <!-- The push library's event transport (firebase-messaging brings transport-runtime): its job service, alarm
-             receiver and backend registry. A built drivers' APK shows all three; nothing here sends through them
-             (audit 05 M-01 again: an earlier read of the dependencies missed them; scripts/check_admin_apk.py holds it). -->
-        <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" tools:node="remove" />
-        <service android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService" tools:node="remove" />
-        <receiver android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver" tools:node="remove" />
+        <!-- No push in this app: the push library is the drivers' app's dependency, not the shared code's (audit 05
+             I-01), so nothing of Firebase or its event transport is merged here; scripts/check_admin_apk.py holds the
+             built APK to that. -->
     </application>
 </manifest>

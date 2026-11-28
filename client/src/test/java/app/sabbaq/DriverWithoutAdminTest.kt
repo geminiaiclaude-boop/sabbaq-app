@@ -66,9 +66,8 @@ class DriverWithoutAdminTest {
         val services = Regex("""<service\s+android:name="([^"]+)"([^>]*)>""").findAll(admin).filterNot { "tools:node=\"remove\"" in it.groupValues[2] }.map { it.groupValues[1] }.toList()
         assertEquals(listOf("app.sabbaq.admin.AdminInboxJob"), services)
         assertTrue("android.permission.BIND_JOB_SERVICE" in admin)
-        for (removed in listOf("com.google.firebase.iid.FirebaseInstanceIdReceiver", "com.google.firebase.messaging.FirebaseMessagingService",
-                "com.google.firebase.provider.FirebaseInitProvider"))
-            assertTrue(removed, Regex("""android:name="${Regex.escape(removed)}"[^>]*tools:node="remove"""").containsMatchIn(admin))
+        // The push library is not merged at all: the drivers' app depends on it, not the shared code (audit 05 I-01).
+        assertFalse("com.google.firebase" in admin)
         for (word in listOf("BIND_ACCESSIBILITY_SERVICE", "BIND_NOTIFICATION_LISTENER_SERVICE", "SYSTEM_ALERT_WINDOW",
                 "REQUEST_INSTALL_PACKAGES", "FOREGROUND_SERVICE", "ACCESS_BACKGROUND_LOCATION"))
             assertFalse(word, word in admin)

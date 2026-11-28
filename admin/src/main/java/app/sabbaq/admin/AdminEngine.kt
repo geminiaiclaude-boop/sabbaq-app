@@ -65,6 +65,8 @@ data class EngineDraft(
     val tapClimb: String = "",
     val tapShare: String = "",
     val tapMethods: String = "",
+    /** How a rooted phone writes its touch (schema 14, RootTap.WRITES); "" the built-in sendevent lines. */
+    val tapRootWrite: String = "",
     /** Screen profiles as a JSON array (schema 5, docs/REMOTE_ENGINE_V5.md); "" none. */
     val profiles: String = "",
     /** Zone and place rules (schema 5), by key of EnginePolicy.ZONE_KEYS as typed; "" built-in. */
@@ -126,11 +128,12 @@ data class EngineDraft(
 
     /** The «tap» section, or null when every field keeps the built-in value. */
     private fun tap(): JsonObject? {
-        if (tapClimb.isBlank() && tapShare.isBlank() && tapMethods.isBlank()) return null
+        if (tapClimb.isBlank() && tapShare.isBlank() && tapMethods.isBlank() && tapRootWrite.isBlank()) return null
         return buildJsonObject {
             tapClimb.trim().takeIf { it.isNotEmpty() }?.let { v -> val n = v.toIntOrNull(); if (n != null) put("climb_hops", n) else put("climb_hops", v) }
             tapShare.trim().takeIf { it.isNotEmpty() }?.let { v -> val d = v.toDoubleOrNull(); if (d != null) put("max_target_share", d) else put("max_target_share", v) }
             if (tapMethods.isNotBlank()) putJsonArray("methods") { split(tapMethods).forEach { add(JsonPrimitive(it)) } }
+            tapRootWrite.trim().takeIf { it.isNotEmpty() }?.let { put("root_write", it) }
         }
     }
 
@@ -201,7 +204,9 @@ data class EngineDraft(
         val schema13 = (profilesJson as? kotlinx.serialization.json.JsonArray)?.let {
             EnginePolicy.usesSchema13(kotlinx.serialization.json.JsonObject(mapOf("profiles" to it)))
         } == true
-        put("schema", if (schema13) 13 else if (schema12) 12 else if (schema11) 11 else if (schema9) 9 else if (schema8) 8 else if (schema7) 7 else if (schema6) 6 else if (tap != null || profilesJson != null || zonesJson != null) 5 else if (schema4) 4 else if (EnginePolicy.SCHEMA3_SWITCHES.any { switches[it] == false }) 3 else if (schema2) 2 else 1)
+        // How a rooted phone writes its touch is schema 14 (audit 09 P0-3).
+        val schema14 = tap?.keys.orEmpty().any { it in EnginePolicy.SCHEMA14_KEYS }
+        put("schema", if (schema14) 14 else if (schema13) 13 else if (schema12) 12 else if (schema11) 11 else if (schema9) 9 else if (schema8) 8 else if (schema7) 7 else if (schema6) 6 else if (tap != null || profilesJson != null || zonesJson != null) 5 else if (schema4) 4 else if (EnginePolicy.SCHEMA3_SWITCHES.any { switches[it] == false }) 3 else if (schema2) 2 else 1)
         put("lists", buildJsonObject {
             for (key in EnginePolicy.LISTS.keys) {
                 val add = split(adds[key]); val remove = split(removes[key])
@@ -251,7 +256,7 @@ data class EngineDraft(
         private val EDITED_SECTIONS = setOf("lists", "timing", "switches", "reading", "tap", "zones", "decision")
         private val DECISION_FIELDS = setOf("destination_hold_ms", "max_holds", "clock_tamper_hours", "zone_hold_ms", "zone_holds", "place_terms")
         private val READING_FIELDS = setOf("jeeny_missing_minutes", "unknown_time", "jeeny_time_phrases")
-        private val TAP_FIELDS = setOf("climb_hops", "max_target_share", "methods")
+        private val TAP_FIELDS = setOf("climb_hops", "max_target_share", "methods", "root_write")
 
         /** What [of] cannot turn into fields: kept for [body] (see [passthrough]). */
         internal fun passthroughOf(body: JsonObject): JsonObject {
@@ -315,6 +320,7 @@ data class EngineDraft(
                 tapClimb = (tap?.get("climb_hops") as? JsonPrimitive)?.content.orEmpty(),
                 tapShare = (tap?.get("max_target_share") as? JsonPrimitive)?.content.orEmpty(),
                 tapMethods = (tap?.get("methods") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }.joinToString(", "),
+                tapRootWrite = (tap?.get("root_write") as? JsonPrimitive)?.content.orEmpty(),
                 profiles = body["profiles"]?.let { prettyJson.encodeToString(JsonElement.serializer(), it) }.orEmpty(),
                 missingMinutes = (reading?.get("jeeny_missing_minutes") as? JsonPrimitive)?.content.orEmpty(),
                 unknownTime = (reading?.get("unknown_time") as? JsonPrimitive)?.content.orEmpty(),
@@ -496,8 +502,9 @@ object AdminEngine {
             "climb_hops" -> "النقر: الصعود من 0 إلى 6."
             "max_target_share" -> "النقر: أطول هدف بين 0.05 و1.0."
             "methods" -> "النقر: الطرق من semantic وparent وgesture، بلا تكرار."
+            "root_write" -> "النقر: كتابة لمسة root إما sendevent أو binary."
             else -> "النقر: حقل غير معروف."
-        } else "Tapping: climb 0–6, tallest target 0.05–1.0, methods from semantic, parent, gesture without repeats."
+        } else "Tapping: climb 0–6, tallest target 0.05–1.0, methods from semantic, parent, gesture without repeats, root write sendevent or binary."
         if (code.startsWith("zones:") || code.startsWith("unknown_zones:")) return if (ar)
             "المناطق والأماكن: «${code.substringAfter(':')}» خارج حدوده (البُعد 1–50 كم، الحفظ 0–3600000، النطاق 0.2–3 درجة، الطريق 30000–600000، والمصادر من server وphone وphoton وnominatim بلا تكرار)."
             else "Zones and places: «${code.substringAfter(':')}» is out of bounds (distance 1–50 km, keep 0–3600000, region 0.2–3°, corridor 30000–600000, sources from server, phone, photon, nominatim without repeats)."

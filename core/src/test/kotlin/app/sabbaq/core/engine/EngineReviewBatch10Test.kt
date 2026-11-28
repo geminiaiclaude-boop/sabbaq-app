@@ -268,7 +268,8 @@ class EngineReviewBatch10Test {
         val host = (repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText() + "\n" + repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHostRemote.kt").readText()).replace("\r\n", "\n")
         val late = host.substringAfter("private fun lateCapture").substringBefore("\n    }\n")
         // The root read is the active window's or, on the lock screen, the ride app's window in front (activeOrFrontRideRoot).
-        assertTrue("the late capture reads on the reader pool", late.indexOf("readerPool.execute") in 0 until late.indexOf("activeOrFrontRideRoot("))
+        // Off the main thread, on the secondary threads since audit 09 P1-1 (it must not hold an offer's read).
+        assertTrue("the late capture reads off the main thread", late.indexOf("auxPool.execute") in 0 until late.indexOf("activeOrFrontRideRoot("))
         val event = host.substringAfter("fun onEvent(event: AccessibilityEvent)").substringBefore("\n    }\n")
         assertTrue("a waiting tap's frames are booked off the main thread", "allowAsyncBook = (contentChange && flow.pending == null) || flow.pending != null" in event)
         val finish = host.substringAfter("private fun finishBookedRead").substringBefore("\n    }\n")

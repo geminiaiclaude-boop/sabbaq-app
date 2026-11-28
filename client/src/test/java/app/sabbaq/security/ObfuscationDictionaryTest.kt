@@ -35,7 +35,9 @@ class ObfuscationDictionaryTest {
         // The drivers' app keeps the names of its own engine service and remote engine, which the administration app does not have.
         val driverOnly = setOf("-keepnames class app.sabbaq.service.engine.** { *; }", "-keepnames class app.sabbaq.service.SabbaqA11yService { *; }",
             "-keepnames class app.sabbaq.fleet.RemoteEngine* { *; }")
-        assertEquals(rules(proguard) - driverOnly, rules(admin))
+        // The administration app ships no push library, whose parents the shared code's PushSetup names (audit 05 I-01).
+        val adminOnly = setOf("-dontwarn com.google.firebase.**")
+        assertEquals(rules(proguard) - driverOnly, rules(admin) - adminOnly)
     }
 
     @Test

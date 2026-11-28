@@ -93,6 +93,8 @@ apply(from = rootProject.file("gradle/sabbaq-release.gradle.kts"))
 
 dependencies {
     implementation(project(":client"))
+    // The shared code's PushSetup compiles against it; only this app ships it (audit 05 I-01).
+    implementation(libs.firebase.messaging)
     implementation(libs.androidx.profileinstaller)
     debugImplementation(libs.compose.ui.test.manifest)
     androidTestImplementation(platform(libs.compose.bom))

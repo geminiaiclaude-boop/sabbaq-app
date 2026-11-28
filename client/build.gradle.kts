@@ -82,7 +82,10 @@ dependencies {
     api(libs.compose.material3)
     api(libs.compose.material.icons)
     api(libs.okhttp)
-    implementation(libs.firebase.messaging)
+    // Push is the drivers' app's alone (audit 05 I-01): the shared code compiles against the library and the drivers'
+    // app ships it, so the administration app carries none of Firebase or its event transport.
+    compileOnly(libs.firebase.messaging)
+    testImplementation(libs.firebase.messaging)
     api(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
     api(libs.googleid)

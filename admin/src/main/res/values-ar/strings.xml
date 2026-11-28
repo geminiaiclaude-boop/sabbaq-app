@@ -138,6 +138,7 @@
     <string name="ad_search_by_name_or_phone">بحث بالاسم أو رقم الجوال</string>
     <string name="ad_exporting">جارٍ التصدير…</string>
     <string name="ad_export_every_driver_csv">تصدير كل السائقين (CSV)</string>
+    <string name="ad_export_shown_drivers_csv">تصدير السائقين الظاهرين (CSV)</string>
     <string name="ad_no_driver_matches_the_search">لا يوجد سائق يطابق البحث أو التصفية.</string>
     <string name="ad_driver">السائق</string>
     <string name="ad_plan">الاشتراك</string>
@@ -406,6 +407,8 @@
     <string name="ad_tallest_tap_target_as_a">أطول هدف نقر كنسبة من الشاشة (0.05–1.0)</string>
     <string name="ad_built_in_anything_taller_is">المدمج: %1$s · عنصر أطول يُعدّ بطاقة كاملة فلا يُنقر</string>
     <string name="ad_tap_method_order">ترتيب طرق النقر</string>
+    <string name="ad_root_write">كتابة لمسة root (الجوال المروَّت)</string>
+    <string name="ad_root_write_hint">المدمج: %1$s. «binary» يكتب اللمسة كلها دفعة واحدة (كتابتان بدل أربعة عشر برنامجًا) على آخر خانة لمس في الشاشة، والشاشة بلا خانات تبقى على sendevent. جرّبه على جوال مروَّت واحد أولًا.</string>
     <string name="ad_semantic_the_node_parent_its">" · semantic نقر العنصر، parent نقر الأب، gesture لمسة"</string>
     <string name="ad_screen_profiles_json">ملفات الشاشات (JSON)</string>
     <string name="ad_profiles">الملفات</string>
@@ -945,4 +948,15 @@
     <string name="ad_support_save_reply">حفظ كرد سريع</string>
     <string name="ad_support_suggest">اقترح ردًا من التشخيص</string>
     <string name="ad_support_driver_summary">ملخص السائق</string>
+    <string name="ad_outgoing_sending">جارٍ الإرسال…</string>
+    <string name="ad_outgoing_failed">لم يُرسل</string>
+    <string name="ad_outgoing_retry">إعادة المحاولة</string>
+    <string name="ad_outgoing_discard">حذف</string>
+    <string name="ad_outgoing_photo">📷 صورة</string>
+    <string name="ad_outgoing_voice">🎤 رسالة صوتية</string>
+    <string name="ad_driver_tab_all">الكل</string>
+    <string name="ad_driver_tab_overview">نظرة عامة والتشخيص</string>
+    <string name="ad_driver_tab_journey">الرحلة والملاحظات</string>
+    <string name="ad_driver_tab_activity">النشاط والشروط</string>
+    <string name="ad_driver_tab_account">التحكم بالحساب</string>
 </resources>

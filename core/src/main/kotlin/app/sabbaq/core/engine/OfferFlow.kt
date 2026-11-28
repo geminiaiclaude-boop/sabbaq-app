@@ -69,12 +69,12 @@ class OfferFlow(
         private set
 
     private var currentRideHash = 0
-    private var lastHandledRideHash = 0
-    private var lastHandledWasAccepted = false
+    /** The offer last decided and whether it was tapped: one value (audit 09 P2-1), never one half without the other. */
+    private var handled = Handled.NONE
     private var lastClickTime = 0L
     private var clickedOfferIdentity = 0
-    private var suppressIdentity = 0
-    private var suppressUntilMs = 0L
+    /** The tapped offer held back after its tap, and until when (audit 09 P2-1: one value, not two loose fields). */
+    private var suppression = Suppression.NONE
     private var rideDetectedAtMs = 0L
     private var fastPathMisses = 0
     private val parseTimes = LongArray(5)
@@ -101,6 +101,8 @@ class OfferFlow(
         frameDetectedMs: Long,
         verify: () -> PostAcceptOutcome,
         isBolt: Boolean = false,
+        // Before the outcome callback, which callers pass as a trailing lambda.
+        decided: PreDecision? = null,
         onPendingOutcome: (PendingOutcome) -> Unit,
     ): FlowAction {
         if (isJeeny) learnOfferIds(parsed)
@@ -121,7 +123,7 @@ class OfferFlow(
             }
             currentRideHash = 0
             rideDetectedAtMs = 0L
-            lastHandledWasAccepted = true
+            handled = handled.copy(accepted = true)
             return FlowAction.Idle("active_ride")
         }
 
@@ -166,7 +168,7 @@ class OfferFlow(
                 when (outcome) {
                     is PostAcceptOutcome.Confirmed -> {
                         pending = null
-                        suppressIdentity = 0
+                        suppression = suppression.lifted()
                         onPendingOutcome(PendingOutcome.Confirmed(p))
                         return FlowAction.Idle("confirmed")
                     }
@@ -179,12 +181,11 @@ class OfferFlow(
                             // Its screen is the tapped offer's from now on: the next frames of it need no verify walk
                             // (audit 09 P0-1: every frame after an adoption walked the whole tree again for 6 s).
                             currentRideHash = parsed?.screenHash ?: currentRideHash
-                            suppressIdentity = identity
-                            suppressUntilMs = maxOf(suppressUntilMs, p.clickedAtMs + t.postClickSuppressMs)
+                            suppression = Suppression(identity, maxOf(suppression.untilMs, p.clickedAtMs + t.postClickSuppressMs))
                             return FlowAction.Idle("turbo_adopted")
                         } else if (identity != null && identity != clickedOfferIdentity) {
                             pending = null
-                            suppressIdentity = 0
+                            suppression = suppression.lifted()
                             onPendingOutcome(PendingOutcome.NewOfferAppeared(p))
                         }
                     }
@@ -225,25 +226,22 @@ class OfferFlow(
         // Each hold-back is the remote package's to lift (EngineHooks.REPEAT): an offer taken for a repeat is a new one.
         val held = when {
             isPostClickSuppressed(parsed.identity, now) -> "post_click_suppressed"
-            hash == lastHandledRideHash && lastHandledWasAccepted && sinceLastClick < t.sameRideCooldownMs -> "same_ride_cooldown"
+            hash == handled.hash && handled.accepted && sinceLastClick < t.sameRideCooldownMs -> "same_ride_cooldown"
             sinceLastClick < t.globalClickCooldownMs -> "global_click_cooldown"
             else -> null
         }
         if (held != null && repeatHook?.invoke(held, parsed, sinceLastClick) != true) return FlowAction.Idle(held)
 
-        val decision = DecisionEngine.decide(parsed, config, isBolt, zones)
+        // The zone wait already decided this very read with these conditions (audit 09 P1-1): not decided twice.
+        val decision = decided?.decisionFor(parsed, config, isBolt) ?: DecisionEngine.decide(parsed, config, isBolt, zones)
         if (!decision.accept) {
-            val first = hash != lastHandledRideHash
-            if (first) {
-                lastHandledRideHash = hash
-                lastHandledWasAccepted = false
-            }
+            val first = hash != handled.hash
+            if (first) handled = Handled(hash, accepted = false)
             return FlowAction.Rejected(parsed, decision, first)
         }
 
         lastClickTime = now
-        lastHandledRideHash = hash
-        lastHandledWasAccepted = true
+        handled = Handled(hash, accepted = true)
         if (parsed.identity != clickedOfferIdentity) retakesDone = 0
         clickedOfferIdentity = parsed.identity
         val delay = smartDelay(config)
@@ -263,8 +261,7 @@ class OfferFlow(
         // Another tap: a trip screen from now on may be this offer's, never the earlier one's.
         disappeared = null
         pending = created
-        suppressIdentity = clickedOfferIdentity
-        suppressUntilMs = now + t.postClickSuppressMs
+        suppression = Suppression(clickedOfferIdentity, now + t.postClickSuppressMs)
         return FlowAction.Tap(parsed, decision, created)
     }
 
@@ -280,7 +277,7 @@ class OfferFlow(
         if ((now < blindHoldUntilMs || since < config.policy.timing.globalClickCooldownMs) &&
             repeatHook?.invoke("turbo_cooldown", ParsedRide(provider = provider), since) != true) return null
         lastClickTime = now
-        lastHandledWasAccepted = true
+        handled = handled.copy(accepted = true)
         // A blind tap is no read offer: the identity of the tap before it says nothing about the card it touched.
         clickedOfferIdentity = 0
         val created = PendingRide(
@@ -306,7 +303,7 @@ class OfferFlow(
         // Only the trip screen upgrades the result; a tap that never took is never counted as accepted.
         return when (verify()) {
             is PostAcceptOutcome.Confirmed -> {
-                suppressIdentity = 0
+                suppression = suppression.lifted()
                 PendingOutcome.Confirmed(target)
             }
             // An offer card is still in front: the tap did not take (2026-11-19, field samples: the card with its
@@ -325,10 +322,8 @@ class OfferFlow(
 
     /** The offer a tap did not take is decided again on its next frame, with no same-ride hold. */
     private fun allowRetake() {
-        suppressIdentity = 0
-        suppressUntilMs = 0L
-        lastHandledRideHash = 0
-        lastHandledWasAccepted = false
+        suppression = Suppression.NONE
+        handled = Handled.NONE
     }
 
     /**
@@ -341,7 +336,7 @@ class OfferFlow(
     fun onNotDispatched(target: PendingRide, holdMs: Long = SAME_RIDE_COOLDOWN_MS): Boolean {
         if (pending !== target) return false
         pending = null
-        suppressIdentity = 0
+        suppression = suppression.lifted()
         blindHoldUntilMs = nowMs() + holdMs
         return true
     }
@@ -362,10 +357,8 @@ class OfferFlow(
         pending = null
         disappeared = null
         currentRideHash = 0
-        lastHandledRideHash = 0
-        lastHandledWasAccepted = false
-        suppressIdentity = 0
-        suppressUntilMs = 0L
+        handled = Handled.NONE
+        suppression = Suppression.NONE
         lastClickTime = 0L
         blindHoldUntilMs = 0L
         clickedOfferIdentity = 0
@@ -375,7 +368,7 @@ class OfferFlow(
     }
 
     private fun isPostClickSuppressed(identity: Int, now: Long): Boolean =
-        suppressIdentity != 0 && identity == suppressIdentity && now < suppressUntilMs
+        suppression.holds(identity, now)
 
     private fun learnOfferIds(parsed: ParsedRide?) {
         val a = parsed?.acceptViewId
@@ -400,7 +393,10 @@ class OfferFlow(
         parseTimes[parseIndex] = ms
         parseIndex = (parseIndex + 1) % parseTimes.size
         if (parseCount < parseTimes.size) parseCount++
-        val mean = parseTimes.take(parseCount).sum() / max(parseCount, 1)
+        // Summed in place: no list on every frame (audit 09 P1-1).
+        var sum = 0L
+        for (i in 0 until parseCount) sum += parseTimes[i]
+        val mean = sum / max(parseCount, 1)
         eventThrottleMs = (mean * 1.5).toLong().coerceIn(25L, 60L)
     }
 
@@ -441,4 +437,18 @@ class OfferFlow(
         const val LATE_CAPTURE_BUDGET_MS = 80L
         const val TURBO_SAME_OFFER_MS = 350L
     }
+}
+
+/** The offer last decided ([hash] of its screen) and whether it was tapped (audit 09 P2-1). */
+internal data class Handled(val hash: Int, val accepted: Boolean) {
+    companion object { val NONE = Handled(0, false) }
+}
+
+/** The tapped offer ([identity]) held back after its tap until [untilMs]; identity 0 holds nothing (audit 09 P2-1). */
+internal data class Suppression(val identity: Int, val untilMs: Long) {
+    fun holds(offer: Int, now: Long): Boolean = identity != 0 && offer == identity && now < untilMs
+    /** The hold lifted for this offer; its end is kept, as a later tap's hold starts from the latest end. */
+    fun lifted(): Suppression = copy(identity = 0)
+
+    companion object { val NONE = Suppression(0, 0L) }
 }

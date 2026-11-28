@@ -1,6 +1,5 @@
 package app.sabbaq.service
 
-import app.sabbaq.notifications.NotificationAccent
 import app.sabbaq.fleet.FloatingBubble
 import android.os.PowerManager
 import app.sabbaq.fleet.FleetRepository
@@ -20,7 +19,6 @@ import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
-import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import app.sabbaq.LocaleManager
 import app.sabbaq.Settings

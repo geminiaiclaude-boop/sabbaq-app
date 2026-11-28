@@ -107,13 +107,17 @@ class AuditReport05Test {
     /** M-01: the push library's remaining parts and the map library's Vulkan requirement are not shipped in this app. */
     @Test fun m01_manifest_without_push_parts() {
         val m = File("src/main/AndroidManifest.xml").readText()
-        assertTrue("com.google.firebase.components.ComponentDiscoveryService\" tools:node=\"remove\"" in m)
         assertTrue("android.permission.WAKE_LOCK\" tools:node=\"remove\"" in m)
         assertTrue("android.hardware.vulkan.version\" android:required=\"false\"" in m)
-        // firebase-messaging brings transport-runtime: its three components are in a built drivers' APK, so here too.
-        for (c in listOf("runtime.backends.TransportBackendDiscovery", "runtime.scheduling.jobscheduling.JobInfoSchedulerService",
-            "runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver"))
-            assertTrue(c, "datatransport.$c\" tools:node=\"remove\"" in m)
+        // I-01: the push library is the drivers' app's, so this app merges none of Firebase or its transport.
+        assertFalse("com.google.firebase" in m)
+        assertFalse("datatransport" in m)
+        val client = File("../client/build.gradle.kts").readText()
+        assertTrue("compileOnly(libs.firebase.messaging)" in client)
+        assertFalse(Regex("""^\s*(implementation|api)\(libs\.firebase\.messaging\)""", RegexOption.MULTILINE).containsMatchIn(client))
+        assertTrue("implementation(libs.firebase.messaging)" in File("../app/build.gradle.kts").readText())
+        assertFalse("firebase" in File("build.gradle.kts").readText())
+        assertTrue("-dontwarn com.google.firebase.**" in File("proguard-rules.pro").readText())
         // The built APK is held by scripts/check_admin_apk.py (audit 05 I-04).
         assertTrue(File("../scripts/check_admin_apk.py").readText().contains("FORBIDDEN_COMPONENT_PREFIXES"))
     }

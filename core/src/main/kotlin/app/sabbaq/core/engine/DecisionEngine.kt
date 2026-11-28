@@ -233,7 +233,8 @@ object DecisionEngine {
         if (!rules.otherLanguage) return false
         val spaced = " " + BilingualTerms.words(folded) + " "
         return keywords.any { k ->
-            (rules.terms.expand(k) - k).any { if (rules.otherLanguageWholeWord) BilingualTerms.wholeWordIn(spaced, it) else it in folded }
+            (rules.terms.expand(k) - k).any { if (rules.otherLanguageWholeWord) BilingualTerms.wholeWordIn(spaced, it) else it in folded } ||
+                (rules.otherLanguageWholeWord && rules.terms.compoundIn(spaced, k))
         }
     }
 

@@ -528,6 +528,8 @@ private fun ScreensDraft(draft: EngineDraft, onChange: (EngineDraft) -> Unit) {
         hint = (stringResource(R.string.ad_built_in_anything_taller_is, tap.maxTargetShare)))
     AdminField(stringResource(R.string.ad_tap_method_order), draft.tapMethods, { onChange(draft.copy(tapMethods = it)) }, ltr = true,
         hint = (stringResource(R.string.ad_built_in_2)) + tap.methods.joinToString(", ") + (stringResource(R.string.ad_semantic_the_node_parent_its)))
+    AdminField(stringResource(R.string.ad_root_write), draft.tapRootWrite, { onChange(draft.copy(tapRootWrite = it.trim().lowercase().take(9))) }, ltr = true,
+        hint = stringResource(R.string.ad_root_write_hint, tap.rootWrite))
     Text(stringResource(R.string.ad_screen_profiles_json), style = MaterialTheme.typography.titleSmall)
     Text(stringResource(R.string.ad_each_profile_describes_a_ride),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

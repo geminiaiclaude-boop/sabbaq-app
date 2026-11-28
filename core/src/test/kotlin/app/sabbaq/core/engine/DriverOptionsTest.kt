@@ -6,7 +6,6 @@ import app.sabbaq.core.engine.DeviceSetup.Step
 import app.sabbaq.core.engine.zones.ZoneAliases
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue

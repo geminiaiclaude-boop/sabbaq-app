@@ -6,7 +6,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Production telemetry of build 2.0.3-20261111.1324 (2026-11-11..13): unconfirmed taps that were accepted (C1, C2)

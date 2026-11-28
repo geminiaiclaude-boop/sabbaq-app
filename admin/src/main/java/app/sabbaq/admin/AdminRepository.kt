@@ -406,12 +406,16 @@ object AdminRepository {
 
     /** The drivers file as CSV, and how many rows it holds: read a thousand at a time (0139, audit 16 8.2: one answer of
      * 20 000 rows passed the panel's 2 MB limit), 20 000 at most as before. */
-    suspend fun exportDrivers(): Result<Pair<String, Int>> = runCatching {
+    suspend fun exportDrivers(search: String = "", filter: DriverFilter = DriverFilter.ALL): Result<Pair<String, Int>> = runCatching {
+        // What the table shows (audit 19 §8.9): its search and filter go with every page; the whole fleet without them
+        // asks the server as before, so a server before 0142 still exports.
+        val narrowed = search.isNotBlank() || filter != DriverFilter.ALL
         val all = ArrayList<kotlinx.serialization.json.JsonElement>()
         var afterCreated: String? = null; var afterId: String? = null
         while (all.size < 20_000) {
             val body = SupabaseClient.adminRpc("admin_export_drivers_page", buildJsonObject {
                 put("p_after_created", afterCreated); put("p_after_id", afterId); put("p_limit", 1000)
+                if (narrowed) { put("p_search", AdminInputs.normalizeDigits(search).trim().take(40)); put("p_filter", filter.wire) }
             }).getOrThrow()
             val o = json.parseToJsonElement(body) as JsonObject
             all += (o["rows"] as? JsonArray).orEmpty()

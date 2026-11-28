@@ -7,7 +7,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /** The services review (2026-11-20, review\verified_services.md); each test fails on the code before its fix. */
 class ServicesReviewTest {

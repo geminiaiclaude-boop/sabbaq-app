@@ -63,5 +63,6 @@ begin
     if not ('schema_needs_13' = any (e12)) then raise exception 'EXPECTATION FAILED: schema 12 with exclude: %', e12; end if;
     if cardinality(e13) <> 0 then raise exception 'EXPECTATION FAILED: schema 13 with exclude: %', e13; end if;
     if not ('price.exclude' = any (ebad)) then raise exception 'EXPECTATION FAILED: a bad exclude selector: %', ebad; end if;
-    if (private.engine_policy_spec() ->> 'schema')::int <> 13 then raise exception 'EXPECTATION FAILED: the spec schema'; end if;
+    -- Schema 13 or a later one (0142 is 14): exclude stays a schema-13 key.
+    if (private.engine_policy_spec() ->> 'schema')::int < 13 then raise exception 'EXPECTATION FAILED: the spec schema'; end if;
 end $$;

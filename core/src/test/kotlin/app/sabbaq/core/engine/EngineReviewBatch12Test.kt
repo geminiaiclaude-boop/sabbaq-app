@@ -142,7 +142,7 @@ class EngineReviewBatch12Test {
     /** E3 in the host and the service: the unsent tap is given up, and only a tap that was sent counts as one. */
     @Test fun e3_the_host_gives_up_and_the_service_counts_only_sent_taps() {
         val watchdog = body(host, "private fun watchdog")
-        assertTrue("if (unsent === pending && !unsentHeld) giveUp(pending) else flow.onWatchdog(pending, ::verifyActiveWindow)" in watchdog)
+        assertTrue("if (tapSession.unsentNotHeld(pending)) giveUp(pending) else flow.onWatchdog(pending, ::verifyActiveWindow)" in watchdog)
         assertEquals("every watchdog goes through it", 1, host.split("flow.onWatchdog(").size - 1)
         assertTrue("flow.onNotDispatched(pending, config().policy.timing.sameRideCooldownMs)" in body(host, "private fun giveUp"))
         val delay = body(host, "private fun afterSmartDelay")

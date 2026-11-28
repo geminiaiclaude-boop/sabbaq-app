@@ -68,10 +68,8 @@ import app.sabbaq.ui.ReactionPills
 import app.sabbaq.ui.SupportMediaComposer
 import app.sabbaq.ui.SupportMessageContent
 import app.sabbaq.ui.SupportVoicePlayback
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private const val POLL_MILLIS = 20_000L
 
@@ -90,10 +88,12 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
     var notice by remember { mutableStateOf<AdminNotice?>(null) }
     var reply by rememberSaveable { mutableStateOf("") }
     var pendingClientId by rememberSaveable { mutableStateOf<String?>(null) }
-    var staged by remember { mutableStateOf<SupportAttachment?>(null) }
-    // The staged file's bucket path once uploaded, so a retry does not upload it again.
-    var uploadedPath by remember { mutableStateOf<String?>(null) }
-    var sending by remember { mutableStateOf(false) }
+    // Replies on their way, per conversation (audit 19 §7.3أ), on the activity's model so a send survives the screen (§7.1).
+    val model = adminModel<AdminSupportModel>()
+    val outbox = model.outbox
+    // The staged file and its bucket path once uploaded (a retry does not upload it again), kept on the model (§7.1).
+    var staged by model::staged
+    var uploadedPath by model::uploadedPath
     var toggling by remember { mutableStateOf(false) }
     var refreshTick by remember { mutableIntStateOf(0) }
     var loadingList by remember { mutableStateOf(false) }
@@ -195,6 +195,15 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
         // Every result that arrives after a suspension lands only while this driver's conversation is still the open one
         // (audit 19 C-03: a reply, an upload or a reaction finished after switching wrote into the other driver's screen).
         fun stillOpen() = selected == current
+        // A reply the server took reloads its conversation if it is the open one; a failure is said in the open one only.
+        LaunchedEffect(model.sentTick) {
+            if (model.sentTick == 0) return@LaunchedEffect
+            if (model.sentThread == current) loadConversation(current, quiet = true)
+            loadList(quiet = true)
+        }
+        LaunchedEffect(model.lastFailure) {
+            model.lastFailure?.let { (thread, said) -> if (thread == current) { notice = said; model.failureShown() } }
+        }
         deletingFile?.let { (message, audio) ->
             val ar = LocaleManager.isArabic()
             androidx.compose.material3.AlertDialog(onDismissRequest = { deletingFile = null },
@@ -255,7 +264,7 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
             }) else null,
             notice = notice,
             reply = reply,
-            sending = sending,
+            sending = outbox.any { it.thread == current && !it.failed },
             toggling = toggling,
             staged = staged,
             // A recording stopped as the conversation closes (the composer leaving) is this driver's, never the next one's.
@@ -266,40 +275,17 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                 val attachment = staged
                 if (SupportConversation.bodyFor(body, attachment != null) == null) {
                     notice = failure((if (LocaleManager.isArabic()) "اكتب ردًا حتى 1000 حرف أو أرفق صورة أو رسالة صوتية." else "Write a reply of up to 1000 characters, or attach a photo or a voice message."))
-                } else scope.launch {
-                    val clientId = pendingClientId ?: AdminRepository.newClientId().also { pendingClientId = it }
-                    sending = true
-                    if (attachment != null && uploadedPath == null) {
-                        val bytes = withContext(Dispatchers.IO) { runCatching { attachment.file.readBytes() }.getOrNull() }
-                        val uploaded = if (bytes == null) null else AdminRepository.uploadSupportFile(current, bytes, attachment.audio)
-                        val uploadedHere = uploaded?.getOrNull()
-                        if (!stillOpen()) { sending = false; return@launch }
-                        uploadedHere?.let { uploadedPath = it }
-                        if (uploadedPath == null) {
-                            notice = if (uploaded == null) failure(if (LocaleManager.isArabic()) "تعذر قراءة المرفق؛ أرفقه من جديد." else "Could not read the attachment; attach it again.")
-                                else session.failureOf(uploaded.exceptionOrNull() ?: IllegalStateException(), if (LocaleManager.isArabic()) "تعذر رفع المرفق. أعد المحاولة." else "Could not upload the attachment. Try again.")
-                            sending = false
-                            return@launch
-                        }
-                    }
-                    val path = uploadedPath
-                    AdminRepository.reply(current, clientId, body,
-                        imagePath = path?.takeIf { attachment?.audio == false },
-                        audioPath = path?.takeIf { attachment?.audio == true },
-                        audioMs = attachment?.audioMs).fold(
-                        onSuccess = {
-                            // The sent file becomes the cached copy, so it is not downloaded back.
-                            if (attachment != null && path != null) SupportFiles.adopt(attachment.file, path)
-                            if (!stillOpen()) return@fold
-                            pendingClientId = null; reply = ""; staged = null; uploadedPath = null
-                            notice = success((if (LocaleManager.isArabic()) "أُرسل الرد وسيصل السائق كإشعار." else "The reply was sent and reaches the driver as a notification."))
-                            loadConversation(current, quiet = true); loadList(quiet = true)
-                        },
-                        onFailure = { if (stillOpen()) notice = session.failureOf(it, (if (LocaleManager.isArabic()) "تعذر إرسال الرد. أعد المحاولة؛ لن يتكرر الرد." else "Could not send the reply. Try again; the reply will not be duplicated.")) },
-                    )
-                    sending = false
+                } else {
+                    // Shown at once and the field freed for the next reply (audit 19 §7.3أ); the server's copy replaces it.
+                    val item = AdminOutgoing(current, pendingClientId ?: AdminRepository.newClientId(), body, attachment, uploadedPath)
+                    model.add(item)
+                    reply = ""; staged = null; uploadedPath = null; pendingClientId = null
+                    model.deliver(item, session)
                 }
             },
+            outgoing = outbox.filter { o -> o.thread == current && shown?.messages?.none { it.clientId == o.clientId } != false },
+            onRetry = { model.deliver(it, session) },
+            onDiscard = { model.discard(it) },
             onDeleteFile = { message, audio -> if (deletingPath == null) deletingFile = message to audio },
             onReact = { message, emoji ->
                 val id = message.id
@@ -440,6 +426,9 @@ private fun ConversationView(
     focusReply: Boolean,
     onReplyFocused: () -> Unit,
     onOlder: (() -> Unit)? = null,
+    outgoing: List<AdminOutgoing> = emptyList(),
+    onRetry: (AdminOutgoing) -> Unit = {},
+    onDiscard: (AdminOutgoing) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     // «Older messages» is the list's first row when there are older ones; message rows come after it.
@@ -505,7 +494,7 @@ private fun ConversationView(
             when {
                 conversation == null -> item { Text(if (notice != null) stringResource(R.string.ad_load_failed_retry)
                     else (if (LocaleManager.isArabic()) "جارٍ فتح المحادثة…" else "Opening the conversation…"), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                conversation.messages.isEmpty() -> item { Text((if (LocaleManager.isArabic()) "لا رسائل بعد. يمكنك بدء المحادثة مع السائق." else "No messages yet. You can start the conversation with the driver."), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                conversation.messages.isEmpty() && outgoing.isEmpty() -> item { Text((if (LocaleManager.isArabic()) "لا رسائل بعد. يمكنك بدء المحادثة مع السائق." else "No messages yet. You can start the conversation with the driver."), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 else -> {
                     if (onOlder != null) item(key = "older") {
                         androidx.compose.material3.TextButton(onClick = onOlder, modifier = Modifier.testTag("admin-support-older")) { Text(stringResource(R.string.ad_support_older)) }
@@ -514,6 +503,8 @@ private fun ConversationView(
                     AdminSupportBubble(message, conversation, onReact = { emoji -> onReact(message, emoji) },
                         onDeleteFile = { audio -> onDeleteFile(message, audio) })
                     }
+                    // The replies on their way, after the conversation; one sent is the server's message above instead.
+                    items(outgoing, key = { "out-" + it.clientId }) { o -> OutgoingBubble(o, onRetry = { onRetry(o) }, onDiscard = { onDiscard(o) }) }
                 }
             }
         }
@@ -531,7 +522,7 @@ private fun ConversationView(
             placeholder = if (LocaleManager.isArabic()) "اكتب ردك…" else "Write your reply…",
             staged = staged,
             onStage = onStage,
-            sendEnabled = !sending && conversation != null && SupportConversation.bodyFor(reply, staged != null) != null,
+            sendEnabled = conversation != null && SupportConversation.bodyFor(reply, staged != null) != null,
             onSend = onSend,
             inputTag = "admin-reply",
             sendTag = "admin-reply-send",
@@ -541,6 +532,40 @@ private fun ConversationView(
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, start = 4.dp))
             },
         )
+    }
+}
+
+/**
+ * A reply the administration sent that the server has not taken yet (audit 19 §7.3أ). It says so in words, never
+ * looking like a delivered message: «sending…», or «not sent» with retry (the same id and uploaded file) and remove.
+ */
+internal data class AdminOutgoing(
+    val thread: String,
+    val clientId: String,
+    val body: String,
+    val attachment: SupportAttachment?,
+    val uploadedPath: String? = null,
+    val failed: Boolean = false,
+)
+
+@Composable
+private fun OutgoingBubble(item: AdminOutgoing, onRetry: () -> Unit, onDiscard: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.End) {
+        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier.testTag(if (item.failed) "admin-outgoing-failed" else "admin-outgoing-sending")) {
+            Column(Modifier.padding(10.dp)) {
+                item.attachment?.let { Text(stringResource(if (it.audio) R.string.ad_outgoing_voice else R.string.ad_outgoing_photo), style = MaterialTheme.typography.bodySmall) }
+                if (item.body.isNotBlank()) Text(item.body, style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(if (item.failed) R.string.ad_outgoing_failed else R.string.ad_outgoing_sending), style = MaterialTheme.typography.labelSmall,
+                    color = if (item.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                if (item.failed) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.TextButton(onClick = onRetry, modifier = Modifier.testTag("admin-outgoing-retry")) { Text(stringResource(R.string.ad_outgoing_retry)) }
+                    androidx.compose.material3.TextButton(onClick = onDiscard, modifier = Modifier.testTag("admin-outgoing-discard")) {
+                        Text(stringResource(R.string.ad_outgoing_discard), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
     }
 }
 

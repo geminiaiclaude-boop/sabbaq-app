@@ -6,7 +6,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /** Gemini audit report 03 (network, security, fleet, payments): each item that was true, held by a test. */
 class AuditReport03Test {

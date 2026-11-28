@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import app.sabbaq.LocaleManager
-import app.sabbaq.Settings
 import app.sabbaq.core.TelemetryStage
 import app.sabbaq.notifications.NotificationAccent
 import app.sabbaq.telemetry.TelemetryRepository

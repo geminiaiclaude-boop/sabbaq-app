@@ -18,6 +18,8 @@ data class TapRules(
     val maxTargetShare: Double = 0.25,
     /** "semantic" the node's own click, "parent" its parent's click, "gesture" a touch at its centre. */
     val methods: List<String> = DEFAULT_METHODS,
+    /** How a rooted phone writes its touch (schema 14, RootTap.WRITES); the reference's sendevent lines by default. */
+    val rootWrite: String = RootTap.WRITE_SENDEVENT,
 ) {
     companion object {
         val DEFAULT_METHODS = listOf("semantic", "parent", "gesture")

@@ -1,48 +1,22 @@
 package app.sabbaq.service.engine
 import android.accessibilityservice.AccessibilityService
-import android.accessibilityservice.GestureDescription
-import android.graphics.Path
-import android.os.Handler
-import android.os.Looper
-import android.os.Process
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
-import android.view.accessibility.AccessibilityNodeInfo
-import android.view.accessibility.AccessibilityWindowInfo
-import app.sabbaq.core.engine.BookedRead
-import app.sabbaq.core.engine.Decision
-import app.sabbaq.core.engine.DirectionsButton
 import app.sabbaq.core.engine.EngineConfig
-import app.sabbaq.core.engine.FlowAction
 import app.sabbaq.core.engine.RideApp
 import app.sabbaq.core.engine.RideApps
 import app.sabbaq.core.engine.RootTap
-import app.sabbaq.core.engine.OfferFlow
-import app.sabbaq.core.engine.PartialFrame
-import app.sabbaq.core.engine.FramePlan
 import app.sabbaq.core.engine.EngineHooks
-import app.sabbaq.core.engine.PostClickRetry
-import app.sabbaq.core.engine.ReadFrame
-import app.sabbaq.core.engine.TouchAim
-import app.sabbaq.fleet.EnginePolicyRepository
 import app.sabbaq.fleet.RemoteEngine
 import app.sabbaq.core.engine.TapStyle
-import app.sabbaq.core.engine.ParsedRide
 import app.sabbaq.core.engine.PendingOutcome
-import app.sabbaq.core.engine.PendingRide
-import app.sabbaq.core.engine.PostAcceptOutcome
-import app.sabbaq.core.engine.PostAcceptVerifier
 import app.sabbaq.core.engine.UiNode
-import app.sabbaq.core.engine.ScreenProfiles
 import app.sabbaq.core.engine.TapLadder
 import app.sabbaq.core.engine.TapLadderThreads
 import app.sabbaq.core.engine.RideWindow
 import app.sabbaq.core.TelemetryStage
 import app.sabbaq.telemetry.TelemetryRepository
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
-import app.sabbaq.core.AbortFlag
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
 import app.sabbaq.service.engine.EngineHost.Companion.HOST_DETAIL
@@ -251,7 +225,7 @@ internal fun EngineHost.hostCommand(c: kotlinx.serialization.json.JsonObject, cf
                     // A written touch lands on whatever is in front: only with the ride app there (RideWindow.mayTapAt).
                     val aimed = at?.let { aimOfferTouch(it.first, it.second) }
                     if (aimed == null || !RootShell.rooted || !rideAppInFront()) { "not_dispatched:root" } else {
-                        RootShell.tap(aimed.first, aimed.second, c.i("w") ?: TapStyle.BLIND_WIDTH, c.i("h") ?: TapStyle.BLIND_HEIGHT, cfg.turboModeEnabled, rootDisplay()) { sent ->
+                        RootShell.tap(aimed.first, aimed.second, c.i("w") ?: TapStyle.BLIND_WIDTH, c.i("h") ?: TapStyle.BLIND_HEIGHT, cfg.turboModeEnabled, rootDisplay(), cfg.policy.tap.rootWrite) { sent ->
                             hostPost(kotlinx.serialization.json.buildJsonObject { put("e", "tapped"); put("id", id); put("method", if (sent) "root" else "not_dispatched:root") })
                         }
                         return
@@ -301,6 +275,7 @@ internal fun EngineHost.hostCommand(c: kotlinx.serialization.json.JsonObject, cf
             val ride = c.o("ride")?.let { app.sabbaq.core.engine.remote.EngineCode.rideFrom(it, nodes) } ?: return
             val accepted = c.s("accepted") != "false"
             try {
+                // On the reader threads: the package decides the offer on this answer.
                 readerPool.execute {
                     val zone = runCatching { zones.evaluate(ride, cfg, accepted, null) }.getOrNull()
                     hostPost(kotlinx.serialization.json.buildJsonObject {

@@ -2,7 +2,6 @@ package app.sabbaq.core.engine.remote
 
 import app.sabbaq.core.Platform
 import app.sabbaq.core.engine.Decision
-import app.sabbaq.core.engine.DecisionEngine
 import app.sabbaq.core.engine.EngineConfig
 import app.sabbaq.core.engine.EnginePolicy
 import app.sabbaq.core.engine.FlowAction
@@ -95,8 +94,11 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         /** A tap of it reached the ride app; until then a closed gate closes it as sent nothing. */
         var sent = false
         var sentAtMs = 0L
-        /** Its first ladder sent nothing while the button may only have moved: the retries may still send its first tap. */
-        var unsent = false
+        /**
+         * Whether its first ladder sent nothing while the button may only have moved (the retries may still send its
+         * first tap): the phone's own state of the tap (TapSession, audit 10 UPG-13), the same transitions on both paths.
+         */
+        var session = app.sabbaq.core.engine.TapSession()
         /** A click the ride app held past the cap may still land: such a tap waits for its confirmation (PostClickRetry). */
         var held = false
         /** The node was read again after a refused click; [gone] when it no longer exists (TapLadder). */
@@ -111,7 +113,7 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         fun idsFrom(o: Planned): Planned {
             zoneId = o.zoneId; zoneHoldId = o.zoneHoldId; delayId = o.delayId; watchdogId = o.watchdogId; lookId = o.lookId
             retryId = o.retryId; refreshId = o.refreshId; lateId = o.lateId; tapIds += o.tapIds; zoneHolds = o.zoneHolds
-            zonesRide = o.zonesRide; sent = o.sent; sentAtMs = o.sentAtMs; unsent = o.unsent; held = o.held
+            zonesRide = o.zonesRide; sent = o.sent; sentAtMs = o.sentAtMs; session = o.session; held = o.held
             retryAttempt = o.retryAttempt; watchdogLost = o.watchdogLost; ladderDone = o.ladderDone
             return this
         }
@@ -390,7 +392,7 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
             id.startsWith("zh") -> planned?.takeIf { it.zoneHoldId == id }?.let { p -> if (flow.pending === p.pending) askZones(p) }
             id.startsWith("wd") -> planned?.takeIf { it.watchdogId == id && flow.pending === it.pending }?.let { p ->
                 // A tap none of whose taps was sent is only given up, never judged (EngineHost.watchdog).
-                if (p.unsent && !p.held) giveUp(p) else read(Purpose.WATCHDOG, "ride")
+                if (p.session.unsentNotHeld(p.pending)) giveUp(p) else read(Purpose.WATCHDOG, "ride")
             }
             id.startsWith("look") -> if (flow.pending != null && planned?.lookId == id && !frameReading) { frameReading = true; read(Purpose.FRAME, "active", Frame(now())) }
             id.startsWith("retry") -> planned?.takeIf { it.retryId == id }?.let { p ->
@@ -591,7 +593,7 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         when (PostClickRetry.afterTap(method, p.pending, p.node >= 0, p.held, cfg.policy.switches.postClickRetry)) {
             // The card was rebuilt or moved under the tap: read the window now and tap the same offer there.
             PostClickRetry.AfterTap.RETRY_NOW -> {
-                p.unsent = true
+                p.session.notSentYet(p.pending, p.held)
                 firstTapAtMs = now() - cfg.policy.timing.clickRetryGapMs
                 retryNext(p, cfg)
             }
@@ -616,9 +618,8 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
     private fun JsonArrayBuilder.retried(p: Planned, method: String) {
         val cfg = config()
         val sentNow = !method.startsWith(PostClickRetry.NOT_DISPATCHED)
-        val first = p.unsent && sentNow
+        val first = sentNow && p.session.firstSent(p.pending).first
         if (first) {
-            p.unsent = false
             p.sent = true
             lateCapture(p, cfg)
             startFollow(p.ride.profileId, cfg)
@@ -630,16 +631,14 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
 
     /** A tap again found no button (the card still being drawn): a tap not sent yet tries the next read, others stop. */
     private fun JsonArrayBuilder.retryMissed(p: Planned) {
-        if (p.unsent && flow.pending === p.pending) { p.retryAttempt++; retryNext(p, config()) } else giveUp(p, retriesOnly = true)
+        if (p.session.isUnsent(p.pending) && flow.pending === p.pending) { p.retryAttempt++; retryNext(p, config()) } else giveUp(p, retriesOnly = true)
     }
 
     /** No tap of [p] was sent and none will be: it waits for no confirmation (EngineHost.giveUp). */
     private fun JsonArrayBuilder.giveUp(p: Planned, retriesOnly: Boolean = false) {
         if (planned !== p) return
-        if (retriesOnly && !p.unsent) return
-        val held = p.unsent && p.held
-        p.unsent = false
-        if (held) return
+        // The phone's rule (EngineHost.giveUp): not where the retries end for a sent tap, never for a held click.
+        if (!p.session.giveUp(p.pending, retriesOnly)) return
         setPlanned(null)
         flow.onNotDispatched(p.pending, config().policy.timing.sameRideCooldownMs)
     }

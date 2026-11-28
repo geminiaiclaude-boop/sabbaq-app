@@ -3,7 +3,6 @@ package app.sabbaq
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /** Audit report 09 (the accept cycle, tapping and the host): the app-side items, held by what the code says. */
 class AuditReport09Test {
@@ -89,5 +88,25 @@ class AuditReport09Test {
         assertTrue("HostOffer(identity, if (read != null) minOf(read, told) else told)" in s)
         assertTrue("hostReadAt[id] = SystemClock.elapsedRealtime()" in s)
         assertFalse("synchronized(hostReads) { hostReads.clear() }" in s)
+    }
+
+    /** P1-1: the work beside an offer's read has its own threads; the read, its retries and the smart delay keep theirs. */
+    @Test fun p11_secondary_work_off_the_reader_threads() {
+        val host = src("service/engine/EngineHost.kt")
+        assertTrue("internal val auxPool: ExecutorService" in host)
+        assertTrue("auxPool.execute { runCatching { app.sabbaq.core.engine.ReaderWarmup.run(config()) } }" in host)
+        assertTrue("auxPool.shutdownNow()" in host)
+        for (work in listOf("private fun lateCapture(", "internal fun openDirections(")) {
+            val body = host.substringAfter(work).substringBefore("\n    }\n")
+            assertTrue(work, "auxPool.execute" in body && "readerPool.execute" !in body)
+        }
+        for (hot in listOf("private fun afterSmartDelay(")) {
+            val body = host.substringAfter(hot).substringBefore("\n    }\n")
+            assertTrue(hot, "readerPool.execute" in body)
+        }
+        assertTrue("readerPool.execute { runBookedRead(frame, abort, cfg, height) }" in host)
+        // The zone wait's decision goes to the flow with the read it was made for.
+        assertTrue("decided = pre?.let { app.sabbaq.core.engine.PreDecision(ride, decideCfg, ride.provider == \"bolt\", it) }" in host)
+        assertTrue("decided = decided," in host)
     }
 }

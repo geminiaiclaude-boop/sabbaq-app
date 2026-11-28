@@ -33,7 +33,7 @@ object ZoneAliases {
         val text = " " + BilingualTerms.words(DecisionEngine.fold(destination)) + " "
         val typed = aliases(zonesJson)
         if (typed.any { BilingualTerms.wholeWordIn(text, it) }) return true
-        return rules.otherLanguage && typed.any { a -> (rules.terms.expand(a) - a).any { BilingualTerms.wholeWordIn(text, it) } }
+        return rules.otherLanguage && typed.any { a -> (rules.terms.expand(a) - a).any { BilingualTerms.wholeWordIn(text, it) } || rules.terms.compoundIn(text, a) }
     }
 
     private fun aliases(zonesJson: String): List<String> = cache.getOrPut(zonesJson) {

@@ -50,6 +50,10 @@ object RootShell {
     @Volatile private var panelText: String? = null
     @Volatile private var panelFor: String? = null
     private var scannedAtMs = 0L
+    /** One input event's size for the shell's writer (RootTap.eventSize), read once per shell; null = not known. */
+    private var eventSize: Int? = null
+    /** Whether the binary write was traced for this shell (once: it is measured, not logged per tap). */
+    private var binaryTraced = false
 
     /** Opens the root shell once (the root manager may prompt the driver); safe to call on every connect. */
     fun checkAsync() {
@@ -81,15 +85,16 @@ object RootShell {
      * Sends one touch through the root shell off the main thread and reports whether it went out;
      * [done] runs on the shell thread. False when there is no root, no touch device, or the shell failed.
      */
-    fun tap(x: Int, y: Int, width: Int, height: Int, turbo: Boolean, display: RootDisplay, done: (Boolean) -> Unit) {
+    fun tap(x: Int, y: Int, width: Int, height: Int, turbo: Boolean, display: RootDisplay, write: String = RootTap.WRITE_SENDEVENT,
+            done: (Boolean) -> Unit) {
         if (!usable) { done(false); return }
         worker.execute {
-            done(runCatching { send(x, y, width, height, turbo, display) }.getOrDefault(false))
+            done(runCatching { send(x, y, width, height, turbo, display, write) }.getOrDefault(false))
             runCatching { if (usable && RootTap.scan(device != null, sinceScanMs()) == RootTap.Scan.AFTER_TAP) scan(TAP_TIMEOUT_MS) }
         }
     }
 
-    private fun send(x: Int, y: Int, width: Int, height: Int, turbo: Boolean, display: RootDisplay): Boolean {
+    private fun send(x: Int, y: Int, width: Int, height: Int, turbo: Boolean, display: RootDisplay, write: String): Boolean {
         if (RootTap.scan(device != null, sinceScanMs()) == RootTap.Scan.BEFORE_TAP) scan(TAP_TIMEOUT_MS)
         val dev = device?.takeIf { DEVICE.matches(it) } ?: return false
         if (panelText == null || panelFor != dev) readPanel(dev, TAP_TIMEOUT_MS)
@@ -97,6 +102,24 @@ object RootShell {
         val panel = panelText?.let { RootTap.panel(it, display.width, display.height, display.rotation) } ?: return false
         // The thread's own generator (audit I-05): no new Random for every tap.
         val random = java.util.concurrent.ThreadLocalRandom.current()
+        // The binary write (tap.root_write = "binary", audit 09 P0-3): two writes instead of fourteen processes. A panel
+        // without slots or a writer of unknown size keeps the reference's lines; a binary write that failed is followed
+        // by them in the same tap, and traced once.
+        if (write == RootTap.WRITE_BINARY) {
+            val binary = RootTap.binaryScript(dev, x, y, width, height, turbo, panel, RootTap.axes(panelText.orEmpty()), eventSize,
+                uniform = { random.nextDouble() }, randomInt = { from, until -> from + random.nextInt(until - from) })
+            if (binary != null) {
+                val ok = run(binary, TAP_TIMEOUT_MS)?.first == 0
+                if (!binaryTraced || !ok) {
+                    binaryTraced = true
+                    TelemetryRepository.trace(TelemetryStage.DEVICE_INFO, if (ok) "root_write:binary:$eventSize" else "root_write:binary_failed")
+                }
+                if (ok) return true
+            } else if (!binaryTraced) {
+                binaryTraced = true
+                TelemetryRepository.trace(TelemetryStage.DEVICE_INFO, "root_write:sendevent:" + (if (eventSize == null) "size" else "slots"))
+            }
+        }
         val script = RootTap.commands(dev, x, y, width, height, turbo, panel, uniform = { random.nextDouble() },
             randomInt = { from, until -> from + random.nextInt(until - from) })
         if (script.isEmpty()) return false
@@ -128,6 +151,8 @@ object RootShell {
         if (run("id", RootTap.SU_TIMEOUT_MS)?.second?.contains("uid=0") != true) return@runCatching false
         // The touch device is found here, where the long wait meant for the root prompt holds no tap.
         scan(RootTap.SU_TIMEOUT_MS)
+        eventSize = run(RootTap.WRITER_CLASS_SCRIPT, RootTap.SU_TIMEOUT_MS)?.takeIf { it.first == 0 }?.second?.let(RootTap::eventSize)
+        binaryTraced = false
         input != null
     }.getOrDefault(false).also { if (!it) close() }
 

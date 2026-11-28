@@ -207,7 +207,7 @@ private fun DriversTable(session: AdminSession, state: DriversTableState, flash:
         if (uri == null) return@rememberLauncherOrNull
         scope.launch {
             exporting = true
-            val export = AdminRepository.exportDrivers().getOrElse {
+            val export = AdminRepository.exportDrivers(query, filter).getOrElse {
                 notice = session.failureOf(it, if (ar) "تعذر تصدير السائقين." else "Could not export the drivers.")
                 exporting = false
                 return@launch
@@ -276,8 +276,15 @@ private fun DriversTable(session: AdminSession, state: DriversTableState, flash:
                 val message = notice ?: flash
                 AdminNoticeLine(message)
                 if (AdminRoles.can(session.role, AdminRoles.Ability.EXPORT_DRIVERS)) OutlinedButton(enabled = !exporting && saveFile != null, modifier = Modifier.testTag("admin-drivers-export"), onClick = {
-                    saveFile?.launch("sabbaq_drivers.csv")
-                }) { Text(if (exporting) (stringResource(R.string.ad_exporting)) else (stringResource(R.string.ad_export_every_driver_csv))) }
+                    saveFile?.launch(if (query.isBlank() && filter == DriverFilter.ALL) "sabbaq_drivers.csv" else "sabbaq_drivers_${filter.wire}.csv")
+                }) {
+                    // The table's search or filter narrows the file to what is shown (audit 19 §8.9).
+                    Text(when {
+                        exporting -> stringResource(R.string.ad_exporting)
+                        query.isBlank() && filter == DriverFilter.ALL -> stringResource(R.string.ad_export_every_driver_csv)
+                        else -> stringResource(R.string.ad_export_shown_drivers_csv)
+                    })
+                }
                 if (AdminRoles.can(session.role, AdminRoles.Ability.RENEW_EXPIRED)) OutlinedButton(onClick = { renewing = true }, modifier = Modifier.testTag("admin-renew-expired")) {
                     Text(stringResource(R.string.ad_renew_expired))
                 }
@@ -354,7 +361,7 @@ private fun DriverTableRow(row: AdminDriverRow, onClick: () -> Unit) {
 }
 
 /** Everything about one driver, and every action on the account, on its own page. */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun AdminDriverPage(session: AdminSession, driverId: String, open: (AdminRequest) -> Unit, onDeleted: (AdminNotice) -> Unit) {
     val ar = LocaleManager.isArabic()
@@ -364,6 +371,8 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
     var notice by remember { mutableStateOf<AdminNotice?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
+    // The page's part shown (audit 19 §7.2أ); «all» by default, so nothing is out of sight until the administrator picks.
+    var tab by rememberSaveable(driverId) { mutableStateOf(DriverPageTab.ALL) }
     var confirmReset by remember { mutableStateOf(false) }
     var resetting by remember { mutableStateOf(false) }
     var zoneLimit by remember { mutableStateOf(false) }
@@ -440,10 +449,19 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 }
             }
         }
-        if (AdminRoles.can(session.role, AdminRoles.Ability.JOURNEY)) item(key = "journey") { DriverJourneyCard(session, driverId, r.name, r.phone, reload) }
-        item(key = "notes") { DriverNotesCard(session, driverId, reload) }
-        item(key = "timeline") { DriverTimelineCard(session, driverId) }
-        item(key = "live") {
+        stickyHeader(key = "tabs") {
+            Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                DriverPageTab.entries.forEach { t ->
+                    SabbaqChip(selected = tab == t, onClick = { tab = t }, label = { Text(stringResource(t.label), maxLines = 1) },
+                        modifier = Modifier.testTag("admin-driver-tab-${t.name.lowercase()}"))
+                }
+            }
+        }
+        if (AdminRoles.can(session.role, AdminRoles.Ability.JOURNEY)) if (tab.shows(DriverPageTab.JOURNEY)) item(key = "journey") { DriverJourneyCard(session, driverId, r.name, r.phone, reload) }
+        if (tab.shows(DriverPageTab.JOURNEY)) item(key = "notes") { DriverNotesCard(session, driverId, reload) }
+        if (tab.shows(DriverPageTab.JOURNEY)) item(key = "timeline") { DriverTimelineCard(session, driverId) }
+        if (tab.shows(DriverPageTab.OVERVIEW)) item(key = "live") {
             SabbaqCard(title = stringResource(R.string.ad_the_app_now)) {
                 AdminFact(stringResource(R.string.ad_state), AdminConsole.liveLabel(r.live))
                 AdminConsole.issueLabel(r.issue)?.let { AdminFact(stringResource(R.string.ad_what_stops_it), it) }
@@ -458,7 +476,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 if (d.flags.isNotEmpty()) FlagsRow(d.flags)
             }
         }
-        item(key = "region") {
+        if (tab.shows(DriverPageTab.OVERVIEW)) item(key = "region") {
             val rg = d.region
             val context = androidx.compose.ui.platform.LocalContext.current
             val cityName = remember(rg.city) { rg.city?.let { app.sabbaq.service.maps.MapPackStore.cityName(context, it) } }
@@ -470,7 +488,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 app.sabbaq.admin.DriverRegion.hints(rg).forEach { app.sabbaq.ui.SabbaqMessage(it, tone = SabbaqTone.Info) }
             }
         }
-        item(key = "plan") {
+        if (tab.shows(DriverPageTab.ACTIVITY)) item(key = "plan") {
             SabbaqCard(title = stringResource(app.sabbaq.R.string.sub_sec_subscription)) {
                 AdminFact(stringResource(R.string.ad_state), AdminConsole.planLabel(r.plan))
                 when (r.plan) {
@@ -499,8 +517,8 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 }
             }
         }
-        if (d.conditions.isNotEmpty()) item(key = "conditions") { DriverConditions(d.conditions) }
-        item(key = "activity") {
+        if (d.conditions.isNotEmpty()) if (tab.shows(DriverPageTab.ACTIVITY)) item(key = "conditions") { DriverConditions(d.conditions) }
+        if (tab.shows(DriverPageTab.ACTIVITY)) item(key = "activity") {
             SabbaqCard(title = stringResource(R.string.ad_activity)) {
                 Text(stringResource(R.string.ad_last_24_hours), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -535,9 +553,9 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 RejectionVerdict(d.rejectInsight)
             }
         }
-        item(key = "complaints") { ComplaintAssistantCard(d) }
-        item(key = "announce") { DriverAnnouncementCard(session, driverId, r.name) }
-        item(key = "account") {
+        if (tab.shows(DriverPageTab.OVERVIEW)) item(key = "complaints") { ComplaintAssistantCard(d) }
+        if (tab.shows(DriverPageTab.JOURNEY)) item(key = "announce") { DriverAnnouncementCard(session, driverId, r.name) }
+        if (tab.shows(DriverPageTab.ACCOUNT)) item(key = "account") {
             SabbaqCard(title = stringResource(app.sabbaq.R.string.ma_sec_account)) {
                 // The same ID the driver copies from «حسابي» (0070 finds the account by it).
                 app.sabbaq.ui.AccountId.of(r.id)?.let { AdminFact(stringResource(app.sabbaq.R.string.acc_id_label), it, ltr = true) }
@@ -625,7 +643,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 d.note?.let { AdminFact(stringResource(R.string.ad_note), it) }
             }
         }
-        item(key = "actions") {
+        if (tab.shows(DriverPageTab.OVERVIEW)) item(key = "actions") {
             SabbaqCard(title = stringResource(R.string.ad_actions)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val role = session.role
@@ -641,8 +659,8 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 }
             }
         }
-        item(key = "security") { AdminDriverSecurityCard(session, d.row.id, d.row.name, onChanged = { reload++ }) }
-        if (AdminRoles.can(session.role, AdminRoles.Ability.GRANT_DAYS) || AdminRoles.can(session.role, AdminRoles.Ability.ACCOUNT)) item(key = "access") {
+        if (tab.shows(DriverPageTab.ACCOUNT)) item(key = "security") { AdminDriverSecurityCard(session, d.row.id, d.row.name, onChanged = { reload++ }) }
+        if (AdminRoles.can(session.role, AdminRoles.Ability.GRANT_DAYS) || AdminRoles.can(session.role, AdminRoles.Ability.ACCOUNT)) if (tab.shows(DriverPageTab.ACCOUNT)) item(key = "access") {
             AdminDriverAccessCard(session, d.row.id, d.row.name, d.row.status, d.row.trialUntil, d.row.proUntil, onChanged = { reload++ }, onDeleted = onDeleted)
         }
     }
@@ -1068,4 +1086,13 @@ private fun AdminReferralCodeDialog(session: AdminSession, driverId: String, cur
         },
         dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(stringResource(app.sabbaq.R.string.ss_cancel)) } },
     )
+}
+
+
+/** The driver page's parts (audit 19 §7.2أ): every card in one of them, all of them under «all». */
+internal enum class DriverPageTab(val label: Int) {
+    ALL(R.string.ad_driver_tab_all), OVERVIEW(R.string.ad_driver_tab_overview), JOURNEY(R.string.ad_driver_tab_journey),
+    ACTIVITY(R.string.ad_driver_tab_activity), ACCOUNT(R.string.ad_driver_tab_account);
+
+    fun shows(part: DriverPageTab): Boolean = this == ALL || this == part
 }
