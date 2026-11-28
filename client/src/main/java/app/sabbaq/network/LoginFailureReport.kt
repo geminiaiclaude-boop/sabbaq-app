@@ -18,6 +18,11 @@ object LoginFailureReport {
     private val EMAIL = Regex("""[^\s@]+@[^\s@]+""")
     private val TOKEN = Regex("""[A-Za-z0-9_-]{24,}(?:\.[A-Za-z0-9_-]+)*""")
     private val CONTROL = Regex("\\p{Cntrl}")
+    // The provider's own error code as it writes it, «(21608)»: kept aside while numbers are masked, so a number written
+    // just before it never takes it along, and a number is always masked whole (security review: masking a six-digit
+    // run first left «055123 4567»'s last four digits). Digits after it make it part of a number, never a code.
+    private val PROVIDER_CODE = Regex("""\(([0-9]{5})\)(?![ .-]*[0-9])""")
+    private const val MARK = '\u0001'
 
     /** The support code in the driver's message («… [SMS-FAIL]»); else NET (no answer) or LOCAL (refused on the phone). */
     fun code(message: String?, http: Int): String =
@@ -28,9 +33,16 @@ object LoginFailureReport {
         }
 
     /** Supabase's words without anything that can be a phone number, code or token. */
-    fun detail(raw: String?): String? =
-        raw?.replace(CONTROL, " ")?.replace(EMAIL, "@")?.replace(TOKEN, "*")?.replace(DIGIT_RUN, "#")?.replace(SPACED_NUMBER, "#")
-            ?.trim()?.take(200)?.takeIf { it.isNotEmpty() }
+    fun detail(raw: String?): String? {
+        val text = raw?.replace(CONTROL, " ")?.replace(EMAIL, "@")?.replace(TOKEN, "*") ?: return null
+        val codes = PROVIDER_CODE.findAll(text).map { it.groupValues[1] }.toList()
+        // Each code becomes a mark with no digit (control characters are already gone), and comes back after.
+        var i = 0
+        val kept = PROVIDER_CODE.replace(text) { "$MARK" + ('a' + i++) + "$MARK" }
+        val masked = kept.replace(SPACED_NUMBER, "#").replace(DIGIT_RUN, "#")
+        val back = codes.foldIndexed(masked) { k, s, code -> s.replace("$MARK" + ('a' + k) + "$MARK", "($code)") }
+        return back.trim().take(200).takeIf { it.isNotEmpty() }
+    }
 
     fun body(
         stage: String, code: String, http: Int, providerCode: String?, detail: String?,
