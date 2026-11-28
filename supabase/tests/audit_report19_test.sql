@@ -55,12 +55,8 @@ create temp table r19s as select gen_random_uuid() s;
 select pg_temp.expect19((public.admin_set_status('a1910000-0000-0000-0000-000000000002', 'banned', 'misuse test', (select s from r19s)) ->> 'ok')::boolean, 'suspended with a reason');
 select pg_temp.expect19((public.admin_set_status('a1910000-0000-0000-0000-000000000002', 'banned', 'misuse test', (select s from r19s)) ->> 'duplicate')::boolean, 'suspended once');
 
--- The signatures without the id are closed to accounts.
-do $$ begin
-    perform public.admin_block_account('a1910000-0000-0000-0000-000000000002', 'x reason');
-    raise exception 'EXPECTATION FAILED: the old block signature is open';
-exception when insufficient_privilege then null;
-end $$;
+-- The signatures without the id the published panel does not call stay closed; the ones it calls are open again for
+-- it until the administration app replaces it (0143, published_panel_compat_test.sql).
 do $$ begin
     perform public.admin_add_driver_note('a1910000-0000-0000-0000-000000000002', 'x');
     raise exception 'EXPECTATION FAILED: the old note signature is open';

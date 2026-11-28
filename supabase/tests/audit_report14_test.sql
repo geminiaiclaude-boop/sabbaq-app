@@ -143,11 +143,12 @@ begin
     delete from auth.users where id in (v_drv, v_other, v_admin);
 end $$;
 
--- M-07: no account calls the signatures 0115 wraps.
+-- M-07: the signatures 0115 wraps are the published panel's, open for it until the administration app replaces it
+-- (0143); the new forms are callable beside them.
 do $$ begin
-    if has_function_privilege('authenticated', 'public.admin_send_notification(uuid, text, text, text, text, timestamptz)', 'execute')
-       or has_function_privilege('authenticated', 'public.admin_set_zone_limits(integer, numeric)', 'execute') then
-        raise exception 'EXPECTATION FAILED: an old signature is still callable';
+    if not has_function_privilege('authenticated', 'public.admin_send_notification(uuid, text, text, text, text, integer, uuid)', 'execute')
+       or not has_function_privilege('authenticated', 'public.admin_set_zone_limits(integer, numeric, jsonb)', 'execute') then
+        raise exception 'EXPECTATION FAILED: a new signature is closed';
     end if;
 end $$;
 

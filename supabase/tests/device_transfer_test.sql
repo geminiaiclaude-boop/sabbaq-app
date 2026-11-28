@@ -428,3 +428,5 @@ reset role; select set_config('request.jwt.claim.sub', '', false); select set_co
 \ir ride_apps_one_list_test.sql
 reset role; select set_config('request.jwt.claim.sub', '', false); select set_config('request.path', '', false);
 \ir audit_open_items_test.sql
+reset role; select set_config('request.jwt.claim.sub', '', false); select set_config('request.path', '', false);
+\ir published_panel_compat_test.sql
