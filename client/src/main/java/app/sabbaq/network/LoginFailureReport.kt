@@ -20,8 +20,8 @@ object LoginFailureReport {
     private val CONTROL = Regex("\\p{Cntrl}")
     // The provider's own error code as it writes it, «(21608)»: kept aside while numbers are masked, so a number written
     // just before it never takes it along, and a number is always masked whole (security review: masking a six-digit
-    // run first left «055123 4567»'s last four digits). Digits after it make it part of a number, never a code.
-    private val PROVIDER_CODE = Regex("""\(([0-9]{5})\)(?![ .-]*[0-9])""")
+    // run first left «055123 4567»'s last four digits). Digits right before or after make it part of a number, never a code (the code travels in its own field).
+    private val PROVIDER_CODE = Regex("""(?<![0-9][ .()+-]{0,3})\(([0-9]{5})\)(?![ .()+-]*[0-9])""")
     private const val MARK = '\u0001'
 
     /** The support code in the driver's message («… [SMS-FAIL]»); else NET (no answer) or LOCAL (refused on the phone). */

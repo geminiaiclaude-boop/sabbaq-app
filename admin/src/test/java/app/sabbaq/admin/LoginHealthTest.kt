@@ -63,13 +63,15 @@ class LoginHealthTest {
         assertEquals("SMS-FAIL", LoginFailureReport.code("لم نتمكن من إرسال الرسالة. [SMS-FAIL]", 422))
         assertEquals("NET", LoginFailureReport.code("تعذر الاتصال بالخدمة", 0))
         assertEquals("LOCAL", LoginFailureReport.code("أدخل رقم جوالك", -1))
-        val detail = LoginFailureReport.detail("The 'To' number +966559212700 is not valid; code 123456 (21608)")!!
+        val detail = LoginFailureReport.detail("The 'To' number +966559212700 is not valid; code 123456, error (21608)")!!
         assertFalse(detail, Regex("[0-9]{6,}").containsMatchIn(detail))
         assertTrue(detail, "21608" in detail)
         // A number half spaced is masked whole (security review), and the provider's code beside a number stays.
         val mixed = LoginFailureReport.detail("call 055123 4567 now (21608)")!!
         assertFalse(mixed, "4567" in mixed || "055123" in mixed)
         assertTrue(mixed, "(21608)" in mixed)
+        // Digits just before the brackets: a number, masked whole.
+        assertFalse(LoginFailureReport.detail("055 123 (45678)")!!.contains("45678"))
         val body = LoginFailureReport.body("otp_request", "SMS-FAIL", 422, "sms_send_failed", trial,
             "a1b2c3d4e5f60718", "2.0.4-20261108.1200", "Samsung", 34)
         assertEquals("samsung", body["p_maker"]!!.jsonPrimitive.content)
