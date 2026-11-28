@@ -73,6 +73,7 @@ Deno.serve(async (req: Request) => {
     .replace(/[۰-۹]/g, (c: string) => String(c.charCodeAt(0) - 0x06F0)).replace(/\s+/g, "");
   if (reset !== null && !/^[0-9]{6}$/.test(reset)) return json({ error: "wrong_reset" }, 401);
   // No control or invisible characters in a name the administration reads (audit 13 EF-17).
+  // deno-lint-ignore no-control-regex -- control characters are what this pattern removes
   const fullName = typeof body?.full_name === "string"
     ? body.full_name.replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, "").replace(/\s+/g, " ").trim().slice(0, 80) : "";
   // Before the decision: a nameless sign-up spent one of the number's hourly tries (audit A8-05).
