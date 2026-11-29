@@ -59,7 +59,7 @@ class AdminErrorsTest {
 
     @Test fun the_admin_call_hands_the_servers_code_on() {
         val client = File("../client/src/main/java/app/sabbaq/network/SupabaseClient.kt").readText()
-        val adminRpc = client.substring(client.indexOf("suspend fun adminRpc("), client.indexOf("data class AdminPage("))
+        val adminRpc = client.substring(client.indexOf("suspend fun rpcRaw("), client.indexOf("data class TablePage("))
         assertTrue("adminRpc names the server's code", "serverErrorDetail(response.body)" in adminRpc)
         val panel = File("src/main/java/app/sabbaq/ui/admin/AdminCommon.kt").readText()
         assertTrue("AdminErrors.text(app.sabbaq.admin.AdminErrors.codeOf(error))" in panel)

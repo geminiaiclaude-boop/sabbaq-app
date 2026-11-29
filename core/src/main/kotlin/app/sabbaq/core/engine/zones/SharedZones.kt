@@ -4,11 +4,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
 
 /**
  * The administration's default exclude zones (migrations 0017, 0022) as one driver gets them: the
@@ -47,9 +45,6 @@ object SharedZones {
             val c = Category(o.text("id"), o.text("ar"), o.text("en"))
             c.takeIf { validCategoryId(it.id) && it.ar.length in 1..MAX_CATEGORY_NAME && it.en.length in 1..MAX_CATEGORY_NAME }
         }.distinctBy { it.id }.take(MAX_CUSTOM_CATEGORIES)
-
-    fun writeCategories(list: List<Category>): String =
-        JsonArray(list.map { c -> buildJsonObject { put("id", c.id); put("ar", c.ar.trim()); put("en", c.en.trim()) } }).toString()
 
     /** Every tab in its order: the built-in ones, then the administration's, and «other» last. */
     fun order(custom: List<Category>): List<String> = CATEGORIES.filter { it != "other" } + custom.map { it.id } + "other"

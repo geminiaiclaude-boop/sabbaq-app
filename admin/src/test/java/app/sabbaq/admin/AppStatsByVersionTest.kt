@@ -25,13 +25,13 @@ class AppStatsByVersionTest {
         val read = m.getValue("نسبة قراءة الطلبات (النسخ العاملة)")
         assertEquals("95%", read.value)            // 380 of 400, not 400 of 2100 (19%) with the stopped build
         assertEquals(Health.GOOD, read.health)
-        assertEquals("80% (59–93%)", m.getValue("نسبة القبول المؤكد (النسخ العاملة)").value)
+        assertEquals("81% (59–93%)", m.getValue("نسبة القبول المؤكد (النسخ العاملة)").value)
     }
 
     @Test fun each_build_has_its_line_and_a_stopped_one_is_named() {
         val m = AppStats.measures(AppStats.parse(Json.parseToJsonElement(json) as JsonObject))
         val running = m.first { it.name == "النسخة 2.0.3-20261111.1324" }
-        assertEquals("قراءة 95% · قبول 80% (59–93%)", running.value)
+        assertEquals("قراءة 95% · قبول 81% (59–93%)", running.value)
         val stopped = m.first { it.name.startsWith("النسخة 2.0.3-20261104.1518") }
         assertTrue(stopped.name.contains("أوقفها التحديث الإجباري"))
         assertEquals(Health.NO_DATA, stopped.health)

@@ -5,7 +5,6 @@ import app.sabbaq.core.Bounds
 import app.sabbaq.core.engine.EngineConfig
 import app.sabbaq.core.engine.EnginePolicy
 import app.sabbaq.core.engine.SampleReplay
-import app.sabbaq.network.SupabaseClient
 import app.sabbaq.network.SupabaseClient.FeatureException
 import app.sabbaq.network.SupabaseClient.FeatureFailure
 import java.time.Instant
@@ -14,6 +13,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -27,13 +27,37 @@ data class EnginePolicyRow(
     val version: Int, val status: String, val note: String?, val body: JsonObject, val rolloutPct: Int,
     val pilot: List<String>, val minAppCode: Int?, val createdAt: Instant?, val createdBy: String?,
     val promotedAt: Instant?, val endedAt: Instant?, val endReason: String?,
+    /** When its rollout began, and whether dropping parts of the active one was confirmed (0098, 0146; NAIVE-02). */
+    val rolloutAt: Instant? = null, val dropsAck: Boolean = false,
 ) {
+    /** When the guard judges a rollout at 100 %: at once for an upgrade, a day after the rollout when it drops (0103). */
+    fun judgedAt(): Instant? = rolloutAt?.takeIf { status == "rollout" && rolloutPct >= 100 }?.let { if (dropsAck) it.plusSeconds(24 * 3600L) else it }
+
     val tag: String get() = "ep$version"
     val candidate: Boolean get() = status == "pilot" || status == "rollout"
+
+    /** One screen profile a policy carries, as the panel names it. */
+    data class Profile(val id: String, val app: String, val versions: String, val mode: String)
+
+    /** The code package (schema 10) the policy sends, its version and mode, or null. */
+    val code: Pair<String, String>? get() = (body["code"] as? JsonObject)?.let { c ->
+        ((c["version"] as? JsonPrimitive)?.content ?: "?") to ((c["mode"] as? JsonPrimitive)?.content ?: "shadow")
+    }
+
+    val profiles: List<Profile> get() = (body["profiles"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.map { p ->
+        val v = p["versions"] as? JsonObject
+        fun s(o: JsonObject?, k: String) = (o?.get(k) as? JsonPrimitive)?.content
+        Profile(s(p, "id") ?: "?", s(p, "app") ?: "jeeny", listOfNotNull(s(v, "from"), s(v, "to")).distinct().joinToString("–").ifEmpty { "*" },
+            s(p, "mode") ?: "shadow")
+    }
+
+    /** An active policy the guard still watches: until 48 hours after it became active (0103, 0112). */
+    fun guardedUntil(now: Instant = Instant.now()): Instant? =
+        promotedAt?.plusSeconds(48 * 3600L)?.takeIf { status == "active" && it.isAfter(now) }
 }
 
 /** How phones on one policy read and confirmed (admin_engine_policy_stats). */
-data class EngineStats(val tag: String, val devices: Long, val offers: Long, val misses: Long, val accepted: Long, val confirmed: Long, val unconfirmed: Long) {
+data class EngineStats(val tag: String, val devices: Long, val offers: Long, val misses: Long, val confirmed: Long, val unconfirmed: Long) {
     /** Share of offer screens read in full, null without traffic. */
     val readRate: Double? get() = (offers + misses).takeIf { it > 0 }?.let { offers.toDouble() / it }
     val confirmRate: Double? get() = (confirmed + unconfirmed).takeIf { it > 0 }?.let { confirmed.toDouble() / it }
@@ -69,6 +93,10 @@ data class EngineDraft(
     val tapRootWrite: String = "",
     /** Which code runs the accept cycle (schema 14, TapRules.CYCLES); "" the phone's own. */
     val tapCycle: String = "",
+    /** The source policy's code package is left out of this draft (audit 21 HIGH-02): it alone is taken back. */
+    val dropCode: Boolean = false,
+    /** A signed code package pasted from publish_engine.py (§8.2): checked by the phones' own rules and sent as «code». */
+    val codeJson: String = "",
     /** Screen profiles as a JSON array (schema 5, docs/REMOTE_ENGINE_V5.md); "" none. */
     val profiles: String = "",
     /** Zone and place rules (schema 5), by key of EnginePolicy.ZONE_KEYS as typed; "" built-in. */
@@ -164,13 +192,21 @@ data class EngineDraft(
         }
     }
 
-    fun body(): JsonObject = withPassthrough(editedBody())
+    /** The policy JSON, its schema the lowest the phone's own check accepts (EnginePolicy.requiredSchema, NAIVE-02). */
+    fun body(): JsonObject = withPassthrough(editedBody()).let { built ->
+        // A pasted package replaces the kept one; text that is not JSON goes as text so the check names «code».
+        val b = if (codeJson.isBlank()) built
+            else JsonObject(built + ("code" to (runCatching { Json.parseToJsonElement(codeJson.trim()) }.getOrNull() ?: JsonPrimitive(codeJson))))
+        val kept = if (passthrough.isEmpty()) 1 else passthroughSchema
+        JsonObject(b + ("schema" to JsonPrimitive(maxOf(EnginePolicy.requiredSchema(b), kept, (b["schema"] as? JsonPrimitive)?.intOrNull ?: 1))))
+    }
 
     /** [built] with every kept key of the source policy put back, and the schema those keys need. */
     private fun withPassthrough(built: JsonObject): JsonObject {
         if (passthrough.isEmpty()) return built
         val out = built.toMutableMap()
         for ((key, kept) in passthrough) {
+            if (key == "code" && (dropCode || codeJson.isNotBlank())) continue
             val section = out[key] as? JsonObject
             if (key in EDITED_SECTIONS && kept is JsonObject) {
                 // Keys the editor wrote win; the kept ones only fill what it has no field for.
@@ -190,26 +226,9 @@ data class EngineDraft(
         val profilesJson = profilesJson()
         val zonesJson = zonesJson()
         val decision = decision()
-        val schema2 = reading != null || EnginePolicy.SCHEMA2_LISTS.any { split(adds[it]).isNotEmpty() || split(removes[it]).isNotEmpty() }
-        val schema4 = EnginePolicy.SCHEMA4_KEYS.any { split(adds[it]).isNotEmpty() || split(removes[it]).isNotEmpty() || timing[it].orEmpty().isNotBlank() || switches[it] == false }
-        val schema6 = decision != null || EnginePolicy.SCHEMA6_KEYS.any { split(adds[it]).isNotEmpty() || split(removes[it]).isNotEmpty() || timing[it].orEmpty().isNotBlank() }
-        // The tap cap is a schema-7 timing and the place wait, two rules and street lists schema 8: a draft using one
-        // was sent as schema 6 and refused by the server («schema_needs_7»).
-        val schema7 = EnginePolicy.SCHEMA7_KEYS.any { timing[it].orEmpty().isNotBlank() }
-        val schema8 = (decision?.keys.orEmpty().any { it in EnginePolicy.SCHEMA8_KEYS }) ||
-            EnginePolicy.SCHEMA8_KEYS.any { split(adds[it]).isNotEmpty() || split(removes[it]).isNotEmpty() }
-        val schema9 = decision?.keys.orEmpty().any { it in EnginePolicy.SCHEMA9_KEYS }
-        // The notification path's switch and wait (0100): a draft using one is schema 11, served to the phones that read it.
-        val schema11 = EnginePolicy.SCHEMA11_KEYS.any { timing[it].orEmpty().isNotBlank() || switches[it] == false }
-        // Skipping needless waits (0105) is schema 12.
-        val schema12 = decision?.keys.orEmpty().any { it in EnginePolicy.SCHEMA12_KEYS } || EnginePolicy.SCHEMA12_KEYS.any { timing[it].orEmpty().isNotBlank() }
-        // A profile field with «exclude» is schema 13 (older phones refuse the key).
-        val schema13 = (profilesJson as? kotlinx.serialization.json.JsonArray)?.let {
-            EnginePolicy.usesSchema13(kotlinx.serialization.json.JsonObject(mapOf("profiles" to it)))
-        } == true
-        // How a rooted phone writes its touch is schema 14 (audit 09 P0-3).
-        val schema14 = tap?.keys.orEmpty().any { it in EnginePolicy.SCHEMA14_KEYS }
-        put("schema", if (schema14) 14 else if (schema13) 13 else if (schema12) 12 else if (schema11) 11 else if (schema9) 9 else if (schema8) 8 else if (schema7) 7 else if (schema6) 6 else if (tap != null || profilesJson != null || zonesJson != null) 5 else if (schema4) 4 else if (EnginePolicy.SCHEMA3_SWITCHES.any { switches[it] == false }) 3 else if (schema2) 2 else 1)
+        // The schema is the phone's own check's (body() and EnginePolicy.requiredSchema, audit 21 NAIVE-02): a chain of
+        // conditions here had to be extended by hand with every new schema.
+        put("schema", 1)
         put("lists", buildJsonObject {
             for (key in EnginePolicy.LISTS.keys) {
                 val add = split(adds[key]); val remove = split(removes[key])
@@ -349,10 +368,36 @@ data class ReplayDiff(val id: Long, val provider: String, val reason: String, va
 
 /** The administration's engine-policy calls and their wording; parsing is tolerant row by row. */
 object AdminEngine {
+    /**
+     * The value of the timing [key] (TIMING_BOUNDS) for the policy editor's «built-in» hint (audit 23 A-15: the
+     * engine reads its fields by name, so this lookup is the administration's alone).
+     */
+    fun timingValue(t: EnginePolicy.Timing, key: String): Long = when (key) {
+        "post_accept_timeout_ms" -> t.postAcceptTimeoutMs; "same_ride_cooldown_ms" -> t.sameRideCooldownMs
+        "post_click_suppress_ms" -> t.postClickSuppressMs; "global_click_cooldown_ms" -> t.globalClickCooldownMs
+        "late_capture_delay_ms" -> t.lateCaptureDelayMs; "turbo_same_offer_ms" -> t.turboSameOfferMs
+        "price_hold_ms" -> t.priceHoldMs
+        "bolt_price_hold_ms" -> t.boltPriceHoldMs
+        "click_retry_gap_ms" -> t.clickRetryGapMs
+        "click_retry_window_ms" -> t.clickRetryWindowMs
+        "bolt_click_retry_window_ms" -> t.boltClickRetryWindowMs
+        "subtree_parse_budget_ms" -> t.subtreeParseBudgetMs
+        "probe_budget_ms" -> t.probeBudgetMs
+        "booked_read_idle_budget_ms" -> t.bookedReadIdleBudgetMs
+        "late_capture_budget_ms" -> t.lateCaptureBudgetMs
+        "min_tap_hold_ms" -> t.minTapHoldMs
+        "semantic_cap_ms" -> t.semanticCapMs
+        "notif_grace_ms" -> t.notifGraceMs
+        "retake_after_ms" -> t.retakeAfterMs
+        "retakes" -> t.retakes
+        // Every TIMING_BOUNDS key has its field (AuditReport23Test): a key without one is a code error, not 0 ms.
+        else -> error("unknown timing $key")
+    }
+
     private val json = Json { ignoreUnknownKeys = true }
     private val ar: Boolean get() = LocaleManager.isArabic()
 
-    suspend fun policies(): Result<List<EnginePolicyRow>> = SupabaseClient.adminRpc("admin_engine_policies").mapCatching { body ->
+    suspend fun policies(): Result<List<EnginePolicyRow>> = AdminNetwork.adminRpc("admin_engine_policies").mapCatching { body ->
         (json.parseToJsonElement(body) as? JsonArray).orEmpty().mapNotNull { e -> row(e as? JsonObject ?: return@mapNotNull null) }
     }
 
@@ -363,18 +408,95 @@ object AdminEngine {
         pilot = (o["pilot_drivers"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content },
         minAppCode = o.int("min_app_code"), createdAt = o.instant("created_at"), createdBy = o.str("created_by"),
         promotedAt = o.instant("promoted_at"), endedAt = o.instant("ended_at"), endReason = o.str("end_reason"),
+        rolloutAt = o.instant("rollout_at"), dropsAck = o.bool("drops_ack") == true,
         )
     }
+
+    /**
+     * What a draft changes against the active policy, key by key (§8.1): «+ section.key», «− section.key», «~ section.key»,
+     * seen while editing instead of at the server's refusal.
+     */
+    fun bodyDiff(active: JsonObject?, draft: JsonObject): List<String> {
+        val a = active ?: JsonObject(emptyMap())
+        val out = ArrayList<String>()
+        for (section in (a.keys + draft.keys).filter { it != "schema" }.sorted()) {
+            val x = a[section]; val y = draft[section]
+            if (x is JsonObject && y is JsonObject) {
+                for (k in (x.keys + y.keys).sorted()) when {
+                    k !in x -> out += "+ $section.$k"
+                    k !in y -> out += "− $section.$k"
+                    x[k] != y[k] -> out += "~ $section.$k"
+                }
+            } else when {
+                x == null -> out += "+ $section"
+                y == null -> out += "− $section"
+                x != y -> out += "~ $section"
+            }
+        }
+        return out
+    }
+
+    /** The code engine's outcomes per policy on the phones (admin_code_engine_stats, 0146; §8.2). */
+    data class CodeOutcome(val tag: String, val outcome: String, val n: Long, val devices: Long)
+
+    suspend fun codeStats(hours: Int = 24): Result<List<CodeOutcome>> =
+        AdminNetwork.adminRpc("admin_code_engine_stats", buildJsonObject { put("p_hours", hours) }).mapCatching { body ->
+            (json.parseToJsonElement(body) as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.mapNotNull { o ->
+                CodeOutcome(o.str("tag") ?: return@mapNotNull null, o.str("outcome") ?: return@mapNotNull null,
+                    (o["n"] as? JsonPrimitive)?.longOrNull ?: 0, (o["devices"] as? JsonPrimitive)?.longOrNull ?: 0)
+            }
+        }
+
+    /** A ride-app version stopped at once (audit 21 HIGH-02): no tap on any of its screens, by a «block» profile. */
+    val BLOCK_APPS = listOf("jeeny", "bolt", "petra")
+    private val BLOCK_VERSION = Regex("^[0-9]{1,4}(\\.[0-9]{1,5}){0,3}$")
+
+    /**
+     * The active policy (or the built-in one) with a «block» profile for [app] [version] added: every screen of that
+     * version, so nothing is tapped there until the profile is taken out. Null for an app or version the phones refuse.
+     */
+    fun emergencyBlock(active: EnginePolicyRow?, app: String, version: String, ar: Boolean): EngineDraft? {
+        val v = version.trim()
+        if (app !in BLOCK_APPS || !BLOCK_VERSION.matches(v)) return null
+        val id = ("block_${app}_" + v.replace('.', '_')).take(32)
+        val base = active?.body ?: JsonObject(emptyMap())
+        val profile = buildJsonObject {
+            put("id", id); put("app", app); put("mode", "block")
+            put("versions", buildJsonObject { put("from", v); put("to", v) })
+            put("when", buildJsonArray { add(buildJsonObject { put("region", buildJsonArray { add(JsonPrimitive(0.0)); add(JsonPrimitive(1.0)) }) }) })
+        }
+        val others = (base["profiles"] as? JsonArray).orEmpty().filterNot { (it as? JsonObject)?.get("id")?.let { e -> (e as? JsonPrimitive)?.content } == id }
+        val body = JsonObject(base + ("profiles" to JsonArray(others + profile)) +
+            ("schema" to JsonPrimitive(maxOf((base["schema"] as? JsonPrimitive)?.intOrNull ?: 1, 5))))
+        return EngineDraft.of(body).copy(note = if (ar) "حظر طارئ: $app $v" else "Emergency block: $app $v")
+    }
+
+    /** A save: the new version, or the reasons it was refused, and what it would drop from the active one (0098). */
+    data class Saved(val version: Int?, val errors: List<String>, val dropped: List<String> = emptyList())
 
     /** The new draft's version, or the reasons it was refused (checked here first, then by the server). */
     suspend fun save(draft: EngineDraft): Result<Pair<Int?, List<String>>> {
         draft.check().exceptionOrNull()?.let { return Result.success(null to ((it as? EnginePolicy.Invalid)?.errors ?: listOf("body"))) }
-        return SupabaseClient.adminRpc("admin_save_engine_policy", buildJsonObject {
+        return AdminNetwork.adminRpc("admin_save_engine_policy", buildJsonObject {
             put("p_body", draft.body()); put("p_note", draft.note.trim().take(300).ifBlank { null })
         }).mapCatching { body ->
             val o = json.parseToJsonElement(body) as JsonObject
             if (o.bool("ok") == true) (o.int("version") to emptyList())
-            else null to (o["errors"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
+            // A refusal without its reasons is said, never silence (audit 21 HIGH-03).
+            else null to (o["errors"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }.ifEmpty { listOf(o.str("error") ?: "refused") }
+        }
+    }
+
+    /** [save] with the server's «dropped» list read too (audit 21 HIGH-03: it warned before the rollout, and was ignored). */
+    suspend fun saveWithDrops(draft: EngineDraft): Result<Saved> {
+        draft.check().exceptionOrNull()?.let { return Result.success(Saved(null, (it as? EnginePolicy.Invalid)?.errors ?: listOf("body"))) }
+        return AdminNetwork.adminRpc("admin_save_engine_policy", buildJsonObject {
+            put("p_body", draft.body()); put("p_note", draft.note.trim().take(300).ifBlank { null })
+        }).mapCatching { body ->
+            val o = json.parseToJsonElement(body) as JsonObject
+            val dropped = (o["dropped"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
+            if (o.bool("ok") == true) Saved(o.int("version"), emptyList(), dropped)
+            else Saved(null, (o["errors"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }.ifEmpty { listOf(o.str("error") ?: "refused") }, dropped)
         }
     }
 
@@ -384,7 +506,7 @@ object AdminEngine {
      */
     suspend fun rollout(version: Int, pilot: List<String>, pct: Int, minAppCode: Int?, allowDrop: Boolean = false): Result<EngineRefusal?> {
         if (pct !in 0..100 || pilot.size > 200) return Result.failure(FeatureException(FeatureFailure.REJECTED))
-        return SupabaseClient.adminRpc("admin_engine_policy_rollout", buildJsonObject {
+        return AdminNetwork.adminRpc("admin_engine_policy_rollout", buildJsonObject {
             put("p_version", version); putJsonArray("p_pilot") { pilot.forEach { add(JsonPrimitive(it)) } }
             put("p_pct", pct); put("p_min_app_code", minAppCode)
             if (allowDrop) put("p_allow_drop", true)
@@ -392,27 +514,27 @@ object AdminEngine {
     }
 
     suspend fun promote(version: Int, allowDrop: Boolean = false): Result<EngineRefusal?> =
-        SupabaseClient.adminRpc("admin_engine_policy_promote", buildJsonObject {
+        AdminNetwork.adminRpc("admin_engine_policy_promote", buildJsonObject {
             put("p_version", version); if (allowDrop) put("p_allow_drop", true)
         }).mapCatching(::refusal)
 
     suspend fun rollback(version: Int, reason: String): Result<String?> =
-        SupabaseClient.adminRpc("admin_engine_policy_rollback", buildJsonObject {
+        AdminNetwork.adminRpc("admin_engine_policy_rollback", buildJsonObject {
             put("p_version", version); put("p_reason", reason.trim().take(200).ifBlank { null })
         }).mapCatching(::okOrError)
 
     suspend fun stats(hours: Int): Result<List<EngineStats>> =
-        SupabaseClient.adminRpc("admin_engine_policy_stats", buildJsonObject { put("p_hours", hours.coerceIn(1, 720)) }).mapCatching { body ->
+        AdminNetwork.adminRpc("admin_engine_policy_stats", buildJsonObject { put("p_hours", hours.coerceIn(1, 720)) }).mapCatching { body ->
             (json.parseToJsonElement(body) as? JsonArray).orEmpty().mapNotNull { e ->
                 val o = e as? JsonObject ?: return@mapNotNull null
                 fun l(k: String) = (o[k] as? JsonPrimitive)?.longOrNull ?: 0L
-                EngineStats(o.str("tag") ?: return@mapNotNull null, l("devices"), l("offers"), l("misses"), l("accepted"), l("confirmed"), l("unconfirmed"))
+                EngineStats(o.str("tag") ?: return@mapNotNull null, l("devices"), l("offers"), l("misses"), l("confirmed"), l("unconfirmed"))
             }
         }
 
     /** The latest field samples (any status), each read with [current] and with [draft]. */
     suspend fun replay(current: EnginePolicy, draft: EnginePolicy, limit: Int = 50): Result<List<ReplayDiff>> =
-        SupabaseClient.adminRpc("admin_screen_samples", buildJsonObject { put("p_status", null as String?); put("p_limit", limit.coerceIn(1, 100)) })
+        AdminNetwork.adminRpc("admin_screen_samples", buildJsonObject { put("p_status", null as String?); put("p_limit", limit.coerceIn(1, 100)) })
             .mapCatching { body ->
                 (json.parseToJsonElement(body) as? JsonArray).orEmpty().mapNotNull { e ->
                     val o = e as? JsonObject ?: return@mapNotNull null
@@ -489,10 +611,52 @@ object AdminEngine {
 
     private val PROFILE_INDEX = Regex("profiles\\[(\\d+)]")
 
+    /** The profiles text formatted one key per line, with the phone's own check of it (audit 21 HIGH-03.1). */
+    fun formatProfiles(text: String): Result<Pair<String, List<String>>> = runCatching {
+        val el = Json.parseToJsonElement(text.trim())
+        val pretty = Json { prettyPrint = true }.encodeToString(JsonElement.serializer(), el)
+        val errors = ArrayList<String>()
+        app.sabbaq.core.engine.ScreenProfile.parseAll(el, errors)
+        pretty to errors
+    }
+
+    /** The engine package's refusals (schema 10, audit 21 HIGH-03.3). */
+    private fun codeLabel(code: String): String = if (ar) when (code) {
+        "code" -> "حزمة الكود: يجب أن تكون كائن JSON."
+        "code:keys" -> "حزمة الكود: مفاتيحها الست بالضبط (version وapi وurl وsha256 وsig وmode)."
+        "code:version" -> "حزمة الكود: رقم الإصدار خارج حدوده."
+        "code:api" -> "حزمة الكود: رقم واجهة الجسر لا يعرفه الجوال."
+        "code:url" -> "حزمة الكود: رابط https ينتهي بـ.js بلا مسافات."
+        "code:sha256" -> "حزمة الكود: البصمة 64 خانة ست عشرية."
+        "code:sig" -> "حزمة الكود: التوقيع base64 ضمن حده."
+        "code:mode" -> "حزمة الكود: الوضع shadow أو live."
+        else -> "حزمة الكود: «${code.substringAfter(':')}» غير صالح."
+    } else when (code) {
+        "code" -> "Code package: must be a JSON object."
+        "code:keys" -> "Code package: exactly its six keys (version, api, url, sha256, sig, mode)."
+        "code:version" -> "Code package: the version is out of bounds."
+        "code:api" -> "Code package: the bridge API is not one the phone knows."
+        "code:url" -> "Code package: an https link ending in .js, no spaces."
+        "code:sha256" -> "Code package: the digest is 64 hex characters."
+        "code:sig" -> "Code package: the signature is base64 within its limit."
+        "code:mode" -> "Code package: the mode is shadow or live."
+        else -> "Code package: «${code.substringAfter(':')}» is invalid."
+    }
+
     /** One refusal reason in words. */
     fun errorLabel(code: String): String {
+        if (code == "code" || code.startsWith("code:")) return codeLabel(code)
+        // Every «the policy needs a newer schema», by number (audit 21 HIGH-03.3: 3, 4 and 10 were unnamed).
+        Regex("^schema_needs_(\\d+)$").matchEntire(code)?.let { m ->
+            val n = m.groupValues[1]
+            return if (ar) "هذه الإعدادات تحتاج الصيغة $n؛ أعد إنشاء المسودة لتُحسب الصيغة." else "These settings need schema $n; recreate the draft so the schema is worked out."
+        }
         if (code.startsWith("profiles")) {
+            // A code without an index is about the whole list, never «profile null» (audit 21 HIGH-03.2).
             val n = PROFILE_INDEX.find(code)?.groupValues?.get(1)?.toIntOrNull()?.plus(1)
+            if (n == null && code != "profiles" && code != "profiles:too_many") {
+                return if (ar) "ملفات الشاشات: «${code.substringAfter(':', code)}» غير صالح." else "Screen profiles: «${code.substringAfter(':', code)}» is invalid."
+            }
             val field = code.substringAfter(':', "").ifEmpty { code }
             return when {
                 code == "profiles" -> if (ar) "ملفات الشاشات: يجب أن تكون مصفوفة JSON صحيحة." else "Screen profiles: must be a valid JSON array."

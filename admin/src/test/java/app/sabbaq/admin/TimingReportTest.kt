@@ -31,7 +31,8 @@ class TimingReportTest {
         val rows = TimingReport.rows(a)
         assertTrue(rows.any { (_, v) -> "120" in v })
         assertTrue("the tuned fare wait", rows.any { (_, v) -> "80" in v })
-        assertEquals("no arrival row for a destination never waited for", 8, rows.size)
+        assertEquals("two readiness rows and the reads row, and no arrival row for a destination never waited for", 11, rows.size)
+        assertTrue(rows.none { (k, _) -> k == "متى ظهرت الوجهة" })
     }
 
     @Test fun an_empty_report_says_the_new_build_sends_the_numbers() {

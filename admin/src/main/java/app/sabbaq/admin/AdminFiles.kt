@@ -33,7 +33,7 @@ object AdminFiles {
         if (kind !in setOf("receipt", "support_image", "support_audio") || !pattern.matches(path)) {
             return Result.failure(FeatureException(FeatureFailure.REJECTED))
         }
-        val body = SupabaseClient.adminRpc("admin_clear_file", buildJsonObject { put("p_kind", kind); put("p_id", id) }).getOrElse { return Result.failure(it) }
+        val body = AdminNetwork.adminRpc("admin_clear_file", buildJsonObject { put("p_kind", kind); put("p_id", id) }).getOrElse { return Result.failure(it) }
         val ok = runCatching { (json.parseToJsonElement(body) as JsonObject)["ok"]?.jsonPrimitive?.booleanOrNull }.getOrNull() == true
         if (!ok) return Result.failure(FeatureException(FeatureFailure.REJECTED))
         // A file left by a failed delete is no row's, so the daily orphan cleanup takes it.
@@ -61,7 +61,7 @@ object AdminFiles {
     fun receiptOrphanPaths(body: String): List<String> = orphanPaths(body, SupabaseClient.receiptPath)
 
     private suspend fun deleteOrphans(function: String, bucket: String, pattern: Regex): Result<Int> {
-        val body = SupabaseClient.adminRpc(function, buildJsonObject { put("p_limit", 500) }).getOrElse { return Result.failure(it) }
+        val body = AdminNetwork.adminRpc(function, buildJsonObject { put("p_limit", 500) }).getOrElse { return Result.failure(it) }
         val paths = orphanPaths(body, pattern)
         SupabaseClient.deleteStorageObjects(bucket, paths).onFailure { return Result.failure(it) }
         return Result.success(paths.size)

@@ -430,3 +430,7 @@ reset role; select set_config('request.jwt.claim.sub', '', false); select set_co
 \ir audit_open_items_test.sql
 reset role; select set_config('request.jwt.claim.sub', '', false); select set_config('request.path', '', false);
 \ir published_panel_compat_test.sql
+reset role; select set_config('request.jwt.claim.sub', '', false); select set_config('request.path', '', false);
+\ir audit_report20_test.sql
+reset role; select set_config('request.jwt.claim.sub', '', false); select set_config('request.path', '', false);
+\ir audit_report21_test.sql

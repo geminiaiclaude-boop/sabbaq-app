@@ -188,29 +188,6 @@ data class EnginePolicy(
         val retakeAfterMs: Long = EnginePolicy.RETAKE_AFTER_MS,
         val retakes: Long = EnginePolicy.RETAKES,
     ) {
-        /** The value of the timing [key] (TIMING_BOUNDS). */
-        fun value(key: String): Long = when (key) {
-            "post_accept_timeout_ms" -> postAcceptTimeoutMs; "same_ride_cooldown_ms" -> sameRideCooldownMs
-            "post_click_suppress_ms" -> postClickSuppressMs; "global_click_cooldown_ms" -> globalClickCooldownMs
-            "late_capture_delay_ms" -> lateCaptureDelayMs; "turbo_same_offer_ms" -> turboSameOfferMs
-            "price_hold_ms" -> priceHoldMs
-            "bolt_price_hold_ms" -> boltPriceHoldMs
-            "click_retry_gap_ms" -> clickRetryGapMs
-            "click_retry_window_ms" -> clickRetryWindowMs
-            "bolt_click_retry_window_ms" -> boltClickRetryWindowMs
-            "subtree_parse_budget_ms" -> subtreeParseBudgetMs
-            "probe_budget_ms" -> probeBudgetMs
-            "booked_read_idle_budget_ms" -> bookedReadIdleBudgetMs
-            "late_capture_budget_ms" -> lateCaptureBudgetMs
-            "min_tap_hold_ms" -> minTapHoldMs
-            "semantic_cap_ms" -> semanticCapMs
-            "notif_grace_ms" -> notifGraceMs
-            "retake_after_ms" -> retakeAfterMs
-            "retakes" -> retakes
-            // Every TIMING_BOUNDS key has its field (EngineReview1120Test): a key without one is a code error, not 0 ms.
-            else -> error("unknown timing $key")
-        }
-
         /** The flow's own watchdog stays 250 ms after the confirmation window, as in the reference. */
         val watchdogMs: Long get() = postAcceptTimeoutMs + 250L
     }
@@ -533,6 +510,17 @@ data class EnginePolicy(
          * The policy in [o] ({"version", "body": {"lists", "timing", "switches"}}), or [Invalid] with
          * every reason. Unknown keys are refused too: a typo must never silently do nothing.
          */
+        /**
+         * The lowest schema [body] may declare: the highest «schema_needs_N» its own check finds at schema 1 (audit 21
+         * NAIVE-02). One rule for the panel and the phones: the panel kept its own chain of conditions, to forget with
+         * every new schema.
+         */
+        fun requiredSchema(body: JsonObject): Int {
+            val probe = JsonObject(body + ("schema" to JsonPrimitive(1)))
+            val errors = (parse(JsonObject(mapOf("version" to JsonPrimitive(1), "body" to probe))).exceptionOrNull() as? Invalid)?.errors.orEmpty()
+            return errors.mapNotNull { Regex("""^schema_needs_(\d+)$""").matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }.maxOrNull() ?: 1
+        }
+
         fun parse(o: JsonObject): Result<EnginePolicy> {
             val errors = ArrayList<String>()
             val version = (o["version"] as? JsonPrimitive)?.intOrNull

@@ -114,16 +114,6 @@ object Settings {
         get() = runCatching { prefs().getString("reminder_start_token", "") ?: "" }.getOrDefault("")
         set(value) { runCatching { prefs().edit().putString("reminder_start_token", value).apply() } }
 
-    /** When this administrator's app last deleted orphaned support files (0085); once a day. */
-    var supportCleanupAtMs: Long
-        get() = runCatching { prefs().getLong("admin_support_cleanup_at", 0L) }.getOrDefault(0L)
-        set(value) { runCatching { prefs().edit().putLong("admin_support_cleanup_at", value).apply() } }
-
-    /** When this administrator's app last deleted orphaned receipt photos (0114); once a day, apart from support's. */
-    var receiptCleanupAtMs: Long
-        get() = runCatching { prefs().getLong("admin_receipt_cleanup_at", 0L) }.getOrDefault(0L)
-        set(value) { runCatching { prefs().edit().putLong("admin_receipt_cleanup_at", value).apply() } }
-
     /** When a start failed for want of something on the phone; 0 = none (PendingStart, MonitoringStarter). */
     var startPendingAtMs: Long
         get() = runCatching { prefs().getLong("monitoring_start_pending_at", 0L) }.getOrDefault(0L)
@@ -377,8 +367,6 @@ object Settings {
                     .remove(KEY_KNOWN_SUBSCRIBER)
                     .remove(KEY_MONITORING_WANTED)
                     .remove("referral_prompt_done")
-                    // C-06: the next account on this phone inherits no admin flag (its paid period: below, sealed).
-                    .remove("last_signed_in_admin")
                     // Nothing of the last account reaches the next (audit A3-12): turbo's saved point, the referral
                     // in flight, the start wish and the start tokens.
                     .remove("last_confirmed_tap_x").remove("last_confirmed_tap_y")

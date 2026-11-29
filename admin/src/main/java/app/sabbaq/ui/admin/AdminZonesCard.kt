@@ -36,7 +36,6 @@ import app.sabbaq.admin.AdminZoneText
 import app.sabbaq.admin.AdminZones
 import app.sabbaq.core.engine.zones.SharedZones
 import app.sabbaq.core.maps.MapPack
-import app.sabbaq.service.maps.MapPackStore
 import app.sabbaq.ui.EditableZone
 import app.sabbaq.ui.SabbaqButton
 import app.sabbaq.ui.SabbaqButtonStyle
@@ -68,6 +67,8 @@ internal fun AdminZonesCard(session: AdminSession) {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<AdminNotice?>(null) }
     var asking by remember { mutableStateOf<AdminAsk?>(null) }
+    // One publish to the fleet at a time (audit 20 U-04).
+    val zonesGate = remember { app.sabbaq.admin.AdminActionGate() }
     // A country's unsaved list and switch, kept while the other country is shown and while the limits are saved.
     val drafts = remember { androidx.compose.runtime.mutableStateMapOf<String, Pair<Boolean, List<EditableZone>>>() }
     var country by remember { mutableStateOf(AdminZones.COUNTRIES.first()) }
@@ -107,10 +108,13 @@ internal fun AdminZonesCard(session: AdminSession) {
         if (next == country) return
         policy?.let { p -> if (AdminZoneDrafts.changed(p, country, enabled, ZoneJson.write(zones))) drafts[country] = enabled to zones else drafts.remove(country) }
         country = next
+        // The new country's zones in the same step: one frame with this country and the other's zones could save them
+        // over it (audit 20 M-03).
+        policy?.let(::show)
     }
 
     LaunchedEffect(country) { policy?.let(::show); cityFilter = null; tabFilter = null }
-    LaunchedEffect(Unit) { cities = runCatching { MapPackStore.cities(context) }.getOrDefault(emptyList()) }
+    LaunchedEffect(Unit) { cities = runCatching { app.sabbaq.admin.AdminCities.all(context) }.getOrDefault(emptyList()) }
     fun cityName(id: String): String = when {
         id.isBlank() -> if (ar) "كل الدولة" else "Whole country"
         else -> cities.firstOrNull { it.id == id }?.let { if (ar) it.name_ar else it.name_en } ?: id
@@ -216,28 +220,44 @@ internal fun AdminZonesCard(session: AdminSession) {
         }
         SabbaqButton(stringResource(app.sabbaq.R.string.zp_new_zone), onClick = { adding = true }, style = SabbaqButtonStyle.Secondary,
             enabled = policy != null && !busy && zones.size < AdminZones.MAX_ZONES, modifier = Modifier.testTag("admin-zones-new"))
-        if (country == "SA") {
-            // The ready list (docs/default-zones-sa.json): airports and the Diplomatic Quarter, each with its city and type.
-            SabbaqButton(stringResource(R.string.ad_add_the_ready_list_airports),
+        // The ready lists: Saudi Arabia's (docs/default-zones-sa.json, the seed of 0028 and 0072) and Jordan's airports
+        // (audit 20 N-05: Jordan had none). Read off the main thread (N-01: 2,700 lines read on a tap).
+        run {
+            val file = if (country == "SA") "zones/default_zones_sa.json" else "zones/default_zones_jo.json"
+            SabbaqButton(stringResource(if (country == "SA") R.string.ad_add_the_ready_list_airports else R.string.ad_add_the_ready_list_jo),
                 style = SabbaqButtonStyle.Secondary, enabled = policy != null && !busy, modifier = Modifier.testTag("admin-zones-ready"), onClick = {
-                    val ready = runCatching { context.assets.open("zones/default_zones_sa.json").bufferedReader().use { it.readText() } }
-                        .getOrNull()?.let(ZoneJson::parse).orEmpty()
-                    val have = zones.map { it.city to it.name.trim() }.toSet()
-                    val added = ready.filter { (it.city to it.name.trim()) !in have }.take(AdminZones.MAX_ZONES - zones.size)
-                    zones = zones + added
-                    message = info(if (ar) "أُضيفت ${added.size} منطقة (الموجود مسبقًا لم يتكرر). راجعها ثم اضغط «تحديث استثناءات الوجهة الافتراضية» للنشر."
-                        else "${added.size} zones added (existing ones were not repeated). Review them, then press «Update the default destination exclusions» to publish.")
+                    scope.launch {
+                        val ready = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching { context.assets.open(file).bufferedReader().use { it.readText() } }.getOrNull()?.let(ZoneJson::parse).orEmpty()
+                        }
+                        val have = zones.map { it.city to it.name.trim() }.toSet()
+                        val added = ready.filter { (it.city to it.name.trim()) !in have }.take(AdminZones.MAX_ZONES - zones.size)
+                        zones = zones + added
+                        message = info(if (ar) "أُضيفت ${added.size} منطقة (الموجود مسبقًا لم يتكرر). راجعها ثم اضغط «تحديث استثناءات الوجهة الافتراضية» للنشر."
+                            else "${added.size} zones added (existing ones were not repeated). Review them, then press «Update the default destination exclusions» to publish.")
+                    }
                 })
         }
         SabbaqButton(stringResource(R.string.ad_edit_the_list_as_text), style = SabbaqButtonStyle.Secondary,
             enabled = policy != null && !busy, modifier = Modifier.testTag("admin-zones-text"),
             onClick = { textDraft = ZoneJson.write(zones); textError = null })
+        AdminZonesTools(country, zones, cityFilter, cities, order, enabled = policy != null && !busy,
+            onOpen = { i -> if (i in zones.indices) editing = i },
+            onImport = { added -> zones = zones + added }, notify = { message = it })
         SabbaqButton(stringResource(R.string.ad_update_the_default_destination_exclusions),
             enabled = policy != null && !busy, busy = busy, busyText = stringResource(app.sabbaq.R.string.ma_logout_saving_btn),
             modifier = Modifier.testTag("admin-zones-save"), onClick = {
                 val saving = country
-                asking = AdminAsk(AdminAsk.Kind.ZONES_SAVE, if (saving == "SA") (if (ar) "السعودية" else "Saudi Arabia") else (if (ar) "الأردن" else "Jordan")) {
-                    scope.launch {
+                val written = ZoneJson.write(zones)
+                // The outlines are checked and the change summed up before the fleet gets them (audit 20 H-03).
+                val check = app.sabbaq.admin.AdminZoneGeometry.check(written, saving, ar)
+                if (check.errors.isNotEmpty()) { message = failure(check.errors.take(5).joinToString("\n")); return@SabbaqButton }
+                val diff = app.sabbaq.admin.AdminZoneGeometry.diff(policy?.countries?.get(saving)?.zonesJson ?: "[]", written)
+                val summary = (if (ar) "تُضاف ${diff.added}، وتُعدَّل ${diff.changed}، وتُحذف ${diff.removed}." else "${diff.added} added, ${diff.changed} changed, ${diff.removed} removed.") +
+                    (if (enabled != (policy?.countries?.get(saving)?.enabled ?: enabled)) (if (ar) (if (enabled) " ويُشغَّل الاستثناء للدولة." else " ويُطفأ الاستثناء للدولة.") else (if (enabled) " The country's list is switched on." else " The country's list is switched off.")) else "") +
+                    check.warnings.take(5).joinToString("") { "\n• $it" }
+                asking = AdminAsk(AdminAsk.Kind.ZONES_SAVE, if (saving == "SA") (if (ar) "السعودية" else "Saudi Arabia") else (if (ar) "الأردن" else "Jordan"), detail = summary) {
+                    scope.launch { zonesGate.run {
                         busy = true
                         AdminZones.saveCountry(saving, enabled, ZoneJson.write(zones), policy?.countries?.get(saving) ?: AdminZones.Country()).fold({
                             drafts.remove(saving)
@@ -245,7 +265,7 @@ internal fun AdminZonesCard(session: AdminSession) {
                             message = success(if (ar) "حُفظت المناطق (الإصدار ${it.version}). يتلقاها السائقون مع إشعار عند التحديث التالي." else "Zones saved (version ${it.version}). Drivers get them, with a notification, on their next refresh.")
                         }, { message = session.failureOf(it, if (ar) "لم نتأكد من الحفظ؛ أعد التحميل." else "We could not confirm the save; reload.") })
                         busy = false
-                    }
+                    } }
                 }
             })
         if (drafts.keys.any { it != country }) Text(stringResource(R.string.ad_zones_unsaved_other_country), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -302,6 +322,8 @@ internal fun AdminZonesCard(session: AdminSession) {
             })
         AdminNoticeLine(message)
         SabbaqButton(stringResource(R.string.ad_reload), onClick = { drafts.clear(); reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
+        // A restored policy replaces what is on screen; a country's unsaved draft would publish over it, so it goes.
+        AdminZoneHistory(session, policy?.version, onRestored = { p -> drafts.clear(); show(p) })
     }
 
     if (adding || editing != null) {
@@ -309,13 +331,15 @@ internal fun AdminZonesCard(session: AdminSession) {
         ZoneEditorDialog(
             initial = index?.let { zones.getOrNull(it) },
             initialExclude = true,
-            kindChoice = false,
+            // The server's zone rules know no other names.
+            showAliases = false,
             onDismiss = { adding = false; editing = null },
             onSave = { zone, _ ->
                 if (index == null) {
                     zones = zones + zone.copy(active = true, pending = false, city = cityFilter.orEmpty(), category = tabFilter ?: "other")
                     describing = zones.lastIndex
-                } else {
+                } else if (index in zones.indices) {
+                    // The list may have been reloaded while the editor was open (audit 20 M-03): only a zone still there.
                     val before = zones[index]
                     zones = zones.toMutableList().also { it[index] = zone.copy(pending = false, city = before.city, category = before.category, id = before.id) }
                 }
@@ -375,7 +399,7 @@ internal fun AdminZonesCard(session: AdminSession) {
             },
             confirmButton = {
                 TextButton(modifier = Modifier.testTag("admin-zone-describe-ok"), onClick = {
-                    zones = zones.toMutableList().also { it[i] = z.copy(city = city, category = category) }
+                    if (i in zones.indices) zones = zones.toMutableList().also { it[i] = z.copy(city = city, category = category) }
                     describing = null
                 }) { Text(stringResource(app.sabbaq.R.string.ss_done)) }
             },

@@ -57,6 +57,17 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- An export shared to another app (AdminExports, audit 20 U-03): the cache's exports folder, one file per share. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.exports"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/export_paths" />
+        </provider>
+
         <!-- No push in this app: the push library is the drivers' app's dependency, not the shared code's (audit 05
              I-01), so nothing of Firebase or its event transport is merged here; scripts/check_admin_apk.py holds the
              built APK to that. -->

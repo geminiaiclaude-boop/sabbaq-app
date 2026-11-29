@@ -36,27 +36,6 @@ class RejectionInsightTest {
         assertNull(RejectionInsight.localNote("dest_excluded", ride, config, ar = true))
     }
 
-    @Test fun the_verdict_tells_normal_from_a_reading_problem() {
-        fun t(r: String, n: Long) = RejectionInsight.Tally(r, n)
-        assertEquals(RejectionInsight.Verdict.NOT_ENOUGH, RejectionInsight.verdict(listOf(t("failed_price.p-lo-50-cur", 4))))
-        assertEquals(RejectionInsight.Verdict.NORMAL, RejectionInsight.verdict(listOf(t("failed_price.p-lo-50-cur", 40), t("failed_price.p-lo-99-cur", 7))))
-        assertEquals(RejectionInsight.Verdict.NEAR_LIMIT, RejectionInsight.verdict(listOf(t("failed_price.p-lo-10-cur", 30), t("failed_price.p-lo-50-cur", 10))))
-        assertEquals(RejectionInsight.Verdict.READING_SUSPECT, RejectionInsight.verdict(listOf(t("failed_price.p-lo-99-bare", 20), t("failed_price.p-lo-50-cur", 20))))
-        assertEquals(RejectionInsight.Verdict.READING_SUSPECT, RejectionInsight.verdict(listOf(t("failed_price.p-none-cur", 6))))
-    }
-
-    @Test fun the_summary_counts_what_the_codes_say() {
-        fun t(r: String, n: Long) = RejectionInsight.Tally(r, n)
-        val s = RejectionInsight.summarize(listOf(
-            t("failed_price.p-lo-10-cur", 30), t("failed_price.p-hi-50-bare", 4), t("failed_price.p-none-na", 2),
-            t("failed_time.t-hi-25", 6), t("failed_time.t-lo-10", 1), t("failed_time.t-none", 3),
-            t("failed_price_time.p-lo-25-cur.t-hi-10", 5), t("dest_excluded", 9)))
-        assertEquals(35, s.fareBelow); assertEquals(4, s.fareAbove); assertEquals(2, s.fareUnread)
-        assertEquals(11, s.timeAbove); assertEquals(1, s.timeBelow); assertEquals(3, s.timeUnread)
-        assertEquals(36, s.nearLimit); assertEquals(4, s.bareFare)
-        assertEquals(56, s.total)
-    }
-
     @Test fun the_conditions_are_flags_that_fit_the_telemetry_contract() {
         val flags = ConditionFlags.of(EngineConfig(priceEnabled = true, minPrice = 25.0, destExcludeZonesEnabled = true, destExcludeZonesRejectOnUnknown = true))
         assertTrue(flags, Regex("[a-z0-9_.:=,-]{1,96}").matches(flags))

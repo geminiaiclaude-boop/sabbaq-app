@@ -21,6 +21,10 @@ data class AdminAppStats(
     val rideVersions: List<RideVersion> = emptyList(),
     /** Each screen profile's outcomes on the phones (schema 5). */
     val profiles: List<ProfileOutcome> = emptyList(),
+    /** The period's successful sign-ins (admin_sign_ins, 0146); null before it. */
+    val signIns: Long? = null,
+    /** Each profile's newest mode on the phones (admin_profile_latest, 0146): live, block or shadow. */
+    val profileNow: Map<String, String> = emptyMap(),
     /** Each Sabbaq build's efficiency in the period (0080); empty from a server before it. */
     val byVersion: List<VersionEfficiency> = emptyList(),
     /** The build this answer counts alone (0093), or null for the whole fleet. */
@@ -93,6 +97,47 @@ data class AutohealStep(val at: java.time.Instant?, val provider: String, val ve
 }
 
 /** The message the owner sends to Claude Code for a waiting repair (.claude/skills/engine-repair). */
+/**
+ * The ride-app versions that need a hand now (§8.3): accepting under the bad bar, or not read at all, newest first; with
+ * whether each is new (first seen in 48 hours). What the stats page puts at its top with block, samples and repair.
+ */
+object RideAppRadar {
+    data class Alert(val provider: String, val version: String, val fresh: Boolean, val confirmPct: Int?, val notRead: Boolean, val drivers: Long)
+
+    fun alerts(versions: List<RideVersion>, now: java.time.Instant = java.time.Instant.now()): List<Alert> = versions.mapNotNull { v ->
+        val rate = AdminMath.pct(v.confirmed, v.taps)
+        val notRead = v.taps < AdminMath.MIN_TAPS && v.readMisses > 0 && v.offers * 4 < v.readMisses
+        val weak = rate != null && v.taps >= AdminMath.MIN_TAPS && rate < AdminMath.CONFIRM_BAD
+        if (!notRead && !weak) return@mapNotNull null
+        Alert(v.provider, v.version, v.firstSeen?.isAfter(now.minusSeconds(48 * 3600L)) == true, rate, notRead, v.drivers)
+    }.sortedWith(compareByDescending<Alert> { it.fresh }.thenByDescending { it.drivers })
+}
+
+/** The notification path's way per Jeeny version (admin_notification_funnel, 0146; §8.5). */
+data class NotifOutcome(val version: String, val outcome: String, val n: Long, val drivers: Long)
+
+object NotificationFunnel {
+    /** The steps in the order the path takes them, with their words. */
+    val STEPS = listOf("notif_offer", "notif_window", "notif_accept", "notif_confirmed", "notif_unconfirmed", "notif_accept_failed", "notif_miss")
+
+    fun label(outcome: String): String = if (LocaleManager.isArabic()) when (outcome) {
+        "notif_offer" -> "عروض من الإشعار"; "notif_window" -> "تُركت للنافذة"; "notif_accept" -> "أُرسل القبول"
+        "notif_confirmed" -> "تأكد"; "notif_unconfirmed" -> "لم يتأكد"; "notif_accept_failed" -> "فشل الإرسال"; "notif_miss" -> "لم يُقرأ"
+        else -> outcome
+    } else when (outcome) {
+        "notif_offer" -> "Offers from the notification"; "notif_window" -> "Left to the window"; "notif_accept" -> "Accept sent"
+        "notif_confirmed" -> "Confirmed"; "notif_unconfirmed" -> "Not confirmed"; "notif_accept_failed" -> "Send failed"; "notif_miss" -> "Not read"
+        else -> outcome
+    }
+
+    /** One line per Jeeny version: each step's count, and the confirmed share of the accepts sent. */
+    fun lines(rows: List<NotifOutcome>): List<Pair<String, String>> = rows.groupBy { it.version }.map { (v, outs) ->
+        fun n(o: String) = outs.filter { it.outcome == o }.sumOf { it.n }
+        v to (STEPS.filter { n(it) > 0 }.joinToString(" · ") { "${label(it)} ${n(it)}" } +
+            (AdminMath.pct(n("notif_confirmed"), n("notif_accept"))?.let { " · ${if (LocaleManager.isArabic()) "تأكد" else "confirmed"} $it%" } ?: ""))
+    }
+}
+
 object EngineRepairRequest {
     /** Waiting requests: the newest step of each ride-app version is still «waiting». */
     fun waiting(steps: List<AutohealStep>): List<AutohealStep> =
@@ -164,17 +209,21 @@ object AppStats {
                     r.l("offers"), r.l("read_misses"), r.l("taps"), r.l("confirmed"), r.int("tap_p50")?.toLong())
             },
             version = o.str("version"),
-            builds = (o["builds"] as? JsonArray).orEmpty().mapNotNull { e ->
-                val r = e as? JsonObject ?: return@mapNotNull null
-                StatsBuild(r.str("app_version") ?: return@mapNotNull null, r.bool("running") != false, r.l("devices"))
-            },
+            builds = builds(o["builds"] as? JsonArray),
             hasPrevious = o["previous"] is JsonObject,
         )
     }
 
     private fun JsonObject?.l(key: String): Long = this?.long(key) ?: 0L
 
-    private fun pct(part: Long, whole: Long): Int? = if (whole <= 0) null else ((part * 100.0) / whole).toInt()
+    /** The period's builds as admin_app_stats and admin_stats_builds (0146) list them. */
+    fun builds(a: JsonArray?): List<StatsBuild> = a.orEmpty().mapNotNull { e ->
+        val r = e as? JsonObject ?: return@mapNotNull null
+        StatsBuild(r.str("app_version") ?: return@mapNotNull null, r.bool("running") != false, r.l("devices"))
+    }
+
+    // Rounded and kept within 0–100, as every card (audit 21 HIGH-05.1).
+    private fun pct(part: Long, whole: Long): Int? = AdminMath.pct(part, whole)
 
     private fun pctText(v: Int?) = v?.let { "$it%" } ?: "—"
 
@@ -255,7 +304,8 @@ object AppStats {
         list += Measure(Area.EFFICIENCY, if (running.isEmpty()) t("نسبة القبول المؤكد", "Accepts confirmed") else t("نسبة القبول المؤكد (النسخ العاملة)", "Accepts confirmed (running builds)"),
             pctRange(runConfirmed, runTaps), if (running.isEmpty()) pctRange(p.confirmed, p.taps) else null,
             confirmHealth(confirm, runTaps),
-            t("من كل نقرة قبول، كم انتهت برحلة فعلًا ($runConfirmed من $runTaps). الباقي سبقه سائق آخر أو لم تقع النقرة.", "Of every accept tap, how many became a trip ($runConfirmed of $runTaps). The rest were taken by another driver or missed."),
+            t("من كل نقرة قبول، كم انتهت برحلة فعلًا ($runConfirmed من $runTaps، و${c.unconfirmed} لم تتأكد). الباقي سبقه سائق آخر أو لم تقع النقرة.",
+                "Of every accept tap, how many became a trip ($runConfirmed of $runTaps, ${c.unconfirmed} unconfirmed). The rest were taken by another driver or missed."),
             t("راجع «إعادة النقر» في المحرك عن بعد.", "Review «tap again» in the remote engine."), Manage.ENGINE)
         list += perBuild(s)
         list += offersSeen(s)
@@ -267,7 +317,8 @@ object AppStats {
         return list
     }
 
-    private fun readHealth(read: Int?) = when { read == null -> Health.NO_DATA; read >= 95 -> Health.GOOD; read >= 85 -> Health.WATCH; else -> Health.BAD }
+    private fun health(l: AdminMath.Level) = when (l) { AdminMath.Level.GOOD -> Health.GOOD; AdminMath.Level.WATCH -> Health.WATCH; AdminMath.Level.BAD -> Health.BAD; AdminMath.Level.NONE -> Health.NO_DATA }
+    private fun readHealth(read: Int?) = health(AdminMath.readLevel(read))
     /**
      * Below [MIN_CONFIRM_TAPS] taps a confirmed share says nothing (1 of 2 is «50 %»): no verdict, the same minimum as
      * each build's line (review admin #29).
@@ -276,7 +327,7 @@ object AppStats {
 
     internal fun confirmHealth(confirm: Int?, taps: Long) = when {
         confirm == null || taps < MIN_CONFIRM_TAPS -> Health.NO_DATA
-        confirm >= 80 -> Health.GOOD; confirm >= 60 -> Health.WATCH; else -> Health.BAD
+        else -> health(AdminMath.confirmLevel(confirm, taps))
     }
 
     // Performance: how fast Sabbaq taps.
@@ -296,22 +347,29 @@ object AppStats {
     }
 
     // One line per build: its reading and its confirmed accepts side by side.
-    private fun perBuild(s: AdminAppStats): List<Measure> = s.byVersion.take(6).map { v ->
+    private const val BUILDS_SHOWN = 6
+
+    private fun perBuild(s: AdminAppStats): List<Measure> = s.byVersion.take(BUILDS_SHOWN).map { v ->
         val vRead = pct(v.offers, v.offers + v.readMisses)
         val vConfirm = pct(v.confirmed, v.taps)
-        val worst = listOfNotNull(vRead?.let { if (it >= 95) Health.GOOD else if (it >= 85) Health.WATCH else Health.BAD },
-            vConfirm?.takeIf { v.taps >= MIN_CONFIRM_TAPS }?.let { if (it >= 80) Health.GOOD else if (it >= 60) Health.WATCH else Health.BAD })
+        val worst = listOfNotNull(vRead?.let { readHealth(it) }, vConfirm?.takeIf { v.taps >= MIN_CONFIRM_TAPS }?.let { confirmHealth(it, v.taps) })
         Measure(Area.EFFICIENCY, t("النسخة ${v.version}", "Build ${v.version}") + if (v.running) "" else t(" (أوقفها التحديث الإجباري)", " (stopped by the forced update)"),
             t("قراءة ${pctText(vRead)} · قبول ${pctRange(v.confirmed, v.taps)}", "read ${pctText(vRead)} · accepts ${pctRange(v.confirmed, v.taps)}"), null,
             when { !v.running -> Health.NO_DATA; worst.isEmpty() -> Health.NO_DATA; Health.BAD in worst -> Health.BAD; Health.WATCH in worst -> Health.WATCH; else -> Health.GOOD },
-            t("${v.devices} جهاز · ${v.offers} طلب قُرئ و${v.readMisses} فاتت قراءته · ${v.confirmed} قبول مؤكد من ${v.taps} نقرة${v.tapP50?.let { " · وسيط النقر $it مللي ثانية" } ?: ""}.",
+            t("${app.sabbaq.ui.ArabicCount.devices(v.devices)} · ${v.offers} طلب قُرئ و${v.readMisses} فاتت قراءته · ${v.confirmed} قبول مؤكد من ${v.taps} نقرة${v.tapP50?.let { " · وسيط النقر $it مللي ثانية" } ?: ""}.",
                 "${v.devices} devices · ${v.offers} offers read, ${v.readMisses} missed · ${v.confirmed} of ${v.taps} taps confirmed${v.tapP50?.let { " · median tap $it ms" } ?: ""}."),
             null, Manage.RELEASES)
-    }
+    } + listOfNotNull(s.byVersion.drop(BUILDS_SHOWN).takeIf { it.isNotEmpty() }?.let { rest ->
+        // The builds past the six were dropped unsaid (NAIVE-03): named, with their own tab above.
+        Measure(Area.EFFICIENCY, t("و${rest.size} نسخ أخرى", "And ${rest.size} more builds"), rest.joinToString(" · ") { it.version }, null, Health.NO_DATA,
+            t("لكل نسخة تبويبها أعلى الصفحة.", "Each build has its own tab at the top."), null, Manage.RELEASES)
+    })
 
     private fun offersSeen(s: AdminAppStats): Measure {
         val c = s.current
-        return Measure(Area.EFFICIENCY, t("طلبات رآها سبّاق", "Offers seen"), c.offers.toString(), s.previous.offers.toString(), Health.GOOD,
+        // No offer at all is no data, or a stop worth a look while phones report (NAIVE-03: it read «good»).
+        val health = when { c.offers > 0 -> Health.GOOD; c.monitoring > 0 -> Health.WATCH; else -> Health.NO_DATA }
+        return Measure(Area.EFFICIENCY, t("طلبات رآها سبّاق", "Offers seen"), c.offers.toString(), s.previous.offers.toString(), health,
             t("طابق منها ${c.matched} شروط السائقين، ورُفض ${c.rejected} بشروطهم.", "${c.matched} matched drivers' conditions; ${c.rejected} were rejected by them."), null, Manage.NONE)
     }
 
@@ -336,10 +394,12 @@ object AppStats {
                 t("مرات علّق فيها سبّاق فأغلقه أندرويد.", "Times Sabbaq hung and Android closed it."), null, Manage.RELEASES))
     }
 
-    private fun loginFailures(s: AdminAppStats) = Measure(Area.QUALITY, t("فشل الدخول", "Failed sign-ins"), s.loginFailures.toString(), s.loginFailuresBefore.toString(),
-        when { s.loginFailures == 0L -> Health.GOOD; s.loginFailures <= s.newMembers -> Health.WATCH; else -> Health.BAD },
-        t("محاولات دخول فشلت مقابل ${s.newMembers} عضوًا جديدًا.", "Failed sign-ins against ${s.newMembers} new members."),
-        t("افتح «مشاكل الدخول» لترى السبب ومن يحلّه.", "Open «Sign-in problems» for the cause and who fixes it."), Manage.LOGIN)
+    // Against the period's successful sign-ins (NAIVE-03), new members only from a server before 0146.
+    private fun loginFailures(s: AdminAppStats) = (s.signIns ?: s.newMembers).let { base -> Measure(Area.QUALITY, t("فشل الدخول", "Failed sign-ins"), s.loginFailures.toString(), s.loginFailuresBefore.toString(),
+        when { s.loginFailures == 0L -> Health.GOOD; s.loginFailures <= base -> Health.WATCH; else -> Health.BAD },
+        if (s.signIns != null) t("محاولات دخول فشلت مقابل $base دخولًا ناجحًا.", "Failed sign-ins against $base successful sign-ins.")
+        else t("محاولات دخول فشلت مقابل ${s.newMembers} عضوًا جديدًا.", "Failed sign-ins against ${s.newMembers} new members."),
+        t("افتح «مشاكل الدخول» لترى السبب ومن يحلّه.", "Open «Sign-in problems» for the cause and who fixes it."), Manage.LOGIN) }
 
     // Ride apps: a new version that breaks accepting shows here first (Jeeny 24.1.0, 2026-11-08).
     private fun rideApps(s: AdminAppStats): List<Measure> {
@@ -357,8 +417,11 @@ object AppStats {
                 continue
             }
             val rate = pct(v.confirmed, v.taps)
-            list += Measure(Area.RIDE_APPS, "${providerName(v.provider)} ${v.version}", pctText(rate), null,
-                when { v.taps < MIN_CONFIRM_TAPS -> Health.NO_DATA; rate!! >= 70 -> Health.GOOD; rate >= 40 -> Health.WATCH; else -> Health.BAD },
+            // A ride-app version first seen in the last two days is named new (DEAD-03: firstSeen was never shown).
+            val fresh = v.firstSeen?.isAfter(java.time.Instant.now().minusSeconds(48 * 3600L)) == true
+            list += Measure(Area.RIDE_APPS, "${providerName(v.provider)} ${v.version}" + (if (fresh) t(" (جديدة)", " (new)") else ""), pctText(rate), null,
+                // The same bar as every confirmation card (HIGH-05.3: 70/40 here, 80/60 elsewhere).
+                confirmHealth(rate, v.taps),
                 t("قبول مؤكد ${v.confirmed} من ${v.taps} نقرة عند ${v.drivers} سائق خلال 48 ساعة.", "${v.confirmed} of ${v.taps} taps confirmed for ${v.drivers} drivers in 48 hours."),
                 t("نسخة تطبيق رحلات يهبط معها القبول: أوقف النقر عليها بملف «block» فورًا، ثم انشر ملف شاشة لها في وضع «shadow» ثم «live» من «المحرك عن بعد» ← «النقر وملفات الشاشات».",
                     "A ride-app version where accepting drops: stop tapping on it with a «block» profile at once, then publish a screen profile for it as «shadow» then «live» from the remote engine → «Taps & screen profiles»."),
@@ -369,14 +432,25 @@ object AppStats {
             // An offer the built-in reader missed and the profile read is agreement for a repair (0131, audit 11 UPG-01).
             val agree = n("agree") + n("recover"); val differ = n("differ")
             val shadowRate = pct(agree, agree + differ)
+            // The newest reports decide the mode (HIGH-05.2: a week's «live» hid newer shadow reports); without them, the counts.
+            val now = s.profileNow[id]
+            val block = if (now != null) now == "block" else n("block") > 0
+            val live = !block && (if (now != null) now == "live" else n("live") > 0)
+            // A profile whose walk was cut (deadline, abort, error) reads nothing on that screen: said, never «good».
+            val cut = n("cut"); val cutRate = pct(cut, cut + n("live") + agree + differ + n("block"))
+            val cutHealth = when { cut == 0L || cutRate == null -> null; cutRate >= 20 -> Health.BAD; cutRate >= 5 -> Health.WATCH; else -> null }
             list += Measure(Area.RIDE_APPS, t("ملف الشاشة $id", "Screen profile $id"),
-                when { n("block") > 0 -> t("يوقف النقر (${n("block")})", "blocking (${n("block")})"); n("live") > 0 -> t("حي (${n("live")})", "live (${n("live")})")
-                       else -> t("ظل: يطابق ${pctText(shadowRate)}", "shadow: agrees ${pctText(shadowRate)}") }, null,
+                (when { block -> t("يوقف النقر (${n("block")})", "blocking (${n("block")})"); live -> t("حي (${n("live")})", "live (${n("live")})")
+                       else -> t("ظل: يطابق ${pctText(shadowRate)}", "shadow: agrees ${pctText(shadowRate)}") }) +
+                    (if (cut > 0) t(" · انقطع ${pctText(cutRate)}", " · cut ${pctText(cutRate)}") else ""), null,
                 // A block profile stops taps for that version: something to watch, never «good» (audit A6-12).
-                when { n("block") > 0 -> Health.WATCH; n("live") > 0 -> Health.GOOD; shadowRate == null -> Health.NO_DATA; shadowRate >= 90 -> Health.GOOD; shadowRate >= 70 -> Health.WATCH; else -> Health.BAD },
+                cutHealth ?: when { block -> Health.WATCH; live -> Health.GOOD; shadowRate == null -> Health.NO_DATA; shadowRate >= 90 -> Health.GOOD; shadowRate >= 70 -> Health.WATCH; else -> Health.BAD },
                 // What the line says follows the profile's mode on the phones (2026-11-19: a live profile was described as shadow).
                 // Drivers are counted per outcome, so the largest count is the honest one (a driver may report several).
-                profileMeaning(n("block") > 0, n("live") > 0, outcomes.maxOf { it.drivers }), profileAction(n("block") > 0, n("live") > 0), Manage.ENGINE)
+                profileMeaning(block, live, outcomes.maxOf { it.drivers }) +
+                    (if (cutHealth != null) t(" وانقطع مشيه في ${pctText(cutRate)} من قراءاته (مهلة أو خطأ): القارئ المدمج يقرر وحده هناك.",
+                        " Its walk was cut in ${pctText(cutRate)} of its reads (deadline or error): the built-in reader decides alone there.") else ""),
+                profileAction(block, live), Manage.ENGINE)
         }
         return list
     }
@@ -420,7 +494,7 @@ object AppStats {
         }
     }
 
-    private fun providerName(p: String) = when (p) { "jeeny" -> t("جيني", "Jeeny"); "bolt" -> t("بولت", "Bolt"); "petra" -> t("بترا", "Petra"); else -> p }
+    private fun providerName(p: String) = AdminFleet.appName(p, LocaleManager.isArabic())
 
     fun areaLabel(a: Area): String = when (a) {
         Area.PERFORMANCE -> t("الأداء", "Performance")

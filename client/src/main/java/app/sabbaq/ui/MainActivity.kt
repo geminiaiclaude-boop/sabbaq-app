@@ -250,7 +250,7 @@ class SessionNavigationViewModel : ViewModel() {
 class MainActivity : AppCompatActivity() {
     /** Each request to show the restricted-settings guide (the floating button's start with the service off). */
     private val a11yGuideRequests = androidx.compose.runtime.mutableIntStateOf(0)
-    /** Each tap on a phone notification of an inbox item: the inbox opens on it, for a driver or an administrator. */
+    /** Each tap on a phone notification of an inbox item: the inbox opens on it. */
     private val notificationRequests = androidx.compose.runtime.mutableIntStateOf(0)
 
     companion object {
@@ -626,6 +626,13 @@ class MainActivity : AppCompatActivity() {
 internal fun shouldRenderLogoIntro(showIntro: Boolean, showVideoOpening: Boolean): Boolean =
     showIntro && !showVideoOpening
 
+/**
+ * What another app built on this shell shows in place of the driver's pages (audit 24 H-02: the shell knew the
+ * administration by a flag and carried its words): its badge, title and drawer section, and its sign-out words. With
+ * one, the driver's pages, community, deletion request and the inbox's driver actions are absent.
+ */
+class ShellPanel(val badge: String, val title: String, val section: String, val logoutText: String, val logoutButton: String)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SabbaqShell(
@@ -637,7 +644,7 @@ fun SabbaqShell(
     isSavingFilters: Boolean = false,
     hasUnpersistedFilterChanges: Boolean = false,
     isAuthenticated: Boolean = false,
-    isAdmin: Boolean = false,
+    panel: ShellPanel? = null,
     activeDriverDestination: DriverDestination? = null,
     onOpenDriverDestination: (DriverDestination) -> Unit = {},
     onOpenLogin: () -> Unit = {},
@@ -647,7 +654,7 @@ fun SabbaqShell(
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
     var showNotifications by remember { mutableStateOf(false) }
-    val isDriver = isAuthenticated && !isAdmin
+    val isDriver = isAuthenticated && panel == null
     val inbox by NotificationCenter.state.collectAsState()
     val support by SupportRepository.state.collectAsState()
     val context = LocalContext.current
@@ -710,7 +717,7 @@ fun SabbaqShell(
         drawerContent = {
             SabbaqDrawerSheet(
                 isAuthenticated = isAuthenticated,
-                isAdmin = isAdmin,
+                panel = panel,
                 activeDestination = activeDriverDestination,
                 onOpenDriverDestination = { destination ->
                     closeDrawer()
@@ -777,7 +784,7 @@ fun SabbaqShell(
         text = { Text(when {
             isSavingFilters -> stringResource(R.string.ma_logout_saving)
             hasUnpersistedFilterChanges -> stringResource(R.string.ma_logout_unpersisted)
-            else -> stringResource(R.string.ma_logout_default)
+            else -> panel?.logoutText ?: stringResource(R.string.ma_logout_default)
         }) },
         confirmButton = { TextButton(
             enabled = !isSavingFilters,
@@ -786,7 +793,7 @@ fun SabbaqShell(
             Text(when {
                 isSavingFilters -> stringResource(R.string.ma_logout_saving_btn)
                 hasUnpersistedFilterChanges -> stringResource(R.string.ma_logout_leave_unsaved)
-                else -> stringResource(R.string.ma_logout_stop_leave)
+                else -> panel?.logoutButton ?: stringResource(R.string.ma_logout_stop_leave)
             })
         } },
         dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text(stringResource(R.string.ma_stay)) } }
@@ -795,8 +802,8 @@ fun SabbaqShell(
         onDismiss = { showNotifications = false },
         onAction = { action ->
             showNotifications = false
-            // The driver pages and the in-app update are the drivers' app's: the administration app's inbox only closes.
-            if (isAdmin) return@NotificationsSheet
+            // The driver pages and the in-app update are the drivers' app's: another app's inbox only closes.
+            if (panel != null) return@NotificationsSheet
             when (action) {
                 NotificationAction.OPEN_ACCOUNT -> onOpenDriverDestination(DriverDestination.Account)
                 NotificationAction.OPEN_SETUP -> onOpenDriverDestination(DriverDestination.Setup)
@@ -876,7 +883,7 @@ private val sabbaqDrawerSections = listOf(
 @Composable
 private fun SabbaqDrawerSheet(
     isAuthenticated: Boolean,
-    isAdmin: Boolean,
+    panel: ShellPanel?,
     activeDestination: DriverDestination?,
     onOpenDriverDestination: (DriverDestination) -> Unit,
     onOpenLogin: () -> Unit,
@@ -924,14 +931,14 @@ private fun SabbaqDrawerSheet(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     when {
-                        isAdmin -> DrawerPill(stringResource(R.string.ma_pill_admin), brand.onHero.copy(alpha = 0.18f), brand.onHero)
+                        panel != null -> DrawerPill(panel.badge, brand.onHero.copy(alpha = 0.18f), brand.onHero)
                         snapshot?.state == LicenseState.ACTIVE -> DrawerPill("PRO", brand.signature, brand.onSignature)
                         snapshot?.state == LicenseState.TRIAL -> DrawerPill(stringResource(R.string.ma_pill_trial), brand.onHero.copy(alpha = 0.18f), brand.onHero)
                     }
                     Text(
                         when {
                             !isAuthenticated -> stringResource(R.string.ma_drawer_explore)
-                            isAdmin -> stringResource(R.string.ma_drawer_admin)
+                            panel != null -> panel.title
                             snapshot?.state == LicenseState.ACTIVE -> stringResource(R.string.ma_drawer_pro)
                             snapshot?.state == LicenseState.TRIAL -> stringResource(R.string.ma_drawer_trial)
                             else -> stringResource(R.string.ma_drawer_signed_in)
@@ -950,7 +957,7 @@ private fun SabbaqDrawerSheet(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            if (isAuthenticated && !isAdmin) {
+            if (isAuthenticated && panel == null) {
                 sabbaqDrawerSections.forEach { (title, items) ->
                     DrawerSectionTitle(stringResource(title))
                     items.forEach { item ->
@@ -963,10 +970,10 @@ private fun SabbaqDrawerSheet(
                     }
                 }
             }
-            if (isAdmin) {
-                DrawerSectionTitle(stringResource(R.string.ma_sec_admin))
+            if (panel != null) {
+                DrawerSectionTitle(panel.section)
                 // The page already open: a tap closes the drawer onto it (audit 18 D5: it did nothing).
-                DrawerEntry(stringResource(R.string.ma_drawer_admin), Icons.Outlined.Tune, selected = true, onClick = onClose)
+                DrawerEntry(panel.title, Icons.Outlined.Tune, selected = true, onClick = onClose)
             }
             if (!isAuthenticated) {
                 DrawerEntry(stringResource(R.string.ma_sign_in), Icons.Outlined.AccountCircle, selected = false, onClick = onOpenLogin)
@@ -974,8 +981,8 @@ private fun SabbaqDrawerSheet(
             // «مجتمع سبّاق» (owner, 2026-11-04): the accounts the administration switched on, each opening in its
             // own app; the section is absent while none is on.
             val socialLinks by app.sabbaq.fleet.SocialLinks.links.collectAsState()
-            // A driver's community: not the administration app's drawer (audit 18 §7.1).
-            if (socialLinks.isNotEmpty() && !isAdmin) {
+            // A driver's community: not another app's drawer (audit 18 §7.1).
+            if (socialLinks.isNotEmpty() && panel == null) {
                 DrawerSectionTitle(stringResource(R.string.settings_community))
                 socialLinks.forEach { link ->
                     DrawerEntry(
@@ -995,7 +1002,8 @@ private fun SabbaqDrawerSheet(
             DrawerThemeChooser(themeMode, onThemeChange)
             DrawerSectionTitle(stringResource(R.string.ma_sec_privacy))
             DrawerEntry(stringResource(R.string.sub_privacy_policy), Icons.Outlined.PrivacyTip, selected = false, onClick = onOpenPrivacy)
-            DrawerEntry(stringResource(R.string.ma_request_deletion), Icons.Outlined.DeleteOutline, selected = false, onClick = onOpenDeletion)
+            // The drivers' account deletion page: not another app's (audit 24 N-01).
+            if (panel == null) DrawerEntry(stringResource(R.string.ma_request_deletion), Icons.Outlined.DeleteOutline, selected = false, onClick = onOpenDeletion)
         }
         // Footer: sign-out set apart, then the version.
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

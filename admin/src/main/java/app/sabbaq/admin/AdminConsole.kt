@@ -305,17 +305,7 @@ object AdminConsole {
     }
 
     /** «منذ ٥ د» style; the table's last-seen column. */
-    fun ago(at: Instant?, now: Instant = Instant.now()): String {
-        if (at == null) return if (ar) "—" else "—"
-        val d = Duration.between(at, now).coerceAtLeast(Duration.ZERO)
-        return when {
-            d.toMinutes() < 1 -> if (ar) "الآن" else "now"
-            d.toMinutes() < 60 -> if (ar) "منذ ${d.toMinutes()} د" else "${d.toMinutes()} min ago"
-            d.toHours() < 24 -> if (ar) "منذ ${d.toHours()} س" else "${d.toHours()} h ago"
-            else -> if (ar) d.toDays().toInt().let { n -> when (n) { 1 -> "منذ يوم"; 2 -> "منذ يومين"; else -> "منذ " + app.sabbaq.ui.ArabicCount.days(n) } }
-                else "${d.toDays()} d ago"
-        }
-    }
+    fun ago(at: Instant?, now: Instant = Instant.now()): String = AdminMath.ago(at, now)
 
     /** Days left on the plan's date, for «باقي ١٢ يومًا»; null when it has passed or there is none. */
     fun daysLeft(until: Instant?, now: Instant = Instant.now()): Long? =

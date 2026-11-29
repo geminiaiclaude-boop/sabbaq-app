@@ -135,6 +135,8 @@ private fun rememberLocationAccess(): LocationAccess {
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             granted = DriverLocationTracker.hasPermission(context)
             if (granted) app.sabbaq.service.SabbaqA11yService.instance?.onConfigSaved()
+            // Refused for good: no dialog comes back, so the settings page opens (audit 20 H-02); read again on return.
+            else if (LocationPermission.permanentlyDenied(context)) LocationPermission.openSettings(context)
         }
     } else null
     return LocationAccess(granted) {

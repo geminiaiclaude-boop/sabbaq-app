@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import app.sabbaq.admin.R
-import app.sabbaq.network.SupabaseClient
 import app.sabbaq.ui.SabbaqButton
 import app.sabbaq.ui.SabbaqButtonStyle
 import app.sabbaq.ui.SabbaqCard
@@ -57,7 +56,7 @@ internal fun GeocodeAuditSection(session: AdminSession, onForget: (String) -> Un
     var data by remember { mutableStateOf<Result<AdminInsights.GeocodeAudit>?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(reload) {
-        data = SupabaseClient.adminRpc("admin_geocode_audit", buildJsonObject { put("p_limit", 20) }).mapCatching { AdminInsights.geocode(it) }
+        data = app.sabbaq.admin.AdminNetwork.adminRpc("admin_geocode_audit", buildJsonObject { put("p_limit", 20) }).mapCatching { AdminInsights.geocode(it) }
     }
     HorizontalDivider()
     Text(stringResource(R.string.ad_geo_audit_title), style = MaterialTheme.typography.titleSmall)
@@ -86,7 +85,7 @@ internal fun AdminRegionCard(session: AdminSession) {
     var data by remember { mutableStateOf<Result<List<AdminInsights.Region>>?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(reload) {
-        data = SupabaseClient.adminRpc("admin_region_report", buildJsonObject { put("p_days", 7) }).mapCatching { AdminInsights.regions(it) }
+        data = app.sabbaq.admin.AdminNetwork.adminRpc("admin_region_report", buildJsonObject { put("p_days", 7) }).mapCatching { AdminInsights.regions(it) }
     }
     SabbaqCard(title = stringResource(R.string.ad_region_title), subtitle = stringResource(R.string.ad_region_sub), modifier = Modifier.testTag("admin-stats-regions")) {
         val r = data ?: run { Text(stringResource(app.sabbaq.R.string.ref_loading)); return@SabbaqCard }
@@ -113,7 +112,7 @@ internal fun BlocklistInspectCard(session: AdminSession) {
     var busy by remember { mutableStateOf(false) }
     fun search() = scope.launch {
         busy = true
-        SupabaseClient.adminRpc("admin_blocklist_inspect", buildJsonObject { put("p_query", query.trim()) }).fold(
+        app.sabbaq.admin.AdminNetwork.adminRpc("admin_blocklist_inspect", buildJsonObject { put("p_query", query.trim()) }).fold(
             { body -> rows = (Json.parseToJsonElement(body) as? JsonArray).orEmpty().mapNotNull { it as? JsonObject } },
             { AdminToast.show(session.failureOf(it, if (app.sabbaq.LocaleManager.isArabic()) "تعذر البحث." else "Could not search.")) })
         busy = false

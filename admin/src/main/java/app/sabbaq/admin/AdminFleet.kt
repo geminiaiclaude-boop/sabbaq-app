@@ -4,13 +4,14 @@ import app.sabbaq.core.SharedLexicon
 import app.sabbaq.network.SupabaseClient.FeatureException
 import app.sabbaq.network.SupabaseClient.FeatureFailure
 import app.sabbaq.network.FleetParser
-import app.sabbaq.network.SupabaseClient
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -27,6 +28,8 @@ object AdminFleet {
         val otherScreens: Long = 0L,
         /** Whether the forced update lets it run, its real offers and its taps, its last report (0093); null before it. */
         val running: Boolean? = null, val offers: Long? = null, val taps: Long? = null, val lastSeen: java.time.Instant? = null,
+        /** The build's first report in the period (0093 sends it); its days out divide its kills. */
+        val firstSeen: java.time.Instant? = null,
     )
     data class MakerRow(val maker: String, val devices: Long, val atRisk: Long, val systemKills: Long)
     data class ExitRow(val version: String, val reason: String, val count: Long)
@@ -48,7 +51,7 @@ object AdminFleet {
         val fromManualAccept: Boolean = false,
     )
 
-    suspend fun proposals(): Result<List<Proposal>> = SupabaseClient.adminRpc("admin_lexicon_proposals").mapCatching { body ->
+    suspend fun proposals(): Result<List<Proposal>> = AdminNetwork.adminRpc("admin_lexicon_proposals").mapCatching { body ->
         (json.parseToJsonElement(body) as? JsonArray ?: throw FeatureException(FeatureFailure.UNAVAILABLE)).mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
             Proposal(o.l("id"), o.s("category"), o.s("word"), o.s("status"), o.l("drivers"), o.l("samples"), o.l("shadow_hits"), o.l("shadow_drivers"),
@@ -61,7 +64,30 @@ object AdminFleet {
     data class ScreenSample(
         val id: Long, val receivedAt: String, val provider: String, val targetVersion: String, val appVersion: String,
         val reason: String, val status: String, val texts: List<String>, val sabbaqRead: String?,
+        /** The sample's nodes as the phone sent them (c, v, b, k, e, t, d, p): its tree, and what a profile reads (§8.4). */
+        val nodes: JsonArray = JsonArray(emptyList()),
     )
+
+    /** One node's line in the tree view: indented by depth, its class, id, clickable mark and text. */
+    fun treeLines(nodes: JsonArray, max: Int = 200): List<String> = nodes.mapNotNull { it as? JsonObject }.filter { it.s("c") != "SabbaqRead" }.take(max).map { n ->
+        val depth = (n["d"] as? JsonPrimitive)?.intOrNull ?: 0
+        "  ".repeat(depth.coerceAtMost(12)) + listOfNotNull(n.s("c").substringAfterLast('.').ifBlank { null }, n.s("v").ifBlank { null }?.let { "#$it" },
+            if ((n["k"] as? JsonPrimitive)?.booleanOrNull == true) "●" else null, n.s("t").ifBlank { null }?.let { "«${it.take(40)}»" }).joinToString(" ")
+    }
+
+    /**
+     * What the screen profiles in [profilesJson] read on this sample, and how the active policy reads it, off the phone and
+     * with no request (§8.4); a refusal names the profile's first fault.
+     */
+    fun tryProfiles(sample: ScreenSample, profilesJson: String, active: app.sabbaq.core.engine.EnginePolicy): Result<Pair<app.sabbaq.core.engine.SampleReplay.Outcome, app.sabbaq.core.engine.SampleReplay.Outcome>> = runCatching {
+        val root = AdminEngine.sampleTree(sample.nodes) ?: throw IllegalArgumentException("no tree")
+        val profiles = json.parseToJsonElement(profilesJson.trim())
+        val body = kotlinx.serialization.json.buildJsonObject { put("schema", JsonPrimitive(13)); put("profiles", profiles) }
+        val policy = app.sabbaq.core.engine.EnginePolicy.parse(kotlinx.serialization.json.buildJsonObject { put("version", JsonPrimitive(1)); put("body", body) }).getOrThrow()
+        val before = app.sabbaq.core.engine.SampleReplay.read(root, sample.provider, app.sabbaq.core.engine.EngineConfig(policy = active), sample.targetVersion)
+        val after = app.sabbaq.core.engine.SampleReplay.read(root, sample.provider, app.sabbaq.core.engine.EngineConfig(policy = policy), sample.targetVersion)
+        before to after
+    }
 
     /**
      * The screens the phones sent by themselves: offers that could not be read, taps Android did not
@@ -70,7 +96,7 @@ object AdminFleet {
      */
     const val SAMPLES_CAP = 40
 
-    suspend fun samples(status: String?): Result<List<ScreenSample>> = SupabaseClient.adminRpc("admin_screen_samples", buildJsonObject {
+    suspend fun samples(status: String?): Result<List<ScreenSample>> = AdminNetwork.adminRpc("admin_screen_samples", buildJsonObject {
         put("p_status", status)
         put("p_limit", SAMPLES_CAP)
     }).mapCatching { body ->
@@ -79,21 +105,21 @@ object AdminFleet {
             val nodes = o.rows("nodes")
             ScreenSample(o.l("id"), o.s("received_at"), o.s("provider"), o.s("target_app_version"), o.s("app_version"), o.s("reason"), o.s("status"),
                 nodes.filter { it.s("c") != "SabbaqRead" }.map { it.s("t") }.filter { it.isNotBlank() },
-                nodes.firstOrNull { it.s("c") == "SabbaqRead" }?.s("t"))
+                nodes.firstOrNull { it.s("c") == "SabbaqRead" }?.s("t"), (o["nodes"] as? JsonArray) ?: JsonArray(emptyList()))
         }
     }
 
     suspend fun markSample(id: Long, status: String): Result<Unit> {
         if (status !in setOf("new", "reviewed", "ignored")) return Result.failure(FeatureException(FeatureFailure.REJECTED))
-        return SupabaseClient.adminRpc("admin_mark_screen_sample", buildJsonObject { put("p_id", id); put("p_status", status) }).map { }
+        return AdminNetwork.adminRpc("admin_mark_screen_sample", buildJsonObject { put("p_id", id); put("p_status", status) }).map { }
     }
 
     suspend fun decide(id: Long, decision: String): Result<Unit> {
         if (decision !in setOf("approve", "reject", "revert")) return Result.failure(FeatureException(FeatureFailure.REJECTED))
-        return SupabaseClient.adminRpc("admin_decide_proposal", buildJsonObject { put("p_id", id); put("p_decision", decision) }).map { }
+        return AdminNetwork.adminRpc("admin_decide_proposal", buildJsonObject { put("p_id", id); put("p_decision", decision) }).map { }
     }
 
-    suspend fun runLearning(): Result<Unit> = SupabaseClient.adminRpc("admin_run_learning").map { }
+    suspend fun runLearning(): Result<Unit> = AdminNetwork.adminRpc("admin_run_learning").map { }
 
     data class Adoption(val version: String, val drivers: Long)
     data class Release(val release: app.sabbaq.core.AppRelease, val adoption: List<Adoption>)
@@ -102,6 +128,23 @@ object AdminFleet {
      * A build's version code from the stamp in its name («2.0.3-20261104.1518»): whole minutes since 2020-01-01 UTC, as
      * app/build.gradle.kts stamps it and the server's private.app_code_of reads it; null for a name without a stamp.
      */
+    /**
+     * What the server would refuse in a release (0111 and admin_publish_app_update), said before the confirmation:
+     * an https link ending in .apk, a 64-hex hash, a size, a name whose stamp is its code within a minute, a code above
+     * the published one and a minimum not above it. Null when it may be sent.
+     */
+    fun releaseProblem(code: String, name: String, url: String, sha: String, size: String, minCode: String, published: Long?, ar: Boolean): String? {
+        fun t(a: String, e: String) = if (ar) a else e
+        val c = code.toLongOrNull() ?: return t("رقم الإصدار مطلوب.", "The version code is required.")
+        if (!url.startsWith("https://") || !url.endsWith(".apk") || url.any { it.isWhitespace() }) return t("الرابط https ينتهي بـ.apk.", "The link is https and ends in .apk.")
+        if (!Regex("^[0-9a-f]{64}$").matches(sha)) return t("البصمة 64 خانة ست عشرية.", "The hash is 64 hex characters.")
+        if ((size.toLongOrNull() ?: 0) <= 0) return t("حجم الملف بالبايت مطلوب.", "The file size in bytes is required.")
+        if (name.isNotBlank()) codeOfName(name)?.let { stamped -> if (kotlin.math.abs(stamped - c) > 1) return t("ختم الاسم لا يطابق رقم الإصدار ($stamped).", "The name's stamp does not match the code ($stamped).") }
+        if (published != null && c <= published) return t("الرقم يجب أن يكون أكبر من المنشور ($published).", "The code must be above the published one ($published).")
+        minCode.toLongOrNull()?.let { if (it > c) return t("الحد الأدنى لا يتجاوز رقم الإصدار.", "The minimum may not be above the version code.") }
+        return null
+    }
+
     fun codeOfName(name: String): Long? {
         val m = Regex("-(\\d{4})(\\d{2})(\\d{2})\\.(\\d{2})(\\d{2})$").find(name.trim()) ?: return null
         val (y, mo, d, h, mi) = m.destructured
@@ -133,7 +176,7 @@ object AdminFleet {
         return ReleaseImpact(blocked, unknown)
     }
 
-    suspend fun versionReport(): Result<VersionReport> = SupabaseClient.adminRpc("admin_version_report").mapCatching { body ->
+    suspend fun versionReport(): Result<VersionReport> = AdminNetwork.adminRpc("admin_version_report").mapCatching { body ->
         val o = obj(body)
         VersionReport(
             versions = o.rows("versions").map {
@@ -142,7 +185,8 @@ object AdminFleet {
                     it.lOrNull("tap_p50_ms"), it.lOrNull("other_screens") ?: 0L,
                     running = (it["running"] as? JsonPrimitive)?.contentOrNull?.let { r -> r != "false" },
                     offers = it.lOrNull("offers"), taps = it.lOrNull("taps"),
-                    lastSeen = it.s("last_seen").takeIf { s -> s.isNotEmpty() }?.let { s -> runCatching { java.time.OffsetDateTime.parse(s).toInstant() }.getOrNull() })
+                    lastSeen = it.s("last_seen").takeIf { s -> s.isNotEmpty() }?.let { s -> runCatching { java.time.OffsetDateTime.parse(s).toInstant() }.getOrNull() },
+                    firstSeen = it.s("first_seen").takeIf { s -> s.isNotEmpty() }?.let { s -> runCatching { java.time.OffsetDateTime.parse(s).toInstant() }.getOrNull() })
             },
             makers = o.rows("manufacturers").map { MakerRow(it.s("manufacturer").ifEmpty { "?" }, it.l("devices"), it.l("at_risk"), it.l("system_kills")) },
             exits = o.rows("exit_reasons").map { ExitRow(it.s("app_version"), it.s("reason_code"), it.l("count")) },
@@ -204,7 +248,7 @@ object AdminFleet {
         }
     }
 
-    suspend fun learningReport(): Result<LearningReport> = SupabaseClient.adminRpc("admin_learning_report").mapCatching { body ->
+    suspend fun learningReport(): Result<LearningReport> = AdminNetwork.adminRpc("admin_learning_report").mapCatching { body ->
         val o = obj(body)
         LearningReport(
             lexicon = (o["lexicon"] as? JsonObject)?.let(FleetParser::lexicon) ?: SharedLexicon(),
@@ -246,7 +290,7 @@ object AdminFleet {
     suspend fun publishLexicon(accept: List<String>, time: List<String>, currency: List<String>, noise: List<String>): Result<SharedLexicon> {
         val lists = listOf(accept, time, currency, noise)
         if (lists.any { l -> l.size > 30 || l.any { !SharedLexicon.valid(it) } }) return Result.failure(FeatureException(FeatureFailure.REJECTED))
-        return SupabaseClient.adminRpc("admin_set_shared_lexicon", buildJsonObject {
+        return AdminNetwork.adminRpc("admin_set_shared_lexicon", buildJsonObject {
             putJsonArray("p_accept") { accept.forEach { add(it) } }
             putJsonArray("p_time") { time.forEach { add(it) } }
             putJsonArray("p_currency") { currency.forEach { add(it) } }
@@ -254,7 +298,7 @@ object AdminFleet {
         }).mapCatching { FleetParser.lexicon(obj(it)) ?: throw FeatureException(FeatureFailure.UNAVAILABLE) }
     }
 
-    suspend fun release(): Result<Release> = SupabaseClient.adminRpc("admin_app_update").mapCatching { body ->
+    suspend fun release(): Result<Release> = AdminNetwork.adminRpc("admin_app_update").mapCatching { body ->
         val o = obj(body)
         Release(FleetParser.release(o) ?: throw FeatureException(FeatureFailure.UNAVAILABLE),
             o.rows("adoption").map { Adoption(it.s("app_version"), it.l("drivers")) })
@@ -268,7 +312,7 @@ object AdminFleet {
             notesAr.length > 1000 || notesEn.length > 1000 || (minCode != null && minCode !in 1..code)) {
             return Result.failure(FeatureException(FeatureFailure.REJECTED))
         }
-        return SupabaseClient.adminRpc("admin_publish_app_update", buildJsonObject {
+        return AdminNetwork.adminRpc("admin_publish_app_update", buildJsonObject {
             put("p_latest_code", code); put("p_latest_name", name); put("p_apk_url", url); put("p_apk_sha256", sha256.lowercase())
             put("p_apk_size", size); put("p_notes_ar", notesAr); put("p_notes_en", notesEn)
             if (minCode != null) put("p_min_code", minCode)

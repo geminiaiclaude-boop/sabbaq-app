@@ -48,7 +48,9 @@ class AuditReport04Test {
     /** 3.7: the location buttons run once the permission is granted, and say so when it is refused. */
     @Test fun r3_7_location_buttons_never_go_silent() {
         val z = src("app/sabbaq/ui/ZonesPage.kt")
-        assertTrue("if (granted.values.any { it }) next?.invoke() else error = locationDenied" in z)
+        assertTrue("if (granted.values.any { it }) next?.invoke()" in z)
+        // Refused, it says so, and «don't ask again» opens the settings page (audit 20 H-02).
+        assertTrue("error = locationDenied" in z && "LocationPermission.openSettings(context)" in z)
         assertFalse("locationAllowed()" in z)
     }
 

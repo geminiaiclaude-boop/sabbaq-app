@@ -38,9 +38,9 @@ object AdminDiagnostics {
     private val HEALTH_AR = mapOf(
         "a11y_disabled" to ("خدمة إمكانية الوصول لسبّاق غير مفعّلة في إعدادات الهاتف" to "وجّهه: الإعدادات ← إمكانية الوصول ← التطبيقات المثبتة ← سبّاق ← تفعيل. في أندرويد 13+ قد يلزم أولًا «السماح بالإعدادات المقيدة» من معلومات التطبيق."),
         "a11y_not_connected" to ("الخدمة مفعّلة لكن النظام أوقفها" to "وجّهه: أطفئ خدمة سبّاق في إمكانية الوصول وأعد تشغيلها، ثم استثنِ سبّاق من تحسين البطارية وفعّل التشغيل التلقائي إن وُجد في الهاتف."),
-        "target_not_installed" to ("تطبيق جيني للسائقين غير مثبت على الجهاز" to "اطلب منه تثبيت تطبيق جيني للسائقين وتسجيل الدخول فيه."),
-        "target_other_profile" to ("تطبيق جيني مثبت في ملف آخر (نسخة مزدوجة أو ملف عمل أو مجلد آمن) لا يستطيع سبّاق قراءته" to "وجّهه: ثبّت جيني في المساحة الأساسية للجوال وسجّل الدخول منه، واترك النسخة المزدوجة."),
-        "target_unknown_package" to ("جيني مثبت بحزمة لا يعرفها ملف التطبيقات" to "أضف الحزمة الظاهرة في حدث PACKAGE_SEEN إلى ملف جيني في قسم «ملفات التطبيقات»؛ يصل للسائقين دون إصدار جديد."),
+        "target_not_installed" to ("تطبيق {app} للسائقين غير مثبت على الجهاز" to "اطلب منه تثبيت تطبيق {app} للسائقين وتسجيل الدخول فيه."),
+        "target_other_profile" to ("تطبيق {app} مثبت في ملف آخر (نسخة مزدوجة أو ملف عمل أو مجلد آمن) لا يستطيع سبّاق قراءته" to "وجّهه: ثبّت {app} في المساحة الأساسية للجوال وسجّل الدخول منه، واترك النسخة المزدوجة."),
+        "target_unknown_package" to ("{app} مثبت بحزمة لا يعرفها ملف التطبيقات" to "أضف الحزمة الظاهرة في حدث PACKAGE_SEEN إلى ملف {app} في قسم «ملفات التطبيقات»؛ يصل للسائقين دون إصدار جديد."),
         "signed_out" to ("المستخدم غير مسجل الدخول في سبّاق" to "اطلب منه فتح سبّاق وتسجيل الدخول."),
         "license_invalid" to ("الاشتراك غير صالح على هذا الجهاز" to "تحقق من اشتراكه في قسم السائقين، ثم اطلب منه فتح سبّاق لتحديث الحالة."),
         "disclosure_required" to ("لم يوافق على إفصاح إمكانية الوصول" to "اطلب منه فتح سبّاق والموافقة على الإفصاح ثم تشغيل المتابعة."),
@@ -109,9 +109,9 @@ object AdminDiagnostics {
     private val HEALTH_EN = mapOf(
         "a11y_disabled" to ("Sabbaq's accessibility service is not enabled in the phone settings" to "Guide them: Settings -> Accessibility -> Installed apps -> Sabbaq -> enable. On Android 13+ you may first need \"Allow restricted settings\" from the app info."),
         "a11y_not_connected" to ("The service is enabled but the system stopped it" to "Guide them: turn Sabbaq's accessibility service off and on, then exclude Sabbaq from battery optimization and enable auto-start if the phone has it."),
-        "target_not_installed" to ("The Jeeny driver app is not installed on the device" to "Ask them to install the Jeeny driver app and sign in to it."),
-        "target_other_profile" to ("Jeeny is installed in another profile (clone, work profile or secure folder) that Sabbaq cannot read" to "Guide them: install Jeeny in the phone's main space and sign in there, and leave the clone."),
-        "target_unknown_package" to ("Jeeny is installed with a package the app profiles do not know" to "Add the package shown in the PACKAGE_SEEN event to the Jeeny profile under \"App profiles\"; it reaches drivers without a new release."),
+        "target_not_installed" to ("The {app} driver app is not installed on the device" to "Ask them to install the {app} driver app and sign in to it."),
+        "target_other_profile" to ("{app} is installed in another profile (clone, work profile or secure folder) that Sabbaq cannot read" to "Guide them: install {app} in the phone's main space and sign in there, and leave the clone."),
+        "target_unknown_package" to ("{app} is installed with a package the app profiles do not know" to "Add the package shown in the PACKAGE_SEEN event to the {app} profile under \"App profiles\"; it reaches drivers without a new release."),
         "signed_out" to ("The user is not signed in to Sabbaq" to "Ask them to open Sabbaq and sign in."),
         "license_invalid" to ("The subscription is not valid on this device" to "Check their subscription in the drivers section, then ask them to open Sabbaq to refresh the status."),
         "disclosure_required" to ("They did not accept the accessibility disclosure" to "Ask them to open Sabbaq, accept the disclosure, then start monitoring."),
@@ -176,7 +176,8 @@ object AdminDiagnostics {
     private fun rejection() = if (ar) REJECTION_AR else REJECTION_EN
 
     /** Rejection reasons that are a reading failure of Sabbaq's, fixed remotely, not a condition of the driver's. */
-    internal val READING_FAILURES = setOf("fare_missing", "price_missing")
+    // A destination on the card that Sabbaq did not read is a reading failure too (audit 21 CRIT-01.3): fixed remotely.
+    internal val READING_FAILURES = setOf("fare_missing", "price_missing", "destination_missing")
     private fun stages() = if (ar) STAGES_AR else STAGES_EN
 
     fun stageLabel(stage: String): String = stages()[stage] ?: stage
@@ -360,14 +361,88 @@ object AdminDiagnostics {
 
     private fun user(pair: Pair<String, String>) = Verdict(pair.first, AdminAction.USER, pair.second)
 
-    /** The ride app and its version the events name, newest first; Jeeny when none says. */
+    /** The stages that show a ride app failing: its app is the one a repair is asked for (audit 21 NAIVE-01). */
+    private val FAILURE_STAGES = setOf("OFFER_NOT_PARSED", "CONFIRMATION_TIMEOUT", "CLICK_RESULT", "SIGNAL_MISS", "TREE_REJECTED", "ROOT_UNAVAILABLE")
+
+    /** The ride app and its version of the newest failure, else of the newest event naming one; Jeeny when none says. */
     internal fun rideApp(events: List<AdminEvent>): Pair<String, String?> {
-        val e = events.firstOrNull { it.provider != null && it.provider != "sabbaq" }
+        val e = events.firstOrNull { it.stage in FAILURE_STAGES && it.provider != null && it.provider != "sabbaq" }
+            ?: events.firstOrNull { it.provider != null && it.provider != "sabbaq" }
         return (e?.provider ?: "jeeny") to (e?.targetVersion ?: events.firstOrNull { it.targetVersion != null }?.targetVersion)
     }
 
     /** The words that start a remote engine repair for [provider] [version] (the engine-repair skill's request). */
     fun repairRequest(provider: String, version: String?): String = "إصلاح محرك سبّاق: $provider ${version ?: "?"}"
+
+    /** The events of the last [hours] hours before the newest one, of [provider] when given (Sabbaq's own always). */
+    internal fun recent(events: List<AdminEvent>, hours: Long = 24, provider: String? = null): List<AdminEvent> {
+        val newest = events.mapNotNull { it.at }.maxOrNull() ?: return emptyList()
+        val since = newest.minusSeconds(hours * 3600)
+        return events.filter { e -> e.at != null && !e.at.isBefore(since) && (provider == null || e.provider == null || e.provider == provider || e.provider == "sabbaq") }
+    }
+
+    /**
+     * What the last day says when the week hides it (NAIVE-01): a driver who accepted on Monday and stopped on Wednesday
+     * read «accepting» all week. Taps that ended unconfirmed with none confirmed, or reads that failed with no offer read,
+     * in the newest 24 hours, are a remote repair of the app that failed; null when the day agrees with the week.
+     */
+    private fun recentVerdict(events: List<AdminEvent>, provider: String? = null): Verdict? {
+        val day = recent(events, 24, provider)
+        fun n(stage: String, reason: ((String?) -> Boolean)? = null) = day.filter { it.stage == stage && (reason == null || reason(it.reason)) }.sumOf { it.count }
+        val (p, v) = rideApp(if (provider != null) day.filter { it.provider == provider } else day)
+        val app = AdminFleet.appName(p, ar)
+        fun remote(cause: String, what: String) = Verdict(cause, AdminAction.REMOTE,
+            if (ar) "يُصلح عن بعد بلا تحديث: $what أرسل إلى Claude Code «${repairRequest(p, v)}» (مهارة إصلاح المحرك؛ ملف شاشة في الظل)."
+            else "Fixed remotely, no update: $what Send Claude Code «${repairRequest(p, v)}» (the engine-repair skill; a screen profile in shadow).")
+        val taps = n("CLICK_RESULT") { it?.startsWith("not_dispatched") != true }
+        if (taps >= 3 && n("CONFIRMATION_CONFIRMED") == 0 && n("CONFIRMATION_TIMEOUT") >= 3)
+            return remote(if (ar) "توقف القبول المؤكد في $app خلال آخر 24 ساعة" else "Confirmed accepts stopped in $app in the last 24 hours",
+                if (ar) "$taps نقرة بلا تأكيد واحد اليوم، وإن كانت الأيام قبله تقبل." else "$taps taps and not one confirmed today, though the days before accepted.")
+        val misses = day.filter { isReadMiss(it.stage, it.reason) }.sumOf { it.count }
+        if (misses >= 5 && n("OFFER_DETECTED") == 0)
+            return remote(if (ar) "توقفت قراءة عروض $app خلال آخر 24 ساعة" else "Reading $app offers stopped in the last 24 hours",
+                if (ar) "$misses قراءة فاشلة بلا عرض مقروء اليوم؛ غالبًا تغيّرت نسخة $app${v?.let { " ($it)" } ?: ""}." else "$misses failed reads and no offer read today; likely a new $app version${v?.let { " ($it)" } ?: ""}.")
+        return null
+    }
+
+    /** The server's own rule (private.telemetry_is_read_miss, 0114). */
+    private fun isReadMiss(stage: String, reason: String?) = stage == "OFFER_NOT_PARSED" &&
+        (reason ?: "") !in setOf("online_screen", "not_offer_screen", "trip_screen", "cancel_screen", "other_app")
+
+    /**
+     * The diagnosis as Markdown to send to Claude Code or keep (§8.8): the verdict, the week's stages, the newest 20 events
+     * with their builds; the support id only, never a name, phone or address.
+     */
+    fun snapshot(d: AdminDiagnosis): String = buildString {
+        append("# ").append(if (ar) "لقطة تشخيص" else "Diagnosis snapshot").append('\n')
+        d.correlationId?.let { append(if (ar) "معرّف الدعم: " else "Support id: ").append(it).append('\n') }
+        append('\n').append(if (ar) "**السبب:** " else "**Cause:** ").append(d.cause).append('\n')
+        append(if (ar) "**الإجراء:** " else "**Action:** ").append(d.advice).append("\n\n")
+        if (d.funnel.isNotEmpty()) {
+            append("## ").append(if (ar) "المراحل (7 أيام)" else "Stages (7 days)").append('\n')
+            d.funnel.forEach { r -> append("- ").append(r.stage).append(" · ").append(r.reason ?: "-").append(" · ").append(r.count).append('\n') }
+            append('\n')
+        }
+        if (d.events.isNotEmpty()) {
+            append("## ").append(if (ar) "آخر الأحداث" else "Latest events").append('\n')
+            d.events.take(20).forEach { e ->
+                append("- ").append(e.atRaw).append(" · ").append(e.stage).append(" · ").append(e.reason ?: "-").append(" ×").append(e.count)
+                    .append(" · sabbaq ").append(e.appVersion ?: "?")
+                e.provider?.takeIf { it != "sabbaq" }?.let { append(" · ").append(it).append(' ').append(e.targetVersion ?: "?") }
+                e.detail?.let { append(" · ").append(it.take(96)) }
+                append('\n')
+            }
+        }
+    }
+
+    /** The ride apps the events name, for the diagnosis's per-app view (NAIVE-01). */
+    fun appsIn(events: List<AdminEvent>): List<String> = events.mapNotNull { it.provider }.filter { it != "sabbaq" }.distinct()
+
+    /** For a driver on more than one ride app: each app's last day in one line, so a repair is asked for the right one. */
+    fun appLines(events: List<AdminEvent>): List<Pair<String, String>> = appsIn(events).takeIf { it.size > 1 }.orEmpty().map { p ->
+        val name = AdminFleet.appName(p, ar)
+        name to (recentVerdict(events, p)?.let { "${it.cause} — ${it.advice}" } ?: if (ar) "لا عطل ظاهر في آخر 24 ساعة." else "No fault shows in the last 24 hours.")
+    }
 
     private fun verdict(has: Boolean, events: List<AdminEvent>, rows: List<AdminFunnelRow>): Verdict {
         val (provider, version) = rideApp(events)
@@ -385,7 +460,10 @@ object AdminDiagnostics {
 
         val crash = events.firstOrNull { it.stage == "APP_CRASH" }
         val heartbeat = events.firstOrNull { it.stage == "HEARTBEAT" }
-        if (heartbeat != null && !newer(heartbeat, setOf("OFFER_DETECTED", "CLICK_RESULT"))) health()[heartbeat.reason]?.let { return user(it) }
+        // The ride app the events name, not Jeeny always (audit 21 CRIT-01.4).
+        if (heartbeat != null && !newer(heartbeat, setOf("OFFER_DETECTED", "CLICK_RESULT"))) health()[heartbeat.reason]?.let { (c, a) ->
+            return user(c.replace("{app}", app) to a.replace("{app}", app))
+        }
         val keeper = events.firstOrNull { it.stage == "PAUSED" && it.reason?.startsWith("keeper_") == true }
         if (keeper != null && !newer(keeper, setOf("EVENT_RECEIVED", "PACKAGE_SEEN", "OFFER_DETECTED", "CLICK_RESULT", "SERVICE_CONNECTED"))) keeper()[keeper.reason]?.let { return user(it) }
         if (crash != null && (heartbeat == null || !after(heartbeat, crash))) {
@@ -406,6 +484,8 @@ object AdminDiagnostics {
             "license_invalid" -> return Verdict((if (ar) "الاشتراك غير صالح على هذا الجهاز" else "The subscription is not valid on this device"), AdminAction.USER, (if (ar) "تحقق من الاشتراك في قسم السائقين، ثم اطلب منه إعادة تسجيل الدخول." else "Check the subscription in the drivers section, then ask them to sign in again."))
             "no_profiles", "no_parser", "no_adapter" -> return Verdict((if (ar) "ملفات التطبيقات المدعومة لم تُحمّل" else "The supported app profiles did not load"), AdminAction.UPDATE, (if (ar) "عطل في الإصدار؛ يلزم إصلاح وتحديث التطبيق." else "A fault in the build; the app needs a fix and update."))
         }
+        // The newest day before the week's totals (NAIVE-01).
+        recentVerdict(events)?.let { return it }
         if (total("OFFER_DETECTED") == 0L) {
             val root = total("ROOT_UNAVAILABLE"); val tree = total("TREE_REJECTED"); val miss = total("SIGNAL_MISS")
             return when {

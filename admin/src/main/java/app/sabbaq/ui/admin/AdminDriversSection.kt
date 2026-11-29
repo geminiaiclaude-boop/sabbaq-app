@@ -196,33 +196,12 @@ private fun DriversTable(session: AdminSession, state: DriversTableState, flash:
     var loading by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<AdminNotice?>(null) }
     var reload by remember { mutableIntStateOf(0) }
-    var exporting by remember { mutableStateOf(false) }
     var renewing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
-    val saveFile = app.sabbaq.ui.rememberLauncherOrNull(
-        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        // The file is chosen first, then the drivers are read and written into it (audit 19 N-03: the read file waited in
-        // memory for the picker and was lost when the screen was rebuilt meanwhile).
-        if (uri == null) return@rememberLauncherOrNull
-        scope.launch {
-            exporting = true
-            val export = AdminRepository.exportDrivers(query, filter).getOrElse {
-                notice = session.failureOf(it, if (ar) "تعذر تصدير السائقين." else "Could not export the drivers.")
-                exporting = false
-                return@launch
-            }
-            val written = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(export.first.toByteArray(Charsets.UTF_8)) } != null }
-                    .getOrDefault(false)
-            }
-            exporting = false
-            notice = if (written) success((if (ar) "حُفظ ملف فيه ${export.second} سائقًا. فيه أرقام جوالات: احفظه في مكان آمن." else "Saved a file with ${export.second} drivers. It holds phone numbers: keep it safe.") +
-                // At the server's limit the file is not every driver (audit 05 M-08).
-                (if (export.second >= AdminRepository.EXPORT_DRIVERS_CAP) " " + context.getString(R.string.ad_export_capped, AdminRepository.EXPORT_DRIVERS_CAP) else ""))
-                else failure(if (ar) "تعذر حفظ الملف في الموقع المختار." else "Could not save the file at the chosen location.")
-        }
-    }
+    // Read page by page into a cache file, then saved or shared (audit 20 U-03); a file at the server's limit says so.
+    val export = rememberAdminExport(session)
+    val exporting = export.progress != null
 
     // The minute's refresh moves «quiet» only (audit 19 N-02: it waited like typing and flashed the spinner over the list).
     var quietTick by remember { mutableIntStateOf(0) }
@@ -275,8 +254,13 @@ private fun DriversTable(session: AdminSession, state: DriversTableState, flash:
                 }
                 val message = notice ?: flash
                 AdminNoticeLine(message)
-                if (AdminRoles.can(session.role, AdminRoles.Ability.EXPORT_DRIVERS)) OutlinedButton(enabled = !exporting && saveFile != null, modifier = Modifier.testTag("admin-drivers-export"), onClick = {
-                    saveFile?.launch(if (query.isBlank() && filter == DriverFilter.ALL) "sabbaq_drivers.csv" else "sabbaq_drivers_${filter.wire}.csv")
+                if (AdminRoles.can(session.role, AdminRoles.Ability.EXPORT_DRIVERS)) OutlinedButton(enabled = !exporting, modifier = Modifier.testTag("admin-drivers-export"), onClick = {
+                    val q = query; val f = filter
+                    export.start(if (q.isBlank() && f == DriverFilter.ALL) "sabbaq_drivers.csv" else "sabbaq_drivers_${f.wire}.csv") { progress ->
+                        AdminRepository.exportDrivers(q, f, progress).onSuccess { (_, n) ->
+                            if (n >= AdminRepository.EXPORT_DRIVERS_CAP) AdminToast.show(info(context.getString(R.string.ad_export_capped, AdminRepository.EXPORT_DRIVERS_CAP)))
+                        }
+                    }
                 }) {
                     // The table's search or filter narrows the file to what is shown (audit 19 §8.9).
                     Text(when {
@@ -910,6 +894,9 @@ private fun AdminDriverAccessCard(
         SabbaqButton(if (running == "extend") working else stringResource(R.string.ad_extend_the_subscription), enabled = !busy, modifier = Modifier.testTag("admin-extend"), onClick = {
             val n = app.sabbaq.admin.AdminInputs.normalizeDigits(days).trim().toIntOrNull()
             if (n == null || n !in 1..3650) { onFailed(AdminNotice(if (ar) "أيام التمديد بين 1 و3650." else "Days must be 1–3650.", app.sabbaq.ui.SabbaqTone.Error)); return@SabbaqButton }
+            // Days are money given: they need their reason in the audit like ending and blocking (audit 22 §4.1).
+            if (!AdminRepository.reasonOk(note)) { onFailed(AdminNotice(if (ar) "اكتب سبب التمديد (3 أحرف على الأقل): يُحفظ في سجل التدقيق ويصل للسائق."
+                else "Write the reason for the days (3 characters or more): the audit keeps it and the driver reads it.", app.sabbaq.ui.SabbaqTone.Error)); return@SabbaqButton }
             confirm = "extend"
         })
         val account = AdminRoles.can(session.role, AdminRoles.Ability.ACCOUNT)

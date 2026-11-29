@@ -290,12 +290,7 @@ object ComplaintAssistant {
         return agoText(minutes)
     }
 
-    private fun agoText(minutes: Long?): String = when {
-        minutes == null -> t("غير معروف", "unknown")
-        minutes < 60 -> t("$minutes دقيقة", "$minutes min")
-        minutes < 48 * 60 -> t("${minutes / 60} ساعة", "${minutes / 60} h")
-        else -> t("${minutes / 1440} يوم", "${minutes / 1440} days")
-    }
+    private fun agoText(minutes: Long?): String = minutes?.let(AdminMath::span) ?: t("غير معروف", "unknown")
 
     /**
      * The date in the phone's own zone, the one the driver reads (review admin #35): `Instant.toString()` was the UTC

@@ -503,7 +503,7 @@ internal fun activationErrorMessage(context: Context, error: Throwable?): String
 @Composable
 private fun authProgressLabel(journey: AuthJourney): String = stringResource(when (journey) {
     AuthJourney.Authenticating -> R.string.login_progress_auth
-    AuthJourney.CheckingRole -> R.string.login_progress_role
+    AuthJourney.CheckingAccess -> R.string.login_progress_account
     AuthJourney.CheckingLicense -> R.string.login_progress_license
     AuthJourney.StartingTrial -> R.string.login_progress_trial
     AuthJourney.ActivatingCode -> R.string.login_progress_code

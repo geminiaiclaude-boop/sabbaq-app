@@ -61,7 +61,7 @@ class MonitoringTileService : TileService() {
                 "no_session" -> if (ar) "سجّل الدخول في سبّاق لبدء العمل" else "Sign in to Sabbaq to start"
                 else -> if (ar) "افتح سبّاق لبدء العمل" else "Open Sabbaq to start"
             })
-            openApp("driver")
+            openApp()
         }
         changed()
     }
@@ -86,8 +86,9 @@ class MonitoringTileService : TileService() {
         tile.updateTile()
     }
 
-    private fun openApp(route: String) = launch(Intent(this, app.sabbaq.ui.MainActivity::class.java)
-        .putExtra(app.sabbaq.fleet.FloatingBubble.EXTRA_ROUTE, route))
+    /** The app, on [route] or its first page (audit 24 D-01: «driver» was a route nothing read). */
+    private fun openApp(route: String? = null) = launch(Intent(this, app.sabbaq.ui.MainActivity::class.java)
+        .apply { if (route != null) putExtra(app.sabbaq.fleet.FloatingBubble.EXTRA_ROUTE, route) })
 
     /** Opens [intent] and closes the shade; Android 14 only accepts a PendingIntent here. */
     private fun launch(intent: Intent) {

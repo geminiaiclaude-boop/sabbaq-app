@@ -97,13 +97,13 @@ class AdminInboxJob : JobService() {
         suspend fun sync(context: Context): Outcome {
             // No session left (refused, or signed out): the job stops waking the phone (audit 05 H-07: it ran forever).
             if (!SupabaseClient.hasSavedSession()) { cancel(context); return Outcome.SIGNED_OUT }
-            val restored = SupabaseClient.restoreAdminSession()
+            val restored = SupabaseClient.resumeWithoutLicence()
             if (restored.getOrNull() != true) {
                 if (!SupabaseClient.hasSavedSession()) { cancel(context); return Outcome.SIGNED_OUT }
                 return Outcome.RETRY
             }
             // No longer an administrator: nothing of the inbox is raised, and the job ends.
-            when (SupabaseClient.adminAccess().getOrNull()) {
+            when (AdminNetwork.access().getOrNull()) {
                 false -> { cancel(context); return Outcome.SIGNED_OUT }
                 null -> return Outcome.RETRY
                 true -> Unit

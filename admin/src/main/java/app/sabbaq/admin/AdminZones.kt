@@ -2,7 +2,6 @@ package app.sabbaq.admin
 
 import app.sabbaq.core.engine.zones.SharedZones
 import app.sabbaq.core.engine.zones.ZoneGeo
-import app.sabbaq.network.SupabaseClient
 import app.sabbaq.network.SupabaseClient.FeatureException
 import app.sabbaq.network.SupabaseClient.FeatureFailure
 import kotlinx.serialization.json.Json
@@ -16,6 +15,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** The administration side of 0017: shared exclude zones per country, the zone limits. */
@@ -35,7 +35,7 @@ object AdminZones {
     /** Zones per country the server accepts (private.zones_ok, migration 0022). */
     const val MAX_ZONES = 500
 
-    suspend fun policy(): Result<Policy> = SupabaseClient.adminRpc("admin_zone_policy").mapCatching { parse(it) }
+    suspend fun policy(): Result<Policy> = AdminNetwork.adminRpc("admin_zone_policy").mapCatching { parse(it) }
 
     /**
      * Saves one country's list over [base], the country as it was loaded: the server refuses «stale_version» when another
@@ -43,9 +43,11 @@ object AdminZones {
      */
     suspend fun saveCountry(country: String, enabled: Boolean, zonesJson: String, base: Country): Result<Policy> {
         if (country !in COUNTRIES || !(zonesJson == "[]" || ZoneGeo.hasDrawn(zonesJson))) return Result.failure(FeatureException(FeatureFailure.REJECTED))
+        // A crossed, empty or misplaced outline never reaches the fleet, whoever calls (audit 20 H-03).
+        if (AdminZoneGeometry.check(zonesJson, country, ar = false).errors.isNotEmpty()) return Result.failure(FeatureException(FeatureFailure.REJECTED))
         val zones = runCatching { withIds(json.parseToJsonElement(zonesJson) as JsonArray) }.getOrNull() ?: return Result.failure(FeatureException(FeatureFailure.REJECTED))
         val baseZones = runCatching { json.parseToJsonElement(base.zonesJson) as JsonArray }.getOrNull() ?: JsonArray(emptyList())
-        return SupabaseClient.adminRpc("admin_set_global_zones", buildJsonObject {
+        return AdminNetwork.adminRpc("admin_set_global_zones", buildJsonObject {
             put("p_country", country); put("p_enabled", enabled); put("p_zones", zones)
             put("p_expected", buildJsonObject { put("enabled", base.enabled); put("zones", baseZones) })
         }).mapCatching { parse(it) }
@@ -65,7 +67,7 @@ object AdminZones {
     /** The limits over [base], the policy as loaded; «stale_version» when another administrator changed them meanwhile. */
     suspend fun saveLimits(defaultMax: Int, proximityKm: Double, base: Policy): Result<Policy> {
         if (defaultMax !in 0..100 || proximityKm !in 0.0..1000.0) return Result.failure(FeatureException(FeatureFailure.REJECTED))
-        return SupabaseClient.adminRpc("admin_set_zone_limits", buildJsonObject {
+        return AdminNetwork.adminRpc("admin_set_zone_limits", buildJsonObject {
             put("p_default_max", defaultMax); put("p_proximity_km", proximityKm)
             put("p_expected", buildJsonObject { put("default_max_zones", base.defaultMax); put("proximity_km", base.proximityKm) })
         }).mapCatching { parse(it) }
@@ -80,23 +82,52 @@ object AdminZones {
             list.all { SharedZones.validCategoryId(it.id) && it.ar.trim().length in 1..SharedZones.MAX_CATEGORY_NAME && it.en.trim().length in 1..SharedZones.MAX_CATEGORY_NAME }
         if (!valid) return Result.failure(FeatureException(FeatureFailure.REJECTED))
         val expected = runCatching { json.parseToJsonElement(base.categoriesJson) as JsonArray }.getOrNull() ?: JsonArray(emptyList())
-        return SupabaseClient.adminRpc("admin_set_zone_categories", buildJsonObject {
-            put("p_categories", json.parseToJsonElement(SharedZones.writeCategories(list))); put("p_expected", expected)
+        return AdminNetwork.adminRpc("admin_set_zone_categories", buildJsonObject {
+            put("p_categories", writeCategories(list)); put("p_expected", expected)
         }).mapCatching { parse(it) }
     }
 
     suspend fun driverLimit(driverId: String): Result<DriverLimit> {
         if (!UUID.matches(driverId)) return Result.failure(FeatureException(FeatureFailure.REJECTED))
-        return SupabaseClient.adminRpc("admin_driver_zone_limit", buildJsonObject { put("p_driver", driverId) }).mapCatching { parseLimit(it) }
+        return AdminNetwork.adminRpc("admin_driver_zone_limit", buildJsonObject { put("p_driver", driverId) }).mapCatching { parseLimit(it) }
     }
 
     /** [limit] null returns the driver to the default. */
     suspend fun setDriverLimit(driverId: String, limit: Int?): Result<DriverLimit> {
         if (!UUID.matches(driverId) || (limit != null && limit !in 0..100)) return Result.failure(FeatureException(FeatureFailure.REJECTED))
-        return SupabaseClient.adminRpc("admin_set_driver_zone_limit", buildJsonObject {
+        return AdminNetwork.adminRpc("admin_set_driver_zone_limit", buildJsonObject {
             put("p_driver", driverId); put("p_limit", if (limit == null) JsonNull else JsonPrimitive(limit))
         }).mapCatching { parseLimit(it) }
     }
+
+    /** One kept policy before a change (0145, audit 20 §8.10): when, by whom, and its countries' zone counts and switches. */
+    data class Kept(val id: Long, val savedAt: String, val by: String?, val version: Int, val sa: Int, val jo: Int, val saOn: Boolean, val joOn: Boolean)
+
+    suspend fun history(): Result<List<Kept>> = AdminNetwork.adminRpc("admin_zone_policy_history").mapCatching { parseHistory(it) }
+
+    internal fun parseHistory(body: String): List<Kept> = (json.parseToJsonElement(body) as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.mapNotNull { o ->
+        Kept(o["id"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null, o["saved_at"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            o["by"]?.jsonPrimitive?.contentOrNull, o["version"]?.jsonPrimitive?.intOrNull ?: 0,
+            o["sa"]?.jsonPrimitive?.intOrNull ?: 0, o["jo"]?.jsonPrimitive?.intOrNull ?: 0,
+            o["sa_on"]?.jsonPrimitive?.booleanOrNull == true, o["jo_on"]?.jsonPrimitive?.booleanOrNull == true)
+    }
+
+    /**
+     * Back to a kept policy's countries as a new version every phone fetches; refused «stale_version» when the policy
+     * changed after [expectedVersion] was loaded (full administrators).
+     */
+    suspend fun rollback(id: Long, expectedVersion: Int): Result<Policy> =
+        AdminNetwork.adminRpc("admin_zone_policy_rollback", buildJsonObject { put("p_id", id); put("p_expected_version", expectedVersion) })
+            .mapCatching { body ->
+                val o = json.parseToJsonElement(body) as? JsonObject ?: throw FeatureException(FeatureFailure.UNAVAILABLE)
+                if (o["ok"]?.jsonPrimitive?.booleanOrNull != true) throw FeatureException(FeatureFailure.REJECTED, o["error"]?.jsonPrimitive?.contentOrNull)
+                parse(o["policy"].toString())
+            }
+
+    /** The tabs as the server keeps them, read back by the phones' SharedZones.customCategories (audit 23 A-14: the
+     *  writing is the administration's, so it lives here). */
+    internal fun writeCategories(list: List<SharedZones.Category>): JsonArray =
+        JsonArray(list.map { c -> buildJsonObject { put("id", c.id); put("ar", c.ar.trim()); put("en", c.en.trim()) } })
 
     private fun parse(body: String): Policy {
         val o = json.parseToJsonElement(body) as? JsonObject ?: throw FeatureException(FeatureFailure.UNAVAILABLE)

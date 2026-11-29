@@ -108,27 +108,6 @@ object Payments {
     /** The reference as the server keeps it: spaces dropped, upper case; null when it cannot be one. */
     fun cleanReference(raw: String): String? = raw.filterNot(Char::isWhitespace).uppercase(Locale.ROOT).takeIf(REFERENCE::matches)
 
-    /** A Saudi IBAN is SA + 22, a Jordanian one JO + 28, as the server checks them. */
-    fun cleanIban(country: String, raw: String): String? {
-        val iban = raw.filterNot(Char::isWhitespace).uppercase(Locale.ROOT)
-        val rule = if (country == "JO") Regex("^JO[0-9]{2}[A-Z]{4}[0-9A-Z]{22}$") else Regex("^SA[0-9]{2}[0-9A-Z]{20}$")
-        // The check digits too (ISO 13616, mod 97 = 1), as the server's private.iban_ok: one mistyped digit no
-        // longer passes (audit A4-14).
-        return iban.takeIf { rule.matches(it) && ibanChecksumOk(it) }
-    }
-
-    internal fun ibanChecksumOk(iban: String): Boolean {
-        val moved = iban.substring(4) + iban.substring(0, 4)
-        var rest = 0
-        for (c in moved) {
-            val v = if (c.isDigit()) c - '0' else if (c in 'A'..'Z') c - 'A' + 10 else return false
-            rest = if (v >= 10) (rest * 100 + v) % 97 else (rest * 10 + v) % 97
-        }
-        return rest == 1
-    }
-
-    fun cleanCliq(raw: String): String? = raw.trim().takeIf { Regex("^[A-Za-z0-9._-]{3,40}$").matches(it) }
-
     /** 18.75 for 1875; whole amounts without decimals. Latin digits whatever the phone's language. */
     /** The same writing for a total past Int (audit 05 N-05: revenue was cut at 21 474 836.47). */
     fun money(minor: Long): String {
@@ -142,14 +121,6 @@ object Payments {
         val sign = if (minor < 0) "-" else ""
         val m = kotlin.math.abs(minor.toLong())
         return sign + if (m % 100 == 0L) (m / 100).toString() else String.format(Locale.US, "%d.%02d", m / 100, m % 100)
-    }
-
-    /** «12.50» or «12» typed by the administration, in hundredths; null when it is not an amount. */
-    fun parseMoney(text: String): Int? {
-        val t = text.trim()
-        if (!Regex("^[0-9]{1,7}([.][0-9]{1,2})?$").matches(t)) return null
-        val parts = t.split('.')
-        return parts[0].toInt() * 100 + (parts.getOrNull(1)?.padEnd(2, '0')?.toInt() ?: 0)
     }
 
     /** «SA03 8000 0000 …» grouped by four for reading and copying by eye. */

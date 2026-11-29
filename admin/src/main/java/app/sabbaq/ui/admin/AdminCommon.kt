@@ -161,9 +161,13 @@ class AdminSession(startLocked: Boolean = false) {
     }
 }
 
-private val dateTimeFormat = DateTimeFormatter.ofPattern("MM/dd HH:mm", SabbaqLocale)
-private val dateFormat = DateTimeFormatter.ofPattern("yyyy/MM/dd", SabbaqLocale)
-private val fullFormat = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm", SabbaqLocale)
+// Built for each use, so a language changed inside the session is followed (audit 21 MED-05.4).
+private val dateTimeFormat: DateTimeFormatter get() = DateTimeFormatter.ofPattern("MM/dd HH:mm", SabbaqLocale)
+private val dateFormat: DateTimeFormatter get() = DateTimeFormatter.ofPattern("yyyy/MM/dd", SabbaqLocale)
+private val fullFormat: DateTimeFormatter get() = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm", SabbaqLocale)
+
+/** A version, an id or a code kept left-to-right inside an Arabic sentence (MED-05.3): its dots and dashes stay in place. */
+internal fun ltr(text: String?): String = if (text.isNullOrEmpty()) text.orEmpty() else "⁦$text⁩"
 
 /** A server timestamp in local time; text that is no timestamp is shown as it came (audit A6-20: raw UTC was 3 h off). */
 internal fun formatServerTime(raw: String?): String = raw?.let { r -> runCatching { java.time.OffsetDateTime.parse(r.trim().replace(' ', 'T')).toInstant() }.getOrNull()?.let(::formatDateTime) ?: r.take(16).replace('T', ' ') } ?: formatDateTime(null)
@@ -223,7 +227,8 @@ internal fun AdminAskDialog(ask: AdminAsk?, onDone: () -> Unit) {
             Triple(stringResource(R.string.ad_ask_proposal_t), stringResource(R.string.ad_ask_proposal, s, decision), decision)
         }
         AdminAsk.Kind.PROFILE_PUBLISH -> Triple(stringResource(R.string.ad_ask_profile_t), stringResource(R.string.ad_ask_profile, s), stringResource(R.string.ad_ask_publish))
-        AdminAsk.Kind.ZONES_SAVE -> Triple(stringResource(R.string.ad_ask_zones_t), stringResource(R.string.ad_ask_zones, s), stringResource(R.string.ad_ask_save))
+        AdminAsk.Kind.ZONES_SAVE -> Triple(stringResource(R.string.ad_ask_zones_t),
+            stringResource(R.string.ad_ask_zones, s) + ask.detail.takeIf { it.isNotBlank() }?.let { "\n\n$it" }.orEmpty(), stringResource(R.string.ad_ask_save))
         AdminAsk.Kind.PLACES_ON -> Triple(stringResource(R.string.ad_ask_places_on_t), stringResource(R.string.ad_ask_places_on), stringResource(R.string.ad_ask_turn_on))
         AdminAsk.Kind.PLACES_OFF -> Triple(stringResource(R.string.ad_ask_places_off_t), stringResource(R.string.ad_ask_places_off), stringResource(R.string.ad_ask_turn_off))
         AdminAsk.Kind.GEOCODE_ON -> Triple(stringResource(R.string.ad_ask_geocode_on_t), stringResource(R.string.ad_ask_geocode_on), stringResource(R.string.ad_ask_turn_on))

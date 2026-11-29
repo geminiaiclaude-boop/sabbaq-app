@@ -298,8 +298,7 @@ class EngineReview1120Test {
         val none = EnginePolicy.parse(Json.parseToJsonElement("""{"version":1,"body":{"timing":{}}}""") as JsonObject).getOrThrow()
         assertEquals(EnginePolicy.Timing(), none.timing)
         val t = EnginePolicy.Timing()
-        for (key in EnginePolicy.TIMING_BOUNDS.keys) assertTrue("$key resolves", runCatching { t.value(key) }.isSuccess)
-        assertTrue("an unknown key is no silent 0", runCatching { t.value("no_such_timing_ms") }.isFailure)
+        // Every key's field: AdminEngine.timingValue's test (admin, audit 23 A-15).
         assertEquals(t.rereadDelaysMs, PartialFrame.REREAD_DELAYS_MS.toList())
     }
     // #13: the package runs on the interpreter's wall clock; a clock stepped back 40 minutes held turbo's blind tap

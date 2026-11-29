@@ -312,7 +312,7 @@ class UiFullReviewTest {
         val zone = EditableZone("z", true, pts)
         assertFalse(ZoneEditorDraft.changed(zone, "z", pts, emptyList()))
         assertTrue(ZoneEditorDraft.changed(zone, "z", pts.dropLast(1), emptyList()))
-        val editor = src("ui/ZonesPage.kt").substringAfter("internal fun ZoneEditorDialog(")
+        val editor = src("ui/ZonesPage.kt").substringAfter("fun ZoneEditorDialog(").also { assertTrue(it.length > 1000) }
         assertFalse("Dialog(onDismissRequest = onDismiss" in editor)
         assertFalse("OutlinedButton(onClick = onDismiss)" in editor)
         assertTrue("zone-discard-yes" in editor)
@@ -324,7 +324,7 @@ class UiFullReviewTest {
         assertFalse("ZoneMapMode" in conditions)
         assertFalse("fun ZoneMapDialog(" in conditions)
         assertTrue("internal fun HomePointDialog(" in conditions)
-        assertTrue("internal fun ZoneMapDialog(" in src("ui/ZoneTools.kt"))
+        assertTrue("fun ZoneMapDialog(" in src("ui/ZoneTools.kt"))
     }
 
     /** #27: location granted in the system settings and the fix's age are read again on return and every minute. */

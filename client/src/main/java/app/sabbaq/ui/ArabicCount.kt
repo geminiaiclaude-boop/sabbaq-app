@@ -73,6 +73,11 @@ object ArabicCount {
     /** Days still left: «باقي يومان» / «2 days left». */
     fun daysLeft(n: Int): String = if (ar()) "باقي ${days(n)}" else if (n == 1) "1 day left" else "$n days left"
 
+    /** Devices (the administration's counts, audit 21 MED-05.2). */
+    fun devices(n: Long): String = n.coerceIn(0, Int.MAX_VALUE.toLong()).toInt().let {
+        if (!ar()) english(it, "device", "devices") else arabic(it, "جهاز واحد", "جهازان", "أجهزة", "جهازًا", "جهاز")
+    }
+
     /** Drivers. */
     fun drivers(n: Int): String =
         if (!ar()) english(n, "driver", "drivers") else arabic(n, "سائق واحد", "سائقان", "سائقين", "سائقًا", "سائق")

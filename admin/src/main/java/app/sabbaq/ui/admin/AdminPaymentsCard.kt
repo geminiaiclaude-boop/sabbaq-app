@@ -1,5 +1,12 @@
 package app.sabbaq.ui.admin
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.res.stringResource
 import app.sabbaq.admin.R
 import app.sabbaq.ui.SabbaqChip
@@ -17,6 +24,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -34,7 +42,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.sabbaq.LocaleManager
-import app.sabbaq.network.SupabaseClient
 import app.sabbaq.payments.Payments
 import app.sabbaq.admin.AdminPayments
 import app.sabbaq.ui.SabbaqButton
@@ -42,14 +49,10 @@ import app.sabbaq.ui.SabbaqButtonStyle
 import app.sabbaq.ui.SabbaqCard
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import app.sabbaq.admin.AdminInputs
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-
-private fun currencyLabel(currency: String, ar: Boolean) = when (currency) {
-    "SAR" -> if (ar) "ر.س" else "SAR"
-    "JOD" -> if (ar) "د.أ" else "JOD"
-    else -> currency
-}
 
 /**
  * «طلبات الدفع بالتحويل» (0029): the drivers' requests with the plan, amount, transfer reference
@@ -60,39 +63,38 @@ private fun currencyLabel(currency: String, ar: Boolean) = when (currency) {
 internal fun AdminPaymentRequestsCard(session: AdminSession) {
     val ar = LocaleManager.isArabic()
     val scope = rememberCoroutineScope()
-    var status by remember { mutableStateOf<String?>("pending") }
-    var rows by remember { mutableStateOf<List<AdminPayments.AdminRequest>>(emptyList()) }
-    // Searched and paged on the server (0138, audit 15 §8.3): a number from months ago is found, past the 200 newest.
-    var search by remember { mutableStateOf("") }
-    var total by remember { mutableIntStateOf(0) }
-    var hasMore by remember { mutableStateOf(false) }
+    // The list, its filters and every money action live in one holder behind one lock (audit 20 U-04); this screen draws
+    // it and keeps its dialogs. Searched and paged on the server (0138, audit 15 §8.3), by country too (0145, §8.5).
+    val holder = remember { app.sabbaq.admin.AdminPaymentsState.live() }
+    val view by holder.state.collectAsState()
+    val status = view.status; val search = view.search; val country = view.country
+    val rows = view.rows; val total = view.total; val hasMore = view.hasMore
+    // The accounts' note per request, apart from the driver's (§8.3).
+    val internals = remember { mutableStateMapOf<Long, String>() }
     var refunding by remember { mutableStateOf<AdminPayments.AdminRequest?>(null) }
     var reload by remember { mutableIntStateOf(0) }
-    var busy by remember { mutableStateOf(false) }
+    // A receipt being deleted is the only work outside the holder.
+    var working by remember { mutableStateOf(false) }
+    val busy = view.busy || working
     var message by remember { mutableStateOf<AdminNotice?>(null) }
     val notes = remember { mutableStateMapOf<Long, String>() }
     var receipt by remember { mutableStateOf<ImageBitmap?>(null) }
+    // The request whose receipt is open, for its amount and reference above the picture.
+    var receiptFor by remember { mutableStateOf<AdminPayments.AdminRequest?>(null) }
     var loadingReceipt by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<AdminPayments.AdminRequest?>(null) }
     // The request and the decision waiting for the administrator's yes: a tap moves money and months.
     var reviewing by remember { mutableStateOf<Pair<AdminPayments.AdminRequest, Boolean>?>(null) }
 
-    LaunchedEffect(reload, status, search) {
+    LaunchedEffect(reload, status, search, country) {
         if (search.isNotEmpty()) kotlinx.coroutines.delay(400)
-        busy = true
-        AdminPayments.requestsPage(status, search, 0).fold({ rows = it.items; total = it.total; hasMore = it.hasMore }, {
-            message = session.failureOf(it, if (ar) "تعذر تحميل طلبات الدفع." else "Could not load the payment requests.")
-        })
-        busy = false
+        holder.load()
+    }
+    LaunchedEffect(view.failed) {
+        view.failed?.let { message = session.failureOf(it, if (ar) "تعذر تحميل طلبات الدفع." else "Could not load the payment requests.") }
     }
 
-    fun more() = scope.launch {
-        busy = true
-        AdminPayments.requestsPage(status, search, rows.size).fold({ p ->
-            rows = (rows + p.items).distinctBy { it.id }; total = p.total; hasMore = p.hasMore
-        }, { message = session.failureOf(it, if (ar) "تعذر تحميل المزيد." else "Could not load more.") })
-        busy = false
-    }
+    fun more() = scope.launch { holder.more() }
 
     refunding?.let { r ->
         val reason = notes[r.id].orEmpty()
@@ -103,30 +105,30 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
             onConfirm = {
                 refunding = null
                 scope.launch {
-                    busy = true
-                    AdminPayments.refund(r.id, reason).fold({ error ->
+                    holder.refund(r.id, reason).fold({ error ->
                         message = if (error != null) failure(AdminPayments.reviewErrorText(error, ar))
                             else success(if (ar) "استُرد التحويل وخُصمت مدته وأُبلغ السائق." else "Reversed; its time was taken back and the driver told.")
                         reload++
                     }, { message = session.failureOf(it, if (ar) "تعذر الاسترداد." else "Could not reverse it.") })
-                    busy = false
                 }
             }, onDismiss = { refunding = null })
     }
 
     fun review(r: AdminPayments.AdminRequest, approve: Boolean) = scope.launch {
-        busy = true
-        AdminPayments.review(r.id, approve, if (approve) null else notes[r.id]).fold({ error ->
+        // The note is kept with an approval too (audit 20 M-01): the server stores it on the request either way.
+        holder.review(r.id, approve, notes[r.id], internals[r.id]).fold({ error ->
             message = if (error != null) failure(AdminPayments.reviewErrorText(error, ar))
                 else success(if (approve) (if (ar) "وافقت على الطلب وفُعّل اشتراك ${r.name ?: "السائق"}." else "Approved; ${r.name ?: "the driver"}'s subscription is active.")
                     else (if (ar) "رُفض الطلب وأُبلغ السائق." else "Rejected; the driver is told."))
+            // The reviewed request leaves the list at once, so its buttons are never pressed again on the old list while
+            // it reloads (audit 20 H-04); its typed reason goes with it (N-03: the map kept every one).
+            if (error == null) { notes.remove(r.id); internals.remove(r.id) }
             reload++
         }, { message = session.failureOf(it, if (ar) "لم نتأكد من المراجعة؛ أعد التحميل." else "Could not confirm the review; reload.") })
-        busy = false
     }
 
     reviewing?.let { (r, approve) ->
-        val amount = "${Payments.money(r.amountMinor)} ${currencyLabel(r.currency, ar)}"
+        val amount = "${Payments.money(r.amountMinor)} ${app.sabbaq.admin.AdminControl.currencyLabel(r.currency)}"
         AdminConfirm(
             title = stringResource(if (approve) R.string.ad_pay_confirm_approve_t else R.string.ad_pay_confirm_reject_t),
             text = stringResource(if (approve) R.string.ad_pay_confirm_approve else R.string.ad_pay_confirm_reject,
@@ -137,10 +139,30 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
     }
 
     receipt?.let { image ->
-        AlertDialog(onDismissRequest = { receipt = null }, confirmButton = {
-            TextButton(onClick = { receipt = null }) { Text(stringResource(app.sabbaq.R.string.sv_close)) }
+        // Pinched and dragged to read a bank's reference digits, a double tap back to the whole receipt, and the request's
+        // amount and reference above it to compare (audit 20 M-01).
+        var zoom by remember(image) { mutableStateOf(1f) }
+        var pan by remember(image) { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+        AlertDialog(onDismissRequest = { receipt = null; receiptFor = null }, confirmButton = {
+            TextButton(onClick = { receipt = null; receiptFor = null }) { Text(stringResource(app.sabbaq.R.string.sv_close)) }
         }, title = { Text(stringResource(R.string.ad_receipt_photo)) }, text = {
-            Image(image, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                receiptFor?.let { r ->
+                    Text("${Payments.money(r.amountMinor)} ${app.sabbaq.admin.AdminControl.currencyLabel(r.currency)} · " + stringResource(R.string.ad_reference) + r.reference,
+                        style = MaterialTheme.typography.titleSmall)
+                }
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().heightIn(max = 520.dp).clipToBounds()
+                    .pointerInput(image) {
+                        detectTransformGestures { _, move, scale, _ ->
+                            zoom = (zoom * scale).coerceIn(1f, 6f)
+                            pan = if (zoom == 1f) androidx.compose.ui.geometry.Offset.Zero else pan + move
+                        }
+                    }
+                    .pointerInput(image) { detectTapGestures(onDoubleTap = { zoom = 1f; pan = androidx.compose.ui.geometry.Offset.Zero }) }) {
+                    Image(image, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth()
+                        .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y })
+                }
+            }
         })
     }
 
@@ -152,12 +174,12 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
                     val path = r.receipt
                     deleting = null
                     if (path != null) scope.launch {
-                        busy = true
+                        working = true
                         app.sabbaq.admin.AdminFiles.deleteFile("receipt", r.id.toString(), path).fold({
                             message = success(if (ar) "حُذفت صورة الإيصال." else "The receipt photo was deleted.")
                             reload++
                         }, { message = session.failureOf(it, if (ar) "تعذر حذف الصورة. أعد المحاولة." else "Could not delete the photo. Try again.") })
-                        busy = false
+                        working = false
                     }
                 }) { Text(stringResource(app.sabbaq.R.string.sup_discard), color = MaterialTheme.colorScheme.error) }
             },
@@ -170,10 +192,16 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
             listOf("pending" to (stringResource(R.string.ad_pending)), "approved" to (stringResource(R.string.ad_approved_2)),
                 "rejected" to (stringResource(R.string.ad_rejected_3)), "refunded" to stringResource(R.string.ad_pay_refunded),
                 "cancelled" to stringResource(R.string.ad_pay_cancelled), null to (stringResource(app.sabbaq.R.string.afe_target_all))).forEach { (key, label) ->
-                SabbaqChip(selected = status == key, onClick = { status = key }, label = { Text(label) })
+                SabbaqChip(selected = status == key, onClick = { holder.filter(status = key) }, label = { Text(label) })
             }
         }
-        AdminField(stringResource(R.string.ad_pay_search), search, { search = it.take(40) })
+        AdminField(stringResource(R.string.ad_pay_search), search, { holder.filter(search = it) })
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(null to stringResource(app.sabbaq.R.string.afe_target_all), "SA" to stringResource(R.string.ad_country_sa),
+                "JO" to stringResource(R.string.ad_country_jo)).forEach { (key, label) ->
+                SabbaqChip(selected = country == key, onClick = { holder.filter(country = key) }, label = { Text(label) })
+            }
+        }
         if (rows.isEmpty() && !busy) Text(stringResource(R.string.ad_no_requests), style = MaterialTheme.typography.bodySmall)
         if (total > 0) Text(stringResource(R.string.ad_pay_shown, rows.size, total), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -181,7 +209,14 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
             HorizontalDivider()
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("${r.name ?: "—"} · ${r.phone ?: "—"} · ${r.country}", fontWeight = FontWeight.SemiBold)
-                Text((stringResource(R.string.ad_month_s, r.months)) + "${Payments.money(r.amountMinor)} ${currencyLabel(r.currency, ar)}" +
+                // The warning signs before any decision (0145, audit 20 §8.2): red, each with its count.
+                if (r.warned) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (r.blocked) Text(stringResource(R.string.ad_pay_warn_blocked), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    if (r.similarRef > 0) Text(stringResource(R.string.ad_pay_warn_reference, r.similarRef), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    if (r.sameReceipt > 0) Text(stringResource(R.string.ad_pay_warn_receipt, r.sameReceipt), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    if (r.rejected30d >= 2) Text(stringResource(R.string.ad_pay_warn_rejected, r.rejected30d), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                Text((stringResource(R.string.ad_month_s, r.months)) + "${Payments.money(r.amountMinor)} ${app.sabbaq.admin.AdminControl.currencyLabel(r.currency)}" +
                     (if (r.discountPct > 0) (stringResource(R.string.ad_off, r.discountPct)) else ""),
                     style = MaterialTheme.typography.bodyMedium)
                 Text((stringResource(R.string.ad_reference)) + r.reference + " · " + formatServerTime(r.createdAt),
@@ -192,9 +227,10 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
                         // camera photo decoded whole on the main thread froze or crashed the panel).
                         if (loadingReceipt) return@TextButton
                         loadingReceipt = true
+                        receiptFor = r
                         scope.launch {
                             try {
-                                SupabaseClient.downloadReceipt(path).fold({ bytes ->
+                                app.sabbaq.admin.AdminNetwork.downloadReceipt(path).fold({ bytes ->
                                     receipt = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { scaledBitmap(bytes, 1600) }?.asImageBitmap()
                                     if (receipt == null) message = failure(if (ar) "الصورة غير صالحة." else "The photo is not valid.")
                                 }, { message = session.failureOf(it, if (ar) "تعذر تحميل صورة الإيصال." else "Could not load the receipt photo.") })
@@ -206,9 +242,20 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
                     }
                 }
                 r.note?.let { Text((stringResource(R.string.ad_note_2)) + it, style = MaterialTheme.typography.bodySmall) }
+                r.internalNote?.let { Text(stringResource(R.string.ad_pay_internal_shown, it), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (r.status == "pending") {
                     AdminField(stringResource(R.string.ad_reason_for_the_driver_if),
                         notes[r.id].orEmpty(), { notes[r.id] = it.take(200) }, enabled = !busy)
+                    // The reasons a transfer is refused most, in one tap (audit 20 M-01).
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(R.string.ad_pay_reason_amount, R.string.ad_pay_reason_unclear, R.string.ad_pay_reason_not_arrived, R.string.ad_pay_reason_reference).forEach { reason ->
+                            val text = stringResource(reason)
+                            SabbaqChip(selected = notes[r.id] == text, enabled = !busy, onClick = { notes[r.id] = text }, label = { Text(text, maxLines = 1) })
+                        }
+                    }
+                    AdminField(stringResource(R.string.ad_pay_internal_note), internals[r.id].orEmpty(), { internals[r.id] = it.take(500) },
+                        enabled = !busy, maxLength = 500)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SabbaqButton(stringResource(R.string.ad_approve_2), enabled = !busy, onClick = { reviewing = r to true },
                             modifier = Modifier.weight(1f).testTag("admin-pay-approve"))
@@ -235,7 +282,34 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
         AdminNoticeLine(message)
         SabbaqButton(stringResource(R.string.ad_reload), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
     }
+    AdminReconcileCard(session)
     AdminFraudSignalsCard(session)
+}
+
+/** Today, yesterday and the last 7 days of approved transfers per currency, to match the bank statement (0145, audit 20 §8.4). */
+@Composable
+private fun AdminReconcileCard(session: AdminSession) {
+    val ar = LocaleManager.isArabic()
+    var rows by remember { mutableStateOf<List<AdminPayments.Reconcile>?>(null) }
+    var message by remember { mutableStateOf<AdminNotice?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(reload) {
+        AdminPayments.reconcile().fold({ rows = it; message = null }, {
+            message = session.failureOf(it, if (ar) "تعذر تحميل المطابقة اليومية." else "Could not load the daily reconciliation.")
+        })
+    }
+    SabbaqCard(title = stringResource(R.string.ad_pay_reconcile), subtitle = stringResource(R.string.ad_pay_reconcile_sub)) {
+        val list = rows
+        if (list != null && list.isEmpty()) Text(stringResource(R.string.ad_pay_reconcile_none), style = MaterialTheme.typography.bodySmall)
+        list?.forEach { c ->
+            val cur = app.sabbaq.admin.AdminControl.currencyLabel(c.currency)
+            Text(stringResource(R.string.ad_pay_reconcile_line, "${Payments.money(c.today)} $cur", c.todayCount,
+                "${Payments.money(c.yesterday)} $cur", "${Payments.money(c.week)} $cur", c.weekCount),
+                style = MaterialTheme.typography.bodyMedium)
+        }
+        AdminNoticeLine(message)
+        SabbaqButton(stringResource(R.string.ad_reload), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary)
+    }
 }
 
 /** The signals of abuse for the payments administrators (0138, audit 15 §8.5). */
@@ -275,6 +349,8 @@ private fun AdminFraudSignalsCard(session: AdminSession) {
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun AdminPaymentSettingsCard(session: AdminSession) {
+    // The country and the change waiting for the administrator's yes (audit 20 H-04).
+    var confirmPay by remember { mutableStateOf<Pair<String, JsonObject>?>(null) }
     val ar = LocaleManager.isArabic()
     val scope = rememberCoroutineScope()
     var loaded by remember { mutableStateOf<AdminPayments.Settings?>(null) }
@@ -309,7 +385,7 @@ internal fun AdminPaymentSettingsCard(session: AdminSession) {
     }
 
     val v = loaded?.countries?.get(country)
-    val cur = currencyLabel(v?.currency ?: "SAR", ar)
+    val cur = app.sabbaq.admin.AdminControl.currencyLabel(v?.currency ?: "SAR")
     val on = loaded != null && !busy
     SabbaqCard(title = stringResource(R.string.ad_bank_transfer),
         modifier = Modifier.testTag("admin-pay-settings")) {
@@ -323,6 +399,8 @@ internal fun AdminPaymentSettingsCard(session: AdminSession) {
                         loaded?.let { show(it, c) }
                     }
                 },
+                    // Not while a save is under way: the country being saved stays the one on screen (audit 20 M-02).
+                    enabled = !busy,
                     label = { Text(if (c == "SA") (stringResource(R.string.ad_saudi_arabia)) else (stringResource(R.string.ad_jordan))) })
             }
         }
@@ -356,12 +434,12 @@ internal fun AdminPaymentSettingsCard(session: AdminSession) {
                 if (problem != null) { message = failure(problem); return@SabbaqButton }
                 val change = buildJsonObject {
                     put("enabled", enabled)
-                    put("price_month", Payments.parseMoney(f["price_month"].orEmpty()))
-                    f["price_quarter"].orEmpty().let { if (it.isBlank()) put("price_quarter", JsonNull) else put("price_quarter", Payments.parseMoney(it)) }
-                    f["price_year"].orEmpty().let { if (it.isBlank()) put("price_year", JsonNull) else put("price_year", Payments.parseMoney(it)) }
-                    for (k in listOf("discount_month", "discount_quarter", "discount_year", "promo_pct")) put(k, f[k].orEmpty().toIntOrNull() ?: 0)
+                    put("price_month", app.sabbaq.admin.AdminPayments.parseMoney(f["price_month"].orEmpty()))
+                    f["price_quarter"].orEmpty().let { if (it.isBlank()) put("price_quarter", JsonNull) else put("price_quarter", app.sabbaq.admin.AdminPayments.parseMoney(it)) }
+                    f["price_year"].orEmpty().let { if (it.isBlank()) put("price_year", JsonNull) else put("price_year", app.sabbaq.admin.AdminPayments.parseMoney(it)) }
+                    for (k in listOf("discount_month", "discount_quarter", "discount_year", "promo_pct")) put(k, AdminInputs.normalizeDigits(f[k].orEmpty()).trim().toIntOrNull() ?: 0)
                     put("promo_message", f["promo_message"].orEmpty())
-                    f["promo_days"].orEmpty().toIntOrNull()?.let { days ->
+                    AdminInputs.normalizeDigits(f["promo_days"].orEmpty()).trim().toIntOrNull()?.let { days ->
                         if (days == 0) {
                             // «0 = end it» (audit 05 M-02: refused before): no end date is no promotion, on every server.
                             put("promo_days", JsonNull)
@@ -378,10 +456,24 @@ internal fun AdminPaymentSettingsCard(session: AdminSession) {
                     put("account_name", f["account_name"].orEmpty()); put("bank_name", f["bank_name"].orEmpty())
                     put("note", f["note"].orEmpty()); put("whatsapp", f["whatsapp"].orEmpty())
                 }
+                // Every driver of the country pays to these details: what changes is said and confirmed first (audit 20 H-04).
+                confirmPay = country to change
+            })
+        confirmPay?.let { (saving, change) ->
+            val base = loaded?.countries?.get(saving)?.raw ?: JsonObject(emptyMap())
+            val keys = AdminPayments.changedKeys(change, base)
+            // Each change as before → after (audit 20 U-02.1), and a red word when the account the drivers pay to changes.
+            fun value(o: JsonObject, k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null } ?: "—"
+            val lines = keys.joinToString("\n") { k -> "• $k: ${value(base, k)} ← ${value(change, k)}".let { if (ar) it else it.replace(" ← ", " → ") } }
+            val sensitive = keys.any { it in setOf("iban", "cliq", "account_name", "bank_name") }
+            AdminConfirm(if (ar) "حفظ إعدادات التحويل لكل سائقي الدولة؟" else "Save the transfer settings for every driver of the country?",
+                (if (keys.isEmpty()) (if (ar) "لا شيء يتغير." else "Nothing changes.") else lines) +
+                    (if (sensitive) (if (ar) "\n\n⚠ يظهر هذا الحساب البنكي فورًا لكل سائقي الدولة: تأكد منه حرفًا حرفًا." else "\n\n⚠ This bank account shows at once to every driver of the country: check it character by character.") else ""),
+                if (ar) "حفظ" else "Save", destructive = true, onDismiss = { confirmPay = null }, onConfirm = {
+                confirmPay = null
                 scope.launch {
                     busy = true
-                    val saving = country
-                    AdminPayments.saveSettings(saving, change).fold({
+                    AdminPayments.saveSettings(saving, change, base).fold({
                         drafts.remove(saving)
                         show(it, country)
                         message = success(if (ar) "حُفظت إعدادات التحويل لهذه الدولة." else "This country's transfer settings were saved.")
@@ -391,6 +483,7 @@ internal fun AdminPaymentSettingsCard(session: AdminSession) {
                     busy = false
                 }
             })
+        }
         SabbaqButton(stringResource(R.string.ad_reload), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy)
     }
 }
@@ -413,17 +506,17 @@ internal object PaymentDrafts {
 
 /** The same rules as the payment_settings table, so a mistake is named before the server refuses it. */
 internal fun validate(country: String, f: Map<String, String>, enabled: Boolean, ar: Boolean): String? {
-    val month = Payments.parseMoney(f["price_month"].orEmpty())
+    val month = app.sabbaq.admin.AdminPayments.parseMoney(f["price_month"].orEmpty())
     if (month == null || month < 1) return if (ar) "سعر الشهر مطلوب، مثل 20 أو 18.75." else "The month price is required, e.g. 20 or 18.75."
     for (k in listOf("price_quarter", "price_year")) {
         val text = f[k].orEmpty()
-        if (text.isNotBlank() && (Payments.parseMoney(text) ?: 0) < 1) return if (ar) "سعر غير صالح في خطة 3 أشهر أو السنة." else "A 3-month or year price is not valid."
+        if (text.isNotBlank() && (app.sabbaq.admin.AdminPayments.parseMoney(text) ?: 0) < 1) return if (ar) "سعر غير صالح في خطة 3 أشهر أو السنة." else "A 3-month or year price is not valid."
     }
     if (listOf("discount_month", "discount_quarter", "discount_year", "promo_pct").any { (f[it].orEmpty().toIntOrNull() ?: 0) !in 0..90 }) {
         return if (ar) "كل خصم بين 0 و90." else "Each discount is 0–90."
     }
     val iban = f["iban"].orEmpty()
-    if (iban.isNotBlank() && Payments.cleanIban(country, iban) == null) {
+    if (iban.isNotBlank() && app.sabbaq.admin.AdminPayments.cleanIban(country, iban) == null) {
         return if (country == "SA") (if (ar) "الآيبان السعودي يبدأ بـ SA ويتبعه 22 حرفًا ورقمًا." else "A Saudi IBAN is SA followed by 22 characters.")
         else (if (ar) "الآيبان الأردني يبدأ بـ JO ويتبعه 28 حرفًا ورقمًا." else "A Jordanian IBAN is JO followed by 28 characters.")
     }
@@ -433,13 +526,15 @@ internal fun validate(country: String, f: Map<String, String>, enabled: Boolean,
         return if (ar) "الآيبان غير صحيح: رقم التحقق لا يطابق. راجع الأرقام." else "The IBAN is wrong: its check digits do not match. Check the digits."
     }
     val promoDays = f["promo_days"].orEmpty()
-    if (promoDays.isNotBlank() && (promoDays.toIntOrNull() ?: -1) !in 0..365) return if (ar) "مدة العرض من 1 إلى 365 يومًا، أو 0 لإنهائه." else "The promotion lasts 1–365 days, or 0 to end it."
+    if (promoDays.isNotBlank() && (AdminInputs.normalizeDigits(promoDays).trim().toIntOrNull() ?: -1) !in 0..365) return if (ar) "مدة العرض من 1 إلى 365 يومًا، أو 0 لإنهائه." else "The promotion lasts 1–365 days, or 0 to end it."
     val cliq = f["cliq"].orEmpty()
-    if (country == "JO" && cliq.isNotBlank() && Payments.cleanCliq(cliq) == null) return if (ar) "اسم CliQ: 3–40 حرفًا لاتينيًا أو رقمًا." else "CliQ alias: 3–40 Latin letters or digits."
+    if (country == "JO" && cliq.isNotBlank() && app.sabbaq.admin.AdminPayments.cleanCliq(cliq) == null) return if (ar) "اسم CliQ: 3–40 حرفًا لاتينيًا أو رقمًا." else "CliQ alias: 3–40 Latin letters or digits."
     val wa = f["whatsapp"].orEmpty()
     if (wa.isNotBlank() && !Regex("^[1-9][0-9]{7,14}$").matches(wa)) return if (ar) "رقم واتساب دولي بلا + مثل 9665XXXXXXXX." else "WhatsApp in international form without +, e.g. 9665XXXXXXXX."
-    if (enabled && (f["account_name"].orEmpty().isBlank() || (iban.isBlank() && cliq.isBlank()))) {
-        return if (ar) "لا يُظهر التحويل بلا اسم مستفيد وآيبان أو CliQ." else "Transfers need a beneficiary and an IBAN or CliQ alias."
+    // Saudi Arabia has no CliQ field: its transfers need the IBAN; Jordan's need the IBAN or the CliQ alias (audit 20 M-02).
+    if (enabled && (f["account_name"].orEmpty().isBlank() || (if (country == "JO") iban.isBlank() && cliq.isBlank() else iban.isBlank()))) {
+        return if (country == "JO") (if (ar) "لا يُظهر التحويل بلا اسم مستفيد وآيبان أو CliQ." else "Transfers need a beneficiary and an IBAN or CliQ alias.")
+            else (if (ar) "لا يُظهر التحويل بلا اسم مستفيد وآيبان." else "Transfers need a beneficiary and an IBAN.")
     }
     return null
 }

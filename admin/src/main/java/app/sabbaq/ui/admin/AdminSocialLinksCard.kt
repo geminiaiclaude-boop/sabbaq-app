@@ -106,18 +106,18 @@ internal fun AdminSocialLinksSection(session: AdminSession) {
         }, { notice = session.failureOf(it, if (ar) "تعذر تحميل الروابط." else "Could not load the links.") })
     }
 
-    fun changed(kind: String) = SocialLinks.normalize(kind, urls[kind].orEmpty()) != savedUrls[kind].orEmpty() || (enabled[kind] == true) != (savedOn[kind] == true)
+    fun changed(kind: String) = app.sabbaq.admin.AdminSocialLinks.normalize(kind, urls[kind].orEmpty()) != savedUrls[kind].orEmpty() || (enabled[kind] == true) != (savedOn[kind] == true)
     // Hiding or clearing a link drivers see now is asked first (audit 19 M-09).
     fun takesAway(kind: String) = savedOn[kind] == true && savedUrls[kind].orEmpty().isNotEmpty() &&
-        (enabled[kind] != true || SocialLinks.normalize(kind, urls[kind].orEmpty()).isEmpty())
+        (enabled[kind] != true || app.sabbaq.admin.AdminSocialLinks.normalize(kind, urls[kind].orEmpty()).isEmpty())
 
     fun save(kind: String) {
-        val url = SocialLinks.normalize(kind, urls[kind].orEmpty())
+        val url = app.sabbaq.admin.AdminSocialLinks.normalize(kind, urls[kind].orEmpty())
         urls[kind] = url
         val on = enabled[kind] == true
         errors[kind] = when {
-            url.isNotEmpty() && !SocialLinks.valid(kind, url) -> if (ar) "الرابط يجب أن يكون https على موقع المنصة نفسها، مثل: ${SocialLinks.example(kind)}"
-                else "The link must be https on the platform's own site, like: ${SocialLinks.example(kind)}"
+            url.isNotEmpty() && !SocialLinks.valid(kind, url) -> if (ar) "الرابط يجب أن يكون https على موقع المنصة نفسها، مثل: ${app.sabbaq.admin.AdminSocialLinks.example(kind)}"
+                else "The link must be https on the platform's own site, like: ${app.sabbaq.admin.AdminSocialLinks.example(kind)}"
             on && url.isEmpty() -> if (ar) "أضف الرابط قبل إظهاره للسائقين." else "Add the link before showing it to drivers."
             else -> null
         }
@@ -164,13 +164,13 @@ internal fun AdminSocialLinksSection(session: AdminSession) {
                         modifier = Modifier.testTag("admin-social-on-$kind"))
                 }
                 AdminField(stringResource(R.string.ad_link), urls[kind].orEmpty(), { urls[kind] = it.trim(); errors[kind] = null },
-                    maxLength = 300, ltr = true, keyboard = KeyboardType.Uri, hint = SocialLinks.example(kind), error = errors[kind],
+                    maxLength = 300, ltr = true, keyboard = KeyboardType.Uri, hint = app.sabbaq.admin.AdminSocialLinks.example(kind), error = errors[kind],
                     enabled = saving == null, modifier = Modifier.testTag("admin-social-url-$kind"))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     SabbaqButton(stringResource(R.string.ad_save), fillWidth = false, busy = saving == kind, busyText = stringResource(app.sabbaq.R.string.ma_logout_saving_btn),
                         enabled = saving == null && changed(kind), onClick = { if (takesAway(kind)) hiding = kind else save(kind) })
                     // Tried as it will be saved: a pasted «?s=…» or a 05… number is normalized first (audit 19 M-09).
-                    val url = SocialLinks.normalize(kind, urls[kind].orEmpty())
+                    val url = app.sabbaq.admin.AdminSocialLinks.normalize(kind, urls[kind].orEmpty())
                     if (SocialLinks.valid(kind, url)) TextButton(onClick = { SocialLinks.open(context, SocialLink(kind, url)) }) {
                         Text(stringResource(R.string.ad_try_the_link))
                     }

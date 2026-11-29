@@ -34,7 +34,7 @@ object FleetOverview {
             it.l("taps"), it.l("confirmed"), it.l("unconfirmed"), it.l("drivers"))
     }
 
-    fun pct(part: Long, whole: Long): Int? = if (whole <= 0) null else ((part * 100.0) / whole).toInt()
+    fun pct(part: Long, whole: Long): Int? = AdminMath.pct(part, whole)
 
     /** The one line at the top: the worst thing in the fleet now, and what it means. */
     fun headline(o: AdminOverview): Pair<String, Tone> {
@@ -45,17 +45,42 @@ object FleetOverview {
         val read = pct(p.offers, p.offers + p.readMisses)
         val confirm = pct(p.confirmed, p.taps)
         return when {
-            read != null && read < 85 -> t("القراءة ضعيفة: قرأ سبّاق $read% فقط من الطلبات. افتح «التعلم وعيّنات الشاشات».",
+            read != null && read < AdminMath.READ_BAD -> t("القراءة ضعيفة: قرأ سبّاق $read% فقط من الطلبات. افتح «التعلم وعيّنات الشاشات».",
                 "Reading is weak: Sabbaq read only $read% of offers. Open «Learning and screen samples».") to Tone.BAD
-            confirm != null && p.taps >= 5 && confirm < 60 -> t("القبول ضعيف: تأكد $confirm% فقط من النقرات. راجع نسخ تطبيقات الرحلات في «الإحصائيات».",
+            confirm != null && p.taps >= AdminMath.MIN_TAPS && confirm < AdminMath.CONFIRM_BAD -> t("القبول ضعيف: تأكد $confirm% فقط من النقرات. راجع نسخ تطبيقات الرحلات في «الإحصائيات».",
                 "Accepting is weak: only $confirm% of taps were confirmed. Check the ride-app versions in «Statistics».") to Tone.BAD
             s.monitoring == 0L -> t("لا أحد يراقب الآن من ${s.devices} جهاز أبلغ اليوم.", "Nobody is monitoring now out of ${s.devices} devices that reported today.") to Tone.WATCH
             s.a11yOff * 5 >= s.devices -> t("${s.a11yOff} من ${s.devices} جهاز خدمة الوصول فيه مطفأة: لا يقبل شيئًا حتى تُفعَّل.",
                 "${s.a11yOff} of ${s.devices} devices have the accessibility service off: they accept nothing until it is on.") to Tone.WATCH
-            read != null && read < 95 -> t("جيد، مع متابعة القراءة ($read%).", "Good; keep an eye on reading ($read%).") to Tone.WATCH
+            read != null && read < AdminMath.READ_GOOD -> t("جيد، مع متابعة القراءة ($read%).", "Good; keep an eye on reading ($read%).") to Tone.WATCH
+            // 60–79 % confirmed is «watch» here too (HIGH-05.3: it read «good»).
+            confirm != null && p.taps >= AdminMath.MIN_TAPS && confirm < AdminMath.CONFIRM_GOOD -> t("جيد، مع متابعة القبول ($confirm% من النقرات).",
+                "Good; keep an eye on accepting ($confirm% of taps).") to Tone.WATCH
+            // A ride app failing behind the others' numbers (HIGH-05.5).
+            o.byApp.any { a -> appTone(a) == Tone.BAD } -> o.byApp.first { appTone(it) == Tone.BAD }.let { a ->
+                t("${AdminFleet.appName(a.provider, true)} وحده ضعيف: ${appLine(a)}.", "${AdminFleet.appName(a.provider, false)} alone is weak: ${appLine(a)}.") } to Tone.WATCH
             else -> t("الأسطول يعمل: ${s.monitoring} يراقب الآن" + (read?.let { "، قُرئ $it% من الطلبات" } ?: "") + (confirm?.let { " وتأكد $it% من النقرات" } ?: "") + ".",
                 "The fleet works: ${s.monitoring} monitoring now" + (read?.let { ", $it% of offers read" } ?: "") + (confirm?.let { ", $it% of taps confirmed" } ?: "") + ".") to Tone.GOOD
         }
+    }
+
+    /** One ride app's day: bad when its reading or its confirmed taps fall under the bad bar (0146). */
+    fun appTone(a: AdminRepository.AppWay): Tone {
+        val read = pct(a.offers, a.offers + a.readMisses)
+        val confirm = pct(a.confirmed, a.taps)
+        return when {
+            (read != null && a.offers + a.readMisses >= 10 && read < AdminMath.READ_BAD) ||
+                (confirm != null && a.taps >= AdminMath.MIN_TAPS && confirm < AdminMath.CONFIRM_BAD) -> Tone.BAD
+            read == null && confirm == null -> Tone.NONE
+            else -> Tone.GOOD
+        }
+    }
+
+    fun appLine(a: AdminRepository.AppWay): String {
+        val read = pct(a.offers, a.offers + a.readMisses)
+        val confirm = pct(a.confirmed, a.taps)
+        return t("${a.drivers} سائق، قُرئ ${read?.let { "$it%" } ?: "—"} من ${a.offers + a.readMisses} طلب، وتأكد ${confirm?.let { "$it%" } ?: "—"} من ${a.taps} نقرة",
+            "${a.drivers} drivers, ${read?.let { "$it%" } ?: "—"} of ${a.offers + a.readMisses} offers read, ${confirm?.let { "$it%" } ?: "—"} of ${a.taps} taps confirmed")
     }
 
     /** One step of the offers' way: its name, its number, and what the number means. */
@@ -104,13 +129,5 @@ object FleetOverview {
     }
 
     /** How long ago, in words. */
-    fun ago(at: Instant?, now: Instant = Instant.now()): String {
-        val m = at?.let { Duration.between(it, now).toMinutes() } ?: return "—"
-        return when {
-            m < 1 -> t("الآن", "now")
-            m < 60 -> t("منذ $m د", "$m min ago")
-            m < 48 * 60 -> t("منذ ${m / 60} س", "${m / 60} h ago")
-            else -> t("منذ ${m / 1440} يوم", "${m / 1440} days ago")
-        }
-    }
+    fun ago(at: Instant?, now: Instant = Instant.now()): String = AdminMath.ago(at, now)
 }

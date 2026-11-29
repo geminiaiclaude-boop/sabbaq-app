@@ -73,6 +73,15 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
     LaunchedEffect(days, reload) { timing = null; timing = AdminRepository.timingReport(days) }
     var places by remember { mutableStateOf<Result<app.sabbaq.admin.PlaceLookupReportData>?>(null) }
     LaunchedEffect(days, reload) { places = null; places = AdminRepository.placeLookups(days.coerceIn(1, 30)) }
+    // The notification path's way and the timing tuning's history (§8.5, §8.6).
+    var notif by remember { mutableStateOf<Result<List<app.sabbaq.admin.NotifOutcome>>?>(null) }
+    LaunchedEffect(days, reload) { notif = AdminRepository.notificationFunnel(days.coerceIn(1, 30)) }
+    var tuneHistory by remember { mutableStateOf<List<AdminRepository.AutotuneStep>>(emptyList()) }
+    LaunchedEffect(reload) { tuneHistory = AdminRepository.timingAutotuneHistory().getOrDefault(emptyList()) }
+    var radarAsk by remember { mutableStateOf<app.sabbaq.admin.RideAppRadar.Alert?>(null) }
+    // One ride app at a time on the waits card (§7.2 drill-down); null = all.
+    var timingApp by rememberSaveable { mutableStateOf<String?>(null) }
+    var tuneAsk by remember { mutableStateOf<Boolean?>(null) }
     var funnel by remember { mutableStateOf<Result<app.sabbaq.admin.JourneyReport>?>(null) }
     LaunchedEffect(reload) { funnel = AdminRepository.journey(app.sabbaq.admin.DriverJourneys.NEW, 30) }
     LaunchedEffect(days, reload, tab) {
@@ -82,6 +91,14 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
     // Keyed by the build asked, not the tab: choosing the fleet's tab first asks the same as before a tab is known.
     LaunchedEffect(days, reload, asked) {
         busy = true
+        // The builds first, cheaply (audit 21 MED-01): the first opening asked the whole fleet, then the first build at
+        // once, loading twice. A server before 0146 has no list: the fleet is asked as before.
+        if (tab.isEmpty()) AdminRepository.statsBuilds(days).getOrNull()?.let { b ->
+            builds = b
+            val next = app.sabbaq.admin.StatsTabs.next(tab, b)
+            tab = next
+            if (app.sabbaq.admin.StatsTabs.asked(next) != asked) { busy = false; return@LaunchedEffect }
+        }
         AdminRepository.appStats(days, asked).fold(
             onSuccess = { st ->
                 builds = st.builds
@@ -94,6 +111,9 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
         )
         busy = false
     }
+    // The measures once per answer, not on every redraw (MED-02).
+    val shown = stats?.takeIf { it.version == asked }
+    val measures = remember(shown) { shown?.let { AppStats.measures(it) }.orEmpty() }
     LazyColumn(Modifier.fillMaxSize().testTag("admin-stats"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "period") {
             androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -118,19 +138,17 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
         }
         failure?.let { item(key = "failure") { SabbaqAnimatedMessage(it, SabbaqTone.Error) } }
         // The answer on screen is always the tab's own: never a build's numbers under another tab.
-        val s = stats?.takeIf { it.version == asked }
-        if (s == null) {
-            item(key = "loading") {
-                // A failed first load ends in a retry, not an empty page (audit 05 M-03: the refresh button is below this).
-                if (busy) Text(stringResource(app.sabbaq.R.string.ref_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else if (failure != null) SabbaqButton(stringResource(app.sabbaq.R.string.ss_retry), onClick = { reload++ }, fillWidth = false,
-                    modifier = Modifier.testTag("admin-stats-retry"))
-            }
-            return@LazyColumn
+        val s = shown
+        // A failed or pending load hides only what needs it: the server, self-repair, timing and places cards and the
+        // refresh button stay (MED-01: they were all removed with it).
+        if (s == null) item(key = "loading") {
+            if (busy) Text(stringResource(app.sabbaq.R.string.ref_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else if (failure != null) SabbaqButton(stringResource(app.sabbaq.R.string.ss_retry), onClick = { reload++ }, fillWidth = false,
+                modifier = Modifier.testTag("admin-stats-retry"))
         }
-        val fleetTab = s.version == null && s.builds.isNotEmpty()
-        val build = s.builds.firstOrNull { it.version == s.version }
-        item(key = "scope") {
+        val fleetTab = s != null && s.version == null && s.builds.isNotEmpty()
+        val build = s?.builds?.firstOrNull { it.version == s.version }
+        if (s != null) item(key = "scope") {
             Text(when {
                 build != null -> stringResource(R.string.ad_stats_build_note, build.version, build.devices)
                 fleetTab -> stringResource(R.string.ad_stats_fleet_note)
@@ -138,8 +156,27 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
             }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (build != null && !build.running) SabbaqMessage(stringResource(R.string.ad_stats_stopped_note), tone = SabbaqTone.Info)
         }
-        val measures = AppStats.measures(s)
-        item(key = "headline") {
+        // A ride-app version that needs a hand now, at the top with its three ways out (§8.3).
+        val alerts = s?.let { app.sabbaq.admin.RideAppRadar.alerts(it.rideVersions) }.orEmpty()
+        if (alerts.isNotEmpty()) item(key = "radar") {
+            SabbaqCard(title = stringResource(R.string.ad_radar_title), destructive = true, modifier = Modifier.testTag("admin-stats-radar")) {
+                alerts.forEach { a ->
+                    val name = app.sabbaq.admin.AdminFleet.appName(a.provider, ar) + " " + ltr(a.version) + if (a.fresh) stringResource(R.string.ad_radar_new) else ""
+                    Text(name, style = MaterialTheme.typography.titleSmall)
+                    Text(if (a.notRead) stringResource(R.string.ad_radar_not_read, a.drivers) else stringResource(R.string.ad_radar_weak, a.confirmPct ?: 0, a.drivers),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (session.role == app.sabbaq.ui.admin.AdminRoles.FULL) TextButton(onClick = { radarAsk = a }) { Text(stringResource(R.string.ad_radar_block)) }
+                        TextButton(onClick = { go(HomeTarget.Learning) }) { Text(stringResource(R.string.ad_radar_samples)) }
+                        TextButton(onClick = {
+                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(app.sabbaq.admin.AdminDiagnostics.repairRequest(a.provider, a.version)))
+                            AdminToast.show(info(if (ar) "نُسخ طلب الإصلاح؛ أرسله إلى Claude Code." else "The repair request was copied; send it to Claude Code."))
+                        }) { Text(stringResource(R.string.ad_radar_copy)) }
+                    }
+                }
+            }
+        }
+        if (s != null) item(key = "headline") {
             val bad = measures.any { it.health == AppStats.Health.BAD }
             SabbaqMessage(AppStats.headline(measures), tone = if (bad) SabbaqTone.Error else SabbaqTone.Success)
             Text(stringResource(if (s.days == 1) R.string.ad_compared_one_day
@@ -158,7 +195,7 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
                 }
             }
         }
-        val fleetCards = s.version == null
+        val fleetCards = (s?.version ?: asked) == null
         if (fleetCards) failedCard(funnel, "onboarding", { stringResource(R.string.ad_the_new_driver_s_journey, 30) }) { reload++ }
         // The card is now a page (0118): here only where most new drivers stop and the way into the page.
         if (fleetCards) funnel?.getOrNull()?.let { fu ->
@@ -177,21 +214,40 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
             }
         }
         // The waits before a tap, measured and tuned remotely (0110): a server before it answers no report, said so.
-        if (fleetCards) timing?.let { res ->
+        // A failed load has its retry like every card (MED-01).
+        if (fleetCards) failedCard(timing, "timing", { stringResource(R.string.ad_timing_title) }) { reload++ }
+        if (fleetCards) timing?.getOrNull()?.let { r ->
             item(key = "timing") {
                 SabbaqCard(title = stringResource(R.string.ad_timing_title)) {
-                    res.fold(
-                        onSuccess = { r ->
-                            SabbaqMessage(app.sabbaq.admin.TimingReport.note(r), tone = SabbaqTone.Info)
-                            r.apps.forEachIndexed { i, a ->
-                                if (i > 0) HorizontalDivider()
-                                Text(app.sabbaq.admin.TimingReport.appName(a.provider), style = MaterialTheme.typography.titleSmall)
-                                app.sabbaq.admin.TimingReport.rows(a).forEach { (label, value) -> AdminFact(label, value) }
-                            }
-                        },
-                        onFailure = { Text(stringResource(R.string.ad_timing_unavailable), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                    )
+                    SabbaqMessage(app.sabbaq.admin.TimingReport.note(r), tone = SabbaqTone.Info)
+                    // On or off by a full administrator, with its last policies (§8.6).
+                    if (session.role == app.sabbaq.ui.admin.AdminRoles.FULL) TextButton(onClick = { tuneAsk = !r.autotune }) {
+                        Text(stringResource(if (r.autotune) R.string.ad_tune_turn_off else R.string.ad_tune_turn_on))
+                    }
+                    tuneHistory.take(5).forEach { h ->
+                        Text("${h.version} · ${formatDateTime(h.at)} · ${h.note.removePrefix("autotune:")} · ${app.sabbaq.admin.AdminEngine.statusLabel(h.status)}" + (h.endReason?.let { " · $it" } ?: ""),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (r.apps.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        (listOf<String?>(null) + r.apps.map { it.provider }).forEach { p ->
+                            SabbaqChip(selected = timingApp == p, onClick = { timingApp = p },
+                                label = { Text(p?.let { app.sabbaq.admin.TimingReport.appName(it) } ?: stringResource(app.sabbaq.R.string.afe_target_all)) })
+                        }
+                    }
+                    r.apps.filter { timingApp == null || it.provider == timingApp }.forEachIndexed { i, a ->
+                        if (i > 0) HorizontalDivider()
+                        Text(app.sabbaq.admin.TimingReport.appName(a.provider), style = MaterialTheme.typography.titleSmall)
+                        app.sabbaq.admin.TimingReport.rows(a).forEach { (label, value) -> AdminFact(label, value) }
+                    }
+                }
+            }
+        }
+        // The notification path apart from the window engine (§8.5).
+        if (fleetCards) failedCard(notif, "notif", { stringResource(R.string.ad_notif_funnel) }) { reload++ }
+        if (fleetCards) notif?.getOrNull()?.takeIf { it.isNotEmpty() }?.let { rows ->
+            item(key = "notif") {
+                SabbaqCard(title = stringResource(R.string.ad_notif_funnel), subtitle = stringResource(R.string.ad_notif_funnel_sub)) {
+                    app.sabbaq.admin.NotificationFunnel.lines(rows).forEach { (v, line) -> AdminFact(stringResource(app.sabbaq.R.string.afe_target_jeeny) + " " + ltr(v), line) }
                 }
             }
         }
@@ -232,7 +288,7 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
         if (fleetCards) server?.getOrNull()?.let { sv ->
             item(key = "server") {
                 SabbaqCard(title = stringResource(R.string.ad_server_and_database)) {
-                    app.sabbaq.admin.ServerHealth.measures(sv).forEachIndexed { i, m ->
+                    remember(sv) { app.sabbaq.admin.ServerHealth.measures(sv) }.forEachIndexed { i, m ->
                         if (i > 0) HorizontalDivider()
                         MeasureRow(m) { target -> go(target) }
                     }
@@ -245,14 +301,14 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
                     sv.storage.forEach { (bucket, files, bytes) ->
                         AdminFact(bucket, "${app.sabbaq.admin.ServerHealth.mb(bytes)} · " + (stringResource(R.string.ad_files_2, files)), ltr = true)
                     }
-                    Text(stringResource(R.string.ad_accounts_sessions_supabase_free_plan, sv.accounts, sv.sessions),
+                    Text(stringResource(if (app.sabbaq.admin.ServerHealth.freePlan(sv)) R.string.ad_accounts_sessions_supabase_free_plan else R.string.ad_accounts_sessions_plan, sv.accounts, sv.sessions),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     RotateInternalSecrets()
                 }
             }
         }
         if (!fleetTab) failedCard(rideApps, "ride-apps", { stringResource(R.string.ad_ride_apps_the_drivers_use) }) { reload++ }
-        if (!fleetTab) rideApps?.getOrNull()?.takeIf { it.version == s.version }?.let { ra ->
+        if (s != null && !fleetTab) rideApps?.getOrNull()?.takeIf { it.version == s.version }?.let { ra ->
             item(key = "ride-apps") {
                 SabbaqCard(title = stringResource(R.string.ad_ride_apps_the_drivers_use)) {
                     SabbaqMessage(app.sabbaq.admin.RideAppStats.focus(ra), tone = SabbaqTone.Info)
@@ -297,13 +353,13 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
                 }
             }
         }
-        if (fleetCards && s.versions.isNotEmpty()) item(key = "versions") {
+        if (s != null && fleetCards && s.versions.isNotEmpty()) item(key = "versions") {
             SabbaqCard(title = stringResource(R.string.ad_versions_in_use_today)) {
                 s.versions.forEach { (v, n) -> AdminFact(v, stringResource(R.string.ad_devices, n), ltr = true) }
                 TextButton(onClick = { go(HomeTarget.Releases) }) { Text(stringResource(R.string.ad_manage_releases)) }
             }
         }
-        if (!fleetTab && s.daily.size > 1) item(key = "daily") {
+        if (s != null && !fleetTab && s.daily.size > 1) item(key = "daily") {
             SabbaqCard(title = stringResource(R.string.ad_day_by_day)) {
                 s.daily.reversed().forEach { d ->
                     val p = d.period
@@ -316,6 +372,43 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
             SabbaqButton(stringResource(app.sabbaq.R.string.sub_refresh), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, busy = busy,
                 busyText = stringResource(R.string.ad_refreshing))
         }
+    }
+    StatsAsks(session, radarAsk, { radarAsk = null }, tuneAsk, { tuneAsk = null }) { reload++ }
+}
+
+/** The stats page's two confirmations (§8.3 block, §8.6 tuning), drawn by [AdminStatsSection]. */
+@Composable
+internal fun StatsAsks(session: AdminSession, radar: app.sabbaq.admin.RideAppRadar.Alert?, onRadarDone: () -> Unit, tune: Boolean?, onTuneDone: () -> Unit, reload: () -> Unit) {
+    val ar = LocaleManager.isArabic()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    radar?.let { a ->
+        AdminConfirm(stringResource(R.string.ad_engine_block_title), stringResource(R.string.ad_engine_block_q, app.sabbaq.admin.AdminFleet.appName(a.provider, ar), a.version),
+            stringResource(R.string.ad_engine_block_btn), onConfirm = {
+                onRadarDone()
+                scope.launch {
+                    // The active policy with a block profile for this version, saved and sent to every phone (as in the engine page).
+                    val active = app.sabbaq.admin.AdminEngine.policies().getOrNull()?.firstOrNull { it.status == "active" }
+                    val d = app.sabbaq.admin.AdminEngine.emergencyBlock(active, a.provider, a.version, ar) ?: return@launch
+                    app.sabbaq.admin.AdminEngine.saveWithDrops(d).fold({ s ->
+                        val v = s.version
+                        if (v == null) AdminToast.show(failure(s.errors.joinToString("، ") { app.sabbaq.admin.AdminEngine.errorLabel(it) }))
+                        else app.sabbaq.admin.AdminEngine.rollout(v, emptyList(), 100, null).fold({ r ->
+                            AdminToast.show(if (r == null) success(if (ar) "أُرسل الحظر لكل الهواتف (السياسة $v)." else "The block went to every phone (policy $v).") else failure(app.sabbaq.admin.AdminEngine.rolloutErrorLabel(r.error)))
+                            reload()
+                        }, { AdminToast.show(session.failureOf(it, if (ar) "حُفظ الحظر ولم يُطرح." else "Saved but not sent.")) })
+                    }, { AdminToast.show(session.failureOf(it, if (ar) "تعذر الحظر." else "Could not block.")) })
+                }
+            }, onDismiss = onRadarDone, destructive = true)
+    }
+    tune?.let { on ->
+        AdminConfirm(stringResource(if (on) R.string.ad_tune_turn_on else R.string.ad_tune_turn_off), stringResource(if (on) R.string.ad_tune_on_q else R.string.ad_tune_off_q),
+            stringResource(if (on) R.string.ad_tune_turn_on else R.string.ad_tune_turn_off), onConfirm = {
+                onTuneDone()
+                scope.launch {
+                    AdminRepository.setTimingAutotune(on).fold({ AdminToast.show(success(if (ar) "حُفظ." else "Saved.")); reload() },
+                        { AdminToast.show(session.failureOf(it, if (ar) "تعذر الحفظ." else "Could not save.")) })
+                }
+            }, onDismiss = onTuneDone)
     }
 }
 

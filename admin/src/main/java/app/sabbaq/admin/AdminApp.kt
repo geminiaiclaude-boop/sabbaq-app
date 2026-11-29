@@ -30,8 +30,10 @@ class AdminApp : Application() {
         runCatching { Settings.applyNightMode() }
         // The zone editor's local stores, the inbox of server messages and the support media cache.
         ZoneStore.init(this)
-        runCatching { NotificationCenter.init(this) }
-        NotificationCenter.accountRules = false
+        // Exports older than an hour do not stay on the phone (audit 20 U-03).
+        Thread { runCatching { AdminExports.cleanup(this) } }.start()
+        // The inbox is the server's notices only: the drivers' account reminders never run here (audit 05 H-07).
+        runCatching { NotificationCenter.init(this, accountRules = false) }
         // The support composer stages a photo or a recording in the repository's folder (audit 19 C-01: never set up here,
         // every attachment and voice note from the administration failed).
         runCatching { app.sabbaq.support.SupportRepository.init(this) }
@@ -42,7 +44,7 @@ class AdminApp : Application() {
         // The city list, so a driver's page names the city a phone reports from the first open (review 2026-11-24: it
         // was read only after the zones card had been opened).
         appScope.launch {
-            runCatching { app.sabbaq.service.maps.MapPackStore.cities(this@AdminApp) }
+            runCatching { app.sabbaq.admin.AdminCities.all(this@AdminApp) }
         }
     }
 }

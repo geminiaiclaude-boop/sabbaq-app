@@ -128,7 +128,7 @@ fun AdminPanel(
 
     LaunchedEffect(attempt) {
         access = Access.CHECKING
-        val result = SupabaseClient.adminAccess()
+        val result = app.sabbaq.admin.AdminNetwork.access()
         accessFailure = result.exceptionOrNull()?.let(SupabaseClient::featureFailureOf)
         // The role decides what the panel shows (0124). A server before 0124 answers without one (full); a role that
         // could not be read is a failed check to retry (audit 05 H-04: read as full, a support administrator saw every
@@ -150,16 +150,18 @@ fun AdminPanel(
         if (access == Access.DENIED) onDenied?.invoke(accessFailure == FeatureFailure.SESSION)
     }
     // Support files of purged conversations are deleted to save storage (0085), at most once a day, in the background.
+    val cleanupContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(access) {
         if (access != Access.GRANTED || !AdminRoles.can(session.role, AdminRoles.Ability.FILE_CLEANUP)) return@LaunchedEffect
         val now = System.currentTimeMillis()
+        val prefs = cleanupContext.getSharedPreferences(app.sabbaq.admin.AdminPrefs.FILE, android.content.Context.MODE_PRIVATE)
         // Each sweep keeps its own day (audit 15 D-02): a receipt sweep that failed is tried at the next opening, not a
         // day later because the support sweep worked.
-        if (now - app.sabbaq.Settings.supportCleanupAtMs >= 24 * 3_600_000L) {
-            if (app.sabbaq.admin.AdminFiles.deleteSupportOrphans().isSuccess) app.sabbaq.Settings.supportCleanupAtMs = now
+        if (now - prefs.getLong(app.sabbaq.admin.AdminPrefs.SUPPORT_CLEANUP_AT, 0L) >= 24 * 3_600_000L) {
+            if (app.sabbaq.admin.AdminFiles.deleteSupportOrphans().isSuccess) prefs.edit().putLong(app.sabbaq.admin.AdminPrefs.SUPPORT_CLEANUP_AT, now).apply()
         }
-        if (now - app.sabbaq.Settings.receiptCleanupAtMs >= 24 * 3_600_000L) {
-            if (app.sabbaq.admin.AdminFiles.deleteReceiptOrphans().isSuccess) app.sabbaq.Settings.receiptCleanupAtMs = now
+        if (now - prefs.getLong(app.sabbaq.admin.AdminPrefs.RECEIPT_CLEANUP_AT, 0L) >= 24 * 3_600_000L) {
+            if (app.sabbaq.admin.AdminFiles.deleteReceiptOrphans().isSuccess) prefs.edit().putLong(app.sabbaq.admin.AdminPrefs.RECEIPT_CLEANUP_AT, now).apply()
         }
     }
     // Inactivity locks the panel; the lock is checked again whenever the screen comes back.
@@ -329,6 +331,7 @@ private fun AdminWorkspace(session: AdminSession) {
         when (target) {
             is HomeTarget.Drivers -> open(AdminRequest.OpenDrivers(target.filter, target.query))
             HomeTarget.PaymentRequests -> { section = AdminSection.PAYMENTS; paymentsPart = PaymentsPart.REQUESTS }
+            HomeTarget.Codes -> { section = AdminSection.PAYMENTS; paymentsPart = PaymentsPart.CODES }
             HomeTarget.Revenue -> { section = AdminSection.PAYMENTS; paymentsPart = PaymentsPart.REVENUE }
             HomeTarget.Support -> { section = AdminSection.COMMS; commsPart = CommsPart.SUPPORT }
             HomeTarget.Learning -> { section = AdminSection.SETTINGS; settingsPart = SettingsPart.LEARNING }

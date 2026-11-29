@@ -254,8 +254,7 @@ internal fun ZoneKindPage(
             initial = ref.index?.let { list.getOrNull(it) },
             initialExclude = ref.exclude,
             onDismiss = { editing = null },
-            // Each page is one kind: no kind tabs in the editor (owner, 2026-11-09).
-            kindChoice = false,
+            // Each page is one kind: the editor has no kind tabs (owner, 2026-11-09).
             onSave = { drawn, toExclude ->
                 editing = null
                 val before = ref.index?.let { list.getOrNull(it) }
@@ -539,15 +538,18 @@ fun ZoneEditorDialog(
     onDismiss: () -> Unit,
     onSave: (EditableZone, exclude: Boolean) -> Unit,
     initialQuery: String = "",
-    /** The administration's shared zones are always exclusions: no kind to choose. */
-    kindChoice: Boolean = true,
+    /**
+     * The other names of the place (ZoneAliases). The administration's shared zones go through the server's zone rules,
+     * which know none, so its editor hides them (audit 24 H-03: one flag hid them from every driver too).
+     */
+    showAliases: Boolean = true,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var name by rememberSaveable { mutableStateOf(initial?.name.orEmpty()) }
     var aliasText by rememberSaveable { mutableStateOf(initial?.aliases.orEmpty().joinToString("، ")) }
     val aliases = { app.sabbaq.core.engine.zones.ZoneAliases.clean(aliasText.split(',', '،', '\n')) }
-    var exclude by rememberSaveable { mutableStateOf(initialExclude) }
+    val exclude = initialExclude
     val points = rememberSaveable(saver = PointsSaver) { mutableStateListOf<GeoPoint>().apply { initial?.points?.let(::addAll) } }
     var error by remember { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf(initialQuery) }
@@ -577,6 +579,7 @@ fun ZoneEditorDialog(
     val squareDrawn = stringResource(R.string.zp_square_drawn)
     val noFix = stringResource(R.string.zp_no_fix)
     val locationDenied = stringResource(R.string.zp_location_denied)
+    val cornersFull = stringResource(R.string.zp_corners_full, app.sabbaq.core.engine.zones.ZoneCorners.MAX)
     // The location buttons ask for the permission themselves (review 2026-11-24): the administration app has no other
     // place that asks, so «حيّي الحالي» could never get a fix there. Granted, what was pressed runs at once; refused (also
     // for good, when Android asks nothing), the driver is told where to allow it (audit 04 3.7: the buttons went silent).
@@ -584,7 +587,12 @@ fun ZoneEditorDialog(
     val locationPermission = rememberLauncherOrNull(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         val next = afterPermission
         afterPermission = null
-        if (granted.values.any { it }) next?.invoke() else error = locationDenied
+        if (granted.values.any { it }) next?.invoke()
+        else {
+            error = locationDenied
+            // «Don't ask again» shows no dialog any more: the settings page is the way to grant it (audit 20 H-02).
+            if (LocationPermission.permanentlyDenied(context)) LocationPermission.openSettings(context)
+        }
     }
     fun withLocation(action: () -> Unit) {
         if (app.sabbaq.service.zones.DriverLocationTracker.hasPermission(context)) { action(); return }
@@ -603,7 +611,12 @@ fun ZoneEditorDialog(
 
     remember {
         map.editable = true
-        map.onTap = { p -> points += p; error = null; redraw() }
+        // At most the corners the server takes (audit 20 M-06): a zone of more was refused for the whole country.
+        map.onTap = { p ->
+            if (points.size >= app.sabbaq.core.engine.zones.ZoneCorners.MAX) error = cornersFull
+            else { points += p; error = null }
+            redraw()
+        }
         map.onCornerMoved = { i, p -> if (i < points.size) points[i] = p; redraw() }
         map.onCornerRemoved = { i -> if (i < points.size) points.removeAt(i); redraw() }
         val start = initial?.points?.takeIf { it.isNotEmpty() }
@@ -653,7 +666,8 @@ fun ZoneEditorDialog(
 
     fun fill(zoneName: String, corners: List<DoubleArray>) {
         points.clear()
-        corners.forEach { points += GeoPoint(it[0], it[1]) }
+        // A district outline of more corners is simplified to the limit, keeping its shape (audit 20 M-06).
+        app.sabbaq.core.engine.zones.ZoneCorners.fit(corners.map { it[0] to it[1] }).forEach { (lat, lng) -> points += GeoPoint(lat, lng) }
         if (name.isBlank()) name = zoneName.substringBefore('،').trim().take(60)
         error = null
         redraw()
@@ -724,12 +738,6 @@ fun ZoneEditorDialog(
                     IconButton(onClick = requestDismiss) { Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.zone_cancel)) }
                 }
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (kindChoice) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SabbaqChip(selected = !exclude, onClick = { exclude = false; redraw() }, label = { Text(stringResource(R.string.zp_kind_include)) },
-                            modifier = Modifier.weight(1f).testTag("zone-kind-include"))
-                        SabbaqChip(selected = exclude, onClick = { exclude = true; redraw() }, label = { Text(stringResource(R.string.zp_kind_exclude)) },
-                            modifier = Modifier.weight(1f).testTag("zone-kind-exclude"))
-                    }
                     OutlinedTextField(
                         value = query, onValueChange = { query = it.take(80); picked = null; error = null },
                         placeholder = { Text(stringResource(R.string.zp_search)) }, singleLine = true,
@@ -833,8 +841,7 @@ fun ZoneEditorDialog(
                     SabbaqMap(map, Modifier.fillMaxSize().testTag("zone-map"))
                     MapFailedNotice(map)
                 }
-                // The administration's shared zones go through the server's own zone rules, which do not know aliases.
-                if (kindChoice) OutlinedTextField(
+                if (showAliases) OutlinedTextField(
                     value = aliasText, onValueChange = { aliasText = it.take(400) },
                     label = { Text(stringResource(R.string.zp_aliases)) },
                     supportingText = { Text(stringResource(R.string.zp_aliases_help)) },

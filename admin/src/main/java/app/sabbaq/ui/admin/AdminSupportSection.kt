@@ -607,7 +607,7 @@ private fun AdminSupportBubble(message: SupportMessage, conversation: AdminConve
         }
         val who = when {
             message.auto -> stringResource(R.string.ad_automatic_reply)
-            fromAdmin -> stringResource(app.sabbaq.R.string.ma_sec_admin)
+            fromAdmin -> stringResource(R.string.ad_shell_section)
             else -> stringResource(R.string.ad_driver)
         }
         val read = fromAdmin && SupportConversation.readByOther(message, conversation.thread)

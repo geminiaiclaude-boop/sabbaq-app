@@ -38,6 +38,7 @@ object AdminRoles {
             "admin_driver_zone_limit", "admin_offer_telemetry", "admin_offer_telemetry_overview", "admin_clear_file",
             "admin_sign_out_driver", "admin_linked_accounts",
             "admin_support_presence", "admin_support_claim", "admin_canned_replies", "admin_driver_timeline", "admin_set_note_pin",
+            "admin_overview_by_app",
         ),
         PAYMENTS to setOf(
             "is_admin", "admin_session_status", "admin_home", "admin_driver_list", "admin_driver_detail", "admin_driver_notes",
@@ -46,6 +47,7 @@ object AdminRoles {
             "admin_grant_days", "admin_clear_file", "admin_list_codes", "admin_linked_accounts",
             "admin_refund_payment", "admin_revoke_batch", "admin_payment_requests_page", "admin_fraud_signals",
             "admin_driver_timeline", "admin_set_note_pin",
+            "admin_payments_reconcile", "admin_code_batches", "admin_export_batch",
         ),
     )
 
@@ -79,6 +81,7 @@ object AdminRoles {
             is HomeTarget.Drivers -> AdminSection.DRIVERS in sections
             HomeTarget.PaymentRequests -> AdminSection.PAYMENTS in sections && PaymentsPart.REQUESTS in paymentsParts(role)
             HomeTarget.Revenue -> AdminSection.PAYMENTS in sections && PaymentsPart.REVENUE in paymentsParts(role)
+            HomeTarget.Codes -> AdminSection.PAYMENTS in sections && PaymentsPart.CODES in paymentsParts(role)
             HomeTarget.Support -> AdminSection.COMMS in sections && CommsPart.SUPPORT in commsParts(role)
             HomeTarget.GroupMessage -> AdminSection.COMMS in sections && CommsPart.NOTIFICATIONS in commsParts(role)
             HomeTarget.Learning, HomeTarget.Engine, HomeTarget.Releases -> AdminSection.SETTINGS in sections

@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import app.sabbaq.LocaleManager
 import app.sabbaq.admin.AdminInputs
 import app.sabbaq.admin.AdminPolicy
+import app.sabbaq.admin.AdminPolicyDiff
 import app.sabbaq.admin.AdminRepository
 import app.sabbaq.network.SupabaseClient
 import app.sabbaq.network.SupabaseClient.FeatureFailure
@@ -73,6 +74,8 @@ internal fun AdminPolicySection(session: AdminSession, part: PolicyPart) {
         notice = failure(message)
     }
 
+    // The policy as loaded and as edited, waiting for the confirmation of what changes.
+    var confirmSave by remember { mutableStateOf<Pair<AdminPolicy, AdminPolicy>?>(null) }
     fun handleFailure(error: Throwable?, fallback: String) {
         if (SupabaseClient.featureFailureOf(error) == FeatureFailure.REJECTED) {
             invalidate((if (LocaleManager.isArabic()) "رفض الخادم إحدى قيم السياسة. راجع الحقول ثم أعد تحميل السياسة قبل المحاولة مجددًا." else "The server rejected one of the policy values. Review the fields, then reload the policy before trying again."))
@@ -110,13 +113,33 @@ internal fun AdminPolicySection(session: AdminSession, part: PolicyPart) {
         )
     }
 
+    /** The offer policy and the WhatsApp number in one server operation, refused if another administrator saved since (audit 20 H-04). */
+    fun savePolicy(next: AdminPolicy) {
+        scope.launch {
+            saving = true
+            notice = info((if (LocaleManager.isArabic()) "يجري حفظ السياسة ورقم واتساب…" else "Saving the policy and the WhatsApp number…"))
+            val result = AdminRepository.savePolicy(next)
+            saving = false
+            result.fold(
+                onSuccess = { if (load(announce = false)) notice = success((if (LocaleManager.isArabic()) "تم حفظ سياسة العرض ورقم واتساب وتأكيدهما من الخادم." else "The offer policy and WhatsApp number were saved and confirmed by the server.")) },
+                onFailure = { handleFailure(it, (if (LocaleManager.isArabic()) "لم يُحفظ شيء؛ أعد تحميل السياسة قبل المحاولة مجددًا." else "Nothing was saved; reload the policy before trying again.")) },
+            )
+        }
+    }
+    confirmSave?.let { (was, next) ->
+        val ar = LocaleManager.isArabic()
+        AdminConfirm(if (ar) "حفظ سياسة العرض لكل السائقين؟" else "Save the offer policy for every driver?",
+            AdminPolicyDiff.lines(was, next, ar).ifEmpty { listOf(if (ar) "لا شيء يتغير." else "Nothing changes.") }.joinToString("\n"),
+            if (ar) "حفظ" else "Save", onConfirm = { confirmSave = null; savePolicy(next) }, onDismiss = { confirmSave = null }, destructive = true)
+    }
+
     LaunchedEffect(reload, part) { if (part.loadsOfferPolicy) load(announce = true) }
 
     val editable = confirmed != null && !loading && !saving
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("admin-policy"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when (part) {
             PolicyPart.OFFER -> Unit
-            PolicyPart.REFERRALS -> { AdminReferralCard(session); return@Column }
+            PolicyPart.REFERRALS -> { AdminReferralCard(session); AdminReferralReport(session); return@Column }
             PolicyPart.RELEASES -> { AdminReleaseCard(session); AdminVersionReportCard(session); return@Column }
             PolicyPart.PLACES -> { AdminGeocodeCard(session); AdminZonesCard(session); return@Column }
             PolicyPart.LEARNING -> { AdminLearningCard(session); AdminSamplesCard(session); return@Column }
@@ -191,20 +214,8 @@ internal fun AdminPolicySection(session: AdminSession, part: PolicyPart) {
                     trialEnabled = trialEnabled, trialDays = parsedTrial, priceMinor = parsedPrice, subscriptionDays = parsedDays,
                     contactUrl = cleanContact.ifEmpty { null }, whatsapp = (parsedWhatsapp as? AdminInputs.Whatsapp.Valid)?.digits,
                 )
-                scope.launch {
-                    saving = true
-                    // Two server calls, the policy then the WhatsApp number; a second that fails is said so (audit 05 N-07).
-                    notice = info((if (LocaleManager.isArabic()) "يجري حفظ السياسة ثم رقم واتساب…" else "Saving the policy, then the WhatsApp number…"))
-                    val result = AdminRepository.savePolicy(next)
-                    saving = false
-                    result.fold(
-                        onSuccess = { if (load(announce = false)) notice = success((if (LocaleManager.isArabic()) "تم حفظ سياسة العرض ورقم واتساب وتأكيدهما من الخادم." else "The offer policy and WhatsApp number were saved and confirmed by the server.")) },
-                        onFailure = {
-                            if (it is AdminRepository.WhatsappNotSaved) handleFailure(it.reason, (if (LocaleManager.isArabic()) "حُفظت السياسة، لكن لم نتأكد من حفظ رقم واتساب. أعد تحميل السياسة ثم حاول مجددًا." else "The policy was saved, but we could not confirm the WhatsApp number was saved. Reload the policy, then try again."))
-                            else handleFailure(it, (if (LocaleManager.isArabic()) "لم نتأكد من حفظ السياسة؛ لم تُحدَّث الواجهة. أعد تحميل السياسة قبل المحاولة مجددًا." else "We could not confirm the policy was saved; the interface was not updated. Reload the policy before trying again."))
-                        },
-                    )
-                }
+                // Every driver's offer changes: what changes is said and confirmed first (audit 20 H-04).
+                confirmSave = base to next
             })
             SabbaqButton((if (LocaleManager.isArabic()) "إعادة تحميل السياسة" else "Reload the policy"), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !loading && !saving,
                 busy = loading, busyText = (if (LocaleManager.isArabic()) "جارٍ التحميل…" else "Loading…"))

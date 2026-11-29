@@ -28,7 +28,11 @@ data class AdminServerHealth(
     val functionCalls24h: Long? = null, val functionErrors24h: Long = 0, val functionLastError: String? = null, val pushExpired24h: Long = 0,
     val telemetryRows: Long, val telemetryRows24h: Long, val telemetryOldest: Instant?,
     val accounts: Long, val sessions: Long,
-)
+    /** The self-repair (admin_autoheal_health, 0146): on, who writes, requests waiting and the oldest one's age; null before it. */
+    val autoheal: Autoheal? = null,
+) {
+    data class Autoheal(val enabled: Boolean, val writer: String, val waiting: Long, val oldestHours: Long)
+}
 
 /**
  * «Database and server statistics» (owner, 2026-11-09): each measure with whether it is good, what it means and what to do,
@@ -36,10 +40,6 @@ data class AdminServerHealth(
  */
 object ServerHealth {
     private fun JsonObject.long(k: String) = (this[k] as? JsonPrimitive)?.longOrNull ?: 0L
-    private fun JsonObject.str(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull
-    private fun JsonObject.instant(k: String) = str(k)?.let { s ->
-        runCatching { java.time.OffsetDateTime.parse(s).toInstant() }.getOrNull() ?: runCatching { Instant.parse(s) }.getOrNull()
-    }
 
     fun parse(o: JsonObject): AdminServerHealth {
         fun triples(key: String, a: String, b: String, c: String) = (o[key] as? JsonArray).orEmpty().mapNotNull { e ->
@@ -69,9 +69,29 @@ object ServerHealth {
         )
     }
 
-    fun mb(bytes: Long): String = if (bytes >= 1L shl 30) "%.1f GB".format(bytes / (1L shl 30).toDouble()) else "%.0f MB".format(bytes / (1L shl 20).toDouble())
+    // Digits that do not follow the phone's language (audit 21 HIGH-06.5: «%.1f» wrote ٫ and Arabic-Indic digits).
+    fun mb(bytes: Long): String = if (bytes >= 1L shl 30) String.format(java.util.Locale.ROOT, "%.1f GB", bytes / (1L shl 30).toDouble())
+        else String.format(java.util.Locale.ROOT, "%.0f MB", bytes / (1L shl 20).toDouble())
 
-    private fun pct(part: Long, whole: Long) = if (whole > 0) (part * 100 / whole).toInt() else 0
+    private fun pct(part: Long, whole: Long) = AdminMath.pct(part, whole) ?: 0
+
+    /** The plan's limits named as they are: the free plan's only when the database limit is its 500 MB (HIGH-06.6). */
+    fun freePlan(h: AdminServerHealth): Boolean = h.dbLimitBytes == (500L shl 20)
+
+    fun autoheal(o: JsonObject): AdminServerHealth.Autoheal = AdminServerHealth.Autoheal(
+        (o["enabled"] as? JsonPrimitive)?.booleanOrNull == true, o.str("writer") ?: "claude_code", o.long("waiting"), o.long("oldest_hours"))
+
+    /** Days until the database limit at the telemetry's growth of the last 24 hours; null without the numbers. */
+    fun runwayDays(h: AdminServerHealth): Long? {
+        val table = h.tables.firstOrNull { it.first == "offer_telemetry_events" } ?: return null
+        if (table.third <= 0 || h.telemetryRows24h <= 0) return null
+        val perDay = table.second.toDouble() / table.third * h.telemetryRows24h
+        val left = (h.dbLimitBytes - h.dbBytes).coerceAtLeast(0)
+        return if (perDay <= 0) null else (left / perDay).toLong()
+    }
+
+    /** The jobs whose stop leaves the fleet unguarded or the database filling (0058, 0097, 0111). */
+    val CRITICAL_JOBS = setOf("engine_policy_guard", "engine_policy_fastfail", "purge_offer_telemetry", "push_retry", "engine_autoheal", "cron_watch", "codes_expire", "scheduled_notifications")
 
     /** The measures, worst first among those that need attention. */
     /** How long a job may go without a run before it is late: cron_watch's own rule (0111 §4, 0116). */
@@ -114,25 +134,34 @@ object ServerHealth {
             t("احذف ملفات الإصدارات القديمة من حاوية releases.", "Delete old release files from the releases bucket."))
         val connPct = pct(h.connections, h.maxConnections)
         out += m(t("الاتصالات بالقاعدة", "Database connections"), "${h.connections} / ${h.maxConnections}",
-            when { connPct >= 85 -> AppStats.Health.BAD; connPct >= 65 -> AppStats.Health.WATCH; else -> AppStats.Health.GOOD },
+            // No limit read is no data, not «good» at 0 % (HIGH-06.4).
+            when { h.maxConnections <= 0 -> AppStats.Health.NO_DATA; connPct >= 85 -> AppStats.Health.BAD; connPct >= 65 -> AppStats.Health.WATCH; else -> AppStats.Health.GOOD },
             t("إن بلغت الحد رُفضت طلبات الجوالات.", "At the limit, the phones' requests are refused."),
             t("ارفع حجم الخادم في Supabase إن بقيت مرتفعة.", "Raise the Supabase compute size if it stays high."))
         h.cacheHitPct?.let { c ->
-            out += m(t("القراءة من الذاكرة", "Reads from memory"), "%.1f%%".format(c),
+            out += m(t("القراءة من الذاكرة", "Reads from memory"), String.format(java.util.Locale.ROOT, "%.1f%%", c),
                 if (c >= 99) AppStats.Health.GOOD else if (c >= 95) AppStats.Health.WATCH else AppStats.Health.BAD,
                 t("كلما قلّت صار الخادم أبطأ.", "The lower, the slower the server."),
                 t("ذاكرة الخادم صغيرة على البيانات: رقّ حجم الخادم.", "The server's memory is small for the data: upgrade the compute."))
         }
         val failing = h.jobs.filter { it.failed24h > 0 || it.lastStatus == "failed" }
         val late = h.jobs.filter { late(it, now) }
+        // A job switched off never runs: it was counted «running» (HIGH-06.1). The guard, the purge and the push retry off
+        // stop the fleet's safety, so they are bad; another one off is watched.
+        val off = h.jobs.filter { !it.active }
+        val offCritical = off.filter { it.name in CRITICAL_JOBS }
+        val running = h.jobs.size - off.size
         out += m(t("المهام المجدولة", "Scheduled jobs"),
-            if (failing.isEmpty() && late.isEmpty()) t("${h.jobs.size} تعمل", "${h.jobs.size} running")
-            else (failing + late).distinct().joinToString(" · ") { it.name },
-            when { failing.isNotEmpty() -> AppStats.Health.BAD; late.isNotEmpty() -> AppStats.Health.WATCH; h.jobs.isEmpty() -> AppStats.Health.NO_DATA; else -> AppStats.Health.GOOD },
+            if (failing.isEmpty() && late.isEmpty() && off.isEmpty()) t("$running تعمل", "$running running")
+            else (failing + late).distinct().joinToString(" · ") { it.name } +
+                (if (off.isNotEmpty()) (if (failing.isEmpty() && late.isEmpty()) "" else " · ") + t("موقوفة: ", "off: ") + off.joinToString("، ") { it.name } else ""),
+            when { failing.isNotEmpty() || offCritical.isNotEmpty() -> AppStats.Health.BAD; late.isNotEmpty() || off.isNotEmpty() -> AppStats.Health.WATCH
+                   h.jobs.isEmpty() -> AppStats.Health.NO_DATA; else -> AppStats.Health.GOOD },
             t("التعلم والحارس والإصلاح الذاتي والتنظيف وإعادة الإشعارات.", "Learning, the guard, self-repair, clean-up and push retries."),
             failing.firstOrNull()?.lastError?.let { t("آخر خطأ: $it", "Last error: $it") } ?: t("أرسل الخطأ إلى Claude Code.", "Send the error to Claude Code."))
+        // What waits in the queue now is shown before it turns stuck (HIGH-06.2).
         out += m(t("الإشعارات الفورية", "Instant pushes"),
-            t("${h.pushSent24h} أُرسلت في 24 ساعة · ${h.pushStuck} عالقة", "${h.pushSent24h} sent in 24 h · ${h.pushStuck} stuck"),
+            t("${h.pushSent24h} أُرسلت في 24 ساعة · ${h.pushWaiting} تنتظر · ${h.pushStuck} عالقة", "${h.pushSent24h} sent in 24 h · ${h.pushWaiting} waiting · ${h.pushStuck} stuck"),
             if (h.pushStuck > 10) AppStats.Health.BAD else if (h.pushStuck > 0) AppStats.Health.WATCH else AppStats.Health.GOOD,
             t("العالقة لم تصل للجوالات منذ أكثر من 5 دقائق.", "Stuck ones have not reached the phones for over 5 minutes."),
             t("تحقق من دالة push-send ومفتاح Firebase.", "Check the push-send function and the Firebase key."))
@@ -144,6 +173,23 @@ object ServerHealth {
                 t("نداءات قاعدة البيانات إلى push-send وengine-autoheal.", "The database's calls to push-send and engine-autoheal."),
                 h.functionLastError?.let { t("آخر خطأ: $it — تحقق من نشر الدالة وأسرارها.", "Last error: $it — check the function's deployment and secrets.") }
                     ?: t("لا شيء يُفعل.", "Nothing to do."))
+        }
+        // The self-repair: off, or requests that wait days for a profile, are said here too (HIGH-06.3).
+        h.autoheal?.let { a ->
+            out += m(t("الإصلاح الذاتي", "Self-repair"),
+                (if (a.enabled) t("يعمل", "on") else t("موقوف", "off")) + " · " + (if (a.writer == "edge") t("الكاتب: الدالة", "writer: the function") else t("الكاتب: Claude Code", "writer: Claude Code")) +
+                    " · " + t("${a.waiting} طلب ينتظر", "${a.waiting} waiting") + (if (a.waiting > 0) t("، أقدمها ${a.oldestHours} ساعة", ", oldest ${a.oldestHours} h") else ""),
+                when { !a.enabled -> AppStats.Health.WATCH; a.waiting > 0 && a.oldestHours >= 24 -> AppStats.Health.BAD; a.waiting > 0 -> AppStats.Health.WATCH; else -> AppStats.Health.GOOD },
+                t("نسخة تطبيق رحلات لا تُقرأ تنتظر ملف شاشة.", "A ride-app version that is not read waits for a screen profile."),
+                t("انسخ طلب الإصلاح من «إصلاح المحرك الذاتي» وأرسله إلى Claude Code.", "Copy the repair request from «Engine self-repair» and send it to Claude Code."))
+        }
+        // How long the database lasts at today's growth (§8.7): the telemetry rows of a day times its row size; the purge
+        // keeps it flat once it reaches its retention, so this is the fastest it can fill.
+        runwayDays(h)?.let { days ->
+            out += m(t("المدة قبل امتلاء القاعدة", "Before the database fills"), t("نحو $days يومًا بنمو اليوم", "about $days days at today's growth"),
+                when { days < 14 -> AppStats.Health.BAD; days < 45 -> AppStats.Health.WATCH; else -> AppStats.Health.GOOD },
+                t("محسوبة من صفوف التليمتري في آخر 24 ساعة وحجم الصف.", "Worked out from the last 24 hours' telemetry rows and the row size."),
+                t("قصّر مدة حفظ التليمتري أو رقّ الخطة قبل ذلك.", "Shorten the telemetry retention or upgrade the plan before then."))
         }
         val oldestDays = h.telemetryOldest?.let { Duration.between(it, now).toDays() }
         out += m(t("التليمتري", "Telemetry"),

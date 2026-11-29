@@ -226,16 +226,14 @@ object FloatingBubble {
         header.addView(collapse, LinearLayout.LayoutParams(dp(ctx, 30f), dp(ctx, 30f)))
         cardView.addView(header)
 
-        val launch = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        fun launchButton(emoji: String, text: String, fill: Int, stroke: Int) = LinearLayout(ctx).apply {
+        // The administration has its own app (owner, 2026-11-23): the drivers' control opens the drivers' app only, one
+        // button across the card (audit 24 D-01: the row was laid out for two).
+        val user = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            background = shape(false, fill, radiusDp = 16f, strokeDp = 1f, stroke = stroke, context = ctx)
-            addView(label(ctx, emoji, 16f)); addView(label(ctx, " $text", 12f))
+            background = shape(false, 0xCC065F46.toInt(), radiusDp = 16f, strokeDp = 1f, stroke = 0x8034D399.toInt(), context = ctx)
+            addView(label(ctx, "📱", 16f)); addView(label(ctx, " " + (if (ar) "المستخدم" else "User"), 12f))
         }
-        // The administration has its own app (owner, 2026-11-23): the drivers' control opens the drivers' app only.
-        val user = launchButton("📱", if (ar) "المستخدم" else "User", 0xCC065F46.toInt(), 0x8034D399.toInt())
-        launch.addView(user, LinearLayout.LayoutParams(0, dp(ctx, 48f), 1f))
-        cardView.addView(launch, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 10f) })
+        cardView.addView(user, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(ctx, 48f)).apply { topMargin = dp(ctx, 10f) })
 
         val engine = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         val emoji = label(ctx, "🚀", 20f)
@@ -372,8 +370,7 @@ object FloatingBubble {
     private fun openApp(ctx: Context) {
         runCatching {
             ctx.startActivity(Intent(ctx, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(EXTRA_ROUTE, "driver"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         }
     }
 

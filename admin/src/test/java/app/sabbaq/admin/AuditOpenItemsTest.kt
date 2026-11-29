@@ -65,7 +65,7 @@ class AuditOpenItemsTest {
         val repo = src("admin/AdminRepository.kt")
         assertTrue("val narrowed = search.isNotBlank() || filter != DriverFilter.ALL" in repo)
         assertTrue("if (narrowed) { put(\"p_search\", AdminInputs.normalizeDigits(search).trim().take(40)); put(\"p_filter\", filter.wire) }" in repo)
-        assertTrue("AdminRepository.exportDrivers(query, filter)" in src("ui/admin/AdminDriversSection.kt"))
+        assertTrue("AdminRepository.exportDrivers(q, f, progress)" in src("ui/admin/AdminDriversSection.kt"))
         val sql = File("../supabase/migrations/0142_audit_open_items.sql").readText()
         assertTrue("p_search text, p_filter text) returns jsonb" in sql)
         assertTrue("'searched', v_search is not null" in sql)

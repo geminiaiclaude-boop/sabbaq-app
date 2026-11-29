@@ -190,7 +190,7 @@ class EngineReviewBatch10Test {
         assertTrue(reason, reason.endsWith(".t-hi-99"))
         assertTrue(reason, ".p-hi-99-near" in reason)
         assertTrue(Regex("^[a-z0-9_.:-]{1,48}$").matches(reason))
-        assertNotNull(RejectionInsight.summarize(listOf(RejectionInsight.Tally(reason, 1))).timeAbove.takeIf { it == 1L })
+        // Its counting by the administration is RejectionVerdictTest's (admin; audit 23 A-10).
     }
 
     private fun bolt(vararg nodes: FakeNode) = FakeNode(rect = Bounds(0, 0, 1080, 2400), children = nodes.toList())

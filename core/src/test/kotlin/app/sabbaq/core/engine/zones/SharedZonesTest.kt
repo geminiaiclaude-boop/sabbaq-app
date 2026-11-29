@@ -60,7 +60,7 @@ class SharedZonesTest {
         assertEquals("malls", SharedZones.categoryOf("malls", order))
         assertEquals("a tab the phone does not know is «other»", "other", SharedZones.categoryOf("stadiums", order))
         assertEquals("other", SharedZones.categoryOf("", order))
-        assertEquals(custom, SharedZones.customCategories(SharedZones.writeCategories(custom)))
+        // The writing is the administration's (AdminZones.writeCategories, its own round-trip test).
         assertEquals(emptyList<SharedZones.Category>(), SharedZones.customCategories("not json"))
     }
 }

@@ -53,8 +53,6 @@ internal object CustomerErrorMessages {
                 FormattedError((if (LocaleManager.isArabic()) "سجّل الدخول مجددًا لإكمال هذه الخطوة." else "Sign in again to complete this step."), "AUTH-REQUIRED")
             cleanDetail == "unsupported_or_unverified_identity" || cleanDetail == "password_signup_disabled" ->
                 FormattedError((if (LocaleManager.isArabic()) "استخدم حساب Google أو تحقق من رقم جوالك السعودي لإكمال الدخول." else "Use a Google account or verify your Saudi phone number to complete sign-in."), "AUTH-IDENTITY-UNVERIFIED")
-            cleanDetail == "not_admin" ->
-                FormattedError((if (LocaleManager.isArabic()) "هذه الخطوة متاحة لإدارة التطبيق فقط." else "This step is available to the app administration only."), "AUTH-NOT-ADMIN")
             cleanDetail == "bad_code" ->
                 FormattedError((if (LocaleManager.isArabic()) "رمز التفعيل غير صحيح. تحقق منه وحاول مجددًا." else "The activation code is incorrect. Check it and try again."), "CODE-INVALID")
             cleanDetail == "bad_device" ->

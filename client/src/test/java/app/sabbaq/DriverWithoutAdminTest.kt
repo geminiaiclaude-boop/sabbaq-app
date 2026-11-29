@@ -12,6 +12,11 @@ import java.io.File
  * (app/): its screens, its strings, its route, or a call into the admin network functions from a driver's path.
  */
 class DriverWithoutAdminTest {
+    private companion object {
+        /** The panel's words that once lived in the shared strings under other prefixes (audit 24 M-01). */
+        val PANEL_STRINGS = setOf("ma_pill_admin", "ma_drawer_admin", "ma_sec_admin", "login_title_admin", "login_err_not_admin", "login_progress_role")
+    }
+
     private val repo = File("..").canonicalFile
     private fun kotlin(dir: String) = File(repo, dir).walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
     private val shared = kotlin("client/src/main/java") + kotlin("client/src/debug/java") + kotlin("app/src")
@@ -39,16 +44,45 @@ class DriverWithoutAdminTest {
     @Test fun the_admin_strings_live_in_the_admin_app() {
         for (dir in listOf("values", "values-ar")) {
             val names = Regex("""<(?:string|plurals) name="([a-z0-9_]+)"""").findAll(File(repo, "client/src/main/res/$dir/strings.xml").readText())
-                .map { it.groupValues[1] }.filter { it.startsWith("ad_") || it.startsWith("adm_") }.toList()
+                .map { it.groupValues[1] }.filter { it.startsWith("ad_") || it.startsWith("adm_") || it in PANEL_STRINGS }.toList()
             assertEquals(dir, emptyList<String>(), names)
         }
     }
 
-    /** The admin network functions stay in the network layer for the administration app; no driver path calls them. */
+    /**
+     * No administration code in the shared code at all, the network layer included (audit 23 C-05: SupabaseClient.kt was
+     * the one exception, and its admin RPC, table read, access check, receipts and admin session reached the drivers' APK).
+     */
     @Test fun no_driver_path_calls_an_admin_function() {
-        val admin = Regex("""\b(adminRpc|adminRead|adminDeleteFile|adminDeleteDriverFiles|adminDeleteSupportOrphans|adminDeleteReceiptOrphans)\(""")
-        val offenders = shared.filter { it.name != "SupabaseClient.kt" && admin.containsMatchIn(it.readText()) }
-            .map { it.relativeTo(repo).invariantSeparatorsPath }
+        val admin = Regex("""\b(adminRpc|adminRead|adminAccess|AdminPage|adminDeleteFile|adminDeleteDriverFiles|adminDeleteSupportOrphans|adminDeleteReceiptOrphans|downloadReceipt|restoreAdminSession|persistAdminSession|isAdmin\(token|receiptOrphanPaths|writeCategories|supportCleanupAtMs|receiptCleanupAtMs)\b""")
+        val offenders = shared.filter { admin.containsMatchIn(it.readText()) }.map { it.relativeTo(repo).invariantSeparatorsPath }
+        assertEquals(emptyList<String>(), offenders)
+        // And no administration RPC called by name (a field the driver reads, «admin_read_at», «admin_whatsapp», or the
+        // server's «admin_account» refusal, is the driver's own and stays).
+        val rpc = Regex("""rpc/admin_|"is_admin"|"admin_(clear_file|support_orphans|receipt_orphans)"""")
+        val named = shared.filter { rpc.containsMatchIn(it.readText()) }.map { it.relativeTo(repo).invariantSeparatorsPath }
+        assertEquals(emptyList<String>(), named)
+    }
+
+    /**
+     * Audit 23 A-10…A-15, C-02, D-01, D-03: the panel's helpers moved to admin/ (the rejection verdict, the transfer
+     * inputs, the social links' writing, the city list, the tabs' writing, the timing lookup) and the single-app
+     * leftovers went; the core is checked too, since the drivers' APK carries it.
+     */
+    /**
+     * Audit 24 H-01, H-02, M-02: the shell and the sign-in page take another app's words and check from it (ShellPanel,
+     * RestrictedSignIn); no administration flag, session call or step of its own is left in the shared code.
+     */
+    @Test fun the_shared_screens_know_no_administration() {
+        val flags = Regex("""\b(isAdmin: Boolean|isAdmin = |adminSignIn|persistAdminSession|restoreAdminSession|CheckingRole|kindChoice|ma_pill_admin|ma_drawer_admin|ma_sec_admin|login_title_admin|login_err_not_admin|login_progress_role)\b""")
+        val offenders = shared.filter { flags.containsMatchIn(it.readText()) }.map { it.relativeTo(repo).invariantSeparatorsPath }
+        assertEquals(emptyList<String>(), offenders)
+    }
+
+    @Test fun the_panels_helpers_live_in_the_admin_app() {
+        val core = kotlin("core/src/main/kotlin") + kotlin("core/src/jvm/kotlin") + kotlin("core/src/js/kotlin")
+        val gone = Regex("""\b(fun summarize\(tallies|enum class Verdict|class Tally\(|fun parseMoney|fun cleanIban|fun cleanCliq|fun ibanChecksumOk|fun normalize\(kind|fun example\(kind|fun numberLink|fun cities\(context|fun writeCategories|fun value\(key: String\): Long|last_signed_in_admin|AUTH-NOT-ADMIN|accountRules = false)""")
+        val offenders = (shared + core).filter { gone.containsMatchIn(it.readText()) }.map { it.relativeTo(repo).invariantSeparatorsPath }
         assertEquals(emptyList<String>(), offenders)
     }
 

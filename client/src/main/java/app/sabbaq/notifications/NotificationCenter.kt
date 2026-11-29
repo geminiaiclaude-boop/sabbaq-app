@@ -35,7 +35,9 @@ object NotificationCenter {
     /** Why the last server sync failed, or null after a successful one. */
     val lastFailure: StateFlow<SupabaseClient.FeatureFailure?> = _lastFailure.asStateFlow()
 
-    fun init(context: Context) = synchronized(lock) {
+    /** [accountRules] off for an app whose inbox is the server's notices only (the administration's; audit 23 C-02). */
+    fun init(context: Context, accountRules: Boolean = true) = synchronized(lock) {
+        this.accountRules = accountRules
         if (prefs != null) return@synchronized
         prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val raw = prefs?.getString(KEY, null)?.takeIf { it.length <= MAX_CHARS }
@@ -83,6 +85,7 @@ object NotificationCenter {
      * turns them off: its inbox is the server's notices only (audit 05 H-07).
      */
     @Volatile var accountRules: Boolean = true
+        private set
 
     suspend fun refresh(): Boolean = syncMutex.withLock {
         val key = SupabaseClient.accountKey() ?: return@withLock false

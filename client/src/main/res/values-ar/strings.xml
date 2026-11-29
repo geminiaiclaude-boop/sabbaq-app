@@ -80,7 +80,6 @@
     <string name="login_err_access_confirm">تعذر تأكيد صلاحية الوصول لحسابك. سجّل الدخول مجددًا ثم حاول.</string>
     <string name="login_err_offer_details">تعذر عرض تفاصيل التجربة الآن. تحقق من الاتصال ثم أعد المحاولة.</string>
     <string name="login_err_confirm_account">تعذر تأكيد حسابك الآن. تحقق من الاتصال ثم أعد المحاولة.</string>
-    <string name="login_err_not_admin">هذا الحساب ليس من حسابات الإدارة. سجّل الدخول بحساب مدير.</string>
     <string name="login_err_identify_device">تعذر تحديد هذا الجهاز. أعد فتح التطبيق ثم حاول مرة أخرى.</string>
     <string name="login_err_account_access">تعذر تأكيد الوصول إلى حسابك. تحقق من اتصال الإنترنت ثم أعد المحاولة.</string>
     <string name="login_err_transfer_limit_until">نقلت حسابك مرتين خلال 30 يومًا. يمكنك نقله مجددًا ابتداءً من %1$s، أو تواصل مع الإدارة الآن.</string>
@@ -95,7 +94,6 @@
     <string name="login_title_trial">أنشئ حسابك وابدأ تجربتك</string>
     <string name="login_title_subscribe">سجّل الدخول أو أنشئ حسابك</string>
     <string name="login_title_signin">تسجيل الدخول</string>
-    <string name="login_title_admin">الدخول إلى الإدارة</string>
     <string name="login_privacy_consent">بالمتابعة توافق على معالجة بياناتك كما توضح سياسة الخصوصية.</string>
     <string name="login_hero_subtitle">ادخل إلى حسابك، ثم اضبط شروط طلباتك.</string>
     <string name="login_intent_trial_days">اخترت التجربة المجانية (%1$s). بعد الدخول تبدأها بضغطة.</string>
@@ -142,7 +140,7 @@
     <string name="login_err_code_device">حسابك مرتبط بجهاز آخر. سجّل الدخول من جديد لنقله إلى هذا الجهاز ثم فعّل الرمز.</string>
     <string name="login_err_code_generic">تعذر قبول رمز التفعيل. راجع الرمز والاتصال ثم أعد المحاولة.</string>
     <string name="login_progress_auth">جارٍ التحقق…</string>
-    <string name="login_progress_role">جارٍ مراجعة الحساب…</string>
+    <string name="login_progress_account">جارٍ مراجعة الحساب…</string>
     <string name="login_progress_license">جارٍ تأكيد الوصول…</string>
     <string name="login_progress_trial">جارٍ تأكيد التجربة…</string>
     <string name="login_progress_code">جارٍ تفعيل الاشتراك…</string>
@@ -469,17 +467,14 @@
     <string name="ma_stay">البقاء</string>
     <string name="ma_open_drawer_cd">فتح القائمة الجانبية</string>
     <string name="ma_close_menu_cd">إغلاق القائمة</string>
-    <string name="ma_pill_admin">إدارة</string>
     <string name="ma_pill_trial">تجربة</string>
     <string name="ma_drawer_explore">استكشف سبّاق وسجّل الدخول للبدء</string>
-    <string name="ma_drawer_admin">لوحة الإدارة</string>
     <string name="ma_drawer_pro">مشترك — تابع عملك بثقة</string>
     <string name="ma_drawer_trial">فترتك التجريبية فعّالة</string>
     <string name="ma_drawer_signed_in">مسجل الدخول</string>
     <string name="ma_sec_work">العمل</string>
     <string name="ma_sec_tools">الأدوات</string>
     <string name="ma_sec_account">الحساب</string>
-    <string name="ma_sec_admin">الإدارة</string>
     <string name="ma_sec_appearance">المظهر</string>
     <string name="ma_sec_privacy">الخصوصية</string>
     <string name="ma_sign_in">تسجيل الدخول</string>
@@ -937,8 +932,6 @@
     <string name="zp_edit">تعديل</string>
     <string name="zp_unnamed">منطقة بدون اسم</string>
     <string name="zp_delete_q">حذف «%1$s»؟ لن تُفحص الطلبات عليها بعد ذلك.</string>
-    <string name="zp_kind_include">منطقة وجهة</string>
-    <string name="zp_kind_exclude">منطقة أتجنبها</string>
     <string name="zp_far">تبعد عنك نحو %1$d كم، أبعد من نطاق البحث، فلا تُستخدم</string>
     <string name="zp_search">ابحث عن منطقة أو معلم</string>
     <string name="zp_search_none">لم يُعثر على مكان بهذا البحث.</string>
@@ -1254,5 +1247,5 @@
     <string name="pay_cancel_q">يُسحب الطلب ولا تراجعه الإدارة، ويمكنك إرسال طلب مصحّح بعده مباشرة. أتلغيه؟</string>
     <string name="pay_cancel_failed">تعذر إلغاء الطلب. أعد المحاولة.</string>
     <string name="sup_older">رسائل أقدم</string>
-    <string name="login_admin_not_kept">دخلت، لكن تعذّر حفظ الجلسة على هذا الجوال: ستسجّل الدخول من جديد عند التشغيل التالي.</string>
+    <string name="zp_corners_full">المنطقة %1$d زاوية على الأكثر: حرّك زاوية بدل إضافة أخرى.</string>
 </resources>

@@ -50,7 +50,8 @@ run_module() {
     -cp "$(cygpath -m "$out");$own;$deps;$RES;$LIBS;$JUNIT" org.junit.runner.JUnitCore $classes) > "$WORK/$module.run" 2>&1 || STATUS=1
   cp "$WORK/$module.run" "/tmp/$module-unit.run" 2>/dev/null
   echo "== $module"
-  grep -E "^[0-9]+\) |^Tests run|^OK|^\s+at app\.sabbaq" "$WORK/$module.run" | head -60
+  # The assertion's own message too (it was cut, so each failure needed another run to be read).
+  grep -E "^[0-9]+\) |^Tests run|^OK|^\s+at app\.sabbaq|^(java|org\.junit|kotlin|junit)\.[A-Za-z.]*(Error|Exception|Failure)" "$WORK/$module.run" | cut -c1-400 | head -120
 }
 for m in ${MODULES:-client admin}; do
   case $m in

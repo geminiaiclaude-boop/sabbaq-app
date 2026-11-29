@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import kotlinx.coroutines.async
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material3.AlertDialog
@@ -37,6 +40,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.sabbaq.LocaleManager
 import app.sabbaq.admin.AdminEngine
+import app.sabbaq.admin.AdminFleet
 import app.sabbaq.admin.AdminRepository
 import app.sabbaq.admin.DriverFilter
 import app.sabbaq.admin.EngineDraft
@@ -86,6 +90,7 @@ internal fun AdminEngineSection(session: AdminSession) {
     var draftSource by rememberSaveable(stateSaver = DraftSaver) { mutableStateOf(EngineDraft.blank()) }
     var replaceAsk by remember { mutableStateOf<EngineDraft?>(null) }
     var statsFailed by remember { mutableStateOf(false) }
+    var policiesFailed by remember { mutableStateOf(false) }
     var widenAsk by remember { mutableStateOf<Pair<EnginePolicyRow, Int>?>(null) }
     var part by rememberSaveable { mutableStateOf(DraftPart.JEENY) }
     var draftErrors by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -94,10 +99,24 @@ internal fun AdminEngineSection(session: AdminSession) {
     var promoteFor by remember { mutableStateOf<EnginePolicyRow?>(null) }
     var rollbackFor by remember { mutableStateOf<EnginePolicyRow?>(null) }
     var dropsAsk by remember { mutableStateOf<DropsAsk?>(null) }
+    // The reason a rollback is kept with (audit 21 HIGH-02: it was always sent empty).
+    var rollbackReason by rememberSaveable { mutableStateOf("") }
+    // One-tap emergency block of a ride-app version (HIGH-02.3).
+    var blockApp by rememberSaveable { mutableStateOf("jeeny") }
+    var blockVersion by rememberSaveable { mutableStateOf("") }
+    var blockAsk by remember { mutableStateOf(false) }
+    // What the saved draft would drop from the active one, said at the save (HIGH-03.4).
+    var savedDrops by remember { mutableStateOf<List<String>>(emptyList()) }
 
     LaunchedEffect(reload) {
-        AdminEngine.policies().fold({ policies = it }, { notice = session.failureOf(it, if (ar) "تعذر تحميل سياسات المحرك." else "Could not load the engine policies.") })
-        AdminEngine.stats(24).fold({ stats = it; statsFailed = false }, {
+        // Both at once (MED-03.3: one after the other).
+        val (pol, st) = kotlinx.coroutines.coroutineScope {
+            val a = async { AdminEngine.policies() }; val b = async { AdminEngine.stats(24) }
+            a.await() to b.await()
+        }
+        pol.fold({ policies = it; policiesFailed = false }, { policiesFailed = true
+            notice = session.failureOf(it, if (ar) "تعذر تحميل سياسات المحرك." else "Could not load the engine policies.") })
+        st.fold({ stats = it; statsFailed = false }, {
             statsFailed = true
             notice = session.failureOf(it, if (ar) "تعذر تحميل أرقام السياسات." else "Could not load the policies' numbers.")
         })
@@ -165,6 +184,24 @@ internal fun AdminEngineSection(session: AdminSession) {
             }
         }
 
+        // Stop a ride-app version at once (HIGH-02.3): the active policy with a «block» profile for it, saved and sent to
+        // every phone after one confirmation, instead of five screens of editing during an incident.
+        item(key = "emergency") {
+            SabbaqCard(title = stringResource(R.string.ad_engine_block_title), subtitle = stringResource(R.string.ad_engine_block_sub)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AdminEngine.BLOCK_APPS.forEach { a -> SabbaqChip(selected = blockApp == a, onClick = { blockApp = a }, label = { Text(AdminFleet.appName(a, ar)) }) }
+                }
+                AdminField(stringResource(R.string.ad_engine_block_version), blockVersion, { blockVersion = app.sabbaq.admin.AdminInputs.normalizeDigits(it).take(20) },
+                    ltr = true, maxLength = 20, modifier = Modifier.testTag("admin-engine-block-version"))
+                SabbaqButton(stringResource(R.string.ad_engine_block_btn), style = SabbaqButtonStyle.Destructive, enabled = !busy,
+                    modifier = Modifier.testTag("admin-engine-block"), onClick = {
+                        if (AdminEngine.emergencyBlock(active, blockApp, blockVersion, ar) == null)
+                            notice = failure(if (ar) "اكتب النسخة أرقامًا ونقاطًا كما تظهر (مثل 24.1.0)." else "Write the version as digits and dots as shown (like 24.1.0).")
+                        else blockAsk = true
+                    })
+            }
+        }
+
         item(key = "draft") {
             SabbaqCard(title = stringResource(R.string.ad_new_draft),
                 subtitle = stringResource(R.string.ad_add_or_remove_words_and)) {
@@ -197,7 +234,7 @@ internal fun AdminEngineSection(session: AdminSession) {
                         AdminField(stringResource(R.string.ad_re_read_a_half_read),
                             draft.rereads, { draft = draft.copy(rereads = it) }, hint = stringResource(R.string.ad_built_in_50_150_400), ltr = true)
                         EnginePolicy.TIMING_BOUNDS.forEach { (key, range) ->
-                            val builtIn = EnginePolicy.DEFAULT.timing.value(key)
+                            val builtIn = app.sabbaq.admin.AdminEngine.timingValue(EnginePolicy.DEFAULT.timing, key)
                             AdminField(AdminEngine.timingLabel(key) + (if (key in COUNT_KEYS) "" else stringResource(R.string.ad_ms)), draft.timing[key].orEmpty(),
                                 { v -> draft = draft.copy(timing = draft.timing + (key to app.sabbaq.admin.AdminInputs.digits(v))) }, keyboard = KeyboardType.Number, ltr = true,
                                 hint = (stringResource(R.string.ad_built_in_allowed, builtIn, range.first, range.last)))
@@ -241,13 +278,35 @@ internal fun AdminEngineSection(session: AdminSession) {
                         }
                     })
                 replay?.let { list -> ReplaySummary(list, ar) }
+                // What the draft changes against the active policy, live (§8.1).
+                val diff = remember(draft, active) { AdminEngine.bodyDiff(active?.body, draft.body()) }
+                if (diff.isNotEmpty()) {
+                    Text(stringResource(R.string.ad_engine_diff_title, diff.size), style = MaterialTheme.typography.labelLarge)
+                    diff.take(30).forEach { d ->
+                        Text(d, style = MaterialTheme.typography.bodySmall, color = when (d.first()) {
+                            '+' -> MaterialTheme.colorScheme.primary; '−' -> MaterialTheme.colorScheme.error; else -> MaterialTheme.colorScheme.tertiary })
+                    }
+                }
+                // A signed package pasted from publish_engine.py (§8.2), checked by the phones' rules before saving.
+                AdminField(stringResource(R.string.ad_engine_code_json), draft.codeJson, { draft = draft.copy(codeJson = it.take(4000)) },
+                    maxLength = 4000, ltr = true, singleLine = false, minLines = 3, textStyle = monoStyle)
+                CodeEngineCard()
+                // The source policy's code package can be taken back alone (HIGH-02.2): it was put back in every draft.
+                if ("code" in draft.passthrough) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.ad_engine_drop_code), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    androidx.compose.material3.Switch(checked = draft.dropCode, onCheckedChange = { draft = draft.copy(dropCode = it) })
+                }
+                if (savedDrops.isNotEmpty()) Text(stringResource(R.string.ad_engine_saved_drops, savedDrops.joinToString("، ") { AdminEngine.droppedLabel(it) }),
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 SabbaqButton(stringResource(R.string.ad_save_the_draft), enabled = !busy, busy = busy, busyText = stringResource(app.sabbaq.R.string.ma_logout_saving_btn),
                     modifier = Modifier.testTag("admin-engine-save"), onClick = {
                         scope.launch {
                             busy = true
-                            AdminEngine.save(draft).fold({ (version, errors) ->
-                                draftErrors = errors
-                                if (version != null) { draftSource = draft; notice = success(if (ar) "حُفظت المسودة $version. أرسلها للتجربة من السجل أدناه." else "Saved draft $version. Send it to a trial from the history below."); reload++ }
+                            AdminEngine.saveWithDrops(draft).fold({ s ->
+                                draftErrors = s.errors
+                                savedDrops = s.dropped
+                                if (s.version != null) { draftSource = draft; notice = success(if (ar) "حُفظت المسودة ${s.version}. أرسلها للتجربة من السجل أدناه." else "Saved draft ${s.version}. Send it to a trial from the history below."); reload++ }
+                                else notice = failure(if (ar) "رُفضت المسودة؛ الأسباب تحتها." else "The draft was refused; the reasons are below it.")
                             }, { notice = session.failureOf(it, if (ar) "تعذر الحفظ." else "Could not save.") })
                             busy = false
                         }
@@ -258,13 +317,18 @@ internal fun AdminEngineSection(session: AdminSession) {
         item(key = "history") {
             SabbaqCard(title = stringResource(R.string.ad_drafts_and_history)) {
                 val list = policies
-                if (list == null && notice != null) SabbaqButton(stringResource(app.sabbaq.R.string.ss_retry), onClick = { reload++ }, fillWidth = false)
+                // A failed load is its own state, not a notice that may be about something else (MED-03.3).
+                if (list == null && policiesFailed) {
+                    Text(stringResource(R.string.ad_engine_policies_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    SabbaqButton(stringResource(app.sabbaq.R.string.ss_retry), onClick = { reload++ }, fillWidth = false)
+                }
                 else if (list == null) Text(stringResource(app.sabbaq.R.string.ref_loading))
                 else if (list.isEmpty()) Text(stringResource(R.string.ad_no_policies_yet))
                 list?.forEach { p ->
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("${p.version} · ${AdminEngine.statusLabel(p.status)}" + (p.note?.let { " · $it" } ?: ""), style = MaterialTheme.typography.titleSmall)
-                        Text(listOfNotNull(p.createdBy, formatDateTime(p.createdAt), p.endReason).joinToString(" · "),
+                        // When it ended, beside why (DEAD-03: endedAt was read and never shown).
+                        Text(listOfNotNull(p.createdBy, formatDateTime(p.createdAt), p.endedAt?.let { stringResource(R.string.ad_engine_ended, formatDateTime(it)) }, p.endReason).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (p.status == "draft" && candidate == null) TextButton(enabled = !busy, onClick = { rolloutFor = p }) { Text(stringResource(R.string.ad_send_to_a_trial)) }
@@ -327,14 +391,50 @@ internal fun AdminEngineSection(session: AdminSession) {
          destructive = true)
     }
     rollbackFor?.let { p ->
-        AdminConfirm(
-            title = stringResource(R.string.ad_roll_back_policy, p.version),
-            text = if (p.status == "active") (stringResource(R.string.ad_every_phone_returns_at_once))
-                else (stringResource(R.string.ad_the_trial_s_phones_return)),
-            confirm = stringResource(R.string.ad_roll_back),
-            onConfirm = { act(if (ar) "تم التراجع عن السياسة ${p.version}." else "Policy ${p.version} rolled back.") { AdminEngine.rollback(p.version, "") } },
-            onDismiss = { rollbackFor = null },
-         destructive = true)
+        // The reason is asked with the rollback and kept in the audit log and on the policy (HIGH-02.4).
+        androidx.compose.material3.AlertDialog(onDismissRequest = { rollbackFor = null },
+            title = { Text(stringResource(R.string.ad_roll_back_policy, p.version)) },
+            text = {
+                androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(if (p.status == "active") stringResource(R.string.ad_every_phone_returns_at_once) else stringResource(R.string.ad_the_trial_s_phones_return))
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(R.string.ad_rb_reason_confirm, R.string.ad_rb_reason_read, R.string.ad_rb_reason_complaints, R.string.ad_rb_reason_wrong).forEach { r ->
+                            val text = stringResource(r)
+                            SabbaqChip(selected = rollbackReason == text, onClick = { rollbackReason = text }, label = { Text(text, maxLines = 1) })
+                        }
+                    }
+                    AdminField(stringResource(R.string.ad_rb_reason), rollbackReason, { rollbackReason = it.take(200) }, maxLength = 200)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = rollbackReason.trim().length >= 3, onClick = {
+                    val reason = rollbackReason.trim()
+                    rollbackFor = null; rollbackReason = ""
+                    act(if (ar) "تم التراجع عن السياسة ${p.version}." else "Policy ${p.version} rolled back.") { AdminEngine.rollback(p.version, reason) }
+                }) { Text(stringResource(R.string.ad_roll_back), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { rollbackFor = null }) { Text(stringResource(app.sabbaq.R.string.ss_cancel)) } })
+    }
+    if (blockAsk) {
+        val app = blockApp; val version = blockVersion.trim()
+        AdminConfirm(stringResource(R.string.ad_engine_block_title), stringResource(R.string.ad_engine_block_q, AdminFleet.appName(app, ar), version),
+            stringResource(R.string.ad_engine_block_btn), onConfirm = {
+                blockAsk = false
+                val d = AdminEngine.emergencyBlock(active, app, version, ar) ?: return@AdminConfirm
+                scope.launch {
+                    busy = true
+                    AdminEngine.saveWithDrops(d).fold({ s ->
+                        val v = s.version
+                        if (v == null) { draftErrors = s.errors; notice = failure(if (ar) "رُفض ملف الحظر: ${s.errors.joinToString("، ") { AdminEngine.errorLabel(it) }}" else "The block was refused: ${s.errors.joinToString(", ") { AdminEngine.errorLabel(it) }}") }
+                        else AdminEngine.rollout(v, emptyList(), 100, null).fold({ r ->
+                            notice = if (r == null) success(if (ar) "أُرسل الحظر (السياسة $v) لكل الهواتف؛ لا نقر على $version حتى يُرفع." else "The block (policy $v) went to every phone; no tap on $version until it is lifted.")
+                                else failure(AdminEngine.rolloutErrorLabel(r.error))
+                            blockVersion = ""; reload++
+                        }, { notice = session.failureOf(it, if (ar) "حُفظ الحظر ولم يُطرح؛ اطرحه من السجل." else "Saved but not sent; send it from the history.") })
+                    }, { notice = session.failureOf(it, if (ar) "تعذر الحظر." else "Could not block.") })
+                    busy = false
+                }
+            }, onDismiss = { blockAsk = false }, destructive = true)
     }
 }
 
@@ -353,6 +453,20 @@ private fun PolicyLine(p: EnginePolicyRow, stats: List<EngineStats>, failed: Boo
         (if (p.pilot.isNotEmpty()) (stringResource(R.string.ad_pilot_drivers, p.pilot.size)) else "") +
         (p.note?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium)
     StatsLine(stringResource(R.string.ad_last_24_hours), stats.firstOrNull { it.tag == p.tag }, failed)
+    // What it carries (HIGH-02.1): its code package, its screen profiles, and whether the guard still watches it.
+    p.code?.let { (v, mode) -> Text(stringResource(R.string.ad_engine_has_code, v, mode), style = MaterialTheme.typography.bodySmall) }
+    p.profiles.forEach { pr ->
+        Text(stringResource(R.string.ad_engine_profile_line, ltr(pr.id), AdminFleet.appName(pr.app, app.sabbaq.LocaleManager.isArabic()), ltr(pr.versions), pr.mode),
+            style = MaterialTheme.typography.bodySmall, color = if (pr.mode == "block") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    p.guardedUntil()?.let { Text(stringResource(R.string.ad_engine_guarded_until, formatDateTime(it)), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    // Where the guard stands on a rollout (NAIVE-02): when it began and when it is judged.
+    p.rolloutAt?.takeIf { p.candidate }?.let { at ->
+        Text(stringResource(R.string.ad_engine_rollout_since, formatDateTime(at)) +
+            (p.judgedAt()?.let { " · " + stringResource(if (p.dropsAck) R.string.ad_engine_judged_drop else R.string.ad_engine_judged_now, formatDateTime(it)) } ?: ""),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable
@@ -361,18 +475,29 @@ private fun StatsLine(label: String, s: EngineStats?, failed: Boolean) {
     // A failed load is not «no data yet» (review admin #20).
     Text(if (s == null && failed) "$label: " + stringResource(R.string.ad_stats_not_loaded)
         else if (s == null) "$label: " + (stringResource(R.string.ad_no_data_yet))
-        else stringResource(R.string.ad_devices_read_of_offers_confirmed, label, s.devices, pct(s.readRate), pct(s.confirmRate)),
+        // The confirmed share with its 95 % Wilson range while the count is small (§7.1), as the guard judges it (0097).
+        else stringResource(R.string.ad_devices_read_of_offers_confirmed, label, s.devices, pct(s.readRate),
+            app.sabbaq.admin.AppStats.pctRange(s.confirmed, s.confirmed + s.unconfirmed)),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
-private fun ReplaySummary(list: List<ReplayDiff>, ar: Boolean) {
+private fun ReplaySummary(all: List<ReplayDiff>, ar: Boolean) {
+    // By ride app, and the offers the draft loses first, in red (§8.1).
+    var appFilter by remember { mutableStateOf<String?>(null) }
+    val apps = all.map { it.provider }.distinct()
+    if (apps.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        (listOf<String?>(null) + apps).forEach { p ->
+            SabbaqChip(selected = appFilter == p, onClick = { appFilter = p }, label = { Text(p?.let { AdminFleet.appName(it, ar) } ?: stringResource(app.sabbaq.R.string.afe_target_all)) })
+        }
+    }
+    val list = all.filter { appFilter == null || it.provider == appFilter }
     val gained = list.count { !it.before.offer && it.after.offer }
     val lost = list.count { it.before.offer && !it.after.offer }
     val changed = list.count { it.changed }
     Text(stringResource(R.string.ad_samples_became_a_read_offer, list.size, gained, lost, changed),
         style = MaterialTheme.typography.titleSmall, color = if (lost > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-    list.filter { it.changed }.take(15).forEach { d ->
+    list.filter { it.changed }.sortedByDescending { it.before.offer && !it.after.offer }.take(15).forEach { d ->
         fun o(x: app.sabbaq.core.engine.SampleReplay.Outcome) = when {
             x.trip -> if (ar) "رحلة جارية" else "trip"
             x.offer -> (if (ar) "عرض" else "offer") + " ${x.minutes ?: "?"}${if (ar) "د" else "m"}" + (x.price?.let { " $it" } ?: "") +
@@ -384,8 +509,30 @@ private fun ReplaySummary(list: List<ReplayDiff>, ar: Boolean) {
             else -> x.miss ?: (if (ar) "ليس عرضًا" else "not an offer")
         }
         Text(stringResource(R.string.ad_replay_change, d.id, d.provider, o(d.before), o(d.after)),
-            style = MaterialTheme.typography.bodySmall)
+            style = MaterialTheme.typography.bodySmall,
+            color = if (d.before.offer && !d.after.offer) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
     }
+}
+
+/**
+ * The code engine on the phones in 24 hours (§8.2): per policy, how many loaded the package, ran it live, agreed with
+ * the built-in engine, differed, failed to load or were blocked; a high failure says to take the package back.
+ */
+@Composable
+private fun CodeEngineCard() {
+    var rows by remember { mutableStateOf<Result<List<AdminEngine.CodeOutcome>>?>(null) }
+    LaunchedEffect(Unit) { rows = AdminEngine.codeStats(24) }
+    val r = rows ?: return
+    r.onSuccess { list ->
+        if (list.isEmpty()) return@onSuccess
+        Text(stringResource(R.string.ad_engine_code_stats), style = MaterialTheme.typography.labelLarge)
+        list.groupBy { it.tag }.forEach { (tag, outs) ->
+            val failed = outs.filter { it.outcome in setOf("rc_load_fail", "rc_blocked", "rc_read_fail", "rc_machine_fail") }.sumOf { it.n }
+            Text("$tag: " + outs.joinToString(" · ") { "${it.outcome.removePrefix("rc_")} ${it.n}" },
+                style = MaterialTheme.typography.bodySmall, color = if (failed > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    r.onFailure { Text(stringResource(R.string.ad_engine_code_stats_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 }
 
 /** Who gets a draft first: chosen drivers (the administrator's own phone included) and a share of all drivers. */
@@ -393,7 +540,6 @@ private fun ReplaySummary(list: List<ReplayDiff>, ar: Boolean) {
 @Composable
 private fun RolloutDialog(session: AdminSession, p: EnginePolicyRow, onDone: (List<String>, Int, Int?) -> Unit, onDismiss: () -> Unit) {
     val ar = LocaleManager.isArabic()
-    val scope = rememberCoroutineScope()
     val me = SupabaseClient.accountId()
     var pilot by remember { mutableStateOf(listOfNotNull(me).associateWith { if (ar) "جوالي" else "My phone" }) }
     var pct by remember { mutableIntStateOf(0) }
@@ -405,7 +551,8 @@ private fun RolloutDialog(session: AdminSession, p: EnginePolicyRow, onDone: (Li
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.ad_try_policy, p.version)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Scrolls: with several pilot drivers the shares and the error left the screen (audit 21 MED-03.2).
+            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.ad_pilot_drivers_2), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     pilot.forEach { (id, name) -> SabbaqChip(selected = true, onClick = { pilot = pilot - id }, label = { Text("$name ✕") }) }
@@ -475,7 +622,7 @@ private fun ReadingDraft(draft: EngineDraft, onChange: (EngineDraft) -> Unit) {
     }
     AdminField(stringResource(R.string.ad_phrases_that_mean_minutes_one),
         draft.phrases, { onChange(draft.copy(phrases = it)) }, maxLength = 1200,
-        hint = stringResource(R.string.ad_example_less_than_a_minute))
+        hint = stringResource(R.string.ad_example_less_than_a_minute), singleLine = false, minLines = 4)
 }
 
 /**
@@ -509,7 +656,7 @@ private fun DecisionDraft(draft: EngineDraft, onChange: (EngineDraft) -> Unit) {
         }
     }
     AdminField(stringResource(R.string.ad_place_terms), draft.placeTerms, { onChange(draft.copy(placeTerms = it)) }, maxLength = 4000,
-        hint = stringResource(R.string.ad_place_terms_hint))
+        hint = stringResource(R.string.ad_place_terms_hint), singleLine = false, minLines = 4)
 }
 
 /**
@@ -535,8 +682,17 @@ private fun ScreensDraft(draft: EngineDraft, onChange: (EngineDraft) -> Unit) {
     Text(stringResource(R.string.ad_screen_profiles_json), style = MaterialTheme.typography.titleSmall)
     Text(stringResource(R.string.ad_each_profile_describes_a_ride),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    // Lines and a fixed-width face for a JSON array of up to 40 000 characters (audit 21 HIGH-03.1), and a check that
+    // formats it and names the first fault before saving.
     AdminField(stringResource(R.string.ad_profiles), draft.profiles, { onChange(draft.copy(profiles = it)) }, maxLength = 40_000, ltr = true,
-        hint = stringResource(R.string.ad_a_json_array_up_to))
+        hint = stringResource(R.string.ad_a_json_array_up_to), singleLine = false, minLines = 10, textStyle = monoStyle)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    TextButton(enabled = draft.profiles.isNotBlank(), onClick = {
+        AdminEngine.formatProfiles(draft.profiles).fold({ (text, errors) ->
+            onChange(draft.copy(profiles = text))
+            AdminToast.show(if (errors.isEmpty()) success(ctx.getString(R.string.ad_profiles_ok)) else failure(errors.take(5).joinToString("\n") { AdminEngine.errorLabel(it) }))
+        }, { AdminToast.show(failure(ctx.getString(R.string.ad_profiles_not_json) + " " + (it.message ?: ""))) })
+    }) { Text(stringResource(R.string.ad_profiles_format)) }
     Text(stringResource(R.string.ad_zones_and_places), style = MaterialTheme.typography.titleSmall)
     val z = EnginePolicy.DEFAULT.zones
     listOf(

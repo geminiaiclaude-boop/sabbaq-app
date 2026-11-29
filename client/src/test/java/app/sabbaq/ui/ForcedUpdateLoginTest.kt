@@ -18,7 +18,7 @@ class ForcedUpdateLoginTest {
     }
 
     @Test fun the_sign_in_card_offers_the_update() {
-        assertTrue(login.contains("onUpdate = if (!adminSignIn && errorMessage != null && SupabaseClient.appUpdateRequired)"))
+        assertTrue(login.contains("onUpdate = if (!restrictedSignIn && errorMessage != null && SupabaseClient.appUpdateRequired)"))
         assertTrue(login.contains("Text(stringResource(R.string.login_update_now))"))
         // The installer runs with the application context; the download page is the one public link (audit A4).
         assertTrue(login.contains("app.sabbaq.fleet.ApkUpdater.update(context.applicationContext, release)"))

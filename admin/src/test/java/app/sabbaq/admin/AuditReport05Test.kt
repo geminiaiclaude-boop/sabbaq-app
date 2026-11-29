@@ -44,8 +44,8 @@ class AuditReport05Test {
 
     /** H-03: the codes list is a function the payments role may call, not a table read it is refused. */
     @Test fun h03_codes_list_is_a_function() {
-        val repo = src("admin/AdminRepository.kt").substringAfter("suspend fun codes(offset: Int)").substringBefore("suspend fun ")
-        assertTrue("adminRpc(\"admin_list_codes\"" in repo)
+        val repo = src("admin/AdminRepository.kt").substringAfter("suspend fun codes(offset: Int").substringBefore("suspend fun ")
+        assertTrue("AdminNetwork.adminRpc(\"admin_list_codes\"" in repo)
         assertFalse("adminRead(\"activation_codes\"" in repo)
     }
 
@@ -101,7 +101,7 @@ class AuditReport05Test {
         val activity = src("admin/AdminActivity.kt")
         assertTrue("AdminRoute.SIGN_IN -> AdminInboxJob.signedOut(this@AdminActivity)" in activity)
         assertTrue("LaunchedEffect(panelOpen) { if (panelOpen) AdminInboxJob.schedule(this@AdminActivity) }" in activity)
-        assertTrue("NotificationCenter.accountRules = false" in src("admin/AdminApp.kt"))
+        assertTrue("NotificationCenter.init(this, accountRules = false)" in src("admin/AdminApp.kt"))
     }
 
     /** M-01: the push library's remaining parts and the map library's Vulkan requirement are not shipped in this app. */
@@ -125,7 +125,7 @@ class AuditReport05Test {
     /** M-02: «0» ends the promotion, as its label says, and is not refused. */
     @Test fun m02_zero_ends_the_promotion() {
         val p = src("ui/admin/AdminPaymentsCard.kt")
-        assertTrue("(promoDays.toIntOrNull() ?: -1) !in 0..365" in p)
+        assertTrue("(AdminInputs.normalizeDigits(promoDays).trim().toIntOrNull() ?: -1) !in 0..365" in p)
         assertTrue("put(\"promo_ends_at\", JsonNull)" in p)
     }
 
@@ -133,7 +133,8 @@ class AuditReport05Test {
     @Test fun m03_failures_have_a_way_out() {
         assertTrue("admin-stats-retry" in src("ui/admin/AdminStatsSection.kt"))
         assertTrue("list == null && notice != null -> SabbaqButton(" in src("ui/admin/AdminControlCards.kt"))
-        assertTrue("list == null && notice != null) SabbaqButton(" in src("ui/admin/AdminEngineSection.kt"))
+        // The engine list's failed load is its own state with a retry (audit 21 MED-03.3).
+        assertTrue("if (list == null && policiesFailed) {" in src("ui/admin/AdminEngineSection.kt"))
         val support = src("ui/admin/AdminSupportSection.kt")
         assertFalse("AdminRepository.react(id, reaction).getOrNull() == true" in support)
         assertTrue("stringResource(R.string.ad_load_failed_retry)" in support)
@@ -173,8 +174,8 @@ class AuditReport05Test {
         assertTrue("AdminCapNote(list.size, app.sabbaq.admin.AdminRepository.NOTIFICATIONS_CAP)" in src("ui/admin/AdminNotificationsSection.kt"))
         assertTrue("AdminCapNote(it.size, AdminFleet.SAMPLES_CAP)" in src("ui/admin/AdminFleetCards.kt"))
         // Paged on the server since 0138 (audit 15): every request is reachable, so no cap is said.
-        assertTrue("AdminPayments.requestsPage(status, search, rows.size)" in src("ui/admin/AdminPaymentsCard.kt"))
-        assertTrue("export.second >= AdminRepository.EXPORT_DRIVERS_CAP" in src("ui/admin/AdminDriversSection.kt"))
+        assertTrue("page(f.status, f.search, f.rows.size, f.country)" in src("admin/AdminActionGate.kt"))
+        assertTrue("n >= AdminRepository.EXPORT_DRIVERS_CAP" in src("ui/admin/AdminDriversSection.kt"))
         val sql = File("../supabase/migrations").listFiles()!!.filter { it.name.endsWith(".sql") }.joinToString("\n") { it.readText() }
         assertTrue("limit 20000" in sql)
     }
@@ -185,7 +186,7 @@ class AuditReport05Test {
         assertFalse("SabbaqA11yService" in rules)
         assertFalse("RemoteEngine" in rules)
         val login = client("ui/LoginScreen.kt")
-        assertTrue("if (adminSignIn) { errorMessage = context.getString(R.string.login_err_not_admin); return@launch }" in login)
+        assertTrue("if (restrictedSignIn) { errorMessage = restricted?.refused; return@launch }" in login)
     }
 
     /** N-01: a number typed with Arabic-Indic digits is read, never dropped to 0. */
@@ -210,7 +211,7 @@ class AuditReport05Test {
         val d = src("admin/AdminDiagnostics.kt")
         assertFalse("gate.atRaw >= progress.atRaw" in d)
         assertFalse("advice.startsWith(" in d)
-        assertTrue(AdminDiagnostics.READING_FAILURES == setOf("fare_missing", "price_missing"))
+        assertTrue(AdminDiagnostics.READING_FAILURES == setOf("fare_missing", "price_missing", "destination_missing"))
     }
 
     /** N-05: counts and totals past Int are read and written whole. */

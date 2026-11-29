@@ -41,7 +41,9 @@ data class AdminRevenueLine(val currency: String, val count: Int, val amountMino
 data class AdminRevenueMonth(val month: String, val transfers: List<AdminRevenueLine>, val codes: Int)
 
 /** One line of the audit log: who did what to whom, and when. */
-data class AdminAuditEntry(val id: Long, val at: Instant?, val action: String, val target: String?, val targetName: String?, val actor: String?, val detail: String?)
+/** [detail] is one line; [detailFull] every field, nested ones indented, for the row opened (audit 20 §8.14). */
+data class AdminAuditEntry(val id: Long, val at: Instant?, val action: String, val target: String?, val targetName: String?, val actor: String?, val detail: String?,
+                           val detailFull: String? = null)
 
 /** [actors]: who acted in the last 90 days (0113), id to name; the id «server» with no name is the server itself. */
 data class AdminAuditPage(val items: List<AdminAuditEntry>, val actions: List<String>, val actors: List<Pair<String, String?>> = emptyList())
@@ -121,7 +123,8 @@ object AdminControl {
         (o["items"] as? JsonArray).orEmpty().mapNotNull { e ->
             val r = e as? JsonObject ?: return@mapNotNull null
             AdminAuditEntry((r["id"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null, r.instant("at"), r.str("action") ?: return@mapNotNull null,
-                r.str("target"), r.str("target_name"), r.str("actor"), (r["detail"] as? JsonObject)?.takeIf { it.isNotEmpty() }?.let(::detailText))
+                r.str("target"), r.str("target_name"), r.str("actor"), (r["detail"] as? JsonObject)?.takeIf { it.isNotEmpty() }?.let(::detailText),
+                (r["detail"] as? JsonObject)?.takeIf { it.isNotEmpty() }?.let { detailFull(it) })
         },
         (o["actions"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content?.takeIf { a -> ACTION.matches(a) } },
         (o["actors"] as? JsonArray).orEmpty().mapNotNull { e ->
@@ -139,6 +142,31 @@ object AdminControl {
         val r = e as? JsonObject ?: return@mapNotNull null
         AdminAccount(r.str("user_id") ?: return@mapNotNull null, r.str("email"), r.str("phone"), r.instant("last_sign_in"), r.bool("me") == true,
             r.str("role") ?: "full")
+    }
+
+    /** Every field of an audit detail, one per line, objects and lists opened below their key. */
+    fun detailFull(e: kotlinx.serialization.json.JsonElement, indent: String = ""): String = when (e) {
+        is JsonObject -> e.entries.joinToString("\n") { (k, v) ->
+            if (v is JsonObject || v is JsonArray) "$indent$k:\n" + detailFull(v, "$indent  ") else "$indent$k: " + ((v as? JsonPrimitive)?.content ?: v.toString())
+        }
+        is JsonArray -> e.withIndex().joinToString("\n") { (i, v) ->
+            if (v is JsonObject || v is JsonArray) "$indent${i + 1}.\n" + detailFull(v, "$indent  ") else "$indent${i + 1}. " + ((v as? JsonPrimitive)?.content ?: v.toString())
+        }
+        else -> indent + ((e as? JsonPrimitive)?.content ?: e.toString())
+    }
+
+    /** The groups of the audit log's actions (audit 20 §8.14), so 70 kinds are read by what they touch. */
+    enum class ActionGroup { SECURITY, FINANCE, ZONES, ENGINE, OTHER }
+
+    fun actionGroup(action: String): ActionGroup {
+        val a = action.lowercase()
+        return when {
+            listOf("zone", "geocode", "places").any { it in a } -> ActionGroup.ZONES
+            listOf("payment", "refund", "code", "grant", "renew", "revenue", "offer", "commercial", "referral").any { it in a } -> ActionGroup.FINANCE
+            listOf("engine", "policy", "lexicon", "accept", "proposal", "autoheal", "profile", "learning", "sample", "release", "update").any { it in a } -> ActionGroup.ENGINE
+            listOf("block", "admin", "status", "access", "delete", "sign_out", "session", "phone", "password", "device", "role", "export").any { it in a } -> ActionGroup.SECURITY
+            else -> ActionGroup.OTHER
+        }
     }
 
     /** «key: value» pairs of an audit detail, short enough for one line. */
@@ -326,6 +354,11 @@ object AdminControl {
         "phone_password_reset_used" to "كلمة مرور جديدة برمز الإدارة",
         "seed_default_zones" to "المناطق الافتراضية الأولى",
         "set_global_zones" to "نشر مناطق الإدارة",
+        "zone_policy_rollback" to "الرجوع إلى إصدار سابق من المناطق",
+        "timing_autotune" to "تشغيل الضبط التلقائي للتوقيت أو إيقافه",
+        "geocode_forget_driver" to "نسيان عناوين سائق من الذاكرة المشتركة",
+        "geocode_purge_phones" to "تنظيف عناوين الهواتف الأحدث",
+        "geocode_forget" to "نسيان عنوان محفوظ",
         "set_zone_limits" to "حدود المناطق",
         "set_zone_categories" to "تبويبات المناطق الجاهزة",
     )
@@ -423,6 +456,11 @@ object AdminControl {
         "phone_password_reset_used" to "New password by the administration code",
         "seed_default_zones" to "Default zones seeded",
         "set_global_zones" to "Administration zones published",
+        "zone_policy_rollback" to "Zones restored to an earlier version",
+        "timing_autotune" to "Timing tuning switched on or off",
+        "geocode_forget_driver" to "A driver's addresses forgotten",
+        "geocode_purge_phones" to "Newest phone addresses cleared",
+        "geocode_forget" to "Stored address forgotten",
         "set_zone_limits" to "Zone limits",
         "set_zone_categories" to "Ready-zone tabs",
     )

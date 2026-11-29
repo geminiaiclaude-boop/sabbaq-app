@@ -63,7 +63,8 @@ import java.util.concurrent.TimeUnit
  */
 object SupabaseClient {
     private const val MAX_RESPONSE_BYTES = 256 * 1024
-    private const val ADMIN_RESPONSE_BYTES = 2 * 1024 * 1024
+    /** The largest raw answer [rpcRaw] and [readTable] accept (a whole page of a big list). */
+    const val LARGE_RESPONSE_BYTES = 2 * 1024 * 1024
     private const val MAX_ANON_KEY_LENGTH = 8 * 1024
     private const val ACCOUNT_DELETION_CONFIRMATION = "DELETE"
     // Read by SupabaseWire too, the server's answers (audit 03 I-01).
@@ -458,7 +459,7 @@ object SupabaseClient {
         if (refreshToken == null) sessions.clearIfMatches(token)
     }
 
-    private val ADMIN_NAME = Regex("^[a-z_]{3,48}$")
+    private val RPC_NAME = Regex("^[a-z_]{3,48}$")
 
     /** The signed-in account's id (the token's subject), for paths in its own storage folder. */
     fun accountId(): String? =
@@ -514,20 +515,22 @@ object SupabaseClient {
         }
     }
 
-    /** A receipt photo for the administration (the bucket's policy lets only admins read others'). */
-    suspend fun downloadReceipt(path: String): Result<ByteArray> {
-        if (!RECEIPT_PATH.matches(path)) return Result.failure(FeatureException(FeatureFailure.REJECTED))
-        return downloadObject("receipts", path, "image/jpeg", MAX_RECEIPT_BYTES)
-    }
-
     const val MAX_SUPPORT_BYTES = 2 * 1024 * 1024
 
     /**
-     * Uploads a support photo (JPEG) or voice note (AAC in MP4) into [folder] of the private
-     * «support» bucket (0033) and returns its path for the message: the driver writes only their
-     * own folder; the administration writes the driver's folder, which the server checks too.
+     * Uploads the driver's support photo (JPEG) or voice note (AAC in MP4) into their own folder of the private «support»
+     * bucket (0033) and returns its path for the message (audit 23 C-03: the folder was the caller's to choose).
      */
-    suspend fun uploadSupportFile(folder: String, bytes: ByteArray, audio: Boolean): Result<String> {
+    suspend fun uploadSupportFile(bytes: ByteArray, audio: Boolean): Result<String> {
+        val folder = accountId() ?: return Result.failure(FeatureException(FeatureFailure.SESSION))
+        return uploadSupportObject(folder, bytes, audio)
+    }
+
+    /**
+     * The same upload into [folder], which the bucket's policy decides the account may write (0033, 0124): the
+     * administration app's into a driver's folder goes through here, the drivers' app never names one.
+     */
+    suspend fun uploadSupportObject(folder: String, bytes: ByteArray, audio: Boolean): Result<String> {
         if (bytes.isEmpty() || bytes.size > MAX_SUPPORT_BYTES || !RECEIPT_FOLDER.matches(folder)) {
             return Result.failure(FeatureException(FeatureFailure.REJECTED))
         }
@@ -690,26 +693,25 @@ object SupabaseClient {
     }
 
     /**
-     * An administration RPC for the native admin screens. The server's require_admin() decides;
-     * the body comes back raw for the admin repository to parse.
+     * A signed-in RPC whose body comes back raw, up to [maxBytes] (audit 23 C-05: the transport only, named for no
+     * caller; the administration app's own network sits on it in :admin). The server decides what the account may call.
      */
-    suspend fun adminRpc(function: String, body: JsonObject = buildJsonObject { }): Result<String> {
-        if (!ADMIN_NAME.matches(function)) return Result.failure(FeatureException(FeatureFailure.REJECTED))
-        return featureCall({ token -> authenticatedRequest(endpoint("rest/v1/rpc/$function"), token, body.toString().toRequestBody(jsonMediaType)) }, ADMIN_RESPONSE_BYTES) { response ->
+    suspend fun rpcRaw(function: String, body: JsonObject = buildJsonObject { }, maxBytes: Int = LARGE_RESPONSE_BYTES): Result<String> {
+        if (!RPC_NAME.matches(function)) return Result.failure(FeatureException(FeatureFailure.REJECTED))
+        return featureCall({ token -> authenticatedRequest(endpoint("rest/v1/rpc/$function"), token, body.toString().toRequestBody(jsonMediaType)) }, maxBytes) { response ->
             if (response.isSuccessful) Result.success(response.body)
             else Result.failure(FeatureException.fromStatus(response.code, serverErrorDetail(response.body)))
         }
     }
 
-    /** Rows of one admin read plus, when asked for, the exact number of matching rows on the server. */
-    data class AdminPage(val body: String, val total: Long?)
+    /** Rows of one table read plus, when asked for, the exact number of matching rows on the server. */
+    data class TablePage(val body: String, val total: Long?)
 
     /**
-     * A read of an admin-visible table (RLS lets administrators select). [filters] are PostgREST
-     * column filters such as `revoked=eq.false`; [exactCount] asks the server for the full count
-     * so a capped response can never pass for a complete one.
+     * A read of a table the account's RLS lets it select. [filters] are PostgREST column filters such as
+     * `revoked=eq.false`; [exactCount] asks the server for the full count so a capped response never passes for a whole one.
      */
-    suspend fun adminRead(
+    suspend fun readTable(
         table: String,
         select: String,
         order: String,
@@ -717,9 +719,10 @@ object SupabaseClient {
         offset: Int = 0,
         filters: Map<String, String> = emptyMap(),
         exactCount: Boolean = false,
-    ): Result<AdminPage> {
-        if (!ADMIN_NAME.matches(table) || !Regex("^[a-z_,]{2,200}$").matches(select) || !Regex("^[a-z_]+\\.(asc|desc)$").matches(order) ||
-            filters.any { (column, condition) -> !ADMIN_NAME.matches(column) || !Regex("^(eq|is)\\.[a-z0-9_]{1,40}$").matches(condition) }) {
+        maxBytes: Int = LARGE_RESPONSE_BYTES,
+    ): Result<TablePage> {
+        if (!RPC_NAME.matches(table) || !Regex("^[a-z_,]{2,200}$").matches(select) || !Regex("^[a-z_]+\\.(asc|desc)$").matches(order) ||
+            filters.any { (column, condition) -> !RPC_NAME.matches(column) || !Regex("^(eq|is)\\.[a-z0-9_]{1,40}$").matches(condition) }) {
             return Result.failure(FeatureException(FeatureFailure.REJECTED))
         }
         return featureCall({ token ->
@@ -733,24 +736,21 @@ object SupabaseClient {
             requestBuilder(url).header("Authorization", "Bearer $token")
                 .apply { if (exactCount) header("Prefer", "count=exact") }
                 .get().build()
-        }, ADMIN_RESPONSE_BYTES) { response ->
+        }, maxBytes) { response ->
             if (!response.isSuccessful) return@featureCall Result.failure(FeatureException.fromStatus(response.code))
             val total = response.contentRange?.substringAfter('/', "")?.toLongOrNull()
             if (exactCount && total == null) Result.failure(FeatureException(FeatureFailure.UNAVAILABLE))
-            else Result.success(AdminPage(response.body, total))
+            else Result.success(TablePage(response.body, total))
         }
     }
 
-    /**
-     * Whether the signed-in account is an administrator right now. The native admin screen asks
-     * once on entry; every admin call is still checked by the server's require_admin().
-     */
-    suspend fun adminAccess(): Result<Boolean> {
-        val snapshot = sessions.snapshot() ?: return Result.failure(FeatureException(FeatureFailure.SESSION))
-        return adminRpc("is_admin").mapCatching { body ->
-            if (sessions.snapshot()?.generation != snapshot.generation) throw FeatureException(FeatureFailure.SESSION)
-            json.parseToJsonElement(body).jsonPrimitive.booleanOrNull ?: throw FeatureException(FeatureFailure.UNAVAILABLE)
-        }
+    /** Which sign-in the session is (it changes with every sign-in and sign-out), to drop an answer for an older one. */
+    fun sessionGeneration(): Long? = sessions.snapshot()?.generation?.toLong()
+
+    /** A private file of [bucket] the account's storage policy lets it read, up to [maxBytes]. */
+    suspend fun downloadPrivateObject(bucket: String, path: String, accept: String, maxBytes: Int): Result<ByteArray> {
+        if (!RPC_NAME.matches(bucket) || path.isBlank() || path.contains("..")) return Result.failure(FeatureException(FeatureFailure.REJECTED))
+        return downloadObject(bucket, path, accept, maxBytes)
     }
 
     /** يمكّن مسار تسجيل خروج مستقبلي من إبطال الجلسة الذاكرية صراحةً. */
@@ -797,14 +797,13 @@ object SupabaseClient {
     suspend fun restoreSession(): Result<Boolean> = resume(licence = true)
 
     /**
-     * The administration app's resume (owner, 2026-11-23): the same exchange of the saved refresh token, without the
-     * licence check and its device binding, since an administrator is not a driver of this phone. True once the session
-     * is back; the caller then asks [adminAccess] whether the account is still an administrator.
+     * The saved session's resume without the licence check and its device binding (the administration app's, owner
+     * 2026-11-23): the same exchange of the refresh token. True once the session is back; the caller decides the rest.
      */
-    suspend fun restoreAdminSession(): Result<Boolean> = resume(licence = false)
+    suspend fun resumeWithoutLicence(): Result<Boolean> = resume(licence = false)
 
-    /** Keeps an administrator signed in for the administration app's next start, once [adminAccess] said yes. */
-    fun persistAdminSession(deviceId: String): Boolean {
+    /** Keeps the current session for the next start of an app that signs in without a licence. */
+    fun keepSession(deviceId: String): Boolean {
         val safeDeviceId = NetworkInputValidator.deviceId(deviceId) ?: return false
         if (sessions.snapshot() == null || refreshToken == null) return false
         persistSession(safeDeviceId)
@@ -1207,9 +1206,9 @@ object SupabaseClient {
         // An administrator's account is refused by the server too (admin_account): its files are not deleted first
         // (audit A4-04), so the server is asked before anything goes. A banned account's files are kept by the storage
         // policy itself (0050).
-        if (adminAccess().getOrNull() != false) return Result.failure(ClientRequestException(
-            if (LocaleManager.isArabic()) "تعذر التحقق من الحساب قبل حذفه، أو هو حساب إدارة لا يُحذف من التطبيق. تحقق من الاتصال ثم أعد المحاولة، أو تواصل مع مسؤول النظام."
-            else "Could not check the account before deleting it, or it is an administration account, which the app does not delete. Check the connection and try again, or contact the system administrator."))
+        // An administration account is refused by delete_my_account itself («admin_account», 0137) before anything goes,
+        // and the files go only after the server deleted the account: the drivers' app asks no administration question
+        // first (audit 23 C-01: that question kept the whole admin RPC in the drivers' APK).
         // The account first, its files after (audit 03 H-04, as the administration's deletion, A6-04): files deleted first
         // were gone for good when the deletion itself then failed on the network. The files go with the token still in
         // memory; any a failed request leaves, no row names any more, so the daily orphan cleanup takes them
@@ -1238,7 +1237,7 @@ object SupabaseClient {
             } else {
                 Result.failure(ClientRequestException(
                     when (result["error"]?.jsonPrimitive?.contentOrNull) {
-                        "admin_account" -> "حسابات الإدارة لا تُحذف من التطبيق؛ تواصل مع مسؤول النظام."
+                        "admin_account" -> "لا يمكن حذف هذا الحساب من التطبيق؛ تواصل مع إدارة سبّاق."
                         "account_blocked" -> if (LocaleManager.isArabic()) "لا يمكن حذف حساب محظور من التطبيق. تواصل مع إدارة سبّاق." else "A blocked account cannot be deleted from the app. Contact Sabbaq's administration."
                         "not_found" -> "لم يعد هذا الحساب موجودًا."
                         else -> "تعذر حذف الحساب الآن. حاول مجددًا بعد قليل."
@@ -1278,7 +1277,12 @@ object SupabaseClient {
         }
     }
 
-    suspend fun isAdmin(token: String): Result<Boolean> {
+    /**
+     * A yes-or-no RPC asked with a just-issued [token] (a sign-in's own, before the session is kept): the administration
+     * app's role check (audit 23 A-07), named for no caller here.
+     */
+    suspend fun rpcBooleanWithToken(function: String, token: String): Result<Boolean> {
+        if (!RPC_NAME.matches(function)) return invalidInput("اسم الدالة غير صالح")
         val given = NetworkInputValidator.token(token)
             ?: return invalidInput("رمز الجلسة غير صالح")
         // The session's newest token when the screen's was renewed meanwhile (audit 03 M-01).
@@ -1286,14 +1290,14 @@ object SupabaseClient {
 
         return networkCall {
             val request = authenticatedRequest(
-                endpoint("rest/v1/rpc/is_admin"),
+                endpoint("rest/v1/rpc/$function"),
                 safeToken,
                 "{}".toRequestBody(jsonMediaType)
             )
             val response = execute(request)
             if (response.code == 401) dropUnrenewable(safeToken)
             if (!response.isSuccessful) {
-                return@networkCall httpFailure("التحقق من صلاحية المشرف", response)
+                return@networkCall httpFailure("التحقق من الحساب", response)
             }
 
             val value = try {
@@ -1302,7 +1306,7 @@ object SupabaseClient {
                 null
             }
             if (value == null) {
-                Result.failure(ClientRequestException("استجابة التحقق من صلاحية المشرف غير صالحة"))
+                Result.failure(ClientRequestException("استجابة التحقق من الحساب غير صالحة"))
             } else {
                 Result.success(value)
             }

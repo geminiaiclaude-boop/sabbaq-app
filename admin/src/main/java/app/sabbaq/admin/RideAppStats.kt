@@ -27,7 +27,7 @@ data class RideAppShare(
 
 /** One Sabbaq build's taps on a ride app (0081); [running] = at or above the forced minimum. */
 data class RideAppBuild(val appVersion: String, val running: Boolean, val taps: Long, val confirmed: Long) {
-    val rate: Int? get() = if (taps > 0) (confirmed * 100 / taps).toInt() else null
+    val rate: Int? get() = AdminMath.pct(confirmed, taps)
 }
 
 data class AdminRideAppStats(val days: Int, val reporting: Long, val active: Long, val multi: Long, val apps: List<RideAppShare>,
@@ -41,15 +41,7 @@ data class AdminRideAppStats(val days: Int, val reporting: Long, val active: Lon
 object RideAppStats {
     val PROVIDERS = listOf("jeeny" to "j", "bolt" to "b", "petra" to "p")
 
-    fun name(provider: String): String {
-        val ar = LocaleManager.isArabic()
-        return when (provider) {
-            "jeeny" -> if (ar) "جيني" else "Jeeny"
-            "bolt" -> if (ar) "بولت" else "Bolt"
-            "petra" -> if (ar) "بترا" else "Petra"
-            else -> provider
-        }
-    }
+    fun name(provider: String): String = AdminFleet.appName(provider, LocaleManager.isArabic())
 
     private fun JsonObject.long(k: String) = (this[k] as? JsonPrimitive)?.longOrNull ?: 0L
 
@@ -91,7 +83,7 @@ object RideAppStats {
     /** The builds that run decide the rate: a build the forced update stopped does not make an app look broken. */
     fun taps(s: RideAppShare): Long = s.tapsRunning ?: s.taps
     fun confirmed(s: RideAppShare): Long = s.confirmedRunning ?: s.confirmed
-    fun confirmRate(s: RideAppShare): Int? = taps(s).takeIf { it > 0 }?.let { (confirmed(s) * 100 / it).toInt() }
+    fun confirmRate(s: RideAppShare): Int? = AdminMath.pct(confirmed(s), taps(s))
 
     /** The confirmed-accepts row: its label says whether the stopped builds are out of it. */
     fun confirmedLabel(s: RideAppShare): String {
@@ -120,10 +112,13 @@ object RideAppStats {
         val ranked = stats.apps.filter { drivers(it) > 0 }.sortedByDescending { drivers(it) }
         if (ranked.isEmpty()) return if (ar) "لا بيانات بعد: تصل من النسخة الجديدة كل 6 ساعات، ومن الطلبات التي يراها السائقون."
             else "No data yet: it comes from the new version every 6 hours, and from the offers drivers see."
-        val total = ranked.sumOf { drivers(it) }.coerceAtLeast(1)
+        // The drivers who reported their apps, each once: a driver with two apps counted twice made the top app's share
+        // smaller than it is (HIGH-05.4). The sum only when the reporting count is missing or smaller (an older server).
+        val sum = ranked.sumOf { drivers(it) }
+        val total = (if (stats.reporting >= ranked.maxOf { drivers(it) }) stats.reporting else sum).coerceAtLeast(1)
         val top = ranked.first()
-        val share = (drivers(top) * 100 / total).toInt()
-        val weak = ranked.firstOrNull { s -> confirmRate(s)?.let { it < 60 && taps(s) >= 10 } == true }
+        val share = AdminMath.pct(drivers(top), total) ?: 0
+        val weak = ranked.firstOrNull { s -> confirmRate(s)?.let { it < AdminMath.CONFIRM_BAD && taps(s) >= AdminMath.MIN_TAPS } == true }
         val head = if (ar) "ركّز على ${name(top.provider)}: عليه ${drivers(top)} سائق (${share}% ممن نعرف تطبيقهم)، منهم ${maxOf(top.installedPaying, top.seeingPaying)} مشترك."
             else "Focus on ${name(top.provider)}: ${drivers(top)} drivers use it (${share}% of those we know), ${maxOf(top.installedPaying, top.seeingPaying)} of them paying."
         val tail = weak?.let { w ->

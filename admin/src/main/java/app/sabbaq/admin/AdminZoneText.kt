@@ -14,7 +14,8 @@ import kotlinx.serialization.json.doubleOrNull
  * here with the zone and the reason instead of a bare server rejection.
  */
 object AdminZoneText {
-    val CATEGORIES = listOf("airport", "hospital", "embassy", "government", "other")
+    /** The built-in tabs: SharedZones' own list, one source (audit 20 D-03). */
+    val CATEGORIES = app.sabbaq.core.engine.zones.SharedZones.CATEGORIES
     private val CITY = Regex("^[a-z0-9_-]{1,40}$")
 
     /** Null when [text] is a valid zone list, else why not (Arabic or English); [categories] are the tabs a zone may take. */

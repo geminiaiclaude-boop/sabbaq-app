@@ -684,7 +684,7 @@ internal data class CustomerTrialPresentation(
 internal object DeletionErrorText {
     private val ENGLISH = mapOf(
         "انتهت الجلسة؛ سجّل الدخول من جديد" to "Your session ended; sign in again.",
-        "حسابات الإدارة لا تُحذف من التطبيق؛ تواصل مع مسؤول النظام." to "Administration accounts are not deleted from the app; contact the system administrator.",
+        "لا يمكن حذف هذا الحساب من التطبيق؛ تواصل مع إدارة سبّاق." to "This account cannot be deleted from the app; contact Sabbaq's administration.",
         "لم يعد هذا الحساب موجودًا." to "This account no longer exists.",
         "لا يمكن حذف حساب محظور من التطبيق. تواصل مع إدارة سبّاق." to "A blocked account cannot be deleted from the app. Contact Sabbaq's administration.",
         "تعذر حذف صور الإيصالات. تحقق من الاتصال ثم أعد المحاولة." to "Could not delete the receipt photos. Check the connection and try again.",

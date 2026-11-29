@@ -18,7 +18,7 @@ class VersionReportViewTest {
     @Test fun the_accept_rate_is_confirmed_of_taps() {
         assertEquals(90, VersionReportView.acceptRate(row()))
         assertEquals("before 0093, of matched offers", 45, VersionReportView.acceptRate(row(taps = null)))
-        assertEquals(98, VersionReportView.readRate(row()))
+        assertEquals(99, VersionReportView.readRate(row()))
     }
 
     @Test fun each_build_has_a_verdict() {
@@ -33,7 +33,7 @@ class VersionReportViewTest {
     @Test fun every_number_is_named() {
         val facts = VersionReportView.facts(row()).toMap()
         assertEquals("90% · 18 من 20 نقرة", facts["القبول المؤكد"])
-        assertEquals("4 جهاز · 4 سائق", facts["الأجهزة والسائقون"])
+        assertEquals("4 أجهزة · 4 سائقين", facts["الأجهزة والسائقون"])
         assertTrue(facts.getValue("إيقاف أندرويد لسبّاق"), "0.1 لكل جهاز يوميًا" in facts.getValue("إيقاف أندرويد لسبّاق"))
     }
 

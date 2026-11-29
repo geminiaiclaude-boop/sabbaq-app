@@ -92,6 +92,7 @@ internal sealed interface HomeTarget {
     data class Drivers(val filter: DriverFilter, val query: String = "") : HomeTarget
     data object PaymentRequests : HomeTarget
     data object Revenue : HomeTarget
+    data object Codes : HomeTarget
     data object Support : HomeTarget
     data object Learning : HomeTarget
     data object GroupMessage : HomeTarget
@@ -138,12 +139,16 @@ internal fun AdminHomeSection(home: AdminHome?, failure: String?, refreshing: Bo
             return@LazyColumn
         }
         item(key = "waiting") {
+            var lowCodes by remember { mutableStateOf<List<Pair<Int, Int>>>(emptyList()) }
+            LaunchedEffect(home) { if (reaches(HomeTarget.Codes)) AdminRepository.codeBatches().onSuccess { lowCodes = it.low } }
             SabbaqCard(title = stringResource(R.string.ad_waiting_for_you), modifier = Modifier.testTag("admin-home-waiting")) {
                 val rows = buildList {
                     if (home.pendingPayments > 0) add(Triple(stringResource(R.string.ad_transfers_to_review), home.pendingPayments, HomeTarget.PaymentRequests))
                     if (home.supportOpen > 0) add(Triple(stringResource(R.string.ad_unread_support_chats_messages, home.supportUnread), home.supportOpen, HomeTarget.Support))
                     if (home.learningWaiting > 0) add(Triple(stringResource(R.string.ad_words_waiting_for_approval), home.learningWaiting, HomeTarget.Learning))
                     if (home.expiring3d > 0) add(Triple(stringResource(R.string.ad_access_ending_within_3_days), home.expiring3d, HomeTarget.Drivers(DriverFilter.EXPIRING)))
+                    // A duration under the administration's own level (0145, audit 20 §8.7).
+                    lowCodes.forEach { (d, n) -> add(Triple(stringResource(R.string.ad_codes_low_home, d), n, HomeTarget.Codes)) }
                 }
                 if (rows.isEmpty()) Text(stringResource(R.string.ad_nothing_waits_for_you_now), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -272,6 +277,14 @@ internal fun AdminAuditSection(session: AdminSession) {
     var notice by remember { mutableStateOf<AdminNotice?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
+    // A target, a driver's name or a word of the details, and the chips' own filter (audit 20 N-02: 70 actions in a row).
+    var query by rememberSaveable { mutableStateOf("") }
+    var actionFilter by rememberSaveable { mutableStateOf("") }
+    // The period read (null = all) and the group of actions the chips show (audit 20 §8.14).
+    var fromDays by rememberSaveable { mutableStateOf<Int?>(null) }
+    var group by rememberSaveable { mutableStateOf<AdminControl.ActionGroup?>(null) }
+    // The rows opened to their whole detail.
+    val opened = remember { androidx.compose.runtime.mutableStateListOf<Long>() }
 
     // Each load is numbered: an answer for filters no longer on screen is dropped, and a row is never twice in the list
     // (audit A6-06: a repeated id crashed the list's keys).
@@ -279,7 +292,7 @@ internal fun AdminAuditSection(session: AdminSession) {
     suspend fun load(before: Long?) {
         val mine = if (before == null) ++generation else generation
         loading = true
-        AdminRepository.auditLog(before, action, PAGE, actor).fold({ page ->
+        AdminRepository.auditLog(before, action, PAGE, actor, query, fromDays).fold({ page ->
             if (mine != generation) return@fold
             items = if (before == null) page.items else (items + page.items).distinctBy { it.id }
             if (page.actions.isNotEmpty()) actions = page.actions
@@ -288,34 +301,46 @@ internal fun AdminAuditSection(session: AdminSession) {
         }, { notice = session.failureOf(it, if (ar) "تعذر تحميل سجل التدقيق." else "Could not load the audit log.") })
         loading = false
     }
-    LaunchedEffect(action, actor, reload) { load(null) }
-    // The log as a file with the filters on screen (0123).
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var exportDays by rememberSaveable { mutableIntStateOf(30) }
-    var exporting by remember { mutableStateOf(false) }
-    var pendingCsv by remember { mutableStateOf<Pair<String, Int>?>(null) }
-    val saveFile = app.sabbaq.ui.rememberLauncherOrNull(
-        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        val export = pendingCsv
-        pendingCsv = null
-        if (uri == null || export == null) return@rememberLauncherOrNull
-        scope.launch {
-            val written = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(export.first.toByteArray(Charsets.UTF_8)) } != null }
-                    .getOrDefault(false)
-            }
-            notice = if (written) success(if (ar) "حُفظ ملف فيه ${export.second} سطرًا من سجل التدقيق." else "Saved a file with ${export.second} audit rows.")
-                else failure(if (ar) "تعذر حفظ الملف في الموقع المختار." else "Could not save the file at the chosen location.")
-        }
+    LaunchedEffect(action, actor, reload, query, fromDays) {
+        if (query.isNotBlank()) kotlinx.coroutines.delay(400)
+        load(null)
     }
+    // The log as a file with the filters on screen (0123).
+    var exportDays by rememberSaveable { mutableIntStateOf(30) }
+    // Read page by page into a cache file with the filters on screen, then saved or shared (audit 20 U-03).
+    val export = rememberAdminExport(session)
+    val exporting = export.progress != null
 
     LazyColumn(Modifier.fillMaxSize().testTag("admin-audit"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item(key = "head") {
             SabbaqCard(title = stringResource(R.string.ad_audit_log),
                 subtitle = stringResource(R.string.ad_who_changed_what_and_when)) {
+                AdminField(stringResource(R.string.ad_audit_search), query, { query = it.take(60) }, maxLength = 60,
+                    modifier = Modifier.testTag("admin-audit-search"))
+                AdminField(stringResource(R.string.ad_audit_action_filter), actionFilter, { actionFilter = it.take(30) }, maxLength = 30)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (listOf<AdminControl.ActionGroup?>(null) + AdminControl.ActionGroup.entries).forEach { g ->
+                        SabbaqChip(selected = group == g, onClick = { group = g }, label = { Text(stringResource(when (g) {
+                            null -> R.string.ad_audit_group_all
+                            AdminControl.ActionGroup.SECURITY -> R.string.ad_audit_group_security
+                            AdminControl.ActionGroup.FINANCE -> R.string.ad_audit_group_finance
+                            AdminControl.ActionGroup.ZONES -> R.string.ad_audit_group_zones
+                            AdminControl.ActionGroup.ENGINE -> R.string.ad_audit_group_engine
+                            AdminControl.ActionGroup.OTHER -> R.string.ad_audit_group_other
+                        }), maxLines = 1) })
+                    }
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf<Int?>(null, 1, 7, 30, 90).forEach { d ->
+                        SabbaqChip(selected = fromDays == d, onClick = { fromDays = d },
+                            label = { Text(if (d == null) stringResource(R.string.ad_audit_period_all) else stringResource(R.string.ad_audit_period_days, d), maxLines = 1) })
+                    }
+                }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     SabbaqChip(selected = action == null, onClick = { action = null }, label = { Text(stringResource(app.sabbaq.R.string.afe_target_all)) })
-                    actions.forEach { a -> SabbaqChip(selected = action == a, onClick = { action = a }, label = { Text(AdminControl.actionLabel(a), maxLines = 1) }) }
+                    actions.filter { (group == null || AdminControl.actionGroup(it) == group) &&
+                            (actionFilter.isBlank() || AdminControl.actionLabel(it).contains(actionFilter.trim(), ignoreCase = true)) || action == it }
+                        .forEach { a -> SabbaqChip(selected = action == a, onClick = { action = a }, label = { Text(AdminControl.actionLabel(a), maxLines = 1) }) }
                 }
                 // Who did it (0113): every administrator who acted in 90 days, and the server's own changes.
                 if (actors.isNotEmpty()) {
@@ -336,14 +361,9 @@ internal fun AdminAuditSection(session: AdminSession) {
                     }
                 }
                 SabbaqButton(stringResource(R.string.ad_audit_export), style = SabbaqButtonStyle.Secondary, busy = exporting,
-                    enabled = !exporting && saveFile != null, modifier = Modifier.testTag("admin-audit-export"), onClick = {
-                        scope.launch {
-                            exporting = true
-                            AdminRepository.exportAudit(exportDays, action, actor).fold(
-                                { csv -> pendingCsv = csv; saveFile?.launch("sabbaq_audit.csv") },
-                                { notice = session.failureOf(it, if (ar) "تعذر تصدير سجل التدقيق." else "Could not export the audit log.") })
-                            exporting = false
-                        }
+                    enabled = !exporting, modifier = Modifier.testTag("admin-audit-export"), onClick = {
+                        val d = exportDays; val a = action; val by = actor
+                        export.start("sabbaq_audit_${d}d.csv") { progress -> AdminRepository.exportAudit(d, a, by, progress) }
                     })
                 AdminNoticeLine(notice)
             }
@@ -360,7 +380,11 @@ internal fun AdminAuditSection(session: AdminSession) {
                 Text(listOfNotNull(e.actor?.let { (stringResource(R.string.ad_by)) + it }, (e.targetName ?: e.target?.take(40))?.let { (stringResource(R.string.ad_on)) + it })
                     .joinToString(" · ").ifEmpty { stringResource(R.string.ad_server) },
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                e.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                // A tap opens the whole detail, every field on its line (audit 20 §8.14: it was cut at 160 characters).
+                if (e.detailFull != null && e.id in opened) Text(e.detailFull, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.fillMaxWidth().clickable { opened.remove(e.id) })
+                else e.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().clickable { opened.add(e.id) }) }
                 HorizontalDivider(Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
@@ -386,6 +410,8 @@ internal fun AdminAdminsCard(session: AdminSession) {
     var notice by remember { mutableStateOf<AdminNotice?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var confirmAdd by remember { mutableStateOf(false) }
+    var confirmRole by remember { mutableStateOf<Pair<AdminAccount, String>?>(null) }
+    var newRole by remember { mutableStateOf(AdminRoles.SUPPORT) }
     var confirmRemove by remember { mutableStateOf<AdminAccount?>(null) }
     // A failed load said «loading» for ever with no way to try again (review admin #10).
     var loadFailed by remember { mutableStateOf(false) }
@@ -429,14 +455,9 @@ internal fun AdminAdminsCard(session: AdminSession) {
                             if (!a.me && session.role == AdminRoles.FULL) Row(Modifier.horizontalScroll(rememberScrollState()).testTag("admin-role-${a.userId}"),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 AdminRoles.ALL.forEach { r ->
+                                    // A role changes only after its own confirmation (audit 20 H-05: a tap while scrolling made an owner).
                                     SabbaqChip(selected = a.role == r, enabled = !busy, label = { Text(AdminRoles.label(r)) }, onClick = {
-                                        if (r != a.role) scope.launch {
-                                            busy = true
-                                            AdminRepository.setAdminRole(a.userId, r).fold(
-                                                { notice = success(if (ar) "صلاحيات ${a.label}: ${AdminRoles.label(r)}." else "${a.label}: ${AdminRoles.label(r)}."); reload++ },
-                                                { notice = session.failureOf(it, if (ar) "لم تتغير الصلاحيات." else "The role did not change.") })
-                                            busy = false
-                                        }
+                                        if (r != a.role) confirmRole = a to r
                                     })
                                 }
                             }
@@ -456,6 +477,24 @@ internal fun AdminAdminsCard(session: AdminSession) {
                         }
                     }
                 }
+                // What each role opens, section by section (audit 20 §8.15), from the same lists the panel and the server use.
+                var matrix by rememberSaveable { mutableStateOf(false) }
+                TextButton(onClick = { matrix = !matrix }) { Text(stringResource(if (matrix) R.string.ad_roles_matrix_hide else R.string.ad_roles_matrix)) }
+                if (matrix) Column(Modifier.fillMaxWidth().testTag("admin-roles-matrix")) {
+                    Row { Text("", Modifier.weight(1.4f)); AdminRoles.ALL.forEach { r -> Text(AdminRoles.label(r), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium) } }
+                    AdminSection.entries.forEach { s ->
+                        Row {
+                            Text(stringResource(s.labelRes), Modifier.weight(1.4f), style = MaterialTheme.typography.bodySmall)
+                            AdminRoles.ALL.forEach { r ->
+                                val has = s in AdminRoles.sections(r)
+                                Text(if (has) "✓" else "—", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                                    color = if (has) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+                // The new administrator's role is chosen before adding, the least one by default (audit 20 H-05).
+                AdminChoice(stringResource(R.string.ad_new_admin_role), AdminRoles.ALL.map { it to AdminRoles.label(it) }, newRole, { newRole = it }, enabled = !busy)
                 AdminField(stringResource(R.string.ad_new_administrator_s_e_mail), identity, { identity = it }, maxLength = 120,
                     ltr = true, enabled = !busy, hint = stringResource(R.string.ad_an_account_that_has_signed),
                     modifier = Modifier.testTag("admin-add-identity"))
@@ -470,12 +509,12 @@ internal fun AdminAdminsCard(session: AdminSession) {
     }
     if (confirmAdd) AdminConfirm(
         title = stringResource(R.string.ad_add_an_administrator),
-        text = stringResource(R.string.ad_will_have_the_full_panel, identity.trim()),
+        text = stringResource(R.string.ad_will_have_the_role, identity.trim(), AdminRoles.label(newRole), AdminRoles.describe(newRole)),
         confirm = stringResource(R.string.ad_add),
         onConfirm = {
             scope.launch {
                 busy = true
-                AdminRepository.addAdmin(identity).fold({ r ->
+                AdminRepository.addAdmin(identity, newRole).fold({ r ->
                     notice = if (r.error == null) success(if (ar) "أُضيف المدير: ${r.added ?: ""}" else "Administrator added: ${r.added ?: ""}").also { identity = ""; reload++ }
                         else failure(reason(r.error))
                 }, { notice = session.failureOf(it, if (ar) "تعذرت الإضافة." else "Could not add.") })
@@ -484,6 +523,23 @@ internal fun AdminAdminsCard(session: AdminSession) {
         },
         onDismiss = { confirmAdd = false },
      destructive = true)
+    confirmRole?.let { (a, r) ->
+        AdminConfirm(
+            title = stringResource(R.string.ad_change_role_t),
+            text = stringResource(R.string.ad_change_role_q, a.label, AdminRoles.label(a.role), AdminRoles.label(r), AdminRoles.describe(r)),
+            confirm = stringResource(R.string.ad_change_role),
+            onConfirm = {
+                confirmRole = null
+                scope.launch {
+                    busy = true
+                    AdminRepository.setAdminRole(a.userId, r).fold(
+                        { notice = success(if (ar) "صلاحيات ${a.label}: ${AdminRoles.label(r)}." else "${a.label}: ${AdminRoles.label(r)}."); reload++ },
+                        { notice = session.failureOf(it, if (ar) "لم تتغير الصلاحيات." else "The role did not change.") })
+                    busy = false
+                }
+            },
+            onDismiss = { confirmRole = null }, destructive = true)
+    }
     confirmRemove?.let { a ->
         AdminConfirm(
             title = stringResource(R.string.ad_remove_an_administrator),
@@ -514,7 +570,15 @@ private fun AdminLockSettings(onLockNow: () -> Unit) {
     val prefs = remember { context.getSharedPreferences(app.sabbaq.admin.AdminPrefs.FILE, android.content.Context.MODE_PRIVATE) }
     var idle by remember { mutableStateOf(prefs.getLong(app.sabbaq.admin.AdminPrefs.IDLE_MS, AdminSession.IDLE_LIMIT_MILLIS)) }
     var quiet by remember { mutableStateOf(prefs.getBoolean(app.sabbaq.admin.AdminPrefs.QUIET_NIGHTS, false)) }
+    var secure by remember { mutableStateOf(prefs.getBoolean(app.sabbaq.admin.AdminPrefs.SECURE_SCREEN, false)) }
+    // The phone the panel runs on (audit 22 §4.1): no screen lock leaves the lock without a guard, and USB debugging lets
+    // a connected computer read the screen.
+    val keyguard = remember { context.getSystemService(android.app.KeyguardManager::class.java) }
+    val noLock = keyguard?.isDeviceSecure != true
+    val adb = remember { runCatching { android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.ADB_ENABLED, 0) == 1 }.getOrDefault(false) }
     app.sabbaq.ui.SabbaqCard(title = stringResource(R.string.ad_lock_title)) {
+        if (noLock) Text(stringResource(R.string.ad_device_no_lock), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        if (adb) Text(stringResource(R.string.ad_device_adb), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf(60_000L, 5 * 60_000L, 15 * 60_000L).forEach { ms ->
                 app.sabbaq.ui.SabbaqChip(selected = idle == ms, onClick = {
@@ -526,6 +590,13 @@ private fun AdminLockSettings(onLockNow: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.Switch(checked = quiet, onCheckedChange = { quiet = it; prefs.edit().putBoolean(app.sabbaq.admin.AdminPrefs.QUIET_NIGHTS, it).apply() })
             Text(stringResource(R.string.ad_quiet_nights), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Switch(checked = secure, onCheckedChange = {
+                secure = it; prefs.edit().putBoolean(app.sabbaq.admin.AdminPrefs.SECURE_SCREEN, it).apply()
+                (context as? android.app.Activity)?.let(app.sabbaq.admin.AdminActivity::applySecureScreen)
+            })
+            Text(stringResource(R.string.ad_secure_screen), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp))
         }
         app.sabbaq.ui.SabbaqButton(stringResource(R.string.ad_lock_now), onClick = onLockNow, style = app.sabbaq.ui.SabbaqButtonStyle.Secondary,
             modifier = Modifier.testTag("admin-lock-now"))

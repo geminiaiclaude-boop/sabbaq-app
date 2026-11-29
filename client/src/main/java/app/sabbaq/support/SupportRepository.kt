@@ -321,7 +321,7 @@ object SupportRepository {
             val uploaded = when {
                 folder == null -> Result.failure(SupabaseClient.FeatureException(SupabaseClient.FeatureFailure.SESSION))
                 bytes == null -> Result.failure(SupabaseClient.FeatureException(SupabaseClient.FeatureFailure.REJECTED))
-                else -> SupabaseClient.uploadSupportFile(folder, bytes, audio)
+                else -> SupabaseClient.uploadSupportFile(bytes, audio)
             }
             val path = uploaded.getOrNull()
             val gone = synchronized(lock) { outbox.pending.none { it.clientId == message.clientId } }

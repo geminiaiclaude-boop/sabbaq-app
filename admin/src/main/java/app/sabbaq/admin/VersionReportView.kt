@@ -15,7 +15,7 @@ object VersionReportView {
 
     private fun t(ar: String, en: String) = if (LocaleManager.isArabic()) ar else en
 
-    fun pct(part: Long, whole: Long): Int? = if (whole <= 0) null else ((part * 100.0) / whole).toInt()
+    fun pct(part: Long, whole: Long): Int? = AdminMath.pct(part, whole)
 
     /** Offers this build read: from 0093 its real offers, before it the decisions it reached. */
     private fun offers(v: AdminFleet.VersionRow) = v.offers ?: (v.accepted + v.rejected)
@@ -25,24 +25,30 @@ object VersionReportView {
 
     fun readRate(v: AdminFleet.VersionRow): Int? = pct(offers(v), offers(v) + v.readMisses)
 
-    /** Android ending Sabbaq per device a day over the report's [days]. */
-    fun killsPerDeviceDay(v: AdminFleet.VersionRow, days: Int = 7): Double? =
-        if (v.devices <= 0) null else v.systemKills.toDouble() / v.devices / days
+    /**
+     * Android ending Sabbaq per device a day, over the days the build was really out (MED-06.3: a build six hours old was
+     * divided by seven days and read 28 times calmer); at least one day, at most the report's [days].
+     */
+    fun killsPerDeviceDay(v: AdminFleet.VersionRow, days: Int = 7, now: java.time.Instant = java.time.Instant.now()): Double? {
+        if (v.devices <= 0) return null
+        val out = v.firstSeen?.let { java.time.Duration.between(it, now).toMinutes() / 1440.0 }?.coerceIn(1.0, days.toDouble()) ?: days.toDouble()
+        return v.systemKills.toDouble() / v.devices / out
+    }
 
     /** One line on the build: the worst of its reading, accepting and stability. */
     fun verdict(v: AdminFleet.VersionRow): Pair<String, Tone> {
         if (v.running == false) return t("أوقفها التحديث الإجباري: لا تقبل شيئًا حتى يحدّث سائقوها.",
             "Stopped by the forced update: it accepts nothing until its drivers update.") to Tone.NONE
         val read = readRate(v)
-        val accept = acceptRate(v)?.takeIf { (v.taps ?: v.accepted) >= 5 }
+        val accept = acceptRate(v)?.takeIf { (v.taps ?: v.accepted) >= AdminMath.MIN_TAPS }
         val kills = killsPerDeviceDay(v)
         return when {
             v.crashes > 0 -> t("فيها ${v.crashes} انهيار: عطل يحتاج إصلاحًا.", "${v.crashes} crashes: a fault to fix.") to Tone.BAD
-            read != null && read < 85 -> t("القراءة ضعيفة ($read%).", "Reading is weak ($read%).") to Tone.BAD
-            accept != null && accept < 60 -> t("القبول ضعيف ($accept% من النقرات).", "Accepting is weak ($accept% of taps).") to Tone.BAD
+            read != null && read < AdminMath.READ_BAD -> t("القراءة ضعيفة ($read%).", "Reading is weak ($read%).") to Tone.BAD
+            accept != null && accept < AdminMath.CONFIRM_BAD -> t("القبول ضعيف ($accept% من النقرات).", "Accepting is weak ($accept% of taps).") to Tone.BAD
             kills != null && kills >= 3 -> t("أندرويد يوقفها كثيرًا.", "Android stops it often.") to Tone.WATCH
             read == null && accept == null -> t("لا طلبات بعد في هذه النسخة.", "No offers on this build yet.") to Tone.NONE
-            (read != null && read < 95) || (accept != null && accept < 80) || (kills != null && kills >= 1) ->
+            (read != null && read < AdminMath.READ_GOOD) || (accept != null && accept < AdminMath.CONFIRM_GOOD) || (kills != null && kills >= 1) ->
                 t("جيدة، مع متابعة.", "Good, keep an eye on it.") to Tone.WATCH
             else -> t("تعمل جيدًا.", "Working well.") to Tone.GOOD
         }
@@ -52,10 +58,13 @@ object VersionReportView {
     fun facts(v: AdminFleet.VersionRow): List<Pair<String, String>> {
         val taps = v.taps ?: v.accepted
         return listOfNotNull(
-            t("الأجهزة والسائقون", "Devices and drivers") to t("${v.devices} جهاز · ${v.drivers} سائق", "${v.devices} devices · ${v.drivers} drivers"),
+            t("الأجهزة والسائقون", "Devices and drivers") to t("${app.sabbaq.ui.ArabicCount.devices(v.devices)} · ${app.sabbaq.ui.ArabicCount.drivers(v.drivers.toInt())}", "${v.devices} devices · ${v.drivers} drivers"),
             t("قراءة الطلبات", "Offers read") to (readRate(v)?.let { "$it%" } ?: "—") + t(" · فاتت ${v.readMisses}", " · ${v.readMisses} missed"),
             t("القبول المؤكد", "Confirmed accepts") to (acceptRate(v)?.let { "$it%" } ?: "—") +
                 (if (v.taps != null) t(" · ${v.confirmed} من $taps نقرة", " · ${v.confirmed} of $taps taps") else t(" · ${v.confirmed} من $taps طلب مطابق", " · ${v.confirmed} of $taps matched")),
+            // The taps that ended unconfirmed and the screens that were not offers (DEAD-03: read and never shown).
+            t("نقرات لم تتأكد", "Taps not confirmed") to v.unconfirmed.toString(),
+            t("شاشات ليست عروضًا", "Screens that were not offers") to v.otherScreens.toString(),
             t("رفضتها شروط السائقين", "Refused by drivers' conditions") to v.rejected.toString(),
             v.tapP50Ms?.let { t("وسيط النقر", "Median tap") to t("$it مللي ثانية", "$it ms") },
             t("الانهيارات", "Crashes") to v.crashes.toString(),
@@ -65,14 +74,7 @@ object VersionReportView {
     }
 
     /** How long ago the build last reported. */
-    fun lastSeen(at: Instant?, now: Instant = Instant.now()): String? {
-        val m = at?.let { Duration.between(it, now).toMinutes() } ?: return null
-        return when {
-            m < 60 -> t("آخر بلاغ منذ ${maxOf(m, 0)} د", "last report ${maxOf(m, 0)} min ago")
-            m < 48 * 60 -> t("آخر بلاغ منذ ${m / 60} س", "last report ${m / 60} h ago")
-            else -> t("آخر بلاغ منذ ${m / 1440} يوم", "last report ${m / 1440} days ago")
-        }
-    }
+    fun lastSeen(at: Instant?, now: Instant = Instant.now()): String? = at?.let { t("آخر بلاغ ", "last report ") + AdminMath.ago(it, now) }
 
     /** A phone maker's name as people write it. */
     fun makerName(code: String): String = when (code.lowercase()) {
@@ -97,7 +99,8 @@ object VersionReportView {
         t("${m.devices} جهاز · ${m.atRisk} معرّض للإيقاف (قيود البطارية) · أوقف أندرويد سبّاق ${m.systemKills} مرة",
             "${m.devices} devices · ${m.atRisk} at risk (battery limits) · Android stopped Sabbaq ${m.systemKills} times")
 
-    fun makerAdvice(m: AdminFleet.MakerRow): String? = if (m.atRisk > 0 || m.systemKills >= m.devices * 3)
+    // A maker with no device has nothing to advise (MED-06.4: 0 >= 0 advised it).
+    fun makerAdvice(m: AdminFleet.MakerRow): String? = if (m.devices > 0 && (m.atRisk > 0 || m.systemKills >= m.devices * 3))
         t("أرسل لسائقي ${makerName(m.maker)} خطوات «جاهزية الجهاز».", "Send ${makerName(m.maker)} drivers the «device readiness» steps.") else null
 
     /** Why Android ended Sabbaq, in words; an unknown code stays as it is. */

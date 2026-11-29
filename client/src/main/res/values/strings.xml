@@ -77,7 +77,6 @@
     <string name="login_err_access_confirm">Could not confirm access to your account. Sign in again, then try.</string>
     <string name="login_err_offer_details">Could not show the trial details now. Check your connection, then try again.</string>
     <string name="login_err_confirm_account">Could not confirm your account now. Check your connection, then try again.</string>
-    <string name="login_err_not_admin">This account is not an administration account. Sign in with an administrator account.</string>
     <string name="login_err_identify_device">Could not identify this device. Reopen the app, then try again.</string>
     <string name="login_err_account_access">Could not confirm access to your account. Check your internet connection, then try again.</string>
     <string name="login_err_transfer_limit_until">You moved your account twice in 30 days. You can move it again starting %1$s, or contact the administration now.</string>
@@ -92,7 +91,6 @@
     <string name="login_title_trial">Create your account and start your trial</string>
     <string name="login_title_subscribe">Sign in or create your account</string>
     <string name="login_title_signin">Sign in</string>
-    <string name="login_title_admin">Sign in to the administration</string>
     <string name="login_privacy_consent">By continuing you agree to the processing of your data as described in the privacy policy.</string>
     <string name="login_hero_subtitle">Sign in to your account, then set your offer conditions.</string>
     <string name="login_intent_trial_days">You chose the free trial (%1$s). After signing in you start it with one tap.</string>
@@ -139,7 +137,7 @@
     <string name="login_err_code_device">Your account is linked to another device. Sign in again to move it to this device, then activate the code.</string>
     <string name="login_err_code_generic">Could not accept the activation code. Review the code and your connection, then try again.</string>
     <string name="login_progress_auth">Verifying…</string>
-    <string name="login_progress_role">Reviewing the account…</string>
+    <string name="login_progress_account">Reviewing the account…</string>
     <string name="login_progress_license">Confirming access…</string>
     <string name="login_progress_trial">Confirming the trial…</string>
     <string name="login_progress_code">Activating the subscription…</string>
@@ -462,17 +460,14 @@
     <string name="ma_stay">Stay</string>
     <string name="ma_open_drawer_cd">Open the side menu</string>
     <string name="ma_close_menu_cd">Close the menu</string>
-    <string name="ma_pill_admin">Admin</string>
     <string name="ma_pill_trial">Trial</string>
     <string name="ma_drawer_explore">Explore Sabbaq and sign in to start</string>
-    <string name="ma_drawer_admin">Admin panel</string>
     <string name="ma_drawer_pro">Subscribed — work with confidence</string>
     <string name="ma_drawer_trial">Your trial period is active</string>
     <string name="ma_drawer_signed_in">Signed in</string>
     <string name="ma_sec_work">Work</string>
     <string name="ma_sec_tools">Tools</string>
     <string name="ma_sec_account">Account</string>
-    <string name="ma_sec_admin">Administration</string>
     <string name="ma_sec_appearance">Appearance</string>
     <string name="ma_sec_privacy">Privacy</string>
     <string name="ma_sign_in">Sign in</string>
@@ -930,8 +925,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="zp_edit">Edit</string>
     <string name="zp_unnamed">Unnamed zone</string>
     <string name="zp_delete_q">Delete “%1$s”? Orders will no longer be checked against it.</string>
-    <string name="zp_kind_include">Destination zone</string>
-    <string name="zp_kind_exclude">Zone to avoid</string>
     <string name="zp_far">About %1$d km from you, beyond the search range, so it is not used</string>
     <string name="zp_search">Search for an area or landmark</string>
     <string name="zp_search_none">No place found for this search.</string>
@@ -1247,5 +1240,5 @@ Write your problem or question and our team will reply here during working hours
     <string name="pay_cancel_q">The request is withdrawn and the administration does not review it. You can send a corrected one right after. Cancel it?</string>
     <string name="pay_cancel_failed">Could not cancel the request. Try again.</string>
     <string name="sup_older">Older messages</string>
-    <string name="login_admin_not_kept">You are in, but this phone could not keep the session: you will sign in again at the next start.</string>
+    <string name="zp_corners_full">A zone has %1$d corners at most: move a corner instead of adding one.</string>
 </resources>

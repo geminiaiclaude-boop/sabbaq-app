@@ -111,19 +111,20 @@ def check_languages(res, label):
             problems.append(f"{label}: string {k} exists only in Arabic")
     for p in sorted(en_pl ^ ar_pl):
         problems.append(f"{label}: plural {p} not in both languages")
-    fmt = re.compile(r"%(\d+\$)?[-#+ 0,(]*\d*(\.\d+)?[sdfxXc]")
+    # «%%» is a literal percent sign, read first so «90%% faster» is no «% f» placeholder.
+    fmt = re.compile(r"%%|%(\d+\$)?[-#+ 0,(]*\d*(\.\d+)?[sdfxXc]")
     for k in set(en) & set(ar):
         if ":" in k:
             continue
-        a = sorted(m.group(0) for m in fmt.finditer(en[k]))
-        b = sorted(m.group(0) for m in fmt.finditer(ar[k]))
+        a = sorted(m.group(0) for m in fmt.finditer(en[k]) if m.group(0) != "%%")
+        b = sorted(m.group(0) for m in fmt.finditer(ar[k]) if m.group(0) != "%%")
         if a != b:
             problems.append(f"{label}: string {k}: placeholders differ en={a} ar={b}")
     # A plural's placeholders, over all its quantities (audit 07 M-01: plurals were not compared; one Arabic quantity
     # may leave the number out, «يوم واحد», so the set of every quantity is what must match).
     for p in en_pl & ar_pl:
-        a = sorted({m.group(0) for k, v in en.items() if k.startswith(p + ":") for m in fmt.finditer(v)})
-        b = sorted({m.group(0) for k, v in ar.items() if k.startswith(p + ":") for m in fmt.finditer(v)})
+        a = sorted({m.group(0) for k, v in en.items() if k.startswith(p + ":") for m in fmt.finditer(v) if m.group(0) != "%%"})
+        b = sorted({m.group(0) for k, v in ar.items() if k.startswith(p + ":") for m in fmt.finditer(v) if m.group(0) != "%%"})
         if a != b:
             problems.append(f"{label}: plural {p}: placeholders differ en={a} ar={b}")
     return len(en), len(ar)

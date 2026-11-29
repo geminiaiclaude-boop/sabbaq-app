@@ -16,6 +16,8 @@ data class TimingApp(
     val zoneWaits: Long, val rereadWaits: Long, val readP50: Double?, val readP90: Double?,
     val smartDelayTaps: Long, val tapP50: Double?, val tapP90: Double?,
     val priceHoldMs: Long?, val destinationHoldMs: Long?, val priceHoldTuned: Long?, val destinationHoldTuned: Long?,
+    /** The server sends these too (0110), and they were dropped (audit 21 MED-06.1). */
+    val priceP90: Double? = null, val destinationP90: Double? = null, val readsP90: Double? = null, val inForce: String? = null,
 )
 
 data class AdminTimingReport(val days: Int, val apps: List<TimingApp>, val autotune: Boolean)
@@ -44,35 +46,46 @@ object TimingReport {
                 smartDelayTaps = a.long("smart_delay_taps"), tapP50 = a.num("tap_p50"), tapP90 = a.num("tap_p90"),
                 priceHoldMs = a.num("price_hold_ms")?.toLong(), destinationHoldMs = a.num("destination_hold_ms")?.toLong(),
                 priceHoldTuned = a.num("price_hold_tuned")?.toLong(), destinationHoldTuned = a.num("destination_hold_tuned")?.toLong(),
+                priceP90 = a.num("price_p90"), destinationP90 = a.num("destination_p90"), readsP90 = a.num("reads_p90"),
+                inForce = (a["in_force"] as? JsonPrimitive)?.contentOrNull ?: (a["in_force"] as? JsonObject)?.toString(),
             )
         },
         autotune = (o["autotune"] as? JsonPrimitive)?.booleanOrNull ?: true,
     )
 
     private fun ms(v: Double?) = v?.let { "${Math.round(it)} " + t("م.ث", "ms") } ?: "—"
-    private fun pct(part: Long, of: Long) = if (of <= 0) "0%" else "${part * 100 / of}%"
+    private fun pct(part: Long, of: Long) = AdminMath.pct(part, of)?.let { "$it%" } ?: "—"
 
     /** The rows of one ride app: a label and its value. */
     fun rows(a: TimingApp): List<Pair<String, String>> = buildList {
-        add(t("النقرات", "Taps") to t("${a.taps} من ${a.drivers} سائق", "${a.taps} by ${a.drivers} drivers"))
+        add(t("النقرات", "Taps") to t("${a.taps} من ${app.sabbaq.ui.ArabicCount.drivers(a.drivers.toInt())}", "${a.taps} by ${app.sabbaq.ui.ArabicCount.drivers(a.drivers.toInt())}"))
         add(t("من ظهور العرض إلى النقر", "Offer to tap") to t("الوسيط ${ms(a.tapP50)} · 90% أسرع من ${ms(a.tapP90)}", "median ${ms(a.tapP50)} · 90% under ${ms(a.tapP90)}"))
         add(t("انتظار الأجرة", "Fare wait") to t("${a.priceWaits} نقرة انتظرت (${pct(a.priceWaits, a.taps)}) · المعمول ${a.priceHoldMs ?: "—"} م.ث",
             "${a.priceWaits} taps waited (${pct(a.priceWaits, a.taps)}) · in force ${a.priceHoldMs ?: "—"} ms"))
-        if (a.priceArrivals > 0) add(t("متى ظهرت الأجرة", "When the fare showed") to t("الوسيط ${ms(a.priceP50)} · 95% قبل ${ms(a.priceP95)} · المقترح ${a.priceHoldTuned ?: "—"} م.ث",
-            "median ${ms(a.priceP50)} · 95% by ${ms(a.priceP95)} · tuned ${a.priceHoldTuned ?: "—"} ms"))
+        if (a.priceArrivals > 0) add(t("متى ظهرت الأجرة", "When the fare showed") to t("الوسيط ${ms(a.priceP50)} · 90% قبل ${ms(a.priceP90)} · 95% قبل ${ms(a.priceP95)} · المقترح ${a.priceHoldTuned ?: "—"} م.ث",
+            "median ${ms(a.priceP50)} · 90% by ${ms(a.priceP90)} · 95% by ${ms(a.priceP95)} · tuned ${a.priceHoldTuned ?: "—"} ms"))
+        // How far the daily tuning is from acting (0110: 50 cases from 3 drivers), so «why has it not moved» is answered.
+        add(t("جاهزية ضبط الأجرة", "Fare tuning readiness") to readiness(a.priceArrivals, a.drivers))
         add(t("انتظار الوجهة", "Destination wait") to t("${a.destinationWaits} نقرة انتظرت (${pct(a.destinationWaits, a.taps)}) · المعمول ${a.destinationHoldMs ?: "—"} م.ث",
             "${a.destinationWaits} taps waited (${pct(a.destinationWaits, a.taps)}) · in force ${a.destinationHoldMs ?: "—"} ms"))
-        if (a.destinationArrivals > 0) add(t("متى ظهرت الوجهة", "When the destination showed") to t("الوسيط ${ms(a.destinationP50)} · 95% قبل ${ms(a.destinationP95)} · المقترح ${a.destinationHoldTuned ?: "—"} م.ث",
-            "median ${ms(a.destinationP50)} · 95% by ${ms(a.destinationP95)} · tuned ${a.destinationHoldTuned ?: "—"} ms"))
+        if (a.destinationArrivals > 0) add(t("متى ظهرت الوجهة", "When the destination showed") to t("الوسيط ${ms(a.destinationP50)} · 90% قبل ${ms(a.destinationP90)} · 95% قبل ${ms(a.destinationP95)} · المقترح ${a.destinationHoldTuned ?: "—"} م.ث",
+            "median ${ms(a.destinationP50)} · 90% by ${ms(a.destinationP90)} · 95% by ${ms(a.destinationP95)} · tuned ${a.destinationHoldTuned ?: "—"} ms"))
+        add(t("جاهزية ضبط الوجهة", "Destination tuning readiness") to readiness(a.destinationArrivals, a.drivers))
         add(t("انتظار مكان الوجهة وإعادة القراءة", "Place lookups and re-reads") to t("${a.zoneWaits} و${a.rereadWaits} نقرة", "${a.zoneWaits} and ${a.rereadWaits} taps"))
         add(t("زمن القراءة", "Read time") to t("الوسيط ${ms(a.readP50)} · 90% أسرع من ${ms(a.readP90)}", "median ${ms(a.readP50)} · 90% under ${ms(a.readP90)}"))
+        a.readsP90?.let { add(t("قراءات الشاشة قبل القرار", "Screen reads before deciding") to t("90% في ${Math.round(it)} قراءة أو أقل", "90% within ${Math.round(it)} reads")) }
         add(t("التأخير الذكي (إعداد السائق)", "Smart delay (the driver's setting)") to t("${a.smartDelayTaps} نقرة (${pct(a.smartDelayTaps, a.taps)})",
             "${a.smartDelayTaps} taps (${pct(a.smartDelayTaps, a.taps)})"))
     }
 
-    fun appName(provider: String) = when (provider) {
-        "jeeny" -> t("جيني", "Jeeny"); "bolt" -> t("بولت", "Bolt"); "petra" -> t("بترا", "Petra"); else -> provider
-    }
+    /** The tuning's own bar (0110): 50 arrivals from 3 drivers; what is still missing, or ready. */
+    const val TUNE_CASES = 50L
+    const val TUNE_DRIVERS = 3L
+    fun readiness(arrivals: Long, drivers: Long): String =
+        if (arrivals >= TUNE_CASES && drivers >= TUNE_DRIVERS) t("جاهز: يُضبط إن اختلف 20 م.ث و15% عن المعمول", "ready: tuned when 20 ms and 15% off the value in force")
+        else t("$arrivals من $TUNE_CASES حالة · $drivers من $TUNE_DRIVERS سائقين", "$arrivals of $TUNE_CASES cases · $drivers of $TUNE_DRIVERS drivers")
+
+    fun appName(provider: String) = AdminFleet.appName(provider, LocaleManager.isArabic())
 
     /** What the card says above the apps: how the tuning works, and when nothing is measured yet. */
     fun note(r: AdminTimingReport): String = when {

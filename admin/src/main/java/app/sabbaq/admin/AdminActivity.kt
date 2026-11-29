@@ -72,7 +72,7 @@ class AdminSessionModel : ViewModel() {
         route = AdminRoute.RESUMING
         job = viewModelScope.launch {
             val result = try {
-                SupabaseClient.restoreAdminSession()
+                SupabaseClient.resumeWithoutLicence()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
@@ -138,6 +138,14 @@ class AdminActivity : AppCompatActivity() {
         inboxRequests.intValue += 1
     }
 
+    companion object {
+        fun applySecureScreen(activity: android.app.Activity) {
+            val on = activity.getSharedPreferences(AdminPrefs.FILE, android.content.Context.MODE_PRIVATE).getBoolean(AdminPrefs.SECURE_SCREEN, false)
+            if (on) activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            else activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Light status-bar icons over the navy bar, as the drivers' app (audit 18 M1).
@@ -145,6 +153,9 @@ class AdminActivity : AppCompatActivity() {
         // The recent-apps picture of the panel is hidden (audit 18 C2); the owner's own screenshots stay possible, which
         // FLAG_SECURE would forbid (they are sent to support and development).
         if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
+        // Screenshots stay possible unless the owner turns the protection on (audit 22 §2.2): on, no app on the phone can
+        // capture or record the panel, its phone numbers and bank accounts.
+        applySecureScreen(this)
         app.sabbaq.ui.admin.AdminSession.idleLimitMillis = getSharedPreferences(AdminPrefs.FILE, android.content.Context.MODE_PRIVATE)
             .getLong(AdminPrefs.IDLE_MS, app.sabbaq.ui.admin.AdminSession.IDLE_LIMIT_MILLIS)
         // A release whose signature is not ours, or a debugger on it, never opens the panel (audit 18 §8.7).
@@ -200,7 +211,8 @@ class AdminActivity : AppCompatActivity() {
                     onLogout = { loginFlow.reset(); session.signOut() },
                     allowLogout = session.route != AdminRoute.RESUMING,
                     isAuthenticated = session.route == AdminRoute.PANEL && panelOpen,
-                    isAdmin = true,
+                    panel = app.sabbaq.ui.ShellPanel(stringResource(R.string.ad_shell_badge), stringResource(R.string.ad_shell_title),
+                        stringResource(R.string.ad_shell_section), stringResource(R.string.ad_shell_logout_text), stringResource(R.string.ad_shell_logout_btn)),
                     notificationRequests = inboxRequests.intValue,
                 ) {
                     when (session.route) {
@@ -220,7 +232,10 @@ class AdminActivity : AppCompatActivity() {
                         }
                         AdminRoute.SIGN_IN -> LoginScreen(
                             onLoginSuccess = { loginFlow.reset(); session.signedIn() },
-                            adminSignIn = true,
+                            // Only an administrator enters, by the administration's own check and words (audit 23 A-07).
+                            restricted = app.sabbaq.ui.RestrictedSignIn(stringResource(R.string.ad_login_title_admin),
+                                stringResource(R.string.ad_login_err_not_admin), stringResource(R.string.ad_login_admin_not_kept),
+                                AdminNetwork::isAdminToken),
                             initialInfo = session.notice?.let { stringResource(it) },
                             flow = loginFlow,
                         )

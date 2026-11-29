@@ -212,9 +212,12 @@ object MapPackStore {
         }.getOrNull()?.takeIf { it.trimStart().startsWith("{") }
     }
 
-    /** Every city, for the administration's city choice; read from the server when not stored yet. */
-    suspend fun cities(context: Context): List<MapPack> = withContext(Dispatchers.IO) {
-        (cachedManifest(context) ?: manifest(context))?.packs.orEmpty()
+    /**
+     * The list of cities as this phone has it, read from the server when not stored yet (audit 23 A-13: a neutral
+     * reader; the administration's city choice is built on it in its own app).
+     */
+    suspend fun storedOrFetchedManifest(context: Context): MapManifest? = withContext(Dispatchers.IO) {
+        cachedManifest(context) ?: manifest(context)
     }
 
     /** Resumes a partial download, then accepts the file only with the manifest's size and SHA-256. */

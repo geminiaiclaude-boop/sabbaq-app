@@ -38,6 +38,9 @@ class AdminLogicTest {
             row("REJECTED", 1, "fare_too_low"), row("REJECTED", 5, "destination_missing")).joinToString(","), beat("healthy"))
         // Fixed in Sabbaq's reading, not by the driver (handbook rule 13).
         assertTrue(noDestination.advice.contains("الوجهة"))
+        // A reading failure: repaired remotely with the request to send (audit 21 CRIT-01.3).
+        assertEquals(AdminAction.REMOTE, noDestination.action)
+        assertTrue(noDestination.advice.contains("إصلاح محرك سبّاق"))
         val keeper = diagnose(listOf(row("HEARTBEAT", 1, "healthy"), row("PAUSED", 1, "keeper_restore_timeout")).joinToString(","),
             """{"stage":"PAUSED","reason_code":"keeper_restore_timeout","occurred_at":"2026-10-26T11:00:00Z"},${beat("healthy")}""")
         assertEquals(AdminAction.USER, keeper.action)
@@ -79,7 +82,7 @@ class AdminLogicTest {
 
     @Test
     fun `profile publish refuses invalid content and a version that is not newer`() {
-        val valid = """{"id":"jeeny","version":4,"packages":["me.com.easytaxista"],"acceptLabels":["قبول"],"currencyTokens":["sar"]}"""
+        val valid = """{"id":"jeeny","name":"Jeeny","version":4,"packages":["me.com.easytaxista"],"acceptLabels":["قبول"],"currencyTokens":["sar"]}"""
         val published = listOf(AdminProfile("jeeny", 3, true, null, "{}"))
         assertNotNull(AdminRepository.validateProfile(valid, published).getOrNull())
         assertTrue(AdminRepository.validateProfile("{bad", published).exceptionOrNull()!!.message!!.contains("JSON"))

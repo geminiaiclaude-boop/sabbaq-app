@@ -50,7 +50,7 @@ import kotlinx.coroutines.launch
 internal enum class AuthJourney {
     Idle,
     Authenticating,
-    CheckingRole,
+    CheckingAccess,
     CheckingLicense,
     AwaitingAccess,
     StartingTrial,
@@ -104,16 +104,18 @@ class LoginFlowModel : androidx.lifecycle.ViewModel() {
 fun LoginScreen(
     onLoginSuccess: () -> Unit,
     /**
-     * The administration app's sign-in (owner, 2026-11-23): only an administrator's account enters, with no licence,
-     * trial or device binding; any other account is signed out again with the reason. The drivers' app never sets it.
+     * A sign-in only some accounts pass, with no licence, trial or device binding: the administration app's (owner,
+     * 2026-11-23), which brings its own check and words (audit 23 A-07); any other account is signed out again with the
+     * reason. The drivers' app never sets it.
      */
-    adminSignIn: Boolean = false,
+    restricted: RestrictedSignIn? = null,
     initialIntent: AccessIntent = AccessIntent.None,
     /** Why the driver is here when the app sent them (a resume the server refused). */
     initialInfo: String? = null,
     // Always the activity's own (audit 04 4.2): a default made here lived outside any ViewModelStore and was never cleared.
     flow: LoginFlowModel,
 ) {
+    val restrictedSignIn = restricted != null
     val context = LocalContext.current
     val scope = flow.scope
     val focusManager = LocalFocusManager.current
@@ -162,8 +164,6 @@ fun LoginScreen(
         journey != AuthJourney.DeviceTransfer
     val awaitingAccess = journey == AuthJourney.AwaitingAccess ||
         journey == AuthJourney.StartingTrial || journey == AuthJourney.ActivatingCode
-    // The owner's sequence (2026-11-03): welcome, then sign-in straight away; no choice page first.
-    val choosing = false
     // Back steps back through the form only (audit A5-01): from «forgot» to the password, from the password page to the
     // number, from a chosen intent to none. Otherwise it reaches the app shell, where two presses leave; it swallowed
     // every press before, so a driver on this screen could not leave the app.
@@ -252,8 +252,8 @@ fun LoginScreen(
     fun completeAdminLogin() {
         // A session that could not be kept is said (audit 18 M2): the panel opens, and the next start asks to sign in.
         val kept = AndroidSettings.Secure.getString(context.contentResolver, AndroidSettings.Secure.ANDROID_ID)
-            ?.takeIf { it.isNotBlank() }?.let { SupabaseClient.persistAdminSession(it) } == true
-        if (!kept) android.widget.Toast.makeText(context, context.getString(R.string.login_admin_not_kept), android.widget.Toast.LENGTH_LONG).show()
+            ?.takeIf { it.isNotBlank() }?.let { SupabaseClient.keepSession(it) } == true
+        if (!kept) android.widget.Toast.makeText(context, restricted?.notKept.orEmpty(), android.widget.Toast.LENGTH_LONG).show()
         clearPhoneInput()
         journey = AuthJourney.Idle
         onLoginSuccess()
@@ -273,14 +273,14 @@ fun LoginScreen(
     }
 
     // The public offer (trial length, price) feeds the choice cards before sign-in; the administration has none.
-    LaunchedEffect(Unit) { if (offer == null && !adminSignIn) refreshPublicOffer() }
+    LaunchedEffect(Unit) { if (offer == null && !restrictedSignIn) refreshPublicOffer() }
 
     /** The administration app: the server says whether this account is an administrator; nobody else enters. */
     fun checkAdmin(token: String) {
-        journey = AuthJourney.CheckingRole
+        journey = AuthJourney.CheckingAccess
         scope.launch {
             try {
-                val adminResult = SupabaseClient.isAdmin(token)
+                val adminResult = restricted?.check?.invoke(token) ?: Result.success(false)
                 when {
                     adminResult.isFailure -> {
                         // The server session ends too, not only this phone's copy (audit 18 M2).
@@ -292,7 +292,7 @@ fun LoginScreen(
                         // Google sign-in made a server session (and a driver profile) for this account: the session
                         // ends on the server too; the profile stays, as for any account that signed in once.
                         SupabaseClient.revokeSession()
-                        errorMessage = context.getString(R.string.login_err_not_admin)
+                        errorMessage = restricted?.refused
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -301,13 +301,13 @@ fun LoginScreen(
                 SupabaseClient.clearSession()
                 errorMessage = context.getString(R.string.login_err_confirm_account)
             } finally {
-                if (journey == AuthJourney.CheckingRole) journey = AuthJourney.Idle
+                if (journey == AuthJourney.CheckingAccess) journey = AuthJourney.Idle
             }
         }
     }
 
     fun checkRoleAndLicense(token: String) {
-        if (adminSignIn) return checkAdmin(token)
+        if (restrictedSignIn) return checkAdmin(token)
         journey = AuthJourney.CheckingLicense
         scope.launch {
             try {
@@ -442,8 +442,8 @@ fun LoginScreen(
                     return@launch
                 }
                 // The administration app signs in existing accounts only: a new number is never an administrator.
-                if (adminSignIn && !result.getOrThrow()) {
-                    errorMessage = context.getString(R.string.login_err_not_admin)
+                if (restrictedSignIn && !result.getOrThrow()) {
+                    errorMessage = restricted?.refused
                     return@launch
                 }
                 phoneStage = if (result.getOrThrow()) PhoneStage.SignIn else PhoneStage.SignUp
@@ -485,7 +485,7 @@ fun LoginScreen(
                     if ("[P-TAKEN]" in message) phoneStage = PhoneStage.SignIn
                     if ("[P-NOT-REGISTERED]" in message) {
                         // The administration app never offers a driver's sign-up (audit 05 M-09).
-                        if (adminSignIn) { errorMessage = context.getString(R.string.login_err_not_admin); return@launch }
+                        if (restrictedSignIn) { errorMessage = restricted?.refused; return@launch }
                         phoneStage = PhoneStage.SignUp
                     }
                     errorMessage = codedMessage(result.exceptionOrNull()) ?: SupabaseClient.phoneAccessMessage("server")
@@ -665,18 +665,13 @@ fun LoginScreen(
                             onOpenSupport = { url -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } },
                             onCancel = ::abandonAccess,
                         )
-                    } else SabbaqDepthContent(
-                        // Two pages: first the choice, then a sign-in / sign-up page shaped by it.
-                        target = choosing,
-                        order = { if (it) 0 else 1 },
-                        label = "access-step",
-                    ) { _ ->
-                    // The choice page is gone (owner, 2026-11-03: sign-in straight after the welcome; audit 04 6.2).
+                    } else {
+                    // The owner's sequence (2026-11-03): welcome, then sign-in straight away; no choice page (audit 24 D-04).
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        if (!adminSignIn) AccessIntentBanner(accessIntent, offer)
+                        if (!restrictedSignIn) AccessIntentBanner(accessIntent, offer)
                         AuthenticationCard(
                             title = when {
-                                adminSignIn -> stringResource(R.string.login_title_admin)
+                                restrictedSignIn -> restricted?.title.orEmpty()
                                 else -> when (accessIntent) {
                                 AccessIntent.Trial -> stringResource(R.string.login_title_trial)
                                 AccessIntent.Subscribe -> stringResource(R.string.login_title_subscribe)
@@ -691,7 +686,7 @@ fun LoginScreen(
                             serverError = errorMessage,
                             // A forced update is never a dead end: the button downloads and installs it (or opens the page).
                             // The administration app installs no drivers' update (audit 18 M2).
-                            onUpdate = if (!adminSignIn && errorMessage != null && SupabaseClient.appUpdateRequired) ({
+                            onUpdate = if (!restrictedSignIn && errorMessage != null && SupabaseClient.appUpdateRequired) ({
                                 infoMessage = context.getString(R.string.login_update_downloading)
                                 scope.launch { startForcedUpdate(context) }
                             }) else null,
@@ -818,3 +813,6 @@ internal object TrialError {
         }
     }
 }
+
+/** A sign-in only the accounts [check] accepts pass (the administration app's), with its own [title] and words. */
+class RestrictedSignIn(val title: String, val refused: String, val notKept: String, val check: suspend (token: String) -> Result<Boolean>)

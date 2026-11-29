@@ -183,7 +183,11 @@ object SupportConversation {
         return outbox.copy(pending = outbox.pending.filter { it.clientId !in confirmed })
     }
 
-    /** True when the other side opened the conversation after [message] was sent. */
+    /**
+     * True when the other side opened the conversation after [message] was sent. The thread is the server's one row for
+     * both sides (both read marks), read by one parser in both apps; the driver's screen asks only about its own
+     * messages (audit 23 C-04: kept two-sided on purpose, a second parser would drift).
+     */
     fun readByOther(message: SupportMessage, thread: SupportThread): Boolean {
         if (message.delivery != SupportDelivery.SENT) return false
         val readAt = if (message.sender == SupportSender.DRIVER) thread.adminReadAtEpochMs else thread.driverReadAtEpochMs

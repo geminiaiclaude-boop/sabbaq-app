@@ -1,7 +1,12 @@
 package app.sabbaq.ui.admin
 
+import androidx.compose.foundation.horizontalScroll
+import app.sabbaq.ui.SabbaqChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import app.sabbaq.admin.AdminEngine
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AssistChip
@@ -29,7 +34,6 @@ import app.sabbaq.admin.VersionReportView
 import app.sabbaq.ui.SabbaqButton
 import app.sabbaq.ui.SabbaqButtonStyle
 import app.sabbaq.ui.SabbaqCard
-import app.sabbaq.ui.SabbaqTone
 import kotlinx.coroutines.launch
 
 /**
@@ -87,7 +91,7 @@ internal fun AdminVersionReportCard(session: AdminSession) {
                 }
                 MoreToggle(r.makers.size - 10, allMakers) { allMakers = it }
             }
-            val kills = VersionReportView.killReasons(r.exits)
+            val kills = androidx.compose.runtime.remember(r.exits) { VersionReportView.killReasons(r.exits) }
             if (kills.isNotEmpty()) {
                 androidx.compose.material3.HorizontalDivider()
                 Text(stringResource(R.string.ad_why_android_ended_sabbaq), style = MaterialTheme.typography.titleSmall)
@@ -96,9 +100,8 @@ internal fun AdminVersionReportCard(session: AdminSession) {
                 MoreToggle(kills.size - 8, allKills) { allKills = it }
             }
         }
+        // One failure line (audit 21 MED-04: the notice and a second «could not load» said it twice).
         AdminNoticeLine(message)
-        if (report == null && message?.tone == app.sabbaq.ui.SabbaqTone.Error) Text(stringResource(R.string.ad_load_failed_retry),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         SabbaqButton(stringResource(R.string.ad_reload), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !busy, busy = busy)
     }
 }
@@ -145,7 +148,8 @@ internal fun AdminLearningCard(session: AdminSession) {
         accept = next[0]; time = next[1]; currency = next[2]; noise = next[3]
         loaded = fresh
     }
-    fun words(s: String) = s.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    // The Arabic comma and a new line separate words too, as in the engine's drafts (audit 21 MED-03.4).
+    fun words(s: String) = app.sabbaq.admin.EngineDraft.split(s).distinct()
     fun append(list: String, word: String) = (words(list) + word).distinct().joinToString(", ")
 
     LaunchedEffect(reload) {
@@ -364,6 +368,8 @@ internal fun AdminReleaseCard(session: AdminSession) {
         AdminNoticeLine(message)
         SabbaqButton(stringResource(R.string.ad_publish_the_update), enabled = !busy, busy = busy,
             modifier = Modifier.fillMaxWidth().testTag("admin-release-publish"), onClick = {
+                // Checked before the confirmation, by the server's rules (0111), so a yes is never given to a refusal (MED-04).
+                AdminFleet.releaseProblem(code, name, url, sha, size, minCode, current?.release?.latestCode, ar)?.let { message = failure(it); return@SabbaqButton }
                 val impact = AdminFleet.releaseImpact(current?.adoption.orEmpty(), minCode.toLongOrNull())
                 asking = AdminAsk(AdminAsk.Kind.RELEASE, name.ifBlank { code }, impact = impact, minimum = minCode.toLongOrNull()) {
                     scope.launch {
@@ -393,6 +399,15 @@ internal fun AdminSamplesCard(session: AdminSession) {
     val ar = LocaleManager.isArabic()
     val scope = rememberCoroutineScope()
     var onlyNew by remember { mutableStateOf(true) }
+    // By ride app and by reason (MED-04), and one mark at a time so a double tap is not sent twice.
+    var appFilter by remember { mutableStateOf<String?>(null) }
+    var reasonFilter by remember { mutableStateOf<String?>(null) }
+    var marking by remember { mutableStateOf<Long?>(null) }
+    // One sample opened to its tree and its profile test at a time (§8.4).
+    var opened by remember { mutableStateOf<Long?>(null) }
+    var trial by remember { mutableStateOf("") }
+    var trialResult by remember { mutableStateOf<String?>(null) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var samples by remember { mutableStateOf<List<AdminFleet.ScreenSample>?>(null) }
     var message by remember { mutableStateOf<AdminNotice?>(null) }
     var reload by remember { mutableIntStateOf(0) }
@@ -423,28 +438,79 @@ internal fun AdminSamplesCard(session: AdminSession) {
             AssistChip(onClick = { onlyNew = false }, label = { Text((stringResource(app.sabbaq.R.string.afe_target_all)) + if (!onlyNew) " ✓" else "") })
             TextButton(onClick = { reload++ }) { Text(stringResource(app.sabbaq.R.string.sub_refresh)) }
         }
-        // The reason floats where the administrator looks; the card keeps a failed line so it does not read «none».
         AdminNoticeLine(message)
-        if (message?.tone == app.sabbaq.ui.SabbaqTone.Error) Text(stringResource(R.string.ad_load_failed_retry),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        val list = samples
+        val all = samples
+        // The reason's kind before its detail («manual_no_minutes» → «manual»).
+        fun kind(r: String) = r.substringBefore('_').let { if (it == "check" || it == "not") r.substringBeforeLast('_') else it }
+        if (!all.isNullOrEmpty()) {
+            Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                (listOf<String?>(null) + all.map { it.provider }.distinct()).forEach { p ->
+                    SabbaqChip(selected = appFilter == p, onClick = { appFilter = p }, label = { Text(p?.let { AdminFleet.appName(it, ar) } ?: stringResource(app.sabbaq.R.string.afe_target_all)) })
+                }
+            }
+            Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                (listOf<String?>(null) + all.map { kind(it.reason) }.distinct()).forEach { k ->
+                    SabbaqChip(selected = reasonFilter == k, onClick = { reasonFilter = k }, label = { Text(k ?: stringResource(app.sabbaq.R.string.afe_target_all), maxLines = 1) })
+                }
+            }
+        }
+        val list = all?.filter { (appFilter == null || it.provider == appFilter) && (reasonFilter == null || kind(it.reason) == reasonFilter) }
         if (list != null && list.isEmpty()) Text(stringResource(R.string.ad_no_samples), style = MaterialTheme.typography.bodySmall)
         list?.let { AdminCapNote(it.size, AdminFleet.SAMPLES_CAP) }
-        list.orEmpty().forEach { smp ->
+        list.orEmpty().forEachIndexed { i, smp ->
+            if (i > 0) androidx.compose.material3.HorizontalDivider()
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(reasonText(smp.reason), style = MaterialTheme.typography.titleSmall)
-                Text("${AdminFleet.appName(smp.provider, ar)} ${smp.targetVersion} · ${stringResource(app.sabbaq.R.string.app_name)} ${smp.appVersion} · ${formatServerTime(smp.receivedAt)}",
+                Text("${AdminFleet.appName(smp.provider, ar)} ${ltr(smp.targetVersion)} · ${stringResource(app.sabbaq.R.string.app_name)} ${ltr(smp.appVersion)} · ${formatServerTime(smp.receivedAt)}",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 smp.sabbaqRead?.let { read ->
                     // p = fare, m = minutes, s = where the fare came from (cur/near/bare/id).
                     Text((stringResource(R.string.ad_what_sabbaq_read)) + read, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                 }
-                Text(AdminFleet.readableTexts(smp.texts).take(30).joinToString(" | "), style = MaterialTheme.typography.bodySmall)
+                Text(androidx.compose.runtime.remember(smp.texts) { AdminFleet.readableTexts(smp.texts).take(30).joinToString(" | ") }, style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    fun mark(status: String) { scope.launch { AdminFleet.markSample(smp.id, status).onSuccess { reload++ }.onFailure {
-                        message = session.failureOf(it, if (ar) "تعذر الحفظ." else "Could not save.") } } }
-                    if (smp.status != "reviewed") TextButton(onClick = { mark("reviewed") }) { Text(stringResource(R.string.ad_reviewed)) }
-                    if (smp.status != "ignored") TextButton(onClick = { mark("ignored") }) { Text(stringResource(R.string.ad_ignore)) }
+                    fun mark(status: String) {
+                        if (marking != null) return
+                        marking = smp.id
+                        scope.launch {
+                            AdminFleet.markSample(smp.id, status).onSuccess { reload++ }.onFailure {
+                                message = session.failureOf(it, if (ar) "تعذر الحفظ." else "Could not save.") }
+                            marking = null
+                        }
+                    }
+                    if (smp.status != "reviewed") TextButton(enabled = marking == null, onClick = { mark("reviewed") }) { Text(stringResource(R.string.ad_reviewed)) }
+                    if (smp.status != "ignored") TextButton(enabled = marking == null, onClick = { mark("ignored") }) { Text(stringResource(R.string.ad_ignore)) }
+                    TextButton(onClick = { opened = if (opened == smp.id) null else smp.id; trialResult = null }) {
+                        Text(stringResource(if (opened == smp.id) R.string.ad_sample_tree_hide else R.string.ad_sample_tree))
+                    }
+                    // The sample as text, to send to Claude Code with a repair request.
+                    TextButton(onClick = {
+                        clipboard.setText(androidx.compose.ui.text.AnnotatedString("${smp.provider} ${smp.targetVersion} · ${smp.reason}\n" + smp.texts.joinToString("\n")))
+                        AdminToast.show(info(if (ar) "نُسخت العيّنة." else "The sample was copied."))
+                    }) { Text(stringResource(R.string.ad_sample_copy)) }
+                }
+                if (opened == smp.id) {
+                    // The nodes as the phone walked them (● clickable), and a screen profile tried on this sample here, offline.
+                    Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                        androidx.compose.runtime.remember(smp.nodes) { AdminFleet.treeLines(smp.nodes) }.forEach {
+                            Text(it, style = monoStyle.copy(fontSize = androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp)))
+                        }
+                    }
+                    AdminField(stringResource(R.string.ad_sample_profile), trial, { trial = it.take(20_000) }, maxLength = 20_000, ltr = true,
+                        singleLine = false, minLines = 4, textStyle = monoStyle)
+                    TextButton(enabled = trial.isNotBlank(), onClick = {
+                        val active = app.sabbaq.core.engine.EnginePolicy.DEFAULT
+                        trialResult = AdminFleet.tryProfiles(smp, trial, active).fold({ (before, after) ->
+                            fun o(x: app.sabbaq.core.engine.SampleReplay.Outcome) = when {
+                                x.trip -> if (ar) "رحلة" else "trip"
+                                x.accept -> (if (ar) "عرض" else "offer") + " ${x.price ?: "?"} · ${x.minutes ?: "?"}" + (x.profile?.let { " · $it" } ?: "")
+                                else -> x.miss ?: (if (ar) "ليس عرضًا" else "not an offer")
+                            }
+                            (if (ar) "المدمج: " else "Built-in: ") + o(before) + "\n" + (if (ar) "بالملف: " else "With the profile: ") + o(after)
+                        }, { (if (ar) "الملف غير صالح: " else "The profile is invalid: ") + ((it as? app.sabbaq.core.engine.EnginePolicy.Invalid)?.errors?.take(3)
+                            ?.joinToString("، ") { e -> AdminEngine.errorLabel(e) } ?: it.message.orEmpty()) })
+                    }) { Text(stringResource(R.string.ad_sample_try)) }
+                    trialResult?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
                 }
             }
         }

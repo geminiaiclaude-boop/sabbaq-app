@@ -80,6 +80,13 @@ object AdminErrors {
         "not_admin" to ("هذا الحساب ليس مديرًا." to "This account is not an administrator."),
         "not_found" to ("لم يعد موجودًا؛ ربما غيّره مدير آخر. أعد التحميل." to "It no longer exists; another administrator may have changed it. Reload."),
         "bad_audience" to ("جمهور غير معروف." to "An unknown audience."),
+        // 0145 (audit 20): the payments filter, the codes' end and low level, and the address cache's tools.
+        "bad_country" to ("الدولة غير معروفة؛ اختر السعودية أو الأردن." to "An unknown country; choose Saudi Arabia or Jordan."),
+        "bad_expiry" to ("مدة انتهاء الأكواد غير مقبولة؛ اختر واحدة من المدد المعروضة." to "That end for the codes is not accepted; choose one of the lengths offered."),
+        "bad_level" to ("حد التنبيه غير مقبول؛ اكتب عددًا من 1 إلى 100000." to "That warning level is not accepted; write a number from 1 to 100000."),
+        "bad_source" to ("مصدر العنوان غير معروف." to "An unknown address source."),
+        "bad_key" to ("هذا العنوان غير صالح للحذف." to "This address cannot be removed as written."),
+        "bad_driver" to ("معرّف السائق غير صالح." to "That driver id is not valid."),
         "bad_category" to ("تصنيف غير معروف للملاحظة." to "An unknown note category."),
         "no_note" to ("لم تعد الملاحظة موجودة؛ ربما حذفها مدير آخر." to "The note no longer exists; another administrator may have deleted it."),
         "reason_required" to ("اكتب السبب (3 أحرف على الأقل)؛ يُحفظ في سجل التدقيق." to "Write the reason (3 characters or more); the audit keeps it."),

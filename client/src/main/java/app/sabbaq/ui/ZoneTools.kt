@@ -79,7 +79,8 @@ import kotlinx.coroutines.launch
 fun EditableZone.corners(): List<DoubleArray> = points.map { doubleArrayOf(it.latitude, it.longitude) }
 
 /** A zone shown on the read-only map: destination zones green, avoided zones red. */
-internal data class MapZone(val zone: EditableZone, val exclude: Boolean)
+/** A zone on the read-only map; [color] (#rrggbb) paints it instead of the green/red of a driver's own zones. */
+data class MapZone(val zone: EditableZone, val exclude: Boolean, val color: String? = null)
 
 /** A full-screen dialog with a title bar and a close button, shared by the zone tools. */
 @Composable
@@ -103,15 +104,15 @@ private fun ZoneToolDialog(title: String, onDismiss: () -> Unit, content: @Compo
  * the driver's last position marked.
  */
 @Composable
-internal fun ZoneMapDialog(title: String, zones: List<MapZone>, focus: EditableZone?, onDismiss: () -> Unit) {
+fun ZoneMapDialog(title: String, zones: List<MapZone>, focus: EditableZone?, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val map = rememberSabbaqMap()
     val packStatus by MapPackStore.status.collectAsState()
     remember {
         map.setAreas(zones.map { z ->
             val on = z.zone.active && !z.zone.pending
-            MapArea(z.zone.points, when { !on -> "#787878"; z.exclude -> "#dc2828"; else -> "#1e9650" },
-                if (z.exclude) "#c81e1e" else "#148246", if (on) 0.28 else 0.16)
+            MapArea(z.zone.points, z.color ?: when { !on -> "#787878"; z.exclude -> "#dc2828"; else -> "#1e9650" },
+                z.color ?: if (z.exclude) "#c81e1e" else "#148246", if (on) 0.28 else 0.16)
         })
         val me = ZoneStore.driverLocation()?.let { GeoPoint(it[0], it[1]) }
         me?.let { map.setPins(listOf(it to "#1a73e8")) }
