@@ -657,8 +657,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
             DiagnosisRepository.refresh()
         }
         TelemetryRepository.trace(TelemetryStage.SERVICE_DESTROYED, if (current) "destroyed" else "destroyed_replaced")
-        // The reference sends ACTION_A11Y_LOST here: alert and alarm at once while monitoring is on.
-        if (current && Settings.monitoringWanted) runCatching { A11yLostAlert.show(this) }
+        // The reference alerts here at once; a service bound again within the settle time is no loss (audit 32-05).
+        if (current && Settings.monitoringWanted) runCatching { A11yBindingMonitor.lostSoon(this) }
         TelemetryRepository.flushNow()
         if (instance === this) instance = null
         if (::host.isInitialized) host.onDestroy()

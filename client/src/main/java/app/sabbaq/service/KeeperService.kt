@@ -152,6 +152,7 @@ class KeeperService : Service() {
             if (!isRunning) Settings.lastMonitoringStartedAtMs = System.currentTimeMillis()
             running = java.lang.ref.WeakReference(this)
             isRunning = true
+            A11yBindingMonitor.register(this)
             KeeperGap.started(intent?.action)
             BootStartAlert.cancel(this)
             KeepAlive.startedOk(this)
@@ -629,6 +630,7 @@ class KeeperService : Service() {
         val wasRunning = isRunning
         isRunning = false
         if (running?.get() === this) running = null
+        A11yBindingMonitor.unregister(this)
         releaseWakeLock()
         FloatingBubble.refresh()
         // Running and not stopped on purpose: Android or a cleaner ended it, come back with backoff.

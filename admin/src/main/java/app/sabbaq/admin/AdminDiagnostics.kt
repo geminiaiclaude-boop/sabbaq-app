@@ -73,6 +73,8 @@ object AdminDiagnostics {
         "boot_start_refused" to ("لم يبدأ سبّاق بعد إعادة تشغيل الجوال ووصله تنبيه «اضغط لتشغيل»" to "اطلب منه الضغط على التنبيه أو فتح سبّاق؛ ورفع قيود البطارية يمنع تكراره."),
         "keeper_restart_refused_kept" to ("رفض أندرويد طلب تشغيل ثانيًا والمتابعة تعمل فبقيت تعمل" to "لا شيء."),
         "destroyed_replaced" to ("أُغلقت نسخة قديمة من خدمة الوصول بعد اتصال الجديدة" to "لا شيء."),
+        "a11y_switched_off" to ("أُطفئت خدمة الوصول في إعدادات الجوال والمتابعة مطلوبة" to "يعيد تفعيلها من إمكانية الوصول؛ إن تكرر فراجع معه «جاهزية الجهاز»."),
+        "a11y_unbound" to ("خدمة الوصول مفعّلة لكن أندرويد فصلها ولم يعد ربطها" to "يطفئها ويشغّلها من إمكانية الوصول؛ إن تكرر فقيود البطارية في «جاهزية الجهاز»."),
         "kill_nudge_blocked" to ("أوقف أندرويد سبّاق في الخلفية ولم يصله التنبيه لأن إشعارات سبّاق مطفأة" to "اطلب منه تفعيل إشعارات سبّاق ثم إكمال «جاهزية الجهاز»."),
     )
 
@@ -147,6 +149,8 @@ object AdminDiagnostics {
         "boot_start_refused" to ("Sabbaq did not start after the phone restarted and they got a «Tap to start» notice" to "Ask them to tap the notice or open Sabbaq; lifting the battery limits stops it repeating."),
         "keeper_restart_refused_kept" to ("Android refused a second start while monitoring ran, so it kept running" to "Nothing."),
         "destroyed_replaced" to ("An old copy of the accessibility service ended after the new one connected" to "Nothing."),
+        "a11y_switched_off" to ("The accessibility service was switched off in the phone's settings while monitoring was wanted" to "Switch it on again in Accessibility; if it repeats, go through «Device readiness» with them."),
+        "a11y_unbound" to ("The accessibility service is on but Android unbound it and did not bind it again" to "Switch it off and on in Accessibility; if it repeats, the battery limits in «Device readiness»."),
         "kill_nudge_blocked" to ("Android stopped Sabbaq in the background and the notice never reached them: Sabbaq's notifications are off" to "Ask them to turn Sabbaq's notifications on, then finish «Device readiness»."),
     )
 
