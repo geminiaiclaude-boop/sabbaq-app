@@ -267,7 +267,7 @@ private fun NotificationRow(notification: AppNotification, onAction: (Notificati
                     modifier = Modifier.padding(top = 4.dp))
             }
         }
-        IconButton(onClick = { NotificationCenter.dismiss(notification.id) }, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = { NotificationCenter.dismiss(notification.id) }, modifier = Modifier.size(48.dp)) {
             Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.np_dismiss_cd, notification.title), tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
         }
     }

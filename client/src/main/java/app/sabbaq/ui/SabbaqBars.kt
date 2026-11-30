@@ -50,7 +50,7 @@ internal val SabbaqTopBarShape = RoundedCornerShape(bottomStart = 28.dp, bottomE
 @Composable
 internal fun SabbaqMenuButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
     val rim = RoundedCornerShape(8.dp)
-    IconButton(onClick = onClick, modifier = Modifier.padding(start = 8.dp, end = 4.dp).size(44.dp)
+    IconButton(onClick = onClick, modifier = Modifier.padding(start = 8.dp, end = 4.dp).size(48.dp)
         .border(1.dp, Color.White.copy(alpha = 0.25f), rim)) {
         Icon(icon, contentDescription = contentDescription)
     }

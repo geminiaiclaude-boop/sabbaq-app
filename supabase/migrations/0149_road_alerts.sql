@@ -44,6 +44,8 @@ revoke all on private.road_alert_votes from public, anon, authenticated;
 create table if not exists private.road_alert_listeners (
     driver_id  uuid primary key references public.drivers (id) on delete cascade,
     city       text not null check (city ~ '^[a-z0-9_-]{1,40}$'),
+    -- Since when this driver listens in this city: a vote counts only for a report made after it (security review).
+    city_since timestamptz not null default now(),
     updated_at timestamptz not null default now()
 );
 create index if not exists road_alert_listeners_city_idx on private.road_alert_listeners (city, updated_at);
@@ -93,8 +95,16 @@ begin
         return jsonb_build_object('ok', true);
     end if;
     if p_city is null or p_city !~ '^[a-z0-9_-]{1,40}$' then raise exception 'invalid_city' using errcode = '22023'; end if;
+    -- The city is the phone's to say, so changing it is slowed: once an hour at most (a driver changes city rarely), and
+    -- a vote counts only on reports made after the driver listened there (vote_road_alert).
+    if exists (select 1 from private.road_alert_listeners where driver_id = v_uid and city <> p_city
+               and city_since > now() - interval '1 hour') then
+        return jsonb_build_object('ok', false, 'error', 'city_change_too_soon');
+    end if;
     insert into private.road_alert_listeners (driver_id, city) values (v_uid, p_city)
-    on conflict (driver_id) do update set city = excluded.city, updated_at = now();
+    on conflict (driver_id) do update set
+        city_since = case when private.road_alert_listeners.city = excluded.city then private.road_alert_listeners.city_since else now() end,
+        city = excluded.city, updated_at = now();
     return jsonb_build_object('ok', true);
 end $$;
 
@@ -167,7 +177,7 @@ begin
     -- Only a driver of the alert's own city votes on it (security review of 0149): someone elsewhere cannot keep a
     -- report alive or close it.
     if not exists (select 1 from private.road_alert_listeners l where l.driver_id = v_uid and l.city = v_alert.city
-                   and l.updated_at > now() - interval '7 days') then
+                   and l.updated_at > now() - interval '7 days' and l.city_since <= v_alert.created_at) then
         raise exception 'not_in_city' using errcode = '42501';
     end if;
     select vote into v_old from private.road_alert_votes where alert_id = p_id and driver_id = v_uid;

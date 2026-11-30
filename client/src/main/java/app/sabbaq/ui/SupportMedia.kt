@@ -319,7 +319,7 @@ internal fun SupportVoice(path: String?, localFile: String?, durationMs: Int?, m
                 }
                 if (file == null) failed = true else SupportVoicePlayback.toggle(context, key, file)
             }
-        }, modifier = Modifier.size(40.dp).semantics { contentDescription = playCd }) {
+        }, modifier = Modifier.size(48.dp).semantics { contentDescription = playCd }) {
             if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
             else Icon(if (mine?.playing == true) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, contentDescription = null)
         }
@@ -362,7 +362,7 @@ fun ReactionMenu(expanded: Boolean, current: String?, onDismiss: () -> Unit, onP
             SupportConversation.REACTIONS.forEach { emoji ->
                 val selected = emoji == current
                 Box(
-                    Modifier.size(44.dp).clip(CircleShape)
+                    Modifier.size(48.dp).clip(CircleShape)
                         .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent)
                         .clickable(role = Role.Button) { onPick(emoji); onDismiss() },
                     contentAlignment = Alignment.Center,

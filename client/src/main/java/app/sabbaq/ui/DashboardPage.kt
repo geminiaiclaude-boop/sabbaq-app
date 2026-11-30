@@ -724,7 +724,7 @@ internal fun ReadinessRow(item: ReadinessItem) {
         if (item.ready) {
             SabbaqStatusPill(stringResource(R.string.ss_ready_pill), ready = true)
         } else if (item.actionLabel.isNotEmpty()) {
-            Button(onClick = item.onAction, contentPadding = PaddingValues(horizontal = 16.dp), modifier = Modifier.heightIn(min = 40.dp)) {
+            Button(onClick = item.onAction, contentPadding = PaddingValues(horizontal = 16.dp), modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(item.actionLabel, style = MaterialTheme.typography.labelLarge)
             }
         }
@@ -761,7 +761,7 @@ private fun CompactPermissionRow(item: ReadinessItem) {
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (item.actionLabel.isNotEmpty()) {
-            Button(onClick = item.onAction, contentPadding = PaddingValues(horizontal = 12.dp), modifier = Modifier.heightIn(min = 36.dp)) {
+            Button(onClick = item.onAction, contentPadding = PaddingValues(horizontal = 12.dp), modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(item.actionLabel, style = MaterialTheme.typography.labelMedium, maxLines = 1)
             }
         }

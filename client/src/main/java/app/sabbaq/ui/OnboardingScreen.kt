@@ -207,7 +207,7 @@ private fun OnboardingTopBar(onSkip: () -> Unit, modifier: Modifier = Modifier) 
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = brand.onHero),
                         contentPadding = PaddingValues(horizontal = 12.dp),
-                        modifier = Modifier.heightIn(min = 40.dp),
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Text(stringResource(R.string.onboarding_skip), style = MaterialTheme.typography.labelLarge, maxLines = 1)
                     }

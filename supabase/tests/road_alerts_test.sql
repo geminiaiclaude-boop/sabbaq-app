@@ -25,6 +25,9 @@ select set_config('request.jwt.claim.sub', '14900000-0000-0000-0000-000000000002
 select public.road_alerts_listen('riyadh', true);
 select set_config('request.jwt.claim.sub', '14900000-0000-0000-0000-000000000003', false);
 select public.road_alerts_listen('jeddah', true);
+reset role;
+update private.road_alert_listeners set city_since = now() - interval '2 hours';
+set role authenticated;
 select set_config('request.jwt.claim.sub', '14900000-0000-0000-0000-000000000001', false);
 create temp table ra_made as select public.create_road_alert('checkpoint', 24.7, 46.6, 'King Fahd Rd', null, 'riyadh') r;
 reset role;
@@ -43,7 +46,20 @@ do $$ begin
     perform public.vote_road_alert((select (r ->> 'id')::uuid from ra_made), 'gone');
     raise exception 'EXPECTATION FAILED: a Jeddah driver does not vote on a Riyadh report';
 exception when sqlstate '42501' then null; end $$;
-select public.road_alerts_listen('riyadh', true);
+-- Moving to Riyadh now is no vote on a report made before: a city said after the report does not count.
+create temp table ra_move as select public.road_alerts_listen('riyadh', true) r;
+do $$ begin
+    perform public.vote_road_alert((select (r ->> 'id')::uuid from ra_made), 'gone');
+    raise exception 'EXPECTATION FAILED: a driver who came to the city after the report does not vote on it';
+exception when sqlstate '42501' then null; end $$;
+create temp table ra_back as select public.road_alerts_listen('jeddah', true) r;
+reset role;
+select pg_temp.expect_ra((select (r ->> 'ok')::boolean from ra_move), 'a first move of city is taken');
+select pg_temp.expect_ra((select r ->> 'error' = 'city_change_too_soon' from ra_back), 'the city does not change again within the hour');
+update private.road_alert_listeners set city = 'riyadh', city_since = now() - interval '2 hours'
+ where driver_id = '14900000-0000-0000-0000-000000000003';
+set role authenticated;
+select set_config('request.jwt.claim.sub', '14900000-0000-0000-0000-000000000003', false);
 create temp table ra_gone2 as select public.vote_road_alert((select (r ->> 'id')::uuid from ra_made), 'gone') r;
 select set_config('request.jwt.claim.sub', '14900000-0000-0000-0000-000000000001', false);
 do $$ begin

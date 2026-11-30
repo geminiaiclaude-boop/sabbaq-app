@@ -96,13 +96,13 @@ internal fun AdvancedFiltersEditor(
                     selected = !draft.logicOr,
                     onClick = { onDraftChange(draft.copy(logicOr = false)) },
                     label = { Text(stringResource(R.string.afe_combo_all), style = MaterialTheme.typography.labelSmall) },
-                    modifier = Modifier.height(32.dp).testTag("logic-and"),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("logic-and"),
                 )
                 SabbaqChip(
                     selected = draft.logicOr,
                     onClick = { onDraftChange(draft.copy(logicOr = true)) },
                     label = { Text(stringResource(R.string.afe_combo_any), style = MaterialTheme.typography.labelSmall) },
-                    modifier = Modifier.height(32.dp).testTag("logic-or"),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("logic-or"),
                 )
             }
         }

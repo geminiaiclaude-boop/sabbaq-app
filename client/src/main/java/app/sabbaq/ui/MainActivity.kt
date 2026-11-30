@@ -925,7 +925,7 @@ private fun SabbaqDrawerSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SabbaqBrand(onHero = true)
-                    IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
+                    IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.ma_close_menu_cd), tint = brand.onHero)
                     }
                 }
