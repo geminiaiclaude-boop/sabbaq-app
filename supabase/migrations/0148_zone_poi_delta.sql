@@ -21,6 +21,17 @@ create trigger geocode_cache_touch before update on public.geocode_cache
 
 create index if not exists geocode_cache_updated_idx on public.geocode_cache (updated_at);
 
+-- A daily cap per driver (security review of 0148): the phone fetches with each fleet refresh (every 6 hours and when
+-- Sabbaq opens), at most 5 pages a run, so 50 calls a day leave room for every legitimate fetch while one account
+-- cannot page through a whole country.
+create table if not exists private.poi_delta_usage (
+    driver_id uuid not null references public.drivers (id) on delete cascade,
+    day date not null,
+    calls integer not null default 0,
+    primary key (driver_id, day)
+);
+revoke all on private.poi_delta_usage from public, anon, authenticated;
+
 create or replace function public.fetch_zone_poi_delta(p_min_lat double precision, p_min_lng double precision,
                                                        p_max_lat double precision, p_max_lng double precision,
                                                        p_since timestamptz default null) returns jsonb
@@ -31,6 +42,7 @@ declare
     v_count integer;
     v_until timestamptz;
     v_limit constant integer := 2000;
+    v_today integer;
 begin
     -- The same accounts geocode_resolve serves.
     if v_uid is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
@@ -47,6 +59,12 @@ begin
        or p_max_lat - p_min_lat > 3 or p_max_lng - p_min_lng > 3 then
         raise exception 'invalid_bounds' using errcode = '22023';
     end if;
+    insert into private.poi_delta_usage (driver_id, day, calls) values (v_uid, current_date, 1)
+    on conflict (driver_id, day) do update set calls = private.poi_delta_usage.calls + 1
+    returning calls into v_today;
+    if v_today > 50 then
+        return jsonb_build_object('places', '[]'::jsonb, 'until', p_since, 'more', false, 'reason', 'daily_cap');
+    end if;
 
     select coalesce(jsonb_agg(jsonb_build_object('key', split_part(r.key, '@', 1), 'points', r.points) order by r.updated_at), '[]'::jsonb),
            count(*), max(r.updated_at)
@@ -54,6 +72,10 @@ begin
       from (select c.key, c.points, c.updated_at
               from public.geocode_cache c
              where (p_since is null or c.updated_at > p_since)
+               -- Places more than one driver stand behind: agreed by two phones (0120), set by the administration, or a
+               -- paid answer asked for again. A destination one offer showed once (possibly someone's home) is never sent
+               -- in bulk; it stays reachable only by its exact text through geocode_resolve, as before.
+               and (c.source in ('phones', 'manual') or c.hits >= 2)
                and jsonb_typeof(c.points) = 'array'
                and exists (select 1 from jsonb_array_elements(c.points) pt
                             where jsonb_typeof(pt -> 'lat') = 'number' and jsonb_typeof(pt -> 'lng') = 'number'
