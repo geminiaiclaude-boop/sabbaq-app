@@ -961,6 +961,8 @@
     <string name="diag_on_trip_t">في رحلة</string>
     <string name="diag_on_trip_b">قبل سبّاق طلبًا وأنت في رحلته الآن. سيراقب الطلب التالي عند انتهاء الرحلة.</string>
     <string name="upd_available_t">تحديث جديد متاح</string>
+    <string name="maint_title">أعمال صيانة جارية</string>
+    <string name="maint_keeps_working">يواصل سبّاق قبول طلباتك خلالها.</string>
     <string name="upd_available_b">النسخة %1$s جاهزة بتحسينات وإصلاحات.</string>
     <string name="upd_required_t">تحديث سبّاق مطلوب</string>
     <string name="upd_required_b">لم تعد هذه النسخة تقبل الطلبات. حدّث إلى النسخة %1$s ليستمر سبّاق في العمل.</string>

@@ -373,6 +373,11 @@ object AdminRepository {
 
     suspend fun oemGuidesBody(): Result<String> = AdminNetwork.adminRpc("admin_oem_setup_guides")
 
+    suspend fun maintenanceBody(): Result<String> = AdminNetwork.adminRpc("maintenance_notice")
+
+    suspend fun setMaintenance(on: Boolean, messageAr: String, messageEn: String): Result<String> =
+        AdminNetwork.adminRpc("admin_set_maintenance", buildJsonObject { put("p_on", on); put("p_message_ar", messageAr); put("p_message_en", messageEn) })
+
     suspend fun setOemGuide(family: String, step: String, titleAr: String, titleEn: String, howAr: String, howEn: String, enabled: Boolean): Result<String> =
         AdminNetwork.adminRpc("admin_set_oem_setup_guide", buildJsonObject {
             put("p_family", family); put("p_step", step); put("p_title_ar", titleAr); put("p_title_en", titleEn)

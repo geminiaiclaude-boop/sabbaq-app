@@ -66,6 +66,7 @@ internal fun AdminRoadAlertsSection(session: AdminSession) {
     }
 
     LazyColumn(Modifier.fillMaxSize().testTag("admin-road-alerts"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "maintenance") { AdminMaintenanceCard(session) }
         item(key = "oem") { AdminOemGuidesCard(session) }
         item(key = "settings") {
             SabbaqCard(title = if (ar) "تنبيهات الطريق" else "Road alerts",

@@ -40,6 +40,18 @@ internal object UpdateFailure {
     }
 }
 
+/** The administration's maintenance notice (audit 31-17): what is happening, and that accepting goes on. */
+@Composable
+internal fun MaintenanceBanner(modifier: Modifier = Modifier) {
+    val notice by app.sabbaq.fleet.MaintenanceNotice.notice.collectAsState()
+    val n = notice ?: return
+    val text = (if (LocaleManager.isArabic()) n.messageAr else n.messageEn).ifEmpty { n.messageAr.ifEmpty { n.messageEn } }
+    SabbaqCard(title = stringResource(R.string.maint_title), subtitle = stringResource(R.string.maint_keeps_working),
+        modifier = modifier.testTag("maintenance-notice")) {
+        Text(text, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
+    }
+}
+
 /**
  * The published release on the dashboard: a newer version is offered with one button; below the
  * administration's minimum the card says accepting has stopped until the update is installed.

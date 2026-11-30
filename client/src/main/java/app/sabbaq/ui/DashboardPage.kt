@@ -296,6 +296,7 @@ internal fun DashboardPage(
         onOpenAccount = onOpenAccount,
         modifier = Modifier.sabbaqEntrance(0),
     )
+    MaintenanceBanner()
     UpdateBanner()
     OperationHero(
         // «يعمل» only when Sabbaq can read offers (owner, 2026-11-22: «زر ابدأ اذا تفعيل يعمل مفترض كل شي تمام»).

@@ -89,6 +89,11 @@ class SabbaqMessagingService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
+        // The maintenance notice switched on or off (0152): read again at once.
+        if (message.data["reason"] == "maintenance") {
+            runBlocking { withTimeoutOrNull(9_000L) { runCatching { app.sabbaq.fleet.MaintenanceNotice.refresh() } } }
+            return
+        }
         // A road report from the driver's city (0149): fetched and told within the driver's distance; not a sync.
         if (message.data["reason"] == "road_alert") {
             runBlocking { withTimeoutOrNull(9_000L) { runCatching { app.sabbaq.roadalerts.RoadAlerts.refresh(applicationContext, alert = true) } } }

@@ -136,6 +136,7 @@ object FleetRepository {
         if (!runCatching { SocialLinks.refresh() }.getOrDefault(false)) all = false
         // The makers' setup words (audit 31-16): the app's own words stand when this fails, so it never holds a retry.
         runCatching { OemSetupGuides.refresh() }
+        runCatching { MaintenanceNotice.refresh() }
         if (any) lastRefreshAt = now
         appContext?.let { runCatching { UpdateNotifier.maybeNotify(it, releaseState.value) } }
         if (!all && !BackgroundRetry.running(RETRY_KEY)) BackgroundRetry.retry(RETRY_KEY) { refreshIfStale(force = true) }

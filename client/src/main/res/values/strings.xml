@@ -954,6 +954,8 @@ Write your problem or question and our team will reply here during working hours
     <string name="diag_on_trip_t">On a trip</string>
     <string name="diag_on_trip_b">Sabbaq accepted an order and you are on its trip. It watches for the next order when the trip ends.</string>
     <string name="upd_available_t">Update available</string>
+    <string name="maint_title">Maintenance under way</string>
+    <string name="maint_keeps_working">Sabbaq keeps accepting your offers meanwhile.</string>
     <string name="upd_available_b">Version %1$s is ready with improvements and fixes.</string>
     <string name="upd_required_t">Sabbaq update required</string>
     <string name="upd_required_b">This version no longer accepts orders. Update to version %1$s to keep Sabbaq working.</string>
