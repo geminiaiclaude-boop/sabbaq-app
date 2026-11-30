@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.heightIn
 import app.sabbaq.core.Profiles
 import app.sabbaq.service.ProfileRepository
 import app.sabbaq.service.RideAppScanner
@@ -139,8 +140,21 @@ internal fun SupportedPlatformsRow(
                             Text(stringResource(R.string.platform_other_profile), style = MaterialTheme.typography.labelSmall, color = colors.error, textAlign = TextAlign.Center)
                         SupportedPlatforms.Presence.UNKNOWN_PACKAGE ->
                             Text(stringResource(R.string.platform_unsupported_version), style = MaterialTheme.typography.labelSmall, color = colors.error, textAlign = TextAlign.Center)
-                        SupportedPlatforms.Presence.MISSING ->
+                        SupportedPlatforms.Presence.MISSING -> {
                             Text(stringResource(R.string.platform_not_installed), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                            // Its store page in one tap (audit 32-09): the store app, else the web page.
+                            val context = androidx.compose.ui.platform.LocalContext.current
+                            platform.packages.firstOrNull()?.let { pkg ->
+                                androidx.compose.material3.TextButton(onClick = {
+                                    val market = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$pkg"))
+                                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    val web = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=$pkg"))
+                                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    runCatching { context.startActivity(market) }.recoverCatching { context.startActivity(web) }
+                                        .onFailure { android.widget.Toast.makeText(context, context.getString(R.string.link_open_failed), android.widget.Toast.LENGTH_SHORT).show() }
+                                }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.platform_get_app), style = MaterialTheme.typography.labelSmall) }
+                            }
+                        }
                     }
                 }
             }

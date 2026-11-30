@@ -194,7 +194,7 @@ internal fun PickupTimeCondition(
         // The distance the card prints beside the minutes (audit 32-04); a card without it is never refused by it.
         CompactStepperValue(
             stringResource(R.string.afe_max_pickup_km), draft.maxPickupKm, stringResource(R.string.unit_km), "0.5", KeyboardType.Decimal,
-            onValueChange = { onDraftChange(draft.copy(maxPickupKm = it)) }, testKey = keyPrefix + "max-pickup-km",
+            onValueChange = { onDraftChange(draft.copy(maxPickupKm = it, timeEnabled = draft.timeEnabled || it.isNotBlank())) }, testKey = keyPrefix + "max-pickup-km",
             modifier = Modifier.weight(1f), error = errors["maxPickupKm"], dimmed = dimmed,
         )
     }

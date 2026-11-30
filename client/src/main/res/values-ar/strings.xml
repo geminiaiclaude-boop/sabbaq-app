@@ -157,6 +157,7 @@
     <string name="platform_other_profile">في ملف آخر</string>
     <string name="platform_unsupported_version">إصدار غير مدعوم</string>
     <string name="platform_not_installed">غير مثبت</string>
+    <string name="platform_get_app">تنزيل التطبيق</string>
     <string name="platforms_card_title">يعمل مع تطبيقات الرحلات</string>
     <string name="platforms_card_readable">يتابع سبّاق الطلبات في التطبيقات المثبتة على جوالك.</string>
     <string name="platforms_card_none">لم نجد تطبيقًا مدعومًا يستطيع سبّاق قراءته. ثبّت تطبيق السائق الذي تعمل عليه في المساحة الأساسية للجوال.</string>
@@ -546,6 +547,11 @@
     <string name="odl_filter_unconfirmed">لم يتأكد</string>
     <string name="odl_filter_empty">لا شيء هنا في آخر سبعة أيام.</string>
     <string name="odl_fix_condition">عدّل الشرط الذي رفضه</string>
+    <string name="odl_chart_title">آخر 7 أيام</string>
+    <string name="odl_chart_legend">الفاتح: عروض طابقت شروطك · الغامق: قبول مؤكد</string>
+    <string name="odl_chart_cd">آخر 7 أيام: %1$d عرضًا طابق، و%2$d قبولًا مؤكدًا</string>
+    <string name="odl_export">حفظ السجل (CSV)</string>
+    <string name="odl_export_failed">تعذّر حفظ الملف.</string>
     <string name="odl_avoid_similar">تجنّب رحلات مشابهة</string>
     <string name="odl_avoid_added">يتجنّب %1$s</string>
     <string name="odl_avoid_undo">تراجع</string>

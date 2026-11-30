@@ -84,6 +84,7 @@ internal fun OfferDecisionLogScreen(onDiagnosisAction: (DiagnosisAction) -> Unit
             } else {
                 val avoidScope = androidx.compose.runtime.rememberCoroutineScope()
                 var avoidUndo by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Pair<String, String>?>(null) }
+                DecisionLogChart(rows)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     LogFilter.entries.forEach { f ->
                         SabbaqChip(selected = filter == f, onClick = { filter = f }, label = { Text(stringResource(f.label)) },

@@ -154,6 +154,7 @@
     <string name="platform_other_profile">In another profile</string>
     <string name="platform_unsupported_version">Unsupported version</string>
     <string name="platform_not_installed">Not installed</string>
+    <string name="platform_get_app">Get the app</string>
     <string name="platforms_card_title">Works with ride apps</string>
     <string name="platforms_card_readable">Sabbaq follows the offers in the apps installed on your phone.</string>
     <string name="platforms_card_none">We did not find a supported app Sabbaq can read. Install the driver app you work with in the phone\'s main space.</string>
@@ -539,6 +540,11 @@
     <string name="odl_filter_unconfirmed">Not confirmed</string>
     <string name="odl_filter_empty">Nothing here in the last seven days.</string>
     <string name="odl_fix_condition">Change the condition that turned it down</string>
+    <string name="odl_chart_title">Last 7 days</string>
+    <string name="odl_chart_legend">Light: offers that matched your conditions · Dark: accepts confirmed</string>
+    <string name="odl_chart_cd">Last 7 days: %1$d offers matched, %2$d accepts confirmed</string>
+    <string name="odl_export">Save the log (CSV)</string>
+    <string name="odl_export_failed">The file could not be saved.</string>
     <string name="odl_avoid_similar">Avoid similar offers</string>
     <string name="odl_avoid_added">Avoiding %1$s</string>
     <string name="odl_avoid_undo">Undo</string>
