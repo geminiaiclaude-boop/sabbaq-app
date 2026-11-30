@@ -72,10 +72,11 @@ begin
       from (select c.key, c.points, c.updated_at
               from public.geocode_cache c
              where (p_since is null or c.updated_at > p_since)
-               -- Places more than one driver stand behind: agreed by two phones (0120), set by the administration, or a
-               -- paid answer asked for again. A destination one offer showed once (possibly someone's home) is never sent
-               -- in bulk; it stays reachable only by its exact text through geocode_resolve, as before.
-               and (c.source in ('phones', 'manual') or c.hits >= 2)
+               -- Places more than one driver stand behind: agreed by two drivers' phones (0120, distinct drivers by
+               -- design) or set by the administration. A paid answer is one driver's lookup of one offer's destination
+               -- (possibly someone's home; its hit count can be one driver asking twice), so it is never sent in bulk and
+               -- stays reachable only by its exact text through geocode_resolve, as before.
+               and c.source in ('phones', 'manual')
                and jsonb_typeof(c.points) = 'array'
                and exists (select 1 from jsonb_array_elements(c.points) pt
                             where jsonb_typeof(pt -> 'lat') = 'number' and jsonb_typeof(pt -> 'lng') = 'number'

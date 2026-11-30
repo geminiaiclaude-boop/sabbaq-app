@@ -19,6 +19,7 @@ insert into public.geocode_cache (key, points, source, created_at, updated_at) v
     ('pd olaya@24.5,46.5', '[{"lat":24.69,"lng":46.68}]'::jsonb, 'phones', now() - interval '2 days', now() - interval '2 days'),
     ('pd jeddah@21.5,39.0', '[{"lat":21.5,"lng":39.2}]'::jsonb, 'google', now() - interval '2 days', now() - interval '2 days'),
     ('pd once@24.5,46.5', '[{"lat":24.65,"lng":46.65}]'::jsonb, 'google', now() - interval '2 days', now() - interval '2 days');
+update public.geocode_cache set hits = 5 where key = 'pd once@24.5,46.5';
 
 set role authenticated;
 select set_config('request.jwt.claim.sub', '14800000-0000-0000-0000-000000000001', false);
@@ -36,7 +37,7 @@ exception when sqlstate '42501' then null; end $$;
 reset role;
 
 select pg_temp.expect_pd((select jsonb_array_length(r -> 'places') = 1 and r -> 'places' -> 0 ->> 'key' = 'pd olaya' from pd_all),
-    'the places in the box only, keyed by the address without its cell; a paid answer asked once is never sent in bulk');
+    'the places in the box only, keyed by the address without its cell; a paid answer is never sent in bulk');
 select pg_temp.expect_pd((select jsonb_array_length(r -> 'places') = 0 from pd_since), 'nothing changed since the last fetch');
 -- A moved point is a change: the phone that fetched before gets it again.
 update public.geocode_cache set points = '[{"lat":24.70,"lng":46.69}]'::jsonb where key = 'pd olaya@24.5,46.5';
