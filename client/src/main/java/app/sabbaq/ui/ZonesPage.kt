@@ -154,6 +154,7 @@ internal fun ZoneKindPage(
     var deleting by remember { mutableStateOf<ZoneRef?>(null) }
     var viewing by remember { mutableStateOf<EditableZone?>(null) }
     var naming by remember { mutableStateOf<ZoneRef?>(null) }
+    var askUnknown by remember { mutableStateOf<Boolean?>(null) }
     var warming by remember { mutableStateOf<List<GeoPoint>?>(null) }
     var notice by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val activating by ZoneActivation.warming.collectAsState()
@@ -237,7 +238,12 @@ internal fun ZoneKindPage(
         val list = mine
         ZoneListCard(
             exclude = isExclude, zones = list, listOn = listOn, farLimitKm = farLimit, error = error, warming = warming ?: activating,
-            onListOn = { onDraftChange(if (isExclude) draft.copy(excludeZonesEnabled = it) else draft.copy(zonesEnabled = it)) },
+            onListOn = {
+                onDraftChange(if (isExclude) draft.copy(excludeZonesEnabled = it) else draft.copy(zonesEnabled = it))
+                // The first time a list goes on, the choice for a destination Sabbaq cannot place is asked there and then
+                // (audit 31-08), instead of waiting folded under «more options».
+                if (it && !Settings.unknownPolicyAsked(isExclude)) askUnknown = isExclude
+            },
             onAdd = { editing = ZoneRef(exclude = isExclude, index = null) },
             onToggle = { i, on -> if (on && list[i].pending) warmThenActivate(isExclude, list[i]) else setActive(isExclude, i, on) },
             onWarm = { warmThenActivate(isExclude, list[it]) },
@@ -245,6 +251,28 @@ internal fun ZoneKindPage(
             onNames = { naming = ZoneRef(isExclude, it) },
             onEdit = { editing = ZoneRef(isExclude, it) },
             onDelete = { deleting = ZoneRef(isExclude, it) },
+        )
+    }
+    askUnknown?.let { exclude ->
+        val close = { Settings.markUnknownPolicyAsked(exclude); askUnknown = null }
+        AlertDialog(
+            onDismissRequest = close,
+            title = { Text(stringResource(R.string.zp_unknown_ask_title)) },
+            text = {
+                if (exclude) UnknownDestinationChoice(
+                    title = stringResource(R.string.zp_unknown_exclude_title), reject = draft.excludeZonesRejectOnUnknown,
+                    acceptLabel = stringResource(R.string.zp_unknown_accept_alert),
+                    explanation = stringResource(if (draft.excludeZonesRejectOnUnknown) R.string.zone_exclude_reject_unknown else R.string.zp_unknown_accept_alert_b),
+                    tag = "zones-exclude-unknown-ask",
+                ) { onDraftChange(draft.copy(excludeZonesRejectOnUnknown = it)) }
+                else UnknownDestinationChoice(
+                    title = stringResource(R.string.zp_unknown_include_title), reject = draft.zonesRejectOnUnknown,
+                    acceptLabel = stringResource(R.string.zp_unknown_accept),
+                    explanation = stringResource(if (draft.zonesRejectOnUnknown) R.string.zp_unknown_reject_b else R.string.zp_unknown_accept_b),
+                    tag = "zones-unknown-ask",
+                ) { onDraftChange(draft.copy(zonesRejectOnUnknown = it)) }
+            },
+            confirmButton = { TextButton(onClick = close, modifier = Modifier.testTag("zones-unknown-ask-done")) { Text(stringResource(R.string.zp_unknown_ask_done)) } },
         )
     }
     if (kind == ZoneKind.GO) SmartDestinationCondition(draft, errors, onDraftChange)

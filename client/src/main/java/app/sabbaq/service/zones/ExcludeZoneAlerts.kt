@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
  */
 object ExcludeZoneAlerts {
     private const val CHANNEL_ID = "sabbaq_exclude_zone_alerts"
-    private const val NOTIFICATION_ID = 7411
+    const val NOTIFICATION_ID = 7411
 
     private val watch = ExcludeZoneWatch { System.currentTimeMillis() }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -136,11 +136,25 @@ object ExcludeZoneAlerts {
         return r.point?.takeIf { r.matchType == "exact" }?.let { it to r.precisionM }
     }
 
+    /** The excluded zone (the driver's own first, then the ready places) holding the destination's cached point. */
+    private fun zoneOf(destination: String): String? {
+        val p = cached(destination)?.first ?: return null
+        val cfg = config()
+        return (if (cfg.destExcludeZonesEnabled) app.sabbaq.core.engine.zones.ZoneGeo.zoneNameAt(p[0], p[1], cfg.destExcludeZonesJson) else null)
+            ?: if (cfg.sharedZonesOn) app.sabbaq.core.engine.zones.ZoneGeo.zoneNameAt(p[0], p[1], cfg.globalDestExcludeZonesJson) else null
+    }
+
     private fun warn(context: Context, destination: String) {
         val ar = LocaleManager.isArabic()
+        // The zone named and said aloud (audit 31-08): the driver is in the ride app and may not read the notification.
+        val zone = zoneOf(destination)
         val title = if (ar) "⚠️ رحلة داخل منطقة مستثناة" else "⚠️ Ride inside an excluded zone"
-        val text = if (ar) "الرحلة المقبولة إلى «$destination» تقع داخل منطقة استثناء — يمكنك إلغاؤها من تطبيق الرحلات."
-            else "The accepted ride to \"$destination\" is inside an exclude zone — you can cancel it in the ride app."
+        val text = if (ar) "الرحلة المقبولة إلى «$destination» تقع داخل ${zone?.let { "«$it»" } ?: "منطقة استثناء"} — يمكنك إلغاؤها من تطبيق الرحلات."
+            else "The accepted ride to \"$destination\" is inside ${zone?.let { "\"$it\"" } ?: "an exclude zone"} — you can cancel it in the ride app."
+        runCatching {
+            app.sabbaq.voice.VoiceAnnouncer.announce(app.sabbaq.voice.VoiceKind.Problem,
+                if (ar) "الرحلة داخل ${zone ?: "منطقة مستثناة"}" else "The ride is inside ${zone ?: "an excluded zone"}")
+        }
         runCatching {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return@runCatching
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -166,6 +180,11 @@ object ExcludeZoneAlerts {
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setAutoCancel(true)
                 .apply { open?.let { setContentIntent(PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)) } }
+                // One tap adds this destination's words to the avoided names, so the next such offer is refused by name; not
+                // offered while the driver's word list is the «go to» one (it would switch their include rule off).
+                .apply { if (AvoidDestinationReceiver.fits(config())) addAction(0, if (ar) "تجنّب هذه الوجهة" else "Avoid this destination", PendingIntent.getBroadcast(context, NOTIFICATION_ID,
+                    Intent(context, AvoidDestinationReceiver::class.java).putExtra(AvoidDestinationReceiver.EXTRA_DEST, destination),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)) }
                 .build()
             manager.notify(NOTIFICATION_ID, notification)
         }

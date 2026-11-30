@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -256,6 +257,7 @@ internal fun ZoneDiagnosisDialog(draft: FilterDraft, onDismiss: () -> Unit) {
             SabbaqButton(stringResource(R.string.zp_diag_check), onClick = { check() }, enabled = text.isNotBlank() && !busy, busy = busy,
                 busyText = stringResource(R.string.zp_diag_live), modifier = Modifier.testTag("zone-diag-check"))
             report?.let { r -> DiagnosisLines(r, liveAsked, busy) }
+            report?.point?.let { p -> DiagnosisMap(draft, config, report!!, p) }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("zone-diag-warm-all"), onClick = {
                 val polygons = (ZoneJson.parse(draft.zonesJson).filter { draft.zonesEnabled && it.active } +
@@ -275,6 +277,36 @@ internal fun ZoneDiagnosisDialog(draft: FilterDraft, onDismiss: () -> Unit) {
             warmNote?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
     }
+}
+
+/**
+ * The checked destination on the map (audit 31-08), with the zones it was judged against: the point green when the zone
+ * stage lets it through, red when it rejects it; the driver's zones in their colours (go to green, avoid red, ready
+ * places purple). A fixed map, opened from the diagnosis only.
+ */
+@Composable
+private fun DiagnosisMap(draft: FilterDraft, config: app.sabbaq.core.engine.EngineConfig, r: ZoneDiagnosis.Report, point: DoubleArray) {
+    val context = LocalContext.current
+    val map = app.sabbaq.ui.map.rememberSabbaqMap()
+    val packStatus by app.sabbaq.service.maps.MapPackStore.status.collectAsState()
+    LaunchedEffect(point[0], point[1], r.engineReject) {
+        fun areas(json: String, colour: String) = app.sabbaq.core.engine.zones.ZoneGeo.polygons(json)
+            .map { z -> app.sabbaq.ui.map.MapArea(z.lats.indices.map { app.sabbaq.ui.map.GeoPoint(z.lats[it], z.lngs[it]) }, colour, colour) }
+        map.setAreas((if (draft.zonesEnabled) areas(draft.zonesJson, "#1B8354") else emptyList()) +
+            (if (draft.excludeZonesEnabled) areas(draft.excludeZonesJson, "#D92D20") else emptyList()) +
+            (if (config.sharedZonesOn) areas(config.globalDestExcludeZonesJson, "#7A5AF8") else emptyList()))
+        val here = app.sabbaq.ui.map.GeoPoint(point[0], point[1])
+        map.setPins(listOf(here to if (r.engineReject != null) "#D92D20" else "#1B8354"))
+        map.offlineFor(context, listOf(here))
+        map.moveTo(here, 14.0, animate = false)
+    }
+    LaunchedEffect(Unit) { app.sabbaq.service.maps.MapPackStore.ensure(context) }
+    LaunchedEffect(packStatus) { if (packStatus is app.sabbaq.service.maps.MapPackStore.Status.Ready) map.loadStyle(context) }
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(220.dp).testTag("zone-diag-map")) {
+        app.sabbaq.ui.map.SabbaqMap(map, Modifier.fillMaxSize())
+        app.sabbaq.ui.map.MapFailedNotice(map)
+    }
+    Text(stringResource(R.string.zp_diag_map_legend), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable

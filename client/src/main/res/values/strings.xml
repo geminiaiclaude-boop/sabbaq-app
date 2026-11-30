@@ -939,6 +939,8 @@ Write your problem or question and our team will reply here during working hours
     <string name="zp_unknown_accept">Accept</string>
     <string name="zp_unknown_reject_b">The order is refused when Sabbaq cannot place the destination written on the offer, so you may miss orders ending inside your zones.</string>
     <string name="zp_unknown_accept_b">Keeps the fastest accept, but may accept orders ending outside your zones.</string>
+    <string name="zp_unknown_ask_title">When the destination cannot be placed</string>
+    <string name="zp_unknown_ask_done">Done</string>
     <string name="zp_new_zone">New zone</string>
     <string name="zp_edit_zone">Edit the zone</string>
     <string name="zp_edit">Edit</string>
@@ -1014,6 +1016,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="zp_diag_unplaced">The destination could not be placed to check your zones.</string>
     <string name="zp_diag_engine_rejects">What the engine does now: rejects this destination (%1$s).</string>
     <string name="zp_diag_engine_accepts">What the engine does now: the zones do not reject it.</string>
+    <string name="zp_diag_map_legend">The point: green passes, red is refused. Zones: green go to, red avoid, purple ready places.</string>
     <string name="zp_diag_engine_unplaced">What the engine does now: accepts without checking the zone, as the place is unknown when the order appears.</string>
     <string name="zp_diag_no_point_reason">This is the likely reason offers that really lie inside the zone get rejected: their address was not placed when they appeared.</string>
     <string name="zp_diag_warm_all">Prepare every active zone</string>

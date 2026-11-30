@@ -946,6 +946,8 @@
     <string name="zp_unknown_accept">قبول</string>
     <string name="zp_unknown_reject_b">يُرفض الطلب إن لم يتمكن سبّاق من تحديد مكان الوجهة المكتوبة في العرض، فقد تفوتك طلبات وجهتها داخل مناطقك.</string>
     <string name="zp_unknown_accept_b">يحافظ على أسرع قبول، لكن قد تُقبل طلبات وجهتها خارج المناطق التي حددتها.</string>
+    <string name="zp_unknown_ask_title">حين لا يُعرف مكان الوجهة</string>
+    <string name="zp_unknown_ask_done">تم</string>
     <string name="zp_new_zone">منطقة جديدة</string>
     <string name="zp_edit_zone">تعديل المنطقة</string>
     <string name="zp_edit">تعديل</string>
@@ -1021,6 +1023,7 @@
     <string name="zp_diag_unplaced">تعذّر تحديد موقع الوجهة للتحقق من مناطقك.</string>
     <string name="zp_diag_engine_rejects">سلوك المحرّك الفعلي الآن: يرفض هذه الوجهة (%1$s).</string>
     <string name="zp_diag_engine_accepts">سلوك المحرّك الفعلي الآن: لا ترفضها المناطق.</string>
+    <string name="zp_diag_map_legend">النقطة: الأخضر يمر والأحمر يُرفض. المناطق: الأخضر أذهب إليها، والأحمر أتجنبها، والبنفسجي الأماكن الجاهزة.</string>
     <string name="zp_diag_engine_unplaced">سلوك المحرّك الفعلي الآن: يقبل دون التحقق من المنطقة لأن موقعها غير معروف وقت الطلب.</string>
     <string name="zp_diag_no_point_reason">هذا أرجح سبب رفض عروض تقع فعلًا داخل المنطقة: لم يُحلّ عنوانها وقت ظهورها.</string>
     <string name="zp_diag_warm_all">تجهيز كل المناطق المفعّلة</string>

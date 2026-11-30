@@ -195,6 +195,11 @@
             android:name="app.sabbaq.receiver.StopMonitoringReceiver"
             android:exported="false" />
 
+        <!-- «Avoid this destination» on the excluded-zone alert (audit 31-08). -->
+        <receiver
+            android:name="app.sabbaq.service.zones.AvoidDestinationReceiver"
+            android:exported="false" />
+
         <receiver
             android:name="app.sabbaq.receiver.BootReceiver"
             android:exported="false">

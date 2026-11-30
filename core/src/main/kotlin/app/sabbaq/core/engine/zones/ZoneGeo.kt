@@ -101,6 +101,10 @@ object ZoneGeo {
         json.parseToJsonElement(zonesJson).jsonArray.any { ((it as? JsonObject)?.get("points") as? JsonArray)?.size?.let { n -> n >= 3 } == true }
     }.getOrDefault(false)
 
+    /** The name of the first zone of [zonesJson] holding the point, or null (audit 31-08: the alert names it). */
+    fun zoneNameAt(lat: Double, lng: Double, zonesJson: String): String? =
+        polygons(zonesJson).firstOrNull { contains(lat, lng, it.lats, it.lngs) }?.name?.takeIf { it.isNotBlank() }
+
     /** Ray-casting point-in-polygon (`Zh.factory`). */
     fun contains(lat: Double, lng: Double, lats: DoubleArray, lngs: DoubleArray): Boolean {
         var inside = false

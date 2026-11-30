@@ -387,6 +387,13 @@ object Settings {
      * default (an improvement over the reference, which only sounds the tone); the driver can turn it off
      * in «الصوت والتنبيهات». Belongs to the device like the other alert choices, so it survives sign-out.
      */
+    /** The «destination not found» choice was put to the driver when they first turned this zone list on (audit 31-08). */
+    fun unknownPolicyAsked(exclude: Boolean): Boolean =
+        runCatching { prefs().getBoolean(if (exclude) "unknown_asked_exclude" else "unknown_asked_include", false) }.getOrDefault(true)
+    fun markUnknownPolicyAsked(exclude: Boolean) {
+        runCatching { prefs().edit().putBoolean(if (exclude) "unknown_asked_exclude" else "unknown_asked_include", true).apply() }
+    }
+
     var vibrateOnAccept: Boolean
         get() = runCatching { prefs().getBoolean("vibrate_on_accept", true) }.getOrDefault(true)
         set(value) { runCatching { prefs().edit().putBoolean("vibrate_on_accept", value).apply() } }
