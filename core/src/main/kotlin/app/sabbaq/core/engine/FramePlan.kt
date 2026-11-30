@@ -26,8 +26,10 @@ object FramePlan {
         val price = PartialFrame.priceHoldMs(hasAccept, ride?.price, fareMatters(config), elapsedMs,
             if (ride?.provider == "bolt") t.boltPriceHoldMs else t.priceHoldMs)
         // The destination drawn a moment after the fare (owner, 2026-11-11): wait for it when a rule needs it.
-        val destination = PartialFrame.destinationHoldMs(hasAccept, ride?.addressAmbiguous == true, config.destinationMatters, elapsedMs,
-            policy.decision.destinationHoldMs)
+        // A card that says it has no destination draws none later: no wait (audit 32-04).
+        val destination = if (ride?.explicitNoDestination == true) 0L
+            else PartialFrame.destinationHoldMs(hasAccept, ride?.addressAmbiguous == true, config.destinationMatters, elapsedMs,
+                policy.decision.destinationHoldMs)
         if (ride == null || !policy.decision.skipNeedlessHolds) return price to destination
         val isBolt = ride.provider == "bolt"
         return (if (price > 0L && !NeedlessHold.priceCanChange(ride, config, isBolt)) 0L else price) to

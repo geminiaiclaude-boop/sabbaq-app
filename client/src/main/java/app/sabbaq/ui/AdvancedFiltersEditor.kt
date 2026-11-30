@@ -190,6 +190,12 @@ internal fun PickupTimeCondition(
             onValueChange = { onDraftChange(draft.withTimeLimits(max = it)) }, testKey = keyPrefix + "max-pickup-minutes",
             modifier = Modifier.weight(1f), error = errors["maxTime"], dimmed = dimmed,
         )
+        // The distance the card prints beside the minutes (audit 32-04); a card without it is never refused by it.
+        CompactStepperValue(
+            stringResource(R.string.afe_max_pickup_km), draft.maxPickupKm, stringResource(R.string.unit_km), "0.5", KeyboardType.Decimal,
+            onValueChange = { onDraftChange(draft.copy(maxPickupKm = it)) }, testKey = keyPrefix + "max-pickup-km",
+            modifier = Modifier.weight(1f), error = errors["maxPickupKm"], dimmed = dimmed,
+        )
     }
 }
 
@@ -222,6 +228,11 @@ internal fun HighFareOverrideCondition(
             stringResource(R.string.afe_highfare_from), draft.bypassTimePrice, "", "1", KeyboardType.Decimal,
             onValueChange = { onDraftChange(draft.copy(bypassTimePrice = it)) }, testKey = keyPrefix + "high-fare-amount",
             modifier = Modifier.weight(1f), error = errors["bypassTimePrice"], dimmed = dimmed,
+        )
+        CompactStepperValue(
+            stringResource(R.string.afe_highfare_max_min), draft.bypassTimeMaxMinutes, stringResource(R.string.ss_unit_min), "1", KeyboardType.Number,
+            onValueChange = { onDraftChange(draft.copy(bypassTimeMaxMinutes = it)) }, testKey = keyPrefix + "high-fare-max-minutes",
+            modifier = Modifier.weight(1f), error = errors["bypassTimeMaxMinutes"], dimmed = dimmed,
         )
     }
     if (showHelp) HighFareOverrideHelp { showHelp = false }

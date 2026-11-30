@@ -44,6 +44,10 @@ data class EngineConfig(
     val snipingNoDest: Boolean = true,
     val bypassTimeEnabled: Boolean = false,
     val bypassTimePrice: Double = 0.0,
+    /** The time bypass up to this many minutes only (audit 32-04); 0 = any time. */
+    val bypassTimeMaxMinutes: Int = 0,
+    /** The farthest pickup in km, beside the pickup minutes (audit 32-04); 0 = none. Unread = never a rejection. */
+    val maxPickupKm: Double = 0.0,
     val paymentFilterMode: PaymentMode = PaymentMode.ALL,
     val paymentRejectOnUnknown: Boolean = false,
     val ratingFilterEnabled: Boolean = false,
@@ -141,12 +145,15 @@ data class EngineConfig(
      * payment, rating, wait and save): the blind tap accepted what the driver had excluded. The engine policy's
      * `turboWaitsForEveryCondition = false` is the reference's list.
      */
+    /** The pickup distance condition (audit 32-04): on with the time card's switch and a limit. */
+    val pickupKmOn: Boolean get() = timeEnabled && maxPickupKm > 0.0
+
     val anyFilterActive: Boolean get() {
         // The include rule when it checks something (includeActive): a hidden or wordless switch turned turbo's instant
         // tap and the fast read off for nothing (audit M-8).
         val reference = priceFilterOn || timeFilterOn || includeActive || !snipingNoDest || (smartDestActive && smartDestLat != 0.0)
         if (reference || !policy.decision.turboWaitsForEveryCondition) return reference
-        return excludeOn || zoneStageOn || paymentFilterMode != PaymentMode.ALL ||
+        return excludeOn || zoneStageOn || paymentFilterMode != PaymentMode.ALL || pickupKmOn ||
             (ratingFilterEnabled && minRating > 0.0) || waitSaveFilterMode == WaitSaveMode.EXCLUDE
     }
 

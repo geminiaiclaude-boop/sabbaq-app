@@ -21,6 +21,7 @@ internal fun reasonLabel(key: String): String {
         } + "."
     }
     return when (key) {
+        "failed_pickup_km" -> if (ar) "الراكب أبعد من أقصى مسافة حددتها." else "The rider is farther than your distance limit."
         "dest_excluded" -> if (ar) "الوجهة من الوجهات التي تتجنبها." else "The destination is one you avoid."
         "exclude_no_dest_safe_reject" -> if (ar) "الوجهة غير ظاهرة وطلبت رفض هذه الحالة." else "The destination is not shown and you chose to reject that case."
         "include_no_dest_safe_reject" -> if (ar) "الوجهة غير ظاهرة وطلبت رفض هذه الحالة." else "The destination is not shown and you chose to reject that case."

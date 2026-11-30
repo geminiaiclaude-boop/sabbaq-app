@@ -51,6 +51,10 @@ object DecisionEngine {
         // condition) has its data: the conditions on unknown values sit out as for unknown minutes.
         val unknownMinutesOffer = ride.minutesSource == "unknown" && ride.acceptNode != null && !ride.isActiveRide
         if (price == null && minutes == null && !unknownMinutesOffer) return reject("no_ride_data_detected")
+        // The farthest pickup (audit 32-04): a hard limit beside every other condition, «و» or «أو»; a card that prints
+        // no distance is never turned down by it (rule 1.5).
+        val km = ride.pickupKm
+        if (config.pickupKmOn && km != null && km > config.maxPickupKm) return reject("failed_pickup_km")
         val ambiguous = ride.addressAmbiguous
 
         val ratingOn = isBolt && config.ratingFilterEnabled && config.minRating > 0.0
@@ -181,7 +185,9 @@ object DecisionEngine {
     private fun timeMatches(price: Double?, minutes: Int?, config: EngineConfig): Boolean {
         // Without a price above zero the bypass would skip the time condition for every offer.
         val bypass = config.bypassTimeEnabled && (config.bypassTimePrice > 0.0 || !config.policy.decision.bypassNeedsPrice) &&
-            price != null && price >= config.bypassTimePrice
+            price != null && price >= config.bypassTimePrice &&
+            // Up to the driver's ceiling (audit 32-04): a high fare forty minutes away is still forty minutes away.
+            (config.bypassTimeMaxMinutes <= 0 || minutes == null || minutes <= config.bypassTimeMaxMinutes)
         if (bypass || !config.timeFilterOn) return true
         if (minutes == null && config.policy.reading.unknownTimePasses) return true
         return inRange(minutes, config.minTime, config.maxTime)

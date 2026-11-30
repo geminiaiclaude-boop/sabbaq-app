@@ -53,6 +53,10 @@ object RejectionInsight {
     /** The driver's own line in the decision log: the value read and the limit it missed (phone only). */
     fun localNote(reason: String, ride: ParsedRide, config: EngineConfig, ar: Boolean): String? {
         if (!reason.startsWith("failed_")) return null
+        if (reason == "failed_pickup_km") {
+            val km = ride.pickupKm ?: return null
+            return if (ar) "الراكب يبعد ${fmt(km)} كم وحدّك ${fmt(config.maxPickupKm)} كم" else "the rider is ${fmt(km)} km away, your limit ${fmt(config.maxPickupKm)} km"
+        }
         val notes = mutableListOf<String>()
         if ("price" in reason) {
             val p = ride.price
@@ -104,9 +108,12 @@ object ConditionFlags {
         "rt" to { c -> c.ratingFilterEnabled && c.minRating > 0.0 },
         "ru" to { c -> c.ratingRejectOnUnknown && c.ratingFilterEnabled && c.minRating > 0.0 },
         "ws" to { c -> c.waitSaveFilterMode == WaitSaveMode.EXCLUDE },
+        // The pickup distance limit and the time bypass's ceiling (audit 32-04).
+        "km" to { c -> c.pickupKmOn },
+        "bm" to { c -> c.bypassTimeEnabled && c.bypassTimeMaxMinutes > 0 },
     )
 
-    /** The «x» digits of [flags] as their keys (pu, rt, ru, ws) that are on. */
+    /** The «x» digits of [flags] as their keys (pu, rt, ru, ws, km, bm) that are on. */
     fun extra(flags: Map<String, String>): Set<String> {
         val digits = flags["x"].orEmpty()
         return EXTRA.mapIndexedNotNull { i, (k, _) -> k.takeIf { digits.getOrNull(i) == '1' } }.toSet()

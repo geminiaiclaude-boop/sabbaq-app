@@ -55,6 +55,10 @@ data class ParsedRide(
      * was taken with unknown minutes); "" when the reader does not say (Bolt, Petra, learned ids).
      */
     val minutesSource: String = "",
+    /** The distance to the rider the card prints («يبعُد 1٫6كم», audit 32-04); null when it prints none. */
+    val pickupKm: Double? = null,
+    /** The card says in words it has no destination («بدون وجهة»): nothing is drawn later, no wait for it (32-04). */
+    val explicitNoDestination: Boolean = false,
     /** The live screen profile that read this offer (schema 5), whose follow-up taps run after the accept tap. */
     val profileId: String? = null,
     /** The driver's conditions as the remote engine decided them on this offer (DecisionEngine.decide uses it). */
@@ -172,6 +176,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         var minutes: Int? = null
         var minutesSource = ""
         var minutesAnchored = false
+        var pickupKm: Double? = null
+        var noDestinationSaid = false
         // A time hint («يبعُد», «min», «away») on screen: the offer speaks about time even when no number is read.
         var timeHintSeen = false
         val reading = config.policy.reading
@@ -292,6 +298,9 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 if (hinted && !disabled) timeHintSeen = true
                 // The card's «يبعد N دقائق» is the pickup time; a bare «17 mins» read before it may be the map's trip label.
                 val anchored = PICKUP_TIME_MARKS.any { lower.startsWith(it) } || lower.endsWith(" away")
+                // The pickup line's distance («يبعُد 1٫6كم», 25 of 605 fleet samples in 30 days, 2026-11-30).
+                if (pickupKm == null && anchored && !disabled) pickupKm = pickupDistanceKm(norm)
+                if (!noDestinationSaid && NO_DESTINATION_MARKS.any { it in lower }) noDestinationSaid = true
                 if ((minutes == null || (anchored && !minutesAnchored && minutesSource == "read")) && !disabled && (hinted || lex.hasTimeExtra)) {
                     val read = lex.time.group(norm, 1)?.toIntOrNull()
                     if (read != null) {
@@ -530,6 +539,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 markers = markers.map { intArrayOf((it shr 32).toInt(), it.toInt()) },
                 acceptWord = acceptWord,
                 priceSource = when { price != null -> "cur"; splitPrice != null || fallbackPrice != null -> "near"; finalPrice != null -> "bare"; else -> "" },
+                pickupKm = pickupKm, explicitNoDestination = noDestinationSaid && destination == null,
             )
         }
         val sawPrice = finalPrice != null || currencySeen
@@ -646,6 +656,17 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
 
         /** The earnings lines above the accept button (24.1.0), which would otherwise read as the destination. */
         private val PICKUP_TIME_MARKS = listOf("يبعد", "يبعُد", "تبعد", "away", "pickup in", "pick up in")
+
+        /** A card's words for an offer with no destination (audit 32-04); none seen in the fleet's samples yet. */
+        private val NO_DESTINATION_MARKS = listOf("بدون وجهة", "بلا وجهة", "وجهة غير محددة", "no destination", "destination not set")
+
+        private val KM = Regex("(\\d+(?:[.,٫]\\d+)?)\\s*(?:كم|km)(?![a-z])")
+
+        /** The kilometres of a pickup line, read only with the unit right after the number; null otherwise. */
+        internal fun pickupDistanceKm(text: String): Double? {
+            val m = KM.find(JeenyLexicon.latinDigits(text).lowercase()) ?: return null
+            return m.groupValues[1].replace(',', '.').replace('٫', '.').toDoubleOrNull()?.takeIf { it in 0.0..500.0 }
+        }
         private val NOT_ADDRESS = listOf("net payout", "service fee", "you'll get", "you'll earn", "رسوم الخدمة", "ستحصل",
             "net earning", "after fees", "بعد الرسوم")
         /** The ride-type chip above an English card («Ride to Makkah»): a label, not the pickup. */

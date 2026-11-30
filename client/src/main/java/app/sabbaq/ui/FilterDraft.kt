@@ -34,6 +34,8 @@ data class FilterDraft(
     val snipingNoDest: Boolean = true,
     val bypassTimeEnabled: Boolean = false,
     val bypassTimePrice: String = "",
+    val bypassTimeMaxMinutes: String = "",
+    val maxPickupKm: String = "",
     val targetApp: TargetApp = TargetApp.JEENY,
     val turboEnabled: Boolean = false,
     val stealthGestures: Boolean = false,
@@ -106,6 +108,9 @@ data class FilterDraft(
         val minT = whole("minTime", minTime, errors)
         val maxT = whole("maxTime", maxTime, errors)
         val bypass = decimal("bypassTimePrice", bypassTimePrice, errors)
+        val bypassMax = whole("bypassTimeMaxMinutes", bypassTimeMaxMinutes, errors)
+        val pickupKm = decimal("maxPickupKm", maxPickupKm, errors)
+        if (pickupKm != null && pickupKm > 500.0) errors["maxPickupKm"] = invalid()
         val dMin = whole("smartDelayMin", smartDelayMin, errors)
         val dMax = whole("smartDelayMax", smartDelayMax, errors)
         val rating = decimal("minRating", minRating, errors)
@@ -140,6 +145,7 @@ data class FilterDraft(
             destIncludeRejectOnUnknown = destIncludeRejectOnUnknown, destExcludeRejectOnUnknown = destExcludeRejectOnUnknown,
             snipingNoDest = snipingNoDest,
             bypassTimeEnabled = bypassTimeEnabled, bypassTimePrice = bypass ?: 0.0,
+            bypassTimeMaxMinutes = bypassMax ?: 0, maxPickupKm = pickupKm ?: 0.0,
             paymentFilterMode = if (boltWatched) paymentMode else PaymentMode.ALL,
             paymentRejectOnUnknown = boltWatched && paymentRejectOnUnknown,
             ratingFilterEnabled = boltWatched && ratingEnabled, minRating = if (boltWatched) rating ?: 0.0 else 0.0,
@@ -175,7 +181,7 @@ data class FilterDraft(
     fun activeCount(): Int = listOf(
         // A limit counts when it is a limit: «0» is none, as the engine and the saved settings read it (audit A5-08).
         priceEnabled && (positive(minPrice) || positive(maxPrice)),
-        timeEnabled && (positive(minTime) || positive(maxTime)),
+        timeEnabled && (positive(minTime) || positive(maxTime) || positive(maxPickupKm)),
         destCheckEnabled && !excludeMode && destKeywords.isNotBlank(),
         destExcludeEnabled && excludeMode && destExcludeKeywords.isNotBlank(),
         bypassTimeEnabled,
@@ -215,6 +221,7 @@ data class FilterDraft(
             destExcludeRejectOnUnknown = c.destExcludeRejectOnUnknown,
             excludeMode = c.destHomeMode == DestinationMode.EXCLUDE, snipingNoDest = c.snipingNoDest,
             bypassTimeEnabled = c.bypassTimeEnabled, bypassTimePrice = number(c.bypassTimePrice),
+            bypassTimeMaxMinutes = whole(c.bypassTimeMaxMinutes), maxPickupKm = number(c.maxPickupKm),
             paymentMode = c.paymentFilterMode, paymentRejectOnUnknown = c.paymentRejectOnUnknown,
             targetApp = c.targetApp, turboEnabled = c.turboModeEnabled, stealthGestures = c.stealthGesturesEnabled, autoOpenMaps = c.autoOpenMaps, bringRideAppToFront = c.bringRideAppToFront, tripMode = c.tripModeEnabled,
             clickX = c.clickX?.toString().orEmpty(), clickY = c.clickY?.toString().orEmpty(),
