@@ -93,6 +93,11 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     @Volatile private var lastRideApp: RideApp? = null
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        // Windows added or removed carry no package (audit 32-03): a ride app's floating offer is read from it.
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            if (::host.isInitialized && EngineGate.open(this)) runCatching { host.onWindowsChanged() }
+            return
+        }
         val now = SystemClock.elapsedRealtime()
         val packageName = event.packageName?.toString() ?: return
         if (packageName == applicationContext.packageName) {

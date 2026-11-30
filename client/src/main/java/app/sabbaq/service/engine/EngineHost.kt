@@ -272,6 +272,23 @@ class EngineHost(
     /** Whether a machine runs the cycle: the remote package's, or the phone's own when the policy says so. */
     internal fun cycleHosted(): Boolean = RemoteEngine.hosts || config().policy.tap.cycle == app.sabbaq.core.engine.TapRules.CYCLE_MACHINE
 
+    private var lastWindowsChangeMs = 0L
+
+    /**
+     * The set of windows changed (audit 32-03): a ride app's floating offer can appear over another app without an event
+     * of its own. Read like any frame, only with the gate open, nothing pending or booked, the phone's own cycle in
+     * charge, and at most once per the policy's event throttle; whose window is read is the frame read's own rule
+     * (RideWindow.front: the ride app's window in front, never one under another app).
+     */
+    fun onWindowsChanged() {
+        if (hosting() || !allowed()) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastWindowsChangeMs < flow.eventThrottleMs || flow.pending != null) return
+        if (synchronized(bookingLock) { bookedFrame != null }) return
+        lastWindowsChangeMs = now
+        bookRootRead(ReadFrame(now))
+    }
+
     fun onEvent(event: AccessibilityEvent) {
         if (destroyed) return
         // Trip mode is working in the other ride app: nothing there is an offer to take.
