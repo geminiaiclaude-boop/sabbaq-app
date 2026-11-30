@@ -1327,6 +1327,11 @@ Write your problem or question and our team will reply here during working hours
     <string name="sub_phone_placeholder">05XXXXXXXX or 07XXXXXXXX</string>
     <string name="zp_shared_city_looking">Finding your city… The places for the whole country are listed meanwhile.</string>
     <string name="ss_power_open_failed">This phone did not open the setting. Open Settings, then Apps, then Sabbaq, and change it there.</string>
+    <string name="ss_battery_gate_title">Let Sabbaq run in the background</string>
+    <string name="ss_battery_gate_text">Android limits Sabbaq's battery use, and may stop it while you drive, so offers are missed. Allow it once; Sabbaq starts by itself when you come back.</string>
+    <string name="ss_battery_gate_allow">Allow now</string>
+    <string name="ss_battery_gate_later">Continue for now</string>
+    <string name="ss_battery_still_limited">The battery limit is still on. Tap Start to continue for now, or allow it from Device readiness.</string>
     <string name="zp_search_unreachable">Could not search: check the connection. Tap to try again.</string>
     <string name="zp_discard_title">Discard this zone?</string>
     <string name="zp_discard_text">The corners and names you added are not saved. Closing now loses them.</string>

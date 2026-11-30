@@ -71,6 +71,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -199,6 +200,12 @@ fun SettingsScreen(
     var checkingActivation by remember { mutableStateOf(false) }
     var showActivationConsent by remember { mutableStateOf(false) }
     var showMissingPermissions by remember { mutableStateOf(false) }
+    // The battery gate before «ابدأ» (audit 32-08): asked once per screen life, «المتابعة مؤقتًا» never asks again here,
+    // and a driver who lifted the limit is started on return without a second tap.
+    var batteryGate by remember { mutableStateOf(false) }
+    var batteryGatePassed by rememberSaveable { mutableStateOf(false) }
+    var startAfterBattery by rememberSaveable { mutableStateOf(false) }
+    var resumeAfterBattery by remember { mutableStateOf(0) }
     var showResetFilters by remember { mutableStateOf(false) }
     var returnToSetupAfterAction by rememberSaveable { mutableStateOf(false) }
     val filterSaveMutex = remember { Mutex() }
@@ -289,7 +296,15 @@ fun SettingsScreen(
     }
     DisposableEffect(lifecycleOwner, context, notificationPermissionGranted) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) refreshRuntimePrerequisites()
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshRuntimePrerequisites()
+                // Back from the battery setting: started if the limit is lifted, said if not (the next tap starts anyway).
+                if (startAfterBattery) {
+                    startAfterBattery = false
+                    batteryGatePassed = true
+                    resumeAfterBattery++
+                }
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -449,6 +464,10 @@ fun SettingsScreen(
             showMissingPermissions = true
             return
         }
+        if (!batteryUnrestricted && !batteryGatePassed) {
+            batteryGate = true
+            return
+        }
         if (!notificationsEnabled) onRequestNotificationPermission()
         runtimeMessage = null
         // A paid period already saved on this phone starts at once: the server is asked in the
@@ -488,6 +507,14 @@ fun SettingsScreen(
         }
     }
 
+    LaunchedEffect(resumeAfterBattery) {
+        if (resumeAfterBattery == 0) return@LaunchedEffect
+        delay(350)
+        refreshRuntimePrerequisites()
+        if (batteryUnrestricted) requestActivation()
+        else runtimeMessage = DriverStatus(context.getString(R.string.ss_battery_still_limited), isError = true)
+    }
+
     fun confirmActivation() {
         showActivationConsent = false
         refreshRuntimePrerequisites()
@@ -525,6 +552,25 @@ fun SettingsScreen(
     }
     BackHandler(enabled = destination != DriverDestination.Dashboard) { goBack() }
 
+    if (batteryGate) {
+        AlertDialog(
+            onDismissRequest = { batteryGate = false },
+            icon = { Icon(Icons.Outlined.WarningAmber, contentDescription = null) },
+            title = { Text(stringResource(R.string.ss_battery_gate_title)) },
+            text = { Text(stringResource(R.string.ss_battery_gate_text), style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = {
+                TextButton(onClick = {
+                    batteryGate = false
+                    if (PowerSetup.open(context) { PowerSetup.batteryIntent(context) }) startAfterBattery = true
+                    else { batteryGatePassed = true; runtimeMessage = DriverStatus(context.getString(R.string.ss_power_open_failed), true) }
+                }, modifier = Modifier.testTag("battery-gate-allow")) { Text(stringResource(R.string.ss_battery_gate_allow)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { batteryGate = false; batteryGatePassed = true; requestActivation() },
+                    modifier = Modifier.testTag("battery-gate-later")) { Text(stringResource(R.string.ss_battery_gate_later)) }
+            },
+        )
+    }
     if (showMissingPermissions) {
         AlertDialog(
             onDismissRequest = { showMissingPermissions = false },
