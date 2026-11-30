@@ -1038,6 +1038,11 @@
     <string name="zp_search_none">لم يُعثر على مكان بهذا البحث.</string>
     <string name="zp_tap_hint">اضغط الخريطة لإضافة نقطة (%1$d حتى الآن)</string>
     <string name="zp_clear">مسح</string>
+    <string name="zp_circle">دائرة</string>
+    <string name="zp_circle_radius">نصف القطر حول النقطة التي ضغطتها: %1$s كم</string>
+    <string name="zp_circle_make">ارسم الدائرة</string>
+    <string name="zp_list_broken">تعذّرت قراءة هذه القائمة، فهي تعمل كأنها مطفأة. احذف مناطقها وارسمها من جديد.</string>
+    <string name="zp_list_partly_broken">تعذّرت قراءة بعض مناطق هذه القائمة فتُتخطى. راجع القائمة وارسم الناقصة من جديد.</string>
     <string name="zp_my_location">موقعي</string>
     <string name="zp_my_district">حيّي الحالي</string>
     <string name="zp_no_outline">لا توجد حدود مرسومة لهذا المكان؛ ارسمها بالضغط على الخريطة.</string>

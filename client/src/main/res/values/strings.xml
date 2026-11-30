@@ -1031,6 +1031,11 @@ Write your problem or question and our team will reply here during working hours
     <string name="zp_search_none">No place found for this search.</string>
     <string name="zp_tap_hint">Tap the map to add a corner (%1$d so far)</string>
     <string name="zp_clear">Clear</string>
+    <string name="zp_circle">Circle</string>
+    <string name="zp_circle_radius">Radius around the point you tapped: %1$s km</string>
+    <string name="zp_circle_make">Make the circle</string>
+    <string name="zp_list_broken">This list could not be read and works as if it were off. Delete its zones and draw them again.</string>
+    <string name="zp_list_partly_broken">Some zones of this list could not be read and are skipped. Check the list and draw the missing ones again.</string>
     <string name="zp_my_location">My location</string>
     <string name="zp_my_district">My district</string>
     <string name="zp_no_outline">This place has no mapped boundary; draw it by tapping the map.</string>

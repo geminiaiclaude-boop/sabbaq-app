@@ -225,6 +225,14 @@ internal fun ZoneKindPage(
     }
     val error = errors[if (isExclude) "excludeZones" else "zones"]
     if (kind != ZoneKind.GOV && error != null) Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    // A list that can no longer be read accepts offers as if it were off (audit 32-07); the driver is told to draw it again.
+    if (kind != ZoneKind.GOV) {
+        val integrity = app.sabbaq.core.engine.zones.ZoneIntegrity.of(if (isExclude) draft.excludeZonesJson else draft.zonesJson)
+        if (integrity == app.sabbaq.core.engine.zones.ZoneIntegrity.CORRUPT || integrity == app.sabbaq.core.engine.zones.ZoneIntegrity.PARTIAL) {
+            Text(stringResource(if (integrity == app.sabbaq.core.engine.zones.ZoneIntegrity.CORRUPT) R.string.zp_list_broken else R.string.zp_list_partly_broken),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("zones-broken"))
+        }
+    }
 
     // «أذهب إليها» and «أتجنبها» are information and content (owner, 2026-11-10): no map on the page; the map opens only
     // from the add button (the drawing editor) or a zone's «عرض على الخريطة», and saving comes back here. «المناطق الجاهزة»
@@ -620,6 +628,7 @@ fun ZoneEditorDialog(
     val exclude = initialExclude
     val points = rememberSaveable(saver = PointsSaver) { mutableStateListOf<GeoPoint>().apply { initial?.points?.let(::addAll) } }
     var error by remember { mutableStateOf<String?>(null) }
+    var circleKm by remember { mutableStateOf<Float?>(null) }
     var query by rememberSaveable { mutableStateOf(initialQuery) }
     var suggestions by remember { mutableStateOf<List<CityPlace>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
@@ -793,6 +802,29 @@ fun ZoneEditorDialog(
     val requestDismiss: () -> Unit = {
         if (ZoneEditorDraft.changed(initial, name, points.toList(), aliases())) { askDiscard = true } else { onDismiss() }
     }
+    circleKm?.let { km ->
+        AlertDialog(
+            onDismissRequest = { circleKm = null },
+            title = { Text(stringResource(R.string.zp_circle)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.zp_circle_radius, app.sabbaq.core.Platform.fixed(km.toDouble(), 1)))
+                    androidx.compose.material3.Slider(value = km, onValueChange = { circleKm = (it * 10).toInt() / 10f },
+                        valueRange = app.sabbaq.core.engine.zones.ZoneCircle.MIN_KM.toFloat()..app.sabbaq.core.engine.zones.ZoneCircle.MAX_KM.toFloat(),
+                        modifier = Modifier.testTag("zone-circle-radius"))
+                }
+            },
+            confirmButton = { TextButton(onClick = {
+                val c = points.singleOrNull()
+                if (c != null) {
+                    val ring = app.sabbaq.core.engine.zones.ZoneCircle.points(c.latitude, c.longitude, km.toDouble())
+                    points.clear(); points.addAll(ring.map { GeoPoint(it.first, it.second) }); redraw()
+                }
+                circleKm = null
+            }, modifier = Modifier.testTag("zone-circle-ok")) { Text(stringResource(R.string.zp_circle_make)) } },
+            dismissButton = { TextButton(onClick = { circleKm = null }) { Text(stringResource(R.string.ss_cancel)) } },
+        )
+    }
     if (askDiscard) AlertDialog(
         onDismissRequest = { askDiscard = false },
         title = { Text(stringResource(R.string.zp_discard_title)) },
@@ -880,6 +912,9 @@ fun ZoneEditorDialog(
                         modifier = Modifier.testTag("zone-undo")) { Text(stringResource(R.string.zone_undo)) }
                     TextButton(onClick = { points.clear(); redraw() }, enabled = !busy && points.isNotEmpty(),
                         modifier = Modifier.testTag("zone-clear")) { Text(stringResource(R.string.zp_clear)) }
+                    // A circle around the one point tapped (audit 32-07): its radius, then the 24 corners in its place.
+                    TextButton(onClick = { circleKm = 1f }, enabled = !busy && points.size == 1,
+                        modifier = Modifier.testTag("zone-circle")) { Text(stringResource(R.string.zp_circle)) }
                     TextButton(enabled = !busy, modifier = Modifier.testTag("zone-my-district"), onClick = { withLocation {
                         busy = true
                         scope.launch {
