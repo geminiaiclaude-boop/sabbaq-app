@@ -45,6 +45,10 @@ object TapLadder {
         refresh: (UiNode) -> Answer = { if (it.refresh()) Answer.YES else Answer.NO },
         /** The screen: a touch aims at the button's visible part only, and none is sent to a button off the screen. */
         screen: app.sabbaq.core.Bounds? = null,
+        /** A slide across the control (audit 32-02); null where the host cannot slide. */
+        swipe: ((SwipePlan.Swipe) -> Boolean)? = null,
+        /** The screen reads right to left (an Arabic ride app): a slide starts at the right. */
+        rtl: Boolean = true,
     ): Outcome {
         // A node recycled under the ladder reads as no bounds, never a throw out of it (audit A1-12).
         val read = node?.let { runCatching { it.bounds() }.getOrNull() }
@@ -91,6 +95,12 @@ object TapLadder {
                 val o = touch()
                 if (o.method == "gesture") return o
                 touched = o
+            }
+            "swipe", "swipe_reverse" -> if (node != null && !gone && swipe != null) {
+                val b = runCatching { node.bounds() }.getOrNull()?.takeUnless { it.isEmpty }
+                    ?.let { if (screen == null) it else TapStyle.visible(it, screen) }
+                val plan = b?.let { SwipePlan.of(it, rtl, reverse = method == "swipe_reverse") }
+                if (plan != null && runCatching { swipe(plan) }.getOrDefault(false)) return Outcome(method, first, refreshed)
             }
         }
         // A button gone with no gesture in the policy's order is still gone: the caller reads again at once (audit A1-12).

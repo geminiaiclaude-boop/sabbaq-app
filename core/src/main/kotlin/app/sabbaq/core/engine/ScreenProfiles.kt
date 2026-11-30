@@ -31,7 +31,8 @@ data class TapRules(
         const val CYCLE_MACHINE = "machine"
         val CYCLES = listOf(CYCLE_PHONE, CYCLE_MACHINE)
         val DEFAULT_METHODS = listOf("semantic", "parent", "gesture")
-        val METHODS = setOf("semantic", "parent", "gesture")
+        // «swipe» and «swipe_reverse» slide across the control (SwipePlan, audit 32-02); never in the default order.
+        val METHODS = setOf("semantic", "parent", "gesture", "swipe", "swipe_reverse")
         val CLIMB = 0..6
         val SHARE = 0.05..1.0
     }

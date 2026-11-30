@@ -974,7 +974,10 @@ class EngineHost(
             parentOk = { ScreenProfiles.parentAllowed(it, cfg.policy.tap.maxTargetShare, height) },
             gesture = { x, y, w, h -> styledGesture(x.toFloat(), y.toFloat(), w, h, offerTouch) },
             refresh = { n -> TapLadderThreads.cappedClick(tapper, cfg.policy.timing.semanticCapMs) { n.refresh() } },
-            screen = screenBounds())
+            screen = screenBounds(),
+            swipe = { s -> swipeAt(s, offerTouch) },
+            rtl = service.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL ||
+                app.sabbaq.LocaleManager.isArabic())
         // The offer's own taps only: a follow-up or directions tap no longer overwrites what the offer's report reads
         // (audit A3-07).
         if (offerTouch) {
@@ -1029,6 +1032,30 @@ class EngineHost(
     }
 
     /** The reference's gesture: a plain 40 ms point, or with stealth gestures a jittered human-length tap (TapStyle). */
+    /**
+     * A slide across an accept control (audit 32-02): only with the ride app in front, its start point aimed at the decided
+     * offer's control as any coordinate touch is (TouchAim), the gate checked again, and not over a held stroke.
+     */
+    private fun swipeAt(s: app.sabbaq.core.engine.SwipePlan.Swipe, offerTouch: Boolean): Boolean {
+        if (!rideAppInFront()) return false
+        if (offerTouch && aimOfferTouch(s.x1, s.y1) == null) return false
+        if (offerTouch && !allowed()) return false
+        app.sabbaq.fleet.FloatingBubble.letTouchesThrough()
+        return runCatching {
+            val (x1, y1) = TapStyle.onScreen(s.x1.toFloat(), s.y1.toFloat())
+            val (x2, y2) = TapStyle.onScreen(s.x2.toFloat(), s.y2.toFloat())
+            val path = Path().apply { moveTo(x1, y1); lineTo(x2, y2) }
+            val gesture = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0L, s.durationMs)).build()
+            val held = SystemClock.uptimeMillis() + s.durationMs
+            service.dispatchGesture(gesture, object : android.accessibilityservice.AccessibilityService.GestureResultCallback() {
+                override fun onCancelled(description: GestureDescription?) {
+                    if (gestureHeldUntil == held) gestureHeldUntil = 0L
+                    listener.onGestureCancelled()
+                }
+            }, main).also { if (it) gestureHeldUntil = held }
+        }.getOrDefault(false)
+    }
+
     internal fun styledGesture(x: Float, y: Float, width: Int, height: Int, offerTouch: Boolean = true): Boolean {
         val cfg = config()
         val t = TapStyle.tap(x, y, width, height, cfg.stealthGesturesEnabled, cfg.turboModeEnabled,
