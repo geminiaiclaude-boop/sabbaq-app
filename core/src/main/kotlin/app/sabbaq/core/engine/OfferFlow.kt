@@ -239,11 +239,12 @@ class OfferFlow(
         if (parsed.identity != tapped.identity) tapped = Tapped(parsed.identity, retakes = 0)
         val delay = smartDelay(config)
         // The saved turbo point stands in only for a button that was not read; a read button is tapped where it is.
-        val blind = config.hasBlindCoords && parsed.acceptNode == null
+        // The point is the one calibrated on this offer's app, else the shared one (audit 31-03); none = the read point.
+        val saved = if (config.hasBlindCoords && parsed.acceptNode == null) config.turboPoint(parsed.provider) else null
         val created = PendingRide(
             price = parsed.price, minutes = parsed.minutes, destination = parsed.destination,
             identity = parsed.identity, detectedAtMs = ride.detectedAtMs, clickedAtMs = now + delay, delayMs = delay,
-            tapX = if (blind) config.clickX!! else parsed.clickX, tapY = if (blind) config.clickY!! else parsed.clickY,
+            tapX = saved?.first ?: parsed.clickX, tapY = saved?.second ?: parsed.clickY,
             provider = parsed.provider,
         )
         // The tap still waiting gives way to this one: another offer on screen is what the StillOffer branch calls it too;
@@ -264,6 +265,8 @@ class OfferFlow(
      */
     fun onTurboSignal(config: EngineConfig, frameDetectedMs: Long, provider: String = "jeeny"): PendingRide? {
         if (!config.instantTurbo || pending != null) return null
+        // A point calibrated on another app only: nothing to tap for this one.
+        val point = config.turboPoint(provider) ?: return null
         val now = nowMs()
         if (now < lastClickTime) lastClickTime = now
         val since = now - lastClickTime
@@ -275,7 +278,7 @@ class OfferFlow(
         tapped = tapped.copy(identity = 0)
         val created = PendingRide(
             price = null, minutes = null, destination = null, identity = 0, detectedAtMs = frameDetectedMs,
-            clickedAtMs = now, delayMs = 0L, tapX = config.clickX!!, tapY = config.clickY!!, provider = provider,
+            clickedAtMs = now, delayMs = 0L, tapX = point.first, tapY = point.second, provider = provider,
         )
         vanished = null
         pending = created

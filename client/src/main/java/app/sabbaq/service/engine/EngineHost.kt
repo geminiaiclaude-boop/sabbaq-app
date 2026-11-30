@@ -311,7 +311,8 @@ class EngineHost(
             val seen = src != null && quickScan(src, 0)
             // The package may fire turbo though no offer word was seen, or hold it back (EngineHooks.TURBO).
             val said = if (src == null) null else hookAnswer(EngineHooks.TURBO, cfg) {
-                put("x", cfg.clickX ?: 0); put("y", cfg.clickY ?: 0); put("provider", turboApp?.name?.lowercase() ?: "jeeny"); put("seen", seen)
+                val point = cfg.turboPoint(turboApp?.name?.lowercase() ?: "jeeny")
+                put("x", point?.first ?: 0); put("y", point?.second ?: 0); put("provider", turboApp?.name?.lowercase() ?: "jeeny"); put("seen", seen)
             }?.let { (it["tap"] as? kotlinx.serialization.json.JsonPrimitive)?.content }
             if (src != null && (said == "true" || (said != "false" && seen))) {
                 val pending = flow.onTurboSignal(cfg, now, turboApp?.name?.lowercase() ?: "jeeny")

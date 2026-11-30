@@ -110,6 +110,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         }
         record(DiagnosticStage.EVENT_RECEIVED, now)
         DiagnosisRepository.funnel.event()
+        rideAppEvents++
         // The precomputed window answers an open gate; only a shut one is worked out again, for its reason.
         val gate = if (EngineGate.open(this)) null else gate().takeIf { !it.allowed }
         if (gate != null) {
@@ -173,6 +174,46 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         TelemetryRepository.conditionsNow()
         TelemetryRepository.regionSoon()
         if (::host.isInitialized) host.onConfigSaved()
+    }
+
+    /** Ride-app events this service was given, for the deafness check (A11yLiveness, audit 31-01). */
+    @Volatile var rideAppEvents = 0L
+        private set
+
+    /**
+     * The front window for the deafness check: whether it is a listed ride app's and a fingerprint of its first
+     * [app.sabbaq.core.engine.A11yLiveness.FINGERPRINT_NODES] nodes (texts, descriptions and sizes). On the main thread,
+     * once a minute from the keeper; an unreadable window answers «not in front», so it never counts as deaf.
+     */
+    fun livenessProbe(): app.sabbaq.core.engine.A11yLiveness.Probe {
+        val none = app.sabbaq.core.engine.A11yLiveness.Probe(false, 0L)
+        val root = runCatching { rootInActiveWindow }.getOrNull() ?: return none
+        val pkg = root.packageName?.toString()
+        if (!RideApps.isListed(pkg) || RideApps.of(pkg, Settings.engineConfig.targetApp) == null) return none
+        val parts = ArrayList<String>()
+        val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+        queue.add(root)
+        val rect = android.graphics.Rect()
+        while (queue.isNotEmpty() && parts.size < app.sabbaq.core.engine.A11yLiveness.FINGERPRINT_NODES) {
+            val n = queue.removeFirst()
+            n.getBoundsInScreen(rect)
+            parts.add("${n.text ?: ""}|${n.contentDescription ?: ""}|${rect.width()}x${rect.height()}@${rect.left},${rect.top}")
+            for (i in 0 until n.childCount) runCatching { n.getChild(i) }.getOrNull()?.let(queue::add)
+        }
+        return app.sabbaq.core.engine.A11yLiveness.Probe(true, app.sabbaq.core.engine.A11yLiveness.fingerprint(parts))
+    }
+
+    /**
+     * Re-registers the listener: Android re-reads the service's settings when they are set, which is how a deaf service
+     * starts hearing again without the driver. The package list is cleared and set back so the system sees a change.
+     */
+    fun reapplyServiceInfo() {
+        val info = serviceInfo ?: return
+        val wanted = info.packageNames
+        info.packageNames = null
+        runCatching { serviceInfo = info }
+        info.packageNames = wanted
+        runCatching { serviceInfo = info }
     }
 
     /** The reference engine's `applyTargetAppRouting`: listen only to the ride apps the driver chose (and Sabbaq's own test card). */

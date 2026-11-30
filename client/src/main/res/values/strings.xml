@@ -747,6 +747,11 @@ Write your problem or question and our team will reply here during working hours
     <string name="afe_stealth_sub">When the tap is a gesture, it lands slightly off-centre and lasts like a finger (5–15 ms with turbo, 70–250 ms without)</string>
     <string name="afe_turbo_sub">Taps the saved accept position the instant an order appears; it works while no condition is switched on</string>
     <string name="afe_turbo_use_last">Use the position of the last confirmed accept</string>
+    <string name="afe_turbo_calibrate_hint">Or set the point on the ride app itself: it opens with a circle to drag onto its accept button. A tap is sent only when the accept button is under it.</string>
+    <string name="afe_turbo_calibrate">Set on %1$s</string>
+    <string name="afe_turbo_calibrated">%1$s ✓ set again</string>
+    <string name="afe_turbo_calibrate_overlay">Setting the point needs «Display over other apps» for Sabbaq.</string>
+    <string name="afe_turbo_calibrate_overlay_open">Allow display over other apps</string>
     <string name="zone_include_title">Places I go to</string>
     <string name="zone_include_sub">Only orders ending inside these zones are accepted</string>
     <string name="zone_on_the_way">Also accept destinations on the way to a zone</string>

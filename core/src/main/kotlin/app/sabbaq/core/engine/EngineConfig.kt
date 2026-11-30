@@ -70,6 +70,12 @@ data class EngineConfig(
     val tripModeEnabled: Boolean = false,
     val clickX: Int? = null,
     val clickY: Int? = null,
+    /**
+     * Turbo points calibrated on each ride app (audit 31-03): provider ("jeeny", "bolt", "petra") to [x, y] in screen
+     * pixels, set by dragging a crosshair over that app's real screen. One wins over [clickX]/[clickY] for its app's
+     * offers. Every coordinate touch still goes through TouchAim, so nothing is tapped unless the accept button is there.
+     */
+    val turboPoints: Map<String, List<Int>> = emptyMap(),
     /** Geographic zones (the reference engine `dest_zones_*`): accept only destinations inside these polygons. */
     val destZonesEnabled: Boolean = false,
     val destZonesJson: String = "[]",
@@ -138,8 +144,15 @@ data class EngineConfig(
             (ratingFilterEnabled && minRating > 0.0) || waitSaveFilterMode == WaitSaveMode.EXCLUDE
     }
 
-    /** Turbo can tap blind: it is on and a point is saved. */
-    val hasBlindCoords: Boolean get() = turboModeEnabled && clickX != null && clickY != null
+    /** Turbo can tap blind: it is on and a point is saved (the shared one or one calibrated on a ride app). */
+    val hasBlindCoords: Boolean get() = turboModeEnabled && ((clickX != null && clickY != null) || turboPoints.values.any { usablePoint(it) })
+
+    /** The point turbo taps for [provider]'s offers: the one calibrated on that app, else the shared one, else none. */
+    fun turboPoint(provider: String): Pair<Int, Int>? =
+        turboPoints[provider.lowercase()]?.takeIf { usablePoint(it) }?.let { it[0] to it[1] }
+            ?: if (clickX != null && clickY != null) clickX to clickY else null
+
+    private fun usablePoint(p: List<Int>): Boolean = p.size == 2 && p[0] >= 0 && p[1] >= 0
 
     /** The instant (before any read) turbo tap of `handleJeenyEvent`. */
     val instantTurbo: Boolean get() = hasBlindCoords && !anyFilterActive

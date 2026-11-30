@@ -22,7 +22,7 @@ internal fun KeeperService.updateNotification() {
         buildNotification(resuming = pausedForOutage, waitingForNetwork = pausedForOutage))
 }
 
-internal fun KeeperService.notifyAlert(id: Int, title: String, text: String) {
+internal fun KeeperService.notifyAlert(id: Int, title: String, text: String, tap: android.app.PendingIntent = openAppIntent()) {
     createChannel()
     val notification = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
         .setContentTitle(title)
@@ -31,9 +31,13 @@ internal fun KeeperService.notifyAlert(id: Int, title: String, text: String) {
         .setSmallIcon(app.sabbaq.R.drawable.ic_stat_sabbaq)
         .setColor(NotificationAccent.NAVY)
         .setAutoCancel(true)
-        .setContentIntent(openAppIntent())
+        .setContentIntent(tap)
         .build()
     runCatching { getSystemService(NotificationManager::class.java)?.notify(id, notification) }
+}
+
+internal fun KeeperService.cancelAlert(id: Int) {
+    runCatching { getSystemService(NotificationManager::class.java)?.cancel(id) }
 }
 
 internal fun KeeperService.openAppIntent() = android.app.PendingIntent.getActivity(

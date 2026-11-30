@@ -398,6 +398,7 @@ class KeeperService : Service() {
         NotificationCenter.post(NotificationTemplates.monitoringStopped(stopText, System.currentTimeMillis()))
     }
 
+    private val liveness = app.sabbaq.core.engine.A11yLiveness()
     private var a11yMissingSinceMs = 0L
     private var a11yAlertAtMs = 0L
     private var a11yReminders = 0
@@ -454,6 +455,36 @@ class KeeperService : Service() {
         }
         // A rooted phone that granted Sabbaq root gets the switch turned back on at once (A11yRestore).
         if (!enabled && Settings.monitoringWanted) A11yRestore.tryRestore(this)
+        checkDeaf(on)
+    }
+
+    /**
+     * Bound but deaf (audit 31-01, A11yLiveness): the ride app's window changed in front with no event reaching Sabbaq.
+     * The first time the listener is registered again; a second check in a row still deaf tells the driver once per
+     * episode, with the accessibility settings one tap away. Both are recorded, and the recovery too.
+     */
+    private fun checkDeaf(on: Boolean) {
+        val service = SabbaqA11yService.instance
+        if (!on || service == null || !Settings.monitoringWanted || !EngineGate.open(this)) { liveness.reset(); cancelAlert(DEAF_NOTIFICATION_ID); return }
+        val wasAlerted = liveness.alerted
+        when (liveness.check(service.livenessProbe(), service.rideAppEvents)) {
+            app.sabbaq.core.engine.A11yLiveness.Step.HEAL -> {
+                service.reapplyServiceInfo()
+                TelemetryRepository.trace(TelemetryStage.PAUSED, "a11y_deaf", detail = "heal")
+            }
+            app.sabbaq.core.engine.A11yLiveness.Step.ALERT -> {
+                val ar = LocaleManager.isArabic()
+                notifyAlert(DEAF_NOTIFICATION_ID, if (ar) "سبّاق لا يرى الطلبات" else "Sabbaq is not seeing offers",
+                    if (ar) "أوقف أندرويد وصول الأحداث إلى سبّاق. أطفئ «سبّاق» في إمكانية الوصول ثم شغّله." else "Android stopped sending events to Sabbaq. Turn «Sabbaq» off and on again in Accessibility.",
+                    A11yLostAlert.settingsIntent(this))
+                TelemetryRepository.trace(TelemetryStage.PAUSED, "a11y_deaf", detail = "alert")
+            }
+            app.sabbaq.core.engine.A11yLiveness.Step.HEALTHY -> if (wasAlerted) {
+                cancelAlert(DEAF_NOTIFICATION_ID)
+                TelemetryRepository.trace(TelemetryStage.PAUSED, "a11y_deaf_back")
+            }
+            app.sabbaq.core.engine.A11yLiveness.Step.UNKNOWN -> Unit
+        }
     }
 
     /** One reminder a day before the end and one in the last hour, per subscription period. */
@@ -647,6 +678,7 @@ class KeeperService : Service() {
         internal const val NOTIFICATION_ID = 1001
         private const val STOP_NOTIFICATION_ID = 1002
         private const val OVERLAY_NOTIFICATION_ID = 1092
+        private const val DEAF_NOTIFICATION_ID = 1096
         private const val INBOX_SYNC_MILLIS = 5L * 60 * 1000
         private const val OFFLINE_GRACE_MILLIS = 20_000L
         private const val RESTORE_FIRST_RETRY_MILLIS = 5_000L

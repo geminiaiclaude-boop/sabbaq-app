@@ -754,6 +754,11 @@
     <string name="afe_stealth_sub">حين يكون الضغط لمسة على الشاشة، تقع قريبًا من المنتصف بفارق بسيط وتدوم كإصبع (5–15 مللي ثانية مع التيربو، 70–250 دونه)</string>
     <string name="afe_turbo_sub">يضغط موضع زر القبول المحفوظ لحظة ظهور الطلب؛ يعمل حين لا يكون أي شرط مفعّلًا</string>
     <string name="afe_turbo_use_last">استخدم موضع آخر قبول مؤكد</string>
+    <string name="afe_turbo_calibrate_hint">أو حدّد النقطة على تطبيق الرحلات نفسه: يُفتح مع دائرة تسحبها إلى زر القبول فيه. لا يُرسل نقر إلا وزر القبول تحتها.</string>
+    <string name="afe_turbo_calibrate">حدّد على %1$s</string>
+    <string name="afe_turbo_calibrated">%1$s ✓ إعادة التحديد</string>
+    <string name="afe_turbo_calibrate_overlay">تحديد النقطة يحتاج إذن «الظهور فوق التطبيقات» لسبّاق.</string>
+    <string name="afe_turbo_calibrate_overlay_open">اسمح بالظهور فوق التطبيقات</string>
     <string name="zone_include_title">مناطق أذهب إليها</string>
     <string name="zone_include_sub">تُقبل فقط الطلبات التي تنتهي داخل هذه المناطق</string>
     <string name="zone_on_the_way">اقبل أيضًا الوجهات التي في طريقك إلى المنطقة</string>

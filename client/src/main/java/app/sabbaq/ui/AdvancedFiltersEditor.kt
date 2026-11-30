@@ -460,6 +460,7 @@ internal fun TurboCondition(
                 enabled = x > 0 && y > 0,
                 modifier = Modifier.testTag(keyPrefix + "turbo-use-last"),
             ) { Text(stringResource(R.string.afe_turbo_use_last)) }
+            TurboCalibration(keyPrefix)
         },
     ) { dimmed ->
         CompactStepperValue(

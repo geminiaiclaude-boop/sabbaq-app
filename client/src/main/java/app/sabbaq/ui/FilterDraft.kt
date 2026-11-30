@@ -120,7 +120,8 @@ data class FilterDraft(
         if (excludeZonesEnabled && !ZoneGeo.hasDrawn(excludeZonesJson)) errors["excludeZones"] = needZone()
         val cx = whole("clickX", clickX, errors)
         val cy = whole("clickY", clickY, errors)
-        if (turboEnabled && (cx == null || cy == null)) { errors["clickX"] = needPoint(); errors["clickY"] = needPoint() }
+        // A point calibrated on a ride app (audit 31-03) is a point too.
+        if (turboEnabled && (cx == null || cy == null) && base.turboPoints.isEmpty()) { errors["clickX"] = needPoint(); errors["clickY"] = needPoint() }
         if (boltWatched && rating != null && rating > 5.0) errors["minRating"] = invalid()
         if (bypassTimeEnabled && (bypass == null || bypass <= 0.0)) errors["bypassTimePrice"] = invalid()
         if (minP != null && maxP != null && maxP > 0 && minP > maxP) { errors["minPrice"] = rangeError(); errors["maxPrice"] = rangeError() }
