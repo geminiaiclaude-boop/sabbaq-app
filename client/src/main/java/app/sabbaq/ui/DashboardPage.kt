@@ -139,7 +139,7 @@ private fun ActiveSubscriptionStatusCard(
     }
     val countdown = remaining?.takeIf { (isPro || isTrial) && it.toMillis() in 1..COUNTDOWN_MS }
     val detail = when {
-        countdown != null -> stringResource(R.string.ss_sub_countdown, countdown.toHours().toInt(), countdown.toMinutesPart(), endDate ?: "")
+        countdown != null -> stringResource(R.string.ss_sub_countdown, countdown.toHours().toInt(), (countdown.toMinutes() % 60).toInt(), endDate ?: "")
         (isPro || isTrial) && remainingDays == 0L -> stringResource(R.string.ss_sub_ends_today)
         (isPro || isTrial) && remainingDays != null -> stringResource(R.string.ss_sub_remaining, ArabicCount.days(remainingDays.toInt()), endDate ?: "")
         isPro || isTrial -> stringResource(R.string.ss_sub_available)
