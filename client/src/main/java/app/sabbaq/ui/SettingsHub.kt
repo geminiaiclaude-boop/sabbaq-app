@@ -60,6 +60,7 @@ internal enum class SettingsSection(val titleRes: Int, val icon: ImageVector) {
     Diagnostics(R.string.settings_diagnostics, Icons.Outlined.BugReport),
     Platforms(R.string.settings_platforms, Icons.Outlined.Apps),
     Community(R.string.settings_community, Icons.Outlined.Groups),
+    RoadAlerts(R.string.settings_road_alerts, Icons.Outlined.Groups),
     More(R.string.settings_more, Icons.Outlined.Info),
 }
 
@@ -104,6 +105,7 @@ internal fun SettingsHubPage(
                     SettingsSection.Diagnostics -> stringResource(R.string.settings_sum_diagnostics) to false
                     SettingsSection.Platforms -> stringResource(R.string.settings_sum_platforms) to false
                     SettingsSection.Community -> community.joinToString(" · ") { app.sabbaq.fleet.SocialLinks.label(it.kind) } to false
+                    SettingsSection.RoadAlerts -> stringResource(if (app.sabbaq.Settings.roadAlertsOn) R.string.ra_sum_on else R.string.ra_sum_off) to false
                     SettingsSection.More -> stringResource(R.string.settings_sum_more) to false
                 }
                 SettingsCategoryRow(item.icon, stringResource(item.titleRes), summary, attention) { section = item }
@@ -186,6 +188,7 @@ internal fun SettingsHubPage(
         SettingsSection.Platforms -> SupportedPlatformsCard(Modifier.sabbaqEntrance(0))
 
         SettingsSection.Community -> CommunityCard(Modifier.sabbaqEntrance(0))
+        SettingsSection.RoadAlerts -> RoadAlertsPage()
 
         SettingsSection.More -> {
             val context = LocalContext.current

@@ -394,6 +394,14 @@ object Settings {
         runCatching { prefs().edit().putBoolean(if (exclude) "unknown_asked_exclude" else "unknown_asked_include", true).apply() }
     }
 
+    /** Road alerts (audit 31-10): on only when the driver turned them on, alerted within their chosen distance. */
+    var roadAlertsOn: Boolean
+        get() = runCatching { prefs().getBoolean("road_alerts_on", false) }.getOrDefault(false)
+        set(value) { runCatching { prefs().edit().putBoolean("road_alerts_on", value).apply() } }
+    var roadAlertsDistanceKm: Int
+        get() = runCatching { prefs().getInt("road_alerts_km", 5) }.getOrDefault(5)
+        set(value) { runCatching { prefs().edit().putInt("road_alerts_km", value).apply() } }
+
     var vibrateOnAccept: Boolean
         get() = runCatching { prefs().getBoolean("vibrate_on_accept", true) }.getOrDefault(true)
         set(value) { runCatching { prefs().edit().putBoolean("vibrate_on_accept", value).apply() } }

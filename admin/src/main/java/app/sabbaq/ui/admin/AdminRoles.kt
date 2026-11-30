@@ -103,7 +103,9 @@ object AdminRoles {
         else -> listOf(AdminSection.HOME)
     }
 
-    fun commsParts(role: String): List<CommsPart> = if (role == SUPPORT) listOf(CommsPart.SUPPORT) else CommsPart.entries
+    // Road alerts (0149) are a full administrator's: their functions are in no limited role's list.
+    fun commsParts(role: String): List<CommsPart> = if (role == SUPPORT) listOf(CommsPart.SUPPORT)
+        else CommsPart.entries.filter { it != CommsPart.ROAD_ALERTS || role == FULL }
 
     /** The bank details stay with a full administrator. */
     fun paymentsParts(role: String): List<PaymentsPart> =

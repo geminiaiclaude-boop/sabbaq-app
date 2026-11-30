@@ -129,6 +129,8 @@ object FleetRepository {
         if (!runCatching { ZonePolicyRepository.refresh() }.getOrDefault(false)) all = false
         // The fleet's agreed places near the driver's zones, after the zones themselves (audit 31-09); best effort.
         appContext?.let { runCatching { app.sabbaq.service.zones.SharedPlacesSync.run(it) } }
+        // The road alerts' city follows the driver (audit 31-10).
+        appContext?.let { runCatching { app.sabbaq.roadalerts.RoadAlerts.relisten(it) } }
         if (!runCatching { EnginePolicyRepository.refresh() }.getOrDefault(false)) all = false
         if (!runCatching { SocialLinks.refresh() }.getOrDefault(false)) all = false
         if (any) lastRefreshAt = now

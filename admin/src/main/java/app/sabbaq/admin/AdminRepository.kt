@@ -369,6 +369,13 @@ object AdminRepository {
     // The social accounts' calls (audit 19 M-09: the card called the server itself).
     suspend fun socialLinksBody(): Result<String> = AdminNetwork.adminRpc("admin_social_links")
 
+    suspend fun roadAlertsBody(): Result<String> = AdminNetwork.adminRpc("admin_road_alerts")
+
+    suspend fun setRoadAlerts(enabled: Boolean, ttlMinutes: Int): Result<String> =
+        AdminNetwork.adminRpc("admin_set_road_alerts", buildJsonObject { put("p_enabled", enabled); put("p_ttl_minutes", ttlMinutes) })
+
+    suspend fun removeRoadAlert(id: String): Result<String> = AdminNetwork.adminRpc("admin_remove_road_alert", buildJsonObject { put("p_id", id) })
+
     suspend fun setSocialLink(kind: String, url: String?, enabled: Boolean): Result<String> =
         AdminNetwork.adminRpc("admin_set_social_link", buildJsonObject { put("p_kind", kind); put("p_url", url); put("p_enabled", enabled) })
 

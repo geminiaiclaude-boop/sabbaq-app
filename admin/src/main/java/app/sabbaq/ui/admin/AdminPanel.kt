@@ -78,7 +78,7 @@ enum class AdminSection(val labelRes: Int) {
 enum class PaymentsPart { REQUESTS, REVENUE, CODES, BANK }
 
 /** The sub-pages of «التواصل». */
-enum class CommsPart { SUPPORT, NOTIFICATIONS, ANNOUNCEMENTS, SOCIAL }
+enum class CommsPart { SUPPORT, NOTIFICATIONS, ANNOUNCEMENTS, SOCIAL, ROAD_ALERTS }
 
 /** The sub-pages of «الإعدادات». */
 enum class SettingsPart { OFFER, ENGINE, REFERRALS, RELEASES, PLACES, LEARNING, PROFILES, ADMINS, AUDIT }
@@ -464,7 +464,7 @@ private fun AdminWorkspace(session: AdminSession) {
                     val commParts = AdminRoles.commsParts(session.role)
                     val shownComms = commsPart.takeIf { it in commParts } ?: commParts.first()
                     if (!typing && commParts.size > 1) AdminSubTabs(listOf(CommsPart.SUPPORT to stringResource(R.string.adm_sec_support), CommsPart.NOTIFICATIONS to stringResource(R.string.adm_sec_notifications),
-                        CommsPart.ANNOUNCEMENTS to (stringResource(R.string.ad_announcements)), CommsPart.SOCIAL to (stringResource(R.string.ad_sabbaq_accounts))).filter { it.first in commParts },
+                        CommsPart.ANNOUNCEMENTS to (stringResource(R.string.ad_announcements)), CommsPart.SOCIAL to (stringResource(R.string.ad_sabbaq_accounts)), CommsPart.ROAD_ALERTS to stringResource(R.string.ad_road_alerts)).filter { it.first in commParts },
                         shownComms, { commsPart = it }, tag = { "admin-comms-${it.name.lowercase()}" },
                         badge = { if (it == CommsPart.SUPPORT) badges[AdminSection.COMMS] ?: 0 else 0 })
                     Box(Modifier.weight(1f)) {
@@ -473,6 +473,7 @@ private fun AdminWorkspace(session: AdminSession) {
                             CommsPart.NOTIFICATIONS -> AdminNotificationsSection(session, consume)
                             CommsPart.ANNOUNCEMENTS -> AdminAnnouncementsSection(session)
                             CommsPart.SOCIAL -> AdminSocialLinksSection(session)
+                            CommsPart.ROAD_ALERTS -> AdminRoadAlertsSection(session)
                         } }
                     }
                 }

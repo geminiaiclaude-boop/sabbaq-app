@@ -89,6 +89,11 @@ class SabbaqMessagingService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
+        // A road report from the driver's city (0149): fetched and told within the driver's distance; not a sync.
+        if (message.data["reason"] == "road_alert") {
+            runBlocking { withTimeoutOrNull(9_000L) { runCatching { app.sabbaq.roadalerts.RoadAlerts.refresh(applicationContext, alert = true) } } }
+            return
+        }
         // Android gives about ten seconds here: the inbox is pulled first (syncPush), and a sync cut by the limit
         // hands the rest to a one-off job at once instead of the 30-minute periodic run.
         val finished = runBlocking { withTimeoutOrNull(9_000L) { runCatching { NotificationSyncJob.syncPush(applicationContext) }; ensureActive(); true } }
