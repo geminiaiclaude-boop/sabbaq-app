@@ -84,7 +84,8 @@ class LiveAcceptTestActivity : AppCompatActivity() {
             }
             SabbaqTheme(darkTheme = dark) {
                 Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-                    LiveAcceptTestScreen(
+                    if (intent?.getBooleanExtra(EXTRA_DEMO, false) == true) SimulationDemo(onClose = ::finish)
+                    else LiveAcceptTestScreen(
                         onOpenAccessibility = {
                             runCatching { startActivity(AccessibilitySetup.accessibilitySettingsIntent(this@LiveAcceptTestActivity)) }
                         },
@@ -98,6 +99,13 @@ class LiveAcceptTestActivity : AppCompatActivity() {
     override fun onDestroy() {
         LiveAcceptTest.finish()
         super.onDestroy()
+    }
+
+    companion object {
+        private const val EXTRA_DEMO = "demo"
+
+        /** The demo on made-up offers (audit 31-15): no accessibility, no ride app, nothing tapped outside Sabbaq. */
+        fun demo(context: android.content.Context) = android.content.Intent(context, LiveAcceptTestActivity::class.java).putExtra(EXTRA_DEMO, true)
     }
 }
 

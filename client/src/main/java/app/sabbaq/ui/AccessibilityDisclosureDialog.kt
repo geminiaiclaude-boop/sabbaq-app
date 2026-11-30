@@ -35,6 +35,10 @@ fun AccessibilityDisclosureDialog(onAccept: () -> Unit, onDismiss: () -> Unit) {
                 SabbaqLegalLinks(showDeletion = false)
                 Text(stringResource(R.string.adx_consent_title), style = MaterialTheme.typography.titleSmall)
                 Text(stringResource(R.string.adx_consent_body), style = MaterialTheme.typography.bodyMedium)
+                // What Sabbaq does, shown on a made-up offer before anything is switched on (audit 31-15).
+                val context = androidx.compose.ui.platform.LocalContext.current
+                TextButton(onClick = { runCatching { context.startActivity(LiveAcceptTestActivity.demo(context)) } },
+                    modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.adx_watch_demo)) }
             }
         },
         icon = { Icon(Icons.Outlined.PrivacyTip, contentDescription = null) },

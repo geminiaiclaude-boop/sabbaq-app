@@ -1,5 +1,6 @@
 package app.sabbaq.ui
 
+import androidx.compose.ui.platform.testTag
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -100,6 +101,7 @@ internal fun FiltersPage(
 }
 
 /** Tries a made-up offer against the saved conditions with the same decision the service uses. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun SimulatorPage(savedFilters: EngineConfig) {
     var fare by rememberSaveable { mutableStateOf("") }
@@ -137,6 +139,16 @@ internal fun SimulatorPage(savedFilters: EngineConfig) {
         SabbaqSectionTitle(stringResource(R.string.ss_sim_title), stringResource(R.string.ss_sim_subtitle))
         SabbaqMessage(stringResource(R.string.ss_sim_note))
         SabbaqCard(title = stringResource(R.string.ss_sim_card_title), subtitle = stringResource(R.string.ss_sim_card_sub)) {
+            // Three ready examples from the driver's own limits (audit 31-14): one inside them, one under the fare, one with
+            // no destination; filled in, then checked with the same decision.
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SimulatorExamples.of(savedFilters).forEach { ex ->
+                    SabbaqChip(selected = false, onClick = {
+                        fare = ex.fare; pickupMinutes = ex.minutes; hasDestination = ex.destination != null; destination = ex.destination.orEmpty()
+                        evaluate()
+                    }, label = { Text(stringResource(ex.label)) }, modifier = Modifier.heightIn(min = 48.dp).testTag("sim-example-" + ex.key))
+                }
+            }
             PreviewField(fare, stringResource(R.string.ss_sim_fare), KeyboardType.Decimal) { fare = it; result = null }
             PreviewField(pickupMinutes, stringResource(R.string.ss_sim_pickup_min), KeyboardType.Number, unit = stringResource(R.string.ss_unit_min)) { pickupMinutes = it; result = null }
             Row(
