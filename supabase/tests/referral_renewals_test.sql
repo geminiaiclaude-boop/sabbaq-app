@@ -36,3 +36,8 @@ select pg_temp.expect_rr((select d.pro_until >= now() + interval '29 days' from 
 update public.payment_requests set status = 'rejected' where transfer_reference = 'RR-THIRD';
 update public.payment_requests set status = 'approved' where transfer_reference = 'RR-THIRD';
 select pg_temp.expect_rr((select sum(units) = 5 from private.referral_renewal_events), 'each payment once');
+select pg_temp.expect_rr((select count(*) = 1 from private.referral_renewal_awards), 'one award after the payment came back');
+-- A refund takes its months back and the award with them.
+update public.payment_requests set status = 'rejected' where transfer_reference = 'RR-THIRD';
+select pg_temp.expect_rr((select count(*) = 0 from private.referral_renewal_awards), 'the award is taken back with the payment');
+select pg_temp.expect_rr((select sum(units) = 3 from private.referral_renewal_events), 'its months leave the count');

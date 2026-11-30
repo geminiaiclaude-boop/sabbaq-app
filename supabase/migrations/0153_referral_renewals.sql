@@ -83,11 +83,47 @@ begin
 end $$;
 revoke all on function private.referral_count_renewal(text, text, uuid, integer) from public, anon, authenticated;
 
+-- A payment taken back (refunded or rejected after approval, security review of 0153): its months leave the inviter's
+-- count, and every award the count no longer reaches is taken back as the first reward is (0140).
+create or replace function private.referral_uncount_renewal(p_kind text, p_ref text) returns void
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare
+    v_referrer uuid;
+    v_total integer;
+    v_given integer;
+    v_award_days integer;
+begin
+    delete from private.referral_renewal_events where source_kind = p_kind and source_ref = p_ref returning referrer_id into v_referrer;
+    if v_referrer is null then return; end if;
+    perform 1 from public.drivers where id = v_referrer for update;
+    select coalesce(sum(units), 0) into v_total from private.referral_renewal_events where referrer_id = v_referrer;
+    select count(*) into v_given from private.referral_renewal_awards where referrer_id = v_referrer;
+    while v_given > v_total / 5 loop
+        delete from private.referral_renewal_awards where referrer_id = v_referrer and award_no = v_given returning days into v_award_days;
+        perform set_config('sabbaq.referral_reward', 'on', true);
+        update public.drivers
+        set pro_until = case when pro_until is null then null
+                             else greatest(least(pro_until, now()), pro_until - make_interval(days => coalesce(v_award_days, 30))) end,
+            referral_days_earned = greatest(referral_days_earned - coalesce(v_award_days, 30), 0)
+        where id = v_referrer;
+        perform set_config('sabbaq.referral_reward', 'off', true);
+        insert into public.driver_notifications (driver_id, title, body, kind, action)
+        values (v_referrer, 'أُلغيت مكافأة تجديد', 'استُرد اشتراك ممن دعوتهم، فخُصمت أيام مكافأة التجديد. A renewal reward was reversed.',
+                'warning', 'open_account');
+        insert into public.audit_log (actor, action, target, detail)
+        values (auth.uid(), 'referral_renewal_reversed', v_referrer::text, jsonb_build_object('award', v_given, 'source', p_kind || ':' || p_ref));
+        v_given := v_given - 1;
+    end loop;
+end $$;
+revoke all on function private.referral_uncount_renewal(text, text) from public, anon, authenticated;
+
 create or replace function private.referral_renewal_on_transfer() returns trigger
 language plpgsql security definer set search_path = pg_catalog, public as $$
 begin
     if new.status = 'approved' and old.status is distinct from 'approved' then
         perform private.referral_count_renewal('transfer', new.id::text, new.driver_id, coalesce(new.months, 0));
+    elsif old.status = 'approved' and new.status is distinct from 'approved' then
+        perform private.referral_uncount_renewal('transfer', new.id::text);
     end if;
     return new;
 end $$;
@@ -101,6 +137,8 @@ language plpgsql security definer set search_path = pg_catalog, public as $$
 begin
     if new.redeemed_by is not null and old.redeemed_by is null and coalesce(new.days, 0) >= 30 then
         perform private.referral_count_renewal('code', new.code, new.redeemed_by, new.days / 30);
+    elsif old.redeemed_by is not null and new.redeemed_by is null then
+        perform private.referral_uncount_renewal('code', new.code);
     end if;
     return new;
 end $$;
