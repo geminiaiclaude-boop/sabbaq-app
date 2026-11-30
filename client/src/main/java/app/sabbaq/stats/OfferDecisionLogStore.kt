@@ -21,6 +21,9 @@ data class OfferDecisionLogEntry(
      * «card_still_visible» (the tap did not reach the button), «new_offer_appeared»; null for every other row.
      */
     val cause: String? = null,
+    /** The fare and pickup minutes read, for «تجنّب رحلات مشابهة» (audit 32-06); on the phone only. */
+    val price: Double? = null,
+    val minutes: Int? = null,
 )
 
 @Serializable
@@ -61,7 +64,8 @@ object OfferDecisionLogStore {
     }
 
     /** Dedupe material is transient, process-local only, and never serialized. */
-    fun recordDecision(fingerprint: String, profileId: String, rejectedReason: String, note: String? = null) = synchronized(lock) {
+    fun recordDecision(fingerprint: String, profileId: String, rejectedReason: String, note: String? = null,
+                       price: Double? = null, minutes: Int? = null) = synchronized(lock) {
         val rejectedReasons = listOf(rejectedReason).filter { it.isNotBlank() }
         // A 64-bit digest, and the oldest go one by one (audit A4-23: clearing all at 2048 logged the offer on screen
         // again, and 32-bit hashes of two offers could meet).
@@ -74,6 +78,7 @@ object OfferDecisionLogStore {
             outcome = if (rejectedReasons.isEmpty()) DecisionLogOutcome.MATCHED else DecisionLogOutcome.REJECTED,
             reasons = rejectedReasons.distinct().take(16),
             note = note?.take(160),
+            price = price?.takeIf { it.isFinite() && it > 0.0 }, minutes = minutes?.takeIf { it >= 0 },
         ))
     }
 

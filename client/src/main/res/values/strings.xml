@@ -539,6 +539,15 @@
     <string name="odl_filter_unconfirmed">Not confirmed</string>
     <string name="odl_filter_empty">Nothing here in the last seven days.</string>
     <string name="odl_fix_condition">Change the condition that turned it down</string>
+    <string name="odl_avoid_similar">Avoid similar offers</string>
+    <string name="odl_avoid_added">Avoiding %1$s</string>
+    <string name="odl_avoid_undo">Undo</string>
+    <string name="avb_title">Avoid ranges</string>
+    <string name="avb_sub">Offers in these ranges are turned down, whatever your other conditions say. «Today only» ends at midnight.</string>
+    <string name="avb_remove">Remove</string>
+    <string name="avb_keep">Keep</string>
+    <string name="avb_clear">Remove all</string>
+    <string name="avb_badge">%1$d avoid range(s) on: some offers are turned down</string>
     <string name="odl_report_support">Tell support about this offer</string>
     <string name="odl_cause_disappeared">The offer went right after the tap: most likely another driver was faster.</string>
     <string name="odl_cause_still_visible">The offer stayed on screen: the tap did not reach the accept button.</string>

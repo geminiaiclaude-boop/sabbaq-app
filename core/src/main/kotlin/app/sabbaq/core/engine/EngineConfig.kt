@@ -48,6 +48,8 @@ data class EngineConfig(
     val bypassTimeMaxMinutes: Int = 0,
     /** The farthest pickup in km, beside the pickup minutes (audit 32-04); 0 = none. Unread = never a rejection. */
     val maxPickupKm: Double = 0.0,
+    /** The driver's «avoid similar offers» ranges (AvoidanceBands, audit 32-06), as JSON; "" = none. */
+    val avoidBandsJson: String = "",
     val paymentFilterMode: PaymentMode = PaymentMode.ALL,
     val paymentRejectOnUnknown: Boolean = false,
     val ratingFilterEnabled: Boolean = false,
@@ -145,6 +147,9 @@ data class EngineConfig(
      * payment, rating, wait and save): the blind tap accepted what the driver had excluded. The engine policy's
      * `turboWaitsForEveryCondition = false` is the reference's list.
      */
+    /** The avoid ranges, parsed once per configuration (a delegated property is not serialized). */
+    val avoidBands: List<AvoidBand> by lazy { AvoidanceBands.parse(avoidBandsJson) }
+
     /** The pickup distance condition (audit 32-04): on with the time card's switch and a limit. */
     val pickupKmOn: Boolean get() = timeEnabled && maxPickupKm > 0.0
 
@@ -154,6 +159,7 @@ data class EngineConfig(
         val reference = priceFilterOn || timeFilterOn || includeActive || !snipingNoDest || (smartDestActive && smartDestLat != 0.0)
         if (reference || !policy.decision.turboWaitsForEveryCondition) return reference
         return excludeOn || zoneStageOn || paymentFilterMode != PaymentMode.ALL || pickupKmOn ||
+            AvoidanceBands.active(avoidBands, app.sabbaq.core.Platform.nowMs()).isNotEmpty() ||
             (ratingFilterEnabled && minRating > 0.0) || waitSaveFilterMode == WaitSaveMode.EXCLUDE
     }
 

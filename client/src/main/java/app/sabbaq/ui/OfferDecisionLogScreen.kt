@@ -1,5 +1,6 @@
 package app.sabbaq.ui
 
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -81,10 +82,19 @@ internal fun OfferDecisionLogScreen(onDiagnosisAction: (DiagnosisAction) -> Unit
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
+                val avoidScope = androidx.compose.runtime.rememberCoroutineScope()
+                var avoidUndo by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Pair<String, String>?>(null) }
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     LogFilter.entries.forEach { f ->
                         SabbaqChip(selected = filter == f, onClick = { filter = f }, label = { Text(stringResource(f.label)) },
                             modifier = Modifier.heightIn(min = 48.dp).testTag("odl-filter-" + f.name.lowercase()))
+                    }
+                }
+                avoidUndo?.let { (before, what) ->
+                    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text(stringResource(R.string.odl_avoid_added, what), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { avoidScope.launch { AvoidBandsStore.restore(before); avoidUndo = null } },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("odl-avoid-undo")) { Text(stringResource(R.string.odl_avoid_undo)) }
                     }
                 }
                 val shown = rows.filter { filter.keeps(it.outcome) }
@@ -96,6 +106,17 @@ internal fun OfferDecisionLogScreen(onDiagnosisAction: (DiagnosisAction) -> Unit
                     if (row.outcome == DecisionLogOutcome.REJECTED && row.reasons.isNotEmpty()) {
                         TextButton(onClick = { onDiagnosisAction(DecisionFixMapper.actionFor(row.reasons.first())) },
                             modifier = Modifier.heightIn(min = 48.dp).testTag("odl-fix")) { Text(stringResource(R.string.odl_fix_condition)) }
+                    }
+                    // «تجنّب رحلات مشابهة» (audit 32-06): an offer Sabbaq took that the driver did not want, as a range for today.
+                    if (row.outcome == DecisionLogOutcome.MATCHED && (row.price != null || row.minutes != null)) {
+                        TextButton(onClick = {
+                            val now = System.currentTimeMillis()
+                            val band = app.sabbaq.core.engine.AvoidanceBands.similar(row.price, row.minutes, AvoidBandsStore.tonight(now), now)
+                            if (band != null) avoidScope.launch {
+                                val before = AvoidBandsStore.save(app.sabbaq.core.engine.AvoidanceBands.add(AvoidBandsStore.active(), band, now))
+                                if (before != null) avoidUndo = before to AvoidBandsStore.describe(band, app.sabbaq.LocaleManager.isArabic())
+                            }
+                        }, modifier = Modifier.heightIn(min = 48.dp).testTag("odl-avoid")) { Text(stringResource(R.string.odl_avoid_similar)) }
                     }
                     if (row.outcome == DecisionLogOutcome.CONFIRMATION_TIMEOUT) {
                         TextButton(onClick = { onDiagnosisAction(DiagnosisAction.SUPPORT) },

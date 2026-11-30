@@ -343,6 +343,7 @@ object AdminConsole {
     fun reasonLabel(code: String): String = when {
         code == "failed_price" -> if (ar) "الأجرة خارج نطاقه" else "Fare outside range"
         code == "failed_time" -> if (ar) "وقت الوصول خارج حده" else "Pickup time outside limit"
+        code.startsWith("avoid_band_") -> if (ar) "نطاق تجنّب اختاره" else "A range they chose to avoid"
         code == "failed_pickup_km" -> if (ar) "الراكب أبعد من مسافته" else "Pickup farther than limit"
         code.startsWith("failed_") -> if (ar) "لم يطابق الأجرة والوقت" else "Fare and time not matched"
         code == "dest_excluded" -> if (ar) "وجهة مستبعدة بالكلمات" else "Excluded destination word"

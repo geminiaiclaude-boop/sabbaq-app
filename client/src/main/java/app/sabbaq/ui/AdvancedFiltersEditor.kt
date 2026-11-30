@@ -107,6 +107,7 @@ internal fun AdvancedFiltersEditor(
             }
             RuleLogicBanner(draft)
         }
+        AvoidBandsCard()
         SpeedModeRow(draft, onDraftChange)
         SmartDelayCondition(draft, errors, onDraftChange)
         TurboCondition(draft, errors, onDraftChange)

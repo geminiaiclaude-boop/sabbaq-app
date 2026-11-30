@@ -81,6 +81,8 @@ object AdminDiagnostics {
     private val REJECTION_AR = mapOf(
         "failed_price" to ("الأجرة خارج حدود السعر التي وضعها" to "القراءة سليمة والرفض من شرطه؛ راجع معه حد السعر إن أراد طلبات أكثر."),
         "failed_time" to ("وقت الوصول أطول من الحد الذي وضعه" to "القراءة سليمة والرفض من شرطه؛ راجع معه حد الوقت إن أراد طلبات أكثر."),
+        "avoid_band_price" to ("الأجرة في نطاق اختار تجنّبه من سجل القرارات" to "يحذفه من «نطاقات التجنّب» في الشروط إن لم يعد يريده."),
+        "avoid_band_time" to ("وقت الوصول في نطاق اختار تجنّبه من سجل القرارات" to "يحذفه من «نطاقات التجنّب» في الشروط إن لم يعد يريده."),
         "failed_pickup_km" to ("الراكب أبعد من أقصى مسافة وضعها" to "القراءة سليمة والرفض من شرطه؛ راجع معه أقصى مسافة إن أراد طلبات أكثر."),
         "failed_price_time" to ("الأجرة ووقت الوصول خارج شروطه معًا" to "القراءة سليمة والرفض من شرطيه؛ راجع معه حدي السعر والوقت إن أراد طلبات أكثر."),
         "dest_exclude_zone_unknown_reject" to ("الوجهة غير معروفة وهو يرفض ما لا تُعرف وجهته" to "اطلب منه إيقاف رفض الوجهة غير المعروفة في المناطق المستثناة إن أراد هذه الطلبات."),
@@ -157,6 +159,8 @@ object AdminDiagnostics {
     private val REJECTION_EN = mapOf(
         "failed_price" to ("The fare is outside the price limits they set" to "The reading is sound and their condition refused it; review the price limit with them if they want more orders."),
         "failed_time" to ("The pickup time is above the limit they set" to "The reading is sound and their condition refused it; review the time limit with them if they want more orders."),
+        "avoid_band_price" to ("The fare is in a range they chose to avoid from the decision log" to "They remove it under «Avoid ranges» in the conditions if they no longer want it."),
+        "avoid_band_time" to ("The pickup time is in a range they chose to avoid from the decision log" to "They remove it under «Avoid ranges» in the conditions if they no longer want it."),
         "failed_pickup_km" to ("The rider is farther than the distance limit they set" to "The reading is sound and their condition refused it; review the distance limit with them if they want more orders."),
         "failed_price_time" to ("Both the fare and the pickup time are outside their conditions" to "The reading is sound and their conditions refused it; review both limits with them if they want more orders."),
         "dest_exclude_zone_unknown_reject" to ("The destination is unknown and they refuse unknown destinations" to "Ask them to turn off refusing unknown destinations for excluded zones if they want these orders."),

@@ -21,6 +21,8 @@ internal fun reasonLabel(key: String): String {
         } + "."
     }
     return when (key) {
+        "avoid_band_price" -> if (ar) "الأجرة في نطاق اخترت تجنّبه." else "The fare is in a range you chose to avoid."
+        "avoid_band_time" -> if (ar) "وقت الوصول في نطاق اخترت تجنّبه." else "The pickup time is in a range you chose to avoid."
         "failed_pickup_km" -> if (ar) "الراكب أبعد من أقصى مسافة حددتها." else "The rider is farther than your distance limit."
         "dest_excluded" -> if (ar) "الوجهة من الوجهات التي تتجنبها." else "The destination is one you avoid."
         "exclude_no_dest_safe_reject" -> if (ar) "الوجهة غير ظاهرة وطلبت رفض هذه الحالة." else "The destination is not shown and you chose to reject that case."

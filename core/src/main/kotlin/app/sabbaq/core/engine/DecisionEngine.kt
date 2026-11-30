@@ -55,6 +55,10 @@ object DecisionEngine {
         // no distance is never turned down by it (rule 1.5).
         val km = ride.pickupKm
         if (config.pickupKmOn && km != null && km > config.maxPickupKm) return reject("failed_pickup_km")
+        // «Avoid similar offers» (audit 32-06): a range the driver chose to turn away, alone like the distance limit.
+        if (config.avoidBands.isNotEmpty()) {
+            AvoidanceBands.rejecting(config.avoidBands, price, minutes, app.sabbaq.core.Platform.nowMs())?.let { return reject("avoid_band_" + it.kind) }
+        }
         val ambiguous = ride.addressAmbiguous
 
         val ratingOn = isBolt && config.ratingFilterEnabled && config.minRating > 0.0
