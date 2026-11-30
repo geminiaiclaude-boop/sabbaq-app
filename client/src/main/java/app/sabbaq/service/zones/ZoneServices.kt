@@ -62,6 +62,9 @@ object ZoneStore : ZoneEnvironment {
     private const val CACHE_FILE = "address_poi_cache.json"
     private const val MAX_PENDING = 150
     private const val MAX_CACHE_KEYS = 4000
+    /** Entries the fleet's shared memory sent (0148); only these are replaced by a later fetch. */
+    private const val SHARED_SOURCE = "shared"
+
 
     /** Where the live engine placed each new destination and how fast (0119), drained into DEVICE_INFO `place_lookup`. */
     val lookups = app.sabbaq.core.engine.zones.PlaceLookupStats()
@@ -325,6 +328,29 @@ object ZoneStore : ZoneEnvironment {
                     put("points", buildJsonArray {
                         n.points.take(MAX_WARM_POINTS).forEach { add(buildJsonObject { put("lat", it[0]); put("lng", it[1]) }) }
                     })
+                }
+            }
+            while (map.size > MAX_CACHE_KEYS) map.remove(map.keys.first())
+            write(JsonObject(map))
+        }
+    }
+
+    /**
+     * Places from the fleet's shared memory (0148, audit 31-09), keyed as the server folds them: a key this phone does
+     * not know is added, and one that came from the server before is replaced (a moved point); the phone's own answers
+     * and warmed names are kept as they are.
+     */
+    internal fun addShared(places: List<Pair<String, List<DoubleArray>>>) {
+        awaitLoaded()
+        if (places.isEmpty()) return
+        synchronized(lock) {
+            val map = LinkedHashMap(cacheRoot)
+            for ((key, pts) in places) {
+                val old = map[key] as? JsonObject
+                if (old != null && old["source"]?.let { (it as? JsonPrimitive)?.content } != SHARED_SOURCE) continue
+                map[key] = buildJsonObject {
+                    put("source", SHARED_SOURCE)
+                    put("points", buildJsonArray { pts.take(5).forEach { add(buildJsonObject { put("lat", it[0]); put("lng", it[1]) }) } })
                 }
             }
             while (map.size > MAX_CACHE_KEYS) map.remove(map.keys.first())

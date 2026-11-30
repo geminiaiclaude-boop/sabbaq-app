@@ -329,6 +329,35 @@ object SupabaseClient {
      * address to every driver once a second driver's phone placed it in the same spot. Sent with the same rounded
      * position as [geocodeResolve], so it lands in the same cell. Best effort: a failure changes nothing here.
      */
+    /** One page of the shared address memory in a box (0148, audit 31-09): the places, the next «since», and whether more wait. */
+    class PoiDelta(val places: List<Pair<String, List<DoubleArray>>>, val until: String?, val more: Boolean)
+
+    suspend fun fetchZonePoiDelta(minLat: Double, minLng: Double, maxLat: Double, maxLng: Double, since: String?): PoiDelta? {
+        val payload = buildJsonObject {
+            put("p_min_lat", minLat); put("p_min_lng", minLng); put("p_max_lat", maxLat); put("p_max_lng", maxLng)
+            since?.let { put("p_since", it) }
+        }
+        return supportCall("rpc/fetch_zone_poi_delta", payload) { response ->
+            if (!response.isSuccessful) return@supportCall Result.failure(IllegalStateException("http_${response.code}"))
+            Result.success(runCatching {
+                val body = json.parseToJsonElement(response.body) as JsonObject
+                val places = (body["places"] as? JsonArray).orEmpty().mapNotNull { e ->
+                    val o = e as? JsonObject ?: return@mapNotNull null
+                    val key = (o["key"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val pts = (o["points"] as? JsonArray).orEmpty().mapNotNull { p ->
+                        val q = p as? JsonObject ?: return@mapNotNull null
+                        val lat = (q["lat"] as? JsonPrimitive)?.content?.toDoubleOrNull()
+                        val lng = (q["lng"] as? JsonPrimitive)?.content?.toDoubleOrNull()
+                        if (lat == null || lng == null || lat.isNaN() || lng.isNaN()) null else doubleArrayOf(lat, lng)
+                    }
+                    if (pts.isEmpty()) null else key to pts
+                }
+                val until = (body["until"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                PoiDelta(places, until, (body["more"] as? JsonPrimitive)?.content == "true")
+            }.getOrNull())
+        }.getOrNull()
+    }
+
     suspend fun geocodeContribute(text: String, point: DoubleArray, near: DoubleArray) {
         val payload = buildJsonObject {
             put("p_text", text.take(300))
