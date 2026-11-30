@@ -57,7 +57,7 @@ create temp table ra_back as select public.road_alerts_listen('jeddah', true) r;
 reset role;
 select pg_temp.expect_ra((select (r ->> 'ok')::boolean from ra_move), 'a first move of city is taken');
 select pg_temp.expect_ra((select r ->> 'error' = 'city_change_too_soon' from ra_back), 'the city does not change again within the hour, even after switching alerts off and on');
-update private.road_alert_listeners set city = 'riyadh', city_since = now() - interval '2 hours'
+update private.road_alert_listeners set city = 'riyadh', active = true, city_since = now() - interval '2 hours'
  where driver_id = '14900000-0000-0000-0000-000000000003';
 set role authenticated;
 select set_config('request.jwt.claim.sub', '14900000-0000-0000-0000-000000000003', false);
