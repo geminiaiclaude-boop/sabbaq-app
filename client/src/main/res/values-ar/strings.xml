@@ -322,6 +322,7 @@
     <string name="ss_sub_unavailable">الاشتراك غير متاح</string>
     <string name="ss_sub_unknown">حالة الاشتراك غير مؤكدة</string>
     <string name="ss_sub_ends_today">ينتهي خلال أقل من يوم — جدّد الآن</string>
+    <string name="ss_sub_countdown">ينتهي بعد %1$d س %2$d د · %3$s</string>
     <string name="ss_sub_remaining">متبقٍ %1$s · حتى %2$s</string>
     <string name="ss_sub_available">متابعة الطلبات متاحة</string>
     <string name="ss_sub_pending_detail">سنفعّل الوصول بعد اكتمال التحقق</string>
@@ -461,6 +462,17 @@
     <string name="afe_combo_sub">مع «و» يجب أن يتحقق كل شرط مفعّل، ومع «أو» يكفي شرط واحد. الوجهات المستبعدة ترفض دائمًا.</string>
     <string name="afe_combo_all">كل الشروط (AND)</string>
     <string name="afe_combo_any">أي شرط (OR)</string>
+    <string name="rule_price_range">الأجرة من %1$s إلى %2$s</string>
+    <string name="rule_price_min">الأجرة %1$s فأكثر</string>
+    <string name="rule_price_max">الأجرة %1$s فأقل</string>
+    <string name="rule_time_range">الوصول بين %1$s و%2$s دقيقة</string>
+    <string name="rule_time_max">الوصول خلال %1$s دقيقة</string>
+    <string name="rule_time_min">الوصول بعد %1$s دقيقة فأكثر</string>
+    <string name="rule_and">و</string>
+    <string name="rule_or">أو</string>
+    <string name="rule_sentence_two">يقبل سبّاق العرض إذا كانت %1$s %2$s %3$s.</string>
+    <string name="rule_sentence_one">يقبل سبّاق العرض إذا كانت %1$s.</string>
+    <string name="rule_sentence_none">لا شرط أجرة أو وقت مفعّل: لا يردّان أي عرض.</string>
     <string name="afe_fare_range">نطاق السعر</string>
     <string name="afe_fare_range_sub">أدنى وأعلى مبلغ تربحه كما يظهر في العرض («ستربح» في جيني)</string>
     <string name="afe_min_fare">أدنى سعر</string>

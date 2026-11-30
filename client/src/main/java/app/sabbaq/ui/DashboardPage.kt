@@ -1,5 +1,7 @@
 package app.sabbaq.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.foundation.layout.width
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
@@ -107,7 +109,17 @@ private fun ActiveSubscriptionStatusCard(
         LicenseState.TRIAL -> snapshot?.trialUntil
         else -> null
     }
-    val now = java.time.Instant.now()
+    // A live countdown in the last 48 hours (audit 31-13): the card redraws each minute then, each half hour before.
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(until) {
+        while (true) {
+            val left = until?.toEpochMilli()?.minus(System.currentTimeMillis()) ?: return@LaunchedEffect
+            if (left <= 0) { nowMs = System.currentTimeMillis(); return@LaunchedEffect }
+            kotlinx.coroutines.delay(if (left <= COUNTDOWN_MS) 60_000L - System.currentTimeMillis() % 60_000L else 30 * 60_000L)
+            nowMs = System.currentTimeMillis()
+        }
+    }
+    val now = java.time.Instant.ofEpochMilli(nowMs)
     val remaining = until?.let { java.time.Duration.between(now, it).coerceAtLeast(java.time.Duration.ZERO) }
     val remainingDays = remaining?.toDays()
     val endDate = remember(until) {
@@ -125,7 +137,9 @@ private fun ActiveSubscriptionStatusCard(
         LicenseState.BANNED, LicenseState.REJECTED -> stringResource(R.string.ss_sub_unavailable)
         LicenseState.UNREGISTERED, null -> stringResource(R.string.ss_sub_unknown)
     }
+    val countdown = remaining?.takeIf { (isPro || isTrial) && it.toMillis() in 1..COUNTDOWN_MS }
     val detail = when {
+        countdown != null -> stringResource(R.string.ss_sub_countdown, countdown.toHours().toInt(), countdown.toMinutesPart(), endDate ?: "")
         (isPro || isTrial) && remainingDays == 0L -> stringResource(R.string.ss_sub_ends_today)
         (isPro || isTrial) && remainingDays != null -> stringResource(R.string.ss_sub_remaining, ArabicCount.days(remainingDays.toInt()), endDate ?: "")
         isPro || isTrial -> stringResource(R.string.ss_sub_available)
@@ -179,6 +193,9 @@ private fun ActiveSubscriptionStatusCard(
         }
     }
 }
+
+/** The live hours-and-minutes countdown starts 48 hours before the end. */
+private const val COUNTDOWN_MS = 48L * 60 * 60_000L
 
 /** «PRO» in gold for members, «تجربة» for trial users, a warning mark otherwise. */
 @Composable

@@ -105,6 +105,7 @@ internal fun AdvancedFiltersEditor(
                     modifier = Modifier.heightIn(min = 48.dp).testTag("logic-or"),
                 )
             }
+            RuleLogicBanner(draft)
         }
         SpeedModeRow(draft, onDraftChange)
         SmartDelayCondition(draft, errors, onDraftChange)

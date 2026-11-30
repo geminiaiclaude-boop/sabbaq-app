@@ -315,6 +315,7 @@
     <string name="ss_sub_unavailable">The subscription is unavailable</string>
     <string name="ss_sub_unknown">Subscription status unconfirmed</string>
     <string name="ss_sub_ends_today">Ends in less than a day — renew now</string>
+    <string name="ss_sub_countdown">Ends in %1$d h %2$d min · %3$s</string>
     <string name="ss_sub_remaining">%1$s left · until %2$s</string>
     <string name="ss_sub_available">Order monitoring is available</string>
     <string name="ss_sub_pending_detail">We will enable access once the check completes</string>
@@ -454,6 +455,17 @@
     <string name="afe_combo_sub">With AND, every switched-on condition must hold; with OR, one is enough. Excluded destinations always reject.</string>
     <string name="afe_combo_all">All conditions (AND)</string>
     <string name="afe_combo_any">Any condition (OR)</string>
+    <string name="rule_price_range">the fare is %1$s to %2$s</string>
+    <string name="rule_price_min">the fare is %1$s or more</string>
+    <string name="rule_price_max">the fare is %1$s or less</string>
+    <string name="rule_time_range">the pickup is %1$s to %2$s minutes away</string>
+    <string name="rule_time_max">the pickup is within %1$s minutes</string>
+    <string name="rule_time_min">the pickup is %1$s minutes away or more</string>
+    <string name="rule_and">and</string>
+    <string name="rule_or">or</string>
+    <string name="rule_sentence_two">Sabbaq accepts an offer when %1$s %2$s %3$s.</string>
+    <string name="rule_sentence_one">Sabbaq accepts an offer when %1$s.</string>
+    <string name="rule_sentence_none">No fare or time condition is on: these two do not hold an offer back.</string>
     <string name="afe_fare_range">Price range</string>
     <string name="afe_fare_range_sub">Lowest and highest amount you earn as the offer shows it («You will earn» on Jeeny)</string>
     <string name="afe_min_fare">Min price</string>
