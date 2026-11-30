@@ -124,7 +124,14 @@ internal object DeviceSetupUi {
         Family.OTHER -> emptyList()
     }
 
-    fun title(step: Step): String = when (step) {
+    /** The administration's words for this maker's step (OemSetupGuides, audit 31-16), when it wrote them. */
+    private fun remote(step: Step) = app.sabbaq.fleet.OemSetupGuides.of(family.name.lowercase(), step.name.lowercase())
+
+    fun title(step: Step): String = remote(step)?.let { if (ar) it.titleAr else it.titleEn } ?: builtInTitle(step)
+
+    fun how(step: Step): String = remote(step)?.let { if (ar) it.howAr else it.howEn } ?: builtInHow(step)
+
+    private fun builtInTitle(step: Step): String = when (step) {
         Step.BATTERY -> if (ar) "قيود البطارية لهذا الجهاز" else "This phone's battery limits"
         Step.AUTOSTART -> when (family) {
             Family.SAMSUNG -> if (ar) "منع وضع سبّاق في السكون" else "Keep Sabbaq from sleeping"
@@ -139,7 +146,7 @@ internal object DeviceSetupUi {
         }
     }
 
-    fun how(step: Step): String = when (step) {
+    private fun builtInHow(step: Step): String = when (step) {
         Step.BATTERY -> when (family) {
             Family.OPPO, Family.ONEPLUS -> if (ar) "افتح استخدام البطارية وفعّل «السماح بالنشاط في الخلفية». يتأكد سبّاق وحده." else "Open battery usage and allow background activity. Sabbaq confirms it by itself."
             Family.VIVO -> if (ar) "اسمح لسبّاق باستهلاك عالٍ للطاقة في الخلفية. يتأكد سبّاق وحده." else "Allow Sabbaq high background power use. Sabbaq confirms it by itself."

@@ -438,3 +438,5 @@ reset role; select set_config('request.jwt.claim.sub', '', false); select set_co
 \ir zone_poi_delta_test.sql
 reset role; select set_config('request.jwt.claim.sub', '', false); select set_config('request.path', '', false);
 \ir road_alerts_test.sql
+reset role; select set_config('request.jwt.claim.sub', '', false); select set_config('request.path', '', false);
+\ir oem_setup_guides_test.sql

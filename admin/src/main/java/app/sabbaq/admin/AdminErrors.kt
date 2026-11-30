@@ -59,6 +59,7 @@ object AdminErrors {
         "expiry_in_past" to ("تاريخ الانتهاء في الماضي." to "The end date is in the past."),
         "invalid_cap" to ("الحد غير صالح." to "The cap is not valid."),
         "invalid_code" to ("الرمز غير صالح." to "The code is not valid."),
+        "invalid_guide" to ("النص ناقص أو طويل: العنوان حتى 80 حرفًا والشرح حتى 400 باللغتين." to "Missing or too long: the title up to 80 characters and the how-to up to 400, in both languages."),
         "invalid_settings" to ("الإعدادات غير صالحة: المدة من 5 دقائق إلى 24 ساعة." to "Not valid settings: the lifetime is 5 minutes to 24 hours."),
         "account_blocked" to ("الحساب محظور؛ ارفع الحظر أولًا." to "The account is blocked; lift the block first."),
         "invalid_correlation_id" to ("معرّف الطلب غير صالح." to "The request id is not valid."),

@@ -371,6 +371,14 @@ object AdminRepository {
 
     suspend fun roadAlertsBody(): Result<String> = AdminNetwork.adminRpc("admin_road_alerts")
 
+    suspend fun oemGuidesBody(): Result<String> = AdminNetwork.adminRpc("admin_oem_setup_guides")
+
+    suspend fun setOemGuide(family: String, step: String, titleAr: String, titleEn: String, howAr: String, howEn: String, enabled: Boolean): Result<String> =
+        AdminNetwork.adminRpc("admin_set_oem_setup_guide", buildJsonObject {
+            put("p_family", family); put("p_step", step); put("p_title_ar", titleAr); put("p_title_en", titleEn)
+            put("p_how_ar", howAr); put("p_how_en", howEn); put("p_enabled", enabled)
+        })
+
     suspend fun setRoadAlerts(enabled: Boolean, ttlMinutes: Int): Result<String> =
         AdminNetwork.adminRpc("admin_set_road_alerts", buildJsonObject { put("p_enabled", enabled); put("p_ttl_minutes", ttlMinutes) })
 

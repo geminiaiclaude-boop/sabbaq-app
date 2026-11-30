@@ -45,6 +45,7 @@ object FleetRepository {
         appContext = app
         EnginePolicyRepository.init(app)
         SocialLinks.init(app)
+        OemSetupGuides.init(app)
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs.getString(KEY_RELEASE, null)?.let { decode(it)?.let(FleetParser::release) }?.let { releaseState.value = it }
         prefs.getString(KEY_LEXICON, null)?.let(::decode)?.let { o ->
@@ -133,6 +134,8 @@ object FleetRepository {
         appContext?.let { runCatching { app.sabbaq.roadalerts.RoadAlerts.relisten(it) } }
         if (!runCatching { EnginePolicyRepository.refresh() }.getOrDefault(false)) all = false
         if (!runCatching { SocialLinks.refresh() }.getOrDefault(false)) all = false
+        // The makers' setup words (audit 31-16): the app's own words stand when this fails, so it never holds a retry.
+        runCatching { OemSetupGuides.refresh() }
         if (any) lastRefreshAt = now
         appContext?.let { runCatching { UpdateNotifier.maybeNotify(it, releaseState.value) } }
         if (!all && !BackgroundRetry.running(RETRY_KEY)) BackgroundRetry.retry(RETRY_KEY) { refreshIfStale(force = true) }
