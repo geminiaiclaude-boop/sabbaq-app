@@ -1,5 +1,6 @@
 package app.sabbaq.ui
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -254,6 +255,17 @@ internal fun SupportPage() {
             )
         }
         val canSend = SupportConversation.bodyFor(draft, staged != null) != null
+        // «أرفق تشخيص جهازي» (audit 31-14): the ID, the diagnosis code, the build and the phone, added to the message for
+        // the driver to see before sending; nothing the driver would not show (no number, address or fare).
+        val diagLine = stringResource(R.string.sup_diag_line, AccountId.of(app.sabbaq.network.SupabaseClient.accountId()) ?: "-",
+            app.sabbaq.telemetry.TelemetryRepository.currentCorrelationId() ?: "-", app.sabbaq.BuildConfig.VERSION_NAME,
+            android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL, android.os.Build.VERSION.SDK_INT)
+        if (!draft.contains(diagLine)) androidx.compose.material3.AssistChip(
+            onClick = { draft = (if (draft.isBlank()) diagLine else draft.trimEnd() + "
+" + diagLine).take(SupportConversation.MAX_LENGTH) },
+            label = { Text(stringResource(R.string.sup_attach_diag)) },
+            modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp).testTag("support-attach-diag"),
+        )
         SupportMediaComposer(
             value = draft,
             onValueChange = { draft = it.take(SupportConversation.MAX_LENGTH); sendRefused = false },
@@ -437,7 +449,8 @@ private fun SupportBubble(
                     .semantics { contentDescription = bubbleCd }
                     .let { if (canReact) it.combinedClickable(onClick = {}, onLongClick = { menu = true }, onLongClickLabel = null) else it },
             ) {
-                SupportMessageContent(message.body, message.imagePath, message.localImage, message.audioPath, message.localAudio, message.audioMs)
+                SupportMessageContent(message.body, message.imagePath, message.localImage, message.audioPath, message.localAudio, message.audioMs,
+                    fromSupport = !mine)
             }
             if (onReact != null) ReactionMenu(expanded = menu, current = message.driverReaction, onDismiss = { menu = false }, onPick = onReact)
         }

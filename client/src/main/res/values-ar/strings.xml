@@ -577,6 +577,8 @@
     <string name="sup_not_sent">لم تُرسل</string>
     <string name="sup_discard">حذف</string>
     <string name="sup_placeholder">اكتب رسالتك…</string>
+    <string name="sup_attach_diag">أرفق تشخيص جهازي</string>
+    <string name="sup_diag_line">[تشخيص] المعرّف %1$s · الرمز %2$s · سبّاق %3$s · %4$s · أندرويد API %5$d</string>
     <string name="sup_send_cd">إرسال الرسالة</string>
     <string name="sup_refused">تعذر إضافة الرسالة؛ انتظر حتى تُرسل الرسائل السابقة.</string>
     <string name="sup_remaining">متبقٍ %1$d حرف</string>

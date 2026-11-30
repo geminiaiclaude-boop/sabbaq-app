@@ -19,7 +19,11 @@ enum class NotificationAction(val wire: String) {
     OPEN_SETUP("open_setup"),
     OPEN_FILTERS("open_filters"),
     UPDATE_APP("update_app"),
-    OPEN_SUPPORT("open_support");
+    OPEN_SUPPORT("open_support"),
+    // Audit 31-14 (0150): the live accept test, the decision log and the zones.
+    OPEN_LIVE_TEST("open_live_test"),
+    OPEN_HISTORY("open_history"),
+    OPEN_ZONES("open_zones");
 
     companion object {
         fun fromWire(value: String?): NotificationAction? = entries.firstOrNull { it.wire == value }

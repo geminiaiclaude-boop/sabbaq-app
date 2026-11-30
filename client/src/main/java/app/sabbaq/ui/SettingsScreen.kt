@@ -401,6 +401,20 @@ fun SettingsScreen(
         navigateTo(next)
     }
 
+    // A page a support message linked (audit 31-14).
+    val linked by InAppLinks.page.collectAsState()
+    LaunchedEffect(linked) {
+        when (linked ?: return@LaunchedEffect) {
+            "setup" -> navigateTo(DriverDestination.Setup)
+            "filters" -> navigateTo(DriverDestination.Filters)
+            "account" -> navigateTo(DriverDestination.Account)
+            "history" -> navigateTo(DriverDestination.History)
+            "zones" -> navigateTo(DriverDestination.Zones)
+            "live-test" -> runCatching { context.startActivity(android.content.Intent(context, LiveAcceptTestActivity::class.java)) }
+        }
+        InAppLinks.consume()
+    }
+
     fun requestActivation() {
         // Running with accessibility on: nothing to start. Running by choice with accessibility off: the circle shows
         // stopped, and «ابدأ» lists what is missing (the accessibility setting) below.

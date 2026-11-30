@@ -570,6 +570,8 @@ Write your problem or question and our team will reply here during working hours
     <string name="sup_not_sent">Not sent</string>
     <string name="sup_discard">Delete</string>
     <string name="sup_placeholder">Write your message…</string>
+    <string name="sup_attach_diag">Attach my device diagnosis</string>
+    <string name="sup_diag_line">[Diagnosis] ID %1$s · code %2$s · Sabbaq %3$s · %4$s · Android API %5$d</string>
     <string name="sup_send_cd">Send the message</string>
     <string name="sup_refused">Could not add the message; wait until the previous messages are sent.</string>
     <string name="sup_remaining">%1$d characters left</string>

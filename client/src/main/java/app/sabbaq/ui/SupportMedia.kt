@@ -43,7 +43,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -100,10 +99,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Message words with their web links underlined and tappable (opened by the system browser). */
+/**
+ * Message words with their web links underlined and tappable (opened by the system browser); with [trusted] (the support
+ * team's messages, audit 31-14) Sabbaq's own pages and phone numbers too: a page opens inside Sabbaq, a number opens the
+ * dialler with it typed, never a call.
+ */
 @Composable
-internal fun LinkifiedText(text: String, style: TextStyle, modifier: Modifier = Modifier) {
-    val links = remember(text) { SupportConversation.links(text) }
+internal fun LinkifiedText(text: String, style: TextStyle, modifier: Modifier = Modifier, trusted: Boolean = false) {
+    val links = remember(text, trusted) { SupportConversation.links(text, trusted) }
     val color = LocalContentColor.current
     val annotated = remember(text, color) {
         if (links.isEmpty()) AnnotatedString(text) else buildAnnotatedString {
@@ -123,8 +126,10 @@ internal fun LinkifiedText(text: String, style: TextStyle, modifier: Modifier = 
     val safe = remember(context) {
         object : androidx.compose.ui.platform.UriHandler {
             override fun openUri(uri: String) {
+                SupportConversation.inAppPage(uri)?.let { InAppLinks.open(it); return }
+                val action = if (uri.startsWith("tel:")) android.content.Intent.ACTION_DIAL else android.content.Intent.ACTION_VIEW
                 runCatching {
-                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(uri))
+                    context.startActivity(android.content.Intent(action, android.net.Uri.parse(uri))
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
             }
@@ -207,7 +212,7 @@ private fun decodeScaled(file: File, maxSide: Int): ImageBitmap? = runCatching {
 
 /** One voice note plays at a time across the screen; starting another stops the first. */
 object SupportVoicePlayback {
-    data class Now(val key: String, val playing: Boolean, val positionMs: Int, val durationMs: Int)
+    data class Now(val key: String, val playing: Boolean, val positionMs: Int, val durationMs: Int, val speed: Float = 1f)
 
     private var player: MediaPlayer? = null
     private val _now = MutableStateFlow<Now?>(null)
@@ -273,6 +278,24 @@ object SupportVoicePlayback {
         if (!queued) { if (player === media) player = null; runCatching { media.release() }; _now.value = null }
     }
 
+    /** Moves the playing note to [ms] (the slider, audit 31-14). */
+    fun seek(key: String, ms: Int) {
+        val current = _now.value?.takeIf { it.key == key } ?: return
+        val active = player ?: return
+        if (runCatching { active.seekTo(ms.coerceIn(0, current.durationMs.coerceAtLeast(0))) }.isSuccess) _now.value = current.copy(positionMs = ms)
+    }
+
+    /** 1× or 1.5× (audit 31-14); kept for the note playing now. */
+    fun setSpeed(key: String, speed: Float) {
+        val current = _now.value?.takeIf { it.key == key } ?: return
+        val active = player ?: return
+        val playing = runCatching { active.isPlaying }.getOrDefault(false)
+        // Setting the speed starts a paused player on some versions: paused again when it was.
+        if (runCatching { active.playbackParams = active.playbackParams.setSpeed(speed); if (!playing) active.pause() }.isSuccess) {
+            _now.value = current.copy(speed = speed, playing = playing)
+        }
+    }
+
     /** Called every few hundred milliseconds by the visible player to move its progress. */
     fun tick() {
         val active = player ?: return
@@ -324,13 +347,21 @@ internal fun SupportVoice(path: String?, localFile: String?, durationMs: Int?, m
             else Icon(if (mine?.playing == true) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, contentDescription = null)
         }
         Column(Modifier.weight(1f)) {
-            LinearProgressIndicator(
-                progress = { if (mine != null && total > 0) (mine.positionMs.toFloat() / total).coerceIn(0f, 1f) else 0f },
-                color = LocalContentColor.current, trackColor = LocalContentColor.current.copy(alpha = 0.25f),
-                modifier = Modifier.fillMaxWidth(),
+            // Dragged to any point of the note (audit 31-14); a note not loaded yet shows its length only.
+            androidx.compose.material3.Slider(
+                value = if (mine != null && total > 0) (mine.positionMs.toFloat() / total).coerceIn(0f, 1f) else 0f,
+                onValueChange = { f -> if (mine != null && total > 0) SupportVoicePlayback.seek(key, (f * total).toInt()) },
+                enabled = mine != null && total > 0,
+                colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = LocalContentColor.current,
+                    activeTrackColor = LocalContentColor.current, inactiveTrackColor = LocalContentColor.current.copy(alpha = 0.25f)),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
             )
-            Text(if (failed) stringResource(R.string.sup_media_retry) else "🎤 $label", style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(top = 4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (failed) stringResource(R.string.sup_media_retry) else "🎤 $label", style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.weight(1f))
+                if (mine != null) androidx.compose.material3.TextButton(onClick = { SupportVoicePlayback.setSpeed(key, if (mine.speed > 1f) 1f else 1.5f) },
+                    modifier = Modifier.heightIn(min = 48.dp)) { Text(if (mine.speed > 1f) "1.5×" else "1×", style = MaterialTheme.typography.labelMedium) }
+            }
         }
     }
 }
@@ -600,10 +631,11 @@ fun SupportMessageContent(
     audioPath: String?,
     localAudio: String?,
     audioMs: Int?,
+    fromSupport: Boolean = false,
 ) {
     Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (imagePath != null || localImage != null) SupportImage(imagePath, localImage)
         if (audioPath != null || localAudio != null) SupportVoice(audioPath, localAudio, audioMs)
-        if (body.isNotBlank()) LinkifiedText(body, MaterialTheme.typography.bodyMedium, Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+        if (body.isNotBlank()) LinkifiedText(body, MaterialTheme.typography.bodyMedium, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), trusted = fromSupport)
     }
 }

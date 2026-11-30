@@ -323,6 +323,9 @@ internal fun actionLabel(action: NotificationAction): String = (when (action) {
     NotificationAction.OPEN_FILTERS -> "مراجعة الشروط" to "Review conditions"
     NotificationAction.UPDATE_APP -> "تحديث التطبيق" to "Update the app"
     NotificationAction.OPEN_SUPPORT -> "فتح المحادثة" to "Open the conversation"
+    NotificationAction.OPEN_LIVE_TEST -> "اختبار القبول الحي" to "Live accept test"
+    NotificationAction.OPEN_HISTORY -> "النشاط والتشخيص" to "Activity and diagnosis"
+    NotificationAction.OPEN_ZONES -> "المناطق" to "Zones"
 }).let { if (LocaleManager.isArabic()) it.first else it.second }
 
 private fun dayFormat() = DateTimeFormatter.ofPattern("d MMMM", sabbaqDateLocale())

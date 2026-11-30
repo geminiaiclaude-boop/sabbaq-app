@@ -1149,9 +1149,11 @@ object AdminRepository {
     fun notificationKinds() = if (adminAr) linkedMapOf("info" to "معلومة", "warning" to "تنبيه", "success" to "خبر سار", "account" to "الاشتراك", "update" to "تحديث التطبيق")
         else linkedMapOf("info" to "Info", "warning" to "Warning", "success" to "Good news", "account" to "Subscription", "update" to "App update")
     fun notificationActions() = if (adminAr) linkedMapOf("" to "بدون زر", "open_account" to "فتح حسابي", "open_setup" to "إكمال الإعداد",
-        "open_filters" to "مراجعة الشروط", "update_app" to "تحديث التطبيق", "open_support" to "فتح محادثة الدعم")
+        "open_filters" to "مراجعة الشروط", "update_app" to "تحديث التطبيق", "open_support" to "فتح محادثة الدعم",
+        "open_live_test" to "اختبار القبول الحي", "open_history" to "النشاط والتشخيص", "open_zones" to "المناطق")
         else linkedMapOf("" to "No button", "open_account" to "Open My Account", "open_setup" to "Complete setup",
-        "open_filters" to "Review conditions", "update_app" to "Update the app", "open_support" to "Open support chat")
+        "open_filters" to "Review conditions", "update_app" to "Update the app", "open_support" to "Open support chat",
+        "open_live_test" to "Live accept test", "open_history" to "Activity and diagnosis", "open_zones" to "Zones")
     fun notificationExpiry() = if (adminAr) linkedMapOf(0 to "لا ينتهي (يُحذف بعد 90 يومًا)", 1 to "يوم", 3 to "3 أيام", 7 to "أسبوع", 30 to "30 يومًا")
         else linkedMapOf(0 to "Does not expire (deleted after 90 days)", 1 to "A day", 3 to "3 days", 7 to "A week", 30 to "30 days")
 

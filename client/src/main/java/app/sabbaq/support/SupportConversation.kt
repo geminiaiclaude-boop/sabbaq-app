@@ -123,6 +123,24 @@ object SupportConversation {
     }.toList()
 
     /**
+     * The support team's own message (audit 31-14) also links a page of Sabbaq (`sabbaq://open/setup`, `filters`,
+     * `live-test`, `account`, `history`, `zones`) and a phone number (`tel:`). Only the administration's messages:
+     * a driver's own words never open a page or dial.
+     */
+    fun links(text: String, trusted: Boolean): List<IntRange> {
+        val web = links(text)
+        if (!trusted) return web
+        val extra = (IN_APP.findAll(text) + TEL.findAll(text)).map { it.range }.filter { r -> web.none { it.first <= r.last && r.first <= it.last } }
+        return (web + extra).sortedBy { it.first }
+    }
+
+    /** The page a `sabbaq://open/<page>` link names, or null. */
+    fun inAppPage(uri: String): String? = IN_APP.matchEntire(uri.trim())?.groupValues?.get(1)?.lowercase()
+
+    private val IN_APP = Regex("""(?i)\bsabbaq://open/(setup|filters|live-test|account|history|zones)\b""")
+    private val TEL = Regex("""\btel:\+?[0-9]{6,15}\b""")
+
+    /**
      * Rows of `support_my_thread` (and `admin_support_thread`); malformed rows are skipped instead
      * of failing the screen. A row needs words or a valid file.
      */
