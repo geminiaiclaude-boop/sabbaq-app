@@ -3,6 +3,7 @@ package app.sabbaq.ui
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import app.sabbaq.service.maps.MapPackStore
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
@@ -366,6 +367,11 @@ internal fun ZoneFineSettings(draft: FilterDraft, errors: Map<String, String>, o
                     onValueChange = { onDraftChange(draft.copy(corridorHalfWidthKm = it)) }, testKey = "zone-adv-corridor", min = java.math.BigDecimal("0.2"),
                     modifier = Modifier.weight(1f), error = errors["corridorHalfWidthKm"])
             }
+            var preview by remember { mutableStateOf(false) }
+            androidx.compose.material3.OutlinedButton(onClick = { preview = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("zone-corridor-preview")) {
+                Text(stringResource(R.string.zone_corridor_preview))
+            }
+            if (preview) CorridorPreviewDialog(draft, onDraftChange, onDismiss = { preview = false })
         }
         TextButton(onClick = {
             onDraftChange(draft.copy(zonesBearingEnabled = true, zonesBearingMargin = "25", travelAngleTol = "20",
@@ -388,6 +394,63 @@ internal fun SwitchLine(label: String, checked: Boolean, tag: String, onChange: 
  * Full-screen map where a tap sets the smart destination's point. Only this use was ever reached; the zone-drawing
  * branches (and the name shared with ZoneTools' read-only ZoneMapDialog) are gone.
  */
+/**
+ * «معاينة الممر» (audit 31-07): the destination zones and, from the driver's position now, the areas a destination may lie
+ * in to count as on the way (ZoneGeo.corridorAreas, the engine's own rule), with the corridor's half width on a slider
+ * within the range the settings accept (0.2–10 km).
+ */
+@Composable
+internal fun CorridorPreviewDialog(draft: FilterDraft, onDraftChange: (FilterDraft) -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val map = rememberSabbaqMap()
+    var width by remember { mutableStateOf(draft.corridorHalfWidthKm.toDoubleOrNull()?.coerceIn(0.2, 10.0) ?: 1.5) }
+    val overshoot = draft.travelOvershootKm.toDoubleOrNull() ?: 2.0
+    val here by androidx.compose.runtime.produceState<DoubleArray?>(null) {
+        value = app.sabbaq.service.zones.ZoneStore.driverLocation()
+    }
+    val zones = app.sabbaq.core.engine.zones.ZoneGeo.polygons(draft.zonesJson)
+    LaunchedEffect(here, width) {
+        val z = zones.map { p -> app.sabbaq.ui.map.MapArea(p.lats.indices.map { GeoPoint(p.lats[it], p.lngs[it]) }, "#1B8354", "#1B8354") }
+        val c = here?.let { h ->
+            app.sabbaq.core.engine.zones.ZoneGeo.corridorAreas(h[0], h[1], draft.zonesJson, width, overshoot)
+                .map { a -> app.sabbaq.ui.map.MapArea(a.map { GeoPoint(it[0], it[1]) }, "#2F6FED", "#2F6FED", opacity = 0.18) }
+        }.orEmpty()
+        map.setAreas(c + z)
+        map.setPins(listOfNotNull(here?.let { GeoPoint(it[0], it[1]) to "#1F2A37" }))
+        (here?.let { GeoPoint(it[0], it[1]) } ?: zones.firstOrNull()?.let { GeoPoint(it.centre.first, it.centre.second) })
+            ?.let { map.moveTo(it, 11.0, animate = false) }
+    }
+    // As the home-point map: the city's offline map when it is stored, OpenStreetMap online until then.
+    val packStatus by MapPackStore.status.collectAsState()
+    remember { map.offlineFor(context, emptyList()); true }
+    LaunchedEffect(Unit) { MapPackStore.ensure(context) }
+    LaunchedEffect(packStatus) { if (packStatus is MapPackStore.Status.Ready) map.loadStyle(context) }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                Text(stringResource(if (here == null) R.string.zone_corridor_no_location else R.string.zone_corridor_hint),
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp))
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    SabbaqMap(map, Modifier.fillMaxSize().testTag("corridor-map"))
+                    MapFailedNotice(map)
+                }
+                Column(Modifier.padding(horizontal = 12.dp)) {
+                    Text(stringResource(R.string.zone_corridor_width, corridorText(width)), style = MaterialTheme.typography.labelLarge)
+                    androidx.compose.material3.Slider(value = width.toFloat(), onValueChange = { width = (Math.round(it * 10.0) / 10.0).coerceIn(0.2, 10.0) },
+                        valueRange = 0.2f..10f, modifier = Modifier.testTag("corridor-width"))
+                }
+                Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.zone_cancel)) }
+                    Button(onClick = { onDraftChange(draft.copy(corridorHalfWidthKm = corridorText(width))); onDismiss() },
+                        modifier = Modifier.testTag("corridor-save")) { Text(stringResource(R.string.zone_save)) }
+                }
+            }
+        }
+    }
+}
+
+private fun corridorText(km: Double): String = java.math.BigDecimal(km).setScale(1, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+
 /** A nullable point in a saved state bundle: two doubles, or none. */
 private val GeoPointSaver = androidx.compose.runtime.saveable.Saver<GeoPoint?, DoubleArray>(
     save = { p -> p?.let { doubleArrayOf(it.latitude, it.longitude) } ?: DoubleArray(0) },

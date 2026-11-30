@@ -205,7 +205,9 @@ object AdminDiagnostics {
             "notif_hook_hold" -> if (ar) "أوقفته حزمة المحرك عن بعد" else "held by the remote engine package"
             "notif_unverified" -> if (ar) "لم يُقبل: تعذّرت قراءة الإشعارات الظاهرة للتأكد أن العرض باقٍ" else "not accepted: the notifications showing could not be read to check the offer was still there"
             "notif_miss:no_data" -> if (ar) "إشعار عرض لم تُقرأ أجرته ولا وقته" else "an offer notification with no fare or time read"
-            else -> r
+            "notif_front" -> if (ar) "فُتحت شاشة عرض جيني من الإشعار («افتح جيني عند وصول عرض»)" else "Jeeny's offer screen opened from the notification («Open Jeeny when an offer arrives»)"
+            "notif_front_failed" -> if (ar) "تعذّر فتح شاشة العرض من الإشعار" else "the offer screen could not be opened from the notification"
+            else -> if (r.startsWith("notif_front_skip:")) (if (ar) "لم تُفتح جيني: " else "Jeeny not opened: ") + r.substringAfter(':') else r
         }
         return tag + text
     }

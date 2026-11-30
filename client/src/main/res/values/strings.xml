@@ -743,6 +743,15 @@ Write your problem or question and our team will reply here during working hours
     <string name="afe_turbo_title">Turbo accept</string>
     <string name="afe_auto_maps_title">Open the map after accepting</string>
     <string name="afe_auto_maps_sub">Once the ride is confirmed, Sabbaq opens the directions of the ride app</string>
+    <string name="afe_bring_front_title">Open Jeeny when an offer arrives</string>
+    <string name="afe_bring_front_sub">While you are in another app, a Jeeny offer notification opens its offer screen, so Sabbaq reads the destination too. Not on a locked screen or during a call.</string>
+    <string name="afe_speed_title">How Sabbaq taps</string>
+    <string name="afe_speed_normal">Normal</string>
+    <string name="afe_speed_turbo">Turbo</string>
+    <string name="afe_speed_human">Human</string>
+    <string name="afe_speed_normal_sub">Reads the offer, checks your conditions, then taps the accept button.</string>
+    <string name="afe_speed_turbo_sub">Fastest: taps the saved point the moment an offer appears. Set the point below.</string>
+    <string name="afe_speed_human_sub">Finger-like taps, and your smart delay when you set its range below.</string>
     <string name="afe_stealth_title">Human-like tap</string>
     <string name="afe_stealth_sub">When the tap is a gesture, it lands slightly off-centre and lasts like a finger (5–15 ms with turbo, 70–250 ms without)</string>
     <string name="afe_turbo_sub">Taps the saved accept position the instant an order appears; it works while no condition is switched on</string>
@@ -829,6 +838,10 @@ Write your problem or question and our team will reply here during working hours
     <string name="zone_adv_angle">Angle</string>
     <string name="zone_adv_overshoot">Past the zone</string>
     <string name="zone_adv_corridor">Road width</string>
+    <string name="zone_corridor_preview">See the corridor on the map</string>
+    <string name="zone_corridor_hint">Green: your zones. Blue: from where you are now, a destination there counts as on the way.</string>
+    <string name="zone_corridor_no_location">Your position is not known yet: the corridor shows once Sabbaq has it.</string>
+    <string name="zone_corridor_width">Corridor width each side: %1$s km</string>
     <string name="zone_adv_reset">Restore the default values</string>
     <string name="ref_nav">Referrals and rewards</string>
     <string name="ref_title">Referrals and rewards</string>
@@ -969,6 +982,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="zp_names_search">Search inside this zone</string>
     <string name="zp_names_none">Sabbaq knows no names inside this zone yet. Tap «Prepare and switch on» first.</string>
     <string name="zp_suggest_none">No new words for this zone yet.</string>
+    <string name="zp_suggest_crossing">Also passes outside this zone: as a word it would match offers there too.</string>
     <string name="zp_suggest_add_include">Add the selected to destination words</string>
     <string name="zp_suggest_add_exclude">Add the selected to excluded words</string>
     <string name="zp_suggest_warn_exclude">Adding any of them makes the engine reject a ride from its text alone, even when it cannot place the address on the map.</string>

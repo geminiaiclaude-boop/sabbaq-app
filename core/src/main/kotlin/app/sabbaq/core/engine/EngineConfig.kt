@@ -66,6 +66,12 @@ data class EngineConfig(
     val stealthGesturesEnabled: Boolean = false,
     /** Taps the trip's directions button once the accept is confirmed (off by default; beyond the reference). */
     val autoOpenMaps: Boolean = false,
+    /**
+     * A Jeeny offer notification while the driver is in another app opens Jeeny's offer screen (audit 31-05, off by
+     * default): the window shows the destination the notification lacks, so the offer is decided with it. Never on a
+     * locked screen or during a call, once per offer.
+     */
+    val bringRideAppToFront: Boolean = false,
     /** Trip mode: after a confirmed accept, stop taking offers in the other ride app (off by default; TripMode). */
     val tripModeEnabled: Boolean = false,
     val clickX: Int? = null,

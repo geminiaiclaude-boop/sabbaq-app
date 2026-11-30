@@ -141,6 +141,8 @@ class SabbaqNotificationService : NotificationListenerService() {
         if (!actedKeys.claim(identity, SystemClock.elapsedRealtime())) return
         // An offer read without its time or fare though the notification spoke of it: a new wording to learn.
         reader.lastGap?.let { gap -> ScreenSamples.captureNotification("jeeny", pkg, "notif_$gap", lines) }
+        // Opened in front when the driver chose it (audit 31-05): the window, read in the grace below, has the destination.
+        if (cfg.bringRideAppToFront) RideForegroundAssist.bring(this, notification.contentIntent, ::send)
         val key = sbn.key
         val r = Runnable { waitingDecisions.remove(key); runCatching { decide(key, acceptAction.actionIntent, ride) } }
         // Registered and scheduled in one step on the main thread (audit M-07): the wait is never on the queue unregistered,

@@ -106,10 +106,14 @@ internal fun AdvancedFiltersEditor(
                 )
             }
         }
+        SpeedModeRow(draft, onDraftChange)
         SmartDelayCondition(draft, errors, onDraftChange)
         TurboCondition(draft, errors, onDraftChange)
         StealthGesturesCondition(draft, onDraftChange)
         AutoOpenMapsCondition(draft, onDraftChange)
+        if (draft.targetApp == app.sabbaq.core.engine.TargetApp.JEENY || draft.targetApp == app.sabbaq.core.engine.TargetApp.BOTH) {
+            BringRideAppCondition(draft, onDraftChange)
+        }
         if (draft.tripModeFits) TripModeCondition(draft, onDraftChange)
     }
 }
@@ -420,6 +424,18 @@ internal fun TripModeCondition(draft: FilterDraft, onDraftChange: (FilterDraft) 
         testKey = "trip_mode",
         onEnabledChange = { onDraftChange(draft.copy(tripMode = it)) },
         risk = Risk.TRIP_MODE,
+    ) { }
+}
+
+/** Opens Jeeny's offer screen from its notification while another app is in front (audit 31-05); off by default. */
+@Composable
+internal fun BringRideAppCondition(draft: FilterDraft, onDraftChange: (FilterDraft) -> Unit) {
+    ProConditionCard(
+        title = stringResource(R.string.afe_bring_front_title),
+        subtitle = stringResource(R.string.afe_bring_front_sub),
+        enabled = draft.bringRideAppToFront,
+        testKey = "bring_front",
+        onEnabledChange = { onDraftChange(draft.copy(bringRideAppToFront = it)) },
     ) { }
 }
 

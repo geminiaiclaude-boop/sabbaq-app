@@ -153,7 +153,9 @@ internal fun ZoneNamesDialog(
     val latestDraft by androidx.compose.runtime.rememberUpdatedState(draft)
     val keywords = if (exclude) draft.destExcludeKeywords else draft.destKeywords
     val suggestions = remember(inside, keywords) { ZoneCacheWarm.suggestions(inside, keywords) }
-    val chosen = remember(suggestions) { mutableStateListOf<String>().apply { addAll(suggestions) } }
+    // Only names wholly inside the zone start chosen (audit 31-06); a road crossing it is shown unchosen with a warning.
+    val safe = remember(inside, keywords) { ZoneCacheWarm.safeSuggestions(inside, keywords).toSet() }
+    val chosen = remember(suggestions) { mutableStateListOf<String>().apply { addAll(suggestions.filter { it in safe }) } }
     var query by remember { mutableStateOf("") }
     var added by remember { mutableStateOf(false) }
     val shown = inside.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
@@ -169,9 +171,13 @@ internal fun ZoneNamesDialog(
                     modifier = Modifier.padding(vertical = 6.dp))
             }
             items(suggestions, key = { "s:$it" }) { word ->
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Checkbox(checked = word in chosen, onCheckedChange = { if (it) chosen += word else chosen -= word })
-                    Text(word, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                        Text(word, style = MaterialTheme.typography.bodyMedium)
+                        if (word !in safe) Text(stringResource(R.string.zp_suggest_crossing), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
             if (suggestions.isNotEmpty()) item {

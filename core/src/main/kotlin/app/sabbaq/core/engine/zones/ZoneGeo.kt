@@ -299,6 +299,31 @@ object ZoneGeo {
         return false
     }
 
+    /**
+     * The areas [centroidInCorridor] accepts, one per zone (audit 31-07): the rectangle from the driver towards the zone's
+     * centre, [overshootKm] past it, [corridorKm] each side, in the same flat frame the check uses, so the map shows
+     * exactly what the engine counts as on the way. Each is four corners [lat, lng].
+     */
+    fun corridorAreas(dLat: Double, dLng: Double, zonesJson: String, corridorKm: Double, overshootKm: Double): List<List<DoubleArray>> {
+        val kx = (cos(app.sabbaq.core.Num.toRadians(dLat)) * M_PER_DEG_LNG).coerceAtLeast(1.0)
+        val corridorM = corridorKm * 1000.0
+        val out = ArrayList<List<DoubleArray>>()
+        for (z in polygons(zonesJson)) {
+            val (cLat, cLng) = z.centre
+            val cx = (cLng - dLng) * kx
+            val cy = (cLat - dLat) * M_PER_DEG_LAT
+            val len = sqrt(cy * cy + cx * cx)
+            if (len <= 1.0) continue
+            val far = 1.0 + overshootKm * 1000.0 / len
+            // Unit normal to the driver-to-centre axis, scaled to the corridor's half width.
+            val nx = -cy / len * corridorM
+            val ny = cx / len * corridorM
+            fun at(x: Double, y: Double) = doubleArrayOf(dLat + y / M_PER_DEG_LAT, dLng + x / kx)
+            out += listOf(at(nx, ny), at(cx * far + nx, cy * far + ny), at(cx * far - nx, cy * far - ny), at(-nx, -ny))
+        }
+        return out
+    }
+
     /** Initial great-circle bearing in degrees 0–360 (`Xr0.connect`). */
     fun bearing(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
         val p1 = app.sabbaq.core.Num.toRadians(lat1)

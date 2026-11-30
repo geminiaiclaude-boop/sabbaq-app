@@ -750,6 +750,15 @@
     <string name="afe_turbo_title">القبول التيربو</string>
     <string name="afe_auto_maps_title">فتح الخريطة بعد القبول</string>
     <string name="afe_auto_maps_sub">بعد تأكيد الرحلة يفتح سبّاق الاتجاهات من تطبيق الرحلات</string>
+    <string name="afe_bring_front_title">افتح جيني عند وصول عرض</string>
+    <string name="afe_bring_front_sub">وأنت في تطبيق آخر، يفتح إشعار عرض جيني شاشة العرض، فيقرأ سبّاق الوجهة أيضًا. لا يعمل والشاشة مقفلة ولا أثناء مكالمة.</string>
+    <string name="afe_speed_title">طريقة النقر</string>
+    <string name="afe_speed_normal">عادي</string>
+    <string name="afe_speed_turbo">تيربو</string>
+    <string name="afe_speed_human">بشري</string>
+    <string name="afe_speed_normal_sub">يقرأ العرض ويطابق شروطك ثم ينقر زر القبول.</string>
+    <string name="afe_speed_turbo_sub">الأسرع: ينقر النقطة المحفوظة لحظة ظهور العرض. حدّد النقطة أدناه.</string>
+    <string name="afe_speed_human_sub">نقرات تشبه الإصبع، والتأخير الذكي متى حدّدت مداه أدناه.</string>
     <string name="afe_stealth_title">ضغطة تشبه الإصبع</string>
     <string name="afe_stealth_sub">حين يكون الضغط لمسة على الشاشة، تقع قريبًا من المنتصف بفارق بسيط وتدوم كإصبع (5–15 مللي ثانية مع التيربو، 70–250 دونه)</string>
     <string name="afe_turbo_sub">يضغط موضع زر القبول المحفوظ لحظة ظهور الطلب؛ يعمل حين لا يكون أي شرط مفعّلًا</string>
@@ -836,6 +845,10 @@
     <string name="zone_adv_angle">الزاوية</string>
     <string name="zone_adv_overshoot">بعد المنطقة</string>
     <string name="zone_adv_corridor">عرض الطريق</string>
+    <string name="zone_corridor_preview">اعرض الممر على الخريطة</string>
+    <string name="zone_corridor_hint">الأخضر: مناطقك. الأزرق: من موقعك الآن، الوجهة فيه تُعدّ على الطريق.</string>
+    <string name="zone_corridor_no_location">موقعك غير معروف بعد: يظهر الممر متى عرفه سبّاق.</string>
+    <string name="zone_corridor_width">عرض الممر من كل جهة: %1$s كم</string>
     <string name="zone_adv_reset">استعادة القيم الافتراضية</string>
     <string name="ref_nav">الإحالات والمكافآت</string>
     <string name="ref_title">الإحالات والمكافآت</string>
@@ -976,6 +989,7 @@
     <string name="zp_names_search">ابحث داخل هذه المنطقة</string>
     <string name="zp_names_none">لم يتعرّف سبّاق على أسماء داخل هذه المنطقة بعد. اضغط «تجهيز وتفعيل» أولًا.</string>
     <string name="zp_suggest_none">لا توجد كلمات جديدة لهذه المنطقة بعد.</string>
+    <string name="zp_suggest_crossing">يمر خارج هذه المنطقة أيضًا: ككلمة سيطابق عروضًا هناك كذلك.</string>
     <string name="zp_suggest_add_include">إضافة المختارة إلى كلمات الوجهة</string>
     <string name="zp_suggest_add_exclude">إضافة المختارة إلى الكلمات المستبعدة</string>
     <string name="zp_suggest_warn_exclude">إضافة أي منها تجعل المحرك يرفض الرحلة من نصّها وحده، حتى حين يعجز عن تحديد موقع العنوان على الخريطة.</string>

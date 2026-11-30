@@ -12,7 +12,14 @@ import kotlinx.serialization.json.jsonObject
 import kotlin.math.sqrt
 
 /** A street or place name found inside a zone, with its points inside the zone. */
-data class ZoneName(val name: String, val points: List<DoubleArray>)
+/**
+ * A name inside a zone: its points inside, and how many of its other known points lie outside (audit 31-06). A name
+ * with points outside (a road that crosses the zone) is no keyword for it: as a keyword it would match offers to the
+ * parts outside too.
+ */
+data class ZoneName(val name: String, val points: List<DoubleArray>, val outside: Int = 0) {
+    val crossesZone: Boolean get() = outside > 0
+}
 
 /**
  * The reference engine's zone cache warming (`ZH.resolver`, `fragment.factory`): before a zone is
@@ -284,20 +291,33 @@ object ZoneCacheWarm {
         // One row per name (audit 28 H-05: two cached keys with the same display name were two rows with one key, and the
         // names list crashed); their points together.
         val byName = LinkedHashMap<String, MutableList<DoubleArray>>()
+        // Every known point of each name, inside or not: a name seen outside too crosses the zone (audit 31-06).
+        val outsideByName = HashMap<String, Int>()
+        val entries = ArrayList<Pair<String, List<DoubleArray>>>()
         for ((key, value) in cache) {
             val o = value as? JsonObject ?: continue
-            val pts = PoiIndex.points(o).filter { inside(it[0], it[1], polygon) }
-            if (pts.isEmpty()) continue
             val name = o["name"]?.asPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: key
-            if (!junk(name)) byName.getOrPut(name) { ArrayList() } += pts
+            if (junk(name)) continue
+            entries += name to PoiIndex.points(o)
         }
-        return byName.map { (name, pts) -> ZoneName(name, pts) }.sortedBy { it.name }
+        for ((name, all) in entries) {
+            val pts = all.filter { inside(it[0], it[1], polygon) }
+            if (pts.isNotEmpty()) byName.getOrPut(name) { ArrayList() } += pts
+            if (pts.size < all.size) outsideByName[name] = (outsideByName[name] ?: 0) + (all.size - pts.size)
+        }
+        return byName.map { (name, pts) -> ZoneName(name, pts, outsideByName[name] ?: 0) }.sortedBy { it.name }
     }
 
     /**
      * «اقتراح كلمات لهذه المنطقة»: names inside the zone that the keyword list ([keywords],
      * comma or newline separated) does not already hold, compared folded.
      */
+    /** The names among [inside] fit to be chosen at once: every known point of theirs is inside the zone (audit 31-06). */
+    fun safeSuggestions(inside: List<ZoneName>, keywords: String): List<String> {
+        val crossing = inside.filter { it.crossesZone }.map { DecisionEngine.fold(it.name) }.toSet()
+        return suggestions(inside, keywords).filter { DecisionEngine.fold(it) !in crossing }
+    }
+
     fun suggestions(inside: List<ZoneName>, keywords: String): List<String> {
         val have = keywords.split(*DecisionEngine.LIST_SEPARATORS).map { DecisionEngine.fold(it.trim()) }.filter { it.isNotEmpty() }.toSet()
         val seen = HashSet<String>()
