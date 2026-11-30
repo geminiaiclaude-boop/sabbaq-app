@@ -832,6 +832,8 @@ private fun DriverConditions(c: Map<String, String>) {
         val extra = app.sabbaq.core.engine.ConditionFlags.extra(c)
         if ("rt" in extra) Text(stringResource(R.string.ad_rating_condition), style = MaterialTheme.typography.bodySmall)
         if ("ws" in extra) Text(stringResource(R.string.ad_wait_save_condition), style = MaterialTheme.typography.bodySmall)
+        if ("km" in extra) Text(stringResource(R.string.ad_pickup_km_condition), style = MaterialTheme.typography.bodySmall)
+        if ("bm" in extra) Text(stringResource(R.string.ad_bypass_ceiling_condition), style = MaterialTheme.typography.bodySmall)
         for ((k, label) in listOf("pu" to R.string.ad_rejects_payment_unknown, "ru" to R.string.ad_rejects_rating_unknown)) {
             if (k in extra) Text("⚠ " + stringResource(label) + " — " + stringResource(R.string.ad_rejects_when_unread),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

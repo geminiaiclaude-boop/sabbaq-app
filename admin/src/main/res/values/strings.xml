@@ -307,6 +307,8 @@
     <string name="ad_rejects_when_destination_unread">Refuses an order whenever Sabbaq has not read or placed its destination, though the destination is written on the offer card; watch their rejection reasons.</string>
     <string name="ad_rating_condition">Rider rating condition (Bolt)</string>
     <string name="ad_wait_save_condition">«Wait &amp; save» orders excluded (Bolt)</string>
+    <string name="ad_pickup_km_condition">Farthest pickup in km (a card without a distance is not refused)</string>
+    <string name="ad_bypass_ceiling_condition">High-fare time bypass up to a pickup time</string>
     <string name="ad_rejects_payment_unknown">Refuses when the payment is not known</string>
     <string name="ad_rejects_rating_unknown">Refuses when the rider’s rating is not shown</string>
     <string name="ad_rejects_when_unread">it refuses whenever Sabbaq has not read it; watch their rejection reasons.</string>

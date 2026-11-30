@@ -307,6 +307,8 @@
     <string name="ad_rejects_when_destination_unread">يرفض الطلب كلما لم يقرأ سبّاق وجهته أو لم يحدد مكانها، والوجهة مكتوبة في بطاقة العرض؛ راقب أسباب رفضه.</string>
     <string name="ad_rating_condition">شرط تقييم الراكب (بولت)</string>
     <string name="ad_wait_save_condition">استبعاد طلبات «انتظر ووفّر» (بولت)</string>
+    <string name="ad_pickup_km_condition">أقصى مسافة إلى الراكب بالكيلومتر (البطاقة بلا مسافة لا تُرفض)</string>
+    <string name="ad_bypass_ceiling_condition">تجاوز الوقت بالأجرة حتى وقت وصول محدد</string>
     <string name="ad_rejects_payment_unknown">يرفض حين لا تُعرف طريقة الدفع</string>
     <string name="ad_rejects_rating_unknown">يرفض حين لا يظهر تقييم الراكب</string>
     <string name="ad_rejects_when_unread">يرفض كلما لم يقرأه سبّاق؛ راقب أسباب رفضه.</string>
