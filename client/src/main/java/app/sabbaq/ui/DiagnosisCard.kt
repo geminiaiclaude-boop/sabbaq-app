@@ -36,6 +36,7 @@ internal fun DiagnosisCard(onAction: (DiagnosisAction) -> Unit, modifier: Modifi
     SabbaqCard(style = SabbaqCardStyle.Muted, title = stringResource(R.string.diag_card_title), subtitle = title, modifier = modifier.testTag("diagnosis-card")) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("diagnosis-${verdict.code}"))
+            NextOfferInspectorRow(onSupport = { onAction(DiagnosisAction.SUPPORT) })
             if (action != DiagnosisAction.NONE) {
                 TextButton(onClick = { onAction(action) }, modifier = Modifier.testTag("diagnosis-action")) {
                     Text(stringResource(when (action) {

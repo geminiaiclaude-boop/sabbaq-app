@@ -249,6 +249,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
 
     override fun onOffer(ride: ParsedRide, source: String) {
         val now = SystemClock.elapsedRealtime()
+        // The driver's one-shot look at this screen (audit 32-10), off the accept path.
+        if (NextOfferInspector.armed.value) runCatching { NextOfferInspector.onOffer(sampleRoot(), now) }
         provider = ride.provider
         // Offers whose minutes did not come from a number on screen are counted apart (policy "reading").
         val minutesTag = when (ride.minutesSource) { "unknown", "fixed", "phrase" -> ",min=" + ride.minutesSource; else -> "" }

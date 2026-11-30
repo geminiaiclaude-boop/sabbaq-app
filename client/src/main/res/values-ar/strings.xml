@@ -547,6 +547,12 @@
     <string name="odl_filter_unconfirmed">لم يتأكد</string>
     <string name="odl_filter_empty">لا شيء هنا في آخر سبعة أيام.</string>
     <string name="odl_fix_condition">عدّل الشرط الذي رفضه</string>
+    <string name="noi_arm">فحص شاشة العرض التالي (مرة واحدة)</string>
+    <string name="noi_waiting">بانتظار العرض التالي (حتى 10 دقائق). تُحفظ شاشته على هذا الجوال فقط.</string>
+    <string name="noi_title">شاشة العرض كما قرأها سبّاق</string>
+    <string name="noi_empty">تعذّرت قراءة الشاشة.</string>
+    <string name="noi_copy_support">نسخ وفتح الدعم</string>
+    <string name="noi_close">إغلاق</string>
     <string name="odl_chart_title">آخر 7 أيام</string>
     <string name="odl_chart_legend">الفاتح: عروض طابقت شروطك · الغامق: قبول مؤكد</string>
     <string name="odl_chart_cd">آخر 7 أيام: %1$d عرضًا طابق، و%2$d قبولًا مؤكدًا</string>
