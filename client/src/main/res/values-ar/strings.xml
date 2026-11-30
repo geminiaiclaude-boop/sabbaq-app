@@ -1061,6 +1061,10 @@
     <string name="zp_names_none">لم يتعرّف سبّاق على أسماء داخل هذه المنطقة بعد. اضغط «تجهيز وتفعيل» أولًا.</string>
     <string name="zp_suggest_none">لا توجد كلمات جديدة لهذه المنطقة بعد.</string>
     <string name="zp_suggest_crossing">يمر خارج هذه المنطقة أيضًا: ككلمة سيطابق عروضًا هناك كذلك.</string>
+    <string name="zp_suggest_ready">اقترحها للمناطق الجاهزة (بلا اسمك)</string>
+    <string name="zp_suggest_ready_body">يُرسل مركز هذه المنطقة ومدينتك فقط: لا اسمها ولا حسابك. لا ترى الإدارة البقعة إلا متى اقترحها 5 سائقين مختلفين، وقد تضيفها إلى المناطق الجاهزة التي يشغّلها كل سائق بنفسه.</string>
+    <string name="zp_suggest_ready_send">إرسال</string>
+    <string name="zp_suggest_ready_done">أُرسل الاقتراح. شكرًا لك.</string>
     <string name="zp_suggest_add_include">إضافة المختارة إلى كلمات الوجهة</string>
     <string name="zp_suggest_add_exclude">إضافة المختارة إلى الكلمات المستبعدة</string>
     <string name="zp_suggest_warn_exclude">إضافة أي منها تجعل المحرك يرفض الرحلة من نصّها وحده، حتى حين يعجز عن تحديد موقع العنوان على الخريطة.</string>

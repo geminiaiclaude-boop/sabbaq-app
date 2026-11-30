@@ -488,7 +488,7 @@ private fun ZoneListCard(
             val km = distanceKm(zone)
             ZoneRow(zone, accent, listOn, km?.takeIf { it > farLimitKm }, km, warming == zone.points,
                 { onToggle(i, it) }, { onWarm(i) }, { onShowMap(i) }, { onNames(i) }, { onEdit(i) }, { onDelete(i) },
-                tag = (if (exclude) "zone-exclude-" else "zone-include-") + i)
+                tag = (if (exclude) "zone-exclude-" else "zone-include-") + i, suggestable = exclude)
         }
     }
 }
@@ -509,8 +509,13 @@ private fun ZoneRow(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     tag: String,
+    suggestable: Boolean = false,
 ) {
     var menu by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var sent by remember { mutableStateOf<Boolean?>(null) }
     Column(Modifier.fillMaxWidth().testTag(tag)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.heightIn(min = 52.dp)) {
@@ -549,10 +554,35 @@ private fun ZoneRow(
                     DropdownMenuItem(text = { Text(stringResource(R.string.zp_suggest_words)) },
                         leadingIcon = { Icon(Icons.Outlined.TextFields, contentDescription = null) },
                         onClick = { menu = false; onNames() }, modifier = Modifier.testTag("$tag-names"))
+                    // An avoided area offered to the ready places, by its centre only and only when the driver asks
+                    // (audit 31-23): no name, no account; the administration sees a spot once 5 drivers offered it.
+                    if (suggestable) DropdownMenuItem(text = { Text(stringResource(R.string.zp_suggest_ready)) },
+                        leadingIcon = { Icon(Icons.Outlined.Map, contentDescription = null) },
+                        onClick = { menu = false; asking = true }, modifier = Modifier.testTag("$tag-suggest"))
                     DropdownMenuItem(text = { Text(stringResource(R.string.zone_delete), color = MaterialTheme.colorScheme.error) },
                         leadingIcon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                         onClick = { menu = false; onDelete() }, modifier = Modifier.testTag("$tag-delete"))
                 }
+                if (asking) AlertDialog(
+                    onDismissRequest = { asking = false },
+                    title = { Text(stringResource(R.string.zp_suggest_ready)) },
+                    text = { Text(stringResource(R.string.zp_suggest_ready_body)) },
+                    confirmButton = { TextButton(onClick = {
+                        asking = false
+                        val city = app.sabbaq.service.maps.MapPackStore.currentCity(context)?.id
+                        val c = zone.points.takeIf { it.isNotEmpty() }?.let { pts -> pts.sumOf { it.latitude } / pts.size to pts.sumOf { it.longitude } / pts.size }
+                        if (city == null || c == null) { sent = false; return@TextButton }
+                        scope.launch {
+                            sent = app.sabbaq.network.SupabaseClient.rpcRaw("submit_anonymous_avoid_suggestion", kotlinx.serialization.json.buildJsonObject {
+                                put("p_city", kotlinx.serialization.json.JsonPrimitive(city))
+                                put("p_lat", kotlinx.serialization.json.JsonPrimitive(c.first)); put("p_lng", kotlinx.serialization.json.JsonPrimitive(c.second))
+                            }).isSuccess
+                        }
+                    }) { Text(stringResource(R.string.zp_suggest_ready_send)) } },
+                    dismissButton = { TextButton(onClick = { asking = false }) { Text(stringResource(R.string.ss_cancel)) } },
+                )
+                sent?.let { ok -> LaunchedEffect(ok) { android.widget.Toast.makeText(context,
+                    if (ok) context.getString(R.string.zp_suggest_ready_done) else context.getString(R.string.ra_failed), android.widget.Toast.LENGTH_SHORT).show(); sent = null } }
             }
         }
         if (zone.pending && !warmingNow) {

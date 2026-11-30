@@ -375,6 +375,19 @@ object AdminRepository {
 
     suspend fun maintenanceBody(): Result<String> = AdminNetwork.adminRpc("maintenance_notice")
 
+    suspend fun roadHotspots(city: String, days: Int): Result<String> =
+        AdminNetwork.adminRpc("get_road_alert_hotspots", buildJsonObject { put("p_city", city); put("p_days", days) })
+
+    suspend fun avoidConsensus(city: String, days: Int): Result<String> =
+        AdminNetwork.adminRpc("get_avoid_zone_consensus", buildJsonObject { put("p_city", city); put("p_days", days) })
+
+    suspend fun promoteToReadyZone(country: String, city: String, lat: Double, lng: Double, radiusKm: Double, name: String,
+                                   category: String, untilIso: String?): Result<String> =
+        AdminNetwork.adminRpc("promote_hotspot_to_ready_zone", buildJsonObject {
+            put("p_country", country); put("p_city", city); put("p_lat", lat); put("p_lng", lng); put("p_radius_km", radiusKm)
+            put("p_name", name); put("p_category", category); put("p_until", untilIso)
+        })
+
     suspend fun setMaintenance(on: Boolean, messageAr: String, messageEn: String): Result<String> =
         AdminNetwork.adminRpc("admin_set_maintenance", buildJsonObject { put("p_on", on); put("p_message_ar", messageAr); put("p_message_en", messageEn) })
 

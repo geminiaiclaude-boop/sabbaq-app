@@ -1054,6 +1054,10 @@ Write your problem or question and our team will reply here during working hours
     <string name="zp_names_none">Sabbaq knows no names inside this zone yet. Tap «Prepare and switch on» first.</string>
     <string name="zp_suggest_none">No new words for this zone yet.</string>
     <string name="zp_suggest_crossing">Also passes outside this zone: as a word it would match offers there too.</string>
+    <string name="zp_suggest_ready">Suggest for the ready places (anonymous)</string>
+    <string name="zp_suggest_ready_body">Only this area's centre and your city are sent: not its name, not your account. The administration sees a spot only once 5 different drivers suggested it, and may add it to the ready places, which each driver switches on themselves.</string>
+    <string name="zp_suggest_ready_send">Send</string>
+    <string name="zp_suggest_ready_done">Suggested. Thank you.</string>
     <string name="zp_suggest_add_include">Add the selected to destination words</string>
     <string name="zp_suggest_add_exclude">Add the selected to excluded words</string>
     <string name="zp_suggest_warn_exclude">Adding any of them makes the engine reject a ride from its text alone, even when it cannot place the address on the map.</string>
