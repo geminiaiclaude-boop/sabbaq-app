@@ -931,6 +931,9 @@
     <string name="ref_share_app">شارك رابط التطبيق</string>
     <string name="ref_share_app_chooser">مشاركة سبّاق</string>
     <string name="ref_stats">نتائجك</string>
+    <string name="ref_renew_title">تجديدات من دعوتهم</string>
+    <string name="ref_renew_sub">كل %1$d أشهر يجددونها تعطيك 30 يومًا مجانًا.</string>
+    <string name="ref_renew_progress">%1$d من %2$d أشهر نحو الـ30 يومًا التالية · المكافآت حتى الآن: %3$d</string>
     <string name="ref_stats_line">%1$d سجّلوا برمزك · %2$d دفعوا · +%3$d أيام مجانية مكتسبة</string>
     <string name="ref_enter_title">هل دعاك زميل؟</string>
     <string name="ref_enter_sub">أدخل رمزه خلال %1$d أيام من تسجيلك وقبل أول اشتراك مدفوع.</string>

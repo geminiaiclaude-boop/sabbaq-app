@@ -93,6 +93,24 @@ internal fun ReferralsPage() {
     }
 
     // Information cards take the lighter supporting strip; the code and the claim stay navy (owner, 2026-11-10).
+    // The renewals reward (0153, audit 31-18): units toward the next 30 days.
+    var renewals by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }
+    LaunchedEffect(reload) {
+        renewals = app.sabbaq.network.SupabaseClient.rpcRaw("my_referral_renewals").getOrNull()?.let { body ->
+            runCatching {
+                val o = kotlinx.serialization.json.Json.parseToJsonElement(body) as kotlinx.serialization.json.JsonObject
+                fun i(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() ?: 0
+                Triple(i("units"), i("per_award").coerceAtLeast(1), i("awards"))
+            }.getOrNull()
+        }
+    }
+    renewals?.let { (units, per, awards) ->
+        SabbaqCard(title = stringResource(R.string.ref_renew_title), subtitle = stringResource(R.string.ref_renew_sub, per)) {
+            val into = units % per
+            androidx.compose.material3.LinearProgressIndicator(progress = { into.toFloat() / per }, modifier = Modifier.fillMaxWidth())
+            Text(stringResource(R.string.ref_renew_progress, into, per, awards), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
     SabbaqCard(style = SabbaqCardStyle.Muted, title = stringResource(R.string.ref_stats)) {
         Text(stringResource(R.string.ref_stats_line, s.invited, s.rewarded, s.daysEarned), style = MaterialTheme.typography.bodyMedium)
     }

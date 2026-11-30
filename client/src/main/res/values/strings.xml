@@ -924,6 +924,9 @@ Write your problem or question and our team will reply here during working hours
     <string name="ref_share_app">Share the app link</string>
     <string name="ref_share_app_chooser">Share Sabbaq</string>
     <string name="ref_stats">Your results</string>
+    <string name="ref_renew_title">Renewals of the drivers you invited</string>
+    <string name="ref_renew_sub">Every %1$d months they renew give you 30 free days.</string>
+    <string name="ref_renew_progress">%1$d of %2$d months toward the next 30 days · rewards so far: %3$d</string>
     <string name="ref_stats_line">%1$d signed up with your code · %2$d paid · +%3$d free days earned</string>
     <string name="ref_enter_title">Did a colleague invite you?</string>
     <string name="ref_enter_sub">Enter their code within %1$d days of signing up and before your first paid subscription.</string>
