@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Audit report 31-21: the network rules written down. No cleartext to any host, and only the system's certificate
+  authorities are trusted: a certificate the user (or a tool on the phone) installed is never trusted for Sabbaq's
+  traffic, so a proxy on the driver's phone cannot read or change the session, the licence or the engine policy.
+  Android 7+ already does this by default for apps targeting it; written here so no later change loosens it silently.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
