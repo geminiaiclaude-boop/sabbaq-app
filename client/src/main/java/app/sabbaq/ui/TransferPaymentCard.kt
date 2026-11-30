@@ -207,6 +207,12 @@ internal fun TransferPaymentCard(
             }
             val pct = loaded.discountFor(chosen)
             if (pct > 0) Text(stringResource(R.string.pay_discount, pct), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            // A longer plan as a monthly price and what it saves against paying month by month (audit 31-18).
+            if (chosen > 1) {
+                Text(stringResource(R.string.pay_per_month, Payments.money(amount / chosen), currency), style = MaterialTheme.typography.bodySmall)
+                if (full > amount) Text(stringResource(R.string.pay_you_save, Payments.money(full - amount), currency),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
         }
 
         // Bank details.

@@ -1112,6 +1112,8 @@
     <string name="pay_custom_months">عدد الأشهر (1–24)</string>
     <string name="pay_plan_months">%1$d أشهر</string>
     <string name="pay_discount">خصم خاص بنسبة %1$d٪</string>
+    <string name="pay_per_month">أي %1$s %2$s في الشهر</string>
+    <string name="pay_you_save">توفّر %1$s %2$s</string>
     <string name="pay_promo_ends">ينتهي العرض خلال %1$s</string>
     <string name="pay_countdown">%1$d يوم %2$02d:%3$02d</string>
     <string name="pay_bank_title">تفاصيل التحويل البنكي</string>

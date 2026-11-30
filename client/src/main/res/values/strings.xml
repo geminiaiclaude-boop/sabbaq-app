@@ -1105,6 +1105,8 @@ Write your problem or question and our team will reply here during working hours
     <string name="pay_custom_months">Number of months (1–24)</string>
     <string name="pay_plan_months">%1$d months</string>
     <string name="pay_discount">Special discount: %1$d%%</string>
+    <string name="pay_per_month">That is %1$s %2$s a month</string>
+    <string name="pay_you_save">You save %1$s %2$s</string>
     <string name="pay_promo_ends">The offer ends in %1$s</string>
     <string name="pay_countdown">%1$dd %2$02d:%3$02d</string>
     <string name="pay_bank_title">Bank transfer details</string>
