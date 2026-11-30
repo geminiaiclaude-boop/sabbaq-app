@@ -52,10 +52,11 @@ do $$ begin
     perform public.vote_road_alert((select (r ->> 'id')::uuid from ra_made), 'gone');
     raise exception 'EXPECTATION FAILED: a driver who came to the city after the report does not vote on it';
 exception when sqlstate '42501' then null; end $$;
+select public.road_alerts_listen('riyadh', false);
 create temp table ra_back as select public.road_alerts_listen('jeddah', true) r;
 reset role;
 select pg_temp.expect_ra((select (r ->> 'ok')::boolean from ra_move), 'a first move of city is taken');
-select pg_temp.expect_ra((select r ->> 'error' = 'city_change_too_soon' from ra_back), 'the city does not change again within the hour');
+select pg_temp.expect_ra((select r ->> 'error' = 'city_change_too_soon' from ra_back), 'the city does not change again within the hour, even after switching alerts off and on');
 update private.road_alert_listeners set city = 'riyadh', city_since = now() - interval '2 hours'
  where driver_id = '14900000-0000-0000-0000-000000000003';
 set role authenticated;

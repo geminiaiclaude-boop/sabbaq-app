@@ -58,7 +58,9 @@ object RoadAlerts {
     suspend fun setOn(context: Context, on: Boolean, distanceKm: Int = Settings.roadAlertsDistanceKm): Boolean {
         val city = city(context)
         if (on && city == null) return false
-        val ok = SupabaseClient.rpcRaw("road_alerts_listen", buildJsonObject { put("p_city", city ?: ""); put("p_on", on) }).isSuccess
+        // The server may keep the earlier city (a change within the hour): «ok» is its answer, not the call's success.
+        val ok = SupabaseClient.rpcRaw("road_alerts_listen", buildJsonObject { put("p_city", city ?: ""); put("p_on", on) }).getOrNull()
+            ?.let { body -> runCatching { ((json.parseToJsonElement(body) as JsonObject)["ok"] as? JsonPrimitive)?.content == "true" }.getOrDefault(false) } == true
         if (ok) { Settings.roadAlertsOn = on; if (on) Settings.roadAlertsDistanceKm = distanceKm }
         return ok
     }

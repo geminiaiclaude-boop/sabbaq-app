@@ -46,6 +46,8 @@ create table if not exists private.road_alert_listeners (
     city       text not null check (city ~ '^[a-z0-9_-]{1,40}$'),
     -- Since when this driver listens in this city: a vote counts only for a report made after it (security review).
     city_since timestamptz not null default now(),
+    -- Alerts off keeps the row (and its city's time): switching off and on again is no way around the hourly limit.
+    active     boolean not null default true,
     updated_at timestamptz not null default now()
 );
 create index if not exists road_alert_listeners_city_idx on private.road_alert_listeners (city, updated_at);
@@ -91,7 +93,7 @@ language plpgsql security definer set search_path = pg_catalog, public as $$
 declare v_uid uuid := private.road_alerts_caller();
 begin
     if not coalesce(p_on, false) then
-        delete from private.road_alert_listeners where driver_id = v_uid;
+        update private.road_alert_listeners set active = false, updated_at = now() where driver_id = v_uid;
         return jsonb_build_object('ok', true);
     end if;
     if p_city is null or p_city !~ '^[a-z0-9_-]{1,40}$' then raise exception 'invalid_city' using errcode = '22023'; end if;
@@ -104,7 +106,7 @@ begin
     insert into private.road_alert_listeners (driver_id, city) values (v_uid, p_city)
     on conflict (driver_id) do update set
         city_since = case when private.road_alert_listeners.city = excluded.city then private.road_alert_listeners.city_since else now() end,
-        city = excluded.city, updated_at = now();
+        city = excluded.city, active = true, updated_at = now();
     return jsonb_build_object('ok', true);
 end $$;
 
@@ -132,7 +134,7 @@ begin
     -- One wake-up for each listener in the city (not the reporter); the phone fetches and alerts within its own distance.
     insert into public.push_queue (driver_id, reason)
     select l.driver_id, 'road_alert' from private.road_alert_listeners l
-     where l.city = p_city and l.driver_id <> v_uid and l.updated_at > now() - interval '7 days';
+     where l.city = p_city and l.active and l.driver_id <> v_uid and l.updated_at > now() - interval '7 days';
     perform private.push_kick();
     return private.road_alert_json(v_alert, v_uid);
 end $$;
@@ -176,7 +178,7 @@ begin
     if v_alert.reporter_id = v_uid then raise exception 'own_alert' using errcode = '22023'; end if;
     -- Only a driver of the alert's own city votes on it (security review of 0149): someone elsewhere cannot keep a
     -- report alive or close it.
-    if not exists (select 1 from private.road_alert_listeners l where l.driver_id = v_uid and l.city = v_alert.city
+    if not exists (select 1 from private.road_alert_listeners l where l.driver_id = v_uid and l.city = v_alert.city and l.active
                    and l.updated_at > now() - interval '7 days' and l.city_since <= v_alert.created_at) then
         raise exception 'not_in_city' using errcode = '42501';
     end if;
@@ -203,7 +205,7 @@ begin
     if not public.is_admin() then raise exception 'not_admin' using errcode = '42501'; end if;
     return jsonb_build_object(
         'settings', coalesce((select value from public.app_config where key = 'road_alerts'), '{}'::jsonb),
-        'listeners', (select count(*) from private.road_alert_listeners where updated_at > now() - interval '7 days'),
+        'listeners', (select count(*) from private.road_alert_listeners where active and updated_at > now() - interval '7 days'),
         'alerts', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'city', a.city, 'category', a.category, 'lat', a.lat,
                     'lng', a.lng, 'place_name', a.place_name, 'note', a.note, 'still_there_count', a.still_there_count,
                     'gone_count', a.gone_count, 'status', a.status, 'created_at', a.created_at, 'expires_at', a.expires_at,

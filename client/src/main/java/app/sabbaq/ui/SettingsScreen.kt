@@ -703,7 +703,19 @@ fun SettingsScreen(
                                 } else runtimeMessage = DriverStatus(context.getString(R.string.ss_power_open_failed), true)
                             },
                         ) else null
-                    ),
+                    ) + DeviceSetupUi.steps().filter { deviceSetupTick >= 0 && it != app.sabbaq.core.engine.DeviceSetup.Step.AUTOSTART }.map { step ->
+                        // The phone maker's own steps in the same guide (audit 31-12): Transsion and Xiaomi switch Sabbaq's
+                        // accessibility off most when these are missing (handbook 51).
+                        SetupStep(
+                            icon = Icons.Outlined.RestartAlt,
+                            title = DeviceSetupUi.title(step),
+                            why = DeviceSetupUi.how(step),
+                            actionLabel = stringResource(R.string.ss_setup_open_setting),
+                            // Opened once counts in the guide; «جاهزية الجهاز» still asks to confirm what Sabbaq could not see.
+                            done = DeviceSetupUi.isDone(step) || DeviceSetupUi.tried(step),
+                            onAction = { DeviceSetupUi.open(context, step); deviceSetupTick++ },
+                        )
+                    },
                     onTryExample = { SetupGuidePreferences.markDone(context); navigateTo(DriverDestination.Simulator) },
                     onFinish = leaveGuide,
                     onLater = leaveGuide,

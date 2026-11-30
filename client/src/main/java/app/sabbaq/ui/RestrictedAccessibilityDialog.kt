@@ -101,6 +101,12 @@ fun RestrictedAccessibilityDialog(
                             stringResource(R.string.rad_maker_samsung),
                             style = MaterialTheme.typography.bodySmall,
                         )
+                        // The makers whose phones switch Sabbaq's accessibility off most (handbook 51, audit 31-12).
+                        when (app.sabbaq.core.engine.DeviceSetup.familyOf(android.os.Build.MANUFACTURER, android.os.Build.BRAND)) {
+                            app.sabbaq.core.engine.DeviceSetup.Family.TRANSSION -> Text(stringResource(R.string.rad_maker_transsion), style = MaterialTheme.typography.bodySmall)
+                            app.sabbaq.core.engine.DeviceSetup.Family.XIAOMI -> Text(stringResource(R.string.rad_maker_xiaomi), style = MaterialTheme.typography.bodySmall)
+                            else -> Unit
+                        }
                     }
                 }
                 SabbaqButton(

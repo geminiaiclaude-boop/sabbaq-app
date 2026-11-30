@@ -683,6 +683,8 @@
     <string name="rad_open_btn">٢. فتح معلومات تطبيق سبّاق</string>
     <string name="rad_open_a11y_btn">١. فتح إمكانية الوصول</string>
     <string name="rad_maker_samsung">في سامسونج: إمكانية الوصول ← التطبيقات المثبتة ← سبّاق.</string>
+    <string name="rad_maker_transsion">تكنو وإنفينكس وآيتل تطفئ إمكانية الوصول لسبّاق لتوفير البطارية: بعد السماح أكمل «جاهزية الجهاز» (البطارية والتشغيل التلقائي) لتبقى مفعّلة.</string>
+    <string name="rad_maker_xiaomi">شاومي وريدمي وبوكو: بعد السماح أكمل «جاهزية الجهاز» (التشغيل التلقائي وموفّر البطارية) حتى لا يطفئها النظام.</string>
     <string name="rad_no_menu">لا ترى «السماح بالإعدادات المقيدة»؟ نفّذ الخطوة 1 أولًا ثم ارجع: الخيار لا يظهر قبلها.</string>
     <string name="ps_activate">تفعيل %1$s</string>
     <string name="ps_on">مفعّل</string>

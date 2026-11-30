@@ -676,6 +676,8 @@ Write your problem or question and our team will reply here during working hours
     <string name="rad_open_btn">2. Open the Sabbaq app info</string>
     <string name="rad_open_a11y_btn">1. Open Accessibility</string>
     <string name="rad_maker_samsung">On Samsung: Accessibility → Installed apps → Sabbaq.</string>
+    <string name="rad_maker_transsion">Tecno, Infinix and itel switch Sabbaq's accessibility off to save power: after allowing it, finish «Device readiness» (battery and auto-start) so it stays on.</string>
+    <string name="rad_maker_xiaomi">Xiaomi, Redmi and POCO: after allowing it, finish «Device readiness» (auto-start and battery saver) so the system does not switch it off.</string>
     <string name="rad_no_menu">No «Allow restricted settings»? Do step 1 first, then come back: the option does not show before it.</string>
     <string name="ps_activate">Enable %1$s</string>
     <string name="ps_on">Enabled</string>
