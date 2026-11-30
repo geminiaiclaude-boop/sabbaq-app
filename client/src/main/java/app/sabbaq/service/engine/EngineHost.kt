@@ -75,6 +75,8 @@ class EngineHost(
         fun onDirectionsMissing(app: RideApp, screen: UiNode)
         /** An event waited [lagMs] for the main thread; [spans] is what held it (BusyRing.summary). */
         fun onMainThreadLate(lagMs: Long, spans: String)
+        /** Android cancelled a tap's stroke before it lifted (audit 32-01). */
+        fun onGestureCancelled() {}
         fun onPendingOutcome(outcome: PendingOutcome)
         fun onIdle(reason: String)
         /** A trip screen of [app] was read (the window cycle's "active_ride"; null when the package did not say whose). */
@@ -1130,7 +1132,15 @@ class EngineHost(
         return runCatching {
             val path = Path().apply { moveTo(px, py) }
             val gesture = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0L, holdMs.coerceAtLeast(1L))).build()
-            service.dispatchGesture(gesture, null, null).also { if (it) gestureHeldUntil = SystemClock.uptimeMillis() + holdMs.coerceAtLeast(1L) }
+            // Android cancelling the stroke (another window, a touch of the driver) frees the hold at once (audit 32-01):
+            // the next retry no longer waits for a finger that was never down, and the cause is recorded.
+            val held = SystemClock.uptimeMillis() + holdMs.coerceAtLeast(1L)
+            service.dispatchGesture(gesture, object : android.accessibilityservice.AccessibilityService.GestureResultCallback() {
+                override fun onCancelled(description: GestureDescription?) {
+                    if (gestureHeldUntil == held) gestureHeldUntil = 0L
+                    listener.onGestureCancelled()
+                }
+            }, main).also { if (it) gestureHeldUntil = held }
         }.getOrDefault(false)
     }
 

@@ -150,6 +150,19 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
             detail = ("lag=$lagMs," + spans.replace('/', '-')).take(96), provider = provider)
     }
 
+    /** When Android last cancelled a tap's stroke (audit 32-01). */
+    @Volatile private var gestureCancelledAtMs = 0L
+
+    /** A cancelled stroke: counted; if the tap then does not confirm, the decision log names this as why. */
+    override fun onGestureCancelled() {
+        gestureCancelledAtMs = SystemClock.elapsedRealtime()
+        TelemetryRepository.trace(TelemetryStage.ACCEPT_DISPATCHED, "gesture_cancelled", provider = provider)
+    }
+
+    /** The cause for an unconfirmed tap: a stroke Android cancelled after the tap went out comes first. */
+    private fun unconfirmedCause(p: PendingRide, otherwise: String): String =
+        if (gestureCancelledAtMs != 0L && gestureCancelledAtMs >= p.clickedAtMs) "gesture_refused" else otherwise
+
     override fun onTripModePackages(packages: Set<String>) {
         tripPackages = packages
         applyTargetPackages()
@@ -373,13 +386,13 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
                 DiagnosisRepository.funnel.unconfirmed("confirmation_timeout")
                 sampleActiveWindow("confirmation_timeout", confirmation = true)
                 record(DiagnosticStage.CONFIRMATION_TIMEOUT, now, "confirmation_timeout")
-                runCatching { OfferDecisionLogStore.recordOutcome(provider, DecisionLogOutcome.CONFIRMATION_TIMEOUT, "card_still_visible") }
+                runCatching { OfferDecisionLogStore.recordOutcome(provider, DecisionLogOutcome.CONFIRMATION_TIMEOUT, unconfirmedCause(p, "card_still_visible")) }
             }
             is PendingOutcome.Disappeared -> {
                 DiagnosisRepository.funnel.unconfirmed("offer_disappeared")
                 sampleActiveWindow("offer_disappeared", confirmation = true)
                 record(DiagnosticStage.CONFIRMATION_TIMEOUT, now, "offer_disappeared_after_click")
-                runCatching { OfferDecisionLogStore.recordOutcome(provider, DecisionLogOutcome.CONFIRMATION_TIMEOUT, "offer_disappeared") }
+                runCatching { OfferDecisionLogStore.recordOutcome(provider, DecisionLogOutcome.CONFIRMATION_TIMEOUT, unconfirmedCause(p, "offer_disappeared")) }
                 // The reference treats a vanished offer like an accept for this check: it was most likely taken.
                 ExcludeZoneAlerts.onAccepted(this, p.reportDestination)
             }
