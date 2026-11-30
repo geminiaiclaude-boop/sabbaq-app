@@ -526,6 +526,17 @@
     <string name="odl_latest_sub">آخر 7 أيام. لا يتضمن نص الطلب أو العناوين أو الأجرة، ولا يُرفع إلى الخادم.</string>
     <string name="odl_empty">لا توجد قرارات مسجلة بعد.</string>
     <string name="odl_empty_hint">إن كانت الطلبات تصلك في تطبيق الرحلات ولا تظهر هنا، فسبّاق لا يراها: افتح «الإعدادات ← التشخيص والدعم» لمعرفة السبب، أو تواصل مع الإدارة من «حسابي ← معرّفك لدى الإدارة».</string>
+    <string name="odl_filter_all">الكل</string>
+    <string name="odl_filter_accepted">مقبولة</string>
+    <string name="odl_filter_rejected">مرفوضة</string>
+    <string name="odl_filter_unconfirmed">لم يتأكد</string>
+    <string name="odl_filter_empty">لا شيء هنا في آخر سبعة أيام.</string>
+    <string name="odl_fix_condition">عدّل الشرط الذي رفضه</string>
+    <string name="odl_report_support">أبلغ الدعم عن هذا العرض</string>
+    <string name="odl_cause_disappeared">اختفى العرض بعد النقر مباشرة: الأرجح أن سائقًا آخر سبقك.</string>
+    <string name="odl_cause_still_visible">بقي العرض على الشاشة: لم تصل النقرة إلى زر القبول.</string>
+    <string name="odl_cause_new_offer">ظهر عرض آخر قبل أن يتأكد هذا.</string>
+    <string name="odl_cause_gesture_refused">ألغى أندرويد النقرة قبل أن تصل إلى الزر.</string>
     <string name="odl_showing">يُعرض آخر %1$d قرارًا من %2$d.</string>
     <string name="odl_clear">مسح السجل</string>
     <string name="odl_clear_q">مسح سجل القرارات؟</string>

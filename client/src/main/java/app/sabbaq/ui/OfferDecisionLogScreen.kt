@@ -1,5 +1,6 @@
 package app.sabbaq.ui
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,6 +47,7 @@ import java.time.format.DateTimeFormatter
  * the latest decisions as one list. Same page structure as «الإعدادات»: a back row, a heading
  * and cards, so every secondary page reads alike.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun OfferDecisionLogScreen(onDiagnosisAction: (DiagnosisAction) -> Unit = {}) {
     val context = LocalContext.current
@@ -54,6 +56,8 @@ internal fun OfferDecisionLogScreen(onDiagnosisAction: (DiagnosisAction) -> Unit
     // the snapshot still drops the entries that aged out since the last decision. Clearing publishes an empty list.
     val rows = remember(liveRows) { OfferDecisionLogStore.snapshot() }
     var askClear by remember { mutableStateOf(false) }
+    // «الكل / مقبولة / مرفوضة / لم يتأكد» (audit 31-11).
+    var filter by remember { mutableStateOf(LogFilter.ALL) }
     var message by remember { mutableStateOf<SabbaqStatus?>(null) }
 
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -62,7 +66,7 @@ internal fun OfferDecisionLogScreen(onDiagnosisAction: (DiagnosisAction) -> Unit
         // Three cards a driver reads (owner, 2026-11-10): is Sabbaq working, the numbers, and why each offer was taken
         // or turned down. The technical runtime, telemetry path and support report reach the administration anyway.
         DiagnosisCard(onAction = onDiagnosisAction)
-        OfferStatsCard(Modifier.sabbaqEntrance(1))
+        OfferStatsCard(Modifier.sabbaqEntrance(1), onFixReason = { onDiagnosisAction(DecisionFixMapper.actionFor(it)) })
 
         SabbaqCard(
             title = stringResource(R.string.odl_latest),
@@ -77,13 +81,30 @@ internal fun OfferDecisionLogScreen(onDiagnosisAction: (DiagnosisAction) -> Unit
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                rows.take(MAX_VISIBLE_ROWS).forEachIndexed { index, row ->
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LogFilter.entries.forEach { f ->
+                        SabbaqChip(selected = filter == f, onClick = { filter = f }, label = { Text(stringResource(f.label)) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("odl-filter-" + f.name.lowercase()))
+                    }
+                }
+                val shown = rows.filter { filter.keeps(it.outcome) }
+                if (shown.isEmpty()) Text(stringResource(R.string.odl_filter_empty), style = MaterialTheme.typography.bodySmall)
+                shown.take(MAX_VISIBLE_ROWS).forEachIndexed { index, row ->
                     if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     DecisionRow(row)
+                    // The one tap from a turned-down offer to the condition that did it, and from an unconfirmed tap to support.
+                    if (row.outcome == DecisionLogOutcome.REJECTED && row.reasons.isNotEmpty()) {
+                        TextButton(onClick = { onDiagnosisAction(DecisionFixMapper.actionFor(row.reasons.first())) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("odl-fix")) { Text(stringResource(R.string.odl_fix_condition)) }
+                    }
+                    if (row.outcome == DecisionLogOutcome.CONFIRMATION_TIMEOUT) {
+                        TextButton(onClick = { onDiagnosisAction(DiagnosisAction.SUPPORT) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("odl-support")) { Text(stringResource(R.string.odl_report_support)) }
+                    }
                 }
-                if (rows.size > MAX_VISIBLE_ROWS) {
+                if (shown.size > MAX_VISIBLE_ROWS) {
                     Text(
-                        stringResource(R.string.odl_showing, MAX_VISIBLE_ROWS, rows.size),
+                        stringResource(R.string.odl_showing, MAX_VISIBLE_ROWS, shown.size),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -119,6 +140,19 @@ internal fun OfferDecisionLogScreen(onDiagnosisAction: (DiagnosisAction) -> Unit
 
 private const val MAX_VISIBLE_ROWS = 60
 
+/** The decision log's filter: every row, the accepted, the turned down, the taps not confirmed. */
+internal enum class LogFilter(val label: Int) {
+    ALL(R.string.odl_filter_all), ACCEPTED(R.string.odl_filter_accepted), REJECTED(R.string.odl_filter_rejected),
+    UNCONFIRMED(R.string.odl_filter_unconfirmed);
+
+    fun keeps(o: DecisionLogOutcome): Boolean = when (this) {
+        ALL -> true
+        ACCEPTED -> o == DecisionLogOutcome.ACCEPTED_CONFIRMED
+        REJECTED -> o == DecisionLogOutcome.REJECTED
+        UNCONFIRMED -> o == DecisionLogOutcome.CONFIRMATION_TIMEOUT
+    }
+}
+
 private data class SabbaqStatus(val text: String, val tone: SabbaqTone)
 
 private fun platformName(profileId: String): String = if (LocaleManager.isArabic()) when (profileId) {
@@ -150,9 +184,16 @@ private fun DecisionRow(entry: OfferDecisionLogEntry) {
         DecisionLogOutcome.ACCEPTED_CONFIRMED -> Triple(stringResource(R.string.odl_out_accepted), Icons.Outlined.CheckCircle, colors.primary)
         DecisionLogOutcome.CONFIRMATION_TIMEOUT -> Triple(stringResource(R.string.odl_out_timeout), Icons.Outlined.HourglassTop, colors.error)
     }
+    val cause = when (entry.cause) {
+        "offer_disappeared" -> stringResource(R.string.odl_cause_disappeared)
+        "card_still_visible" -> stringResource(R.string.odl_cause_still_visible)
+        "new_offer_appeared" -> stringResource(R.string.odl_cause_new_offer)
+        "gesture_refused" -> stringResource(R.string.odl_cause_gesture_refused)
+        else -> null
+    }
     DecisionRowContent(outcome, icon, tint, "${platformName(entry.profileId)} · $time",
         entry.reasons.takeIf { it.isNotEmpty() }?.joinToString(if (LocaleManager.isArabic()) "، " else ", ") { reasonLabel(it).removeSuffix(".") },
-        entry.note)
+        listOfNotNull(cause, entry.note).joinToString("\n").ifEmpty { null })
 }
 
 @Composable

@@ -16,6 +16,11 @@ data class OfferDecisionLogEntry(
     val reasons: List<String> = emptyList(),
     /** The values read and the limit they missed («الأجرة 6.33 أقل من حدّك 10»); kept on the phone only. */
     val note: String? = null,
+    /**
+     * Why a sent tap was not confirmed (audit 31-11): «offer_disappeared» (most likely another driver was faster),
+     * «card_still_visible» (the tap did not reach the button), «new_offer_appeared»; null for every other row.
+     */
+    val cause: String? = null,
 )
 
 @Serializable
@@ -72,9 +77,10 @@ object OfferDecisionLogStore {
         ))
     }
 
-    fun recordOutcome(profileId: String, outcome: DecisionLogOutcome) = synchronized(lock) {
+    fun recordOutcome(profileId: String, outcome: DecisionLogOutcome, cause: String? = null) = synchronized(lock) {
         if (outcome == DecisionLogOutcome.REJECTED || outcome == DecisionLogOutcome.MATCHED) return@synchronized
-        appendLocked(OfferDecisionLogEntry(System.currentTimeMillis(), safeProfile(profileId), outcome))
+        appendLocked(OfferDecisionLogEntry(System.currentTimeMillis(), safeProfile(profileId), outcome,
+            cause = cause?.filter { it in 'a'..'z' || it == '_' }?.take(32)))
     }
 
     fun snapshot(): List<OfferDecisionLogEntry> = synchronized(lock) {

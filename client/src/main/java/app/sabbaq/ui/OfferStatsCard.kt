@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -36,7 +37,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 @Composable
-internal fun OfferStatsCard(modifier: Modifier = Modifier) {
+internal fun OfferStatsCard(modifier: Modifier = Modifier, onFixReason: ((String) -> Unit)? = null) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(context) { OfferStatsStore.init(context) }
@@ -74,7 +75,9 @@ internal fun OfferStatsCard(modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             topReasons.forEach { (reason, count) ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                // A top reason opens the condition behind it (audit 31-11).
+                Row(Modifier.fillMaxWidth().then(if (onFixReason != null) Modifier.clickable { onFixReason(reason) }.heightIn(min = 48.dp) else Modifier),
+                    horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Text(reasonLabel(reason).removeSuffix("."), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     Text(numberFormat.format(count), style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold)

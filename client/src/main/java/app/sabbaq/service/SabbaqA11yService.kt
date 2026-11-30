@@ -367,18 +367,19 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
             is PendingOutcome.NewOfferAppeared -> {
                 DiagnosisRepository.funnel.unconfirmed("new_offer_appeared")
                 record(DiagnosticStage.CONFIRMATION_TIMEOUT, now, "new_offer_appeared")
+                runCatching { OfferDecisionLogStore.recordOutcome(provider, DecisionLogOutcome.CONFIRMATION_TIMEOUT, "new_offer_appeared") }
             }
             is PendingOutcome.ConfirmationTimeout -> {
                 DiagnosisRepository.funnel.unconfirmed("confirmation_timeout")
                 sampleActiveWindow("confirmation_timeout", confirmation = true)
                 record(DiagnosticStage.CONFIRMATION_TIMEOUT, now, "confirmation_timeout")
-                runCatching { OfferDecisionLogStore.recordOutcome(provider, DecisionLogOutcome.CONFIRMATION_TIMEOUT) }
+                runCatching { OfferDecisionLogStore.recordOutcome(provider, DecisionLogOutcome.CONFIRMATION_TIMEOUT, "card_still_visible") }
             }
             is PendingOutcome.Disappeared -> {
                 DiagnosisRepository.funnel.unconfirmed("offer_disappeared")
                 sampleActiveWindow("offer_disappeared", confirmation = true)
                 record(DiagnosticStage.CONFIRMATION_TIMEOUT, now, "offer_disappeared_after_click")
-                runCatching { OfferDecisionLogStore.recordOutcome(provider, DecisionLogOutcome.CONFIRMATION_TIMEOUT) }
+                runCatching { OfferDecisionLogStore.recordOutcome(provider, DecisionLogOutcome.CONFIRMATION_TIMEOUT, "offer_disappeared") }
                 // The reference treats a vanished offer like an accept for this check: it was most likely taken.
                 ExcludeZoneAlerts.onAccepted(this, p.reportDestination)
             }

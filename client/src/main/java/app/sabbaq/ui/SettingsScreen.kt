@@ -806,6 +806,10 @@ fun SettingsScreen(
                             }
                             DiagnosisAction.ACCOUNT -> navigateTo(DriverDestination.Account)
                             DiagnosisAction.CONDITIONS -> navigateTo(DriverDestination.Filters)
+                            DiagnosisAction.ZONES_GO -> navigateTo(DriverDestination.Zones)
+                            DiagnosisAction.ZONES_AVOID -> navigateTo(DriverDestination.ZonesAvoid)
+                            DiagnosisAction.ZONES_READY -> navigateTo(DriverDestination.ZonesReady)
+                            DiagnosisAction.SUPPORT -> navigateTo(DriverDestination.Support)
                             // The app's own scope and context, as every other way to update (audit 04 4.5, A5-15): leaving
                             // or turning the screen no longer cuts the download.
                             DiagnosisAction.UPDATE -> app.sabbaq.fleet.ApkUpdater.start(context, app.sabbaq.fleet.FleetRepository.release.value)

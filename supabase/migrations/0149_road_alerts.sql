@@ -164,6 +164,12 @@ begin
     select * into v_alert from public.road_alerts where id = p_id for update;
     if not found or v_alert.status <> 'active' or v_alert.expires_at <= now() then raise exception 'not_active' using errcode = '22023'; end if;
     if v_alert.reporter_id = v_uid then raise exception 'own_alert' using errcode = '22023'; end if;
+    -- Only a driver of the alert's own city votes on it (security review of 0149): someone elsewhere cannot keep a
+    -- report alive or close it.
+    if not exists (select 1 from private.road_alert_listeners l where l.driver_id = v_uid and l.city = v_alert.city
+                   and l.updated_at > now() - interval '7 days') then
+        raise exception 'not_in_city' using errcode = '42501';
+    end if;
     select vote into v_old from private.road_alert_votes where alert_id = p_id and driver_id = v_uid;
     if v_old is not distinct from p_vote then return private.road_alert_json(v_alert, v_uid); end if;
     insert into private.road_alert_votes (alert_id, driver_id, vote) values (p_id, v_uid, p_vote)
@@ -171,7 +177,8 @@ begin
     update public.road_alerts a set
         still_there_count = (select count(*) from private.road_alert_votes v where v.alert_id = a.id and v.vote = 'still_there'),
         gone_count = (select count(*) from private.road_alert_votes v where v.alert_id = a.id and v.vote = 'gone'),
-        expires_at = case when p_vote = 'still_there' then greatest(a.expires_at, now() + private.road_alerts_ttl()) else a.expires_at end
+        -- A driver extends a report once: only their first vote on it, so one account cannot keep a report alive alone.
+        expires_at = case when p_vote = 'still_there' and v_old is null then greatest(a.expires_at, now() + private.road_alerts_ttl()) else a.expires_at end
      where a.id = p_id returning * into v_alert;
     if v_alert.gone_count >= 2 then
         update public.road_alerts set status = 'cleared' where id = p_id returning * into v_alert;

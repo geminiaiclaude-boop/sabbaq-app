@@ -18,7 +18,7 @@ import app.sabbaq.service.DiagnosisRepository
 import kotlinx.coroutines.delay
 
 /** Where the verdict's button leads. */
-internal enum class DiagnosisAction { ACCESSIBILITY, ACCOUNT, CONDITIONS, UPDATE, NONE }
+internal enum class DiagnosisAction { ACCESSIBILITY, ACCOUNT, CONDITIONS, ZONES_GO, ZONES_AVOID, ZONES_READY, SUPPORT, UPDATE, NONE }
 
 /**
  * "Why are no orders accepted?": the step where offers stopped in the last hour, in the
@@ -41,7 +41,8 @@ internal fun DiagnosisCard(onAction: (DiagnosisAction) -> Unit, modifier: Modifi
                     Text(stringResource(when (action) {
                         DiagnosisAction.ACCESSIBILITY -> R.string.diag_action_a11y
                         DiagnosisAction.ACCOUNT -> R.string.diag_action_account
-                        DiagnosisAction.CONDITIONS -> R.string.diag_action_conditions
+                        DiagnosisAction.CONDITIONS, DiagnosisAction.ZONES_GO, DiagnosisAction.ZONES_AVOID, DiagnosisAction.ZONES_READY -> R.string.diag_action_conditions
+                        DiagnosisAction.SUPPORT -> R.string.odl_report_support
                         DiagnosisAction.UPDATE -> R.string.upd_now
                         DiagnosisAction.NONE -> R.string.diag_action_conditions
                     }))

@@ -39,6 +39,11 @@ create temp table ra_list as select public.list_active_road_alerts('riyadh') r;
 create temp table ra_still as select public.vote_road_alert((select (r ->> 'id')::uuid from ra_made), 'still_there') r;
 create temp table ra_gone1 as select public.vote_road_alert((select (r ->> 'id')::uuid from ra_made), 'gone') r;
 select set_config('request.jwt.claim.sub', '14900000-0000-0000-0000-000000000003', false);
+do $$ begin
+    perform public.vote_road_alert((select (r ->> 'id')::uuid from ra_made), 'gone');
+    raise exception 'EXPECTATION FAILED: a Jeddah driver does not vote on a Riyadh report';
+exception when sqlstate '42501' then null; end $$;
+select public.road_alerts_listen('riyadh', true);
 create temp table ra_gone2 as select public.vote_road_alert((select (r ->> 'id')::uuid from ra_made), 'gone') r;
 select set_config('request.jwt.claim.sub', '14900000-0000-0000-0000-000000000001', false);
 do $$ begin
