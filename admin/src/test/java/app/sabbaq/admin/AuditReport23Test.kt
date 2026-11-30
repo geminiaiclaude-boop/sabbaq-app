@@ -42,6 +42,7 @@ class AuditReport23Test {
 
     @Test fun a13_the_city_list_is_the_administrations() {
         assertFalse("fun cities(" in src("client/src/main/java/app/sabbaq/service/maps/MapPackStore.kt"))
-        assertTrue("AdminCities.all(" in src("admin/src/main/java/app/sabbaq/ui/admin/AdminZonesCard.kt"))
+        // The zones' country's cities (audit 29 H-06).
+        assertTrue("AdminCities.of(context, country)" in src("admin/src/main/java/app/sabbaq/ui/admin/AdminZonesCard.kt"))
     }
 }

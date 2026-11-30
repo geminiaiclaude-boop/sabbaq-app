@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -199,12 +201,11 @@ internal fun ZoneKindPage(
         ZoneWarmer.warmUntilDone(zone.corners()) { result ->
             scope.launch {
                 if (warming == zone.points) warming = null
-                notice = when {
-                    // The fetch retries by itself (ZoneWarmer.warmUntilDone); no failure message for the driver (owner, 2026-11-11).
-                    !ZoneCacheWarm.warmDone(result.ok, result.complete) -> null
-                    result.names > 0 -> context.getString(R.string.zp_warm_done, zone.name, result.names) to false
-                    else -> context.getString(R.string.zp_warm_empty, zone.name) to true
-                }
+                // The fetch retries by itself (ZoneWarmer.warmUntilDone); no failure message for the driver (owner,
+                // 2026-11-11), and the «saved and on» line stays (F-05: a first attempt still retrying wiped it at once).
+                if (!ZoneCacheWarm.warmDone(result.ok, result.complete)) return@launch
+                notice = if (result.names > 0) context.getString(R.string.zp_warm_done, zone.name, result.names) to false
+                    else context.getString(R.string.zp_warm_empty, zone.name) to true
             }
         }
     }
@@ -215,7 +216,8 @@ internal fun ZoneKindPage(
         stringResource(when (kind) { ZoneKind.GO -> R.string.zone_include_title; ZoneKind.AVOID -> R.string.zone_exclude_title; ZoneKind.GOV -> R.string.zk_gov_title }),
         stringResource(when (kind) { ZoneKind.GO -> R.string.zk_go_intro; ZoneKind.AVOID -> R.string.zk_avoid_intro; ZoneKind.GOV -> R.string.zk_gov_intro }),
     )
-    if (kind != ZoneKind.GOV) ZoneLocationNotice(draft)
+    // The ready places are the driver's city's: without location there is no city, so the notice is shown here too (H-09).
+    ZoneLocationNotice(draft)
     notice?.let { (text, warn) ->
         Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("zones-notice"),
             color = if (warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
@@ -229,7 +231,7 @@ internal fun ZoneKindPage(
     // has its switch and its own map.
 
     if (kind == ZoneKind.GOV) {
-        SharedZonesCard(policy.zonesJson, draft, onDraftChange, startOpen = true, categoriesJson = policy.categoriesJson) { viewing = it }
+        SharedZonesCard(policy.zonesJson, draft, onDraftChange, categoriesJson = policy.categoriesJson) { viewing = it }
     } else {
         // The zones themselves on the page, with the list's switch and the add button.
         val list = mine
@@ -257,17 +259,21 @@ internal fun ZoneKindPage(
             // Each page is one kind: the editor has no kind tabs (owner, 2026-11-09).
             onSave = { drawn, toExclude ->
                 editing = null
-                val before = ref.index?.let { list.getOrNull(it) }
+                // The conditions as they are now, not as when the editor opened (audit 28 H-10: a zone switched on or
+                // saved meanwhile was overwritten), and the zone found again by its corners, since the list may have moved.
+                val original = ref.index?.let { list.getOrNull(it) }
+                var next = latestDraft
+                val from = next.zones(ref.exclude).toMutableList()
+                val at = original?.let { o -> from.indexOfFirst { it.points == o.points } }?.takeIf { it >= 0 }
+                val before = at?.let { from[it] }
                 // A new or redrawn zone works at once; its street names are cached in the background.
                 val redrawn = before == null || before.points != drawn.points || before.pending
                 val zone = if (redrawn) drawn.copy(active = false, pending = false) else drawn
-                var next = draft
-                val from = list.toMutableList()
-                if (ref.index != null && toExclude == ref.exclude) {
-                    from[ref.index] = zone
+                if (at != null && toExclude == ref.exclude) {
+                    from[at] = zone
                     next = next.withZones(ref.exclude, from)
                 } else {
-                    if (ref.index != null) { from.removeAt(ref.index); next = next.withZones(ref.exclude, from) }
+                    if (at != null) { from.removeAt(at); next = next.withZones(ref.exclude, from) }
                     next = next.withZones(toExclude, next.zones(toExclude) + zone)
                 }
                 // A first zone switches its list on: drawing it is the driver turning the condition on.
@@ -280,7 +286,7 @@ internal fun ZoneKindPage(
                     if (on && k >= 0) { l[k] = l[k].copy(active = true); next = next.withZones(toExclude, l) }
                     notice = if (on) context.getString(R.string.zp_saved_on, zone.name) to false else limitText() to true
                 }
-                onDraftChange(next)
+                latestChange(next)
                 if (redrawn) warmNames(zone)
             },
         )
@@ -298,11 +304,15 @@ internal fun ZoneKindPage(
                     deleting = null
                     // A deleted zone's names are no longer worth retrying.
                     ZoneStore.setNamesPending(ZoneCacheWarm.cornersKey(zone.corners()), false)
-                    var next = draft.withZones(ref.exclude, list.toMutableList().also { it.removeAt(ref.index!!) })
+                    // From the conditions as they are now, the zone found by its corners (H-10).
+                    val current = latestDraft.zones(ref.exclude)
+                    val at = current.indexOfFirst { it.points == zone.points }
+                    if (at < 0) return@TextButton
+                    var next = latestDraft.withZones(ref.exclude, current.toMutableList().also { it.removeAt(at) })
                     // An empty list cannot stay on (it would fail validation and block every save).
                     if (ref.exclude && next.zones(true).isEmpty()) next = next.copy(excludeZonesEnabled = false)
                     if (!ref.exclude && next.zones(false).isEmpty()) next = next.copy(zonesEnabled = false)
-                    onDraftChange(next)
+                    latestChange(next)
                 }, modifier = Modifier.testTag("zones-delete-confirm")) { Text(stringResource(R.string.zone_delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.zone_cancel)) } },
@@ -537,12 +547,12 @@ fun ZoneEditorDialog(
     initialExclude: Boolean,
     onDismiss: () -> Unit,
     onSave: (EditableZone, exclude: Boolean) -> Unit,
-    initialQuery: String = "",
     /**
      * The other names of the place (ZoneAliases). The administration's shared zones go through the server's zone rules,
      * which know none, so its editor hides them (audit 24 H-03: one flag hid them from every driver too).
      */
     showAliases: Boolean = true,
+    initialQuery: String = "",
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -565,7 +575,8 @@ fun ZoneEditorDialog(
     var busy by remember { mutableStateOf(false) }
     val city by CityIndexStore.city.collectAsState()
     // A zone outside the stored city opens on the whole map; otherwise the map stays on the city.
-    var wholeMap by remember {
+    // Kept across a rotation (audit 28 F-05).
+    var wholeMap by rememberSaveable {
         mutableStateOf(initial?.points?.let { p ->
             val c = MapPackStore.cityBox(context) ?: CityIndexStore.city.value?.box
             c != null && !c.contains(p.sumOf { it.latitude } / p.size, p.sumOf { it.longitude } / p.size)
@@ -613,12 +624,14 @@ fun ZoneEditorDialog(
         map.editable = true
         // At most the corners the server takes (audit 20 M-06): a zone of more was refused for the whole country.
         map.onTap = { p ->
-            if (points.size >= app.sabbaq.core.engine.zones.ZoneCorners.MAX) error = cornersFull
+            // Nothing drawn while a search or a district outline is being fetched (H-10): its answer replaces the corners.
+            if (busy) Unit
+            else if (points.size >= app.sabbaq.core.engine.zones.ZoneCorners.MAX) error = cornersFull
             else { points += p; error = null }
             redraw()
         }
-        map.onCornerMoved = { i, p -> if (i < points.size) points[i] = p; redraw() }
-        map.onCornerRemoved = { i -> if (i < points.size) points.removeAt(i); redraw() }
+        map.onCornerMoved = { i, p -> if (!busy && i < points.size) points[i] = p; redraw() }
+        map.onCornerRemoved = { i -> if (!busy && i < points.size) points.removeAt(i); redraw() }
         val start = initial?.points?.takeIf { it.isNotEmpty() }
         if (start != null) map.fit(start, animate = false)
         else map.moveTo(MapStart.initial(context), 13.0, animate = false)
@@ -641,6 +654,8 @@ fun ZoneEditorDialog(
         } else {
             map.restrictTo(null)
         }
+        // «كل الخريطة» reaches past the city's offline map: online tiles there (audit 28 H-03).
+        map.setOffline(context, !wholeMap)
     }
     // Type-ahead: the downloaded city answers at once; Photon is asked after a short pause.
     LaunchedEffect(query, searchAttempt) {
@@ -775,6 +790,8 @@ fun ZoneEditorDialog(
                         }),
                         modifier = Modifier.fillMaxWidth().testTag("zone-search"),
                     )
+                    // A capped, scrolled list (H-10: eight rows pushed the map to nothing on a small screen).
+                    Column(Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
                     suggestions.forEach { p ->
                         Row(Modifier.fillMaxWidth().clickable { pick(p) }.padding(vertical = 6.dp).testTag("zone-suggestion"),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -784,6 +801,7 @@ fun ZoneEditorDialog(
                             Text(stringResource(when (p.kind) { CityIndex.DISTRICT -> R.string.zp_kind_district; CityIndex.ROAD -> R.string.zp_kind_road; else -> R.string.zp_kind_landmark }),
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                    }
                     }
                     MapPackLine(packStatus)
                     city?.let { c ->
@@ -837,7 +855,7 @@ fun ZoneEditorDialog(
                         }
                     } }) { Icon(Icons.Outlined.MyLocation, contentDescription = stringResource(R.string.zp_my_location)) }
                 }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                Box(Modifier.weight(1f).heightIn(min = 140.dp).fillMaxWidth()) {
                     SabbaqMap(map, Modifier.fillMaxSize().testTag("zone-map"))
                     MapFailedNotice(map)
                 }
@@ -853,7 +871,8 @@ fun ZoneEditorDialog(
                     Button(enabled = !busy, onClick = {
                         when {
                             points.size < 3 -> error = pointsNeeded
-                            name.isNotBlank() -> onSave(EditableZone(name.trim(), initial?.active ?: true, points.toList(), aliases = aliases()), exclude)
+                            // A zone saved under the plain name and redrawn is named again from its new place (F-05).
+                            name.isNotBlank() && !(name.trim() == unnamed && initial != null && initial.points != points.toList()) -> onSave(EditableZone(name.trim(), initial?.active ?: true, points.toList(), aliases = aliases()), exclude)
                             // No name typed: the place it was drawn from, else the place at its centre.
                             else -> {
                                 busy = true

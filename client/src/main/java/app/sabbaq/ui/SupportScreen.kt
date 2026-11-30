@@ -167,7 +167,7 @@ internal fun SupportPage() {
         }
     }
     LaunchedEffect(Unit) {
-        whatsapp = AdminContact.whatsapp()
+        whatsapp = SupportContact.whatsapp()
     }
     DisposableEffect(Unit) { onDispose { SupportVoicePlayback.stop() } }
 

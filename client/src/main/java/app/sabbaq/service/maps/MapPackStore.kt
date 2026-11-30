@@ -72,7 +72,17 @@ object MapPackStore {
         OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).retryOnConnectionFailure(true).build()
     }
 
-    private fun base() = BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/public/maps/sa/"
+    /**
+     * The account's country folder in the bucket (audit 29 H-06: every phone read Saudi Arabia's, so a Jordanian driver
+     * never had a city): the server's word (zone policy), else Saudi Arabia, the folder every phone read before.
+     */
+    fun country(): String = if (runCatching { app.sabbaq.fleet.ZonePolicyRepository.country() }.getOrNull()?.uppercase() == "JO") "jo" else "sa"
+
+    private fun base() = BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/public/maps/${country()}/"
+
+    /** Each country's list in its own file; Saudi Arabia's keeps the name it always had. */
+    private fun manifestFile(context: Context) = country().let { c -> File(dir(context), if (c == "sa") "manifest.json" else "manifest-$c.json") }
+    private fun manifestAtKey() = country().let { c -> if (c == "sa") KEY_MANIFEST_AT else "${KEY_MANIFEST_AT}_$c" }
     private fun dir(context: Context) = File(context.applicationContext.filesDir, "maps").apply { mkdirs() }
     private fun prefs(context: Context): SharedPreferences = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -95,9 +105,10 @@ object MapPackStore {
     }
 
     /** Checks at most every 10 minutes, in the background, whether the driver's city must be downloaded. */
-    fun ensure(context: Context) {
+    fun ensure(context: Context, force: Boolean = false) {
         val now = android.os.SystemClock.elapsedRealtime()
-        if (!app.sabbaq.service.ElapsedGate.due(lastCheck, now, 10 * 60_000L)) return
+        // [force]: the driver's own «try again» (audit 28 H-09: the 10-minute gate made the button do nothing).
+        if (!force && !app.sabbaq.service.ElapsedGate.due(lastCheck, now, 10 * 60_000L)) return
         lastCheck = now
         val app = context.applicationContext
         // The cities list or the city's map not reached: asked again in the background (owner, 2026-11-11).
@@ -109,6 +120,9 @@ object MapPackStore {
     suspend fun refresh(context: Context): Status = withContext(Dispatchers.IO) {
         if (!lock.tryLock()) return@withContext _status.value
         try {
+            // A new attempt is not the last one's failure (audit 28 F-03: «could not be downloaded» stayed on screen while
+            // the list was being asked again).
+            if (_status.value is Status.Failed) idleOrReady(context)
             val manifest = manifest(context) ?: return@withContext stored(context)?.let { Status.Ready(it.first, it.second) }
                 .also { if (it != null) _status.value = it } ?: Status.Failed("manifest").also { _status.value = it }
             val here = ZoneStore.driverLocation() ?: return@withContext idleOrReady(context)
@@ -138,10 +152,11 @@ object MapPackStore {
     /** The server's list, read again once a day; the stored copy when the server cannot be reached. */
     private fun manifest(context: Context): MapManifest? {
         val p = prefs(context)
-        val file = File(dir(context), "manifest.json")
+        val file = manifestFile(context)
         // A clock set back is no fresher list (audit F-02): an age below zero is due.
-        if (file.isFile && System.currentTimeMillis() - p.getLong(KEY_MANIFEST_AT, 0L) in 0 until MapPacks.MANIFEST_TTL_MS) {
-            MapPacks.parse(file.readText())?.let { return it }
+        if (file.isFile && System.currentTimeMillis() - p.getLong(manifestAtKey(), 0L) in 0 until MapPacks.MANIFEST_TTL_MS) {
+            // An unreadable file is a missing one (M-07: the exception ended the caller's retry loop unseen).
+            runCatching { MapPacks.parse(file.readText()) }.getOrNull()?.let { return it }
         }
         val fresh = runCatching {
             http.newCall(Request.Builder().url(base() + "manifest.json").build()).execute().use { r -> FileWrites.boundedText(r, 512L * 1024) }
@@ -150,7 +165,7 @@ object MapPackStore {
         if (parsed != null) {
             // The stored list is replaced whole or kept (audit A2-10: a failed rename went unseen), and read afresh.
             // The day's wait starts only with the list on disk (audit M-09); unwritten, the next ask fetches it again.
-            if (runCatching { FileWrites.writeAtomic(file, fresh) }.getOrDefault(false)) p.edit().putLong(KEY_MANIFEST_AT, System.currentTimeMillis()).apply()
+            if (runCatching { FileWrites.writeAtomic(file, fresh) }.getOrDefault(false)) p.edit().putLong(manifestAtKey(), System.currentTimeMillis()).apply()
             manifestMemo = null
             cityMemo.clear()
             return parsed
@@ -161,9 +176,10 @@ object MapPackStore {
     @Volatile private var manifestMemo: Pair<Long, MapManifest?>? = null
 
     private fun cachedManifest(context: Context): MapManifest? {
-        val file = File(dir(context), "manifest.json").takeIf { it.isFile } ?: return null
-        // Its time and size: a list rewritten within the same second is not taken for the stored one.
-        val stamp = file.lastModified() * 31 + file.length()
+        val file = manifestFile(context).takeIf { it.isFile } ?: return null
+        // Its time, size and country: a list rewritten within the same second, or the other country's, is not taken for
+        // the stored one.
+        val stamp = (file.lastModified() * 31 + file.length()) * 31 + file.name.hashCode()
         manifestMemo?.let { (at, m) -> if (at == stamp) return m }
         return runCatching { MapPacks.parse(file.readText()) }.getOrNull().also { manifestMemo = stamp to it }
     }
@@ -179,12 +195,15 @@ object MapPackStore {
         val here = ZoneStore.driverLocation() ?: return null
         // Asked on every settings merge, on the main thread: no file is touched again until the position or the list changes.
         // Keyed to about 100 m: every fix no longer walks the list again (audit A2-23).
+        // A change of country is another list (H-06).
+        country().let { c -> if (c != memoCountry) { cityMemo.clear(); memoCountry = c } }
         return cityMemo.get(Math.round(here[0] * 1000.0) / 1000.0 to Math.round(here[1] * 1000.0) / 1000.0) {
             cachedManifest(context)?.let { MapPacks.packFor(it, here[0], here[1]) }
         }
     }
 
     private val cityMemo = KeyedMemo<Pair<Double, Double>, MapPack?>()
+    @Volatile private var memoCountry: String? = null
 
     /**
      * The city's district boundaries built with the monthly maps (scripts/maps/build_districts.py),
@@ -216,6 +235,18 @@ object MapPackStore {
      * The list of cities as this phone has it, read from the server when not stored yet (audit 23 A-13: a neutral
      * reader; the administration's city choice is built on it in its own app).
      */
+    /**
+     * Another country's list, read from the server and not stored (audit 29 H-06: the administration chooses a zone's city
+     * among the zone's country's cities, not its own phone's). Null when it cannot be read or holds no city.
+     */
+    suspend fun manifestOf(country: String): MapManifest? = withContext(Dispatchers.IO) {
+        if (country !in setOf("sa", "jo")) return@withContext null
+        val url = BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/public/maps/$country/manifest.json"
+        runCatching {
+            http.newCall(Request.Builder().url(url).build()).execute().use { r -> if (r.isSuccessful) FileWrites.boundedText(r, 512L * 1024) else null }
+        }.getOrNull()?.let(MapPacks::parse)
+    }
+
     suspend fun storedOrFetchedManifest(context: Context): MapManifest? = withContext(Dispatchers.IO) {
         cachedManifest(context) ?: manifest(context)
     }
@@ -223,9 +254,10 @@ object MapPackStore {
     /** Resumes a partial download, then accepts the file only with the manifest's size and SHA-256. */
     private fun download(context: Context, pack: MapPack): File? {
         val d = dir(context)
-        if (d.usableSpace < pack.bytes * 2) { _status.value = Status.Failed("space"); return null }
         val part = File(d, pack.file + ".part")
         if (part.length() > pack.bytes) part.delete()
+        // What is still to come, and a margin (F-03: twice the whole file was asked even with most of it downloaded).
+        if (d.usableSpace < (pack.bytes - part.length()).coerceAtLeast(0L) + 16L * 1024 * 1024) { _status.value = Status.Failed("space"); return null }
         var resumedBadly = false
         repeat(3) {
             val from = part.length()

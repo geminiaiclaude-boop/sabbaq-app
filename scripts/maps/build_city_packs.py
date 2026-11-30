@@ -86,13 +86,29 @@ def upload(path, object_name, content_type, cache):
             sys.exit(f"upload {object_name}: HTTP {r.status}")
 
 
+# The country this run builds: its cities file (cities_<country>.json) and its folder in the bucket (<country>/), as the
+# phones read them (MapPackStore). Set by --country; the other scripts set it with set_country.
+COUNTRY = "sa"
+
+
+def set_country(country):
+    global COUNTRY
+    if country not in ("sa", "jo"):
+        sys.exit(f"--country is sa or jo, not {country}")
+    COUNTRY = country
+
+
+def cities_file():
+    return os.path.join(HERE, f"cities_{COUNTRY}.json")
+
+
 def published_manifest():
     """The manifest phones read now (public URL, no key), or None when it cannot be read."""
     base = os.environ.get("SUPABASE_URL", "").rstrip("/")
     if not base:
         return None
     try:
-        req = urllib.request.Request(f"{base}/storage/v1/object/public/maps/sa/manifest.json?t={int(datetime.datetime.now().timestamp())}",
+        req = urllib.request.Request(f"{base}/storage/v1/object/public/maps/{COUNTRY}/manifest.json?t={int(datetime.datetime.now().timestamp())}",
                                      headers={"User-Agent": "sabbaq-map-builder/1"})
         with urllib.request.urlopen(req, timeout=30) as r:
             return json.load(r)
@@ -105,10 +121,10 @@ def remove_old(keep):
     key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
     headers = {**auth_headers(key), "Content-Type": "application/json"}
     req = urllib.request.Request(f"{base}/storage/v1/object/list/maps", method="POST", headers=headers,
-                                 data=json.dumps({"prefix": "sa/", "limit": 1000}).encode())
+                                 data=json.dumps({"prefix": f"{COUNTRY}/", "limit": 1000}).encode())
     with urllib.request.urlopen(req, timeout=60) as r:
         names = [o["name"] for o in json.load(r)]
-    old = [f"sa/{n}" for n in names if n.endswith(".pmtiles") and n not in keep]
+    old = [f"{COUNTRY}/{n}" for n in names if n.endswith(".pmtiles") and n not in keep]
     if old:
         req = urllib.request.Request(f"{base}/storage/v1/object/maps", method="DELETE", headers=headers,
                                      data=json.dumps({"prefixes": old}).encode())
@@ -123,9 +139,11 @@ def main():
     ap.add_argument("--build", help="Protomaps build key, e.g. 20261030.pmtiles (default: newest v4)")
     ap.add_argument("--only", help="comma-separated city ids")
     ap.add_argument("--upload", action="store_true")
+    ap.add_argument("--country", default="sa", help="sa or jo")
     a = ap.parse_args()
+    set_country(a.country)
     os.makedirs(a.out, exist_ok=True)
-    cities = json.load(open(os.path.join(HERE, "cities_sa.json"), encoding="utf-8"))["cities"]
+    cities = json.load(open(cities_file(), encoding="utf-8"))["cities"]
     # The manifest the phones read now: «--only» rebuilds some cities into it and keeps every other one (audit A8-03:
     # it replaced the manifest with those cities alone and deleted every other city's archive).
     published = published_manifest()
@@ -134,7 +152,7 @@ def main():
         known = {c["id"] for c in cities}
         unknown = [x for x in wanted if x not in known]
         if unknown or not wanted:
-            sys.exit(f"--only names no city of cities_sa.json: {', '.join(unknown) or '(empty)'}; nothing built")
+            sys.exit(f"--only names no city of cities_{COUNTRY}.json: {', '.join(unknown) or '(empty)'}; nothing built")
         if a.upload and published is None:
             sys.exit("--only --upload needs the published manifest to keep the other cities, and it could not be read")
         cities = [c for c in cities if c["id"] in wanted]
@@ -144,6 +162,13 @@ def main():
         p = extract(a.pmtiles, build, c, a.out)
         print(f"{p['id']:10} {p['bytes'] / 1e6:6.1f} MB  {p['file']}")
         packs.append(p)
+    # The published manifest read again now (audit 29 H-04: it was read before the half hour of extraction, so a names
+    # or districts run that published meanwhile was written over with the old SHAs, and the phones kept refusing files).
+    if a.upload:
+        latest = published_manifest()
+        if latest is None and published is not None:
+            sys.exit("the published manifest could not be read again before the upload; nothing uploaded")
+        published = latest
     # Each city's names file SHA (build_street_names.py) stays with its pack: without it every phone would fetch its
     # names file again the day this manifest goes up.
     for key in ("names_sha256", "districts_sha256"):
@@ -168,8 +193,8 @@ def main():
     print(f"total {sum(p['bytes'] for p in packs) / 1e6:.1f} MB in {len(packs)} packs; manifest {mpath}")
     if a.upload:
         for p in built:
-            upload(os.path.join(a.out, p["file"]), f"sa/{p['file']}", "application/octet-stream", "max-age=31536000")
-        upload(mpath, "sa/manifest.json", "application/json", "max-age=300")
+            upload(os.path.join(a.out, p["file"]), f"{COUNTRY}/{p['file']}", "application/octet-stream", "max-age=31536000")
+        upload(mpath, f"{COUNTRY}/manifest.json", "application/json", "max-age=300")
         # The archives the previous manifest named stay one more run: a phone or a cache holding that manifest for its
         # five minutes still finds its file. Only what neither manifest names goes.
         previous = {q["file"] for q in ((published or {}).get("packs") or []) if q.get("file")}

@@ -1020,6 +1020,23 @@ object AdminRepository {
     suspend fun geocodeSettings(): Result<GeocodeSettings> =
         AdminNetwork.adminRpc("admin_geocode_settings").mapCatching { parseGeocode(it) }
 
+    /** Removes the stored Google key (audit 29 M-04: an empty field meant «keep it», so a key could never be taken out). */
+    suspend fun removeGeocodeKey(): Result<GeocodeSettings> =
+        AdminNetwork.adminRpc("admin_geocode_settings", buildJsonObject { put("p_enabled", false); put("p_google_api_key", "") })
+            .mapCatching { parseGeocode(it) }
+
+    /** The phones' shared addresses (0120) and their switch (0147, audit 29 M-04). */
+    data class GeocodeShare(val enabled: Boolean, val votes: Int, val google: Int, val phones: Int, val manual: Int, val disputed: Int)
+
+    /** [enabled] null only reads. */
+    suspend fun geocodeShare(enabled: Boolean? = null): Result<GeocodeShare> =
+        AdminNetwork.adminRpc("admin_geocode_share", buildJsonObject { enabled?.let { put("p_enabled", it) } }).mapCatching { body ->
+            val row = json.parseToJsonElement(body) as? JsonObject ?: throw FeatureException(FeatureFailure.UNAVAILABLE)
+            val by = row["by_source"] as? JsonObject
+            GeocodeShare(row.bool("enabled") ?: throw FeatureException(FeatureFailure.UNAVAILABLE), row.int("votes") ?: 0,
+                by?.int("google") ?: 0, by?.int("phones") ?: 0, by?.int("manual") ?: 0, (row["disputed"] as? JsonArray)?.size ?: 0)
+        }
+
     suspend fun saveGeocodeSettings(enabled: Boolean, key: String?, monthlyCap: Int, driverDailyCap: Int): Result<GeocodeSettings> {
         if (monthlyCap < 0 || driverDailyCap < 0 || (key != null && !GEOCODE_KEY.matches(key))) return rejected()
         return AdminNetwork.adminRpc("admin_geocode_settings", buildJsonObject {

@@ -1,5 +1,7 @@
 package app.sabbaq.core.engine.zones
 
+import app.sabbaq.core.engine.DecisionEngine
+
 /**
  * The district an offer's address names, from the city's district outlines on the phone (owner 2026-11-24: a place
  * written on the offer card that Sabbaq does not place is Sabbaq's defect). Jeeny writes «place, district» —
@@ -14,10 +16,15 @@ package app.sabbaq.core.engine.zones
 object DistrictMatch {
     // A comma, or a dash or slash with spaces round it: Jeeny writes «حي مدائن الفهد - Abbad Ibn Qays, JIMA3211», the
     // district and the street one part (audit 08 UPG-08). A name's own hyphen («Al-Olaya») has no spaces and stays.
-    private val SPLIT = Regex("[,،|]|\\s[-–—/]\\s")
+    private val SPLIT = Regex("[,،|\\n]|\\s[-–—/]\\s")
     private val LATIN_ARTICLES = setOf("al", "el", "as", "ar", "at", "ad", "an", "az", "ash", "adh", "ath")
-    private val LATIN_NOISE = setOf("district", "dist", "hayy", "hay", "hai", "near", "saudi", "arabia", "ksa")
-    private val ARABIC_NOISE = setOf("حي", "حى", "قرب", "بالقرب", "من")
+    private val LATIN_NOISE = setOf("district", "dist", "hayy", "hay", "hai", "near", "saudi", "arabia", "ksa", "jordan",
+        "neighborhood", "neighbourhood", "suburb", "area", "city", "kingdom",
+        // The cities around the district are no part of its name (audit 27 H-02).
+        "riyadh", "jeddah", "jiddah", "makkah", "mecca", "madinah", "medina", "dammam", "khobar", "dhahran", "taif",
+        "tabuk", "abha", "buraidah", "hail", "jazan", "najran", "yanbu", "jubail", "hofuf", "qatif", "amman", "irbid",
+        "zarqa", "aqaba", "salt", "madaba", "mafraq", "karak")
+    private val ARABIC_NOISE = setOf("حي", "قرب", "بالقرب", "من", "منطقه", "مدينه")
     private val TASHKEEL = Regex("[ً-ٰٟـ]")
     // Invisible direction marks Android and the ride apps put into addresses (audit 08 UPG-06).
     private val BIDI = Regex("[\\u200B-\\u200F\\u061C\\u202A-\\u202E\\u2066-\\u2069\\uFEFF]")
@@ -43,8 +50,7 @@ object DistrictMatch {
         if (districts.isEmpty()) return null
         val k = keysOf(districts)
         val found = LinkedHashMap<String, CityIndex.District>()
-        for (raw in address.split(SPLIT)) {
-            val part = raw.trim()
+        for (part in parts(address)) {
             if (part.length < 3) continue
             val hits = if (isArabic(part)) k.arabic[arabicKey(part)].orEmpty()
             else latinWords(part).takeIf { it.isNotEmpty() }?.let { w -> k.latin.filter { sameName(w, it.first) }.map { it.second } }.orEmpty()
@@ -55,21 +61,82 @@ object DistrictMatch {
         return found.values.singleOrNull()
     }
 
-    /** 1 when [ring] lies inside a zone of [zonesJson], 0 when it touches none, -1 when it crosses an edge. */
+    // «حي السلامة» inside an address written without commas, one or two words after «حي» (audit 27 H-02.6).
+    private val AFTER_HAYY = Regex("(?<![ء-ي])حي\\s+([ء-ي]+(?:\\s+[ء-ي]+)?)")
+    private val ARABIC_RUN = Regex("[\\u0600-\\u06FF][\\u0600-\\u06FF\\s]*")
+    private val LATIN_RUN = Regex("[A-Za-z][A-Za-z\\s'-]*")
+
+    /**
+     * The parts of [address] that may each be a district's name: its comma parts; within a part that mixes the two
+     * scripts («حي السلامة As Salamah»), each script's run (H-02.2); and, after «حي», one and two words (H-02.6).
+     */
+    private fun parts(address: String): List<String> {
+        val out = LinkedHashSet<String>()
+        for (raw in address.split(SPLIT)) {
+            val part = raw.trim()
+            out += part
+            if (isArabic(part) && part.any { it in 'a'..'z' || it in 'A'..'Z' }) {
+                ARABIC_RUN.findAll(part).forEach { out += it.value.trim() }
+                LATIN_RUN.findAll(part).forEach { out += it.value.trim() }
+            }
+        }
+        for (m in AFTER_HAYY.findAll(DecisionEngine.fold(address))) {
+            val words = m.groupValues[1].split(' ')
+            out += words[0]
+            if (words.size > 1) out += words.joinToString(" ")
+        }
+        return out.toList()
+    }
+
+    /**
+     * 1 when [ring] lies inside a zone of [zonesJson], 0 when it touches none, -1 when it crosses an edge.
+     *
+     * A point on an edge (within [EDGE_DEG], about 11 cm) is neither inside nor outside (audit 27 C-01): a zone drawn
+     * with «استخدم حدود الحي» is the district's own outline, so every corner lay on the zone's edge, ray casting called
+     * half of them outside and the district was «across» its own zone; two districts sharing a border were «across» each
+     * other's zone; a corner of a concave zone touching an edge counted as crossing it.
+     */
     fun relation(ring: List<DoubleArray>, zonesJson: String): Int {
         val zones = ZoneGeo.polygons(zonesJson)
         if (zones.isEmpty() || ring.size < 3) return 0
         val lats = DoubleArray(ring.size) { ring[it][0] }
         val lngs = DoubleArray(ring.size) { ring[it][1] }
+        val box = doubleArrayOf(lats.min(), lats.max(), lngs.min(), lngs.max())
+        // The district's centre of area and the middles of its edges: points a ring with every corner on the zone's edge
+        // must also hold for it to lie inside (a corner-only test passes a ring that runs outside between two corners).
+        val (cLat, cLng) = ZoneGeo.areaCentre(lats, lngs)
+        val probes = List(ring.size) { i -> val j = (i + 1) % ring.size; doubleArrayOf((lats[i] + lats[j]) / 2, (lngs[i] + lngs[j]) / 2) } +
+            listOf(doubleArrayOf(cLat, cLng))
         var result = 0
         for (z in zones) {
-            val inside = ring.count { ZoneGeo.contains(it[0], it[1], z.lats, z.lngs) }
-            val zoneInRing = z.lats.indices.any { ZoneGeo.contains(z.lats[it], z.lngs[it], lats, lngs) }
+            if (box[1] < z.lats.min() - EDGE_DEG || box[0] > z.lats.max() + EDGE_DEG ||
+                box[3] < z.lngs.min() - EDGE_DEG || box[2] > z.lngs.max() + EDGE_DEG) continue
+            val corners = ring.map { side(it[0], it[1], z.lats, z.lngs) }
+            val zoneInRing = z.lats.indices.any { side(z.lats[it], z.lngs[it], lats, lngs) == INSIDE }
             val crosses = edgesCross(lats, lngs, z.lats, z.lngs)
-            if (inside == ring.size && !zoneInRing && !crosses) return 1
-            if (inside > 0 || zoneInRing || crosses) result = -1
+            if (corners.none { it == OUTSIDE } && !zoneInRing && !crosses && probes.all { side(it[0], it[1], z.lats, z.lngs) != OUTSIDE }) return 1
+            if (corners.any { it == INSIDE } || zoneInRing || crosses) result = -1
         }
         return result
+    }
+
+    private const val EDGE_DEG = 1e-6
+    private const val INSIDE = 1
+    private const val ON_EDGE = 0
+    private const val OUTSIDE = -1
+
+    /** Where a point lies against a polygon: inside, on an edge (within [EDGE_DEG]), or outside. */
+    private fun side(lat: Double, lng: Double, pLat: DoubleArray, pLng: DoubleArray): Int {
+        var j = pLat.size - 1
+        for (i in pLat.indices) {
+            val ex = pLng[i] - pLng[j]; val ey = pLat[i] - pLat[j]
+            val len2 = ex * ex + ey * ey
+            val t = if (len2 <= 0.0) 0.0 else (((lng - pLng[j]) * ex + (lat - pLat[j]) * ey) / len2).coerceIn(0.0, 1.0)
+            val dx = lng - (pLng[j] + ex * t); val dy = lat - (pLat[j] + ey * t)
+            if (dx * dx + dy * dy <= EDGE_DEG * EDGE_DEG) return ON_EDGE
+            j = i
+        }
+        return if (ZoneGeo.contains(lat, lng, pLat, pLng)) INSIDE else OUTSIDE
     }
 
     /** The district's centre and the distance in metres from it to its farthest corner. */
@@ -106,17 +173,42 @@ object DistrictMatch {
         return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))
     }
 
+    // The patterns once, not on every call (audit 27 N-02).
+    private val PARENS = Regex("\\([^)]*\\)")
+    private val NUMBERS = Regex("[0-9()\\[\\]#.]+")
+    private val ABD = Regex("(?<![ء-ي])عبد\\s+(?=[ء-ي])")
+    private val SPACES = Regex("[\\s\\-]+")
+    private val NOT_LATIN_LETTER = Regex("[^a-z]+")
+
     /** An Arabic district name without «حي», articles, diacritics and letter variants. */
-    fun arabicKey(text: String): String = text.replace(TASHKEEL, "").replace(BIDI, "")
-        .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا').replace('ة', 'ه').replace('ى', 'ي')
-        .split(Regex("[\\s\\-]+")).filter { it.isNotEmpty() && it !in ARABIC_NOISE }
-        .joinToString(" ") { if (it.startsWith("ال") && it.length > 3) it.substring(2) else it }
+    fun arabicKey(text: String): String = DecisionEngine.fold(text.replace(TASHKEEL, "").replace(BIDI, "").replace(PARENS, " "))
+        // Digits, a post code or «(جدة)» beside the name are no part of it; «عبد العزيز» is «عبدالعزيز» (audit 27 H-02.3).
+        .replace(NUMBERS, " ").replace(ABD, "عبد")
+        .split(SPACES).filter { it.isNotEmpty() }
+        .map { if (it.startsWith("ال") && it.length > 3) it.substring(2) else it }
+        // The noise check after the article goes: «الحي» was kept as «حي».
+        .filter { it !in ARABIC_NOISE }
+        .joinToString(" ")
 
     /** A Latin district name's words, lower case, without articles, «district»-like words and numbers. */
     fun latinWords(text: String): List<String> =
-        text.lowercase().split(Regex("[^a-z]+")).filter { it.length >= 2 && it !in LATIN_ARTICLES && it !in LATIN_NOISE }
+        text.lowercase().split(NOT_LATIN_LETTER).filter { it.length >= 2 && it !in LATIN_ARTICLES && it !in LATIN_NOISE }
 
     /** The same name spelt as the map spells it: word for word, one letter apart in each word of 5+ letters. */
     private fun sameName(a: List<String>, b: List<String>): Boolean =
-        a.size == b.size && a.indices.all { i -> a[i] == b[i] || (minOf(a[i].length, b[i].length) >= 5 && PoiIndex.withinEdits(1, a[i], b[i])) }
+        a.size == b.size && a.indices.all { i -> sameWord(a[i], b[i]) }
+
+    /**
+     * One word spelt the map's way or the ride app's: equal; a letter apart from 4 letters («Quds»/«Qouds»,
+     * «Malz»/«Malaz», «Safa»/«Safaa»; audit 27 H-02.5); two apart from 8 with the same consonants («Faisaliyyah»/
+     * «Faisaliah»). Shorter words must be equal: a wrong district would reject a good offer.
+     */
+    private fun sameWord(x: String, y: String): Boolean {
+        if (x == y) return true
+        val shorter = minOf(x.length, y.length)
+        if (shorter >= 4 && PoiIndex.withinEdits(1, x, y)) return true
+        return shorter >= 8 && PoiIndex.withinEdits(2, x, y) && consonants(x) == consonants(y)
+    }
+
+    private fun consonants(w: String) = buildString { for (c in w) if (c !in "aeiouy" && (isEmpty() || last() != c)) append(c) }
 }

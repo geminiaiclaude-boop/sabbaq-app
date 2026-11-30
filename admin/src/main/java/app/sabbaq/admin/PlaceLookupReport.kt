@@ -12,11 +12,14 @@ data class PlaceLookupRow(
     val city: String, val drivers: Int,
     val exact: Int, val fuzzy: Int, val code: Int, val none: Int,
     val under1: Int, val under5: Int, val under20: Int, val over20: Int,
+    /** Placed by a district's outline (audit 29 M-03: counted apart since audit 27 N-07; older builds sent none). */
+    val district: Int = 0,
 ) {
-    val addresses get() = exact + fuzzy + code + none
+    val addresses get() = exact + fuzzy + code + district + none
     val lookups get() = under1 + under5 + under20 + over20
-    /** The share placed firmly the first time (an exact name or a code): what can reject an offer in a zone. */
-    val firmPct get() = if (addresses == 0) 0 else (exact + code) * 100 / addresses
+    /** Placed firmly the first time: an exact name, a code or a district's outline, what can reject an offer in a zone. */
+    val firm get() = exact + code + district
+    val firmPct get() = if (addresses == 0) 0 else firm * 100 / addresses
     val fuzzyPct get() = if (addresses == 0) 0 else fuzzy * 100 / addresses
     val nonePct get() = if (addresses == 0) 0 else none * 100 / addresses
     /** The share of lookups that took under 5 ms on the phone. */
@@ -31,6 +34,7 @@ object PlaceLookupReport {
         city = city, drivers = o.int("drivers") ?: 0,
         exact = o.int("ex") ?: 0, fuzzy = o.int("fz") ?: 0, code = o.int("cd") ?: 0, none = o.int("no") ?: 0,
         under1 = o.int("t1") ?: 0, under5 = o.int("t5") ?: 0, under20 = o.int("t20") ?: 0, over20 = o.int("tx") ?: 0,
+        district = o.int("ds") ?: 0,
     )
 
     fun parse(o: JsonObject): PlaceLookupReportData {
@@ -44,5 +48,7 @@ object PlaceLookupReport {
     }
 
     /** The city as the driver page names it: the map pack's id, or «unknown» when no region report came. */
-    fun cityLabel(city: String): String = if (city == "unknown") (if (LocaleManager.isArabic()) "مدينة غير معروفة" else "Unknown city") else city
+    /** The city's name in the panel's language from the map list, else its id (M-03: ids such as «riyadh» were shown). */
+    fun cityLabel(city: String, names: (String) -> String? = { null }): String =
+        if (city == "unknown") (if (LocaleManager.isArabic()) "مدينة غير معروفة" else "Unknown city") else names(city) ?: city
 }

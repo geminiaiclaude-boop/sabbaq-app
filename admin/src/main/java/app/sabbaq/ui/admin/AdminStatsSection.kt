@@ -264,7 +264,7 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
                         Text(stringResource(R.string.pl_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         AdminFact(stringResource(R.string.pl_addresses), stringResource(R.string.pl_addresses_value, t.addresses, p.drivers))
-                        AdminFact(stringResource(R.string.pl_firm), stringResource(R.string.pl_pct_of, t.firmPct, t.exact + t.code))
+                        AdminFact(stringResource(R.string.pl_firm), stringResource(R.string.pl_pct_of, t.firmPct, t.firm))
                         AdminFact(stringResource(R.string.pl_fuzzy), stringResource(R.string.pl_pct_of, t.fuzzyPct, t.fuzzy))
                         AdminFact(stringResource(R.string.pl_unplaced), stringResource(R.string.pl_pct_of, t.nonePct, t.none))
                         HorizontalDivider()
@@ -274,8 +274,9 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
                         if (p.cities.size > 1 || p.cities.firstOrNull()?.city == "unknown") {
                             HorizontalDivider()
                             Text(stringResource(R.string.pl_by_city), style = MaterialTheme.typography.titleSmall)
+                            val context = androidx.compose.ui.platform.LocalContext.current
                             p.cities.forEach { c ->
-                                AdminFact(app.sabbaq.admin.PlaceLookupReport.cityLabel(c.city),
+                                AdminFact(app.sabbaq.admin.PlaceLookupReport.cityLabel(c.city) { id -> app.sabbaq.service.maps.MapPackStore.cityName(context, id) },
                                     stringResource(R.string.pl_city_value, c.firmPct, c.nonePct, c.addresses, c.drivers))
                             }
                         }

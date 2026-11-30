@@ -1,6 +1,8 @@
 package app.sabbaq.service.zones
 
+import app.sabbaq.fleet.BackgroundRetry
 import app.sabbaq.fleet.EnginePolicyRepository
+import app.sabbaq.ui.ConnectivityState
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -88,7 +90,11 @@ object ZoneStore : ZoneEnvironment {
     /** Writers merge into the loaded cache, never into the empty one the app starts with. */
     private fun awaitLoaded() { runCatching { loaded.await(10, java.util.concurrent.TimeUnit.SECONDS) } }
 
+    private val started = java.util.concurrent.atomic.AtomicBoolean(false)
+
     fun init(context: Context) {
+        // Once per process (audit 28 H-06: a second call read the cache again over the first).
+        if (!started.compareAndSet(false, true)) return
         val app = context.applicationContext
         appContext = app
         prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -98,15 +104,19 @@ object ZoneStore : ZoneEnvironment {
                 runCatching {
                     val text = cacheFile?.takeIf { it.exists() }?.readText()
                     if (!text.isNullOrBlank()) {
-                        val parsed = json.parseToJsonElement(text).jsonObject
+                        // A file that does not read is set aside, not read again at every start (U-01); the cache then
+                        // fills again from the phones and the lookups.
+                        val parsed = runCatching { json.parseToJsonElement(text).jsonObject }.getOrElse { e ->
+                            cacheFile?.let { f -> runCatching { f.renameTo(File(f.parentFile, "$CACHE_FILE.broken")) } }
+                            throw e
+                        }
                         // Writers wait for this outside the lock, so the lock is free; what a writer stored after
                         // its wait ran out stays (it wins over the disk copy).
-                        synchronized(lock) {
-                            val merged = CacheMerge.loaded(parsed, cacheRoot, MAX_CACHE_KEYS)
-                            cacheRoot = merged
-                            index = PoiIndex(merged)
+                        val merged = synchronized(lock) {
+                            CacheMerge.loaded(parsed, cacheRoot, MAX_CACHE_KEYS).also { cacheRoot = it }
                         }
-                        warm(index)
+                        // Built outside the lock (audit 28 M-01), before the latch opens, so the first offer has it.
+                        publishIndex(merged)
                     }
                 }
             } finally {
@@ -129,11 +139,13 @@ object ZoneStore : ZoneEnvironment {
     /** Age of the saved position, or null when none was ever saved. */
     fun fixAgeMs(): Long? = prefs?.getLong(KEY_FIX_AT, 0L)?.takeIf { it > 0L }?.let { System.currentTimeMillis() - it }
 
-    fun saveDriverLocation(lat: Double, lng: Double) {
+    /** [fixAtMs]: when the fix was taken (a remembered fix keeps its own age; audit 28 M-06). */
+    fun saveDriverLocation(lat: Double, lng: Double, fixAtMs: Long = System.currentTimeMillis()) {
+        if (!app.sabbaq.core.engine.zones.FixChoice.usable(lat, lng)) return
         prefs?.edit()
             ?.putLong(KEY_LAT, java.lang.Double.doubleToRawLongBits(lat))
             ?.putLong(KEY_LNG, java.lang.Double.doubleToRawLongBits(lng))
-            ?.putLong(KEY_FIX_AT, System.currentTimeMillis())
+            ?.putLong(KEY_FIX_AT, fixAtMs)
             ?.apply()
     }
 
@@ -176,6 +188,9 @@ object ZoneStore : ZoneEnvironment {
 
     private fun enqueue(clean: String) {
         val p = prefs ?: return
+        // The stored cache first, on this queue's own thread (H-06: an address asked for in the first second after a
+        // cold start was queued though the cache on disk already placed it).
+        runCatching { loaded.await(10, java.util.concurrent.TimeUnit.SECONDS) }
         synchronized(lock) {
             gaveUp[clean]?.let { at ->
                 if (android.os.SystemClock.elapsedRealtime() - at < GAVE_UP_MS) return
@@ -212,7 +227,12 @@ object ZoneStore : ZoneEnvironment {
             val list = pending(p)
             list.remove(text)
             store(text, emptyList(), notFoundAtMs = System.currentTimeMillis())
-            p.edit().putString(KEY_PENDING, JsonArray(list.map { JsonPrimitive(it) }).toString()).apply()
+            // Its earlier failures go too (audit 28 F-02: the counts of addresses settled this way stayed for ever).
+            val fails = runCatching { json.parseToJsonElement(p.getString(KEY_FAILS, "{}")!!).jsonObject.toMutableMap() }
+                .getOrDefault(mutableMapOf())
+            val edit = p.edit().putString(KEY_PENDING, JsonArray(list.map { JsonPrimitive(it) }).toString())
+            if (fails.remove(text) != null) edit.putString(KEY_FAILS, JsonObject(fails).toString())
+            edit.apply()
         }
         settled(text)
     }
@@ -261,7 +281,28 @@ object ZoneStore : ZoneEnvironment {
     internal fun remember(text: String, points: List<DoubleArray>) {
         if (points.isEmpty()) return
         awaitLoaded()
-        synchronized(lock) { store(text, points) }
+        synchronized(lock) {
+            store(text, points)
+            // Placed now: the queue does not ask for it again (audit 28 M-03).
+            dropPending(text)
+        }
+    }
+
+    /** [text] already has points in the cache. */
+    internal fun placed(text: String): Boolean =
+        (cacheRoot[cacheKey(text)] as? JsonObject)?.let { PoiIndex.points(it).isNotEmpty() } == true
+
+    /** Takes [text] off the queue without counting a failure. */
+    internal fun drop(text: String) {
+        synchronized(lock) { dropPending(text) }
+    }
+
+    /** Under [lock]. */
+    private fun dropPending(text: String) {
+        val p = prefs ?: return
+        val list = pending(p)
+        if (!list.remove(text)) return
+        p.edit().putString(KEY_PENDING, JsonArray(list.map { JsonPrimitive(it) }).toString()).apply()
     }
 
     /** The cache as stored (folded key → points, and the display name for warmed entries). */
@@ -308,9 +349,22 @@ object ZoneStore : ZoneEnvironment {
     /** Publishes [root] at once; the file is written on its own thread, the newest copy only (the caller may be the accessibility thread). */
     private fun write(root: JsonObject) {
         cacheRoot = root
-        index = PoiIndex(root)
-        warm(index)
+        indexBuilder.submit(root)
         diskWriter.submit(root)
+    }
+
+    /**
+     * The index is rebuilt off [lock] and off the caller's thread (audit 28 M-01: up to 4,000 keys were indexed inside
+     * the lock the offer's queue also takes, once per warmed square). Writes in a row build once, for the newest root.
+     */
+    private val indexExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "sabbaq-zone-index").apply { isDaemon = true } }
+    private val indexBuilder = LatestWriter<JsonObject>({ indexExecutor.execute(it) }) { root -> publishIndex(root) }
+
+    /** [root]'s index, published only while [root] is still the cache (an older build never replaces a newer one). */
+    private fun publishIndex(root: JsonObject) {
+        val built = runCatching { PoiIndex(root) }.getOrNull() ?: return
+        val current = synchronized(lock) { (cacheRoot === root).also { if (it) index = built } }
+        if (current) warm(built)
     }
 
     /** The new index's spelling map is built on the cache's own thread, never while an offer waits (PoiIndex.warmSkeletons). */
@@ -323,9 +377,8 @@ object ZoneStore : ZoneEnvironment {
     private val diskWriter = LatestWriter<JsonObject>({ diskExecutor.execute(it) }) { root ->
         runCatching {
             val file = cacheFile ?: return@runCatching
-            val tmp = File(file.parentFile, "$CACHE_FILE.tmp")
-            tmp.writeText(root.toString())
-            if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+            // The one atomic write of the app (audit 28 U-01): its own temporary file, synced, never left behind.
+            app.sabbaq.service.maps.FileWrites.writeAtomic(file, root.toString())
         }
     }
 
@@ -392,22 +445,42 @@ object GeocodeWorker {
 
     private suspend fun work(app: Context) {
         kotlinx.coroutines.coroutineScope {
+            // Each address once per pass (audit 28 M-02: a failure went to the back of a one-address queue and was asked
+            // again at once, so three tries were spent in milliseconds).
+            val tried = HashSet<String>()
             while (isActive) {
                 val text = ZoneStore.takeNext() ?: break
+                if (!tried.add(text)) break
+                // Placed meanwhile (the watch's own lookup, a warm-up): nothing to ask (M-03).
+                if (ZoneStore.placed(text)) { ZoneStore.drop(text); continue }
                 val near = ZoneStore.driverLocation()
                 val answer = lookup(app, text, near)
                 if (answer.serverSaidNone) { ZoneStore.finishNotFound(text); continue }
-                ZoneStore.finish(text, answer.points)
-                // One unambiguous point is shared (0120): served to every driver once a second phone agrees. Several
-                // points (a name found in more than one place) are never shared; nor is anything when the policy
-                // dropped Sabbaq's server. Off the queue's path: the next address does not wait for it.
-                if (!answer.fromServer && answer.points.size == 1 && near != null && "server" in EnginePolicyRepository.policy().zones.geocodeOrder) {
-                    val point = answer.points[0]
-                    scope.launch { runCatching { SupabaseClient.geocodeContribute(text, point, near) } }
+                // No network is not the address's failure: it stays at the head, and the queue runs again once the
+                // phone is online (M-02).
+                if (answer.points.isEmpty() && !ConnectivityState.isOnline(app)) {
+                    BackgroundRetry.retry("geocode_queue") {
+                        ConnectivityState.isOnline(app).also { if (it) kick(app) }
+                    }
+                    break
                 }
+                ZoneStore.finish(text, answer.points)
+                contribute(text, answer, near)
                 // Nominatim's one request a second is kept by its own gate (ZoneWarmer.nominatimTurn), so an answer from
                 // the phone's geocoder or the server does not wait (audit A2-14).
             }
+        }
+    }
+
+    /**
+     * One unambiguous point is shared (0120): served to every driver once a second phone agrees. Several points (a name
+     * found in more than one place) are never shared; nor is anything when the policy dropped Sabbaq's server. Off the
+     * caller's path. The watch's own lookup shares too (audit 28 M-03).
+     */
+    private fun contribute(text: String, answer: Answer, near: DoubleArray?) {
+        if (!answer.fromServer && answer.points.size == 1 && near != null && "server" in EnginePolicyRepository.policy().zones.geocodeOrder) {
+            val point = answer.points[0]
+            scope.launch { runCatching { SupabaseClient.geocodeContribute(text, point, near) } }
         }
     }
 
@@ -417,9 +490,9 @@ object GeocodeWorker {
      */
     suspend fun searchPlaces(context: Context, text: String): List<Pair<String, DoubleArray>> = withContext(Dispatchers.IO) {
         val near = ZoneStore.driverLocation()
-        val local = CityIndexStore.suggestLocal(text, 5).map { it.name to it.points[0] }
+        val local = CityIndexStore.suggestLocal(text, 5).mapNotNull { p -> p.points.firstOrNull()?.let { p.name to it } }
         (local + runCatching { androidPlaces(context.applicationContext, text, near) }.getOrDefault(emptyList())
-            .ifEmpty { CityIndexStore.suggestRemote(text, 5).map { it.name to it.points[0] } }
+            .ifEmpty { CityIndexStore.suggestRemote(text, 5).mapNotNull { p -> p.points.firstOrNull()?.let { p.name to it } } }
             .ifEmpty { runCatching { nominatimPlaces(text, near) }.getOrDefault(emptyList()) })
             .distinctBy { it.first }.take(8)
     }
@@ -473,15 +546,38 @@ object GeocodeWorker {
         }.getOrNull() ?: runCatching { nominatimReverse(lat, lng) }.getOrNull()
     }
 
+    /** The region around the driver the policy sets (audit 28 F-01: a fixed degree ignored `zones.region_deg`). */
+    private fun regionDeg(): Double = EnginePolicyRepository.policy().zones.regionDeg
+
+    /**
+     * The phone's geocoder near the driver (position rounded to 0.5°, the policy's region around it), waiting at most 8 s
+     * (F-01: a hung Google service held the address queue). Android 13+ answers by callback; before it the call blocks
+     * and is bounded by the service's own timeout.
+     */
+    @Suppress("DEPRECATION")
+    private fun fromLocationName(geocoder: Geocoder, text: String, near: DoubleArray?): List<android.location.Address>? {
+        val d = regionDeg()
+        val box = near?.let { val lat = Math.round(it[0] * 2.0) / 2.0; val lng = Math.round(it[1] * 2.0) / 2.0; doubleArrayOf(lat - d, lng - d, lat + d, lng + d) }
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            val done = java.util.concurrent.CountDownLatch(1)
+            val out = java.util.concurrent.atomic.AtomicReference<List<android.location.Address>?>(null)
+            val listener = object : Geocoder.GeocodeListener {
+                override fun onGeocode(addresses: MutableList<android.location.Address>) { out.set(addresses); done.countDown() }
+                override fun onError(errorMessage: String?) { done.countDown() }
+            }
+            if (box != null) geocoder.getFromLocationName(text, 5, box[0], box[1], box[2], box[3], listener)
+            else geocoder.getFromLocationName(text, 5, listener)
+            done.await(8, java.util.concurrent.TimeUnit.SECONDS)
+            return out.get()
+        }
+        return if (box != null) geocoder.getFromLocationName(text, 5, box[0], box[1], box[2], box[3]) else geocoder.getFromLocationName(text, 5)
+    }
+
     @Suppress("DEPRECATION")
     private fun androidPlaces(context: Context, text: String, near: DoubleArray?): List<Pair<String, DoubleArray>> {
         if (!Geocoder.isPresent()) return emptyList()
         val geocoder = Geocoder(context)
-        val found = if (near != null) {
-            val lat = Math.round(near[0] * 2.0) / 2.0
-            val lng = Math.round(near[1] * 2.0) / 2.0
-            geocoder.getFromLocationName(text, 5, lat - 1.0, lng - 1.0, lat + 1.0, lng + 1.0)
-        } else geocoder.getFromLocationName(text, 5)
+        val found = fromLocationName(geocoder, text, near)
         return found.orEmpty().map { a ->
             (a.getAddressLine(0) ?: listOfNotNull(a.featureName, a.locality).joinToString("، ")) to doubleArrayOf(a.latitude, a.longitude)
         }
@@ -527,6 +623,7 @@ object GeocodeWorker {
         if (answer.serverSaidNone) { ZoneStore.finishNotFound(text); return@withContext null }
         val points = answer.points
         ZoneStore.remember(text, points)
+        contribute(text, answer, near)
         if (near == null) points.firstOrNull()
         else points.minByOrNull { app.sabbaq.core.engine.zones.ZoneGeo.haversineKm(near[0], near[1], it[0], it[1]) }
     }
@@ -547,7 +644,8 @@ object GeocodeWorker {
         val box = near?.let {
             val lat = Math.round(it[0] * 2.0) / 2.0
             val lng = Math.round(it[1] * 2.0) / 2.0
-            "&viewbox=${lng - 1.0},${lat + 1.0},${lng + 1.0},${lat - 1.0}"
+            val d = regionDeg()
+            "&viewbox=${lng - d},${lat + d},${lng + d},${lat - d}"
         }.orEmpty()
         val url = URL("https://nominatim.openstreetmap.org/search?q=$q&format=jsonv2&limit=5&namedetails=1&countrycodes=sa,jo&accept-language=ar,en$box")
         val conn = url.openConnection() as HttpURLConnection
@@ -570,11 +668,7 @@ object GeocodeWorker {
         // Asked in the address's own script, so the names it answers with can be compared with the address.
         val latin = text.none { it in '\u0600'..'\u06FF' }
         val geocoder = Geocoder(context, if (latin) java.util.Locale.ENGLISH else java.util.Locale("ar"))
-        val found = if (near != null) {
-            val lat = Math.round(near[0] * 2.0) / 2.0
-            val lng = Math.round(near[1] * 2.0) / 2.0
-            geocoder.getFromLocationName(text, 5, lat - 1.0, lng - 1.0, lat + 1.0, lng + 1.0)
-        } else geocoder.getFromLocationName(text, 5)
+        val found = fromLocationName(geocoder, text, near)
         // A national short address («JBSA2696», queued alone by the zone stage) carries no name to compare: its answer is
         // kept when it is a building or street, never the city or district centre a geocoder falls back to.
         val code = app.sabbaq.core.engine.zones.PlusCodes.nationalCode(text)?.takeIf { it.length == text.trim().length }
@@ -591,7 +685,8 @@ object GeocodeWorker {
 internal object CacheMerge {
     /** [disk] then [memory] (memory wins on a shared key), the oldest keys dropped beyond [max]. */
     fun loaded(disk: JsonObject, memory: JsonObject, max: Int): JsonObject {
-        if (memory.isEmpty()) return disk
+        // A disk copy over the bound is trimmed as well (F-02: it was returned whole when nothing was in memory).
+        if (memory.isEmpty() && disk.size <= max) return disk
         val map = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>(disk)
         for ((k, v) in memory) { map.remove(k); map[k] = v }
         while (map.size > max) map.remove(map.keys.first())
@@ -650,9 +745,16 @@ class DriverLocationTracker(private val context: Context) : LocationListener {
         runCatching { manager?.removeUpdates(this) }
     }
 
+    /** The fix kept now, so a coarser or older answer from another provider does not replace it (audit 28 M-04). */
+    @Volatile private var kept: app.sabbaq.core.engine.zones.FixChoice.Fix? = null
+
     override fun onLocationChanged(location: Location) {
         val ageMs = (SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000L
         if (ageMs > 30 * 60_000L) return
+        val fix = app.sabbaq.core.engine.zones.FixChoice.Fix(location.latitude, location.longitude,
+            location.elapsedRealtimeNanos / 1_000_000L, if (location.hasAccuracy()) location.accuracy else null)
+        if (!app.sabbaq.core.engine.zones.FixChoice.better(fix, kept)) return
+        kept = fix
         ZoneStore.saveDriverLocation(location.latitude, location.longitude)
         // The driver's city is downloaded ahead of the zone editor and of the offers naming it.
         CityIndexStore.ensure(context)

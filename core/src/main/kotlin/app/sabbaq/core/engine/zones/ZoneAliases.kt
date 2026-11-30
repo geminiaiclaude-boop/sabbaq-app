@@ -21,7 +21,9 @@ object ZoneAliases {
     // Keyed by the list itself: two lists with the same hash must never share aliases.
     private val cache = app.sabbaq.core.Platform.concurrentMap<String, List<String>>()
 
-    fun clean(typed: List<String>): List<String> = typed.map { it.trim() }.filter { it.length in 2..MAX_LENGTH }
+    // A name has two letters or digits once folded (audit 27 N-05: «---» or «!!» were kept and then matched nothing).
+    fun clean(typed: List<String>): List<String> = typed.map { it.trim() }
+        .filter { it.length in 2..MAX_LENGTH && DecisionEngine.fold(it).count { c -> c.isLetterOrDigit() } >= 2 }
         .distinctBy { DecisionEngine.fold(it) }.take(MAX_PER_ZONE)
 
     /**
@@ -37,7 +39,7 @@ object ZoneAliases {
     }
 
     private fun aliases(zonesJson: String): List<String> = cache.getOrPut(zonesJson) {
-        if (cache.size > 16) cache.clear()
+        if (cache.size > 16) cache.keys.firstOrNull()?.let { cache.remove(it) }   // one out, no cliff (audit 27 M-07)
         runCatching {
             (json.parseToJsonElement(zonesJson) as JsonArray).filterIsInstance<JsonObject>()
                 .filter { (it["active"] as? JsonPrimitive)?.booleanOrNull != false }

@@ -11,7 +11,9 @@ class AuditReport04Test {
 
     /** 3.1, 3.2: a broken ready zone is skipped, and a corner removed under the finger is not dragged. */
     @Test fun r3_1_and_3_2_no_crash_on_zones() {
-        assertTrue(".mapNotNull { o -> ZoneJson.parse(JsonArray(listOf(o)).toString()).firstOrNull() }" in src("app/sabbaq/ui/ZoneTools.kt"))
+        // One parse for the city, each broken point skipped inside it (audit 28 F-06).
+        assertTrue("ZoneJson.parse(JsonArray(SharedZones.listedFor(zonesJson, pack.id)).toString())" in src("app/sabbaq/ui/ZoneTools.kt"))
+        assertTrue("(a.getOrNull(0) as? JsonPrimitive)?.doubleOrNull" in src("app/sabbaq/ui/ZoneConditions.kt"))
         val m = src("app/sabbaq/ui/map/SabbaqMap.kt")
         assertTrue(Regex("if \\(index !in draft.indices\\)").findAll(m).count() == 2)
     }
@@ -174,9 +176,9 @@ class AuditReport04Test {
 
     /** 4.16: the administration's number is cleaned for wa.me, and the button opens one chat at a time. */
     @Test fun r4_16_whatsapp_contact() {
-        org.junit.Assert.assertEquals("966501234567", AdminContact.pick("+966 50 123 4567", null))
-        org.junit.Assert.assertEquals("962790000000", AdminContact.pick(" ", "+962 79 000 0000"))
-        org.junit.Assert.assertNull(AdminContact.pick(null, "abc"))
+        org.junit.Assert.assertEquals("966501234567", SupportContact.pick("+966 50 123 4567", null))
+        org.junit.Assert.assertEquals("962790000000", SupportContact.pick(" ", "+962 79 000 0000"))
+        org.junit.Assert.assertNull(SupportContact.pick(null, "abc"))
         val s = src("app/sabbaq/ui/SubscriptionRequired.kt")
         assertTrue("if (openingWhatsapp) return@openWhatsapp" in s)
         assertFalse("enabled = offer == null || whatsapp != null" in s)
@@ -295,7 +297,7 @@ class AuditReport04Test {
     @Test fun r7_4_remembered_work() {
         val z = src("app/sabbaq/ui/ZoneTools.kt")
         assertTrue("val config = remember(draft) {" in z)
-        assertTrue("if (remember(zonesJson) { ZoneJson.parse(zonesJson).isEmpty() }) return" in z)
+        assertTrue("if (remember(zonesJson) { ZoneJson.parse(zonesJson).isEmpty() }) {" in z)
         assertTrue("val numbers = remember { NumberFormat.getIntegerInstance(SabbaqLocale) }" in src("app/sabbaq/ui/OfferStatsCard.kt"))
     }
 

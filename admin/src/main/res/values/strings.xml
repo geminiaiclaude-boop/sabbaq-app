@@ -615,6 +615,7 @@
     <string name="ad_delete_the_default_zone">Delete the default zone</string>
     <string name="ad_driver_zone_limit">Driver zone limit: %1$s</string>
     <string name="ad_default_limit_0_no_limit">Default limit: %1$s (0 = no limit)</string>
+    <string name="ad_driver_zone_country">Country: %1$s (its ready places apply to this driver)</string>
     <string name="ad_this_driver_s_limit_empty">This driver\'s limit (empty = default)</string>
     <string name="ad_shown_as_a_popup_in">Shown as a popup in the middle of the app, once per driver, when Sabbaq is next opened. Links in the text are tappable.</string>
     <string name="ad_sabbaq_code_to_set_a">Sabbaq code to set a new password: %1$s. Enter it on the sign-in page after «Forgot the password?» within 30 minutes, and never share it.</string>
@@ -699,6 +700,17 @@
     <string name="ad_ask_places_on">Zone names are then also asked from Google, which is paid and counts against the monthly limit.</string>
     <string name="ad_ask_places_off_t">Turn off Google Places names?</string>
     <string name="ad_ask_places_off">Zone names then come only from the free sources.</string>
+    <string name="ad_ask_discard_t">Drop the unsaved changes?</string>
+    <string name="ad_ask_discard">Reloading brings back the zones as published; what you changed and did not save goes.</string>
+    <string name="ad_ask_share_on_t">Share the phones’ addresses?</string>
+    <string name="ad_ask_share_on">An address two different people’s phones placed in the same spot is served to every driver.</string>
+    <string name="ad_ask_share_off_t">Stop sharing the phones’ addresses?</string>
+    <string name="ad_ask_share_off">Phones stop sending addresses and the shared ones already kept stay until they age out or are forgotten.</string>
+    <string name="ad_ask_key_remove_t">Remove the Google key?</string>
+    <string name="ad_ask_key_remove">Paid Google lookups stop for the whole fleet until a new key is entered.</string>
+    <string name="ad_geocode_key_remove">Remove the key</string>
+    <string name="ad_geocode_share">Share the addresses the phones place</string>
+    <string name="ad_geocode_share_counts">Kept: %1$d from Google, %2$d from the phones, %3$d entered by hand · votes %4$d · disputed %5$d</string>
     <string name="ad_ask_release_t">Publish this update?</string>
     <string name="ad_ask_release">Every phone is offered version %1$s.</string>
     <string name="ad_ask_release_blocked">%1$s on an older version than the new minimum stop accepting until they update.</string>
@@ -795,7 +807,7 @@
     <string name="pl_none">No measurements yet: the next build and later send them every 6 hours.</string>
     <string name="pl_addresses">New addresses Sabbaq looked up</string>
     <string name="pl_addresses_value">%1$d from %2$d drivers</string>
-    <string name="pl_firm">Placed the first time (exact name or code)</string>
+    <string name="pl_firm">Placed the first time (exact name, code or district)</string>
     <string name="pl_fuzzy">Guessed from a near spelling (never rejects)</string>
     <string name="pl_unplaced">Not placed the first time</string>
     <string name="pl_pct_of">%1$d%% (%2$d)</string>

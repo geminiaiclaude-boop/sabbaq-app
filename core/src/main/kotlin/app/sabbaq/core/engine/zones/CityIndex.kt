@@ -144,7 +144,7 @@ object CityIndex {
                     c.startsWith(q) || full.startsWith(q) -> 80
                     c.split(' ').any { it.startsWith(q) } -> 60
                     q.length >= 3 && (c.contains(q) || full.contains(q)) -> 45
-                    q.length >= 4 && (c.split(' ').map(::core) + c).any { w -> w.length >= 4 && PoiIndex.withinEdits(typos(q), w.take(q.length), q) } -> 30
+                    q.length >= 4 && wordsOf(c).any { w -> w.length >= 4 && PoiIndex.withinEdits(typos(q), w.take(q.length), q) } -> 30
                     else -> 0
                 }
                 if (s > best) best = s
@@ -192,7 +192,10 @@ object CityIndex {
             "MultiPolygon" -> coords.mapNotNull { (it as? JsonArray)?.firstOrNull() as? JsonArray }
             else -> emptyList()
         }
-        val ring = rings.maxByOrNull { it.size } ?: return emptyList()
+        // The outer ring of the largest area (M-02), not the one with the most points.
+        val ring = rings.maxByOrNull { r -> ringArea(r.mapNotNull { p -> (p as? JsonArray)?.let { a ->
+            val lng = a.getOrNull(0)?.primitive?.doubleOrNull; val lat = a.getOrNull(1)?.primitive?.doubleOrNull
+            if (lat != null && lng != null) doubleArrayOf(lat, lng) else null } }) } ?: return emptyList()
         val pts = ring.mapNotNull { p ->
             val a = p as? JsonArray ?: return@mapNotNull null
             val lng = a.getOrNull(0)?.primitive?.doubleOrNull
@@ -249,7 +252,8 @@ object CityIndex {
             val alt = ALT_NAME_TAGS.flatMap { k -> tags?.get(k)?.primitive?.contentOrNull.orEmpty().split(';') }
                 .map { it.trim() }.filter { it.isNotEmpty() && it != name }.distinct().take(6)
             val ways = (rel["members"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-                .filter { it["type"]?.primitive?.contentOrNull == "way" && it["role"]?.primitive?.contentOrNull != "inner" }
+                // The outer edge only: «subarea» or «enclave» members are other areas inside (M-02).
+                .filter { it["type"]?.primitive?.contentOrNull == "way" && it["role"]?.primitive?.contentOrNull.let { r -> r.isNullOrEmpty() || r == "outer" } }
                 .map { m ->
                     (m["geometry"] as? JsonArray).orEmpty().mapNotNull { g ->
                         val o = g as? JsonObject ?: return@mapNotNull null
@@ -339,10 +343,29 @@ object CityIndex {
             }
             rings += ring
         }
-        // A closed ring is the outline; the longest open chain only when none closed (audit A2-22).
-        val best = rings.filter { it.size > 2 && same(it.first(), it.last()) }.maxByOrNull { it.size }
-            ?: rings.maxByOrNull { it.size } ?: return emptyList()
+        // The closed ring of the largest area is the outline (audit 27 M-02: the most points could be a small curved island).
+        // An open chain only when none closed and its closing chord is no longer than the longest edge the map drew in it:
+        // a gap the map left (Riyadh's Olaya: 137 m against edges up to 1.3 km) closes; a missing stretch (its municipality:
+        // 4.6 km against 2.7 km) would cut across the neighbours and is refused. Measured on the real boundaries, no fixed
+        // distance.
+        val closed = rings.filter { it.size > 2 && same(it.first(), it.last()) }
+        val best = closed.maxByOrNull { ringArea(it) }
+            ?: rings.filter { it.size > 2 && closingGapFits(it) }.maxByOrNull { ringArea(it) } ?: return emptyList()
         return if (best.size > 1 && same(best.first(), best.last())) best.dropLast(1) else best
+    }
+
+    /** The chord from the chain's last point to its first is no longer than the chain's longest edge. */
+    private fun closingGapFits(c: List<DoubleArray>): Boolean {
+        var longest = 0.0
+        for (i in 0 until c.size - 1) longest = maxOf(longest, ZoneGeo.haversineKm(c[i][0], c[i][1], c[i + 1][0], c[i + 1][1]))
+        return ZoneGeo.haversineKm(c.last()[0], c.last()[1], c.first()[0], c.first()[1]) <= longest
+    }
+
+    /** A ring's shoelace area in square degrees, its size for choosing between rings. */
+    private fun ringArea(r: List<DoubleArray>): Double {
+        var a = 0.0
+        for (i in r.indices) { val j = (i + 1) % r.size; a += r[i][1] * r[j][0] - r[j][1] * r[i][0] }
+        return kotlin.math.abs(a) / 2
     }
 
     /** Keeps the [max] corners that carry the shape (smallest triangle areas dropped first). */
@@ -398,11 +421,15 @@ object CityIndex {
         return (0 until n).filter { alive[it] }.map { points[it] }
     }
 
-    fun distanceKm(aLat: Double, aLng: Double, bLat: Double, bLng: Double): Double {
-        val y = (bLat - aLat) * 110.54
-        val x = (bLng - aLng) * 111.32 * cos(app.sabbaq.core.Num.toRadians(aLat))
-        return sqrt(x * x + y * y)
+    // One distance for the zones code (audit 27 D-06: a second flat-earth copy of ZoneGeo's).
+    // A place name's words, worked out once per name, not again for every letter typed (audit 27 N-02.4).
+    private val words = app.sabbaq.core.Platform.concurrentMap<String, List<String>>()
+    private fun wordsOf(c: String): List<String> = words[c] ?: (c.split(' ').map(::core) + c).also {
+        if (words.size > 20_000) words.clear()
+        words[c] = it
     }
+
+    fun distanceKm(aLat: Double, aLng: Double, bLat: Double, bLng: Double): Double = ZoneGeo.haversineKm(aLat, aLng, bLat, bLng)
 
     /** Photon (OpenStreetMap search made for type-ahead) GeoJSON → places. */
     fun parsePhoton(body: String): List<CityPlace> {
@@ -450,7 +477,7 @@ object CityIndex {
         Saved(o["city"]!!.jsonPrimitive.content, GeoBox(b[0], b[1], b[2], b[3]), o["savedAt"]!!.jsonPrimitive.longOrNull!!,
             o["places"]!!.jsonArray.mapNotNull { e ->
                 val p = e as? JsonObject ?: return@mapNotNull null
-                val names = (p["n"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull }.orEmpty()
+                val names = (p["n"] as? JsonArray)?.mapNotNull { it.asPrimitive?.contentOrNull }.orEmpty()
                 val pts = ZoneCacheWarm.corners(p["p"] as? JsonArray ?: JsonArray(emptyList()))
                 if (names.isEmpty() || pts.isEmpty()) null
                 else CityPlace(names, p["k"]?.primitive?.contentOrNull ?: LANDMARK, pts, p["o"]?.primitive?.contentOrNull)

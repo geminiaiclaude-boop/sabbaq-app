@@ -24,6 +24,7 @@ class App : Application() {
         Settings.init(this)
         runCatching { Settings.applyNightMode() }
         app.sabbaq.service.zones.ZoneStore.init(this)
+        app.sabbaq.service.zones.ExcludeZoneAlerts.init(this)
         runCatching { OfferDecisionLogStore.init(this) }
         runCatching { app.sabbaq.stats.OfferStatsStore.init(this) }
         runCatching { NotificationCenter.init(this) }

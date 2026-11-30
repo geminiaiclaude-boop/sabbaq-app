@@ -8,7 +8,7 @@ import app.sabbaq.payments.Payments
  * payment_offer refuses a blocked account (0048), so a closed account's only action on «حسابك موقوف» found no number;
  * the support page already fell back to the public number.
  */
-internal object AdminContact {
+internal object SupportContact {
     /** The digits wa.me takes (audit 04 4.16: a «+» or spaces in the setting made the link fail); null for no number. */
     fun pick(paymentNumber: String?, publicNumber: String?): String? =
         digits(paymentNumber) ?: digits(publicNumber)

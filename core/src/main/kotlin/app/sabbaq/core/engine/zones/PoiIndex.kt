@@ -6,12 +6,10 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
-/** `unit` (ResolvedCoords): the anchored point, every candidate point, the match kind and its precision. */
+/** `unit` (ResolvedCoords): the anchored point, the match kind and its precision. */
 data class ResolvedCoords(
     val point: DoubleArray?,
-    val allPoints: List<DoubleArray>,
     val matchType: String?,
     val precisionM: Double,
 )
@@ -32,7 +30,11 @@ data class SkeletonWords(val drop: Set<String>, val son: Set<String>) {
 class PoiIndex(private val root: JsonObject) {
     private class Slice(val key: String, val tokens: List<String>, val distinct: String?)
 
-    private val slices: List<Slice> = root.keys.mapNotNull { key ->
+    // A «not found» answer kept to stop asking again ({"points":[], "nf":…}) places nothing: it is no name to match
+    // (audit 27 M-05.4: it was indexed and could win a near match over a real place).
+    private val placed: List<String> = root.keys.filter { k -> (root[k] as? JsonObject)?.let { points(it).isNotEmpty() } == true }
+
+    private val slices: List<Slice> = placed.mapNotNull { key ->
         val tokens = tokens(key)
         if (tokens.isEmpty()) null else Slice(key, tokens, distinctToken(tokens))
     }
@@ -42,7 +44,7 @@ class PoiIndex(private val root: JsonObject) {
 
     private fun bySkeleton(words: SkeletonWords): Map<String, List<String>> {
         skeletons?.takeIf { it.first == words }?.let { return it.second }
-        val map = root.keys.mapNotNull { k -> latinSkeleton(k, words)?.let { it to k } }.groupBy({ it.first }, { it.second })
+        val map = placed.mapNotNull { k -> latinSkeleton(k, words)?.let { it to k } }.groupBy({ it.first }, { it.second })
         skeletons = words to map
         return map
     }
@@ -51,7 +53,7 @@ class PoiIndex(private val root: JsonObject) {
      * Builds the spelling index ahead, off the offer's path (audit 08 UPG-08): the first near match built it for every
      * name (41 635 in Riyadh) while an offer waited, and every new cached address made a new index to build again.
      */
-    fun warmSkeletons(words: SkeletonWords) { bySkeleton(words) }
+    fun warmSkeletons(words: SkeletonWords) { bySkeleton(words); codesByPrefix.size }
 
     /**
      * The word-by-word match needs a shared specific word of 4+ letters (tokensMatch) or a near-equal distinct word
@@ -104,7 +106,7 @@ class PoiIndex(private val root: JsonObject) {
                 }
             }
         }
-        if (hits.isEmpty()) return ResolvedCoords(null, emptyList(), null, 500.0)
+        if (hits.isEmpty()) return ResolvedCoords(null, null, 500.0)
         val points = ArrayList<DoubleArray>()
         val precision = ArrayList<Double>()
         // Each point keeps the kind of the hit it came from: the point chosen says how firm it is (audit A2-04).
@@ -114,7 +116,7 @@ class PoiIndex(private val root: JsonObject) {
             val p = precisionM(pts.size, h.kind, h.key)
             for (pt in pts) { points += pt; precision += p; kinds += h.kind }
         }
-        if (points.isEmpty()) return ResolvedCoords(null, emptyList(), null, 500.0)
+        if (points.isEmpty()) return ResolvedCoords(null, null, 500.0)
         val driverKnown = !(driverLat == 0.0 && driverLng == 0.0)
         val candidates: List<Int> = if (maxKm <= 0.0 || !driverKnown) {
             points.indices.toList()
@@ -123,12 +125,14 @@ class PoiIndex(private val root: JsonObject) {
             points.indices.filter { i ->
                 (region >= 0 && region(points[i][0], points[i][1]) == region) ||
                     ZoneGeo.haversineKm(driverLat, driverLng, points[i][0], points[i][1]) <= maxKm
-            }.ifEmpty { return ResolvedCoords(null, emptyList(), hits.first().kind, 500.0) }
+            // A name known only far from the driver places nothing here, and is no exact match that would bar the district
+            // its address names (audit 27 H-01).
+            }.ifEmpty { return ResolvedCoords(null, null, 500.0) }
         }
         val chosen = if (driverKnown) {
             candidates.minByOrNull { ZoneGeo.haversineKm(driverLat, driverLng, points[it][0], points[it][1]) } ?: candidates.first()
         } else candidates.first()
-        return ResolvedCoords(points[chosen], candidates.map { points[it] }, kinds[chosen], precision[chosen])
+        return ResolvedCoords(points[chosen], kinds[chosen], precision[chosen])
     }
 
     /** `item.callback`: the point stored under a national short address, nearest the driver. */
@@ -136,11 +140,15 @@ class PoiIndex(private val root: JsonObject) {
      * The points of other national short addresses in the cache with [code]'s four letters (region, city, district):
      * the district a code names before its own building is known.
      */
+    /** The cached national codes by their four letters, built once with the index (audit 27 H-07.4: a walk over every key). */
+    private val codesByPrefix: Map<String, List<String>> by lazy {
+        root.keys.filter { it.length == 8 && it.take(4).all(Char::isLetter) && it.drop(4).all(Char::isDigit) }.groupBy { it.take(4) }
+    }
+
     fun nationalPrefix(code: String): List<DoubleArray> {
         if (code.length < 8) return emptyList()
-        val prefix = code.substring(0, 4)
-        return root.entries.asSequence().filter { (k, _) -> k.length == code.length && k.startsWith(prefix) && k != code && k.drop(4).all(Char::isDigit) }
-            .flatMap { (_, v) -> (v as? JsonObject)?.let { points(it) }.orEmpty().asSequence() }.take(20).toList()
+        return codesByPrefix[code.substring(0, 4)].orEmpty().asSequence().filter { it != code && it.length == code.length }
+            .flatMap { k -> (root[k] as? JsonObject)?.let { points(it) }.orEmpty().asSequence() }.take(20).toList()
     }
 
     fun nationalCode(code: String, driverLat: Double, driverLng: Double): DoubleArray? {
@@ -205,7 +213,10 @@ class PoiIndex(private val root: JsonObject) {
             val sb = StringBuilder()
             for (raw in text.lowercase().split(NOT_LATIN)) {
                 if (raw.isEmpty() || raw.all { it.isDigit() } || raw in words.drop) continue
-                val word = if (raw in words.son) "bn" else raw.filter { it.isLetter() }
+                val letters = raw.filter { it.isLetter() }
+                // A closing «h» after a vowel is the Arabic «ة»: «Rawdah» and «Rawda» are one name (audit 27 M-05.1).
+                val word = if (raw in words.son) "bn"
+                    else if (letters.length > 3 && letters.last() == 'h' && letters[letters.length - 2] in "aeiou") letters.dropLast(1) else letters
                 for (c in word) {
                     val k = if (c == 'q') 'k' else c
                     if (k in "aeiouy") continue
@@ -233,6 +244,22 @@ class PoiIndex(private val root: JsonObject) {
             return withinEdits(2, x.joinToString(""), y.joinToString(""))
         }
 
+        /** Equal, or one change apart: a letter changed, added, dropped, or two neighbours swapped. */
+        private fun withinOne(a: String, b: String): Boolean {
+            if (a == b) return true
+            if (a.length == b.length) {
+                var i = 0
+                while (i < a.length && a[i] == b[i]) i++
+                var j = a.length - 1
+                while (j > i && a[j] == b[j]) j--
+                return j == i || (j == i + 1 && a[i] == b[j] && a[j] == b[i])
+            }
+            val (s, l) = if (a.length < b.length) a to b else b to a
+            var i = 0
+            while (i < s.length && s[i] == l[i]) i++
+            return s.regionMatches(i, l, i + 1, s.length - i)
+        }
+
         /** `item.observer`: words of 3+ characters that are not only digits. */
         fun tokens(text: String): List<String> =
             text.split(SPLIT).filter { w -> w.length >= 3 && w.any { !it.isDigit() } }.map(::withoutArticle)
@@ -258,7 +285,8 @@ class PoiIndex(private val root: JsonObject) {
         /** `item.controller`: drop the number-only words when the key has digits. */
         fun withoutNumberWords(key: String): String {
             if (key.none { it.isDigit() }) return key
-            val words = key.split(' ')
+            // A comma beside a number is no part of the name (M-05.3: «ali ibn al naqib, 4119» kept «naqib,»).
+            val words = key.replace(',', ' ').replace('،', ' ').split(' ').filter { it.isNotEmpty() }
             val kept = words.filter { w -> w.isEmpty() || w.any { !it.isDigit() } }
             if (kept.size == words.size || kept.isEmpty()) return key
             return kept.joinToString(" ").trim()
@@ -308,6 +336,8 @@ class PoiIndex(private val root: JsonObject) {
         /** `item.builder`: optimal string alignment distance (adjacent swaps count once) ≤ [k]. */
         fun withinEdits(k: Int, a: String, b: String): Boolean {
             if (kotlin.math.abs(a.length - b.length) > k) return false
+            // One edit, the common case, without the three rows (audit 27 N-02.3).
+            if (k == 1) return withinOne(a, b)
             val n = a.length
             val m = b.length
             var prev2 = IntArray(m + 1)
@@ -334,14 +364,14 @@ class PoiIndex(private val root: JsonObject) {
             if (arr != null && arr.isNotEmpty()) {
                 val out = arr.mapNotNull { p ->
                     val o = p as? JsonObject ?: return@mapNotNull null
-                    val lat = o["lat"]?.jsonPrimitive?.doubleOrNull
-                    val lng = o["lng"]?.jsonPrimitive?.doubleOrNull
+                    val lat = o["lat"]?.asPrimitive?.doubleOrNull
+                    val lng = o["lng"]?.asPrimitive?.doubleOrNull
                     if (lat == null || lng == null || lat.isNaN() || lng.isNaN()) null else doubleArrayOf(lat, lng)
                 }
                 if (out.isNotEmpty()) return out
             }
-            val lat = value["lat"]?.jsonPrimitive?.doubleOrNull
-            val lng = value["lng"]?.jsonPrimitive?.doubleOrNull
+            val lat = value["lat"]?.asPrimitive?.doubleOrNull
+            val lng = value["lng"]?.asPrimitive?.doubleOrNull
             return if (lat == null || lng == null || lat.isNaN() || lng.isNaN()) emptyList() else listOf(doubleArrayOf(lat, lng))
         }
 
@@ -349,9 +379,12 @@ class PoiIndex(private val root: JsonObject) {
         // Names of a whole street, square or district, not one building (audit A2-09: «دوار», «ميدان» and «avenue» were not).
         private val BROAD_START = listOf("طريق ", "شارع ", "حي ", "دوار ", "ميدان ", "الطريق ", "الشارع ", "الحي ", "الدوار ", "الميدان ")
         private val BROAD_END = listOf(" street", " road", " rd", " st", " avenue", " ave", " highway", " hwy", " district")
+        private val BROAD_WORDS = setOf("street", "road", "rd", "avenue", "ave", "highway", "hwy", "district", "طريق", "شارع", "حي", "دوار", "ميدان")
 
         fun precisionM(pointCount: Int, kind: String, key: String): Double {
-            val broad = BROAD_START.any { key.startsWith(it) } || BROAD_END.any { key.endsWith(it) } || pointCount > 1
+            // A street word anywhere, not only at the end (M-05.2: «king fahd road, riyadh» ends with its city).
+            val broad = BROAD_START.any { key.startsWith(it) } || BROAD_END.any { key.endsWith(it) } || pointCount > 1 ||
+                key.split(' ', ',', '،').any { it in BROAD_WORDS }
             return when {
                 kind == "exact" && !broad -> 120.0
                 kind == "exact" -> 1500.0

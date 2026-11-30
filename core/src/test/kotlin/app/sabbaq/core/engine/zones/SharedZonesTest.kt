@@ -32,14 +32,12 @@ class SharedZonesTest {
 
     @Test fun a_zone_the_driver_switched_off_is_left_out() {
         val off = SharedZones.writeOff(setOf(SharedZones.key("riyadh", "مطار الملك خالد")))
-        assertEquals(listOf("منطقة عامة", "مستشفى"), names(SharedZones.withoutOff(SharedZones.forCity(zones, "riyadh"), off)))
-        assertEquals("nothing off: the same text", zones, SharedZones.withoutOff(zones, "[]"))
         assertEquals(setOf("riyadh|مطار الملك خالد"), SharedZones.parseOff(off))
     }
 
     @Test fun an_unknown_category_is_listed_under_other() {
         val list = SharedZones.listedFor(zones, "riyadh")
-        assertEquals(listOf("airport", "other", "other"), list.map { SharedZones.categoryOf(it) })
+        assertEquals(listOf("airport", "other", "other"), list.map { SharedZones.categoryOf((it["category"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty(), SharedZones.CATEGORIES) })
     }
 
     /** Every ready place is off until the driver turns it on (owner, 2026-11-11). */

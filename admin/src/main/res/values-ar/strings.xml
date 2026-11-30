@@ -615,6 +615,7 @@
     <string name="ad_delete_the_default_zone">حذف المنطقة الافتراضية</string>
     <string name="ad_driver_zone_limit">حدّ مناطق المستخدم: %1$s</string>
     <string name="ad_default_limit_0_no_limit">الحد الافتراضي: %1$s (0 = بلا حد)</string>
+    <string name="ad_driver_zone_country">الدولة: %1$s (تُطبَّق أماكنها الجاهزة على هذا السائق)</string>
     <string name="ad_this_driver_s_limit_empty">حد هذا السائق (فارغ = الافتراضي)</string>
     <string name="ad_shown_as_a_popup_in">يظهر نافذةً في وسط التطبيق، مرة واحدة لكل سائق، عند فتحه سبّاق بعد البث. الروابط في النص قابلة للضغط.</string>
     <string name="ad_sabbaq_code_to_set_a">رمز سبّاق لتعيين كلمة مرور جديدة: %1$s — اكتبه في صفحة الدخول بعد «نسيت كلمة المرور؟» خلال 30 دقيقة، ولا تعطه لأحد.</string>
@@ -699,6 +700,17 @@
     <string name="ad_ask_places_on">تُسأل Google حينها عن أسماء المناطق أيضًا، وهي مدفوعة وتُحسب من الحد الشهري.</string>
     <string name="ad_ask_places_off_t">إطفاء أسماء Google Places؟</string>
     <string name="ad_ask_places_off">تأتي أسماء المناطق حينها من المصادر المجانية فقط.</string>
+    <string name="ad_ask_discard_t">تجاهل التعديلات غير المحفوظة؟</string>
+    <string name="ad_ask_discard">إعادة التحميل تعيد المناطق كما نُشرت، ويضيع ما غيّرته ولم تحفظه.</string>
+    <string name="ad_ask_share_on_t">مشاركة عناوين الجوالات؟</string>
+    <string name="ad_ask_share_on">العنوان الذي يضعه جوالا شخصين مختلفين في المكان نفسه يُخدم لكل السائقين.</string>
+    <string name="ad_ask_share_off_t">إيقاف مشاركة عناوين الجوالات؟</string>
+    <string name="ad_ask_share_off">تتوقف الجوالات عن إرسال العناوين، ويبقى المشترك المحفوظ حتى ينتهي عمره أو يُنسى.</string>
+    <string name="ad_ask_key_remove_t">إزالة مفتاح Google؟</string>
+    <string name="ad_ask_key_remove">يتوقف البحث المدفوع في Google لكل الأسطول حتى يُدخل مفتاح جديد.</string>
+    <string name="ad_geocode_key_remove">إزالة المفتاح</string>
+    <string name="ad_geocode_share">مشاركة العناوين التي تضعها الجوالات</string>
+    <string name="ad_geocode_share_counts">المحفوظ: %1$d من Google، و%2$d من الجوالات، و%3$d يدويًا · الأصوات %4$d · المختلف عليها %5$d</string>
     <string name="ad_ask_release_t">نشر هذا التحديث؟</string>
     <string name="ad_ask_release">تُعرض النسخة %1$s على كل الهواتف.</string>
     <string name="ad_ask_release_blocked">يتوقف القبول عند %1$s على نسخة أقدم من الحد الأدنى الجديد حتى يحدّثوا.</string>
@@ -795,7 +807,7 @@
     <string name="pl_none">لا قياسات بعد: ترسلها النسخة القادمة وما بعدها، مرة كل 6 ساعات.</string>
     <string name="pl_addresses">عناوين جديدة بحث عنها سبّاق</string>
     <string name="pl_addresses_value">%1$d من %2$d سائق</string>
-    <string name="pl_firm">عُرف موقعها من أول مرة (اسم مطابق أو رمز)</string>
+    <string name="pl_firm">عُرف موقعها من أول مرة (اسم مطابق أو رمز أو حي)</string>
     <string name="pl_fuzzy">بتخمين من إملاء قريب (لا يُرفض به طلب)</string>
     <string name="pl_unplaced">لم يُعرف موقعها أول مرة</string>
     <string name="pl_pct_of">%1$d%% (%2$d)</string>

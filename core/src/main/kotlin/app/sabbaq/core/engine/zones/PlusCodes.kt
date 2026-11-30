@@ -23,7 +23,14 @@ object PlusCodes {
 
     /** The national short address in [text], lower-cased (`ja.connect` regex group 1). */
     fun nationalCode(text: String?): String? =
-        text?.takeIf { it.isNotBlank() }?.let { NATIONAL.find(it)?.groupValues?.get(1)?.lowercase() }
+        text?.takeIf { it.isNotBlank() }?.let { t ->
+            NATIONAL.findAll(t).map { it.groupValues[1] }.firstOrNull { it.take(4) !in NOT_A_CODE }?.lowercase()
+        }
+
+    // English words a sign writes in capitals before a number: «GATE1234», «EXIT2030» are no national address (audit 27
+    // M-06). A real code's four letters are a region and city abbreviation, never one of these.
+    private val NOT_A_CODE = setOf("EXIT", "GATE", "DOOR", "UNIT", "ROOM", "SHOP", "FLAT", "TOWR", "TOWER", "BLDG", "VILA",
+        "VILLA", "HALL", "ZONE", "AREA", "PARK", "LANE", "ROAD", "PLOT", "LEVL", "FLOR", "WING", "BLOK", "BOOT", "CODE")
 
     /**
      * `ja.connect`: the first Plus Code in [text] that decodes to an area no wider than 250 m;
@@ -68,7 +75,12 @@ object PlusCodes {
         return first < 180 && second < 360
     }
 
-    private fun isShort(code: String): Boolean = isValid(code) && code.indexOf('+') in 1..7
+    /**
+     * A short code as maps write it: 4 or 6 characters before «+» and a letter among them (audit 27 H-03: «25+45» and
+     * «24+99» on a card are sums or times, and were read as a 15 m point near the driver).
+     */
+    private fun isShort(code: String): Boolean =
+        isValid(code) && code.indexOf('+') in setOf(4, 6) && code.any { it.isLetter() } && code.length - code.indexOf('+') - 1 >= 2
 
     /** Decodes a full code to the centre of its area. */
     private fun decode(code: String): Area? {

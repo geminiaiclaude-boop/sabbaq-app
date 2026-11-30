@@ -8,7 +8,6 @@ data class Decision(
     val matchedDestination: Boolean,
     val reason: String?,
     val diagnostic: String? = null,
-    val zoneEvidence: app.sabbaq.core.engine.zones.ZoneEvidence? = null,
     /** Set by [DecisionEngine.conditions] when the driver's conditions passed to the zone stage, which runs on the phone. */
     val zoneStage: Boolean = false,
 )
@@ -40,7 +39,7 @@ object DecisionEngine {
         // The zone stage still runs on a rejected offer for its address lookups, but a price or time rejection keeps
         // its own reason: field telemetry blamed «destination unknown» for offers the price had turned down.
         if (!plain.accept && config.policy.decision.keepConditionReason) return plain
-        zone.rejectReason?.let { return Decision(false, plain.matchedPrice, plain.matchedTime, plain.matchedDestination, it, zone.diagnostic, zone.evidence) }
+        zone.rejectReason?.let { return Decision(false, plain.matchedPrice, plain.matchedTime, plain.matchedDestination, it, zone.diagnostic) }
         return plain.copy(diagnostic = zone.diagnostic)
     }
 

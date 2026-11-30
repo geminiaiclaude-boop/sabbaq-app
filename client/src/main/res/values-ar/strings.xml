@@ -764,6 +764,7 @@
     <string name="zone_home_sub">اقبل فقط الطلبات المتجهة نحو النقطة التي تختارها</string>
     <string name="zone_home_set">النقطة محددة</string>
     <string name="zone_home_not_set">لم تُحدد نقطة بعد</string>
+    <string name="zone_home_clear">مسح النقطة</string>
     <string name="zone_home_angle">زاوية مسموحة</string>
     <string name="zone_open_map">افتح الخريطة</string>
     <string name="zone_map_hint_home">اضغط على الخريطة لاختيار النقطة التي تتجه إليها.</string>
@@ -1147,6 +1148,7 @@
     <string name="zk_go_intro">ارسم الأماكن التي تريد أن تنتهي فيها طلباتك. يقبل سبّاق الطلب متى كانت وجهته داخل إحداها.</string>
     <string name="zk_avoid_intro">ارسم الأماكن التي لا تريد الذهاب إليها. يرفض سبّاق الطلب متى كانت وجهته داخل إحداها.</string>
     <string name="zk_gov_intro">مطارات ومستشفيات وسفارات ونقاط تفتيش في مدينتك رسمتها الإدارة. شغّل ما تريد أن يرفض سبّاق الطلبات المتجهة إليه.</string>
+    <string name="zk_gov_empty">لم تصل أماكن جاهزة إلى جوالك بعد. تصل مع مناطق الإدارة لدولتك.</string>
     <string name="zk_card_go">يقبل سبّاق فقط الطلبات التي تنتهي داخل الأماكن التي ترسمها.</string>
     <string name="zk_card_avoid">يرفض سبّاق الطلبات المتجهة إلى الأماكن التي ترسمها.</string>
     <string name="zk_card_gov">مطارات ومستشفيات وسفارات ونقاط تفتيش في مدينتك. كل مكان متوقف حتى تشغّله.</string>
@@ -1233,6 +1235,7 @@
     <string name="upd_fail_not_newer">النسخة على جوالك هي هذه أو أحدث منها.</string>
     <string name="upd_open_download">فتح صفحة التحميل</string>
     <string name="map_pack_failed">تعذّر تنزيل خريطة المدينة دون اتصال؛ تظهر الخريطة من الإنترنت في الأثناء.</string>
+    <string name="map_pack_failed_space">خريطة المدينة دون اتصال تحتاج مساحة أكبر على جوالك؛ تظهر الخريطة من الإنترنت حتى ذلك الحين.</string>
     <string name="zp_tab_all">الكل (%1$d)</string>
     <string name="acc_sessions_title">الجوالات المسجّل دخولها</string>
     <string name="acc_sessions_sub">كل جوال دخل حسابك الآن. إن رأيت جوالًا لا تعرفه أنهِ دخوله.</string>

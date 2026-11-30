@@ -249,7 +249,7 @@ fun LoginScreen(
     }
 
     /** An administrator in the administration app: kept signed in for its next start, no licence asked. */
-    fun completeAdminLogin() {
+    fun completeRestrictedSignIn() {
         // A session that could not be kept is said (audit 18 M2): the panel opens, and the next start asks to sign in.
         val kept = AndroidSettings.Secure.getString(context.contentResolver, AndroidSettings.Secure.ANDROID_ID)
             ?.takeIf { it.isNotBlank() }?.let { SupabaseClient.keepSession(it) } == true
@@ -276,18 +276,18 @@ fun LoginScreen(
     LaunchedEffect(Unit) { if (offer == null && !restrictedSignIn) refreshPublicOffer() }
 
     /** The administration app: the server says whether this account is an administrator; nobody else enters. */
-    fun checkAdmin(token: String) {
+    fun checkRestricted(token: String) {
         journey = AuthJourney.CheckingAccess
         scope.launch {
             try {
-                val adminResult = restricted?.check?.invoke(token) ?: Result.success(false)
+                val restrictedResult = restricted?.check?.invoke(token) ?: Result.success(false)
                 when {
-                    adminResult.isFailure -> {
+                    restrictedResult.isFailure -> {
                         // The server session ends too, not only this phone's copy (audit 18 M2).
                         SupabaseClient.revokeSession()
                         errorMessage = context.getString(R.string.login_err_confirm_account)
                     }
-                    adminResult.getOrThrow() -> completeAdminLogin()
+                    restrictedResult.getOrThrow() -> completeRestrictedSignIn()
                     else -> {
                         // Google sign-in made a server session (and a driver profile) for this account: the session
                         // ends on the server too; the profile stays, as for any account that signed in once.
@@ -307,7 +307,7 @@ fun LoginScreen(
     }
 
     fun checkRoleAndLicense(token: String) {
-        if (restrictedSignIn) return checkAdmin(token)
+        if (restrictedSignIn) return checkRestricted(token)
         journey = AuthJourney.CheckingLicense
         scope.launch {
             try {

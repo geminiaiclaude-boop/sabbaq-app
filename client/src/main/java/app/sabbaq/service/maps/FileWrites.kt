@@ -31,11 +31,22 @@ internal object FileWrites {
 
     /** Writes [text] beside [file] and moves it in place: a killed process leaves the old file or the new, never half. */
     fun writeAtomic(file: File, text: String): Boolean {
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(text)
-        if (tmp.renameTo(file)) return true
-        // Some file systems refuse a rename over an existing file.
-        file.delete()
-        return tmp.renameTo(file).also { if (!it) tmp.delete() }
+        // Its own temporary file (audit 28 M-07: two writers of the same file shared one «.tmp» and could move in each
+        // other's half), the folder made if missing, the bytes on disk before the move, and no temporary left behind.
+        val dir = file.absoluteFile.parentFile ?: return false
+        if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) return false
+        val tmp = File.createTempFile(file.name + ".", ".tmp", dir)
+        try {
+            java.io.FileOutputStream(tmp).use { out ->
+                out.write(text.toByteArray(Charsets.UTF_8))
+                out.fd.sync()
+            }
+            if (tmp.renameTo(file)) return true
+            // Some file systems refuse a rename over an existing file.
+            file.delete()
+            return tmp.renameTo(file)
+        } finally {
+            if (tmp.exists()) tmp.delete()
+        }
     }
 }

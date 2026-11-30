@@ -57,6 +57,24 @@ object AdminZones {
      * Every zone with a lasting id (SharedZones.idOf): one it has is kept, a zone without one gets a new one. Drivers'
      * switches follow the id, so a corrected name no longer turns a place off (audit A2-19).
      */
+    /**
+     * The list typed as text over the one on screen (audit 29 H-05: a pasted list without ids gave every place a new id,
+     * so each driver's switches for them stopped applying). A place without an id takes the one of the place it was:
+     * the same outline, else the same name in the same city; an id is given once.
+     */
+    fun keepIds(before: List<app.sabbaq.ui.EditableZone>, after: List<app.sabbaq.ui.EditableZone>): List<app.sabbaq.ui.EditableZone> {
+        val taken = after.mapNotNull { it.id.takeIf(String::isNotEmpty) }.toHashSet()
+        val free = before.filter { it.id.isNotEmpty() && it.id !in taken }.toMutableList()
+        return after.map { z ->
+            if (z.id.isNotEmpty()) return@map z
+            val match = free.firstOrNull { it.points == z.points }
+                ?: free.firstOrNull { it.city == z.city && it.name.trim().equals(z.name.trim(), ignoreCase = true) }
+                ?: return@map z
+            free.remove(match)
+            z.copy(id = match.id)
+        }
+    }
+
     internal fun withIds(zones: JsonArray): JsonArray = JsonArray(zones.map { e ->
         val o = e as? kotlinx.serialization.json.JsonObject ?: return@map e
         if (app.sabbaq.core.engine.zones.SharedZones.idOf(o).isNotEmpty()) o

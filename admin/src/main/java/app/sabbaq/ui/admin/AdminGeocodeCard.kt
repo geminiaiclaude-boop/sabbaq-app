@@ -58,6 +58,7 @@ internal fun AdminGeocodeCard(session: AdminSession) {
     }
 
     var places by remember { mutableStateOf<AdminRepository.PlacesSettings?>(null) }
+    var share by remember { mutableStateOf<AdminRepository.GeocodeShare?>(null) }
     var placesFailed by remember { mutableStateOf(false) }
 
     // How often a destination's place is found on the phones (0119): the measure of whether paid Google lookups are needed.
@@ -70,6 +71,8 @@ internal fun AdminGeocodeCard(session: AdminSession) {
             val g = async { AdminRepository.geocodeSettings() }
             val p = async { AdminRepository.placesSettings() }
             val l = async { AdminRepository.placeLookups(7) }
+            val s = async { AdminRepository.geocodeShare() }
+            share = s.await().getOrNull()
             Triple(g.await(), p.await(), l.await())
         }
         val failures = ArrayList<String>()
@@ -145,6 +148,35 @@ internal fun AdminGeocodeCard(session: AdminSession) {
         }
         if (placesFailed) Text(stringResource(R.string.ad_load_failed_retry), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.error)
+        // The phones' shared addresses: what is kept and the switch that stops them (audit 29 M-04).
+        share?.let { sh ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.ad_geocode_share), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                Switch(checked = sh.enabled, enabled = !busy, modifier = Modifier.testTag("admin-geocode-share"), onCheckedChange = { on ->
+                    asking = AdminAsk(if (on) AdminAsk.Kind.SHARE_ON else AdminAsk.Kind.SHARE_OFF) {
+                        scope.launch {
+                            busy = true
+                            AdminRepository.geocodeShare(on).fold({ share = it; message = success(if (ar) "حُفظت مشاركة العناوين." else "Address sharing was saved.") },
+                                { message = session.failureOf(it, if (ar) "لم نتأكد من الحفظ؛ أعد التحميل." else "We could not confirm the save; reload.") })
+                            busy = false
+                        }
+                    }
+                })
+            }
+            Text(stringResource(R.string.ad_geocode_share_counts, sh.google, sh.phones, sh.manual, sh.votes, sh.disputed),
+                style = MaterialTheme.typography.bodySmall, color = if (sh.disputed > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (state?.hasKey == true) SabbaqButton(stringResource(R.string.ad_geocode_key_remove), style = SabbaqButtonStyle.Secondary, enabled = !busy,
+            modifier = Modifier.testTag("admin-geocode-key-remove"), onClick = {
+                asking = AdminAsk(AdminAsk.Kind.KEY_REMOVE) {
+                    scope.launch {
+                        busy = true
+                        AdminRepository.removeGeocodeKey().fold({ show(it); message = success(if (ar) "أُزيل مفتاح Google." else "The Google key was removed.") },
+                            { message = session.failureOf(it, if (ar) "لم نتأكد من الحفظ؛ أعد التحميل." else "We could not confirm the save; reload.") })
+                        busy = false
+                    }
+                }
+            })
         AdminNoticeLine(message)
         SabbaqButton(stringResource(R.string.ad_save_geocoding_settings), enabled = state != null && !busy, busy = busy,
             busyText = stringResource(app.sabbaq.R.string.ma_logout_saving_btn), modifier = Modifier.testTag("admin-geocode-save"), onClick = {

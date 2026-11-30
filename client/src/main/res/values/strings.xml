@@ -757,6 +757,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="zone_home_sub">Accept only orders going toward your chosen point</string>
     <string name="zone_home_set">Point set</string>
     <string name="zone_home_not_set">No point set yet</string>
+    <string name="zone_home_clear">Clear the point</string>
     <string name="zone_home_angle">Allowed angle</string>
     <string name="zone_open_map">Open map</string>
     <string name="zone_map_hint_home">Tap the map to choose the point you are heading to.</string>
@@ -1140,6 +1141,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="zk_go_intro">Draw the places you want your rides to end in. Sabbaq accepts an offer whose destination is inside one of them.</string>
     <string name="zk_avoid_intro">Draw the places you do not want to go to. Sabbaq rejects an offer whose destination is inside one of them.</string>
     <string name="zk_gov_intro">Airports, hospitals, embassies and checkpoints in your city, drawn by the administration. Switch on the ones you want Sabbaq to turn down offers to.</string>
+    <string name="zk_gov_empty">No ready places have reached your phone yet. They come with the administration’s zones for your country.</string>
     <string name="zk_card_go">Sabbaq accepts only offers that end inside the places you draw.</string>
     <string name="zk_card_avoid">Sabbaq rejects offers heading into the places you draw.</string>
     <string name="zk_card_gov">Airports, hospitals, embassies and checkpoints in your city. Each is off until you switch it on.</string>
@@ -1226,6 +1228,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="upd_fail_not_newer">The version on this phone is already this one or newer.</string>
     <string name="upd_open_download">Open the download page</string>
     <string name="map_pack_failed">The offline city map could not be downloaded; the map shows from the internet meanwhile.</string>
+    <string name="map_pack_failed_space">The offline city map needs more free space on your phone; the map shows from the internet meanwhile.</string>
     <string name="zp_tab_all">All (%1$d)</string>
     <string name="acc_sessions_title">Phones signed in</string>
     <string name="acc_sessions_sub">Every phone signed in to your account now. End any you do not know.</string>

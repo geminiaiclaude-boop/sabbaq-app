@@ -86,7 +86,6 @@ object CityIndexStore {
     private const val DISTRICTS_FILE = "city_districts.json"
     private const val NAMES_FILE = "city_names.json"
     private const val NAMES_STATE_FILE = "city_names.sha"
-    private const val MONTH_MS = 30L * 24 * 3600 * 1000
     private const val DISTRICTS_STATE_FILE = "city_districts.sha"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
@@ -218,17 +217,21 @@ object CityIndexStore {
      */
     private suspend fun ensureDistricts(context: Context, city: String, box: GeoBox): Boolean {
         val stored = storedDistricts(context)
-        val pack = MapPackStore.currentCity(context)?.takeIf { it.id == city }
+        // The driver's city pack by itself (audit 28 C-01: its id «riyadh» was compared with the city's Arabic name
+        // «الرياض», never equal, so no phone ever took the prebuilt districts file and every one asked Overpass).
+        // Stored under the pack's id, as the names file is; a city without a pack keeps its name.
+        val pack = MapPackStore.currentCity(context)
+        val cityKey = pack?.id ?: city
         val (storedSha, refusedSha) = districtsState(context)
         val wanted = pack?.districts_sha256
-        val fresh = stored != null && stored.first == city && stored.third.isNotEmpty() &&
-            !app.sabbaq.core.maps.MapPacks.namesNeedDownload(city, wanted, stored.first, storedSha, refusedSha, stored.second, System.currentTimeMillis())
+        val fresh = stored != null && stored.first == cityKey && stored.third.isNotEmpty() &&
+            !app.sabbaq.core.maps.MapPacks.namesNeedDownload(cityKey, wanted, stored.first, storedSha, refusedSha, stored.second, System.currentTimeMillis())
         if (fresh) return true
         // Sabbaq's storage first: the city's prebuilt file arrives in seconds; the public map servers
         // (22-40 s, often nothing) stay the fallback for a city without one.
         val body = pack?.let { MapPackStore.districts(it.id, wanted) }
         val bodySha = body?.let(::sha256)
-        if (wanted != null && bodySha != null && bodySha != wanted && stored?.first == city && stored.third.isNotEmpty()) {
+        if (wanted != null && bodySha != null && bodySha != wanted && stored?.first == cityKey && stored.third.isNotEmpty()) {
             // The manifest names a file the storage does not serve yet: keep the stored one until the next manifest.
             saveDistrictsState(context, storedSha, wanted)
             return true
@@ -242,10 +245,12 @@ object CityIndexStore {
         if (list.isEmpty()) return false
         // Saved under the city's name and the download time, so a stored file is kept a month whatever its build date.
         val now = System.currentTimeMillis()
-        val written = runCatching { app.sabbaq.service.maps.FileWrites.writeAtomic(districtsFile(context), CityIndex.encodeDistricts(city, now, list)) }.getOrDefault(false)
-        districts.set(Triple(city, now, list))
+        val written = runCatching { app.sabbaq.service.maps.FileWrites.writeAtomic(districtsFile(context), CityIndex.encodeDistricts(cityKey, now, list)) }.getOrDefault(false)
+        districts.set(Triple(cityKey, now, list))
         // As the names file: the SHA only with its file on disk (audit M-09).
-        if (written) saveDistrictsState(context, bodySha, if (wanted != null && bodySha != wanted) wanted else null)
+        // Refused only when the file came and did not match (audit 28 M-05: storage out of reach for a moment, the
+        // public map servers answering, marked the city's file refused until the next manifest).
+        if (written) saveDistrictsState(context, bodySha, if (wanted != null && bodySha != null && bodySha != wanted) wanted else null)
         TelemetryRepository.regionSoon()
         return true
     }
@@ -291,8 +296,14 @@ object CityIndexStore {
         }
         if (!lock.tryLock()) return@withContext false
         try {
-            val (name, box) = cityAround(here[0], here[1]) ?: return@withContext false
-            val body = ZoneWarmer.overpassBody(CityIndex.overpassQuery(box), readTimeoutMs = 90_000) ?: return@withContext false
+            // Sabbaq's own files for the city pack first, whatever the public map servers do (audit 28 H-07: the names and
+            // districts waited on Overpass, often 40 s and nothing, though their files were seconds away).
+            val pack = MapPackStore.currentCity(context)
+            val ownFiles = pack?.let { p ->
+                ensureNames(context) and ensureDistricts(context, p.id, stored?.box ?: GeoBox(p.south, p.west, p.north, p.east))
+            }
+            val (name, box) = cityAround(here[0], here[1]) ?: return@withContext ownFiles == true
+            val body = ZoneWarmer.overpassBody(CityIndex.overpassQuery(box), readTimeoutMs = 90_000) ?: return@withContext ownFiles == true
             val places = CityIndex.parse(body)
             if (places.isEmpty()) return@withContext false
             val now = System.currentTimeMillis()
@@ -355,7 +366,7 @@ object CityIndexStore {
             ?: if (CityIndex.overpassGaveUp(body)) Outline.Unreachable else Outline.NotMapped
     }
 
-    suspend fun outline(osm: String, lat: Double, lng: Double, withDistrict: Boolean = true): List<DoubleArray> = withContext(Dispatchers.IO) {
+    private suspend fun outline(osm: String, lat: Double, lng: Double, withDistrict: Boolean = true): List<DoubleArray> = withContext(Dispatchers.IO) {
         if (!Regex("^[NWR][0-9]{1,12}$").matches(osm)) return@withContext emptyList()
         // A district searched by name is often only a point (a node has no boundary): the boundary
         // is then the district relation that contains that point.
@@ -369,7 +380,7 @@ object CityIndexStore {
     }
 
     /** The district boundary around a point, from the map's administrative areas; null when none is mapped. */
-    suspend fun containingDistrict(lat: Double, lng: Double): Pair<String, List<DoubleArray>>? = withContext(Dispatchers.IO) {
+    private suspend fun containingDistrict(lat: Double, lng: Double): Pair<String, List<DoubleArray>>? = withContext(Dispatchers.IO) {
         val body = ZoneWarmer.overpassFirst(CityIndex.containingDistrictQuery(lat, lng)) ?: return@withContext null
         CityIndex.containingDistrict(body)
     }
@@ -408,25 +419,52 @@ object CityIndexStore {
     suspend fun freshLocation(context: Context): DoubleArray? {
         if (!DriverLocationTracker.hasPermission(context)) return null
         val m = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
-        val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).filter { runCatching { m.isProviderEnabled(it) }.getOrDefault(false) }
-        var fix: Location? = null
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && providers.isNotEmpty()) {
-            fix = withTimeoutOrNull(10_000L) {
-                suspendCancellableCoroutine { cont ->
-                    val signal = android.os.CancellationSignal()
-                    cont.invokeOnCancellation { signal.cancel() }
+        val providers = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER).filter { runCatching { m.isProviderEnabled(it) }.getOrDefault(false) }
+        // Every enabled provider at once, the first answer wins (audit 28 M-06: GPS alone was asked, so indoors the
+        // driver waited the full 10 s though the network answers in a moment; with approximate location only GPS threw
+        // and nothing was tried; below Android 11 no live fix was asked at all). One provider refusing leaves the others.
+        var fix: Location? = if (providers.isEmpty()) null else withTimeoutOrNull(10_000L) {
+            suspendCancellableCoroutine<Location?> { cont ->
+                val left = java.util.concurrent.atomic.AtomicInteger(providers.size)
+                val cleanups = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+                fun done(loc: Location?) {
+                    if (loc == null && left.decrementAndGet() > 0) return
+                    if (cont.isActive) { cont.resume(loc); cleanups.forEach { runCatching { it() } } }
+                }
+                cont.invokeOnCancellation { cleanups.forEach { runCatching { it() } } }
+                for (provider in providers) {
                     runCatching {
-                        m.getCurrentLocation(providers.first(), signal, context.mainExecutor) { loc -> if (cont.isActive) cont.resume(loc) }
-                    }.onFailure { if (cont.isActive) cont.resume(null) }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            val signal = android.os.CancellationSignal()
+                            cleanups += { signal.cancel() }
+                            m.getCurrentLocation(provider, signal, context.mainExecutor) { loc -> done(loc) }
+                        } else {
+                            val listener = object : android.location.LocationListener {
+                                override fun onLocationChanged(location: Location) = done(location)
+                                @Deprecated("Deprecated in Java")
+                                override fun onStatusChanged(p: String?, s: Int, e: android.os.Bundle?) = Unit
+                                override fun onProviderEnabled(p: String) = Unit
+                                override fun onProviderDisabled(p: String) = done(null)
+                            }
+                            cleanups += { m.removeUpdates(listener) }
+                            m.requestLocationUpdates(provider, 0L, 0f, listener, android.os.Looper.getMainLooper())
+                        }
+                    }.onFailure { done(null) }
                 }
             }
         }
+        var fixAt = System.currentTimeMillis()
         if (fix == null) {
+            // A remembered fix keeps its own age, and one older than the tracker accepts (30 minutes) is not taken.
+            val now = android.os.SystemClock.elapsedRealtimeNanos()
             fix = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
-                .mapNotNull { runCatching { m.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }
+                .mapNotNull { runCatching { m.getLastKnownLocation(it) }.getOrNull() }
+                .filter { (now - it.elapsedRealtimeNanos) / 1_000_000L <= 30 * 60_000L }
+                .maxByOrNull { it.elapsedRealtimeNanos }
+            fix?.let { fixAt = System.currentTimeMillis() - (now - it.elapsedRealtimeNanos) / 1_000_000L }
         }
-        return fix?.let {
-            ZoneStore.saveDriverLocation(it.latitude, it.longitude)
+        return fix?.takeIf { app.sabbaq.core.engine.zones.FixChoice.usable(it.latitude, it.longitude) }?.let {
+            ZoneStore.saveDriverLocation(it.latitude, it.longitude, fixAt)
             doubleArrayOf(it.latitude, it.longitude)
         } ?: ZoneStore.driverLocation()
     }

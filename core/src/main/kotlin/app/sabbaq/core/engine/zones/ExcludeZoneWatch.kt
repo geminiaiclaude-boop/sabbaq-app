@@ -19,6 +19,12 @@ class ExcludeZoneWatch(private val nowMs: () -> Long) {
     private val accepted = LinkedHashMap<String, Long>()
     private val warned = LinkedHashMap<String, Long>()
 
+    /** Forgets every accepted ride and warning (another account). */
+    fun clear() {
+        accepted.clear()
+        warned.clear()
+    }
+
     /** `Mb.connect`: exclude zones are on and at least one usable zone applies (own, or the global list unless opted out). */
     fun applies(config: EngineConfig): Boolean =
         (config.destExcludeZonesEnabled && ZoneGeo.hasZones(config.destExcludeZonesJson)) ||
@@ -29,24 +35,37 @@ class ExcludeZoneWatch(private val nowMs: () -> Long) {
      * a point nearer the edge than its precision, or a broad one (over 200 m) inside, is no warning; the stage does not
      * reject on it either, and a false «inside an excluded zone» can make the driver cancel a good ride.
      */
-    fun inside(config: EngineConfig, lat: Double, lng: Double, precisionM: Double = 0.0): Boolean {
+    fun inside(config: EngineConfig, lat: Double, lng: Double, precisionM: Double = 0.0, driver: DoubleArray? = null): Boolean {
         fun surely(json: String): Boolean {
             val edge = ZoneGeo.edgeDistance(lat, lng, json) ?: return false
             return edge.inside && edge.km * 1000.0 >= precisionM && precisionM <= BROAD_M
         }
         if (config.destExcludeZonesEnabled && surely(config.destExcludeZonesJson)) return true
-        return config.sharedZonesOn && surely(config.globalDestExcludeZonesJson)
+        // The shared places the zone stage applies: near the driver, as ZoneEngine filters them (audit 27 M-08).
+        val shared = driver?.takeIf { !(it[0] == 0.0 && it[1] == 0.0) }
+            ?.let { ZoneGeo.nearDriver(config.globalDestExcludeZonesJson, it[0], it[1], config.globalZoneProximityKm) }
+            ?: config.globalDestExcludeZonesJson
+        return config.sharedZonesOn && surely(shared)
     }
 
     /** Remembers an accepted destination for the geocoder path (two hours, 64 entries). */
     @app.sabbaq.core.Synced
     fun recordAccepted(destination: String) {
-        val key = DecisionEngine.fold(destination)
-        if (key.isEmpty()) return
-        accepted.remove(key)
-        accepted[key] = nowMs()
+        val keys = listOfNotNull(DecisionEngine.fold(destination).takeIf { it.isNotEmpty() }, codeKey(destination))
+        if (keys.isEmpty()) return
+        val now = nowMs()
+        for (key in keys) { accepted.remove(key); accepted[key] = now }
         while (accepted.size > MAX_ENTRIES) accepted.remove(accepted.keys.first())
     }
+
+    /**
+     * The address's national short code as a key of its own (audit 27 H-05): the geocoder places «…، RRRD2929» by its
+     * code alone and reports the code, which matched no accepted destination, so no warning ever followed it.
+     */
+    private fun codeKey(text: String): String? = PlusCodes.nationalCode(text)?.let { "code:$it" }
+
+    /** One key per place for the warning: its code when it has one, else its folded words. */
+    private fun warnKey(text: String): String = codeKey(text) ?: DecisionEngine.fold(text)
 
     /** The accepted destinations still inside the two-hour window, to keep across a restart of the process. */
     @app.sabbaq.core.Synced
@@ -63,18 +82,19 @@ class ExcludeZoneWatch(private val nowMs: () -> Long) {
     /** `Mb.execute`: [destination] was accepted within the last two hours. */
     @app.sabbaq.core.Synced
     fun acceptedRecently(destination: String): Boolean {
-        val at = accepted[DecisionEngine.fold(destination)] ?: return false
+        val at = accepted[DecisionEngine.fold(destination)] ?: codeKey(destination)?.let { accepted[it] } ?: return false
         return nowMs() - at in 0..ACCEPT_WINDOW_MS
     }
 
     /** `Mb.observer`: true the first time an address warns in 30 minutes, and records it. */
     @app.sabbaq.core.Synced
     fun claimWarning(destination: String): Boolean {
-        val key = DecisionEngine.fold(destination)
+        val key = warnKey(destination)
         if (key.isEmpty()) return false
         val now = nowMs()
         warned[key]?.let { if (now - it in 0 until WARN_DEDUPE_MS) return false }
-        if (warned.size >= MAX_ENTRIES) warned.minByOrNull { it.value }?.let { warned.remove(it.key) }
+        // A key already there is renewed, not a reason to drop another (M-08).
+        if (key !in warned && warned.size >= MAX_ENTRIES) warned.minByOrNull { it.value }?.let { warned.remove(it.key) }
         warned[key] = now
         return true
     }
@@ -93,10 +113,12 @@ class ExcludeZoneWatch(private val nowMs: () -> Long) {
      * One attempt (`Mb.process`): [point] is where the cache or the network placed [destination]
      * on attempt [attempt] (0-based), or null when it is still unknown.
      */
-    fun attempt(config: EngineConfig, destination: String, attempt: Int, point: DoubleArray?, precisionM: Double = 0.0): Step = when {
-        !applies(config) -> Step.Done
+    fun attempt(config: EngineConfig, destination: String, attempt: Int, point: DoubleArray?, precisionM: Double = 0.0,
+                driver: DoubleArray? = null): Step = when {
+        // A negative attempt is no attempt (audit 27 M-08).
+        !applies(config) || attempt < 0 -> Step.Done
         point == null -> if (attempt < RETRY_DELAYS_MS.size) Step.Retry(RETRY_DELAYS_MS[attempt]) else Step.Done
-        inside(config, point[0], point[1], precisionM) && claimWarning(destination) -> Step.Warn
+        inside(config, point[0], point[1], precisionM, driver) && claimWarning(destination) -> Step.Warn
         else -> Step.Done
     }
 

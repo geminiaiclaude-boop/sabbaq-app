@@ -6,7 +6,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * The administration's default exclude zones (migrations 0017, 0022) as one driver gets them: the
@@ -25,8 +24,6 @@ object SharedZones {
     private fun JsonObject.text(key: String): String = (this[key] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
 
     fun cityOf(zone: JsonObject): String = zone.text("city")
-
-    fun categoryOf(zone: JsonObject): String = zone.text("category").takeIf { it in CATEGORIES } ?: "other"
 
     /** A tab the administration added beside the built-in ones (migration 0121): its id and its name in both languages. */
     data class Category(val id: String, val ar: String, val en: String)
@@ -83,13 +80,14 @@ object SharedZones {
     fun forCity(zonesJson: String, city: String?): String {
         if (city.isNullOrBlank()) return zonesJson
         val all = zones(zonesJson)
-        val kept = all.filter { cityOf(it).isEmpty() || cityOf(it) == city }
+        // A city id written in other case is the same city (audit 27 M-09).
+        val kept = all.filter { cityOf(it).isEmpty() || cityOf(it).equals(city, ignoreCase = true) }
         return if (kept.size == all.size) zonesJson else JsonArray(kept).toString()
     }
 
     /** What the zones page lists: only the driver's city and the country-wide zones; none while the city is unknown. */
     fun listedFor(zonesJson: String, city: String?): List<JsonObject> =
-        if (city.isNullOrBlank()) emptyList() else zones(zonesJson).filter { cityOf(it).isEmpty() || cityOf(it) == city }
+        if (city.isNullOrBlank()) emptyList() else zones(zonesJson).filter { cityOf(it).isEmpty() || cityOf(it).equals(city, ignoreCase = true) }
 
     /**
      * Only the places the driver switched on ([onJson] lists their [key]s): every ready place is off until the driver
@@ -101,17 +99,8 @@ object SharedZones {
         return JsonArray(zones(zonesJson).filter { z -> keysOf(z).any { it in on } }).toString()
     }
 
-    /** Without the zones the driver switched off ([offJson] lists their [key]s). */
-    fun withoutOff(zonesJson: String, offJson: String): String {
-        val off = parseOff(offJson)
-        if (off.isEmpty()) return zonesJson
-        val all = zones(zonesJson)
-        val kept = all.filter { z -> keysOf(z).none { it in off } }
-        return if (kept.size == all.size) zonesJson else JsonArray(kept).toString()
-    }
-
     fun parseOff(offJson: String): Set<String> =
-        runCatching { json.parseToJsonElement(offJson).jsonArray.mapNotNull { it.jsonPrimitive.contentOrNull }.toSet() }.getOrDefault(emptySet())
+        runCatching { json.parseToJsonElement(offJson).jsonArray.mapNotNull { it.asPrimitive?.contentOrNull }.toSet() }.getOrDefault(emptySet())
 
     fun writeOff(keys: Set<String>): String = JsonArray(keys.sorted().map { JsonPrimitive(it) }).toString()
 }

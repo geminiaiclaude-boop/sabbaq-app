@@ -86,6 +86,15 @@ print(adb('install', '-r', args.apk), flush=True)
 # language is English, so pin the app (not the device) to Arabic via the framework per-app
 # locale (API 33+); the app's localeConfig lists ar, and this persists across force-stops.
 adb('shell', 'cmd', 'locale', 'set-app-locales', args.package, '--user', '0', '--locales', 'ar')
+# The drivers' app has no administration screen to open (audit 25 I-03): the installed package refuses its class.
+for admin_class in ('app.sabbaq.admin.AdminActivity', 'app.sabbaq.ui.admin.AdminActivity'):
+    try:
+        refused = adb('shell', 'am', 'start', '-W', '-n', f'{args.package}/{admin_class}', timeout=60)
+    except subprocess.CalledProcessError as error:
+        # «am start» may end with a non-zero code for a class that is not there: that is the refusal wanted.
+        refused = error.output if isinstance(error.output, str) else (error.output or b'').decode(errors='replace')
+        refused = refused or 'Error'
+    assert 'does not exist' in refused or 'Error' in refused, f'{admin_class} opened in the drivers\' app:\n{refused}'
 adb('shell', 'settings', 'put', 'global', 'window_animation_scale', '0')
 adb('shell', 'settings', 'put', 'global', 'transition_animation_scale', '0')
 adb('shell', 'settings', 'put', 'global', 'animator_duration_scale', '0')

@@ -10,6 +10,7 @@ import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Map
 import app.sabbaq.ui.map.MapFailedNotice
 import app.sabbaq.ui.map.GeoPoint
+import kotlinx.coroutines.launch
 import app.sabbaq.ui.map.SabbaqMap
 import app.sabbaq.ui.map.rememberSabbaqMap
 import android.Manifest
@@ -64,7 +65,6 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * One zone being edited: the reference engine's `{"name","active","points":[[lat,lng],…]}`, plus
@@ -89,8 +89,9 @@ object ZoneJson {
             val o = item as? JsonObject ?: return@mapNotNull null
             val pts = (o["points"] as? JsonArray)?.mapNotNull { p ->
                 val a = p as? JsonArray ?: return@mapNotNull null
-                val lat = a.getOrNull(0)?.jsonPrimitive?.doubleOrNull
-                val lng = a.getOrNull(1)?.jsonPrimitive?.doubleOrNull
+                // A point that is not two numbers is skipped, never the whole list (audit 28 F-06).
+                val lat = (a.getOrNull(0) as? JsonPrimitive)?.doubleOrNull
+                val lng = (a.getOrNull(1) as? JsonPrimitive)?.doubleOrNull
                 if (lat == null || lng == null) null else GeoPoint(lat, lng)
             }.orEmpty()
             if (pts.size < 3) null
@@ -115,7 +116,6 @@ object ZoneJson {
         })
     }).toString()
 
-    fun activeCount(text: String): Int = parse(text).count { it.active }
 }
 
 /** Location permission state plus a request that refreshes it and restarts tracking once granted. */
@@ -163,7 +163,9 @@ private val LocationStripRed = Color(0xFFD92D20)
 internal fun ZoneLocationNotice(draft: FilterDraft) {
     val location = rememberLocationAccess()
     val requestLocation = location.request
-    val needsLocation = draft.zonesEnabled || draft.excludeZonesEnabled || draft.smartDestActive
+    // A ready place switched on needs the driver's city, so location too (audit 28 H-09).
+    val needsLocation = draft.zonesEnabled || draft.excludeZonesEnabled || draft.smartDestActive ||
+        app.sabbaq.core.engine.zones.SharedZones.parseOff(draft.globalZonesOnJson).isNotEmpty()
     // On the zone pages only (owner, 2026-11-11): just the red strip, a little lighter than the error red, and the
     // whole strip asks for the location when tapped.
     if (needsLocation && !location.granted) {
@@ -186,7 +188,10 @@ internal fun ZoneLocationNotice(draft: FilterDraft) {
 
     // «آخر موقع قبل N دقيقة» was read once and went stale while the page stayed open; it follows the clock now.
     var fixAge by remember { mutableStateOf(ZoneStore.fixAgeMs()) }
-    LaunchedEffect(Unit) {
+    // Ticking only while a zone condition needs the position and it can be had (F-07).
+    LaunchedEffect(needsLocation, location.granted) {
+        if (!needsLocation || !location.granted) return@LaunchedEffect
+        fixAge = ZoneStore.fixAgeMs()
         while (true) {
             kotlinx.coroutines.delay(LOCATION_AGE_TICK_MS)
             fixAge = ZoneStore.fixAgeMs()
@@ -194,9 +199,10 @@ internal fun ZoneLocationNotice(draft: FilterDraft) {
     }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { fixAge = ZoneStore.fixAgeMs() }
     val age = fixAge
-    if (needsLocation && location.granted && (age == null || age > 30 * 60_000L)) {
+    // An age below zero (the clock set back) is no fresh fix (audit 28 F-07).
+    if (needsLocation && location.granted && (age == null || age !in 0L..30 * 60_000L)) {
         Text(
-            if (age == null) stringResource(R.string.zone_location_none) else stringResource(R.string.zone_location_old, (age / 60_000L).toInt()),
+            if (age == null || age < 0L) stringResource(R.string.zone_location_none) else stringResource(R.string.zone_location_old, (age / 60_000L).toInt()),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag("zone-location-age"),
@@ -267,7 +273,6 @@ private fun ZoneCountPill(text: String, tone: androidx.compose.ui.graphics.Color
 internal fun ZoneConditions(
     draft: FilterDraft,
     errors: Map<String, String>,
-    onDraftChange: (FilterDraft) -> Unit,
     onOpenZone: (ZoneKind) -> Unit,
 ) {
     // The location card lives on the zone pages, not on «شروط القيادة» (owner, 2026-11-11).
@@ -288,7 +293,6 @@ internal fun SmartDestinationCondition(
     draft: FilterDraft,
     errors: Map<String, String>,
     onDraftChange: (FilterDraft) -> Unit,
-    framed: Boolean = true,
 ) {
     val requestLocation = rememberLocationAccess().request
     var homeMapOpen by rememberSaveable { mutableStateOf(false) }
@@ -297,7 +301,7 @@ internal fun SmartDestinationCondition(
         subtitle = stringResource(R.string.zone_home_sub),
         enabled = draft.smartDestActive,
         testKey = "smart-dest",
-        framed = framed,
+        framed = true,
         onEnabledChange = { onDraftChange(draft.copy(smartDestActive = it)); if (it) requestLocation() },
         footer = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -409,6 +413,7 @@ internal fun HomePointDialog(
     remember {
         map.onTap = { p -> homePoint = p; redraw() }
         map.moveTo(home ?: MapStart.initial(context), 12.0, animate = false)
+        map.offlineFor(context, listOfNotNull(home))
         redraw()
         true
     }
@@ -428,7 +433,24 @@ internal fun HomePointDialog(
                     SabbaqMap(map, Modifier.fillMaxSize().testTag("zone-map"))
                     MapFailedNotice(map)
                 }
+                // As the zone editor has (audit 28 M-13): the city map's state, the driver's own position, and a way to
+                // clear the point once set.
+                Column(Modifier.padding(horizontal = 12.dp)) { app.sabbaq.ui.map.MapPackLine(packStatus) }
+                val location = rememberLocationAccess()
+                val scope = androidx.compose.runtime.rememberCoroutineScope()
                 Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                    TextButton(onClick = {
+                        if (!location.granted) location.request()
+                        else scope.launch {
+                            val here = app.sabbaq.service.zones.CityIndexStore.freshLocation(context) ?: return@launch
+                            homePoint = GeoPoint(here[0], here[1])
+                            map.moveTo(homePoint!!, 15.0, animate = true)
+                            redraw()
+                        }
+                    }, modifier = Modifier.testTag("zone-home-here")) { Text(stringResource(R.string.zp_my_location)) }
+                    if (homePoint != null) TextButton(onClick = { homePoint = null; redraw() }, modifier = Modifier.testTag("zone-home-clear")) {
+                        Text(stringResource(R.string.zone_home_clear), color = MaterialTheme.colorScheme.error)
+                    }
                     TextButton(onClick = onDismiss) { Text(stringResource(R.string.zone_cancel)) }
                     Button(onClick = { onSave(homePoint) }, modifier = Modifier.testTag("zone-save")) {
                         Text(stringResource(R.string.zone_save))

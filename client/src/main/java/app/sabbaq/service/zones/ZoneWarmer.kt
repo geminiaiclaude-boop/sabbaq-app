@@ -58,8 +58,24 @@ object ZoneWarmer {
      * answer, so a first failure never leaves a zone without its names. A zone still incomplete stays
      * remembered and is retried after the app restarts ([retryPending]). [onEach] sees every attempt.
      */
-    fun warmUntilDone(polygon: List<DoubleArray>, onEach: (Result) -> Unit = {}): Job = scope.launch {
+    fun warmUntilDone(polygon: List<DoubleArray>, onEach: (Result) -> Unit = {}): Job {
         val key = ZoneCacheWarm.cornersKey(polygon)
+        // A zone already being warmed is not warmed twice (M-10: the editor's warm-up and the pending retry ran the same
+        // zone together); the caller waits on the one running.
+        synchronized(inFlight) { inFlight[key]?.takeIf { !it.isCompleted }?.let { return it } }
+        val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) { warmLoop(key, polygon, onEach) }
+        synchronized(inFlight) {
+            inFlight[key]?.takeIf { !it.isCompleted }?.let { return it }
+            inFlight[key] = job
+        }
+        job.invokeOnCompletion { synchronized(inFlight) { if (inFlight[key] === job) inFlight.remove(key) } }
+        job.start()
+        return job
+    }
+
+    private val inFlight = HashMap<String, Job>()
+
+    private suspend fun warmLoop(key: String, polygon: List<DoubleArray>, onEach: (Result) -> Unit) {
         ZoneStore.setNamesPending(key, true)
         var r = warm(polygon)
         onEach(r)
@@ -150,7 +166,9 @@ object ZoneWarmer {
                 delay(200L)
             }
             // Street by street only when no list of names covered the zone at all (names already cached count).
-            if (found.isNullOrEmpty()) {
+            // Not when the city's file covers the zone (audit 28 M-10: an empty answer from the file sent up to 24
+            // reverse lookups to Nominatim, half a minute on the warm-up lock, for names the same map does not have).
+            if (local == null && found.isNullOrEmpty()) {
                 for (p in ZoneCacheWarm.grid(polygon)) {
                     if (calls >= ZoneCacheWarm.MAX_CALLS) break
                     calls++
@@ -185,6 +203,7 @@ object ZoneWarmer {
             val step = ZoneCacheWarm.corridorStepKm(half)
             var added = 0
             var calls = 0
+            var unanswered = false
             for (z in zones) {
                 val corners = List(z.lats.size) { doubleArrayOf(z.lats[it], z.lngs[it]) }
                 val c = ZoneCacheWarm.centroid(corners)
@@ -195,7 +214,10 @@ object ZoneWarmer {
                     // The city names file on the phone first, as a zone's warm-up does: no map server for a square it
                     // covers, and no pause after it (audit A2-18).
                     val local = runCatching { CityIndexStore.localNames(square) }.getOrNull()
-                    val found = local ?: runCatching { overpass(square) }.getOrNull().orEmpty()
+                    val asked = if (local == null) runCatching { overpass(square) }.getOrNull() else null
+                    // A square no server answered leaves the road unfinished (audit 28 H-11: it was marked done anyway).
+                    if (local == null && asked == null) unanswered = true
+                    val found = local ?: asked.orEmpty()
                     val entries = ZoneCacheWarm.newEntries(found, ZoneStore.cache().keys)
                     ZoneStore.addWarmed(entries, if (local != null) "warm_city_names" else "warm_corridor_osm")
                     added += entries.size
@@ -204,7 +226,7 @@ object ZoneWarmer {
                 if (calls >= ZoneCacheWarm.MAX_CALLS || zonesWaiting.get() > 0) break
             }
             // Cut short for a saved zone: not marked done, so the next pass covers the rest.
-            if (zonesWaiting.get() == 0) ZoneStore.saveCorridorSignature(signature)
+            if (zonesWaiting.get() == 0 && !unanswered) ZoneStore.saveCorridorSignature(signature)
             added
         } finally {
             lock.unlock()
@@ -236,7 +258,10 @@ object ZoneWarmer {
         val body = "data=" + URLEncoder.encode(query, "UTF-8")
         repeat(2) { round ->
             for (url in ZoneCacheWarm.OVERPASS_URLS) {
-                val text = runCatching { post(url, body, readTimeoutMs) }.getOrNull() ?: runCatching { get("$url?$body", readTimeoutMs) }.getOrNull()
+                // POST first, GET in the second round (M-10: a busy server that refused the POST was hit again at once
+                // with the same query, up to 90 s more per server and round).
+                val text = if (round == 0) runCatching { post(url, body, readTimeoutMs) }.getOrNull()
+                    else runCatching { get("$url?$body", readTimeoutMs) }.getOrNull()
                 // A busy server answers 200 with no elements and a «timed out» remark: not an answer (audit A2-08).
                 if (text != null && text.trimStart().startsWith("{") && !CityIndex.overpassGaveUp(text)) return text
             }
@@ -256,7 +281,7 @@ object ZoneWarmer {
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         // A blocking read ignores the coroutine's cancel: the servers that lost are disconnected, so their reads end now
         // and do not download on until their timeout (audit F-01).
-        val open = java.util.concurrent.ConcurrentHashMap.newKeySet<HttpURLConnection>()
+        val open = OpenConnections()
         try {
             ZoneCacheWarm.OVERPASS_URLS.forEach { url ->
                 scope.launch { answers.send(runCatching { post(url, body, budgetMs.toInt(), open) }.getOrNull()?.takeIf { it.trimStart().startsWith("{") && !CityIndex.overpassGaveUp(it) }) }
@@ -265,7 +290,7 @@ object ZoneWarmer {
             null
         } finally {
             scope.coroutineContext[Job]?.cancel()
-            open.forEach { runCatching { it.disconnect() } }
+            open.close()
         }
     }
 
@@ -276,7 +301,7 @@ object ZoneWarmer {
         return listOfNotNull(address["road"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() })
     }
 
-    private fun post(url: String, body: String, readTimeoutMs: Int, open: MutableSet<HttpURLConnection>? = null): String? {
+    private fun post(url: String, body: String, readTimeoutMs: Int, open: OpenConnections? = null): String? {
         val conn = URL(url).openConnection() as HttpURLConnection
         open?.add(conn)
         return try {
@@ -340,10 +365,34 @@ object ZoneWarmer {
      * the city index and the warm-up each asked on their own, at once). The caller's thread waits its turn.
      */
     internal fun nominatimTurn() {
-        synchronized(nominatimLock) {
-            val wait = nominatimAtMs + NOMINATIM_GAP_MS - android.os.SystemClock.elapsedRealtime()
-            if (wait > 0) Thread.sleep(wait)
-            nominatimAtMs = android.os.SystemClock.elapsedRealtime()
+        // Each caller takes the next free second under the lock and waits outside it (M-10: the wait was inside the lock,
+        // so every other caller queued on the monitor behind it).
+        val wait = synchronized(nominatimLock) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            val slot = maxOf(now, nominatimAtMs + NOMINATIM_GAP_MS)
+            nominatimAtMs = slot
+            slot - now
+        }
+        if (wait > 0) Thread.sleep(wait)
+    }
+
+    /** The racing servers' connections; one opened after [close] is disconnected at once (M-10). */
+    internal class OpenConnections {
+        private val set = java.util.concurrent.ConcurrentHashMap.newKeySet<HttpURLConnection>()
+        @Volatile private var closed = false
+
+        fun add(conn: HttpURLConnection) {
+            set.add(conn)
+            if (closed) runCatching { conn.disconnect() }
+        }
+
+        fun remove(conn: HttpURLConnection) {
+            set.remove(conn)
+        }
+
+        fun close() {
+            closed = true
+            set.forEach { runCatching { it.disconnect() } }
         }
     }
 

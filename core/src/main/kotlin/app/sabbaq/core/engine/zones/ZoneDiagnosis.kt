@@ -40,9 +40,11 @@ object ZoneDiagnosis {
 
     /**
      * [cache] is the place cache, [livePoint] the live lookup's answer (null when none or not
-     * asked), [driver] the driver's last position.
+     * asked), [driver] the driver's last position, [districts] the city's outlines the live engine places a district by
+     * (audit 27 H-04: without them the diagnosis said «not found» for an address the engine placed by its district).
      */
-    fun diagnose(config: EngineConfig, destination: String, cache: PoiIndex?, livePoint: DoubleArray?, driver: DoubleArray?): Report {
+    fun diagnose(config: EngineConfig, destination: String, cache: PoiIndex?, livePoint: DoubleArray?, driver: DoubleArray?,
+                 districts: List<CityIndex.District> = emptyList()): Report {
         val includeOn = config.destZonesEnabled && ZoneGeo.hasZones(config.destZonesJson)
         val dLat = driver?.getOrNull(0) ?: 0.0
         val dLng = driver?.getOrNull(1) ?: 0.0
@@ -58,6 +60,7 @@ object ZoneDiagnosis {
             override fun poiIndex(): PoiIndex? = cache
             override fun requestGeocode(text: String) = Unit
             override fun nowMs(): Long = 0L
+            override fun districts(): List<CityIndex.District> = districts
         }
         val engine = ZoneEngine(env)
         // The point the engine itself uses (the policy's spelling words, Plus Codes, national addresses), so the map
@@ -71,6 +74,20 @@ object ZoneDiagnosis {
 
         if (!includeOn && !excludeOn) return Report(Where.NO_ZONES, null, cached != null, point, outcome.rejectReason, false)
         if (point == null) return Report(Where.UNPLACED, null, false, null, outcome.rejectReason, unplaced)
+        // A district is an area: it is in a zone only when it lies wholly inside, as the engine judges it (H-04).
+        located.area?.takeIf { cached != null }?.let { ring ->
+            val ownExclude = if (config.destExcludeZonesEnabled) config.destExcludeZonesJson else "[]"
+            val ex = maxOf(DistrictMatch.relation(ring, ownExclude), DistrictMatch.relation(ring, globalJson))
+            val inc = if (includeOn) DistrictMatch.relation(ring, config.destZonesJson) else 0
+            val where = when {
+                ex == 1 -> Where.INSIDE_EXCLUDE
+                ex == -1 || inc == -1 -> Where.UNPLACED
+                inc == 1 -> Where.INSIDE_INCLUDE
+                includeOn -> Where.OUTSIDE_INCLUDE
+                else -> Where.CLEAR
+            }
+            return Report(where, null, true, point, outcome.rejectReason, unplaced)
+        }
         val excludeZone = (ZoneGeo.polygons(config.destExcludeZonesJson).takeIf { config.destExcludeZonesEnabled }.orEmpty() + ZoneGeo.polygons(globalJson))
             .firstOrNull { ZoneGeo.contains(point[0], point[1], it.lats, it.lngs) }
         val includeZone = if (includeOn) ZoneGeo.polygons(config.destZonesJson).firstOrNull { ZoneGeo.contains(point[0], point[1], it.lats, it.lngs) } else null

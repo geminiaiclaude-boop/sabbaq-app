@@ -207,7 +207,7 @@ internal class AdminAsk(
     val minimum: Long? = null,
     val run: () -> Unit,
 ) {
-    enum class Kind { LEXICON, ACCEPT_ID_ON, ACCEPT_ID_OFF, PROPOSAL, PROFILE_PUBLISH, ZONES_SAVE, PLACES_ON, PLACES_OFF, GEOCODE_ON, GEOCODE_OFF, RELEASE }
+    enum class Kind { LEXICON, ACCEPT_ID_ON, ACCEPT_ID_OFF, PROPOSAL, PROFILE_PUBLISH, ZONES_SAVE, PLACES_ON, PLACES_OFF, GEOCODE_ON, GEOCODE_OFF, SHARE_ON, SHARE_OFF, KEY_REMOVE, DISCARD, RELEASE }
 }
 
 /** The confirmation for [ask]; nothing while it is null. */
@@ -233,6 +233,10 @@ internal fun AdminAskDialog(ask: AdminAsk?, onDone: () -> Unit) {
         AdminAsk.Kind.PLACES_OFF -> Triple(stringResource(R.string.ad_ask_places_off_t), stringResource(R.string.ad_ask_places_off), stringResource(R.string.ad_ask_turn_off))
         AdminAsk.Kind.GEOCODE_ON -> Triple(stringResource(R.string.ad_ask_geocode_on_t), stringResource(R.string.ad_ask_geocode_on), stringResource(R.string.ad_ask_turn_on))
         AdminAsk.Kind.GEOCODE_OFF -> Triple(stringResource(R.string.ad_ask_geocode_off_t), stringResource(R.string.ad_ask_geocode_off), stringResource(R.string.ad_ask_turn_off))
+        AdminAsk.Kind.SHARE_ON -> Triple(stringResource(R.string.ad_ask_share_on_t), stringResource(R.string.ad_ask_share_on), stringResource(R.string.ad_ask_turn_on))
+        AdminAsk.Kind.SHARE_OFF -> Triple(stringResource(R.string.ad_ask_share_off_t), stringResource(R.string.ad_ask_share_off), stringResource(R.string.ad_ask_turn_off))
+        AdminAsk.Kind.KEY_REMOVE -> Triple(stringResource(R.string.ad_ask_key_remove_t), stringResource(R.string.ad_ask_key_remove), stringResource(R.string.ad_geocode_key_remove))
+        AdminAsk.Kind.DISCARD -> Triple(stringResource(R.string.ad_ask_discard_t), stringResource(R.string.ad_ask_discard), stringResource(R.string.ad_reload))
         AdminAsk.Kind.RELEASE -> {
             val impact = ask.impact
             val lines = buildList {

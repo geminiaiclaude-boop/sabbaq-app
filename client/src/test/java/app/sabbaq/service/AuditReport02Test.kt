@@ -150,7 +150,7 @@ class AuditReport02Test {
         val m = src("app/sabbaq/service/maps/MapPackStore.kt").replace("\r\n", "\n")
         assertTrue("it.endsWith(\"/${'$'}{pack.bytes}\") } == true" in m)
         assertTrue("if (part.renameTo(file)) return file\n                file.delete()" in m)
-        assertTrue("if (runCatching { FileWrites.writeAtomic(file, fresh) }.getOrDefault(false)) p.edit().putLong(KEY_MANIFEST_AT" in m)
+        assertTrue("if (runCatching { FileWrites.writeAtomic(file, fresh) }.getOrDefault(false)) p.edit().putLong(manifestAtKey()" in m)
         val c = src("app/sabbaq/service/zones/CityIndexStore.kt")
         assertTrue("if (written) saveNamesState(" in c)
         assertTrue("if (written) saveDistrictsState(" in c)
@@ -210,7 +210,9 @@ class AuditReport02Test {
     @Test fun f01_losing_servers_are_disconnected() {
         val z = src("app/sabbaq/service/zones/ZoneWarmer.kt")
         val first = z.substringAfter("internal suspend fun overpassFirst(").substringBefore("private fun reverseRoads(")
-        assertTrue("open.forEach { runCatching { it.disconnect() } }" in first)
+        // Every connection, one opened after the winner too (audit 29 M-10: OpenConnections).
+        assertTrue("open.close()" in first)
+        assertTrue("if (closed) runCatching { conn.disconnect() }" in z)
         assertTrue("post(url, body, budgetMs.toInt(), open)" in first)
     }
 

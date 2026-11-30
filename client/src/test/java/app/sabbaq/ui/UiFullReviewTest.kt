@@ -355,13 +355,13 @@ class UiFullReviewTest {
 
     /** #35: a closed account still reaches the administration (public number fallback, and the support chat). */
     @Test fun n35_closed_account_reaches_the_administration() {
-        assertEquals("962790000000", AdminContact.pick(null, "962790000000"))
-        assertEquals("966500000000", AdminContact.pick("966500000000", "962790000000"))
-        assertEquals(null, AdminContact.pick(" ", null))
+        assertEquals("962790000000", SupportContact.pick(null, "962790000000"))
+        assertEquals("966500000000", SupportContact.pick("966500000000", "962790000000"))
+        assertEquals(null, SupportContact.pick(" ", null))
         val page = src("ui/SubscriptionRequired.kt")
-        assertTrue("AdminContact.pick(whatsapp, null) ?: AdminContact.whatsapp()" in page)
+        assertTrue("SupportContact.pick(whatsapp, null) ?: SupportContact.whatsapp()" in page)
         assertTrue("subscription-closed-support" in page)
-        assertTrue("whatsapp = AdminContact.whatsapp()" in src("ui/SupportScreen.kt"))
+        assertTrue("whatsapp = SupportContact.whatsapp()" in src("ui/SupportScreen.kt"))
         assertTrue("onOpenSupport = { navigateTo(DriverDestination.Support) }" in src("ui/SettingsScreen.kt"))
     }
 

@@ -28,8 +28,17 @@ fun MapPackLine(status: MapPackStore.Status) {
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("map-pack-ready"))
         // A failed download was dropped silently; the map then shows from the internet, and the download is retried
         // in the background (BackgroundRetry).
-        is MapPackStore.Status.Failed -> Text(stringResource(R.string.map_pack_failed), style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("map-pack-failed"))
+        // The phone's storage full is said as such, and the driver can ask again (audit 28 M-13: one line for every
+        // cause, and no way to retry but waiting for the background).
+        is MapPackStore.Status.Failed -> {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            Column(Modifier.fillMaxWidth().testTag("map-pack-failed")) {
+                Text(stringResource(if (status.reason == "space") R.string.map_pack_failed_space else R.string.map_pack_failed),
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                androidx.compose.material3.TextButton(onClick = { MapPackStore.ensure(context, force = true) },
+                    modifier = Modifier.testTag("map-pack-retry")) { Text(stringResource(R.string.zp_map_retry)) }
+            }
+        }
         else -> Unit
     }
 }

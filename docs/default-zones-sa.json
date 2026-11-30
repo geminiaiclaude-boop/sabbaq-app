@@ -1209,7 +1209,6 @@
  },
  {
   "name": "مطار الملك سلمان المحلي",
-  "city": "qassim",
   "category": "airport",
   "active": true,
   "points": [
@@ -1233,7 +1232,6 @@
  },
  {
   "name": "مطار العلا الدولي",
-  "city": "madinah",
   "category": "airport",
   "active": true,
   "points": [
@@ -1257,7 +1255,6 @@
  },
  {
   "name": "مطار وادي الدواسر",
-  "city": "najran",
   "category": "airport",
   "active": true,
   "points": [
@@ -1281,7 +1278,6 @@
  },
  {
   "name": "مطار طريف",
-  "city": "sakaka",
   "category": "airport",
   "active": true,
   "points": [
@@ -1305,7 +1301,6 @@
  },
  {
   "name": "مطار خليج نيوم",
-  "city": "tabuk",
   "category": "airport",
   "active": true,
   "points": [
@@ -1329,7 +1324,6 @@
  },
  {
   "name": "مطار بيشة المحلي",
-  "city": "baha",
   "category": "airport",
   "active": true,
   "points": [
@@ -1353,7 +1347,6 @@
  },
  {
   "name": "مطار الوجه المحلي",
-  "city": "tabuk",
   "category": "airport",
   "active": true,
   "points": [
@@ -1377,7 +1370,6 @@
  },
  {
   "name": "مطار القريات",
-  "city": "sakaka",
   "category": "airport",
   "active": true,
   "points": [
@@ -1401,7 +1393,6 @@
  },
  {
   "name": "مطار البحر الأحمر",
-  "city": "yanbu",
   "category": "airport",
   "active": true,
   "points": [
@@ -1425,7 +1416,6 @@
  },
  {
   "name": "مطار رفحاء",
-  "city": "hafr",
   "category": "airport",
   "active": true,
   "points": [
@@ -1449,7 +1439,6 @@
  },
  {
   "name": "مطار شرورة المحلي",
-  "city": "najran",
   "category": "airport",
   "active": true,
   "points": [
@@ -2336,30 +2325,6 @@
   ]
  },
  {
-  "name": "القنصلية العامة للولايات المتحدة في الظهران",
-  "city": "dammam",
-  "category": "embassy",
-  "active": true,
-  "points": [
-   [
-    26.304008,
-    50.153734
-   ],
-   [
-    26.304008,
-    50.155134
-   ],
-   [
-    26.302608,
-    50.155134
-   ],
-   [
-    26.302608,
-    50.153734
-   ]
-  ]
- },
- {
   "name": "القنصلية العامة لروسيا في جدة",
   "city": "jeddah",
   "category": "embassy",
@@ -2529,7 +2494,6 @@
  },
  {
   "name": "مركز تفتيش عيبان",
-  "city": "jazan",
   "category": "government",
   "active": true,
   "points": [
@@ -2577,7 +2541,6 @@
  },
  {
   "name": "نقطة تفتيش ام الجماجم",
-  "city": "majmaah",
   "category": "government",
   "active": true,
   "points": [
@@ -2625,7 +2588,6 @@
  },
  {
   "name": "تفتيش محافظة المجاردة",
-  "city": "abha",
   "category": "government",
   "active": true,
   "points": [
@@ -2649,7 +2611,6 @@
  },
  {
   "name": "تفتيش محافظة العرضيات",
-  "city": "baha",
   "category": "government",
   "active": true,
   "points": [

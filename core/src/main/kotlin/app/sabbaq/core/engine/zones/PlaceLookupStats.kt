@@ -11,7 +11,8 @@ import app.sabbaq.core.engine.DecisionEngine
  */
 class PlaceLookupStats(private val remember: Int = 500) {
     /** `ex` an exact name, `fz` a guess from a near spelling (never a rejection), `cd` a Plus Code or national address, `no` not placed. */
-    enum class Outcome(val word: String) { EXACT("ex"), FUZZY("fz"), CODE("cd"), NONE("no") }
+    // The district last, so the older fields keep their places in the report (audit 27 N-07: it was counted as a code).
+    enum class Outcome(val word: String) { EXACT("ex"), FUZZY("fz"), CODE("cd"), NONE("no"), DISTRICT("ds") }
 
     private val lock = Any()
     private val seen = LinkedHashSet<String>()
@@ -21,8 +22,11 @@ class PlaceLookupStats(private val remember: Int = 500) {
 
     fun record(address: String, outcome: Outcome, micros: Long) {
         val key = DecisionEngine.fold(address)
+        // No address is no lookup; a clock that went back is no negative time (N-07).
+        if (key.isEmpty()) return
+        val us = micros.coerceAtLeast(0L)
         Platform.locked(lock) {
-            time[TIME_EDGES_US.indexOfFirst { micros < it }.let { if (it < 0) TIME_EDGES_US.size else it }]++
+            time[TIME_EDGES_US.indexOfFirst { us < it }.let { if (it < 0) TIME_EDGES_US.size else it }]++
             if (seen.add(key)) {
                 first[outcome.ordinal]++
                 if (seen.size > remember) seen.remove(seen.first())
@@ -46,8 +50,8 @@ class PlaceLookupStats(private val remember: Int = 500) {
         /** The outcome of [ZoneEngine.locate]. */
         fun outcomeOf(located: ZoneEngine.Located): Outcome = when {
             located.point == null -> Outcome.NONE
-            // A district is placed by the address's own words, as a code is: counted with them, not as a name found.
-            located.kind == "plus_code" || located.kind == "natl_code" || located.kind == "district" -> Outcome.CODE
+            located.kind == "district" -> Outcome.DISTRICT
+            located.kind == "plus_code" || located.kind == "natl_code" -> Outcome.CODE
             located.matchType == "exact" -> Outcome.EXACT
             else -> Outcome.FUZZY
         }

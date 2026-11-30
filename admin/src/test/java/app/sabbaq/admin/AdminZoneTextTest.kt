@@ -5,6 +5,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.Json
 import java.io.File
 
 /**
@@ -47,9 +51,25 @@ class AdminZoneTextTest {
     // seeds together are the file, in order, so the server and the admin panel's «إضافة القائمة الجاهزة» never drift apart.
     @Test fun the_server_seeds_the_same_ready_list() {
         fun seed(name: String) = File("../supabase/migrations/$name").readText().substringAfter("\$z\$").substringBefore("\$z\$")
-        val compact = { s: String -> s.replace(Regex("\\s"), "") }
-        val first = compact(seed("0028_default_zones_sa.sql"))
-        val more = compact(seed("0072_more_default_zones_sa.sql"))
-        assertEquals(compact(File("../docs/default-zones-sa.json").readText()), first.dropLast(1) + "," + more.drop(1))
+        // 0147 (audit 29 M-07) corrects the seeded list on the server: these places country-wide, the second consulate
+        // gone. The file is the seeds with the same corrections, and the migration names each of them.
+        val fix = File("../supabase/migrations/0147_audit_report29.sql").readText()
+        val seeded = (Json.parseToJsonElement(seed("0028_default_zones_sa.sql")) as JsonArray) + (Json.parseToJsonElement(seed("0072_more_default_zones_sa.sql")) as JsonArray)
+        val corrected = JsonArray(seeded.mapNotNull { e ->
+            val o = e as JsonObject
+            val name = (o["name"] as JsonPrimitive).content
+            when {
+                name in DROPPED -> null
+                name in COUNTRY_WIDE -> JsonObject(o - "city")
+                else -> o
+            }
+        })
+        assertEquals(Json.parseToJsonElement(File("../docs/default-zones-sa.json").readText()), corrected)
+        (DROPPED + COUNTRY_WIDE).forEach { assertTrue("0147 corrects «$it»", "'$it'" in fix) }
+    }
+
+    private companion object {
+        val DROPPED = setOf("القنصلية العامة للولايات المتحدة في الظهران")
+        val COUNTRY_WIDE = setOf("مطار الملك سلمان المحلي", "مطار العلا الدولي", "مطار وادي الدواسر", "مطار طريف", "مطار خليج نيوم", "مطار بيشة المحلي", "مطار الوجه المحلي", "مطار القريات", "مطار البحر الأحمر", "مطار رفحاء", "مطار شرورة المحلي", "مركز تفتيش عيبان", "نقطة تفتيش ام الجماجم", "تفتيش محافظة المجاردة", "تفتيش محافظة العرضيات")
     }
 }

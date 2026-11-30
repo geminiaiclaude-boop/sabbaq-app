@@ -26,9 +26,10 @@ class NoWebAdminTest {
         // The guard itself, run by CI's node step.
         val guard = "admin/tests/admin-static.test.mjs"
         val pages = repo.walkTopDown().onEnter { it.name !in skip }
-            .filter { it.isFile && it.extension.lowercase() in setOf("html", "htm", "js", "jsx", "ts", "tsx", "vue", "css") }
+            // Every web page, script and style kind (audit 25 M-06: .mjs, .svelte, .scss, .php… passed).
+            .filter { it.isFile && it.extension.lowercase() in setOf("html", "htm", "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "vue", "svelte", "astro", "css", "scss", "sass", "less", "php") }
             .map { it.relativeTo(repo).invariantSeparatorsPath }
-            .filterNot { it.startsWith("client/src/main/assets/map/") }
+            // The map assets are data only (json, pbf, png, txt): no exemption for a page or script among them (M-06).
             // Server code (Supabase Edge Functions), not a page anyone opens.
             .filterNot { it.startsWith("supabase/functions/") }
             // The remote engine's build checks, run by node on the developer's machine (docs/REMOTE_ENGINE_CODE.md), not a page.

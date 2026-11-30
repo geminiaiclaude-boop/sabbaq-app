@@ -116,19 +116,42 @@ def airport_outline(lat, lon):
     return None
 
 
+_CITIES = None
+
+
 def cities():
-    return json.load(open(os.path.join(HERE, "cities_sa.json"), encoding="utf-8"))["cities"]
+    # The country's own cities (audit 29 H-06): SABBAQ_COUNTRY=jo for Jordan's. Read once (M-07: read again for every place).
+    global _CITIES
+    if _CITIES is None:
+        country = os.environ.get("SABBAQ_COUNTRY", "sa")
+        with open(os.path.join(HERE, f"cities_{country}.json"), encoding="utf-8") as f:
+            _CITIES = json.load(f)["cities"]
+    return _CITIES
+
+
+# A place farther than this from every city's box belongs to none (M-07): the nearest city was up to 325 km away, so its
+# drivers saw an airport they never reach and the place's own drivers (Al-Ula, NEOM, Qurayyat) saw nothing. Such a place
+# is country-wide, which every phone in the country applies.
+NEAR_KM = 40
 
 
 def city_of(lat, lon):
-    """The city whose box holds the place, else the nearest one: every ready zone belongs to a city, so each driver
-    sees and applies only his own city's places (owner, 2026-11-11), never a country-wide list."""
-    def gap(c):
+    """The city whose box holds the place, else the nearest one within NEAR_KM, else "" (the whole country): each driver
+    sees his own city's places (owner, 2026-11-11), and a place outside every city is everyone's."""
+    def gap_km(c):
         w, s, e, n = c["bbox"]
-        dy = max(s - lat, 0, lat - n)
-        dx = max(w - lon, 0, lon - e) * math.cos(math.radians(lat))
-        return dx * dx + dy * dy
-    return min(cities(), key=gap)["id"]
+        dy = max(s - lat, 0, lat - n) * 110.54
+        dx = max(w - lon, 0, lon - e) * 111.32 * math.cos(math.radians(lat))
+        return math.hypot(dx, dy)
+    best = min(cities(), key=gap_km)
+    return best["id"] if gap_km(best) <= NEAR_KM else ""
+
+
+def placed(zone):
+    """A country-wide place is written without a city (the server refuses an empty one; 0022)."""
+    if not zone.get("city"):
+        zone.pop("city", None)
+    return zone
 
 
 def hull(points):
@@ -148,14 +171,16 @@ def hull(points):
             upper.pop()
         upper.append(p)
     ring = lower[:-1] + upper[:-1]
-    while len(ring) > 100:
-        ring = ring[::2]
-    return ring
+    # The corners that carry the shape, smallest triangle first (M-07: every other corner was dropped at once).
+    from build_districts import simplify
+    return simplify(ring, 100)
 
 
 def square(lat, lon, half):
-    return [[round(lat + half, 6), round(lon - half, 6)], [round(lat + half, 6), round(lon + half, 6)],
-            [round(lat - half, 6), round(lon + half, 6)], [round(lat - half, 6), round(lon - half, 6)]]
+    # A square on the ground: a degree of longitude is shorter than one of latitude by cos(lat) (M-07: 10-15% narrower).
+    hl = half / math.cos(math.radians(lat))
+    return [[round(lat + half, 6), round(lon - hl, 6)], [round(lat + half, 6), round(lon + hl, 6)],
+            [round(lat - half, 6), round(lon + hl, 6)], [round(lat - half, 6), round(lon - hl, 6)]]
 
 
 def inside(lat, lon, ring):
@@ -182,7 +207,8 @@ def center(e):
 
 
 def main():
-    zones = json.load(open(DOCS, encoding="utf-8"))
+    with open(DOCS, encoding="utf-8") as f:
+        zones = json.load(f)
     known_names = {z["name"] for z in zones}
     rings = [z["points"] for z in zones]
     added = []
@@ -194,6 +220,7 @@ def main():
         return sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points)
 
     def add(zone):
+        zone = placed(zone)
         if zone["name"] in known_names or len(zone["points"]) < 3:
             return
         la, lo = mid(zone["points"])

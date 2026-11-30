@@ -4,9 +4,8 @@ import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
-// The owner retired the web administration panel on 2026-11-02: the administration is an Android app only. Since
-// 2026-11-23 it is its own app, the Gradle module in admin/ (owner: the drivers' app ships without the panel). This
-// fails if a web panel comes back in it.
+// The owner retired the web administration panel on 2026-11-02: the administration is an Android app only, the
+// Gradle module :admin in admin/ (2026-11-23). This fails if any web page, script or style appears in it.
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 function files(dir) {
@@ -21,9 +20,15 @@ test('admin/ is the Android administration app, never a web panel', () => {
     const top = readdirSync(join(repo, 'admin')).filter((name) => name !== 'build').sort();
     assert.deepEqual(top, ['build.gradle.kts', 'proguard-rules.pro', 'src', 'tests']);
     assert.deepEqual(readdirSync(join(repo, 'admin', 'tests')), ['admin-static.test.mjs']);
-    const web = files(join(repo, 'admin')).filter((path) => /\.(html?|jsx?|tsx?|vue|css)$/i.test(path))
+    // Every web kind (audit 25 D-01: the guard's own .mjs never matched the old pattern, so its exception was dead).
+    const web = files(join(repo, 'admin')).filter((path) => /\.(html?|m?js|cjs|jsx|m?ts|cts|tsx|vue|svelte|astro|css|scss|sass|less|php)$/i.test(path))
         .filter((path) => path !== 'admin/tests/admin-static.test.mjs');
     assert.deepEqual(web, [], `no web files in the administration app: ${web.join(', ')}`);
+});
+
+test('the administration app is an Android module of the build', () => {
+    assert.match(readFileSync(join(repo, 'settings.gradle.kts'), 'utf8'), /":admin"/);
+    assert.match(readFileSync(join(repo, 'admin', 'src', 'main', 'AndroidManifest.xml'), 'utf8'), /app\.sabbaq\.admin\.AdminActivity/);
 });
 
 test('the handbook names the app as the only administration', () => {

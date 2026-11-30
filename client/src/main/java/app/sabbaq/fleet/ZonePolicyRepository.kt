@@ -42,6 +42,7 @@ object ZonePolicyRepository {
     private const val PREFS = "sabbaq_fleet"
     private const val KEY_POLICY = "zone_policy_v1"
     private const val KEY_ANNOUNCED = "zone_policy_announced"
+    private const val KEY_ANNOUNCED_LIST = "zone_policy_announced_list"
 
     @Volatile private var appContext: Context? = null
     private val state = MutableStateFlow(Policy())
@@ -70,23 +71,38 @@ object ZonePolicyRepository {
     }
 
     /** The administration's ready zones listed on the phone for [city] (all of the country while it is unknown). */
+    /** The account's country as the server knows it (`SA`, `JO`), or null before its first answer. */
+    fun country(): String? = state.value.country
+
     fun readyInCity(city: String?): Int = ZoneGeo.count(SharedZones.forCity(state.value.zonesJson, city))
 
     /** True when the server answered (the fleet refresh retries in the background otherwise). */
     suspend fun refresh(): Boolean = refreshing.withLock {
+        val asked = generation.get()
         val o = SupabaseClient.zonePolicy().getOrNull() ?: return@withLock false
+        // Signed out while the server answered (audit 28 M-08): the last account's policy is not applied nor announced.
+        if (asked != generation.get()) return@withLock false
         val p = parse(o)
         state.value = p
         TelemetryRepository.regionSoon()
         val prefs = appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE) ?: return@withLock true
-        prefs.edit().putString(KEY_POLICY, o.toString()).apply()
-        // «تمت إضافة مناطق استثناء جديدة»: once per published version that holds zones.
-        if (p.version > prefs.getInt(KEY_ANNOUNCED, 0) && p.zonesJson != "[]") {
+        // «تمت إضافة مناطق استثناء جديدة»: once per published version that holds zones; one write for both keys.
+        val announced = prefs.getInt(KEY_ANNOUNCED, 0)
+        // The version counts both countries' saves (audit 29 F-02): a Jordanian list saved told every Saudi driver of
+        // «new zones». Announced only when this driver's own list changed since the last announcement.
+        val listKey = p.zonesJson.hashCode().toString()
+        val listChanged = prefs.getString(KEY_ANNOUNCED_LIST, null) != listKey
+        val edit = prefs.edit().putString(KEY_POLICY, o.toString())
+        if (p.version > announced) edit.putInt(KEY_ANNOUNCED, p.version).putString(KEY_ANNOUNCED_LIST, listKey)
+        edit.apply()
+        if (p.version > announced && listChanged && p.zonesJson != "[]") {
             NotificationCenter.post(NotificationTemplates.newSharedZones(p.version, System.currentTimeMillis()))
         }
-        if (p.version > prefs.getInt(KEY_ANNOUNCED, 0)) prefs.edit().putInt(KEY_ANNOUNCED, p.version).apply()
         true
     }
+
+    /** Moved on by [forget], so an answer asked for before it belongs to no one. */
+    private val generation = java.util.concurrent.atomic.AtomicInteger(0)
 
     /** The fleet refresh, the retry and the policy push ask together: one answer applied at a time (audit 03 M-06). */
     private val refreshing = kotlinx.coroutines.sync.Mutex()
@@ -96,8 +112,11 @@ object ZonePolicyRepository {
      * offline after a Saudi one applied the Saudi zones until the next answer).
      */
     fun forget() {
+        generation.incrementAndGet()
         state.value = Policy()
-        runCatching { appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.remove(KEY_POLICY)?.apply() }
+        // The announced version too (M-08): it is the last country's numbering, so the next account's new zones were
+        // announced only once its own version passed the other country's.
+        runCatching { appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.remove(KEY_POLICY)?.remove(KEY_ANNOUNCED)?.remove(KEY_ANNOUNCED_LIST)?.apply() }
     }
 
     private fun parse(o: JsonObject): Policy = Policy(

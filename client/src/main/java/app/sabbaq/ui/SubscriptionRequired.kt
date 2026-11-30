@@ -146,7 +146,7 @@ internal fun SubscriptionRequiredPage(snapshot: SubscriptionSnapshot?, onOpenAcc
         openingWhatsapp = true
         scope.launch {
             try {
-            val number = AdminContact.pick(whatsapp, null) ?: AdminContact.whatsapp()
+            val number = SupportContact.pick(whatsapp, null) ?: SupportContact.whatsapp()
             if (number == null) { toast(context, missing); return@launch }
             val url = "https://wa.me/$number?text=" + java.net.URLEncoder.encode(waText, "UTF-8").replace("+", "%20")
             if (runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }.isFailure) {

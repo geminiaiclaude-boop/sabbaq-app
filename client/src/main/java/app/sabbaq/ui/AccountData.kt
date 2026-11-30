@@ -37,8 +37,9 @@ object AccountData {
             val statsWiped = OfferStatsStore.clear(context)
             val historyWiped = OfferDecisionLogStore.clear(context)
             ZoneActivation.clear()
+            val watchWiped = app.sabbaq.service.zones.ExcludeZoneAlerts.clear(context)
             // A wipe that did not complete keeps the old owner, so the next sign-in tries again.
-            if (!(wiped && statsWiped && historyWiped)) return
+            if (!(wiped && statsWiped && historyWiped && watchWiped)) return
         }
         runCatching { prefs.edit().putString(KEY_OWNER, accountId).commit() }
     }

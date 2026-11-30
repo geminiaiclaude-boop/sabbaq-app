@@ -36,6 +36,20 @@ object ExcludeZoneAlerts {
      * A tap on this offer was confirmed (or the offer vanished after the tap): keep locating its
      * destination and warn if it lies inside an exclude zone.
      */
+    /**
+     * At the app's start (audit 28 H-02): after a restart of the process the context came only with the next accept, so a
+     * destination accepted before it and placed now by the geocoder warned no one.
+     */
+    fun init(context: Context) {
+        appContext = context.applicationContext
+    }
+
+    /** Another account on the phone (M-09): the last one's accepted rides warn no one. */
+    fun clear(context: Context): Boolean {
+        watch.clear()
+        return runCatching { context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit() }.getOrDefault(false)
+    }
+
     fun onAccepted(context: Context, destination: String?) {
         val dest = destination?.trim().orEmpty()
         if (dest.isEmpty()) return
@@ -53,7 +67,7 @@ object ExcludeZoneAlerts {
                 val point = known?.first
                     ?: if (attempt < ExcludeZoneWatch.NETWORK_ATTEMPTS) runCatching { GeocodeWorker.resolveNow(app, dest) }.getOrNull() else null
                 val precision = known?.second ?: cached(dest)?.second ?: ExcludeZoneWatch.UNKNOWN_PRECISION_M
-                when (val step = watch.attempt(config(), dest, attempt, point, precision)) {
+                when (val step = watch.attempt(config(), dest, attempt, point, precision, ZoneStore.driverLocation())) {
                     ExcludeZoneWatch.Step.Warn -> { warn(app, dest); return@launch }
                     ExcludeZoneWatch.Step.Done -> return@launch
                     is ExcludeZoneWatch.Step.Retry -> { delay(step.delayMs); attempt++ }
@@ -113,6 +127,11 @@ object ExcludeZoneAlerts {
     private fun cached(dest: String): Pair<DoubleArray, Double>? {
         val me = ZoneStore.driverLocation() ?: return null
         val cfg = config()
+        // The codes first, as the zone stage locates (audit 28 M-09: a Plus Code or a cached national address was asked of
+        // the network again).
+        app.sabbaq.core.engine.zones.PlusCodes.resolve(me[0], me[1], dest)?.let { return doubleArrayOf(it.lat, it.lng) to it.precisionM }
+        app.sabbaq.core.engine.zones.PlusCodes.nationalCode(dest)
+            ?.let { ZoneStore.poiIndex()?.nationalCode(it, me[0], me[1]) }?.let { return it to 40.0 }
         val r = ZoneStore.poiIndex()?.resolve(dest, me[0], me[1], cfg.destExcludeProximityMaxKm, cfg.policy.skeletonWords) ?: return null
         return r.point?.takeIf { r.matchType == "exact" }?.let { it to r.precisionM }
     }

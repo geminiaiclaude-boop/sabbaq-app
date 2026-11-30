@@ -24,18 +24,28 @@ class DriverWithoutAdminTest {
     @Test fun no_admin_package_in_the_shared_code_or_the_drivers_app() {
         for (dir in listOf("client/src/main/java/app/sabbaq/admin", "client/src/main/java/app/sabbaq/ui/admin", "app/src/main/java"))
             assertFalse(dir, File(repo, dir).exists())
-        val offenders = shared.filter { f ->
+        // Any reference to the administration's packages, imported or fully qualified, in the core too (audit 25 M-02).
+        val core = kotlin("core/src/main/kotlin") + kotlin("core/src/jvm/kotlin") + kotlin("core/src/js/kotlin")
+        val reference = Regex("""\bapp\.sabbaq\.(ui\.)?admin\b""")
+        val offenders = (shared + core).filter { f ->
             val t = f.readText()
-            Regex("""^package app\.sabbaq\.(ui\.)?admin\b""", RegexOption.MULTILINE).containsMatchIn(t) ||
-                "app.sabbaq.ui.admin." in t || "import app.sabbaq.admin." in t || "AdminPanel(" in t
+            reference.containsMatchIn(t) || "AdminPanel(" in t
         }.map { it.relativeTo(repo).invariantSeparatorsPath }
         assertEquals(emptyList<String>(), offenders)
     }
 
     @Test fun the_drivers_app_has_no_admin_route() {
         val main = File(repo, "client/src/main/java/app/sabbaq/ui/MainActivity.kt").readText()
-        assertTrue("enum class AppState { WELCOME, LOGIN, DRIVER_PANEL }" in main)
-        assertFalse("ADMIN_PANEL" in main)
+        // The states as a set, whatever the spacing (audit 25 N-03: one exact line was matched).
+        val states = Regex("""enum\s+class\s+AppState\s*\{([^}]*)\}""").find(main)?.groupValues?.get(1)
+            ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+        assertEquals(setOf("WELCOME", "LOGIN", "DRIVER_PANEL"), states)
+        assertFalse(Regex("""(?i)admin_?panel""").containsMatchIn(main))
+        // The drivers' startup profile compiles none of the administration ahead of time (audit 25 M-03).
+        assertFalse(Regex("(?i)admin").containsMatchIn(File(repo, "app/src/main/baseline-prof.txt").readText()))
+        // No manifest of the drivers' app, its debug one included, names an administration component, in any case.
+        for (m in listOf("app/src/main/AndroidManifest.xml", "app/src/debug/AndroidManifest.xml", "client/src/main/AndroidManifest.xml"))
+            File(repo, m).takeIf { it.isFile }?.let { assertFalse(m, Regex("""(?i)app\.sabbaq\.(ui\.)?admin|AdminActivity|AdminApp""").containsMatchIn(it.readText())) }
         val bubble = File(repo, "client/src/main/java/app/sabbaq/fleet/FloatingBubble.kt").readText()
         assertFalse("the floating control opens the drivers' app only", "\"admin\"" in bubble || "الأدمن" in bubble)
         assertFalse(File(repo, "client/src/main/java/app/sabbaq/Settings.kt").readText().contains("var lastSignedInAdmin"))
@@ -74,7 +84,7 @@ class DriverWithoutAdminTest {
      * RestrictedSignIn); no administration flag, session call or step of its own is left in the shared code.
      */
     @Test fun the_shared_screens_know_no_administration() {
-        val flags = Regex("""\b(isAdmin: Boolean|isAdmin = |adminSignIn|persistAdminSession|restoreAdminSession|CheckingRole|kindChoice|ma_pill_admin|ma_drawer_admin|ma_sec_admin|login_title_admin|login_err_not_admin|login_progress_role)\b""")
+        val flags = Regex("""\b(isAdmin: Boolean|isAdmin = |adminSignIn|persistAdminSession|restoreAdminSession|CheckingRole|checkAdmin|completeAdminLogin|adminResult|kindChoice|ma_pill_admin|ma_drawer_admin|ma_sec_admin|login_title_admin|login_err_not_admin|login_progress_role)\b""")
         val offenders = shared.filter { flags.containsMatchIn(it.readText()) }.map { it.relativeTo(repo).invariantSeparatorsPath }
         assertEquals(emptyList<String>(), offenders)
     }

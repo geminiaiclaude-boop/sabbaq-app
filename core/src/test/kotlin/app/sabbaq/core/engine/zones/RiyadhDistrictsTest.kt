@@ -70,7 +70,9 @@ class RiyadhDistrictsTest {
 
     @Test fun the_olaya_point_lies_in_the_olaya_district_not_its_municipality() {
         val districts = CityIndex.parseDistricts(body)
-        assertEquals(4, districts.size)
+        // Olaya, Al Quds, Al Rawdah. The municipality's map stops 4.6 km short of closing (longer than any edge it draws):
+        // a chord across its districts, so it is no outline (audit 27 M-02); Olaya's 137 m gap closes.
+        assertEquals(3, districts.size)
         val d = CityIndex.districtAround(districts, 24.693086, 46.684508)
         assertNotNull(d)
         assertEquals(10, d!!.level)

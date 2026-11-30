@@ -9,7 +9,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlin.math.sqrt
 
 /** A street or place name found inside a zone, with its points inside the zone. */
@@ -51,7 +50,8 @@ object ZoneCacheWarm {
 
     private val json = Json { ignoreUnknownKeys = true }
     private val GENERIC = setOf("unnamed road", "unnamed", "no name", "بدون اسم", "بدون اسم.", "road", "street", "طريق", "شارع")
-    private val PLUS_CODE = Regex("^[0-9a-z]{2,}\\+[0-9a-z]{2,}$")
+    // The Open Location Code alphabet only (audit 27 N-06: «cafe+bar», «gym+spa» are names and were dropped as codes).
+    private val PLUS_CODE = Regex("^[23456789cfghjmpqrvwx]{2,8}\\+[23456789cfghjmpqrvwx]{2,3}$")
     private val NAME_TAGS = listOf("name", "name:en", "name:ar", "int_name")
 
     /** `ZH.observer`: too short, a generic word, a plus code, or only digits: not a usable name. */
@@ -89,6 +89,8 @@ object ZoneCacheWarm {
     fun parseOverpass(body: String, polygon: List<DoubleArray>): List<ZoneName> {
         val elements = runCatching { json.parseToJsonElement(body).jsonObject["elements"]?.jsonArray }.getOrNull() ?: return emptyList()
         val byName = LinkedHashMap<String, MutableList<DoubleArray>>()
+        val seen = HashSet<String>()
+        fun seenPoint(name: String, p: DoubleArray) = seen.add(name + "@" + p[0] + "," + p[1])
         for (e in elements) {
             val o = e as? JsonObject ?: continue
             val tags = o["tags"] as? JsonObject ?: continue
@@ -100,17 +102,17 @@ object ZoneCacheWarm {
             } else {
                 (o["geometry"] as? JsonArray).orEmpty().mapNotNull { g ->
                     val p = g as? JsonObject ?: return@mapNotNull null
-                    val a = p["lat"]?.jsonPrimitive?.doubleOrNull
-                    val b = p["lon"]?.jsonPrimitive?.doubleOrNull
+                    val a = p["lat"]?.asPrimitive?.doubleOrNull
+                    val b = p["lon"]?.asPrimitive?.doubleOrNull
                     if (a == null || b == null || !inside(a, b, polygon)) null else doubleArrayOf(a, b)
                 }
             }
             if (pts.isEmpty()) continue
             for (tag in NAME_TAGS) {
-                val name = tags[tag]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                val name = tags[tag]?.asPrimitive?.contentOrNull?.trim().orEmpty()
                 if (name.isEmpty()) continue
                 val list = byName.getOrPut(name) { ArrayList() }
-                for (p in pts) if (list.none { it[0] == p[0] && it[1] == p[1] }) list += p
+                for (p in pts) if (seenPoint(name, p)) list += p
             }
         }
         return byName.map { (name, pts) -> ZoneName(name, pts) }
@@ -134,14 +136,16 @@ object ZoneCacheWarm {
         val r = CityNamesReader(body)
         if (!r.seekList("n")) return null
         val byName = LinkedHashMap<String, MutableList<DoubleArray>>()
+        val seen = HashSet<String>()
+        fun seenPoint(name: String, p: DoubleArray) = seen.add(name + "@" + p[0] + "," + p[1])
         val labels = ArrayList<String>(4)
         val points = ArrayList<DoubleArray>()
         while (r.skipSpace() == '[') {
             r.expect('['); r.expect('[')
             labels.clear(); points.clear()
-            while (r.skipSpace() != ']') { labels += r.string(); r.comma() }
+            while (r.skipSpace().let { it != ']' && it != CityNamesReader.END }) { labels += r.string(); r.comma() }
             r.expect(']'); r.comma(); r.expect('[')
-            while (r.skipSpace() != ']') {
+            while (r.skipSpace().let { it != ']' && it != CityNamesReader.END }) {
                 val lat = r.int() / 1e5; r.comma()
                 val lng = r.int() / 1e5; r.comma()
                 if (lat in minLat..maxLat && lng in minLng..maxLng && ZoneGeo.contains(lat, lng, lats, lngs)) points += doubleArrayOf(lat, lng)
@@ -152,9 +156,12 @@ object ZoneCacheWarm {
                 val name = label.trim()
                 if (name.isEmpty()) continue
                 val list = byName.getOrPut(name) { ArrayList() }
-                for (p in points) if (list.none { it[0] == p[0] && it[1] == p[1] }) list += p
+                for (p in points) if (seenPoint(name, p)) list += p
             }
         }
+        // The list must really close: a file cut off after a comma read as complete, and the warm-up never fetched again
+        // (audit 27 H-08).
+        if (!r.closesList()) return null
         return byName.map { (name, pts) -> ZoneName(name, pts) }
     }
 
@@ -183,10 +190,12 @@ object ZoneCacheWarm {
                 }
                 continue
             }
+            // Groups inside the «n» list only: its own «[» is depth 1, a group depth 2 (audit 27 N-06.2: any array two
+            // deep anywhere counted, and a stray «]» took the depth below zero).
             when (c) {
                 '"' -> inString = true
                 '[' -> { depth++; if (depth == 2) groups++ }
-                ']' -> depth--
+                ']' -> depth = (depth - 1).coerceAtLeast(0)
             }
         }
         return groups
@@ -272,15 +281,17 @@ object ZoneCacheWarm {
      */
     fun namesInside(cache: JsonObject, polygon: List<DoubleArray>): List<ZoneName> {
         if (polygon.size < 3) return emptyList()
-        val out = ArrayList<ZoneName>()
+        // One row per name (audit 28 H-05: two cached keys with the same display name were two rows with one key, and the
+        // names list crashed); their points together.
+        val byName = LinkedHashMap<String, MutableList<DoubleArray>>()
         for ((key, value) in cache) {
             val o = value as? JsonObject ?: continue
             val pts = PoiIndex.points(o).filter { inside(it[0], it[1], polygon) }
             if (pts.isEmpty()) continue
-            val name = o["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: key
-            if (!junk(name)) out += ZoneName(name, pts)
+            val name = o["name"]?.asPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: key
+            if (!junk(name)) byName.getOrPut(name) { ArrayList() } += pts
         }
-        return out.sortedBy { it.name }
+        return byName.map { (name, pts) -> ZoneName(name, pts) }.sortedBy { it.name }
     }
 
     /**
@@ -347,14 +358,23 @@ object ZoneCacheWarm {
     }
 
     /** `Zh.observer`: point-in-polygon over `[lat, lng]` corners. */
-    fun inside(lat: Double, lng: Double, polygon: List<DoubleArray>): Boolean =
-        ZoneGeo.contains(lat, lng, DoubleArray(polygon.size) { polygon[it][0] }, DoubleArray(polygon.size) { polygon[it][1] })
+    fun inside(lat: Double, lng: Double, polygon: List<DoubleArray>): Boolean {
+        // Ray casting over the list itself, no two arrays per call (audit 27 N-02.2: districtAround called it per district).
+        var inside = false
+        var j = polygon.size - 1
+        for (i in polygon.indices) {
+            val yi = polygon[i][0]; val xi = polygon[i][1]; val yj = polygon[j][0]; val xj = polygon[j][1]
+            if ((yi > lat) != (yj > lat) && lng < (lat - yi) * (xj - xi) / (yj - yi) + xi) inside = !inside
+            j = i
+        }
+        return inside
+    }
 
     /** The zone's corners from its JSON points (`[[lat, lng], …]`). */
     fun corners(points: JsonArray): List<DoubleArray> = points.mapNotNull { p ->
         val a = p as? JsonArray ?: return@mapNotNull null
-        val lat = a.getOrNull(0)?.jsonPrimitive?.doubleOrNull
-        val lng = a.getOrNull(1)?.jsonPrimitive?.doubleOrNull
+        val lat = a.getOrNull(0)?.asPrimitive?.doubleOrNull
+        val lng = a.getOrNull(1)?.asPrimitive?.doubleOrNull
         if (lat == null || lng == null) null else doubleArrayOf(lat, lng)
     }
 }
@@ -375,21 +395,9 @@ object ZoneLimit {
      */
     fun onSave(activeOthers: Int, max: Int): Boolean = canActivate(activeOthers, max)
 
-    /** The «N on of M» total, as the reference shows it: the limit when one is set, else every zone the driver has; null with none. */
-    fun countOf(max: Int, total: Int): Int? = when {
-        max > 0 -> max
-        total > 0 -> total
-        else -> null
-    }
-
-    fun activeCount(vararg zonesJson: String): Int = zonesJson.sumOf { j ->
-        runCatching {
-            Json.parseToJsonElement(j).jsonArray.count { z ->
-                val o = z as? JsonObject
-                o != null && ((o["active"] as? JsonPrimitive)?.contentOrNull != "false") && (o["points"] as? JsonArray)?.size?.let { it >= 3 } == true
-            }
-        }.getOrDefault(0)
-    }
+    // The zones the engine applies, by its own reading (audit 27 M-09: a zone with broken points counted against the
+    // driver's limit though the engine ignores it).
+    fun activeCount(vararg zonesJson: String): Int = zonesJson.sumOf { ZoneGeo.count(it) }
 }
 
 /** A forward-only reader for the city names file's few JSON shapes: strings with escapes, integers, brackets, commas. */
@@ -403,9 +411,21 @@ private class CityNamesReader(private val s: String) {
         return true
     }
 
+    /** The next character, or [END] past the text (it was «]», so a cut file looked closed). */
     fun skipSpace(): Char {
         while (i < s.length && s[i].isWhitespace()) i++
-        return if (i < s.length) s[i] else ']'
+        return if (i < s.length) s[i] else END
+    }
+
+    /** A real «]» here, then the object's end or a next key. */
+    fun closesList(): Boolean {
+        if (skipSpace() != ']') return false
+        i++
+        return skipSpace().let { it == '}' || it == ',' }
+    }
+
+    companion object {
+        const val END = '\u0000'
     }
 
     fun expect(c: Char) {

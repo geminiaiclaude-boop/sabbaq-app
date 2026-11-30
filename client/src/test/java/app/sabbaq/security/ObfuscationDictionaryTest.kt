@@ -31,7 +31,17 @@ class ObfuscationDictionaryTest {
         assertTrue(Regex("""(?m)^-classobfuscationdictionary\s+\.\./app/class-dictionary\.txt\s*$""").containsMatchIn(admin))
         assertTrue(Regex("""(?m)^-obfuscationdictionary\s+\.\./app/obfuscation-dictionary\.txt\s*$""").containsMatchIn(admin))
         // Every other rule of the drivers' app is in the administration's, so neither ships weaker than the other.
-        val rules = { t: String -> t.lines().map { it.trim() }.filter { it.startsWith("-") && "dictionary" !in it }.toSet() }
+        // Whole rules, a rule's { … } block and its continuation lines included (audit 25 M-05: only the «-» lines were
+        // compared, so a member kept inside a block could differ unseen); comments and blank lines dropped.
+        val rules = { t: String ->
+            val out = mutableListOf<String>()
+            t.lines().map { it.substringBefore('#').trim() }.filter { it.isNotEmpty() }.forEach { line ->
+                if (line.startsWith("-") || out.isEmpty()) out += line else out[out.size - 1] = out.last() + " " + line
+            }
+            out.map { it.replace(Regex("""\s+"""), " ") }.filter { "dictionary" !in it }.toSet()
+        }
+        // The drivers' rules name nothing of the administration (M-05).
+        assertTrue("the drivers' keep rules name no administration class", !Regex("""(?i)\badmin""").containsMatchIn(proguard))
         // The drivers' app keeps the names of its own engine service and remote engine, which the administration app does not have.
         val driverOnly = setOf("-keepnames class app.sabbaq.service.engine.** { *; }", "-keepnames class app.sabbaq.service.SabbaqA11yService { *; }",
             "-keepnames class app.sabbaq.fleet.RemoteEngine* { *; }")

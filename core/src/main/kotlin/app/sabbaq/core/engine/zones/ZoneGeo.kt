@@ -7,13 +7,15 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonPrimitive
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
+
+/** The element as a JSON value, or null for an object or list (audit 27 M-03: one odd element threw and dropped the whole list). */
+internal val kotlinx.serialization.json.JsonElement.asPrimitive: kotlinx.serialization.json.JsonPrimitive? get() = this as? kotlinx.serialization.json.JsonPrimitive
 
 /** One polygon of a zones JSON: `[{"name","active","points":[[lat,lng],…]}]` (the reference engine format). */
 class ZonePolygon(val name: String, val lats: DoubleArray, val lngs: DoubleArray) {
@@ -24,6 +26,9 @@ class ZonePolygon(val name: String, val lats: DoubleArray, val lngs: DoubleArray
     private val maxLng = lngs.maxOrNull() ?: 0.0
 
     fun mayContain(lat: Double, lng: Double): Boolean = lat in minLat..maxLat && lng in minLng..maxLng
+
+    /** Its centre of area, once (audit 27 N-03: worked out again for every zone on every offer). */
+    val centre: Pair<Double, Double> by lazy { ZoneGeo.areaCentre(lats, lngs) }
 }
 
 /** Distance from a point to the nearest zone edge, and whether the point lies inside (`Zh.encoder`). */
@@ -47,6 +52,14 @@ object ZoneGeo {
     private val parsed = app.sabbaq.core.Platform.concurrentMap<String, List<ZonePolygon>>()
     private val nearby = app.sabbaq.core.Platform.concurrentMap<String, String>()
 
+    // The shared list's digest once per list, not once per offer (M-07: SHA-256 over up to 100 KB on every offer).
+    @app.sabbaq.core.Shared private var lastDigest: Pair<String, String>? = null
+
+    private fun digestOf(json: String): String {
+        lastDigest?.let { (s, d) -> if (s === json) return d }
+        return app.sabbaq.core.Num.digest(json).also { lastDigest = json to it }
+    }
+
     /** Active polygons with at least 3 valid points (`Zh.controller`, cached by JSON text, 8 entries). */
     fun polygons(zonesJson: String): List<ZonePolygon> {
         parsed[zonesJson]?.let { return it }
@@ -62,15 +75,17 @@ object ZoneGeo {
                 var ok = true
                 for (i in points.indices) {
                     val p = points[i] as? JsonArray
-                    val lat = p?.getOrNull(0)?.jsonPrimitive?.doubleOrNull
-                    val lng = p?.getOrNull(1)?.jsonPrimitive?.doubleOrNull
+                    val lat = p?.getOrNull(0)?.asPrimitive?.doubleOrNull
+                    val lng = p?.getOrNull(1)?.asPrimitive?.doubleOrNull
                     if (p == null || p.size < 2 || lat == null || lng == null) { ok = false; break }
                     lats[i] = lat; lngs[i] = lng
                 }
                 if (ok) out += ZonePolygon(obj.str("name").orEmpty(), lats, lngs)
             }
         }
-        if (parsed.size >= 8) parsed.clear()
+        // One entry out, not all of them (audit 27 M-07: the destination, avoid, shared and near-driver lists are more
+        // than eight, and clearing all at the ninth parsed every list again on the next offer).
+        if (parsed.size >= 32) parsed.keys.firstOrNull()?.let { parsed.remove(it) }
         parsed[zonesJson] = out
         return out
     }
@@ -160,7 +175,7 @@ object ZoneGeo {
      */
     fun nearDriver(zonesJson: String, lat: Double, lng: Double, maxKm: Double): String {
         if (zonesJson.isBlank() || zonesJson == "[]" || maxKm <= 0.0) return zonesJson
-        val key = "${app.sabbaq.core.Num.digest(zonesJson)}|${app.sabbaq.core.Num.round(lat * 50.0) / 50.0}|${app.sabbaq.core.Num.round(lng * 50.0) / 50.0}|$maxKm"
+        val key = "${digestOf(zonesJson)}|${app.sabbaq.core.Num.round(lat * 50.0) / 50.0}|${app.sabbaq.core.Num.round(lng * 50.0) / 50.0}|$maxKm"
         nearby[key]?.let { return it }
         val kept = runCatching {
             val all = json.parseToJsonElement(zonesJson).jsonArray
@@ -172,7 +187,7 @@ object ZoneGeo {
                 distanceToOutlineKm(points, lat, lng) <= maxKm
             }).toString()
         }.getOrElse { return zonesJson }
-        if (nearby.size >= 32) nearby.clear()
+        if (nearby.size >= 32) nearby.keys.firstOrNull()?.let { nearby.remove(it) }
         nearby[key] = kept
         return kept
     }
@@ -183,8 +198,8 @@ object ZoneGeo {
         val lngs = DoubleArray(points.size)
         for (i in points.indices) {
             val p = points[i] as? JsonArray ?: return Double.MAX_VALUE
-            lats[i] = p.getOrNull(0)?.jsonPrimitive?.doubleOrNull ?: return Double.MAX_VALUE
-            lngs[i] = p.getOrNull(1)?.jsonPrimitive?.doubleOrNull ?: return Double.MAX_VALUE
+            lats[i] = p.getOrNull(0)?.asPrimitive?.doubleOrNull ?: return Double.MAX_VALUE
+            lngs[i] = p.getOrNull(1)?.asPrimitive?.doubleOrNull ?: return Double.MAX_VALUE
         }
         if (contains(lat, lng, lats, lngs)) return 0.0
         // Never zero (a pole), as CityIndex keeps it: no division by it (audit M-13).
@@ -203,7 +218,7 @@ object ZoneGeo {
         for (s in 0 until route.size - 1) {
             val aLat = route[s][0]; val aLng = route[s][1]
             val bLat = route[s + 1][0]; val bLng = route[s + 1][1]
-            val kx = M_PER_DEG_LNG * cos(app.sabbaq.core.Num.toRadians(aLat))
+            val kx = (M_PER_DEG_LNG * cos(app.sabbaq.core.Num.toRadians(aLat))).coerceAtLeast(1.0)   // as elsewhere (N-06.4)
             val bx = (bLng - aLng) * kx
             val by = (bLat - aLat) * M_PER_DEG_LAT
             for (z in zones) {
@@ -263,13 +278,13 @@ object ZoneGeo {
     ): Boolean {
         val zones = polygons(zonesJson)
         if (zones.isEmpty()) return false
-        val kx = cos(app.sabbaq.core.Num.toRadians(dLat)) * M_PER_DEG_LNG
+        val kx = (cos(app.sabbaq.core.Num.toRadians(dLat)) * M_PER_DEG_LNG).coerceAtLeast(1.0)
         val tx = (tLng - dLng) * kx
         val ty = (tLat - dLat) * M_PER_DEG_LAT
         val corridorM = corridorKm * 1000.0
         val overshootM = overshootKm * 1000.0
         for (z in zones) {
-            val (cLat, cLng) = areaCentre(z.lats, z.lngs)
+            val (cLat, cLng) = z.centre
             val cx = (cLng - dLng) * kx
             val cy = (cLat - dLat) * M_PER_DEG_LAT
             val len2 = cy * cy + cx * cx
@@ -303,7 +318,9 @@ object ZoneGeo {
     /** Kilometres from a point to the centre of a zone's corners ([lat, lng] each), or null without corners. */
     fun centreKm(points: List<DoubleArray>, lat: Double, lng: Double): Double? {
         if (points.isEmpty()) return null
-        return haversineKm(lat, lng, points.sumOf { it[0] } / points.size, points.sumOf { it[1] } / points.size)
+        // The centre of area, as every other zone centre (audit 27 M-01: the corners' average leaned to a curved side).
+        val (cLat, cLng) = areaCentre(DoubleArray(points.size) { points[it][0] }, DoubleArray(points.size) { points[it][1] })
+        return haversineKm(lat, lng, cLat, cLng)
     }
 
     /** Great-circle distance in km (`item.handler`). */
@@ -334,6 +351,7 @@ object ZoneGeo {
         for (i in 0 until n) for (j in i + 1 until n) if (dist(markers[i], markers[j]) <= 0.15 * spread) parent[root(i)] = root(j)
         val groups = (0 until n).groupBy { root(it) }.values
         val group = groups.maxByOrNull { it.size } ?: return DirectionVerdict.INCONCLUSIVE
+        val inGroup = BooleanArray(n).also { g -> group.forEach { g[it] = true } }
         if (group.size < 2) return DirectionVerdict.INCONCLUSIVE
         if (groups.count { it.size == group.size } > 1) return DirectionVerdict.INCONCLUSIVE
         val sx = group.sumOf { markers[it][0].toDouble() } / group.size
@@ -341,7 +359,7 @@ object ZoneGeo {
         var far = -1.0
         var end: DoubleArray? = null
         for (i in 0 until n) {
-            if (i in group) continue
+            if (inGroup[i]) continue
             val dx = markers[i][0] - sx
             val dy = markers[i][1] - sy
             val d2 = dx * dx + dy * dy
@@ -351,6 +369,10 @@ object ZoneGeo {
         val travel = (app.sabbaq.core.Num.toDegrees(atan2(end[0] - sx, -(end[1] - sy))) + 360.0) % 360.0
         val zones = polygons(zonesJson)
         if (zones.isEmpty()) return DirectionVerdict.INCONCLUSIVE
+        // A driver inside a destination zone, or within the margin's reach of one, heads anywhere into it: no bearing
+        // says «outside» then (audit 27 H-06: the bearings of a zone around the driver span every way, and a concave one
+        // could still leave a «gap» that read a good offer as leaving the zone).
+        if (zones.any { z -> z.mayContain(driverLat, driverLng) && contains(driverLat, driverLng, z.lats, z.lngs) }) return DirectionVerdict.INCONCLUSIVE
         var anyOutside = false
         for (z in zones) {
             // A corner on the driver has no bearing (atan2(0, 0) read as north): left out (audit A2-13).

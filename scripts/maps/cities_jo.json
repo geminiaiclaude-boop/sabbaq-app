@@ -1,0 +1,10 @@
+{
+  "country": "jo",
+  "note": "bbox = west, south, east, north. Each box covers the city with its airport and outskirts (Amman holds Queen Alia airport); boxes do not overlap. Checked against the map before the first build.",
+  "cities": [
+    {"id": "amman", "name_ar": "عمّان", "name_en": "Amman", "bbox": [35.70, 31.65, 36.00, 32.12]},
+    {"id": "zarqa", "name_ar": "الزرقاء", "name_en": "Zarqa", "bbox": [36.00, 31.95, 36.25, 32.15]},
+    {"id": "irbid", "name_ar": "إربد", "name_en": "Irbid", "bbox": [35.75, 32.45, 36.00, 32.65]},
+    {"id": "aqaba", "name_ar": "العقبة", "name_en": "Aqaba", "bbox": [34.95, 29.40, 35.10, 29.65]}
+  ]
+}

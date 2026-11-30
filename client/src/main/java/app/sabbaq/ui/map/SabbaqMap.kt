@@ -188,6 +188,29 @@ class SabbaqMapState(context: Context) {
     private var pins: List<Pair<GeoPoint, String>> = emptyList()
     private var loadedPack: String? = null
 
+    /**
+     * The city's offline map is one city cut out of the country (audit 28 H-03): «كل الخريطة», a zone or a point outside it,
+     * or a broken archive showed a blank map. Those use the online tiles instead.
+     */
+    private var offlineAllowed = true
+    private var loadedArabic: Boolean? = null
+    private var brokenPack: String? = null
+
+    /** Offline tiles on or off; the style is reloaded only when this changes. */
+    fun setOffline(context: Context, allowed: Boolean) {
+        if (offlineAllowed == allowed) return
+        offlineAllowed = allowed
+        loadStyle(context, force = true)
+    }
+
+    /** Offline only when [points] lie inside the stored city (no points: the city). */
+    fun offlineFor(context: Context, points: List<GeoPoint>) {
+        val box = MapPackStore.cityBox(context)
+        val inside = points.isEmpty() || box == null ||
+            box.contains(points.sumOf { it.latitude } / points.size, points.sumOf { it.longitude } / points.size)
+        setOffline(context, inside)
+    }
+
     init {
         view.onCreate(null)
         view.getMapAsync { m ->
@@ -201,7 +224,8 @@ class SabbaqMapState(context: Context) {
             loadStyle(context)
         }
         installDrag()
-        view.addOnDidFailLoadingMapListener { loadFailed = true }
+        // A city archive that failed is not loaded again by «إعادة المحاولة»: the retry goes online (H-03).
+        view.addOnDidFailLoadingMapListener { loadFailed = true; loadedPack?.let { brokenPack = it } }
         view.addOnDidFinishLoadingStyleListener { loadFailed = false }
     }
 
@@ -210,12 +234,17 @@ class SabbaqMapState(context: Context) {
     fun loadStyle(context: Context, force: Boolean = false) {
         if (destroyed) return
         val m = map ?: return
-        val pack = MapPackStore.stored(context)?.second
-        if (!force && styleReady && pack?.absolutePath == loadedPack) return
+        val pack = MapPackStore.stored(context)?.second?.takeIf { offlineAllowed && it.absolutePath != brokenPack }
+        // The language too (audit 28 M-14: switching it kept the other language's place names).
+        val arabic = LocaleManager.isArabic()
+        if (!force && styleReady && pack?.absolutePath == loadedPack && arabic == loadedArabic) return
         loadedPack = pack?.absolutePath
+        loadedArabic = arabic
         styleReady = false
         // fromJson: setStyle(String) takes a style URL, so a JSON string never loaded and the map stayed blank.
-        m.setStyle(Style.Builder().fromJson(MapStyles.build(context, pack, LocaleManager.isArabic()))) {
+        m.setStyle(Style.Builder().fromJson(MapStyles.build(context, pack, arabic))) {
+            // The editor may have closed while the style loaded (audit 28 H-08): nothing is drawn on a destroyed map.
+            if (destroyed) return@setStyle
             styleReady = true
             pushOverlays()
             val queued = pending.toList(); pending.clear()
@@ -255,9 +284,22 @@ class SabbaqMapState(context: Context) {
             moveTo(points[0], 15.0, animate); return
         }
         whenReady { m ->
-            val b = LatLngBounds.from(points.maxOf { it.latitude }, points.maxOf { it.longitude }, points.minOf { it.latitude }, points.minOf { it.longitude })
-            val u = CameraUpdateFactory.newLatLngBounds(b, 80)
-            if (animate) m.animateCamera(u, 600) else m.moveCamera(u)
+            // Framed once the view has its size (M-14: before layout the bounds were fitted to a 0×0 view), with a margin
+            // that fits a small view.
+            fun frame() {
+                val b = LatLngBounds.from(points.maxOf { it.latitude }, points.maxOf { it.longitude }, points.minOf { it.latitude }, points.minOf { it.longitude })
+                val pad = (minOf(view.width, view.height) / 8).coerceIn(16, 80)
+                val u = CameraUpdateFactory.newLatLngBounds(b, pad)
+                if (animate) m.animateCamera(u, 600) else m.moveCamera(u)
+            }
+            if (view.width > 0 && view.height > 0) frame()
+            else view.addOnLayoutChangeListener(object : android.view.View.OnLayoutChangeListener {
+                override fun onLayoutChange(v: android.view.View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                    if (v.width == 0 || v.height == 0) return
+                    v.removeOnLayoutChangeListener(this)
+                    if (!destroyed) frame()
+                }
+            })
         }
     }
 
@@ -306,13 +348,21 @@ class SabbaqMapState(context: Context) {
                     }
                     true
                 }
+                // A second finger is the map's zoom, not a corner drag (H-08): the drag so far is kept, and the map
+                // takes the gesture.
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (index in draft.indices && moved) onCornerMoved?.invoke(index, draft[index])
+                    index = -1
+                    false
+                }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     if (index !in draft.indices) { index = -1; return@setOnTouchListener false }
                     val i = index
                     index = -1
-                    if (e.actionMasked == MotionEvent.ACTION_UP) {
-                        if (moved) onCornerMoved?.invoke(i, draft[i]) else onCornerRemoved?.invoke(i)
-                    }
+                    // A cancelled drag is kept as it was drawn (H-08: the map showed the moved corner and the editor
+                    // still had the old one); a cancelled tap removes nothing.
+                    if (moved) onCornerMoved?.invoke(i, draft[i])
+                    else if (e.actionMasked == MotionEvent.ACTION_UP) onCornerRemoved?.invoke(i)
                     true
                 }
                 else -> index >= 0
@@ -360,7 +410,10 @@ fun SabbaqMap(state: SabbaqMapState, modifier: Modifier = Modifier) {
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
-            state.view.onPause(); state.view.onStop()
+            // Only what the lifecycle has not already done (M-14: a stopped view was paused and stopped again).
+            val now = lifecycle.currentState
+            if (now.isAtLeast(Lifecycle.State.RESUMED)) state.view.onPause()
+            if (now.isAtLeast(Lifecycle.State.STARTED)) state.view.onStop()
         }
     }
     // Destroyed only when the map itself leaves (audit 04 4.13): with the lifecycle in the same key, a new lifecycle

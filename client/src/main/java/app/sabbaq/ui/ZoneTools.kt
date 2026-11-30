@@ -118,6 +118,7 @@ fun ZoneMapDialog(title: String, zones: List<MapZone>, focus: EditableZone?, onD
         me?.let { map.setPins(listOf(it to "#1a73e8")) }
         val frame = focus?.points ?: zones.flatMap { it.zone.points }
         if (frame.isNotEmpty()) map.fit(frame, animate = false) else map.moveTo(me ?: MapStart.initial(context), 12.0, animate = false)
+        map.offlineFor(context, frame)
         true
     }
     LaunchedEffect(Unit) { MapPackStore.ensure(context) }
@@ -144,7 +145,12 @@ internal fun ZoneNamesDialog(
     onDraftChange: (FilterDraft) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val inside = remember(zone) { ZoneCacheWarm.namesInside(ZoneStore.cache(), zone.corners()) }
+    // Off the main thread (M-12: up to 4,000 cached places were tested on it as the dialog opened).
+    val inside by androidx.compose.runtime.produceState(emptyList<app.sabbaq.core.engine.zones.ZoneName>(), zone) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ZoneCacheWarm.namesInside(ZoneStore.cache(), zone.corners()) }
+    }
+    // The conditions as they are when the button is pressed, not as the dialog opened (M-12).
+    val latestDraft by androidx.compose.runtime.rememberUpdatedState(draft)
     val keywords = if (exclude) draft.destExcludeKeywords else draft.destKeywords
     val suggestions = remember(inside, keywords) { ZoneCacheWarm.suggestions(inside, keywords) }
     val chosen = remember(suggestions) { mutableStateListOf<String>().apply { addAll(suggestions) } }
@@ -170,8 +176,12 @@ internal fun ZoneNamesDialog(
             }
             if (suggestions.isNotEmpty()) item {
                 Button(enabled = chosen.isNotEmpty() && !added, modifier = Modifier.fillMaxWidth().testTag("zone-suggest-add"), onClick = {
-                    val joined = (keywords.split(',').map { it.trim() }.filter { it.isNotEmpty() } + chosen).joinToString(", ")
-                    onDraftChange(if (exclude) draft.copy(destExcludeKeywords = joined) else draft.copy(destKeywords = joined))
+                    // Split as the engine splits (M-12: «،» and new lines were one word here).
+                    val d = latestDraft
+                    val now = if (exclude) d.destExcludeKeywords else d.destKeywords
+                    val joined = (now.split(*app.sabbaq.core.engine.DecisionEngine.LIST_SEPARATORS).map { it.trim() }.filter { it.isNotEmpty() } + chosen)
+                        .distinct().joinToString(", ")
+                    onDraftChange(if (exclude) d.copy(destExcludeKeywords = joined) else d.copy(destKeywords = joined))
                     added = true
                 }) { Text(stringResource(if (exclude) R.string.zp_suggest_add_exclude else R.string.zp_suggest_add_include)) }
                 if (added) Text(stringResource(R.string.zp_suggest_added), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
@@ -219,12 +229,13 @@ internal fun ZoneDiagnosisDialog(draft: FilterDraft, onDismiss: () -> Unit) {
         scope.launch { try {
             val cache = ZoneStore.poiIndex()
             val me = ZoneStore.driverLocation()
-            val before = ZoneDiagnosis.diagnose(config, dest, cache, null, me)
+            val districts = app.sabbaq.service.zones.CityIndexStore.loadedDistricts()
+            val before = ZoneDiagnosis.diagnose(config, dest, cache, null, me, districts)
             liveAsked = !before.fromCache && before.where != ZoneDiagnosis.Where.NO_ZONES
             report = before
             if (liveAsked) {
                 val live = GeocodeWorker.resolveNow(context, dest)
-                report = ZoneDiagnosis.diagnose(config, dest, cache, live, me)
+                report = ZoneDiagnosis.diagnose(config, dest, cache, live, me, districts)
             }
         } finally { busy = false } }
     }
@@ -328,7 +339,7 @@ internal fun rememberDriverCityState(attempt: Int = 0): DriverCity {
     ) {
         if (value is DriverCity.Found) return@produceState
         value = DriverCity.Looking
-        MapPackStore.ensure(context)
+        MapPackStore.ensure(context, force = attempt > 0)
         runCatching { app.sabbaq.service.zones.CityIndexStore.freshLocation(context) }
         var tries = 0
         while (true) {
@@ -347,9 +358,22 @@ internal fun rememberDriverCityState(attempt: Int = 0): DriverCity {
  * viewable on the map, with the driver's own switch to apply them or not.
  */
 @Composable
-internal fun SharedZonesCard(zonesJson: String, draft: FilterDraft, onDraftChange: (FilterDraft) -> Unit, startOpen: Boolean = false,
+internal fun SharedZonesCard(zonesJson: String, draft: FilterDraft, onDraftChange: (FilterDraft) -> Unit,
                              categoriesJson: String = "[]", onShowMap: (EditableZone) -> Unit) {
-    if (remember(zonesJson) { ZoneJson.parse(zonesJson).isEmpty() }) return
+    if (remember(zonesJson) { ZoneJson.parse(zonesJson).isEmpty() }) {
+        // Not loaded yet, or none for the country (audit 28 M-12: the page stayed blank with no word and no way to ask).
+        val scope = rememberCoroutineScope()
+        var asking by remember { mutableStateOf(false) }
+        SabbaqCard(title = stringResource(R.string.zk_gov_title), modifier = Modifier.testTag("zones-shared-empty")) {
+            Text(stringResource(R.string.zk_gov_empty), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(enabled = !asking, onClick = {
+                asking = true
+                scope.launch { try { app.sabbaq.fleet.ZonePolicyRepository.refresh() } finally { asking = false } }
+            }, modifier = Modifier.testTag("zones-shared-refresh")) { Text(stringResource(R.string.ss_retry)) }
+        }
+        return
+    }
     // The driver's city decides the list: its own places and the country-wide ones (owner, 2026-11-02).
     var cityAttempt by remember { mutableIntStateOf(0) }
     val cityState = rememberDriverCityState(cityAttempt)
@@ -358,7 +382,8 @@ internal fun SharedZonesCard(zonesJson: String, draft: FilterDraft, onDraftChang
     val listed = remember(zonesJson, pack?.id) {
         if (pack == null) ZoneJson.parse(zonesJson).filter { it.city.isBlank() }
         // A ready zone the server sent with fewer than three good points is skipped, not a crash (audit 04 3.1).
-        else SharedZones.listedFor(zonesJson, pack.id).mapNotNull { o -> ZoneJson.parse(JsonArray(listOf(o)).toString()).firstOrNull() }
+        // One parse for the city's list (F-06: each place was written out and read again on its own).
+        else ZoneJson.parse(JsonArray(SharedZones.listedFor(zonesJson, pack.id)).toString())
     }
     val on = remember(draft.globalZonesOnJson) { SharedZones.parseOff(draft.globalZonesOnJson) }
     SabbaqCard(title = stringResource(R.string.zk_gov_title), modifier = Modifier.testTag("zones-shared")) {
@@ -387,7 +412,7 @@ internal fun SharedZonesCard(zonesJson: String, draft: FilterDraft, onDraftChang
             return@SabbaqCard
         }
         // Folded by default: the summary says what applies; the list opens only when the driver wants it.
-        var open by rememberSaveable { mutableStateOf(startOpen) }
+        var open by rememberSaveable { mutableStateOf(true) }
         TextButton(onClick = { open = !open }, modifier = Modifier.testTag("zones-shared-toggle")) {
             Text(if (open) stringResource(R.string.zp_shared_hide) else stringResource(R.string.zp_shared_show, listed.size))
         }
@@ -450,13 +475,14 @@ internal fun SharedZonesCard(zonesJson: String, draft: FilterDraft, onDraftChang
                 }
             }
             if (pages > 1) {
-                val current = page.coerceAtMost(pages - 1)
+                // Its own name (F-06: it hid the tab's `current`).
+                val currentPage = page.coerceAtMost(pages - 1)
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SabbaqButton(stringResource(R.string.list_previous), onClick = { page = current - 1 }, enabled = current > 0, fillWidth = false,
+                    SabbaqButton(stringResource(R.string.list_previous), onClick = { page = currentPage - 1 }, enabled = currentPage > 0, fillWidth = false,
                         style = SabbaqButtonStyle.Secondary, modifier = Modifier.testTag("zones-shared-previous"))
-                    Text(stringResource(R.string.list_page_of, current + 1, pages), style = MaterialTheme.typography.labelLarge,
+                    Text(stringResource(R.string.list_page_of, currentPage + 1, pages), style = MaterialTheme.typography.labelLarge,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f))
-                    SabbaqButton(stringResource(R.string.list_next), onClick = { page = current + 1 }, enabled = current < pages - 1, fillWidth = false,
+                    SabbaqButton(stringResource(R.string.list_next), onClick = { page = currentPage + 1 }, enabled = currentPage < pages - 1, fillWidth = false,
                         style = SabbaqButtonStyle.Secondary, modifier = Modifier.testTag("zones-shared-next"))
                 }
             }

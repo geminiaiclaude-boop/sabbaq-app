@@ -16,16 +16,23 @@ internal object MapStart {
     val AMMAN = GeoPoint(31.9539, 35.9106)
 
     /** The account's phone (+962…, or the phone sign-in's phone-962…@ address) says Jordan; anything else Saudi. */
-    fun countryCentre(accountLabel: String?): GeoPoint {
+    fun countryCentre(accountLabel: String?, serverCountry: String? = null): GeoPoint {
+        // The server's word first (audit 28 M-11: a Jordanian driver signed in with Google, or with a local 07… number,
+        // opened the map on Riyadh).
+        when (serverCountry?.uppercase()) { "JO" -> return AMMAN; "SA" -> return RIYADH }
         val digits = accountLabel?.substringBefore('@')?.filter { it.isDigit() }.orEmpty()
-        return if (digits.startsWith("962") || digits.startsWith("00962")) AMMAN else RIYADH
+        return if (digits.startsWith("962") || digits.startsWith("00962") || Regex("^07[789][0-9]{7}$").matches(digits)) AMMAN else RIYADH
     }
 
-    fun pick(fix: GeoPoint?, cityCentre: GeoPoint?, accountLabel: String?): GeoPoint = fix ?: cityCentre ?: countryCentre(accountLabel)
+    fun pick(fix: GeoPoint?, cityCentre: GeoPoint?, accountLabel: String?, serverCountry: String? = null): GeoPoint =
+        fix ?: cityCentre ?: countryCentre(accountLabel, serverCountry)
 
     fun initial(context: Context): GeoPoint = pick(
         ZoneStore.driverLocation()?.let { GeoPoint(it[0], it[1]) },
-        runCatching { MapPackStore.currentCity(context) }.getOrNull()?.let { GeoPoint(it.centerLat, it.centerLng) },
+        // The driver's city needs a fix; without one, the city map on the phone (M-11: the second choice was dead
+        // exactly when it was needed).
+        runCatching { MapPackStore.currentCity(context) ?: MapPackStore.stored(context)?.first }.getOrNull()?.let { GeoPoint(it.centerLat, it.centerLng) },
         runCatching { SupabaseClient.accountLabel() }.getOrNull(),
+        runCatching { app.sabbaq.fleet.ZonePolicyRepository.country() }.getOrNull(),
     )
 }

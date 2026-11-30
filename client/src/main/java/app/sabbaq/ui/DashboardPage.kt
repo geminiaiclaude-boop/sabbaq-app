@@ -428,7 +428,7 @@ private fun ActiveConditionsCockpit(
     ) {
         QuickConditionsPanel(draft, errors, onDraftChange)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        ZoneConditions(draft, errors, onDraftChange, onOpenZone)
+        ZoneConditions(draft, errors, onOpenZone)
         SabbaqAnimatedMessage(saveMessage?.message, saveMessage?.tone ?: SabbaqTone.Info)
         // A link, plainly one (owner 2026-11-16): brand-coloured underlined words with an arrow; the whole row is the target.
         Row(

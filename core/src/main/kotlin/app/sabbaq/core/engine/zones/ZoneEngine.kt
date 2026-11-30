@@ -43,7 +43,10 @@ class ZoneEngine(
     private val nanoTime: () -> Long = { env.nowMs() * 1_000_000L },
 ) {
 
-    private class Verdict(val atMs: Long, val zonesHash: String, val excluded: Boolean, val reason: String?, val cleared: Boolean, val evidence: ZoneEvidence?)
+    // The place cache the verdict was made with (M-04: a destination the geocoder placed meanwhile kept the old «unknown»
+    // verdict for its ten minutes).
+    private class Verdict(val atMs: Long, val zonesHash: String, val excluded: Boolean, val reason: String?, val cleared: Boolean, val evidence: ZoneEvidence?,
+                          val index: PoiIndex? = null)
     private class Resolved(val index: PoiIndex, val text: String, val latKey: Long, val lngKey: Long, val maxKm: Double,
                            val words: SkeletonWords, val coords: ResolvedCoords)
 
@@ -96,7 +99,18 @@ class ZoneEngine(
 
         if (smartOn && hasDest) {
             val c = firm
-            if (c != null) {
+            val area = located?.area
+            if (area != null) {
+                // A district is an area, not its centre (audit 27 C-03, rule 5): wrong only when the driver is outside it
+                // and every corner of it lies off the way home; otherwise it decides nothing and the street is looked up.
+                val aLat = DoubleArray(area.size) { area[it][0] }
+                val aLng = DoubleArray(area.size) { area[it][1] }
+                val allWrong = !ZoneGeo.contains(dLat, dLng, aLat, aLng) && area.all { p ->
+                    !ZoneGeo.sameDirection(dLat, dLng, p[0], p[1], config.smartDestLat, config.smartDestLng, config.smartDestAngle)
+                }
+                if (allWrong) return ZoneOutcome("wrong_direction", diagnostic)
+                queueOnce(dest!!)
+            } else if (c != null) {
                 if (!ZoneGeo.sameDirection(dLat, dLng, c[0], c[1], config.smartDestLat, config.smartDestLng, config.smartDestAngle)) {
                     return ZoneOutcome("wrong_direction", diagnostic)
                 }
@@ -106,7 +120,7 @@ class ZoneEngine(
         var diag = diagnostic
         if (!hasDest) {
             if (includeOn && config.destZonesRejectOnUnknown) return ZoneOutcome("dest_zone_unknown_reject", diagnostic)
-            if ((userExclude || globalOn) && config.destExcludeZonesRejectOnUnknown && excludeZoneNearby(config, globalJson, dLat, dLng)) {
+            if ((userExclude || globalOn) && config.destExcludeZonesRejectOnUnknown && excludeZoneNearby(userExclude, config, globalJson, dLat, dLng)) {
                 return ZoneOutcome("dest_exclude_zone_unknown_reject", "exclude_zone_unknown")
             }
             if (userExclude || globalOn) diag = "exclude_zone_unknown_fail_open"
@@ -123,6 +137,9 @@ class ZoneEngine(
             ZoneAliases.matches(dest, config.globalDestExcludeZonesJson, rules)) {
             return ZoneOutcome("dest_global_excluded_zone", diag)
         }
+        // The ready places near the driver by name, where the driver's own are (audit 27 M-04: checked after the include
+        // zones, a named airport was refused as «outside the zones I go to» instead).
+        if (globalOn && ZoneAliases.matches(dest, globalJson, rules)) return ZoneOutcome("dest_global_excluded_zone", diag)
 
         if (includeOn && !ZoneAliases.matches(dest, config.destZonesJson, rules)) {
             val area = located?.area
@@ -157,7 +174,6 @@ class ZoneEngine(
         }
 
         if (!userExclude && !globalOn) return ZoneOutcome(null, diag)
-        if (globalOn && ZoneAliases.matches(dest, globalJson, rules)) return ZoneOutcome("dest_global_excluded_zone", diag)
         val key = verdictKey(dest, dLat, dLng)
         val zonesHash = verdictHash(userExclude, config, globalJson)
         val now = env.nowMs()
@@ -192,15 +208,15 @@ class ZoneEngine(
                 ZoneEvidence(it[0], it[1], if (pointKind == "text") (matchType ?: "unresolved") else pointKind,
                     precision, distanceM ?: 0.0, source ?: "unknown")
             }
-            if (accepted) remember(key, Verdict(now, zonesHash, true, reason, false, evidence))
+            if (accepted) remember(key, Verdict(now, zonesHash, true, reason, false, evidence, env.poiIndex()))
             return ZoneOutcome(reason, diag, evidence)
         }
         if (conclusive && coords != null) {
-            remember(key, Verdict(now, zonesHash, false, null, true, null))
+            remember(key, Verdict(now, zonesHash, false, null, true, null, env.poiIndex()))
             return ZoneOutcome(null, diag)
         }
         if (coords == null) queueOnce(dest!!)
-        if (config.destExcludeZonesRejectOnUnknown && excludeZoneNearby(config, globalJson, dLat, dLng)) {
+        if (config.destExcludeZonesRejectOnUnknown && excludeZoneNearby(userExclude, config, globalJson, dLat, dLng)) {
             return ZoneOutcome("dest_exclude_zone_unknown_reject", "exclude_zone_unknown")
         }
         return ZoneOutcome(null, "exclude_zone_unknown_fail_open")
@@ -210,13 +226,36 @@ class ZoneEngine(
 
     // Everything the verdict was made from, written out (audit A2-12: two hash codes could meet, and a switch or the
     // proximity changing kept the old verdict).
+    // A fingerprint, not the lists themselves (audit 27 H-07.1: the whole zone JSON, up to 100 KB, was copied into a new
+    // string twice an offer and kept in every remembered verdict). Two independent 64-bit sums and the lengths, worked out
+    // once per list: no two lists the driver could hold meet (A2-12's collision).
     private fun verdictHash(userExclude: Boolean, config: EngineConfig, globalJson: String) =
-        "$userExclude|${config.destExcludeProximityMaxKm}|${config.destExcludeZonesJson}|$globalJson"
+        "$userExclude|${config.destExcludeProximityMaxKm}|${fingerprint(config.destExcludeZonesJson)}|${fingerprint(globalJson)}"
+
+    @app.sabbaq.core.Shared private var printed: Pair<String, String>? = null
+    @app.sabbaq.core.Shared private var printedGlobal: Pair<String, String>? = null
+
+    private fun fingerprint(json: String): String {
+        val memo = if (json === printed?.first) printed else if (json === printedGlobal?.first) printedGlobal else null
+        memo?.let { return it.second }
+        var a = -0x340d631b7bdddcdbL
+        var b = 0x7b2a3c4d5e6f7081L
+        for (c in json) {
+            a = (a xor c.code.toLong()) * 0x100000001b3L
+            b = (b + c.code.toLong()) * -0x61c8864680b583ebL
+        }
+        val out = "${json.length}:${a.toULong().toString(16)}:${b.toULong().toString(16)}"
+        if (printed?.first !== json) { printedGlobal = printed; printed = json to out }
+        return out
+    }
 
     // A clock set back is no fresh verdict: only an age from zero to the TTL is.
     private fun rememberedVerdict(dest: String, dLat: Double, dLng: Double, userExclude: Boolean, config: EngineConfig, globalJson: String): Verdict? =
         verdicts[verdictKey(dest, dLat, dLng)]?.takeIf {
-            it.zonesHash == verdictHash(userExclude, config, globalJson) && env.nowMs() - it.atMs in 0 until config.policy.zones.verdictTtlMs
+            // A verdict the place cache could change (not excluded: unknown or cleared) is the cache's of then (audit 27
+            // M-04); a destination found inside an excluded zone stays so for its ten minutes, as the reference keeps it.
+            it.zonesHash == verdictHash(userExclude, config, globalJson) && (it.excluded || it.index === env.poiIndex()) &&
+                env.nowMs() - it.atMs in 0 until config.policy.zones.verdictTtlMs
         }
 
     /** Forget remembered exclude verdicts (after the driver edits a zone list). */
@@ -230,9 +269,12 @@ class ZoneEngine(
             ZoneGeo.directionFromMarkers(dLat, dLng, ride.markers, config.destZonesJson, config.destZonesBearingMarginDeg)
         } else DirectionVerdict.INCONCLUSIVE
 
-    /** An exclude zone (own or shared) lies within 15 km of the driver. */
-    private fun excludeZoneNearby(config: EngineConfig, globalJson: String, dLat: Double, dLng: Double): Boolean =
-        ZoneGeo.hasZones(ZoneGeo.nearDriver(config.destExcludeZonesJson, dLat, dLng, config.policy.zones.unknownExcludeRadiusKm)) ||
+    /**
+     * An exclude zone in force (own or shared) lies within 15 km of the driver. The driver's own zones count only while
+     * their switch is on (audit 27 C-05: zones the driver turned off refused offers as «unknown, a zone nearby»).
+     */
+    private fun excludeZoneNearby(userExclude: Boolean, config: EngineConfig, globalJson: String, dLat: Double, dLng: Double): Boolean =
+        (userExclude && ZoneGeo.hasZones(ZoneGeo.nearDriver(config.destExcludeZonesJson, dLat, dLng, config.policy.zones.unknownExcludeRadiusKm))) ||
             ZoneGeo.hasZones(ZoneGeo.nearDriver(globalJson, dLat, dLng, config.policy.zones.unknownExcludeRadiusKm))
 
     /**
@@ -258,6 +300,13 @@ class ZoneEngine(
                   val area: List<DoubleArray>? = null)
 
     fun locate(dest: String, dLat: Double, dLng: Double, config: EngineConfig): Located {
+        // The codes first: a Plus Code or a cached national address is the place, and the name search (a near-spelling
+        // walk) is not run for it (audit 27 H-07.2).
+        val plus = PlusCodes.resolve(dLat, dLng, dest)
+        if (plus != null) return Located(doubleArrayOf(plus.lat, plus.lng), "plus_code", null, plus.precisionM, null)
+        val code = PlusCodes.nationalCode(dest)
+        val hit = code?.let { env.poiIndex()?.nationalCode(it, dLat, dLng) }
+        if (hit != null) return Located(hit, "natl_code", null, 40.0, null)
         var coords: DoubleArray? = null
         var matchType: String? = null
         var precision = 500.0
@@ -265,12 +314,11 @@ class ZoneEngine(
             val r = resolve(index, dest, dLat, dLng, config.destExcludeProximityMaxKm, config.policy.skeletonWords)
             coords = r.point; matchType = r.matchType; precision = r.precisionM
         }
-        val plus = PlusCodes.resolve(dLat, dLng, dest)
-        if (plus != null) return Located(doubleArrayOf(plus.lat, plus.lng), "plus_code", matchType, plus.precisionM, null)
-        val code = PlusCodes.nationalCode(dest) ?: return byDistrict(dest, null) ?: Located(coords, "text", matchType, precision, null)
-        val hit = env.poiIndex()?.nationalCode(code, dLat, dLng)
-        if (hit != null) return Located(hit, "natl_code", matchType, 40.0, null)
-        return if (matchType != "exact") byDistrict(dest, code) ?: byCodeDistrict(code)
+        // The district only when no exact place was found for this very lookup (audit 27 H-01: a shared field read twice
+        // could be another thread's lookup).
+        val exact = coords != null && matchType == "exact"
+        if (code == null) return (if (exact) null else byDistrict(dest, null)) ?: Located(coords, "text", matchType, precision, null)
+        return if (!exact) byDistrict(dest, code) ?: byCodeDistrict(code)
             ?: Located(null, "natl_code_pending", matchType, precision, code)
             else Located(coords, "text", matchType, precision, code)
     }
@@ -294,7 +342,6 @@ class ZoneEngine(
     }
 
     private fun byDistrict(dest: String, code: String?): Located? {
-        if (lastResolved?.coords?.matchType == "exact" && lastResolved?.text == dest) return null
         val d = DistrictMatch.find(dest, env.districts()) ?: return null
         val (centre, radiusM) = DistrictMatch.centre(d.ring)
         return Located(centre, "district", "exact", radiusM, code, d.ring)
@@ -306,13 +353,14 @@ class ZoneEngine(
         lastResolved?.let { r ->
             if (r.index === index && r.text == text && r.latKey == latKey && r.lngKey == lngKey && r.maxKm == maxKm && r.words == words) return r.coords
         }
-        val coords = runCatching { index.resolve(text, dLat, dLng, maxKm, words) }.getOrElse { ResolvedCoords(null, emptyList(), null, 500.0) }
+        val coords = runCatching { index.resolve(text, dLat, dLng, maxKm, words) }.getOrElse { ResolvedCoords(null, null, 500.0) }
         lastResolved = Resolved(index, text, latKey, lngKey, maxKm, words, coords)
         return coords
     }
 
     private fun remember(key: String, verdict: Verdict) {
-        if (verdicts.size >= MAX_VERDICTS) verdicts.clear()
+        // The oldest out, not all 500 at once (audit 27 M-07).
+        if (verdicts.size >= MAX_VERDICTS) verdicts.entries.minByOrNull { it.value.atMs }?.let { verdicts.remove(it.key) }
         verdicts[key] = verdict
     }
 

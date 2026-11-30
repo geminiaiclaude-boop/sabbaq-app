@@ -9,6 +9,8 @@ import app.sabbaq.core.engine.zones.DistrictMatch
 import app.sabbaq.core.engine.zones.PlusCodes
 import app.sabbaq.core.engine.zones.PoiIndex
 import app.sabbaq.core.engine.zones.ZoneCacheWarm
+import app.sabbaq.core.engine.zones.ZoneEngine
+import app.sabbaq.core.engine.zones.ZoneEnvironment
 import java.io.File
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -23,11 +25,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * Where the engine places each destination of the fleet's real Jeeny offer cards (owner 2026-11-24: every unknown
+ * Where the engine places each destination of the fleet's real offer cards (Jeeny, Bolt, Petra) (owner 2026-11-24: every unknown
  * of Sabbaq's has a cause to fix). The place cache is filled from every city's names file over the whole city, as a
  * phone with a zone covering its city has it, and each destination is looked up the way ZoneEngine.locate does:
- * exact, fuzzy (a guess that never rejects), Plus Code, national address, or not found, with the text of every
- * one not found exactly so each can be traced to its cause.
+ * exact, fuzzy (a guess that never rejects), Plus Code, national address, district, or not found, with the text of
+ * every one not found exactly so each can be traced to its cause. Each city is asked through ZoneEngine.locate itself
+ * with that city's place cache and districts alone, as a phone in that city holds them (audit 29 M-05: the tool walked
+ * its own order over all cities at once, without the national-address district, and a name in another city counted).
  * Usage: PlaceReplay <samples.json> <policy.json> <names dir> <cities_sa.json>
  */
 val NAMED = Regex("^[a-z]+(_[a-z0-9]+)+$")
@@ -67,54 +71,59 @@ fun main(args: Array<String>) {
         val nodes = o["nodes"]?.jsonArray?.mapNotNull { n ->
             val m = n.jsonObject
             if (m["c"]?.jsonPrimitive?.contentOrNull == "SabbaqRead") return@mapNotNull null
-            val b = m["b"]!!.jsonArray.map { it.jsonPrimitive.int }
+            // A node without bounds or depth is skipped, not the run (M-05: both are optional in a sample).
+            val b = (m["b"] as? JsonArray)?.map { it.jsonPrimitive.int }?.takeIf { it.size == 4 } ?: return@mapNotNull null
+            val depth = (m["d"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
             val t = m["t"]?.jsonPrimitive?.contentOrNull
             t?.let { texts += it }
             val named = t != null && NAMED.matches(t)
             SampleReplay.Node(if (named) null else t, m["c"]?.jsonPrimitive?.contentOrNull,
                 m["v"]?.jsonPrimitive?.contentOrNull?.ifEmpty { null }, m["k"]?.jsonPrimitive?.boolean ?: false,
-                m["e"]?.jsonPrimitive?.boolean ?: true, Bounds(b[0], b[1], b[2], b[3]), m["d"]!!.jsonPrimitive.int, if (named) t else null,
+                m["e"]?.jsonPrimitive?.boolean ?: true, Bounds(b[0], b[1], b[2], b[3]), depth, if (named) t else null,
                 m["p"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: -1)
         } ?: continue
-        if (texts.none { it.startsWith("قبول العرض") || it == "ride_offer_btn_accept" }) continue
+        val app = when (o["provider"]?.jsonPrimitive?.contentOrNull) { "bolt" -> RideApp.BOLT; "petra" -> RideApp.PETRA; else -> RideApp.JEENY }
+        if (app == RideApp.JEENY && texts.none { it.startsWith("قبول العرض") || it == "ride_offer_btn_accept" }) continue
         val root = SampleReplay.tree(nodes) ?: continue
-        val ride = RideApps.read(RideApp.JEENY, root, maxOf(root.bounds().bottom, 1), cfg, null, { 0L },
+        val ride = RideApps.read(app, root, maxOf(root.bounds().bottom, 1), cfg, null, { 0L },
             collectAddresses = true, minutesSettled = true, appVersion = o["target_app_version"]?.jsonPrimitive?.contentOrNull)
         val dest = ride?.destination?.takeIf { it.isNotBlank() && ride.acceptNode != null && !ride.addressAmbiguous }
         if (dest == null) { outcome.merge("no_destination_read", 1, Int::plus); continue }
         // One destination once: the phone looks a text up on its first offer and keeps the answer.
         if (!seen.add(dest)) continue
-        var best: Pair<City, String>? = null
-        for (c in cities) {
-            val res = c.index.resolve(dest, c.lat, c.lng, 60.0, policy.skeletonWords)
-            val kind = res.matchType ?: continue
-            if (res.point == null) continue
-            if (best == null || (kind == "exact" && best.second != "exact")) best = c to kind
-            if (kind == "exact") break
-        }
-        val plus = cities.firstNotNullOfOrNull { c -> PlusCodes.resolve(c.lat, c.lng, dest) }
-        val code = PlusCodes.nationalCode(dest)
-        val district = if (plus == null && best?.second != "exact") {
+        // Each city as a phone there has it: its own cache and districts, the driver at its centre.
+        val found = cities.mapNotNull { c ->
             val t0 = System.nanoTime()
-            val d = cities.firstNotNullOfOrNull { c -> DistrictMatch.find(dest, c.districts)?.let { c to it } }
+            val located = ZoneEngine(object : ZoneEnvironment {
+                override fun driverLocation() = doubleArrayOf(c.lat, c.lng)
+                override fun poiIndex() = c.index
+                override fun requestGeocode(text: String) = Unit
+                override fun nowMs() = 0L
+                override fun districts() = c.districts
+            }).locate(dest, c.lat, c.lng, cfg)
             districtNanos += System.nanoTime() - t0; districtCalls++
-            d
-        } else null
-        val kind = when {
-            plus != null -> "plus_code"
-            best?.second == "exact" -> "exact"
-            district != null -> "district"
-            code != null -> "national_code"
-            best != null -> best.second
-            else -> "not_found"
+            val k = when {
+                located.kind == "text" && located.point != null -> located.matchType ?: "text"
+                located.kind == "text" -> null
+                located.kind == "natl_code_pending" -> null
+                else -> located.kind
+            }
+            k?.let { Triple(c, it, located) }
         }
-        if (district != null) best = district.first to "district"
+        val firm = found.filter { it.second != "fuzzy" }
+        // A name placed firmly in two cities: which one a phone takes depends on where it is (M-05).
+        if (firm.size > 1) outcome.merge("firm_in_${firm.size}_cities", 1, Int::plus)
+        val best = (firm.firstOrNull() ?: found.firstOrNull())?.let { it.first to it.second }
+        val code = PlusCodes.nationalCode(dest)
+        val kind = best?.second ?: if (code != null) "national_code_pending" else "not_found"
+        val district = found.firstOrNull { it.second == "district" }?.let { it.first to (it.third.area?.size ?: 0) }
         outcome.merge(kind, 1, Int::plus)
         best?.let { byCity.merge(it.first.id, 1, Int::plus) }
         if (kind != "exact" && kind != "plus_code") notExact += "$kind | ${best?.first?.id ?: "-"} | $dest" +
-            (district?.let { " => ${it.second.name}" } ?: "")
+            (district?.let { " => district of ${it.second} points" } ?: "")
     }
     println("destinations (distinct) " + seen.size)
+    if (districtCalls > 0) println("locate per city: ${districtNanos / districtCalls / 1000.0} us on average over $districtCalls calls")
     println("OUTCOME " + outcome.entries.joinToString { "${it.key}=${it.value}" })
     println("CITY " + byCity.entries.joinToString { "${it.key}=${it.value}" })
     // The phone holds one city: the cost an offer waits is one search over that city's districts, keys already built.

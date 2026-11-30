@@ -62,7 +62,8 @@ object MapPacks {
 
     private val json = Json { ignoreUnknownKeys = true }
     private val ID = Regex("^[a-z0-9_-]{2,40}$")
-    private val FILE = Regex("^[a-z0-9_.-]{1,80}\\.pmtiles$")
+    // A plain file name: no leading dot and no «..» (audit 27 M-11: «..pmtiles» and «.hidden.pmtiles» passed).
+    private val FILE = Regex("^[a-z0-9_-]+(?:\\.[a-z0-9_-]+)*\\.pmtiles$")
     private val SHA = Regex("^[0-9a-f]{64}$")
 
     /** The manifest when it is well formed and every pack is sane; null otherwise (never trusted half). */
@@ -70,7 +71,7 @@ object MapPacks {
         val m = runCatching { json.decodeFromString(MapManifest.serializer(), text) }.getOrNull() ?: return null
         if (m.schema != SCHEMA || m.packs.isEmpty()) return null
         val ok = m.packs.all { p ->
-            ID.matches(p.id) && FILE.matches(p.file) && SHA.matches(p.sha256) && p.bytes in 1..MAX_BYTES &&
+            ID.matches(p.id) && p.file.length <= 88 && FILE.matches(p.file) && SHA.matches(p.sha256) && p.bytes in 1..MAX_BYTES &&
                 (p.names_sha256 == null || SHA.matches(p.names_sha256)) &&
                 (p.districts_sha256 == null || SHA.matches(p.districts_sha256)) &&
                 p.bbox.size == 4 && p.west < p.east && p.south < p.north &&
@@ -114,7 +115,7 @@ object MapPacks {
         val cLat = lat.coerceIn(p.south, p.north)
         val cLng = lng.coerceIn(p.west, p.east)
         val y = (lat - cLat) * 110.54
-        val x = (lng - cLng) * 111.32 * cos(app.sabbaq.core.Num.toRadians(lat))
+        val x = (lng - cLng) * 111.32 * cos(app.sabbaq.core.Num.toRadians(lat.coerceIn(-85.0, 85.0)))
         return sqrt(x * x + y * y)
     }
 }

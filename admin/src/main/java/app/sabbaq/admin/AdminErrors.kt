@@ -111,6 +111,7 @@ object AdminErrors {
         "invalid_note" to ("الملاحظة فارغة أو أطول من 1000 حرف." to "The note is empty or longer than 1000 characters."),
         // 0121 (ready-zone tabs).
         "unknown_zone_category" to ("في القائمة مكان نوعه ليس تبويبًا موجودًا؛ أضف التبويب أولًا أو غيّر نوع المكان." to "A place's type is not an existing tab; add the tab first or change the place's type."),
+        "zone_shape" to ("مكان في القائمة حدوده خارج الدولة أو بلا مساحة أو تتقاطع مع نفسها؛ صحّحه قبل النشر." to "A place in the list lies outside the country, has no area or crosses itself; correct it before publishing."),
         "invalid_categories" to ("التبويبات غير صالحة؛ راجع المعرّف والاسمين." to "The tabs are not valid; check the id and both names."),
         "category_in_use" to ("في هذا التبويب أماكن؛ انقلها إلى نوع آخر وانشر المناطق قبل حذفه." to "This tab still holds places; move them to another type and publish the zones before removing it."),
     )
