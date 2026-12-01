@@ -14,22 +14,22 @@ import app.sabbaq.core.Bounds
  */
 class BoltScreenReader(private val config: EngineConfig) {
     private val policy = config.policy
-    private val acceptIds = policy.list("bolt.accept_ids").toSet()
-    private val priceIds = policy.list("bolt.price_ids").toSet()
-    private val activeIds = policy.list("bolt.active_ids").toSet()
-    private val ignoredIds = policy.list("bolt.ignored_ids").toSet()
-    private val activeWords = policy.list("bolt.active_words")
-    private val cardWords = JeenyLexicon.paymentWords(policy.words("bolt.card"))
-    private val cashWords = JeenyLexicon.paymentWords(policy.words("bolt.cash"))
-    // As words: «صافي» is in «حي الصافية», «bolt» in «Cobalt Tower», «البطا» in «البطاينة» (audit 08 UPG-01).
-    private val noise: Rx = policy.words("bolt.noise").filter { it.isNotBlank() }.let { l ->
-        if (l.isEmpty()) Rx.NOTHING else Rx(Rx.WORD_START + "(?:" + l.joinToString("|") { Rx.quote(it.trim()) } + ")" + Rx.WORD_END, true)
-    }
-    private val acceptWords = policy.list("bolt.accept_words")
-    private val acceptLabelWords = acceptWords + JeenyLexicon.STRONG_ACCEPT
-    private val netWords = policy.list("bolt.net_words")
-    private val tripLengthWords = policy.list("bolt.trip_length")
-    private val evidenceWords = policy.list("bolt.offer_evidence")
+
+    // Built once per policy (audit 33-02): the reader was made each frame and compiled its word sets again.
+    private val w = policy.boltWords
+    private val acceptIds = w.acceptIds
+    private val priceIds = w.priceIds
+    private val activeIds = w.activeIds
+    private val ignoredIds = w.ignoredIds
+    private val activeWords = w.activeWords
+    private val cardWords = w.cardWords
+    private val cashWords = w.cashWords
+    private val noise = w.noise
+    private val acceptWords = w.acceptWords
+    private val acceptLabelWords = w.acceptLabelWords
+    private val netWords = w.netWords
+    private val tripLengthWords = w.tripLengthWords
+    private val evidenceWords = w.evidenceWords
     /** Why the last [read] returned null (see [JeenyScreenReader.lastMiss]). */
     var lastMiss: String? = null
         private set
@@ -356,4 +356,24 @@ class BoltScreenReader(private val config: EngineConfig) {
             return "wait" in lower && "save" in lower
         }
     }
+}
+
+/** The policy's Bolt words and patterns, compiled once per policy (EnginePolicy.boltWords). */
+class BoltWords(policy: EnginePolicy) {
+    val acceptIds = policy.list("bolt.accept_ids").toSet()
+    val priceIds = policy.list("bolt.price_ids").toSet()
+    val activeIds = policy.list("bolt.active_ids").toSet()
+    val ignoredIds = policy.list("bolt.ignored_ids").toSet()
+    val activeWords = policy.list("bolt.active_words")
+    val cardWords = JeenyLexicon.paymentWords(policy.words("bolt.card"))
+    val cashWords = JeenyLexicon.paymentWords(policy.words("bolt.cash"))
+    // As words: «صافي» is in «حي الصافية», «bolt» in «Cobalt Tower», «البطا» in «البطاينة» (audit 08 UPG-01).
+    val noise: Rx = policy.words("bolt.noise").filter { it.isNotBlank() }.let { l ->
+        if (l.isEmpty()) Rx.NOTHING else Rx(Rx.WORD_START + "(?:" + l.joinToString("|") { Rx.quote(it.trim()) } + ")" + Rx.WORD_END, true)
+    }
+    val acceptWords = policy.list("bolt.accept_words")
+    val acceptLabelWords = acceptWords + JeenyLexicon.STRONG_ACCEPT
+    val netWords = policy.list("bolt.net_words")
+    val tripLengthWords = policy.list("bolt.trip_length")
+    val evidenceWords = policy.list("bolt.offer_evidence")
 }

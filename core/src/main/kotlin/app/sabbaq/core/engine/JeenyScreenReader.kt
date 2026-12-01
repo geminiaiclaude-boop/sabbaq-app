@@ -596,7 +596,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
      * address («Online Store, Al Malqa» ended the read before the accept button, audit 01 N-2).
      */
     private fun onlineStatus(norm: String): Boolean =
-        lex.online.found(norm) && ',' !in norm && '،' !in norm && norm.trim().split(Regex("\\s+")).size <= 3
+        lex.online.found(norm) && ',' !in norm && '،' !in norm && wordsAtMost(norm, 3)
 
     private fun isAddressCandidate(raw: String, norm: String, lower: String): Boolean {
         if (raw.isBlank() || raw.length <= 2) return false
@@ -655,6 +655,17 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         val SPOKEN_MINUTES = listOf("ثلاثة أرباع دقيقة", "نصف دقيقة", "نص دقيقة", "ربع دقيقة", "half a minute", "half minute")
 
         /** The earnings lines above the accept button (24.1.0), which would otherwise read as the destination. */
+        /** At most [n] words, counted in one pass with no list nor pattern made (audit 33-02: a Regex per node). */
+        internal fun wordsAtMost(text: String, n: Int): Boolean {
+            var words = 0
+            var inWord = false
+            for (ch in text) {
+                if (ch.isWhitespace()) inWord = false
+                else if (!inWord) { inWord = true; if (++words > n) return false }
+            }
+            return true
+        }
+
         private val PICKUP_TIME_MARKS = listOf("يبعد", "يبعُد", "تبعد", "away", "pickup in", "pick up in")
 
         /** A card's words for an offer with no destination (audit 32-04); none seen in the fleet's samples yet. */

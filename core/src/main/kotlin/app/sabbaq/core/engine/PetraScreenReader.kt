@@ -8,23 +8,26 @@ package app.sabbaq.core.engine
  * `point_label` + `point_subtitle` rows inside `accept_reject_layout`, and «نقطة الإنطلاق» there is part of an offer.
  */
 class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
-    private val acceptIds = policy.list("petra.accept_ids").toSet()
-    private val rejectIds = policy.list("petra.reject_ids").toSet()
-    private val priceIds = policy.list("petra.price_ids").toSet()
-    private val timeIds = policy.list("petra.time_ids").toSet()
-    private val tripIds = policy.list("petra.trip_ids").toSet()
-    private val cancelIds = policy.list("petra.cancel_ids").toSet()
-    private val ignoredIds = policy.list("petra.ignored_ids").toSet()
-    private val tripWords = policy.list("petra.trip_words")
-    private val noise = policy.words("petra.noise")
-    private val acceptWords = policy.list("petra.accept_words")
-    private val cardIds = policy.list("petra.card_ids").toSet()
-    private val pointLabelIds = policy.list("petra.point_label_ids").toSet()
-    private val pointSubtitleIds = policy.list("petra.point_subtitle_ids").toSet()
-    private val pickupLabels = policy.list("petra.pickup_labels")
-    private val dropoffLabels = policy.list("petra.dropoff_labels")
-    private val splitFare = policy.switches.splitFare
-    private val tapShare = policy.tap.maxTargetShare
+
+    // Built once per policy (audit 33-02): the reader was made each frame and compiled its word sets again.
+    private val w = policy.petraWords
+    private val acceptIds = w.acceptIds
+    private val rejectIds = w.rejectIds
+    private val priceIds = w.priceIds
+    private val timeIds = w.timeIds
+    private val tripIds = w.tripIds
+    private val cancelIds = w.cancelIds
+    private val ignoredIds = w.ignoredIds
+    private val tripWords = w.tripWords
+    private val noise = w.noise
+    private val acceptWords = w.acceptWords
+    private val cardIds = w.cardIds
+    private val pointLabelIds = w.pointLabelIds
+    private val pointSubtitleIds = w.pointSubtitleIds
+    private val pickupLabels = w.pickupLabels
+    private val dropoffLabels = w.dropoffLabels
+    private val splitFare = w.splitFare
+    private val tapShare = w.tapShare
     /** Why the last [read] returned null (see [JeenyScreenReader.lastMiss]). */
     var lastMiss: String? = null
         private set
@@ -198,4 +201,25 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
         val PRICE_IDS = listOf("estimated_trip_price")
         val TIME_IDS = listOf("estimated_time_to_pick_up")
     }
+}
+
+/** The policy's Petra words and patterns, compiled once per policy (EnginePolicy.petraWords). */
+class PetraWords(policy: EnginePolicy) {
+    val acceptIds = policy.list("petra.accept_ids").toSet()
+    val rejectIds = policy.list("petra.reject_ids").toSet()
+    val priceIds = policy.list("petra.price_ids").toSet()
+    val timeIds = policy.list("petra.time_ids").toSet()
+    val tripIds = policy.list("petra.trip_ids").toSet()
+    val cancelIds = policy.list("petra.cancel_ids").toSet()
+    val ignoredIds = policy.list("petra.ignored_ids").toSet()
+    val tripWords = policy.list("petra.trip_words")
+    val noise = policy.words("petra.noise")
+    val acceptWords = policy.list("petra.accept_words")
+    val cardIds = policy.list("petra.card_ids").toSet()
+    val pointLabelIds = policy.list("petra.point_label_ids").toSet()
+    val pointSubtitleIds = policy.list("petra.point_subtitle_ids").toSet()
+    val pickupLabels = policy.list("petra.pickup_labels")
+    val dropoffLabels = policy.list("petra.dropoff_labels")
+    val splitFare = policy.switches.splitFare
+    val tapShare = policy.tap.maxTargetShare
 }

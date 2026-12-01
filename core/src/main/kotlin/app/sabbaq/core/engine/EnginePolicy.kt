@@ -234,6 +234,10 @@ data class EnginePolicy(
      * screen samples like the built-in ones. Address-like lists (noise) are left out: their words
      * may be place names, and a sample never carries a place name.
      */
+    /** The Bolt and Petra readers' words and patterns, compiled once per policy, not each frame (audit 33-02). */
+    val boltWords: BoltWords by lazy { BoltWords(this) }
+    val petraWords: PetraWords by lazy { PetraWords(this) }
+
     val samplerWords: List<String> get() = SAMPLER_LISTS.flatMap { lists[it]?.add.orEmpty() } + reading.jeenyTimePhrases.map { it.text }
 
     /** "ep<version>" in each telemetry event, so the fleet's numbers split by policy. */
