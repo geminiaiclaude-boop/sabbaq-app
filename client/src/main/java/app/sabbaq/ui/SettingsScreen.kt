@@ -212,6 +212,21 @@ fun SettingsScreen(
     val filterSaveMutex = remember { Mutex() }
     // Older versions could save the include switch on, hidden, in exclude mode; this page's draft never writes it, so
     // the saved conditions are cleared once, or the page would read as unsaved and «ابدأ» would wait on it for ever.
+    // A new driver with one supported ride app on the phone starts on it (audit 33-17): once, only while the target is
+    // still the first-install default and monitoring was never started, so a choice the driver made is never changed.
+    LaunchedEffect(Unit) {
+        if (Settings.targetAppAutoChecked) return@LaunchedEffect
+        Settings.targetAppAutoChecked = true
+        if (Settings.lastMonitoringStartedAtMs != 0L || savedFilters.targetApp != app.sabbaq.core.engine.EngineConfig().targetApp) return@LaunchedEffect
+        val readable = runCatching { SupportedPlatforms.presence(context) }.getOrDefault(emptyMap())
+            .filterValues { it == SupportedPlatforms.Presence.READABLE }.keys
+        val only = readable.singleOrNull() ?: return@LaunchedEffect
+        val target = runCatching { app.sabbaq.core.engine.TargetApp.valueOf(only.uppercase()) }.getOrNull() ?: return@LaunchedEffect
+        if (target != savedFilters.targetApp) filterSaveMutex.withLock {
+            val next = savedFilters.copy(targetApp = target)
+            if (Settings.saveEngineConfig(next)) savedFilters = next
+        }
+    }
     LaunchedEffect(Unit) {
         val fixed = FilterDraft.withoutHiddenInclude(savedFilters)
         if (fixed != savedFilters) filterSaveMutex.withLock {

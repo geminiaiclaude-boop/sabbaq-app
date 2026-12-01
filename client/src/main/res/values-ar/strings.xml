@@ -581,6 +581,7 @@
     <string name="goal_none">قُبل اليوم: %1$s. ضع هدفًا لتتابعه.</string>
     <string name="goal_set">ضع هدفًا يوميًا</string>
     <string name="goal_change">تغيير الهدف</string>
+    <string name="goal_share_day">شارك يومي (صورة)</string>
     <string name="goal_amount">هدف اليوم (أجرة)</string>
     <string name="win_locked">قُبل والشاشة مقفلة: %1$d</string>
     <string name="win_fastest">أسرع نقرة اليوم: %1$d م.ث</string>

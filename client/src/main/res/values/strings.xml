@@ -574,6 +574,7 @@
     <string name="goal_none">Accepted today: %1$s. Set a goal to follow it.</string>
     <string name="goal_set">Set a daily goal</string>
     <string name="goal_change">Change the goal</string>
+    <string name="goal_share_day">Share my day (image)</string>
     <string name="goal_amount">Goal for the day (fares)</string>
     <string name="win_locked">Taken with the screen locked: %1$d</string>
     <string name="win_fastest">Fastest tap today: %1$d ms</string>

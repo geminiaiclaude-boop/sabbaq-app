@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The day's summary image (audit 33-15), apart from the update downloads' paths. -->
+<paths>
+    <cache-path name="shift_cards" path="shift_cards/" />
+</paths>

@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.sabbaq.R
 import app.sabbaq.stats.WinLedger
+import kotlinx.coroutines.launch
 
 /**
  * «هدف اليوم» (audit 33-11) and what Sabbaq took today (33-14): the goal's progress from the confirmed accepts' fares
@@ -34,6 +35,7 @@ internal fun DailyGoalCard(modifier: Modifier = Modifier) {
     val earned = remember(goal) { WinLedger.earned(context) }
     val today = remember { app.sabbaq.stats.OfferStatsStore.today() }
     var editing by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val n = { v: Double -> if (v % 1.0 == 0.0) v.toLong().toString() else app.sabbaq.core.Platform.fixed(v, 1) }
     SabbaqCard(title = stringResource(R.string.goal_title), modifier = modifier.testTag("goal-card")) {
         Column {
@@ -49,6 +51,20 @@ internal fun DailyGoalCard(modifier: Modifier = Modifier) {
             TextButton(onClick = { editing = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("goal-set")) {
                 Text(stringResource(if (goal > 0) R.string.goal_change else R.string.goal_set))
             }
+            // The day as an image for the drivers' groups (audit 33-15), once there is something real on it.
+            if ((today?.acceptedOffers ?: 0L) > 0L) TextButton(onClick = {
+                val d = today ?: return@TextButton
+                scope.launch {
+                    val uri = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        val bmp = app.sabbaq.stats.ShiftProofCard.render(context, d, app.sabbaq.LocaleManager.isArabic())
+                        app.sabbaq.stats.ShiftProofCard.write(context, bmp).also { bmp.recycle() }
+                    }
+                    if (uri == null) return@launch
+                    runCatching { context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND)
+                        .setType("image/png").putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                        .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
+            }, modifier = Modifier.heightIn(min = 48.dp).testTag("goal-share")) { Text(stringResource(R.string.goal_share_day)) }
         }
     }
     if (editing) {

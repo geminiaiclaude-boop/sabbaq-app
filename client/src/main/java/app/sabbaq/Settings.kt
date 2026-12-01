@@ -121,6 +121,11 @@ object Settings {
         get() = runCatching { prefs().getLong("monitoring_start_pending_at", 0L) }.getOrDefault(0L)
         set(value) { runCatching { prefs().edit().putLong("monitoring_start_pending_at", value).apply() } }
 
+    /** The installed ride app was looked at once for the first choice of the target app (audit 33-17). */
+    var targetAppAutoChecked: Boolean
+        get() = runCatching { prefs().getBoolean("target_app_auto_checked", false) }.getOrDefault(false)
+        set(value) { runCatching { prefs().edit().putBoolean("target_app_auto_checked", value).apply() } }
+
     /** When the driver last switched monitoring on; 0 = never (SetupReminders). */
     var lastMonitoringStartedAtMs: Long
         get() = runCatching { prefs().getLong("monitoring_last_started_at", 0L) }.getOrDefault(0L)
