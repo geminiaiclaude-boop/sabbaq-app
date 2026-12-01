@@ -54,3 +54,22 @@ class BaselineProfileScopeTest {
         assert("-keepclassmembers @kotlinx.serialization.Serializable class ** {" in keep)
     }
 }
+
+/** #31 (audit 25 H-06): the administration APK leaves CI only encrypted to the owner's certificate. */
+class AdminApkEncryptedTest {
+    private val repo = java.io.File("..").canonicalFile
+    private fun file(path: String) = java.io.File(repo, path).readText()
+
+    @Test fun n31_the_admin_artifact_is_the_encrypted_file_only() {
+        val ci = file(".github/workflows/build-apk.yml")
+        val upload = ci.substringAfter("name: sabbaq-admin-apk-").substringBefore("retention-days")
+        assert("path: admin/build/outputs/apk/release/*.apk.cms" in upload) { "the admin artifact is not the encrypted file" }
+        val encrypt = ci.substringAfter("- name: Encrypt administration APK").substringBefore("- name: Upload administration APK")
+        assert("openssl cms -encrypt" in encrypt && "config/admin-apk-recipient.pem" in encrypt && "rm -f \"\$apk\"" in encrypt)
+        val recipient = file("config/admin-apk-recipient.pem")
+        assert(recipient.contains("BEGIN CERTIFICATE") && !recipient.contains("PRIVATE KEY")) { "only the public certificate is in the repository" }
+        val keys = repo.walkTopDown().onEnter { it.name !in setOf(".git", "build", ".gradle", "node_modules") }
+            .filter { it.isFile && it.length() < 200_000 && it.extension in setOf("pem", "key") }
+        keys.forEach { assert(!it.readText().contains("PRIVATE KEY")) { "private key in the repository: $it" } }
+    }
+}

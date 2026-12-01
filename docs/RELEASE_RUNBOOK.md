@@ -84,6 +84,8 @@ $R --config $C copy /c/Tools/sabbaq-<versionName>.apk gdrive:Recovery-Kit/apk/ &
 
 ```bash
 gh run download <main-run-id> -R geminiaiclaude-boop/sabbaq-app -p 'sabbaq-admin-apk-*' -D $D/admin
+# CI uploads it encrypted (audit 25 H-06: the repository is public while CI runs); the key is outside the repository.
+python scripts/decrypt_admin_apk.py $(find $D/admin -name '*.apk.cms') --key C:/Tools/sabbaq-ops/admin_apk_key.pem
 M=$(find $D/admin -name '*.apk'); ls -l "$M"; sha256sum "$M"
 "$(find ~/.gradle -name 'aapt2*.exe' | head -1)" dump badging "$M" | head -1    # package: name='app.sabbaq.admin'
 ```

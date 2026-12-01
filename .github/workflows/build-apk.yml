@@ -464,11 +464,21 @@ jobs:
       - name: Check the administration release's manifest
         run: python3 scripts/check_admin_apk.py admin/build/outputs/apk/release/*.apk
       # The administration app goes to the owner only (owner, 2026-11-23): this artifact, never the public releases
-      # bucket. It is kept 3 days, and the repository goes back to private right after the run (docs/RELEASE_RUNBOOK.md).
+      # bucket. The repository is public while CI runs, so the APK is encrypted to the owner's certificate first and
+      # only the encrypted file is uploaded (audit 25 H-06); scripts/decrypt_admin_apk.py opens it with the key kept
+      # outside the repository. It is kept 3 days.
+      - name: Encrypt administration APK
+        run: |
+          set -euo pipefail
+          for apk in admin/build/outputs/apk/release/*.apk; do
+            openssl cms -encrypt -binary -aes-256-cbc -in "$apk" -out "$apk.cms" -outform DER config/admin-apk-recipient.pem
+            rm -f "$apk"
+          done
+          ls admin/build/outputs/apk/release/*.apk.cms
       - name: Upload administration APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: sabbaq-admin-apk-${{ github.sha }}
-          path: admin/build/outputs/apk/release/*.apk
+          path: admin/build/outputs/apk/release/*.apk.cms
           if-no-files-found: error
           retention-days: 3
