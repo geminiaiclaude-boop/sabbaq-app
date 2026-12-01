@@ -79,7 +79,8 @@ async function sendOne(projectId: string, bearer: string, token: string, reason:
     if (code === "UNREGISTERED") return "gone";
     if (res.status === 400 && (code === "INVALID_ARGUMENT" && /registration token/i.test(body))) return "gone";
     if (res.status === 404) return "failed";
-    if (res.status === 401) cachedToken = null;
+    // Only the token this push used is dropped (Gemini 279 #5): another row may already have fetched a fresh one.
+    if (res.status === 401 && cachedToken?.value === bearer) cachedToken = null;
     if (res.status === 401 || res.status === 429 || res.status >= 500) return "retry";
     return "failed";
   } catch {
@@ -174,9 +175,12 @@ Deno.serve(async (req: Request) => {
         // A 401 dropped the cached token: the pushes it refused are sent once more with a fresh one (a broadcast was
         // marked sent with them lost).
         const again = outcomes.map((o, n) => o === "retry" ? n : -1).filter((n) => n >= 0);
-        if (again.length > 0 && cachedToken === null) {
+        // Whichever row fetched the fresh token, these pushes go again with it (Gemini 279 #5: a row that saw another
+        // row's fresh token already cached skipped its own retry, and those phones were marked sent without the push).
+        if (again.length > 0) {
           try {
             const fresh = await accessToken(sa);
+            if (fresh === bearer) throw new Error("same_token");
             const second = await pool(again, 16, (n) => sendOne(sa.project_id, fresh, tokens[n].token, item.reason));
             again.forEach((n, i) => { outcomes[n] = second[i]; });
           } catch { /* the row's own rule below decides */ }

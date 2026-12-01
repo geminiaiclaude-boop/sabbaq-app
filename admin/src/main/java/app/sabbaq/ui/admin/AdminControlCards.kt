@@ -150,9 +150,12 @@ internal fun AdminHomeSection(home: AdminHome?, failure: String?, refreshing: Bo
                     // A duration under the administration's own level (0145, audit 20 §8.7).
                     lowCodes.forEach { (d, n) -> add(Triple(stringResource(R.string.ad_codes_low_home, d), n, HomeTarget.Codes)) }
                 }
-                if (rows.isEmpty()) Text(stringResource(R.string.ad_nothing_waits_for_you_now), style = MaterialTheme.typography.bodyMedium,
+                // Only what this role opens, and «nothing waits» judged on that (Gemini 279 #9: a support administrator with
+                // transfers waiting saw an empty card).
+                val visible = rows.filter { reaches(it.third) }
+                if (visible.isEmpty()) Text(stringResource(R.string.ad_nothing_waits_for_you_now), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                rows.filter { reaches(it.third) }.forEach { (label, count, target) -> WaitingRow(label, count) { go(target) } }
+                visible.forEach { (label, count, target) -> WaitingRow(label, count) { go(target) } }
             }
         }
         item(key = "fleet") {

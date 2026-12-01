@@ -77,10 +77,13 @@ def message(version: int, api: int, mode: str, sha: str) -> bytes:
     return f"sabbaq-engine-code|v={version}|api={api}|mode={mode}|sha256={sha}".encode("ascii")
 
 
-def public_key() -> str:
+def public_keys() -> list:
+    """Every key the app accepts (a second one for when the first is lost or replaced, audit 10 UPG-09)."""
     for line in (ROOT / "config/public-backend.properties").read_text(encoding="utf-8").splitlines():
         if line.startswith("ENGINE_CODE_PUBLIC_KEY="):
-            return line.split("=", 1)[1].strip()
+            keys = [k.strip() for k in line.split("=", 1)[1].split(",") if k.strip()]
+            if keys:
+                return keys
     sys.exit("ENGINE_CODE_PUBLIC_KEY is missing from config/public-backend.properties")
 
 
@@ -131,11 +134,15 @@ def main() -> None:
         msg, sig, pub = (os.path.join(tmp, n) for n in ("m.txt", "sig.der", "pub.der"))
         pathlib.Path(msg).write_bytes(message(a.version, API, a.mode, sha))
         subprocess.run(["openssl", "dgst", "-sha256", "-sign", a.key, "-out", sig, msg], check=True)
-        pathlib.Path(pub).write_bytes(base64.b64decode(public_key()))
-        ok = subprocess.run(["openssl", "dgst", "-sha256", "-verify", pub, "-keyform", "DER", "-signature", sig, msg],
-                            capture_output=True, text=True)
-        if ok.returncode != 0:
-            sys.exit("the key does not match the app's public key: nothing published")
+        # The signature must verify with one of the keys the app ships, as the phone checks it.
+        verified = False
+        for key in public_keys():
+            pathlib.Path(pub).write_bytes(base64.b64decode(key))
+            ok = subprocess.run(["openssl", "dgst", "-sha256", "-verify", pub, "-keyform", "DER", "-signature", sig, msg],
+                                capture_output=True, text=True)
+            verified = verified or ok.returncode == 0
+        if not verified:
+            sys.exit("the key matches none of the app's public keys: nothing published")
         sig_b64 = base64.b64encode(pathlib.Path(sig).read_bytes()).decode("ascii")
     name = f"engine_{a.version}_{sha[:16]}.js"
     dest.mkdir(parents=True, exist_ok=True)

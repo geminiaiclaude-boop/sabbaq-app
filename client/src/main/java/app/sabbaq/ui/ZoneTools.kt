@@ -191,13 +191,17 @@ internal fun ZoneNamesDialog(
             }
             if (suggestions.isNotEmpty()) item {
                 Button(enabled = chosen.isNotEmpty() && !added, modifier = Modifier.fillMaxWidth().testTag("zone-suggest-add"), onClick = {
-                    // Split as the engine splits (M-12: «،» and new lines were one word here).
+                    // The names go to this zone's own other names (Gemini 279 #11, audit 31-06): they apply while this zone
+                    // applies, not as words of every offer when the zone is off.
                     val d = latestDraft
-                    val now = if (exclude) d.destExcludeKeywords else d.destKeywords
-                    val joined = (now.split(*app.sabbaq.core.engine.DecisionEngine.LIST_SEPARATORS).map { it.trim() }.filter { it.isNotEmpty() } + chosen)
-                        .distinct().joinToString(", ")
-                    onDraftChange(if (exclude) d.copy(destExcludeKeywords = joined) else d.copy(destKeywords = joined))
-                    added = true
+                    val list = d.zones(exclude).toMutableList()
+                    val i = list.indexOfFirst { it.points == zone.points }
+                    if (i >= 0) {
+                        val names = (list[i].aliases + chosen).distinctBy { app.sabbaq.core.engine.DecisionEngine.fold(it) }
+                        list[i] = list[i].copy(aliases = names)
+                        onDraftChange(d.withZones(exclude, list))
+                        added = true
+                    }
                 }) { Text(stringResource(if (exclude) R.string.zp_suggest_add_exclude else R.string.zp_suggest_add_include)) }
                 if (added) Text(stringResource(R.string.zp_suggest_added), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             }

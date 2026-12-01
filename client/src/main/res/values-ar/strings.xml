@@ -1155,10 +1155,10 @@
     <string name="zp_suggest_ready_body">يُرسل مركز هذه المنطقة ومدينتك فقط: لا اسمها ولا حسابك. لا ترى الإدارة البقعة إلا متى اقترحها 5 سائقين مختلفين، وقد تضيفها إلى المناطق الجاهزة التي يشغّلها كل سائق بنفسه.</string>
     <string name="zp_suggest_ready_send">إرسال</string>
     <string name="zp_suggest_ready_done">أُرسل الاقتراح. شكرًا لك.</string>
-    <string name="zp_suggest_add_include">إضافة المختارة إلى كلمات الوجهة</string>
-    <string name="zp_suggest_add_exclude">إضافة المختارة إلى الكلمات المستبعدة</string>
+    <string name="zp_suggest_add_include">إضافة المختارة إلى أسماء هذه المنطقة</string>
+    <string name="zp_suggest_add_exclude">إضافة المختارة إلى أسماء هذه المنطقة</string>
     <string name="zp_suggest_warn_exclude">إضافة أي منها تجعل المحرك يرفض الرحلة من نصّها وحده، حتى حين يعجز عن تحديد موقع العنوان على الخريطة.</string>
-    <string name="zp_suggest_note_include">تُقبل الرحلة التي تذكر وجهتها إحدى هذه الكلمات حين يكون فلتر كلمات الوجهة مفعّلًا.</string>
+    <string name="zp_suggest_note_include">الرحلة التي تذكر وجهتها أحد هذه الأسماء تُعدّ داخل هذه المنطقة ما دامت المنطقة مفعّلة.</string>
     <string name="zp_suggest_added">أُضيفت الكلمات المختارة.</string>
     <string name="zp_shared_city">مدينتك: %1$s · مفعّل %2$d من %3$d</string>
     <string name="zp_shared_show">عرض الأماكن (%1$d)</string>

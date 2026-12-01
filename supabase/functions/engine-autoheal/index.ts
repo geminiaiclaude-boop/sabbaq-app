@@ -7,7 +7,7 @@
 // A fixed SDK release (audit 13 EF-16): a new major one changed nothing here unseen.
 import Anthropic from "npm:@anthropic-ai/sdk@1.8.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
-import { jsonResp } from "../_shared/http.ts";
+import { jsonResp, logFailure } from "../_shared/http.ts";
 
 // The ride apps the server serves: private.ride_apps() in 0142, held equal by RideAppsOneListTest (audit 06 P-06).
 export const RIDE_APPS = ["jeeny", "bolt", "petra"] as const;
@@ -217,7 +217,9 @@ async function repair(given: string, provider: string, version: string,
 
   const { data: result, error } = await supabase.rpc("autoheal_submit",
     { p_secret: given, p_provider: provider, p_version: version, p_profile: profile, p_model: MODEL });
-  return error ? { ok: false, reason: "submit_failed" } : (result as Record<string, unknown>);
+  // A refused submit is logged like the other failures (Gemini 279 #6): it vanished before.
+  if (error) { await note("submit_failed", String(error.code ?? "")); logFailure("engine-autoheal", "submit", error.code ?? null); return { ok: false, reason: "submit_failed" }; }
+  return result as Record<string, unknown>;
 }
 
 type Gate = { passes: boolean; reason?: string; applied?: number; harms?: string[]; refused?: string[] };
