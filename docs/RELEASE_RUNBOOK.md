@@ -70,6 +70,16 @@ A=$(find $D -name '*.apk'); ls -l "$A"; sha256sum "$A"
 "$(find ~/.gradle -name 'aapt2*.exe' | head -1)" dump badging "$A" | head -1    # versionCode و versionName
 ```
 
+**حفظ كل نسخة مبنية فورًا (المالك 2026-12-01؛ ضاعت 2.0.4-20261114.2044 من مجلد مؤقت بعد أن أُرسلت للتجربة):** لحظة تنزيل أي APK من CI أو إرساله للمالك، يُنسخ إلى المكانين ويُسجَّل سطر في `docs/RELEASES.md`، ولا يبقى في مجلد مؤقت وحده:
+
+```bash
+cp "$A" /c/Tools/sabbaq-<versionName>.apk
+R=/c/GoldSystem/tools/rclone/rclone.exe; C=/c/GoldSystem/secrets/rclone/rclone.conf
+$R --config $C copy /c/Tools/sabbaq-<versionName>.apk gdrive:Recovery-Kit/apk/ && $R --config $C check /c/Tools/sabbaq-<versionName>.apk gdrive:Recovery-Kit/apk/ --one-way
+```
+
+`docs/RELEASES.md` هو المرجع الوحيد لـ«آخر نسخة مبنية»: لكل نسخة اسمها ورقمها وبصمتها وحجمها ومكاناها وحالتها (للتجربة، منشورة، متوقفة). يُقرأ أولًا في أي مهمة إصدار، فلا يُبحث عن نسخة أبدًا.
+
 تطبيق الإدارة (المالك 2026-11-23) يُبنى في الجولة نفسها، ويُنزَّل للمالك وحده؛ **لا يُرفع إلى حاوية `releases` ولا يُنشر من بطاقة الإصدار**. مخرجه يبقى 3 أيام، فيُنزَّل فور نجاح البناء ويُرسل للمالك ملفًا:
 
 ```bash
