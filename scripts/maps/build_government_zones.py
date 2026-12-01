@@ -26,9 +26,11 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 from build_districts import overpass  # noqa: E402
 
-DOCS = os.path.join(ROOT, "docs", "default-zones-sa.json")
-ASSET = os.path.join(ROOT, "admin", "src", "main", "assets", "zones", "default_zones_sa.json")
-SA = 'area["ISO3166-1"="SA"][admin_level=2]->.sa;'
+# The country (owner 2026-12-01: Jordan's ready places as Saudi Arabia's): SABBAQ_COUNTRY=jo builds Jordan's list.
+COUNTRY = os.environ.get("SABBAQ_COUNTRY", "sa")
+DOCS = os.path.join(ROOT, "docs", f"default-zones-{COUNTRY}.json")
+ASSET = os.path.join(ROOT, "admin", "src", "main", "assets", "zones", f"default_zones_{COUNTRY}.json")
+SA = f'area["ISO3166-1"="{COUNTRY.upper()}"][admin_level=2]->.sa;'
 EMBASSY_HALF = 0.0007    # ~150 m square
 CHECKPOINT_HALF = 0.0045  # ~1 km square
 SKIP_EMBASSY = ("residence", "سكن", "passport", "visa", "الجوازات الهندية")
@@ -37,7 +39,7 @@ SKIP_CHECKPOINT = ("aramco", "gate", "hotel", "sheraton", "royal commission", "�
 SAME_PLACE = 0.003  # one place mapped twice (a building and its point) lies within ~300 m
 
 
-RAW = os.path.join(os.environ.get("SABBAQ_MAPS", r"C:\Tools\sabbaq-maps"), "gov_raw.json")
+RAW = os.path.join(os.environ.get("SABBAQ_MAPS", r"C:\Tools\sabbaq-maps"), "gov_raw.json" if COUNTRY == "sa" else f"gov_raw_{COUNTRY}.json")
 PACKS = os.environ.get("SABBAQ_MAPS", r"C:\Tools\sabbaq-maps")
 AIRPORT_HALF = 0.015  # ~1.6 km square for an airport outside every city pack
 QUERIES = {
