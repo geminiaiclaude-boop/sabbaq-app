@@ -321,6 +321,7 @@ internal fun DashboardPage(
     TodayStatsStrip(onOpen = onOpenHistory, modifier = Modifier.sabbaqEntrance(2))
     AcceptSpeedBadge()
     AvoidBandsBadge(onOpen = onOpenFilters)
+    ActiveShiftBadge()
     // Always on the dashboard, whether monitoring runs or not: the control works in both states.
     FloatingControlButton(Modifier.sabbaqEntrance(2))
     ActiveConditionsCockpit(

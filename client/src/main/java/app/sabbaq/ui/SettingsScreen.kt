@@ -179,7 +179,8 @@ fun SettingsScreen(
     }
     var draft by rememberSaveable(stateSaver = draftSaver) { mutableStateOf(FilterDraft.from(savedFilters)) }
     val draftValidation = remember(draft, savedFilters) {
-        draft.validate(savedFilters.copy(turboPoints = Settings.engineConfig.turboPoints, avoidBandsJson = Settings.engineConfig.avoidBandsJson))
+        draft.validate(savedFilters.copy(turboPoints = Settings.engineConfig.turboPoints, avoidBandsJson = Settings.engineConfig.avoidBandsJson,
+            shiftsJson = Settings.engineConfig.shiftsJson))
     }
     val filtersDirty = remember(draft, savedFilters) { draft.isDirtyComparedTo(savedFilters) }
     var filtersMessage by remember { mutableStateOf<DriverStatus?>(null) }
@@ -326,7 +327,8 @@ fun SettingsScreen(
         filterRevision = revision
         // The turbo points are saved by the calibration overlay, not by this draft (audit 31-03): the newest ones are kept.
         val newest = Settings.engineConfig.turboPoints
-        val validation = next.validate(savedFilters.copy(turboPoints = newest, avoidBandsJson = Settings.engineConfig.avoidBandsJson))
+        val validation = next.validate(savedFilters.copy(turboPoints = newest, avoidBandsJson = Settings.engineConfig.avoidBandsJson,
+            shiftsJson = Settings.engineConfig.shiftsJson))
         val filters = validation.config
         if (filters == null) {
             isSavingFilters = false

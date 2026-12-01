@@ -35,7 +35,7 @@ object FleetRepository {
     @Volatile private var lexicon = SharedLexicon()
     @Volatile private var shadow = SharedLexicon()
     private class Merged(val own: EngineConfig, val lexicon: Int, val zones: ZonePolicyRepository.Policy, val result: EngineConfig, val city: String?,
-                         val policy: app.sabbaq.core.engine.EnginePolicy)
+                         val policy: app.sabbaq.core.engine.EnginePolicy, val shift: app.sabbaq.core.engine.Shift? = null)
     @Volatile private var merged: Merged? = null
 
     val release: StateFlow<AppRelease> = releaseState.asStateFlow()
@@ -72,18 +72,31 @@ object FleetRepository {
      * The driver's settings with the shared words and the administration's shared exclude zones
      * merged in; recomputed only when one of them changes.
      */
+    /** The driver's shift on at this phone's local time, or null. */
+    fun activeShift(own: EngineConfig = app.sabbaq.Settings.engineConfig): app.sabbaq.core.engine.Shift? {
+        if (own.shiftsJson.isBlank()) return null
+        // Parsed once per saved list: this runs for every frame the engine reads.
+        val list = shiftsParsed?.takeIf { it.first === own.shiftsJson }?.second
+            ?: app.sabbaq.core.engine.ShiftSchedule.parse(own.shiftsJson).also { shiftsParsed = own.shiftsJson to it }
+        val now = java.time.LocalDateTime.now()
+        return app.sabbaq.core.engine.ShiftSchedule.active(list, now.dayOfWeek.value, now.hour * 60 + now.minute)
+    }
+    @Volatile private var shiftsParsed: Pair<String, List<app.sabbaq.core.engine.Shift>>? = null
+
     fun effectiveConfig(own: EngineConfig): EngineConfig {
         val lex = lexicon
         val zones = ZonePolicyRepository.policy.value
         // The default zones follow the driver's city, so a new city recomputes the merge.
         val city = ZonePolicyRepository.city()
         val policy = EnginePolicyRepository.policy()
-        merged?.let { m -> if (m.own === own && m.lexicon == lex.version && m.zones === zones && m.city == city && m.policy === policy) return m.result }
+        // The shift on now (audit 33-10): its limits replace the driver's own while it holds, without touching what is saved.
+        val shift = activeShift(own)
+        merged?.let { m -> if (m.own === own && m.lexicon == lex.version && m.zones === zones && m.city == city && m.policy === policy && m.shift == shift) return m.result }
         // The administration's engine policy (0031) rides with the settings; its turbo switch can turn turbo off for all.
         val result = ZonePolicyRepository.applyTo(lex.applyTo(own), city).let { c ->
             c.copy(policy = policy, turboModeEnabled = c.turboModeEnabled && policy.switches.turbo)
-        }
-        merged = Merged(own, lex.version, zones, result, city, policy)
+        }.let { app.sabbaq.core.engine.ShiftSchedule.apply(it, shift) }
+        merged = Merged(own, lex.version, zones, result, city, policy, shift)
         return result
     }
 

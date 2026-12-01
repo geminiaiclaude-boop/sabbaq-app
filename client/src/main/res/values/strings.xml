@@ -547,6 +547,27 @@
     <string name="odl_filter_unconfirmed">Not confirmed</string>
     <string name="odl_filter_empty">Nothing here in the last seven days.</string>
     <string name="odl_fix_condition">Change the condition that turned it down</string>
+    <string name="shift_title">Shifts</string>
+    <string name="shift_sub">Different limits for different hours, switched by themselves. Your own conditions come back when no shift holds.</string>
+    <string name="shift_add">Add a shift</string>
+    <string name="shift_name">Name (for example: Morning rush)</string>
+    <string name="shift_from">From (HH:MM)</string>
+    <string name="shift_to">To (HH:MM)</string>
+    <string name="shift_min_price">Lowest fare (empty = yours)</string>
+    <string name="shift_max_time">Longest pickup, minutes (empty = yours)</string>
+    <string name="shift_note">A shift ending before it starts runs past midnight. It changes the fare, pickup time and hourly return only.</string>
+    <string name="shift_save">Save the shift</string>
+    <string name="shift_on_now">Shift «%1$s» is on now</string>
+    <string name="shift_part_price">fare from %1$s</string>
+    <string name="shift_part_time">pickup up to %1$d min</string>
+    <string name="shift_part_hour">%1$s per hour</string>
+    <string name="day_mon">Mon</string>
+    <string name="day_tue">Tue</string>
+    <string name="day_wed">Wed</string>
+    <string name="day_thu">Thu</string>
+    <string name="day_fri">Fri</string>
+    <string name="day_sat">Sat</string>
+    <string name="day_sun">Sun</string>
     <string name="coex_notice">%1$d other accessibility service(s) that tap automatically are on. Two services on the same app slow down one another and can cancel one another’s taps.</string>
     <string name="speed_badge">⚡ Sabbaq speed on your phone: %1$d ms</string>
     <string name="noi_arm">Inspect the next offer screen (once)</string>
