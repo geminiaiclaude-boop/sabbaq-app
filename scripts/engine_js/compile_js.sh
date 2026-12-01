@@ -16,7 +16,7 @@ mkdir -p "$OUT"
 # pinned here, so a changed or swapped library never goes into a signed package.
 (cd "$K" && tr -d '\r' < "$OLDPWD/scripts/engine_js/klib.sha1" | sha1sum -c --quiet -) || { echo "a Kotlin/JS library differs from scripts/engine_js/klib.sha1" >&2; exit 1; }
 # In a fixed order, so the same tree compiles to the same package.
-mapfile -t SRC < <(find core/src/main/kotlin core/src/js/kotlin -name '*.kt' | LC_ALL=C sort)
+mapfile -t SRC < <(find core/src/main/kotlin core/src/replay/kotlin core/src/js/kotlin -name '*.kt' | LC_ALL=C sort)
 LIBARG="$(cygpath -w "$K/kotlin-stdlib-js-2.1.21.klib");$(cygpath -w "$K/kotlinx-serialization-core-js-1.8.1.klib");$(cygpath -w "$K/kotlinx-serialization-json-js-1.8.1.klib")"
 # The compiler's exit code is the step's (audit A2-17: «|| true» hid a failed build and the old library was published).
 run() {

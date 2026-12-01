@@ -11,7 +11,7 @@ LIBS="$(jar org.jetbrains.kotlin/kotlin-stdlib/2.1.21 '*.jar'):$(jar org.jetbrai
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 cd "$(dirname "$0")/.."
-SRC=$(find core/src/main/kotlin core/src/jvm/kotlin core/src/test/kotlin -name '*.kt' | tr '\n' ' ')
+SRC=$(find core/src/main/kotlin core/src/replay/kotlin core/src/jvm/kotlin core/src/test/kotlin -name '*.kt' | tr '\n' ' ')
 "$J" -Xmx900m -cp "$(cygpath -wp "$CP_C")" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 17 \
   -Xplugin="$(cygpath -w "$PLUGIN")" -cp "$(cygpath -wp "$LIBS")" -d "$(cygpath -w $OUT)" $SRC > "$OUT.log" 2>&1 || { grep -v "^warning" "$OUT.log"; rm -f "$OUT.log"; echo "core compile failed" >&2; exit 1; }
 grep -v "^warning" "$OUT.log" || true

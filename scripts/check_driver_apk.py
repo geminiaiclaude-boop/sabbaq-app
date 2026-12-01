@@ -37,6 +37,10 @@ FORBIDDEN_STRINGS = {
     "is_admin", "not_admin", "app.sabbaq.admin", "app.sabbaq.admin.debug", "app.sabbaq.admin.AdminApp",
     "app.sabbaq.admin.AdminActivity", "app.sabbaq.admin.AdminInboxJob",
 }
+# The administration's sample replay and profile gate (core/src/replay, audit 23 A-09): never compiled into the
+# drivers' app; a class or source-file name of theirs in its dex means the folder was wired into it.
+REPLAY_CLASSES = {"Lapp/sabbaq/core/engine/SampleReplay;", "Lapp/sabbaq/core/engine/ProfileGate;"}
+REPLAY_SOURCES = {"SampleReplay.kt", "ProfileGate.kt"}
 ADMIN_COMPONENT = re.compile(r"app\.sabbaq\.(ui\.)?admin\b|\bAdmin(Activity|App|InboxJob)\b")
 FMT = re.compile(r"%(?:\d+\$)?[-#+ 0,(]*\d*(?:\.\d+)?[sdfxXc]|%%")
 
@@ -189,6 +193,8 @@ def check_dexes(blobs, sig):
             if c.startswith(("Lapp/sabbaq/admin/", "Lapp/sabbaq/ui/admin/")) or
             (c.startswith("Lapp/sabbaq/") and "admin" in c.lower())]
     hits += ["admin method %s" % m for m in sorted(FORBIDDEN_METHODS & methods)]
+    hits += ["replay class %s" % c for c in sorted(classes) if c in REPLAY_CLASSES or c.startswith(tuple(r[:-1] + "$" for r in REPLAY_CLASSES))]
+    hits += ["replay source file %s" % f for f in sorted(REPLAY_SOURCES & strings)]
     hits += ["admin server function or marker %s" % f for f in sig["functions"] if f in strings]
     hits += ["admin source file %s" % f for f in sig["source_files"] if f in strings]
     return hits

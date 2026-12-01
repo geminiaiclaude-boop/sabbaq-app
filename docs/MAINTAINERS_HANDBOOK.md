@@ -54,6 +54,7 @@
 |---|---|
 | `core/src/main/kotlin/app/sabbaq/core/` | منطق JVM خالص بلا أندرويد: التليمتري، وسياسات الأسطول، والتشخيص، وحراسات الإنتاج |
 | `core/.../core/engine/` | **المحرك.** القرّاء (`JeenyScreenReader`، `BoltScreenReader`، `PetraScreenReader`)، والمفردات (`JeenyLexicon`)، والقرار (`DecisionEngine`)، وبوابة النقر (`SnipingGate`)، والتحقق بعد القبول (`PostAcceptVerifier`)، ومسار العرض (`OfferFlow`، `AcceptanceFunnel`)، وعيّنات الشاشات (`ScreenSampler`)، والقراءة في الظل (`ShadowCheck`)، والمناطق (`zones/`) |
+| `core/src/replay/kotlin/` | إعادة قراءة العيّنات (`SampleReplay`) وبوابة ملفات الشاشات (`ProfileGate`): خارج جرة `:core` فلا تدخل تطبيق السائق (تدقيق 23 A-09)؛ يترجمها تطبيق الإدارة (`admin/build.gradle.kts`) وحزمة المحرك للخادم (`compile_js.sh`) وأدوات الإصلاح واختبارات core، ويرفضها `check_driver_apk.py` في dex السائق |
 | `client/` | **الكود المشترك** (مكتبة أندرويد `:client`، الحزمة `app.sabbaq`): كل شاشات السائق وخدماته والشبكة والموارد. يبنيه التطبيقان |
 | `app/` | **تطبيق السائق** (`:app`، `app.sabbaq.driver`): البيان (الخدمات والأذونات)، والتوقيع، وقواعد R8، وملف الأداء؛ لا كود فيه |
 | `admin/` | **تطبيق الإدارة** (`:admin`، `app.sabbaq.admin`): `AdminApp` و`AdminActivity`، ولوحة الإدارة كلها (`admin/src/main/java/app/sabbaq/{admin,ui/admin}`)، ونصوصها (`ad_*`، `adm_*`)، واختباراتها، و`admin/tests/` (حارس لوحة الويب) |

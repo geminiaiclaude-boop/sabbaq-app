@@ -80,7 +80,7 @@ mapfile -t CORE_SRC < <(find core/src/main/kotlin core/src/jvm/kotlin -name '*.k
 compile core "$CORE_OUT" "${CPW:1}" 0 "${CORE_SRC[@]}"
 mapfile -t CLIENT_SRC < <(find client/src/main/java client/src/debug/java -name '*.kt'; echo "$T/stub/Generated.kt")
 compile client "$CLIENT_OUT" "$(cygpath -m "$CORE_OUT")${CPW}" 1 "${CLIENT_SRC[@]}"
-mapfile -t ADMIN_SRC < <(find admin/src/main/java -name '*.kt'; echo "$T/admin-stub/Generated.kt")
+mapfile -t ADMIN_SRC < <(find admin/src/main/java core/src/replay/kotlin -name '*.kt'; echo "$T/admin-stub/Generated.kt")
 compile admin "$ADMIN_OUT" "$(cygpath -m "$CLIENT_OUT");$(cygpath -m "$CORE_OUT")${CPW}" 1 "${ADMIN_SRC[@]}"
 mapfile -t APP_SRC < <(find app/src/main/java -name '*.kt' 2>/dev/null)
 [ ${#APP_SRC[@]} -gt 0 ] && compile app "$APP_OUT" "$(cygpath -m "$CLIENT_OUT");$(cygpath -m "$CORE_OUT")${CPW}" 1 "${APP_SRC[@]}"

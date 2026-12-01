@@ -11,7 +11,7 @@ jar() { find $C/$1 -name "$2" | grep -v sources | head -1; }
 CP_C="$(jar org.jetbrains.kotlin/kotlin-compiler-embeddable/2.1.21 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-stdlib/2.1.21 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-script-runtime/2.1.21 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-reflect/1.6.10 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-daemon-embeddable/2.1.21 '*.jar'):$(jar org.jetbrains.kotlinx 'kotlinx-coroutines-core-jvm-1.10.2.jar'):$(jar org.jetbrains.intellij.deps 'trove4j*.jar'):$(jar org.jetbrains/annotations/13.0 '*.jar')"
 PLUGIN="$(jar org.jetbrains.kotlin/kotlin-serialization-compiler-plugin-embeddable/2.1.21 '*.jar')"
 LIBS="$(jar org.jetbrains.kotlin/kotlin-stdlib/2.1.21 '*.jar'):$(jar org.jetbrains.kotlinx 'kotlinx-serialization-core-jvm-1.8.1.jar'):$(jar org.jetbrains.kotlinx 'kotlinx-serialization-json-jvm-1.8.1.jar')"
-SRC=$(find core/src/main/kotlin core/src/jvm/kotlin -name '*.kt' | LC_ALL=C sort)
+SRC=$(find core/src/main/kotlin core/src/replay/kotlin core/src/jvm/kotlin -name '*.kt' | LC_ALL=C sort)
 KEY=$( { cat $SRC scripts/engine_repair/ProfileReplay.kt; find core/src/main/resources -type f | LC_ALL=C sort | xargs cat 2>/dev/null; } | sha1sum | cut -c1-16)
 CACHE="${HOME}/.cache/sabbaq-replay"
 OUT="$CACHE/$KEY"

@@ -14,6 +14,9 @@ val releaseStoreFile = setting("SABBAQ_KEYSTORE")?.takeIf { it.isNotBlank() }?.l
 android {
     namespace = "app.sabbaq.admin"
     compileSdk = 36
+    // The sample replay and the profile gate live outside :core's jar (audit 23 A-09): the administration compiles
+    // them here, the server's engine package and the repair tools from the same folder, the drivers' app never.
+    sourceSets["main"].java.srcDir("../core/src/replay/kotlin")
 
     defaultConfig {
         applicationId = "app.sabbaq.admin"

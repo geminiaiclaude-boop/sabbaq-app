@@ -85,3 +85,20 @@ class Gemini279TapOrderTest {
         AdaptiveTapOrder.clear()
     }
 }
+
+/** #28 (audit 23 A-09): the sample replay and profile gate are the administration's, the server's and the tools'. */
+class Gemini279ReplayPlacementTest {
+    @Test fun n28_the_replay_is_outside_the_jar_the_drivers_app_builds_on() {
+        for (name in listOf("SampleReplay.kt", "ProfileGate.kt")) {
+            assertFalse(name, repoFile("core/src/main/kotlin/app/sabbaq/core/engine/$name").exists())
+            assertTrue(name, repoFile("core/src/replay/kotlin/app/sabbaq/core/engine/$name").exists())
+        }
+        val core = repoFile("core/build.gradle.kts").readText()
+        assertFalse("never a main source folder of :core", Regex("""sourceSets\["main"]\.kotlin\.srcDir\("src/replay""").containsMatchIn(core))
+        assertTrue(repoFile("admin/build.gradle.kts").readText().contains("../core/src/replay/kotlin"))
+        for (s in listOf("scripts/engine_js/compile_js.sh", "scripts/engine_repair/replay.sh", "scripts/core_engine_test.sh", "scripts/app_compile_check.sh")) {
+            assertTrue(s, repoFile(s).readText().contains("core/src/replay/kotlin"))
+        }
+        assertTrue(repoFile("scripts/check_driver_apk.py").readText().contains("Lapp/sabbaq/core/engine/SampleReplay;"))
+    }
+}
