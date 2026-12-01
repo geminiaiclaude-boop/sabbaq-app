@@ -1016,6 +1016,20 @@ object SupabaseClient {
             return Result.failure(ClientRequestException((if (LocaleManager.isArabic()) "تم إلغاء تسجيل الدخول باستخدام Google. [G-USER-CANCEL]" else "Google sign-in was canceled. [G-USER-CANCEL]")))
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (none: androidx.credentials.exceptions.NoCredentialException) {
+            // No Google account on the phone, or none allowed for Sabbaq (audit 32-12): said as what to do.
+            return Result.failure(ClientRequestException((if (LocaleManager.isArabic()) "لا يوجد حساب Google على هذا الجوال. أضف حسابًا من «الإعدادات» ← «الحسابات» ثم حاول مجددًا، أو ادخل برقم جوالك. [G-NO-ACCOUNT]"
+                else "There is no Google account on this phone. Add one in Settings → Accounts and try again, or sign in with your phone number. [G-NO-ACCOUNT]"),
+                detail = none.javaClass.simpleName))
+        } catch (interrupted: androidx.credentials.exceptions.GetCredentialInterruptedException) {
+            return Result.failure(ClientRequestException((if (LocaleManager.isArabic()) "توقف تسجيل الدخول باستخدام Google قبل أن يكتمل. حاول مرة أخرى. [G-INTERRUPTED]"
+                else "Google sign-in stopped before it finished. Try again. [G-INTERRUPTED]"), detail = interrupted.javaClass.simpleName))
+        } catch (config: androidx.credentials.exceptions.GetCredentialProviderConfigurationException) {
+            return Result.failure(ClientRequestException((if (LocaleManager.isArabic()) "خدمات Google على هذا الجوال تحتاج تحديثًا. حدّث «خدمات Google Play» من المتجر، أو ادخل برقم جوالك. [G-PLAY-OUTDATED]"
+                else "Google services on this phone need an update. Update Google Play services, or sign in with your phone number. [G-PLAY-OUTDATED]"), detail = config.javaClass.simpleName))
+        } catch (unsupported: androidx.credentials.exceptions.GetCredentialUnsupportedException) {
+            return Result.failure(ClientRequestException((if (LocaleManager.isArabic()) "هذا الجوال لا يدعم تسجيل الدخول باستخدام Google. ادخل برقم جوالك. [G-UNSUPPORTED]"
+                else "This phone does not support Google sign-in. Sign in with your phone number. [G-UNSUPPORTED]"), detail = unsupported.javaClass.simpleName))
         } catch (credEx: GetCredentialException) {
             val type = credEx.type.substringAfterLast('.').ifBlank { "UNKNOWN" }
             return Result.failure(ClientRequestException((if (LocaleManager.isArabic()) "تعذر الحصول على هوية Google من خدمات الجهاز. [G-PLAY-$type]" else "Could not get the Google identity from the device services. [G-PLAY-$type]"),
