@@ -131,12 +131,21 @@ object ZoneStore : ZoneEnvironment {
     }
 
     /** The last saved position, however old, as the reference engine uses `driver_lat/lng` (see [fixAgeMs]). */
+    /** The saved position held in memory (audit 33-08): read from disk once, kept with every save. */
+    @Volatile private var cachedLoc: DoubleArray? = null
+    @Volatile private var locLoaded = false
+
     override fun driverLocation(): DoubleArray? {
+        if (locLoaded) return cachedLoc?.copyOf()
         val p = prefs ?: return null
-        if (p.getLong(KEY_FIX_AT, 0L) == 0L) return null
-        val lat = java.lang.Double.longBitsToDouble(p.getLong(KEY_LAT, 0L))
-        val lng = java.lang.Double.longBitsToDouble(p.getLong(KEY_LNG, 0L))
-        return if (lat == 0.0 && lng == 0.0) null else doubleArrayOf(lat, lng)
+        val loc = if (p.getLong(KEY_FIX_AT, 0L) == 0L) null else {
+            val lat = java.lang.Double.longBitsToDouble(p.getLong(KEY_LAT, 0L))
+            val lng = java.lang.Double.longBitsToDouble(p.getLong(KEY_LNG, 0L))
+            if (lat == 0.0 && lng == 0.0) null else doubleArrayOf(lat, lng)
+        }
+        cachedLoc = loc
+        locLoaded = true
+        return loc?.copyOf()
     }
 
     /** Age of the saved position, or null when none was ever saved. */
@@ -150,6 +159,7 @@ object ZoneStore : ZoneEnvironment {
             ?.putLong(KEY_LNG, java.lang.Double.doubleToRawLongBits(lng))
             ?.putLong(KEY_FIX_AT, fixAtMs)
             ?.apply()
+        if (prefs != null) { cachedLoc = doubleArrayOf(lat, lng); locLoaded = true }
     }
 
     /** Corners of zones whose street names are not fetched in full yet ([ZoneCacheWarm.cornersKey]). */
