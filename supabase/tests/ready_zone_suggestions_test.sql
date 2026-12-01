@@ -49,3 +49,7 @@ update public.app_config set value = jsonb_set(value, '{countries,SA,zones}',
 select private.ready_zones_expire();
 select pg_temp.expect_rs((select not exists (select 1 from jsonb_array_elements(value -> 'countries' -> 'SA' -> 'zones') z where z ->> 'name' = 'Test spot')
     from public.app_config where key = 'zone_policy'), 'past its end date it leaves the list');
+-- 0157: suggestions older than 90 days are deleted by the daily run.
+update private.avoid_suggestions set at = now() - interval '91 days' where driver_hash = (select driver_hash from private.avoid_suggestions limit 1);
+select private.avoid_suggestions_purge();
+select pg_temp.expect_rs((select count(*) = 4 from private.avoid_suggestions), 'a suggestion older than 90 days is gone');
