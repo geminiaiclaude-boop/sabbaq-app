@@ -448,3 +448,5 @@ reset role; select set_config('request.jwt.claim.sub', '', false); select set_co
 \ir subscription_timeline_test.sql
 reset role; select set_config('request.jwt.claim.sub', '', false); select set_config('request.path', '', false);
 \ir audit_places_key_test.sql
+reset role; select set_config('request.jwt.claim.sub', '', false); select set_config('request.path', '', false);
+\ir ops_health_key_test.sql
