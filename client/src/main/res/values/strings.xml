@@ -550,6 +550,9 @@
     <string name="odl_filter_unconfirmed">Not confirmed</string>
     <string name="odl_filter_empty">Nothing here in the last seven days.</string>
     <string name="odl_fix_condition">Change the condition that turned it down</string>
+    <string name="val_title">What Sabbaq did for you (last %1$d days)</string>
+    <string name="val_accepted">%1$d offers accepted, %2$s in fares</string>
+    <string name="val_turned_down">%1$d offers turned down for your conditions</string>
     <string name="psh_share">Share my settings</string>
     <string name="psh_import">Import settings</string>
     <string name="psh_share_body">A code with your fare, time, words, profit and shift conditions. Never your home point, tap points, account or earnings.</string>

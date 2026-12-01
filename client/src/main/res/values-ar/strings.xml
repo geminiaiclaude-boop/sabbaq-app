@@ -557,6 +557,9 @@
     <string name="odl_filter_unconfirmed">لم يتأكد</string>
     <string name="odl_filter_empty">لا شيء هنا في آخر سبعة أيام.</string>
     <string name="odl_fix_condition">عدّل الشرط الذي رفضه</string>
+    <string name="val_title">ما حقّقه لك سبّاق (آخر %1$d يومًا)</string>
+    <string name="val_accepted">قُبل %1$d عرضًا، أجرتها %2$s</string>
+    <string name="val_turned_down">رُفض %1$d عرضًا لا يطابق شروطك</string>
     <string name="psh_share">مشاركة إعداداتي</string>
     <string name="psh_import">استيراد إعدادات</string>
     <string name="psh_share_body">كود فيه شروط الأجرة والوقت والكلمات والربحية والورديات. لا موقع منزلك ولا نقاط النقر ولا حسابك ولا أرباحك.</string>

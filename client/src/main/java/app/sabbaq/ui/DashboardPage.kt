@@ -319,6 +319,17 @@ internal fun DashboardPage(
     val missing = (readiness + power).filterNot { it.ready }
     if (missing.isNotEmpty()) MissingPermissionsCard(missing, Modifier.sabbaqEntrance(1))
     TodayStatsStrip(onOpen = onOpenHistory, modifier = Modifier.sabbaqEntrance(2))
+    // The last 48 hours of a period (audit 33-18): what Sabbaq did, beside the countdown, before the end.
+    run {
+        val s = subscriptionSnapshot
+        val end = when (s?.state) {
+            app.sabbaq.network.LicenseState.ACTIVE -> s?.proUntil
+            app.sabbaq.network.LicenseState.TRIAL -> s?.trialUntil
+            else -> null
+        }
+        val left = end?.toEpochMilli()?.minus(System.currentTimeMillis())
+        if (left != null && left in 1..48 * 3_600_000L) ValueBackedRenewalCard()
+    }
     AcceptSpeedBadge()
     DailyGoalCard()
     AvoidBandsBadge(onOpen = onOpenFilters)

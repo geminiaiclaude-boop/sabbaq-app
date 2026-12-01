@@ -189,6 +189,9 @@ internal fun SubscriptionRequiredPage(snapshot: SubscriptionSnapshot?, onOpenAcc
                 color = LocalSabbaqBrand.current.onHeroMuted, modifier = Modifier.testTag("subscription-trial-starting"))
         }
 
+        // What Sabbaq did for the driver, from this phone's numbers (audit 33-18), before what renewing brings back.
+        if (gap == AccessGap.ENDED) ValueBackedRenewalCard()
+
         // 2. What it means for the driver.
         SabbaqCard(style = SabbaqCardStyle.Muted, title = stringResource(R.string.pay_gap_means_title)) {
             GapLine(Icons.Outlined.PauseCircle, stringResource(R.string.pay_gap_engine_t),

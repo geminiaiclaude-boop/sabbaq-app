@@ -108,6 +108,11 @@ object OfferStatsStore {
         updateDayLocked(today) { it.recordWin(fare, locked, tapMs) }
     }
 
+    /** The last [n] days' records, newest first (days with nothing are left out). */
+    fun lastDays(n: Int): List<OfferStatsDay> = synchronized(lock) {
+        runCatching { daily.entries.sortedByDescending { it.key }.take(n).map { it.value } }.getOrDefault(emptyList())
+    }
+
     /** Today's record, or null before the store is ready. */
     fun today(): OfferStatsDay? = synchronized(lock) { runCatching { daily[LocalDate.now()] }.getOrNull() }
 
