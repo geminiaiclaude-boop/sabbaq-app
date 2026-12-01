@@ -496,6 +496,35 @@ internal fun HomePointDialog(
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(12.dp),
                 )
+                // A district or place found by name, as in the zone editor (audit 31-07): the map goes there and the point
+                // is set at its centre, to move with a tap.
+                var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+                var found by remember { mutableStateOf<List<app.sabbaq.core.engine.zones.CityPlace>>(emptyList()) }
+                LaunchedEffect(query) {
+                    val q = query.trim()
+                    if (q.length < 2) { found = emptyList(); return@LaunchedEffect }
+                    val local = app.sabbaq.service.zones.CityIndexStore.suggestLocal(q)
+                    found = local
+                    if (local.size < 5) {
+                        kotlinx.coroutines.delay(450L)
+                        found = (local + app.sabbaq.service.zones.CityIndexStore.suggestRemoteAnswer(q).places)
+                            .distinctBy { app.sabbaq.core.engine.DecisionEngine.fold(it.names.last()) }.take(6)
+                    }
+                }
+                androidx.compose.material3.OutlinedTextField(value = query, onValueChange = { query = it.take(80) }, singleLine = true,
+                    placeholder = { Text(stringResource(R.string.zp_search)) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("home-search"))
+                found.forEach { place ->
+                    Text(place.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            val lat = place.points.sumOf { it[0] } / place.points.size
+                            val lng = place.points.sumOf { it[1] } / place.points.size
+                            homePoint = GeoPoint(lat, lng)
+                            map.moveTo(GeoPoint(lat, lng), 15.0)
+                            redraw()
+                            query = ""
+                        }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 12.dp).testTag("home-search-result"))
+                }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     SabbaqMap(map, Modifier.fillMaxSize().testTag("zone-map"))
                     MapFailedNotice(map)

@@ -91,3 +91,19 @@ reset role;
 update public.app_config set value = '{"enabled": true, "ttl_minutes": 60}'::jsonb where key = 'road_alerts';
 select pg_temp.expect_ra(not has_function_privilege('anon', 'public.create_road_alert(text,double precision,double precision,text,text,text)', 'execute'),
     'not for anonymous callers');
+
+-- 0162 (audit 31-10): a second report of the same checkpoint is a «still there» on the first, no second pin or wake-up.
+reset role;
+delete from public.push_queue where reason = 'road_alert';
+set role authenticated;
+select set_config('request.jwt.claim.sub', '14900000-0000-0000-0000-000000000001', false);
+create temp table rm_first as select public.create_road_alert('police', 24.8, 46.7, null, null, 'riyadh') r;
+select set_config('request.jwt.claim.sub', '14900000-0000-0000-0000-000000000002', false);
+create temp table rm_second as select public.create_road_alert('police', 24.8010, 46.7008, null, null, 'riyadh') r;
+create temp table rm_far as select public.create_road_alert('police', 24.83, 46.73, null, null, 'riyadh') r;
+reset role;
+select pg_temp.expect_ra((select (r ->> 'merged')::boolean and r ->> 'id' = (select r ->> 'id' from rm_first) from rm_second), 'a report 130 m away joins the first');
+select pg_temp.expect_ra((select (r ->> 'still_there_count')::int = 1 from rm_second), 'as a «still there»');
+select pg_temp.expect_ra((select r ->> 'merged' is null from rm_far), 'a report 4 km away is its own');
+select pg_temp.expect_ra((select count(*) = 1 from public.push_queue where reason = 'road_alert' and driver_id = '14900000-0000-0000-0000-000000000002'),
+    'the merged report woke nobody again');
