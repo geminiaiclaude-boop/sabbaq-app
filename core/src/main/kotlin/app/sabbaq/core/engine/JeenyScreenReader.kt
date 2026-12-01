@@ -57,6 +57,9 @@ data class ParsedRide(
     val minutesSource: String = "",
     /** The distance to the rider the card prints («يبعُد 1٫6كم», audit 32-04); null when it prints none. */
     val pickupKm: Double? = null,
+    /** The trip's own minutes and km, where the card prints them (Bolt's trip-length row, audit 33-09). */
+    val tripMinutes: Int? = null,
+    val tripKm: Double? = null,
     /** The card says in words it has no destination («بدون وجهة»): nothing is drawn later, no wait for it (32-04). */
     val explicitNoDestination: Boolean = false,
     /** The live screen profile that read this offer (schema 5), whose follow-up taps run after the accept tap. */

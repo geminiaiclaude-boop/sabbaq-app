@@ -83,6 +83,7 @@ internal fun AdvancedFiltersEditor(
             ConditionGroupHeader(stringResource(R.string.afe_group_payment))
             PaymentCondition(draft, onDraftChange)
             BoltOnlyConditions(draft, errors, onDraftChange)
+            ProfitCondition(draft, errors, onDraftChange)
         }
 
         ConditionGroupHeader(stringResource(R.string.afe_group_advanced))

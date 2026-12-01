@@ -479,6 +479,13 @@
     <string name="afe_highfare_sub">A longer pickup when the fare is rewarding</string>
     <string name="afe_highfare_help_cd">Explain override time at a price</string>
     <string name="afe_highfare_from">Starts from price</string>
+    <string name="afe_profit_title">Trip profit (Bolt)</string>
+    <string name="afe_profit_sub">Turn down slow or long trips by what they pay per hour, per minute or per km.</string>
+    <string name="afe_profit_hour">Min per hour</string>
+    <string name="afe_profit_km">Min per km</string>
+    <string name="afe_profit_min">Min per minute</string>
+    <string name="afe_profit_commission">App commission</string>
+    <string name="afe_profit_note">Bolt prints the trip length; an offer that does not print it is never turned down by this. The time counts the way to the rider too.</string>
     <string name="afe_highfare_max_min">Up to pickup</string>
     <string name="afe_max_pickup_km">Max distance</string>
     <string name="afe_highfare_body">When the order price is shown and reaches this amount, Sabbaq ignores only the time-to-rider limit. The price limits and the destination words still apply.</string>

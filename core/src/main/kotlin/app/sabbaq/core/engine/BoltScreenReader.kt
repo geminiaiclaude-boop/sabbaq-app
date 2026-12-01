@@ -125,6 +125,11 @@ class BoltScreenReader(private val config: EngineConfig) {
             MINUTES.group(r.text, 1)?.toIntOrNull()?.let { r.top to it }
         }.minByOrNull { it.first }?.second ?: if (policy.switches.splitFare) splitMinutes(records, rows, fareTop, floor, isPickupTime) else null
 
+        // The trip-length row itself, for the profit condition (audit 33-09): its minutes and its km.
+        val tripRecs = records.filter { r -> tripLength.any { kotlin.math.abs(it - r.top) <= gap(ROW_GAP) } }
+        val tripMinutes = tripRecs.firstNotNullOfOrNull { MINUTES.group(it.text, 1)?.toIntOrNull() }
+        val tripKm = tripRecs.firstNotNullOfOrNull { JeenyScreenReader.pickupDistanceKm(it.text) }
+
         var paymentSeen = false
         val payment = if (config.paymentFilterMode == PaymentMode.ALL) Payment.UNKNOWN else {
             val all = records.joinToString(" ") { it.text }.lowercase()
@@ -178,6 +183,7 @@ class BoltScreenReader(private val config: EngineConfig) {
             price = price, minutes = minutes, destination = destination, acceptNode = node,
             addressAmbiguous = ambiguous, clickX = clickX, clickY = clickY, addresses = addresses,
             pickup = pickup, payment = payment, paymentSeen = paymentSeen, rating = rating, waitAndSave = waitAndSave, nodesVisited = visited,
+            tripMinutes = tripMinutes, tripKm = tripKm,
         )
     }
 

@@ -48,6 +48,14 @@ data class EngineConfig(
     val bypassTimeMaxMinutes: Int = 0,
     /** The farthest pickup in km, beside the pickup minutes (audit 32-04); 0 = none. Unread = never a rejection. */
     val maxPickupKm: Double = 0.0,
+    /** «ربحية الرحلة» (ProfitabilityEngine, audit 33-09): off by default; each limit at 0 is none. */
+    val profitOn: Boolean = false,
+    val minFarePerKm: Double = 0.0,
+    val minFarePerMinute: Double = 0.0,
+    val minHourlyRate: Double = 0.0,
+    val profitCommissionPercent: Double = 0.0,
+    /** The driver's time counts the way to the rider too (the trip alone when false). */
+    val profitCountsPickup: Boolean = true,
     /** The driver's «avoid similar offers» ranges (AvoidanceBands, audit 32-06), as JSON; "" = none. */
     val avoidBandsJson: String = "",
     val paymentFilterMode: PaymentMode = PaymentMode.ALL,
@@ -158,7 +166,7 @@ data class EngineConfig(
         // tap and the fast read off for nothing (audit M-8).
         val reference = priceFilterOn || timeFilterOn || includeActive || !snipingNoDest || (smartDestActive && smartDestLat != 0.0)
         if (reference || !policy.decision.turboWaitsForEveryCondition) return reference
-        return excludeOn || zoneStageOn || paymentFilterMode != PaymentMode.ALL || pickupKmOn ||
+        return excludeOn || zoneStageOn || paymentFilterMode != PaymentMode.ALL || pickupKmOn || profitOn ||
             AvoidanceBands.active(avoidBands, app.sabbaq.core.Platform.nowMs()).isNotEmpty() ||
             (ratingFilterEnabled && minRating > 0.0) || waitSaveFilterMode == WaitSaveMode.EXCLUDE
     }

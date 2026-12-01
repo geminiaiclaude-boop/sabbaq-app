@@ -55,6 +55,8 @@ object DecisionEngine {
         // no distance is never turned down by it (rule 1.5).
         val km = ride.pickupKm
         if (config.pickupKmOn && km != null && km > config.maxPickupKm) return reject("failed_pickup_km")
+        // The trip's profit (audit 33-09): a hard limit on what the card prints, never on what it does not.
+        (ProfitabilityEngine.evaluate(ride, config) as? ProfitabilityEngine.Verdict.Rejected)?.let { return reject(it.reason) }
         // «Avoid similar offers» (audit 32-06): a range the driver chose to turn away, alone like the distance limit.
         if (config.avoidBands.isNotEmpty()) {
             AvoidanceBands.rejecting(config.avoidBands, price, minutes, app.sabbaq.core.Platform.nowMs())?.let { return reject("avoid_band_" + it.kind) }

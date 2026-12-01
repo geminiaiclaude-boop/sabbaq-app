@@ -36,6 +36,11 @@ data class FilterDraft(
     val bypassTimePrice: String = "",
     val bypassTimeMaxMinutes: String = "",
     val maxPickupKm: String = "",
+    val profitOn: Boolean = false,
+    val minFarePerKm: String = "",
+    val minFarePerMinute: String = "",
+    val minHourlyRate: String = "",
+    val profitCommissionPercent: String = "",
     val targetApp: TargetApp = TargetApp.JEENY,
     val turboEnabled: Boolean = false,
     val stealthGestures: Boolean = false,
@@ -111,6 +116,11 @@ data class FilterDraft(
         val bypassMax = whole("bypassTimeMaxMinutes", bypassTimeMaxMinutes, errors)
         val pickupKm = decimal("maxPickupKm", maxPickupKm, errors)
         if (pickupKm != null && pickupKm > 500.0) errors["maxPickupKm"] = invalid()
+        val perKm = decimal("minFarePerKm", minFarePerKm, errors)
+        val perMin = decimal("minFarePerMinute", minFarePerMinute, errors)
+        val hourly = decimal("minHourlyRate", minHourlyRate, errors)
+        val commission = decimal("profitCommissionPercent", profitCommissionPercent, errors)
+        if (commission != null && commission > 50.0) errors["profitCommissionPercent"] = invalid()
         val dMin = whole("smartDelayMin", smartDelayMin, errors)
         val dMax = whole("smartDelayMax", smartDelayMax, errors)
         val rating = decimal("minRating", minRating, errors)
@@ -146,6 +156,8 @@ data class FilterDraft(
             snipingNoDest = snipingNoDest,
             bypassTimeEnabled = bypassTimeEnabled, bypassTimePrice = bypass ?: 0.0,
             bypassTimeMaxMinutes = bypassMax ?: 0, maxPickupKm = pickupKm ?: 0.0,
+            profitOn = profitOn, minFarePerKm = perKm ?: 0.0, minFarePerMinute = perMin ?: 0.0, minHourlyRate = hourly ?: 0.0,
+            profitCommissionPercent = commission ?: 0.0,
             paymentFilterMode = if (boltWatched) paymentMode else PaymentMode.ALL,
             paymentRejectOnUnknown = boltWatched && paymentRejectOnUnknown,
             ratingFilterEnabled = boltWatched && ratingEnabled, minRating = if (boltWatched) rating ?: 0.0 else 0.0,
@@ -189,6 +201,7 @@ data class FilterDraft(
         // «0» is no rating floor, as for the fare and the time (audit 04 5.5).
         boltWatched && ratingEnabled && positive(minRating),
         boltWatched && excludeWaitSave,
+        boltWatched && profitOn && (positive(minFarePerKm) || positive(minFarePerMinute) || positive(minHourlyRate)),
         zonesEnabled,
         excludeZonesEnabled,
         smartDestActive,
@@ -222,6 +235,8 @@ data class FilterDraft(
             excludeMode = c.destHomeMode == DestinationMode.EXCLUDE, snipingNoDest = c.snipingNoDest,
             bypassTimeEnabled = c.bypassTimeEnabled, bypassTimePrice = number(c.bypassTimePrice),
             bypassTimeMaxMinutes = whole(c.bypassTimeMaxMinutes), maxPickupKm = number(c.maxPickupKm),
+            profitOn = c.profitOn, minFarePerKm = number(c.minFarePerKm), minFarePerMinute = number(c.minFarePerMinute),
+            minHourlyRate = number(c.minHourlyRate), profitCommissionPercent = number(c.profitCommissionPercent),
             paymentMode = c.paymentFilterMode, paymentRejectOnUnknown = c.paymentRejectOnUnknown,
             targetApp = c.targetApp, turboEnabled = c.turboModeEnabled, stealthGestures = c.stealthGesturesEnabled, autoOpenMaps = c.autoOpenMaps, bringRideAppToFront = c.bringRideAppToFront, tripMode = c.tripModeEnabled,
             clickX = c.clickX?.toString().orEmpty(), clickY = c.clickY?.toString().orEmpty(),
