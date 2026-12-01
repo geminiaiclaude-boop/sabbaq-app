@@ -107,3 +107,14 @@ select pg_temp.expect_ra((select (r ->> 'still_there_count')::int = 1 from rm_se
 select pg_temp.expect_ra((select r ->> 'merged' is null from rm_far), 'a report 4 km away is its own');
 select pg_temp.expect_ra((select count(*) = 1 from public.push_queue where reason = 'road_alert' and driver_id = '14900000-0000-0000-0000-000000000002'),
     'the merged report woke nobody again');
+
+-- 0163: a driver of another city merging into a Riyadh report does not vote on it.
+update private.road_alert_listeners set city = 'jeddah' where driver_id = '14900000-0000-0000-0000-000000000003';
+delete from private.road_alert_votes where driver_id = '14900000-0000-0000-0000-000000000003';
+set role authenticated;
+select set_config('request.jwt.claim.sub', '14900000-0000-0000-0000-000000000003', false);
+create temp table rm_outsider as select public.create_road_alert('police', 24.8005, 46.7004, null, null, 'riyadh') r;
+reset role;
+select pg_temp.expect_ra((select (r ->> 'still_there_count')::int = 1 from rm_outsider), 'a driver of another city adds no vote');
+select pg_temp.expect_ra(not exists (select 1 from private.road_alert_votes where driver_id = '14900000-0000-0000-0000-000000000003'),
+    'and no vote row is written for them');
