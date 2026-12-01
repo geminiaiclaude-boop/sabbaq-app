@@ -79,6 +79,10 @@ data class AutohealStep(val at: java.time.Instant?, val provider: String, val ve
         "no_samples" -> "لا توجد عيّنات شاشة لهذه النسخة بعد"
         "model_failed" -> "تعذر على النموذج كتابة الملف"
         "notif_waiting" -> "مسار القبول من الإشعار يحتاج إصلاحًا: انسخ الطلب وأرسله"
+        "resolved" -> "تعافت النسخة: لم يُطلب إصلاحها مرة أخرى"
+        "samples_failed" -> "تعذر قراءة عيّنات الشاشة"
+        "replay_failed" -> "تعذر تجربة الملف على العيّنات"
+        "submit_failed" -> "تعذر نشر الملف في الظل"
         else -> stage
     } else when (stage) {
         "requested" -> "Found a problem and asked for a profile"
@@ -92,6 +96,10 @@ data class AutohealStep(val at: java.time.Instant?, val provider: String, val ve
         "no_samples" -> "No screen samples for this version yet"
         "model_failed" -> "The model could not write the profile"
         "notif_waiting" -> "The notification accept path needs a repair: copy the request and send it"
+        "resolved" -> "The version healed: no repair asked again"
+        "samples_failed" -> "The screen samples could not be read"
+        "replay_failed" -> "The profile could not be tried on the samples"
+        "submit_failed" -> "The profile could not be published in shadow"
         else -> stage
     }
 }
