@@ -167,8 +167,14 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     }
 
     /** The cause for an unconfirmed tap: a stroke Android cancelled after the tap went out comes first. */
-    private fun unconfirmedCause(p: PendingRide, otherwise: String): String =
-        if (gestureCancelledAtMs != 0L && gestureCancelledAtMs >= p.clickedAtMs) "gesture_refused" else otherwise
+    private fun unconfirmedCause(p: PendingRide, otherwise: String): String = when {
+        gestureCancelledAtMs != 0L && gestureCancelledAtMs >= p.clickedAtMs -> "gesture_refused"
+        // The ride app says the offer went (audit 33-22): another driver or its time, not the tap.
+        runCatching {
+            app.sabbaq.core.engine.OfferExpiryDetector.found(sampleRoot()?.let { LiveNode(it) })
+        }.getOrDefault(false) -> app.sabbaq.core.engine.OfferExpiryDetector.CAUSE
+        else -> otherwise
+    }
 
     override fun onTripModePackages(packages: Set<String>) {
         tripPackages = packages

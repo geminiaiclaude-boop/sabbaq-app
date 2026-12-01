@@ -610,6 +610,7 @@
     <string name="avb_badge">%1$d avoid range(s) on: some offers are turned down</string>
     <string name="odl_report_support">Tell support about this offer</string>
     <string name="odl_cause_disappeared">The offer went right after the tap: most likely another driver was faster.</string>
+    <string name="odl_cause_taken">The ride app said the offer is gone: another driver took it or its time ran out.</string>
     <string name="odl_cause_still_visible">The offer stayed on screen: the tap did not reach the accept button.</string>
     <string name="odl_cause_new_offer">Another offer appeared before this one was confirmed.</string>
     <string name="odl_cause_gesture_refused">Android cancelled the tap before it reached the button.</string>

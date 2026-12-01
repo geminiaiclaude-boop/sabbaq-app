@@ -211,6 +211,7 @@ private fun DecisionRow(entry: OfferDecisionLogEntry) {
         "card_still_visible" -> stringResource(R.string.odl_cause_still_visible)
         "new_offer_appeared" -> stringResource(R.string.odl_cause_new_offer)
         "gesture_refused" -> stringResource(R.string.odl_cause_gesture_refused)
+        "offer_taken_or_expired" -> stringResource(R.string.odl_cause_taken)
         else -> null
     }
     DecisionRowContent(outcome, icon, tint, "${platformName(entry.profileId)} · $time",

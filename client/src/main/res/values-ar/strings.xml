@@ -617,6 +617,7 @@
     <string name="avb_badge">نطاقات تجنّب مفعّلة: %1$d — بعض العروض تُرفض بها</string>
     <string name="odl_report_support">أبلغ الدعم عن هذا العرض</string>
     <string name="odl_cause_disappeared">اختفى العرض بعد النقر مباشرة: الأرجح أن سائقًا آخر سبقك.</string>
+    <string name="odl_cause_taken">قال تطبيق الرحلات إن العرض ذهب: قبله سائق آخر أو انتهى وقته.</string>
     <string name="odl_cause_still_visible">بقي العرض على الشاشة: لم تصل النقرة إلى زر القبول.</string>
     <string name="odl_cause_new_offer">ظهر عرض آخر قبل أن يتأكد هذا.</string>
     <string name="odl_cause_gesture_refused">ألغى أندرويد النقرة قبل أن تصل إلى الزر.</string>
