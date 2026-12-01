@@ -56,6 +56,8 @@ data class EngineConfig(
     val profitCommissionPercent: Double = 0.0,
     /** The driver's time counts the way to the rider too (the trip alone when false). */
     val profitCountsPickup: Boolean = true,
+    /** Decline a turned-down offer on its own decline button (SafeAutoDecline, audit 33-23); off by default. */
+    val autoDeclineRejected: Boolean = false,
     /** The driver's shifts (ShiftSchedule, audit 33-10), as JSON; "" = none. */
     val shiftsJson: String = "",
     /** The driver's «avoid similar offers» ranges (AvoidanceBands, audit 32-06), as JSON; "" = none. */

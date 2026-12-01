@@ -300,6 +300,13 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
 
     override fun onRejected(ride: ParsedRide, decision: Decision, firstTime: Boolean) {
         if (!firstTime) return
+        // The driver's own choice to clear a turned-down card (audit 33-23): off unless switched on, guarded throughout.
+        runCatching {
+            val cfg = FleetRepository.effectiveConfig(Settings.engineConfig)
+            app.sabbaq.service.engine.AutoDeclineExecutor.onRejected(ride, decision, cfg, { EngineGate.open(this) }) { what ->
+                TelemetryRepository.trace(TelemetryStage.REJECTED, what, provider = ride.provider)
+            }
+        }
         DiagnosisRepository.funnel.rejected(decision.reason ?: "rejected")
         DiagnosisRepository.refresh()
         val now = SystemClock.elapsedRealtime()

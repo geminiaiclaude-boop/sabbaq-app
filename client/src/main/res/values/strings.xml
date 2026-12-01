@@ -479,6 +479,9 @@
     <string name="afe_highfare_sub">A longer pickup when the fare is rewarding</string>
     <string name="afe_highfare_help_cd">Explain override time at a price</string>
     <string name="afe_highfare_from">Starts from price</string>
+    <string name="afe_autodecline_title">Decline offers that miss my conditions</string>
+    <string name="afe_autodecline_sub">Sabbaq presses the card’s own Decline button about a second after a clear refusal, so the next offer comes sooner.</string>
+    <string name="afe_autodecline_warn">Declining many offers can lower your acceptance rate in the ride app. Only offers refused by a value read on the card are declined; never a trip.</string>
     <string name="afe_profit_title">Trip profit (Bolt)</string>
     <string name="afe_profit_sub">Turn down slow or long trips by what they pay per hour, per minute or per km.</string>
     <string name="afe_profit_hour">Min per hour</string>

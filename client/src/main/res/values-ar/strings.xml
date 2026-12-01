@@ -486,6 +486,9 @@
     <string name="afe_highfare_sub">وصول أطول عند الأجرة المجزية</string>
     <string name="afe_highfare_help_cd">شرح تجاوز الوقت عند سعر</string>
     <string name="afe_highfare_from">يبدأ من سعر</string>
+    <string name="afe_autodecline_title">ارفض العرض الذي لا يطابق شروطي</string>
+    <string name="afe_autodecline_sub">يضغط سبّاق زر «رفض» في البطاقة نفسها بعد ثانية تقريبًا من رفض واضح، فيأتي العرض التالي أسرع.</string>
+    <string name="afe_autodecline_warn">رفض عروض كثيرة قد يخفض نسبة قبولك في تطبيق الرحلات. لا يُرفض إلا عرض رفضته قيمة مقروءة على البطاقة، ولا رحلة أبدًا.</string>
     <string name="afe_profit_title">ربحية الرحلة (بولت)</string>
     <string name="afe_profit_sub">ارفض الرحلات البطيئة أو الطويلة بما تدفعه في الساعة أو الدقيقة أو الكيلومتر.</string>
     <string name="afe_profit_hour">أقل عائد بالساعة</string>

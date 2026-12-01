@@ -109,6 +109,7 @@ internal fun AdvancedFiltersEditor(
             RuleLogicBanner(draft)
         }
         AvoidBandsCard()
+        AutoDeclineCondition(draft, onDraftChange)
         ShiftScheduleCard()
         ProfileShareRow()
         SpeedModeRow(draft, onDraftChange)
