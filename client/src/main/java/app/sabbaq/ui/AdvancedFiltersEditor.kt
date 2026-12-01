@@ -110,6 +110,7 @@ internal fun AdvancedFiltersEditor(
         }
         AvoidBandsCard()
         ShiftScheduleCard()
+        ProfileShareRow()
         SpeedModeRow(draft, onDraftChange)
         SmartDelayCondition(draft, errors, onDraftChange)
         TurboCondition(draft, errors, onDraftChange)

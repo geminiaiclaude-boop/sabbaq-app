@@ -547,6 +547,16 @@
     <string name="odl_filter_unconfirmed">Not confirmed</string>
     <string name="odl_filter_empty">Nothing here in the last seven days.</string>
     <string name="odl_fix_condition">Change the condition that turned it down</string>
+    <string name="psh_share">Share my settings</string>
+    <string name="psh_import">Import settings</string>
+    <string name="psh_share_body">A code with your fare, time, words, profit and shift conditions. Never your home point, tap points, account or earnings.</string>
+    <string name="psh_with_zones">With my zones (the places I drew)</string>
+    <string name="psh_send">Share the code</string>
+    <string name="psh_share_text">My Sabbaq settings. In Sabbaq: Conditions → Import settings, then paste: %1$s</string>
+    <string name="psh_code">Paste the code</string>
+    <string name="psh_bad_code">This is not a whole Sabbaq code.</string>
+    <string name="psh_preview">Will set: lowest fare %1$s, longest pickup %2$d min, and the code’s other conditions.</string>
+    <string name="psh_apply">Use these settings</string>
     <string name="goal_title">Today’s goal</string>
     <string name="goal_progress">%1$s of %2$s (%3$d%%)</string>
     <string name="goal_none">Accepted today: %1$s. Set a goal to follow it.</string>
