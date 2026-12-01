@@ -93,6 +93,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     @Volatile private var lastRideApp: RideApp? = null
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        // Monitoring switched on or off since the service settings were fitted: refitted at once (audit 33-05).
+        if (Settings.gateInputsVersion != gateSeen) runCatching { applyTargetPackages() }
         // Windows added or removed carry no package (audit 32-03): a ride app's floating offer is read from it.
         if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             if (::host.isInitialized && EngineGate.open(this)) runCatching { host.onWindowsChanged() }
@@ -242,10 +244,19 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         val own = if (LiveAcceptTest.isArmed()) listOf(applicationContext.packageName) else emptyList()
         val wanted = (RideApps.packages(Settings.engineConfig.targetApp, applicationContext.packageName).toList()
             .filter { it != applicationContext.packageName } + own + tripPackages + setupPackages).distinct().toTypedArray()
-        if (info.packageNames?.contentEquals(wanted) == true) return
+        // Monitoring off and nothing else listening (audit 33-05): events come at most every 250 ms, enough for the
+        // «وصلك عرض وسبّاق متوقف» reminder and the missed-offer watch, and back to at once when monitoring starts.
+        val idle = !Settings.monitoringWanted && own.isEmpty() && tripPackages.isEmpty() && setupPackages.isEmpty()
+        val timeout = if (idle) IDLE_NOTIFICATION_TIMEOUT_MS else 0L
+        gateSeen = Settings.gateInputsVersion
+        if (info.packageNames?.contentEquals(wanted) == true && info.notificationTimeout == timeout) return
         info.packageNames = wanted
+        info.notificationTimeout = timeout
         runCatching { serviceInfo = info }
     }
+
+    /** The gate inputs' version the service settings were last fitted to (monitoring on or off). */
+    @Volatile private var gateSeen = -1
 
     override fun onOffer(ride: ParsedRide, source: String) {
         val now = SystemClock.elapsedRealtime()
@@ -668,6 +679,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     }
 
     companion object {
+        internal const val IDLE_NOTIFICATION_TIMEOUT_MS = 250L
         private val FORBIDDEN_DETAIL = Regex("address|fare|phone|email|token|http")
         /** The connected service, so a changed target app is applied without waiting for an event. */
         @Volatile var instance: SabbaqA11yService? = null
