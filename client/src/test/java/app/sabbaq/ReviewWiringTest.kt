@@ -14,8 +14,8 @@ class ReviewWiringTest {
         assertTrue(src("receiver/BootReceiver.kt").contains("BootStartAlert.show(context, why)"))
 
     @Test fun accepted_texts_know_the_ride_app() {
-        assertTrue(src("service/SabbaqA11yService.kt").contains("postAcceptedRide(fare, null, provider)"))
-        assertTrue(src("service/SabbaqA11yService.kt").contains("OfferEvents.accepted(fare, null, provider)"))
+        assertTrue(src("service/SabbaqA11yService.kt").contains("postAcceptedRide(fare, km, provider)"))
+        assertTrue(src("service/SabbaqA11yService.kt").contains("OfferEvents.accepted(fare, km, provider)"))
         assertTrue(src("service/NotificationAccepts.kt").contains("postAcceptedRide(amount, null, \"jeeny\")"))
     }
 

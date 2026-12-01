@@ -26,7 +26,7 @@ class DecisionFixMapperTest {
     @Test fun every_unconfirmed_tap_says_why() {
         val s = app.sabbaq.SplitSources.read("src/main/java/app/sabbaq/service/SabbaqA11yService.kt")
         assertTrue("CONFIRMATION_TIMEOUT, \"new_offer_appeared\")" in s)
-        assertTrue("CONFIRMATION_TIMEOUT, \"card_still_visible\")" in s)
-        assertTrue("CONFIRMATION_TIMEOUT, \"offer_disappeared\")" in s)
+        assertTrue("unconfirmedCause(p, \"card_still_visible\")" in s)
+        assertTrue("unconfirmedCause(p, \"offer_disappeared\")" in s)
     }
 }

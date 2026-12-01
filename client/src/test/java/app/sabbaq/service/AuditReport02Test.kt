@@ -142,7 +142,8 @@ class AuditReport02Test {
         val guard = d.indexOf("if (current) {")
         assertTrue(guard in 0 until d.indexOf("EnginePolicyRepository.onChange = null"))
         assertTrue(guard < d.indexOf("TelemetryRepository.serviceConnected = false"))
-        assertTrue("if (current && Settings.monitoringWanted) runCatching { A11yLostAlert.show(this) }" in d)
+        // The alert now waits out a rebind (audit 32-05): judged by A11yBindingMonitor after its settle time.
+        assertTrue("if (current && Settings.monitoringWanted) runCatching { A11yBindingMonitor.lostSoon(this) }" in d)
     }
 
     /** M-09: a resume needs a proven range, the map is replaced in one rename, and a state is kept only with its file. */
