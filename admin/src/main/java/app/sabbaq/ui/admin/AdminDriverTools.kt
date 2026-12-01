@@ -97,7 +97,11 @@ internal fun DriverJourneyCard(session: AdminSession, driverId: String, name: St
                     runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
                         android.net.Uri.parse(AdminInputs.whatsappLink(digits, message)))) }
                         // Recorded like the journeys page records it, so another administrator sees the contact (audit 19 M-06).
-                        .onSuccess { journeyScope.launch { AdminRepository.journeyContact(driverId, known.step, "whatsapp") } }
+                        .onSuccess { journeyScope.launch {
+                            session.call(app.sabbaq.admin.AdminText.get(R.string.ad_contact_not_recorded), toast = true) {
+                                AdminRepository.journeyContact(driverId, known.step, "whatsapp")
+                            }
+                        } }
                         .onFailure { AdminToast.show(failure(failedText)) }
                 })
             }

@@ -65,28 +65,28 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
     var autoheal by remember { mutableStateOf<Result<Pair<Boolean, List<app.sabbaq.admin.AutohealStep>>>?>(null) }
     var copied by remember { mutableStateOf(false) }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    LaunchedEffect(reload) { autoheal = AdminRepository.autohealLog() }
+    LaunchedEffect(reload) { autoheal = session.call(app.sabbaq.admin.AdminText.get(R.string.ad_load_failed_retry)) { AdminRepository.autohealLog() } }
     var rideApps by remember { mutableStateOf<Result<app.sabbaq.admin.AdminRideAppStats>?>(null) }
     var server by remember { mutableStateOf<Result<app.sabbaq.admin.AdminServerHealth>?>(null) }
-    LaunchedEffect(reload) { server = AdminRepository.serverHealth() }
+    LaunchedEffect(reload) { server = session.call(app.sabbaq.admin.AdminText.get(R.string.ad_load_failed_retry)) { AdminRepository.serverHealth() } }
     var timing by remember { mutableStateOf<Result<app.sabbaq.admin.AdminTimingReport>?>(null) }
-    LaunchedEffect(days, reload) { timing = null; timing = AdminRepository.timingReport(days) }
+    LaunchedEffect(days, reload) { timing = null; timing = session.call(app.sabbaq.admin.AdminText.get(R.string.ad_load_failed_retry)) { AdminRepository.timingReport(days) } }
     var places by remember { mutableStateOf<Result<app.sabbaq.admin.PlaceLookupReportData>?>(null) }
-    LaunchedEffect(days, reload) { places = null; places = AdminRepository.placeLookups(days.coerceIn(1, 30)) }
+    LaunchedEffect(days, reload) { places = null; places = session.call(app.sabbaq.admin.AdminText.get(R.string.ad_load_failed_retry)) { AdminRepository.placeLookups(days.coerceIn(1, 30)) } }
     // The notification path's way and the timing tuning's history (§8.5, §8.6).
     var notif by remember { mutableStateOf<Result<List<app.sabbaq.admin.NotifOutcome>>?>(null) }
-    LaunchedEffect(days, reload) { notif = AdminRepository.notificationFunnel(days.coerceIn(1, 30)) }
+    LaunchedEffect(days, reload) { notif = session.call(app.sabbaq.admin.AdminText.get(R.string.ad_load_failed_retry)) { AdminRepository.notificationFunnel(days.coerceIn(1, 30)) } }
     var tuneHistory by remember { mutableStateOf<List<AdminRepository.AutotuneStep>>(emptyList()) }
-    LaunchedEffect(reload) { tuneHistory = AdminRepository.timingAutotuneHistory().getOrDefault(emptyList()) }
+    LaunchedEffect(reload) { tuneHistory = session.call(app.sabbaq.admin.AdminText.get(R.string.ad_load_failed_retry)) { AdminRepository.timingAutotuneHistory() }.getOrDefault(emptyList()) }
     var radarAsk by remember { mutableStateOf<app.sabbaq.admin.RideAppRadar.Alert?>(null) }
     // One ride app at a time on the waits card (§7.2 drill-down); null = all.
     var timingApp by rememberSaveable { mutableStateOf<String?>(null) }
     var tuneAsk by remember { mutableStateOf<Boolean?>(null) }
     var funnel by remember { mutableStateOf<Result<app.sabbaq.admin.JourneyReport>?>(null) }
-    LaunchedEffect(reload) { funnel = AdminRepository.journey(app.sabbaq.admin.DriverJourneys.NEW, 30) }
+    LaunchedEffect(reload) { funnel = session.call(app.sabbaq.admin.AdminText.get(R.string.ad_load_failed_retry)) { AdminRepository.journey(app.sabbaq.admin.DriverJourneys.NEW, 30) } }
     LaunchedEffect(days, reload, tab) {
         rideApps = null
-        if (tab.isNotEmpty()) rideApps = AdminRepository.rideAppStats(days, asked)
+        if (tab.isNotEmpty()) rideApps = session.call(app.sabbaq.admin.AdminText.get(R.string.ad_load_failed_retry)) { AdminRepository.rideAppStats(days, asked) }
     }
     // Keyed by the build asked, not the tab: choosing the fleet's tab first asks the same as before a tab is known.
     LaunchedEffect(days, reload, asked) {
@@ -307,7 +307,7 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
                     }
                     Text(stringResource(if (app.sabbaq.admin.ServerHealth.freePlan(sv)) R.string.ad_accounts_sessions_supabase_free_plan else R.string.ad_accounts_sessions_plan, sv.accounts, sv.sessions),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    RotateInternalSecrets()
+                    RotateInternalSecrets(session)
                 }
             }
         }
@@ -480,7 +480,7 @@ private fun target(m: AppStats.Manage): Pair<String, HomeTarget>? {
  * minutes for a call already sent; asked first, a full administrator only.
  */
 @Composable
-private fun RotateInternalSecrets() {
+private fun RotateInternalSecrets(session: AdminSession) {
     var asking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var busy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -495,8 +495,8 @@ private fun RotateInternalSecrets() {
         confirmButton = { androidx.compose.material3.TextButton(onClick = {
             asking = false; busy = true
             scope.launch {
-                app.sabbaq.admin.AdminRepository.rotateInternalSecrets()
-                    .onSuccess { AdminToast.show(success(done)) }.onFailure { AdminToast.show(failure(failed)) }
+                session.call(failed, toast = true) { app.sabbaq.admin.AdminRepository.rotateInternalSecrets() }
+                    .onSuccess { AdminToast.show(success(done)) }
                 busy = false
             }
         }) { Text(stringResource(R.string.ad_rotate_secrets_confirm)) } },

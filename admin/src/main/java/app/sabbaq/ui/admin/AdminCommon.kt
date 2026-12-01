@@ -134,6 +134,17 @@ class AdminSession(startLocked: Boolean = false) {
         })
     }
 
+    /**
+     * One way for every administration call (Gemini 279 #21): its failure goes through [failureOf] (a refused session
+     * locks, a limited role is asked again, the server's refusal is said in words) and, when [toast], floats; the
+     * result is returned as it came, so a card still draws its own failure and retry.
+     */
+    suspend fun <T> call(fallback: String, toast: Boolean = false, block: suspend () -> Result<T>): Result<T> {
+        val result = try { block() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
+        result.exceptionOrNull()?.let { val notice = failureOf(it, fallback); if (toast) AdminToast.show(notice) }
+        return result
+    }
+
     companion object {
         const val IDLE_LIMIT_MILLIS = 15 * 60 * 1000L
 
