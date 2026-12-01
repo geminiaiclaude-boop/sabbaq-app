@@ -45,21 +45,39 @@ object DistrictMatch {
         Keys(districts, arabic, latin).also { keys = it }
     }
 
-    /** The one district named by a part of [address], or null when none or more than one is. */
+    /**
+     * The one district named by a part of [address], or null when none or more than one is. A district (admin level
+     * 10 and 11, a neighbourhood 12, or a level the map does not give) is preferred to a municipality (levels 1-9, or a
+     * name that says «بلدية»/«municipality»), which is an area of many districts (audit 27 N-04): where a part or the
+     * address names both, the district is the answer and the municipality is never the tie that made it none.
+     */
     fun find(address: String, districts: List<CityIndex.District>): CityIndex.District? {
         if (districts.isEmpty()) return null
         val k = keysOf(districts)
         val found = LinkedHashMap<String, CityIndex.District>()
         for (part in parts(address)) {
             if (part.length < 3) continue
-            val hits = if (isArabic(part)) k.arabic[arabicKey(part)].orEmpty()
+            val all = if (isArabic(part)) k.arabic[arabicKey(part)].orEmpty()
             else latinWords(part).takeIf { it.isNotEmpty() }?.let { w -> k.latin.filter { sameName(w, it.first) }.map { it.second } }.orEmpty()
+            val hits = all.filterNot(::municipal).ifEmpty { all }
             // A name two different districts carry names neither.
             val names = hits.map { it.name }.distinct()
-            if (names.size == 1) found[names[0]] = hits.minBy { area(it) }
+            if (names.size == 1) found[names[0]] = hits.sortedWith(compareByDescending<CityIndex.District> { depth(it) }.thenBy { area(it) }).first()
         }
-        return found.values.singleOrNull()
+        val districtsFound = found.values.filterNot(::municipal)
+        return (districtsFound.ifEmpty { found.values.toList() }).singleOrNull()
     }
+
+    // «بلدية العليا», «Al Aziziyah Municipality» (Riyadh's file, 2026-12-01). Not «البلدية» alone: a district of Hafr
+    // Al Batin carries that name at level 10.
+    private val MUNICIPALITY = Regex("(?i)^بلدي[ةه]\\s|\\bmunicipality\\b")
+
+    /** A municipality: an administrative level above the districts, or a boundary named as one. */
+    internal fun municipal(d: CityIndex.District): Boolean =
+        d.level in 1..9 || (d.level !in 10..12 && (MUNICIPALITY.containsMatchIn(d.name) || d.alt.any { MUNICIPALITY.containsMatchIn(it) }))
+
+    /** How deep a boundary lies: a level the map does not give counts as a district's. */
+    private fun depth(d: CityIndex.District): Int = if (d.level == 0) 10 else d.level
 
     // «حي السلامة» inside an address written without commas, one or two words after «حي» (audit 27 H-02.6).
     private val AFTER_HAYY = Regex("(?<![ء-ي])حي\\s+([ء-ي]+(?:\\s+[ء-ي]+)?)")

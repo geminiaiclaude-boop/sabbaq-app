@@ -102,3 +102,21 @@ class Gemini279ReplayPlacementTest {
         assertTrue(repoFile("scripts/check_driver_apk.py").readText().contains("Lapp/sabbaq/core/engine/SampleReplay;"))
     }
 }
+
+/** #33 (audit 27 N-04): a district is preferred to the municipality of the same name (Riyadh's file, 2026-12-01). */
+class Gemini279DistrictLevelTest {
+    private fun d(name: String, level: Int, alt: List<String>, lat: Double, size: Double) = app.sabbaq.core.engine.zones.CityIndex.District(name, level,
+        listOf(doubleArrayOf(lat, 46.0), doubleArrayOf(lat, 46.0 + size), doubleArrayOf(lat + size, 46.0 + size), doubleArrayOf(lat + size, 46.0)), alt)
+
+    @Test fun n33_the_district_wins_over_its_municipality() {
+        val city = listOf(d("بلدية العليا", 9, listOf("Ulaya"), 24.6, 0.1), d("العليا", 10, listOf("Ulaya"), 24.65, 0.02),
+            d("البلدية", 10, listOf("Al Baladiyah"), 28.4, 0.02))
+        assertEquals("one Latin name, two levels: the district", "العليا", app.sabbaq.core.engine.zones.DistrictMatch.find("Cafe, Ulaya", city)?.name)
+        assertEquals("العليا", app.sabbaq.core.engine.zones.DistrictMatch.find("بلدية العليا، العليا", city)?.name)
+        assertTrue(app.sabbaq.core.engine.zones.DistrictMatch.municipal(city[0]))
+        assertFalse("Hafr Al Batin's district called «البلدية» is a district", app.sabbaq.core.engine.zones.DistrictMatch.municipal(city[2]))
+        assertEquals("البلدية", app.sabbaq.core.engine.zones.DistrictMatch.find("Shop, البلدية", city)?.name)
+        val onlyMunicipal = listOf(d("بلدية الملز", 9, emptyList(), 24.6, 0.1))
+        assertEquals("a city with municipalities alone still answers", "بلدية الملز", app.sabbaq.core.engine.zones.DistrictMatch.find("x, بلدية الملز", onlyMunicipal)?.name)
+    }
+}
