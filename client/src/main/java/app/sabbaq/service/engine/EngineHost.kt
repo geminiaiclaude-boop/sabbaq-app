@@ -224,7 +224,7 @@ class EngineHost(
         locationTracker.stop()
         corridorJob?.cancel()
         corridorJob = null
-        tripMode.stop()
+        tripMode.close()
         main.removeCallbacksAndMessages(null)
         synchronized(bookingLock) { inFlight.forEach { it.set(true) }; inFlight.clear(); bookedFrame = null }
         readerPool.shutdownNow()
@@ -1258,7 +1258,9 @@ class EngineHost(
         val height = service.resources.displayMetrics.heightPixels
         val readStarted = SystemClock.elapsedRealtimeNanos()
         val read = safeRead("aim") {
-            RideApps.read(app, LiveNode(root), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() }, minutesSettled = true,
+            // Bounded as the live read is (audit 09 P0-5): a touch waits on this read, never past the policy's parse budget.
+            RideApps.read(app, LiveNode(root), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() },
+                hardDeadline = SystemClock.uptimeMillis() + cfg.policy.timing.subtreeParseBudgetMs, minutesSettled = true,
                 appVersion = profileVersion(app, cfg, root))
         }
         val readMs = (SystemClock.elapsedRealtimeNanos() - readStarted) / 1_000_000L

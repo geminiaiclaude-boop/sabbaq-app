@@ -27,14 +27,19 @@ internal class TripModeRunner(
 ) {
     @Volatile var busy = false
         private set
-    private var generation = 0
-    private var startedAt = 0L
-    private var lastActionAt = 0L
-    private var menuOpened = false
-    private var savedMap: String? = null
-    private var stuck: UiNode? = null
+    // The other app's screen is read and worked on a thread of its own (audit 09 P1-6: every scan walked its whole tree
+    // on the main thread for up to twelve seconds); the engine's callbacks still run on the main thread.
+    private val worker: Handler by lazy {
+        Handler(android.os.HandlerThread("sabbaq-trip", android.os.Process.THREAD_PRIORITY_BACKGROUND).apply { start() }.looper)
+    }
+    @Volatile private var generation = 0
+    @Volatile private var startedAt = 0L
+    @Volatile private var lastActionAt = 0L
+    @Volatile private var menuOpened = false
+    @Volatile private var savedMap: String? = null
+    @Volatile private var stuck: UiNode? = null
 
-    private var policy = app.sabbaq.core.engine.EnginePolicy.DEFAULT
+    @Volatile private var policy = app.sabbaq.core.engine.EnginePolicy.DEFAULT
 
     fun start(accepted: RideApp, policy: app.sabbaq.core.engine.EnginePolicy) {
         this.policy = policy
@@ -49,7 +54,13 @@ internal class TripModeRunner(
         savedMap = null
         stuck = null
         onPackages(packagesOf(other))
-        waitForMap(run, other, launch)
+        worker.post { waitForMap(run, other, launch) }
+    }
+
+    /** The service is going: its thread ends with it. */
+    fun close() {
+        stop()
+        runCatching { worker.looper.quitSafely() }
     }
 
     fun stop() {
@@ -73,9 +84,9 @@ internal class TripModeRunner(
                 return
             }
             startedAt = SystemClock.uptimeMillis()
-            main.postDelayed({ scan(run, other) }, TripMode.SCAN_MS)
+            worker.postDelayed({ scan(run, other) }, TripMode.SCAN_MS)
         } else {
-            main.postDelayed({ waitForMap(run, other, launch) }, TripMode.MAP_POLL_MS)
+            worker.postDelayed({ waitForMap(run, other, launch) }, TripMode.MAP_POLL_MS)
         }
     }
 
@@ -105,7 +116,7 @@ internal class TripModeRunner(
                 is TripStep.Wait -> Unit
             }
         }
-        main.postDelayed({ scan(run, other) }, TripMode.SCAN_MS)
+        worker.postDelayed({ scan(run, other) }, TripMode.SCAN_MS)
     }
 
     private fun comeBack(run: Int, other: RideApp, offline: Boolean, backs: Int) {
@@ -113,7 +124,7 @@ internal class TripModeRunner(
         val here = frontPackage()
         if (here != null && TripModePackages.owns(other, here) && backs < TripMode.MAX_BACKS) {
             runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
-            main.postDelayed({ comeBack(run, other, offline, backs + 1) }, TripMode.RETURN_CHECK_MS)
+            worker.postDelayed({ comeBack(run, other, offline, backs + 1) }, TripMode.RETURN_CHECK_MS)
             return
         }
         // The back key may have gone home rather than to the map.
@@ -127,10 +138,15 @@ internal class TripModeRunner(
 
     private fun finish(run: Int, other: RideApp, offline: Boolean) {
         if (run != generation) return
-        busy = false
-        onPackages(emptySet())
-        onFinished(other, offline, stuck.takeIf { !offline })
+        val held = stuck.takeIf { !offline }
         stuck = null
+        // Back on the main thread, where the engine's state lives; a run stopped meanwhile reports nothing.
+        main.post {
+            if (run != generation) return@post
+            busy = false
+            onPackages(emptySet())
+            onFinished(other, offline, held)
+        }
     }
 
     private fun frontPackage(): String? = runCatching { service.rootInActiveWindow?.packageName?.toString() }.getOrNull()

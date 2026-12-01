@@ -255,3 +255,22 @@ exception when invalid_parameter_value then null;
 end $$;
 reset role;
 select pg_temp.expect(exists (select 1 from public.audit_log where action = 'lexicon_add') and exists (select 1 from public.audit_log where action = 'lexicon_remove'), 'lexicon changes audited');
+
+-- 0161 (audit 11 UPG-04): a proven time word one driver saw read a non-offer screen as an offer waits for the administration.
+insert into public.screen_samples (ingested_by, provider, app_version, reason, signature, nodes)
+select ('f1ee0000-0000-0000-0000-00000000001' || n)::uuid, 'jeeny', '2.0.4', 'miss_no_minutes', lpad(to_hex(n * 16 + 9), 16, 'b'),
+       '[{"c":"TextView","t":"6 mintz"}]'::jsonb
+from generate_series(1, 3) n;
+select private.learn_from_fleet();
+select pg_temp.expect((select status from public.lexicon_proposals where word = 'mintz') = 'shadow', 'the new time word is in the shadow list');
+insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage, reason_code, event_count, detail, ingested_by)
+select gen_random_uuid(), now(), 'c0ffee00c0ffee00c0ffee00c0ffee1' || n, 'app.sabbaq', '2.0.4', 34, 'jeeny', 'ACCEPT_LEARNED',
+       case when n = 4 then 'shadow_fp:' else 'shadow_hit:' end || 't' || sl.idx, 3,
+       'lv=' || sl.version || ',c=t,i=' || sl.idx, ('f1ee0000-0000-0000-0000-00000000001' || least(n, 3))::uuid
+from generate_series(1, 4) n, public.shadow_slots sl
+where sl.proposal_id = (select id from public.lexicon_proposals where word = 'mintz') and sl.category = 'time';
+select private.learn_from_fleet();
+select pg_temp.expect((select status from public.lexicon_proposals where word = 'mintz') = 'awaiting_approval',
+    'a word that read a non-offer screen as an offer is not adopted on its own');
+select pg_temp.expect((select shadow_fp from public.lexicon_proposals where word = 'mintz') = 1, 'the false offers are counted by driver');
+select pg_temp.expect(not ((private.shared_lexicon_row() -> 'time') @> '["mintz"]'), 'and it is not live');

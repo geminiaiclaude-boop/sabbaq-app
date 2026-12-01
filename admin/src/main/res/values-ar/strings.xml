@@ -447,6 +447,7 @@
     <string name="ad_expired_3">انتهت</string>
     <string name="ad_drivers">سائقون</string>
     <string name="ad_successful_reads">قراءات ناجحة</string>
+    <string name="ad_shadow_false_offers">قرأت شاشة ليست عرضًا عرضًا عند %1$d سائق: القرار لك</string>
     <string name="ad_a_driver_s_phone_reported">" · أبلغ هاتف سائق أنه قبل هذا الطلب بيده (غير متحقق منه، راجع العيّنة)"</string>
     <string name="ad_reject">رفض</string>
     <string name="ad_revert">سحب</string>

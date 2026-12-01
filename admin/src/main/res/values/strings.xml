@@ -447,6 +447,7 @@
     <string name="ad_expired_3">expired</string>
     <string name="ad_drivers">drivers</string>
     <string name="ad_successful_reads">successful reads</string>
+    <string name="ad_shadow_false_offers">read a screen that is no offer as one on %1$d drivers’ phones: decide yourself</string>
     <string name="ad_a_driver_s_phone_reported">" · a driver\'s phone reported accepting this offer by hand (unverified, check the sample)"</string>
     <string name="ad_reject">Reject</string>
     <string name="ad_revert">Revert</string>

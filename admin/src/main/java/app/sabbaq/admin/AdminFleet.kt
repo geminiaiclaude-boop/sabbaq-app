@@ -49,13 +49,15 @@ object AdminFleet {
         val drivers: Long, val samples: Long, val shadowHits: Long, val shadowDrivers: Long,
         /** Proposed from an offer a driver accepted by hand after Sabbaq missed it (0023). */
         val fromManualAccept: Boolean = false,
+        /** Drivers whose phone read a trip or non-offer screen as an offer with the word (0161): never adopted alone. */
+        val falseOffers: Long = 0,
     )
 
     suspend fun proposals(): Result<List<Proposal>> = AdminNetwork.adminRpc("admin_lexicon_proposals").mapCatching { body ->
         (json.parseToJsonElement(body) as? JsonArray ?: throw FeatureException(FeatureFailure.UNAVAILABLE)).mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
             Proposal(o.l("id"), o.s("category"), o.s("word"), o.s("status"), o.l("drivers"), o.l("samples"), o.l("shadow_hits"), o.l("shadow_drivers"),
-                (o["confirmed_by_manual"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true")
+                (o["confirmed_by_manual"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true", o.l("shadow_fp"))
         }
     }
 

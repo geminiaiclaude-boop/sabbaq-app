@@ -526,6 +526,10 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
                 ScreenSamples.capture(providerOf(packageName), packageName, "miss_$reason", screen)
                 ShadowTester.test(reason, screen, resources.displayMetrics.heightPixels)
             }
+            // A Jeeny trip or non-offer screen tells which shadow word would read it as an offer (audit 11 UPG-04).
+            if ((onTrip || reason == "not_offer_screen") && providerOf(packageName) == "jeeny") {
+                ShadowTester.testNotOffer(screen, resources.displayMetrics.heightPixels)
+            }
         }
         DiagnosisRepository.refresh()
     }

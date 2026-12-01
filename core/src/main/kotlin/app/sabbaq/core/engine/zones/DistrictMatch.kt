@@ -109,8 +109,9 @@ object DistrictMatch {
             listOf(doubleArrayOf(cLat, cLng))
         var result = 0
         for (z in zones) {
-            if (box[1] < z.lats.min() - EDGE_DEG || box[0] > z.lats.max() + EDGE_DEG ||
-                box[3] < z.lngs.min() - EDGE_DEG || box[2] > z.lngs.max() + EDGE_DEG) continue
+            // The zone's box kept on it, not four scans of its corners per district (audit 08 UPG-11).
+            if (box[1] < z.minLat - EDGE_DEG || box[0] > z.maxLat + EDGE_DEG ||
+                box[3] < z.minLng - EDGE_DEG || box[2] > z.maxLng + EDGE_DEG) continue
             val corners = ring.map { side(it[0], it[1], z.lats, z.lngs) }
             val zoneInRing = z.lats.indices.any { side(z.lats[it], z.lngs[it], lats, lngs) == INSIDE }
             val crosses = edgesCross(lats, lngs, z.lats, z.lngs)

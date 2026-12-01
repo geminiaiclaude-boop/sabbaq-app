@@ -216,7 +216,8 @@ internal fun AdminLearningCard(session: AdminSession) {
                 else -> stringResource(R.string.ad_expired_3)
             }
             Text("«${p.word}» · $category · $status · ${stringResource(R.string.ad_drivers)} ${p.drivers} · ${stringResource(R.string.ad_successful_reads)} ${p.shadowHits}/${p.shadowDrivers}" +
-                if (p.fromManualAccept) (stringResource(R.string.ad_a_driver_s_phone_reported)) else "",
+                (if (p.fromManualAccept) (stringResource(R.string.ad_a_driver_s_phone_reported)) else "") +
+                (if (p.falseOffers > 0) " · " + stringResource(R.string.ad_shadow_false_offers, p.falseOffers) else ""),
                 style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 fun decide(d: String) {

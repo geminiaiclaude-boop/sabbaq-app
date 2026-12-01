@@ -425,7 +425,8 @@ object CityIndex {
     // A place name's words, worked out once per name, not again for every letter typed (audit 27 N-02.4).
     private val words = app.sabbaq.core.Platform.concurrentMap<String, List<String>>()
     private fun wordsOf(c: String): List<String> = words[c] ?: (c.split(' ').map(::core) + c).also {
-        if (words.size > 20_000) words.clear()
+        // One name out for each one in once full (audit 08 UPG-11): a clear threw away a city's whole working set at once.
+        if (words.size > 20_000) words.keys.firstOrNull()?.let { words.remove(it) }
         words[c] = it
     }
 
