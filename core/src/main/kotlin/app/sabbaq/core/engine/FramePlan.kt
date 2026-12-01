@@ -84,12 +84,18 @@ object NeedlessHold {
         val now = runCatching { DecisionEngine.conditions(ride, config, isBolt) }.getOrNull() ?: return true
         if (now.accept) return true
         // Only an include rule in force has wanted words; in exclude mode the old include words are no destination (A1-16).
-        val wanted = if (config.includeActive) DecisionEngine.keywords(config.destKeywords).firstOrNull() else null
-        val best = wanted ?: BEST_PLACE
-        val read = ride.copy(addressAmbiguous = false, destination = best, addresses = listOfNotNull(ride.pickup, best))
-        return runCatching { DecisionEngine.conditions(read, config, isBolt).accept }.getOrNull() ?: true
+        // Every wanted word is tried, not the first alone (Gemini 279 #14: a first word the exclude list also names says
+        // nothing of the others); none in force, the destination no word or zone can be part of.
+        val candidates = if (config.includeActive) DecisionEngine.keywords(config.destKeywords).take(MAX_TRIED) else emptyList()
+        return (candidates.ifEmpty { listOf(BEST_PLACE) }).any { best ->
+            val read = ride.copy(addressAmbiguous = false, destination = best, addresses = listOfNotNull(ride.pickup, best))
+            runCatching { DecisionEngine.conditions(read, config, isBolt).accept }.getOrNull() ?: true
+        }
     }
 
     /** A destination no avoided word or zone name can be part of. */
     private const val BEST_PLACE = "\u2063"
+
+    /** The wanted words tried at most: each is a decision of a few microseconds. */
+    private const val MAX_TRIED = 20
 }

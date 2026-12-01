@@ -810,7 +810,9 @@ fun SettingsScreen(
                 message = filtersMessage,
                 onDraftChange = ::updateDraft,
                 onSave = ::retrySaveDraft,
-                onRevert = { updateDraft(FilterDraft.from(savedFilters)); filtersMessage = null },
+                // Back to what is saved without saving it again (Gemini 279 #19: the revert wrote the same values and said
+                // «saved»); the new revision drops a save still waiting.
+                onRevert = { draft = FilterDraft.from(savedFilters); filterRevision += 1; isSavingFilters = false; filtersMessage = null },
                 onReset = { showResetFilters = true },
             )
 

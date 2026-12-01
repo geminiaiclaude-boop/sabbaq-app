@@ -72,5 +72,14 @@
         <!-- No push in this app: the push library is the drivers' app's dependency, not the shared code's (audit 05
              I-01), so nothing of Firebase or its event transport is merged here; scripts/check_admin_apk.py holds the
              built APK to that. -->
+        <!-- The language is LocaleManager's, as in the drivers' app (Gemini 279 #23): AppCompat does not store its own. -->
+        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data
+                android:name="autoStoreLocales"
+                android:value="false" />
+        </service>
     </application>
 </manifest>

@@ -10,6 +10,8 @@ class SteadyClock(private val raw: () -> Long) {
     private var last = Long.MIN_VALUE
     private var shift = 0L
 
+    // One caller at a time on the phone (the package's machine and the host may both read it, Gemini 279 #15).
+    @app.sabbaq.core.Synced
     fun now(): Long {
         val r = raw()
         if (last != Long.MIN_VALUE && r + shift < last) shift = last - r
@@ -18,5 +20,6 @@ class SteadyClock(private val raw: () -> Long) {
         return v
     }
 
+    @app.sabbaq.core.Synced
     fun map(rawTime: Long): Long = rawTime + shift
 }
