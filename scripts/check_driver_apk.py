@@ -177,6 +177,23 @@ def profile_text(blob):
     return b"\n".join(parts)
 
 
+def check_dexes(blobs, sig):
+    """The class lists, method names and strings of [blobs] (dex files): what R8 keeps of the administration."""
+    strings, classes, methods = set(), set(), set()
+    for blob in blobs:
+        s, c, m = parse_dex(blob)
+        strings |= s
+        classes |= c
+        methods |= m
+    hits = ["admin class %s" % c for c in sorted(classes)
+            if c.startswith(("Lapp/sabbaq/admin/", "Lapp/sabbaq/ui/admin/")) or
+            (c.startswith("Lapp/sabbaq/") and "admin" in c.lower())]
+    hits += ["admin method %s" % m for m in sorted(FORBIDDEN_METHODS & methods)]
+    hits += ["admin server function or marker %s" % f for f in sig["functions"] if f in strings]
+    hits += ["admin source file %s" % f for f in sig["source_files"] if f in strings]
+    return hits
+
+
 def check(apk, sig):
     hits = []
     with zipfile.ZipFile(apk) as z:
@@ -194,18 +211,7 @@ def check(apk, sig):
         dexes = [n for n in entries if re.match(r"classes\d*\.dex$", n)]
         if not dexes:
             return hits + ["no classes.dex in the APK"]
-        strings, classes, methods = set(), set(), set()
-        for n in dexes:
-            s, c, m = parse_dex(z.read(n))
-            strings |= s
-            classes |= c
-            methods |= m
-        hits += ["admin class %s" % c for c in sorted(classes)
-                 if c.startswith(("Lapp/sabbaq/admin/", "Lapp/sabbaq/ui/admin/")) or
-                 (c.startswith("Lapp/sabbaq/") and "admin" in c.lower())]
-        hits += ["admin method %s" % m for m in sorted(FORBIDDEN_METHODS & methods)]
-        hits += ["admin server function or marker %s" % f for f in sig["functions"] if f in strings]
-        hits += ["admin source file %s" % f for f in sig["source_files"] if f in strings]
+        hits += check_dexes([z.read(n) for n in dexes], sig)
         if "resources.arsc" not in entries:
             hits.append("no resources.arsc")
         else:
@@ -224,8 +230,23 @@ def check(apk, sig):
 def main(paths):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if not paths:
-        print("usage: check_driver_apk.py <app.apk> [...]")
+        print("usage: check_driver_apk.py <app.apk> [...] | --dex <R8 output folder>")
         return 2
+    # The R8 release dex of a pull request (audit 25 H-04): no signing key there, so no release APK; its code is checked.
+    if paths[0] == "--dex":
+        if len(paths) != 2 or not os.path.isdir(paths[1]):
+            print("--dex needs one folder")
+            return 2
+        blobs = [open(f, "rb").read() for f in sorted(glob.glob(os.path.join(paths[1], "**", "classes*.dex"), recursive=True))]
+        if not blobs:
+            print("no classes*.dex under %s" % paths[1])
+            return 1
+        sig = signatures()
+        hits = check_dexes(blobs, sig)
+        for h in hits:
+            print("%s: %s" % (paths[1], h))
+        print("%s: %s (%d dex)" % (paths[1], "CLEAN" if not hits else "%d hit(s)" % len(hits), len(blobs)))
+        return 1 if hits else 0
     # A pattern no file matched reaches here as written (audit 25 N-04): that is a missing build, said plainly.
     missing = [p for p in paths if not os.path.isfile(p)]
     if missing:

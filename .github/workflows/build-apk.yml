@@ -15,6 +15,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Handbook rule 3 for what is not a file (audit 07 N-03, owner 2026-12-01): every commit message of the pull request
+  # and its title, by the same hook a clone runs (scripts/hooks/commit-msg).
+  commit-messages:
+    name: Commit messages
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: No message or title names the reference app
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          for c in $(git rev-list "$BASE..$HEAD"); do
+            git log -1 --format=%B "$c" > "$RUNNER_TEMP/msg"
+            bash scripts/hooks/commit-msg "$RUNNER_TEMP/msg" || { echo "commit $c"; exit 1; }
+          done
+          echo "$PR_TITLE" > "$RUNNER_TEMP/msg"
+          bash scripts/hooks/commit-msg "$RUNNER_TEMP/msg"
   dependency-review:
     name: Dependency review
     # للمستودعات الخاصة: فعّل هذا المتغير فقط عند توفر GitHub Code Security.
@@ -121,6 +145,9 @@ jobs:
       # per step: two full-mode shrinks in one daemon is the workflow's memory peak.
       - name: Shrink the drivers' release (R8)
         run: ./gradlew --no-daemon :app:minifyReleaseWithR8
+      # What R8 kept of the drivers' release, before any merge (audit 25 H-04: only the debug APK was checked in a PR).
+      - name: Check the drivers' R8 release carries no administration
+        run: python3 scripts/check_driver_apk.py --dex app/build/intermediates/dex/release/minifyReleaseWithR8
       - name: Run admin regression tests
         run: node --test admin/tests/admin-static.test.mjs
       # Names defined in both modules, Arabic and English keys and placeholders, and aapt2's own compile (audit 07 M-01).
@@ -162,6 +189,10 @@ jobs:
   ui-smoke:
     name: Native Android screens (${{ matrix.suite }})
     needs: [tested-tree, verify]
+    # Deleting this run's administration debug APK once its screens ran (audit 25 C-04, owner 2026-12-01).
+    permissions:
+      contents: read
+      actions: write
     if: >-
       always() && needs.tested-tree.outputs.verified != 'true' &&
       needs.verify.result == 'success'
@@ -246,6 +277,18 @@ jobs:
           disable-animations: true
           emulator-options: ${{ runner.environment == 'self-hosted' && '-accel off ' || '' }}-no-window -gpu swiftshader_indirect -no-snapshot-save -noaudio -no-boot-anim -camera-back none -camera-front none
           script: ${{ matrix.command }}
+      # The administration app is the owner's alone: its debug APK leaves the artifacts once its screens passed (audit 25
+      # C-04: it stayed a day). Kept on a failure, so the admin suite can be re-run alone.
+      - name: Delete the administration debug APK
+        if: matrix.suite == 'admin' && success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          NAME: sabbaq-admin-debug-${{ github.sha }}
+        run: |
+          ids=$(gh api "repos/$REPO/actions/runs/$RUN_ID/artifacts" --paginate --jq ".artifacts[] | select(.name == \"$NAME\") | .id")
+          for id in $ids; do gh api -X DELETE "repos/$REPO/actions/artifacts/$id"; done
       - name: Preserve native screenshots and launch evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
