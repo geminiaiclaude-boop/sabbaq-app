@@ -813,7 +813,7 @@ fun SabbaqShell(
                 NotificationAction.OPEN_SUPPORT -> onOpenDriverDestination(DriverDestination.Support)
                 NotificationAction.OPEN_HISTORY -> onOpenDriverDestination(DriverDestination.History)
                 NotificationAction.OPEN_ZONES -> onOpenDriverDestination(DriverDestination.Zones)
-                NotificationAction.OPEN_LIVE_TEST -> runCatching { startActivity(android.content.Intent(this, LiveAcceptTestActivity::class.java)) }
+                NotificationAction.OPEN_LIVE_TEST -> runCatching { context.startActivity(android.content.Intent(context, LiveAcceptTestActivity::class.java)) }
                 // The update itself (download, check, install), as the update notification's «تحديث الآن»; with none
                 // announced the driver is told the app is up to date instead of landing on the work page.
                 NotificationAction.UPDATE_APP -> {

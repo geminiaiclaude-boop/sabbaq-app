@@ -77,7 +77,7 @@ internal fun AdminRoadAlertsSection(session: AdminSession) {
                     Text(if (ar) "التنبيهات مفعّلة لكل الجوالات" else "Alerts on for every phone", modifier = Modifier.weight(1f))
                     Switch(checked = enabled, onCheckedChange = { enabled = it })
                 }
-                OutlinedTextField(value = ttl, onValueChange = { ttl = it.filter(Char::isDigit).take(4) }, singleLine = true,
+                OutlinedTextField(value = ttl, onValueChange = { ttl = app.sabbaq.admin.AdminInputs.digits(it).take(4) }, singleLine = true,
                     label = { Text(if (ar) "مدة البلاغ بالدقائق (5–1440)" else "Report lifetime in minutes (5–1440)") }, modifier = Modifier.fillMaxWidth())
                 Text(if (ar) "كل «ما زال موجودًا» يبدأ المدة من جديد، و«اختفى» من سائقين يغلقه." else "Each «still there» starts the lifetime again; «gone» from two drivers closes it.",
                     style = MaterialTheme.typography.bodySmall)

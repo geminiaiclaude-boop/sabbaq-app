@@ -311,7 +311,7 @@ private fun DiagnosisMap(draft: FilterDraft, config: app.sabbaq.core.engine.Engi
     LaunchedEffect(packStatus) { if (packStatus is app.sabbaq.service.maps.MapPackStore.Status.Ready) map.loadStyle(context) }
     androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(220.dp).testTag("zone-diag-map")) {
         app.sabbaq.ui.map.SabbaqMap(map, Modifier.fillMaxSize())
-        app.sabbaq.ui.map.MapFailedNotice(map)
+        MapFailedNotice(map)
     }
     Text(stringResource(R.string.zp_diag_map_legend), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

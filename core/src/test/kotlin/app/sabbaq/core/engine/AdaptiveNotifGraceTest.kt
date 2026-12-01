@@ -16,7 +16,7 @@ class AdaptiveNotifGraceTest {
     }
 
     @Test fun a_rule_the_window_answers_keeps_the_full_wait() {
-        val dest = plain.copy(destExcludeEnabled = true, destExcludeKeywords = "airport")
+        val dest = plain.copy(destHomeMode = DestinationMode.EXCLUDE, destExcludeEnabled = true, destExcludeKeywords = "airport")
         assertEquals(700L, AdaptiveNotifGrace.ms(700, true, ride, dest, interactive = false, locked = true))
         assertEquals(700L, AdaptiveNotifGrace.ms(700, true, ride.copy(price = null), plain, interactive = false, locked = true))
     }

@@ -261,8 +261,7 @@ internal fun SupportPage() {
             app.sabbaq.telemetry.TelemetryRepository.currentCorrelationId() ?: "-", app.sabbaq.BuildConfig.VERSION_NAME,
             android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL, android.os.Build.VERSION.SDK_INT)
         if (!draft.contains(diagLine)) androidx.compose.material3.AssistChip(
-            onClick = { draft = (if (draft.isBlank()) diagLine else draft.trimEnd() + "
-" + diagLine).take(SupportConversation.MAX_LENGTH) },
+            onClick = { draft = (if (draft.isBlank()) diagLine else draft.trimEnd() + "\n" + diagLine).take(SupportConversation.MAX_LENGTH) },
             label = { Text(stringResource(R.string.sup_attach_diag)) },
             modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp).testTag("support-attach-diag"),
         )

@@ -41,6 +41,9 @@ class EngineCodeSignatureTest {
 
     @Test fun the_app_ships_this_key() {
         val props = generateSequence(java.io.File("").absoluteFile) { it.parentFile }.map { java.io.File(it, "config/public-backend.properties") }.first { it.isFile }
-        assertEquals(key, props.readLines().first { it.startsWith("ENGINE_CODE_PUBLIC_KEY=") }.substringAfter('='))
+        // Among the keys the app ships (a second one for when the first is lost or replaced, audit 10 UPG-09).
+        val shipped = props.readLines().first { it.startsWith("ENGINE_CODE_PUBLIC_KEY=") }.substringAfter('=').split(',').map { it.trim() }
+        org.junit.Assert.assertTrue(key in shipped)
+        assertEquals(2, shipped.filter { it.isNotEmpty() }.distinct().size)
     }
 }

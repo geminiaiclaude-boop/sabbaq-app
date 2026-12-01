@@ -45,7 +45,8 @@ class AuditReport09Test {
     /** P1-3: a retry never sends a gesture while the last one still holds its finger down (it would cancel it). */
     @Test fun p13_a_held_gesture_is_not_cancelled_by_a_retry() {
         val s = (src("service/engine/EngineHost.kt") + "\n" + src("service/engine/EngineHostRemote.kt"))
-        assertTrue("service.dispatchGesture(gesture, null, null).also { if (it) gestureHeldUntil =" in s)
+        // The gesture holds the finger from the moment it is sent; a cancel by Android frees it (audit 32-01).
+        assertTrue(".also { if (it) gestureHeldUntil = held }" in s)
         assertTrue("PostClickRetry.usesGesture(attempt) && gestureFree &&" in s)
     }
 

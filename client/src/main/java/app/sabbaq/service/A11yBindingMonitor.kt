@@ -1,5 +1,6 @@
 package app.sabbaq.service
 
+import app.sabbaq.core.TelemetryStage
 import android.content.Context
 import android.database.ContentObserver
 import android.os.Handler
@@ -7,7 +8,6 @@ import android.os.Looper
 import android.provider.Settings as AndroidSettings
 import app.sabbaq.Settings
 import app.sabbaq.telemetry.TelemetryRepository
-import app.sabbaq.telemetry.TelemetryStage
 
 /**
  * The accessibility service switched off is seen when the system setting changes, not at the next keeper check

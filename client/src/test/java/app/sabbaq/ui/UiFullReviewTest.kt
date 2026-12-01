@@ -157,7 +157,9 @@ class UiFullReviewTest {
     @Test fun n37_every_engine_reason_has_its_words() {
         val engine = File("../core/src/main/kotlin/app/sabbaq/core/engine")
         val sources = engine.walkTopDown().filter { it.extension == "kt" }.joinToString("\n") { it.readText() }
-        val written = Regex("(?:ZoneOutcome|reject)\\(\"([a-z_]+)\"").findAll(sources).map { it.groupValues[1] }.toSet() +
+        // A reason built from a prefix («avoid_band_» + its kind) is checked by its full names below.
+        val written = Regex("(?:ZoneOutcome|reject)\\(\"([a-z_]+)\"").findAll(sources).map { it.groupValues[1] }.filterNot { it.endsWith("_") }.toSet() +
+            setOf("avoid_band_price", "avoid_band_time") +
             setOf("dest_excluded", "exclude_no_dest_safe_reject", "include_no_dest_safe_reject", "payment_not_cash",
                 "payment_not_card", "payment_unknown_reject", "conservative_ocr_reject", "failed_price_time_destination",
                 "failed_price_dest")

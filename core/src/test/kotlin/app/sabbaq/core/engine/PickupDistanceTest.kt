@@ -49,7 +49,8 @@ class PickupDistanceTest {
     }
 
     @Test fun a_card_without_a_destination_waits_for_none() {
-        val cfg = EngineConfig(destExcludeEnabled = true, destExcludeKeywords = "airport", destExcludeRejectOnUnknown = true)
+        val cfg = EngineConfig(destHomeMode = DestinationMode.EXCLUDE, destExcludeEnabled = true, destExcludeKeywords = "airport",
+            destExcludeRejectOnUnknown = true)
         val ride = ParsedRide(price = 20.0, minutes = 3, acceptNode = button, addressAmbiguous = true)
         assertTrue(FramePlan.holdParts(ride, cfg, 0L, 0, false).second > 0L)
         assertEquals(0L, FramePlan.holdParts(ride.copy(explicitNoDestination = true), cfg, 0L, 0, false).second)

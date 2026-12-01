@@ -46,7 +46,9 @@ class ObfuscationDictionaryTest {
         val driverOnly = setOf("-keepnames class app.sabbaq.service.engine.** { *; }", "-keepnames class app.sabbaq.service.SabbaqA11yService { *; }",
             "-keepnames class app.sabbaq.fleet.RemoteEngine* { *; }")
         // The administration app ships no push library, whose parents the shared code's PushSetup names (audit 05 I-01).
-        val adminOnly = setOf("-dontwarn com.google.firebase.**")
+        // It also hides its file names (audit 18 H3); the drivers' app keeps them so an engine error reaches the
+        // administration readable without the mapping file (ErrorWhereTest).
+        val adminOnly = setOf("-dontwarn com.google.firebase.**", "-renamesourcefileattribute SourceFile")
         assertEquals(rules(proguard) - driverOnly, rules(admin) - adminOnly)
     }
 

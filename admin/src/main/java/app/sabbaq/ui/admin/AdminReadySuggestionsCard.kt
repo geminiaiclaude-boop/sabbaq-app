@@ -88,7 +88,7 @@ internal fun AdminReadySuggestionsCard(session: AdminSession) {
                 OutlinedTextField(name, { name = it.take(60) }, singleLine = true, label = { Text(if (ar) "الاسم العام للمكان" else "Public name") }, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(radius, { radius = it.take(4) }, singleLine = true, label = { Text(if (ar) "نصف القطر كم (0.2–5)" else "Radius km (0.2–5)") }, modifier = Modifier.weight(1f))
-                    OutlinedTextField(untilDays, { untilDays = it.filter(Char::isDigit).take(3) }, singleLine = true, label = { Text(if (ar) "ينتهي بعد أيام (اختياري)" else "Ends after days (optional)") }, modifier = Modifier.weight(1f))
+                    OutlinedTextField(untilDays, { untilDays = app.sabbaq.admin.AdminInputs.digits(it).take(3) }, singleLine = true, label = { Text(if (ar) "ينتهي بعد أيام (اختياري)" else "Ends after days (optional)") }, modifier = Modifier.weight(1f))
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("other", "government", "hospital", "airport", "embassy").forEach { c -> SabbaqChip(selected = category == c, onClick = { category = c }, label = { Text(c) }, modifier = Modifier.heightIn(min = 48.dp)) }

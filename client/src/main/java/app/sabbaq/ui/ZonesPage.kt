@@ -1,5 +1,6 @@
 package app.sabbaq.ui
 
+import app.sabbaq.Settings
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.statusBarsPadding

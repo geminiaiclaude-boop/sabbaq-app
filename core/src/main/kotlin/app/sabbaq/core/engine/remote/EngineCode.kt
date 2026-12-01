@@ -122,6 +122,9 @@ object EngineCode {
                 markers = (it["markers"] as? JsonArray).orEmpty().mapNotNull { m -> (m as? JsonArray)?.let { a -> intArrayOf(a.int(0), a.int(1)) } },
                 acceptWord = it.int("acceptWord") ?: -1, provider = it.str("provider") ?: "jeeny", priceSource = it.str("priceSource").orEmpty(),
                 minutesSource = it.str("minutesSource").orEmpty(), profileId = it.str("profileId"),
+                // The card's distances and its «no destination» (reports 31-04, 32-04): an older package sends none.
+                pickupKm = it.dbl("pickupKm"), tripMinutes = it.int("tripMinutes"), tripKm = it.dbl("tripKm"),
+                explicitNoDestination = it.bool("explicitNoDestination"),
                 decided = (it["decided"] as? JsonObject)?.let(::decisionFrom),
             )
     }
@@ -327,6 +330,10 @@ object EngineCode {
         put("markers", buildJsonArray { r.markers.forEach { m -> add(buildJsonArray { add(JsonPrimitive(m[0])); add(JsonPrimitive(m[1])) }) } })
         put("acceptWord", r.acceptWord); put("provider", r.provider); put("priceSource", r.priceSource); put("minutesSource", r.minutesSource)
         r.profileId?.let { put("profileId", it) }
+        r.pickupKm?.let { put("pickupKm", it) }
+        r.tripMinutes?.let { put("tripMinutes", it) }
+        r.tripKm?.let { put("tripKm", it) }
+        put("explicitNoDestination", r.explicitNoDestination)
         // The driver's conditions decided here, with the code that read the offer: a fix to them is a fix to this package.
         if (r.acceptNode != null && !r.isActiveRide) runCatching { DecisionEngine.conditions(r, config, r.provider == "bolt") }.getOrNull()?.let { d ->
             put("decided", buildJsonObject {

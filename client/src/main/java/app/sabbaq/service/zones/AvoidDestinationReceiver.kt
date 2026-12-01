@@ -1,5 +1,6 @@
 package app.sabbaq.service.zones
 
+import app.sabbaq.core.engine.DestinationMode
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -30,7 +31,7 @@ class AvoidDestinationReceiver : BroadcastReceiver() {
                 if (!fits(cfg)) return@launch
                 val have = cfg.destExcludeKeywords.split(*DecisionEngine.LIST_SEPARATORS).map { it.trim() }.filter { it.isNotEmpty() }
                 val joined = (have + dest).distinctBy { DecisionEngine.fold(it) }.joinToString(", ")
-                val ok = Settings.saveEngineConfig(cfg.copy(destExcludeKeywords = joined, destExcludeEnabled = true, destHomeMode = app.sabbaq.core.engine.DestinationMode.EXCLUDE))
+                val ok = Settings.saveEngineConfig(cfg.copy(destExcludeKeywords = joined, destExcludeEnabled = true, destHomeMode = DestinationMode.EXCLUDE))
                 runCatching { app.getSystemService(NotificationManager::class.java)?.cancel(ExcludeZoneAlerts.NOTIFICATION_ID) }
                 val ar = LocaleManager.isArabic()
                 Toast.makeText(app, if (ok) (if (ar) "أُضيفت «$dest» إلى الوجهات التي تتجنبها" else "\"$dest\" added to the destinations you avoid")

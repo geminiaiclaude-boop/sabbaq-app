@@ -15,7 +15,8 @@ class AuditReport24Test {
     @Test fun h03_drivers_see_the_other_names_field() {
         val zones = src("client/src/main/java/app/sabbaq/ui/ZonesPage.kt")
         assertTrue("showAliases: Boolean = true," in zones)
-        assertTrue("if (showAliases) OutlinedTextField(" in zones)
+        // Folded until asked for or filled (audit 28 U-05), but there for every driver.
+        assertTrue("if (showAliases && aliasesOpen) OutlinedTextField(" in zones)
         assertFalse("the driver's page leaves the field on", "showAliases = false" in zones)
         assertTrue("showAliases = false" in src("admin/src/main/java/app/sabbaq/ui/admin/AdminZonesCard.kt"))
     }

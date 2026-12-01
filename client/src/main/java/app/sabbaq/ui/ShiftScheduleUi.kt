@@ -59,12 +59,13 @@ internal fun ShiftScheduleCard() {
 
 @Composable
 private fun describe(s: Shift): String {
-    val days = s.days.sorted().joinToString(" ") { dayName(it) }
-    val parts = buildList {
-        s.minPrice?.let { add(stringResource(R.string.shift_part_price, fmt(it))) }
-        s.maxTime?.let { add(stringResource(R.string.shift_part_time, it)) }
-        s.minHourlyRate?.let { add(stringResource(R.string.shift_part_hour, fmt(it))) }
-    }.joinToString(" · ")
+    // map is inline, so the day names are read in the composition; joinToString's lambda is not.
+    val days = s.days.sorted().map { dayName(it) }.joinToString(" ")
+    // Read in the composition, then joined: a builder's lambda is no composable context.
+    val price = s.minPrice?.let { stringResource(R.string.shift_part_price, fmt(it)) }
+    val time = s.maxTime?.let { stringResource(R.string.shift_part_time, it) }
+    val hour = s.minHourlyRate?.let { stringResource(R.string.shift_part_hour, fmt(it)) }
+    val parts = listOfNotNull(price, time, hour).joinToString(" · ")
     return "${s.name}: $days ${hm(s.start)}–${hm(s.end)}" + if (parts.isNotEmpty()) " · $parts" else ""
 }
 
