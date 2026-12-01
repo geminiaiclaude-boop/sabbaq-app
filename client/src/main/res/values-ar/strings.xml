@@ -557,6 +557,12 @@
     <string name="odl_filter_unconfirmed">لم يتأكد</string>
     <string name="odl_filter_empty">لا شيء هنا في آخر سبعة أيام.</string>
     <string name="odl_fix_condition">عدّل الشرط الذي رفضه</string>
+    <string name="rescue_title">لم يأتِك قبول بعد؟ هذا السبب</string>
+    <string name="rescue_no_app">لا تطبيق رحلات مدعوم مثبت على هذا الجوال، فلا عروض يقرؤها سبّاق.</string>
+    <string name="rescue_other_tapper">خدمة وصول أخرى تنقر تلقائيًا مفعّلة؛ تبطئان بعضكما وقد تلغي نقرات.</string>
+    <string name="rescue_strict">وصلتك عروض اليوم ورفضتها شروطك كلها. راجع حدودك.</string>
+    <string name="rescue_unconfirmed">نقر سبّاق عروضًا اليوم ولم يتأكد أي قبول. أخبر الدعم لننظر في جوالك.</string>
+    <string name="rescue_notif">الوصول إلى الإشعارات مطفأ: العروض والشاشة مطفأة أو مقفلة لا تُقبل.</string>
     <string name="val_title">ما حقّقه لك سبّاق (آخر %1$d يومًا)</string>
     <string name="val_accepted">قُبل %1$d عرضًا، أجرتها %2$s</string>
     <string name="val_turned_down">رُفض %1$d عرضًا لا يطابق شروطك</string>

@@ -550,6 +550,12 @@
     <string name="odl_filter_unconfirmed">Not confirmed</string>
     <string name="odl_filter_empty">Nothing here in the last seven days.</string>
     <string name="odl_fix_condition">Change the condition that turned it down</string>
+    <string name="rescue_title">No accept yet? Here is why</string>
+    <string name="rescue_no_app">No supported ride app is installed on this phone, so there are no offers to read.</string>
+    <string name="rescue_other_tapper">Another accessibility service that taps is on; the two slow each other down and can cancel taps.</string>
+    <string name="rescue_strict">Offers came today, and your conditions turned down every one. Look at your limits.</string>
+    <string name="rescue_unconfirmed">Sabbaq tapped several offers today and none was confirmed. Tell support so we look at your phone.</string>
+    <string name="rescue_notif">Notification access is off: offers that come with the screen off or locked cannot be accepted.</string>
     <string name="val_title">What Sabbaq did for you (last %1$d days)</string>
     <string name="val_accepted">%1$d offers accepted, %2$s in fares</string>
     <string name="val_turned_down">%1$d offers turned down for your conditions</string>

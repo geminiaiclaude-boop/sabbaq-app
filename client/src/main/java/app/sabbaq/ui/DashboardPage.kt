@@ -318,6 +318,8 @@ internal fun DashboardPage(
     // What stops the work comes right under «ابدأ», not after the conditions (UX review 2026-11-09).
     val missing = (readiness + power).filterNot { it.ready }
     if (missing.isNotEmpty()) MissingPermissionsCard(missing, Modifier.sabbaqEntrance(1))
+    FirstWinRescueCard(isActive = isActive, onOpenFilters = onOpenFilters, onOpenA11y = onOpenA11y,
+        onOpenNotifAccess = onOpenNotifAccess, onOpenSupport = onOpenSupport)
     TodayStatsStrip(onOpen = onOpenHistory, modifier = Modifier.sabbaqEntrance(2))
     // The last 48 hours of a period (audit 33-18): what Sabbaq did, beside the countdown, before the end.
     run {
