@@ -38,7 +38,10 @@ internal object ZoneActivation {
         job = scope.launch {
             // A cancellation (another account's sign-in, [clear]) ends here: runCatching swallowed it and the result was
             // added to the next account's draft (audit 28 C-03). Any other failure is a zone not prepared.
-            val result = try { ZoneWarmer.warmAsync(zone.corners()).await() }
+            // The warming itself is cancelled with this preparation (audit 28 C-03): awaited alone, it ran on in the
+            // warmer's own scope and kept its lock after [clear].
+            val warming = ZoneWarmer.warmAsync(zone.corners()).also { warmingNow = it }
+            val result = try { warming.await() }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (e: Exception) { null }
             if (mine != generation) return@launch
@@ -50,6 +53,7 @@ internal object ZoneActivation {
 
     /** The preparation running now, so another account's sign-in can stop it ([clear]). */
     private var job: kotlinx.coroutines.Job? = null
+    private var warmingNow: kotlinx.coroutines.Deferred<*>? = null
 
     /** Each preparation's turn; [clear] moves it on, so a result that still arrives belongs to no one. */
     private var generation = 0
@@ -63,6 +67,8 @@ internal object ZoneActivation {
         generation++
         job?.cancel()
         job = null
+        warmingNow?.cancel()
+        warmingNow = null
         _warming.value = null
         _finished.value = emptyList()
         notice.value = null

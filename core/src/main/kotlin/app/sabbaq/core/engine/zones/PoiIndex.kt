@@ -172,7 +172,10 @@ class PoiIndex(private val root: JsonObject) {
         internal val CITIES = setOf("amman", "عمان", "riyadh", "رياض", "jeddah", "jedda", "جده", "makkah", "mecca", "مكه",
             "madinah", "medina", "مدينه", "dammam", "دمام", "khobar", "خبر", "taif", "طايف", "طائف", "buraydah", "بريده",
             "tabuk", "تبوك", "abha", "ابها", "jazan", "jizan", "جازان", "hail", "حايل", "irbid", "اربد", "zarqa", "زرقاء",
-            "زرقا", "aqaba", "عقبه").map(DecisionEngine::fold).toSet()
+            "زرقا", "aqaba", "عقبه",
+            // More cities around the circles (audit 27 M-05).
+            "dhahran", "ظهران", "jubail", "جبيل", "yanbu", "ينبع", "najran", "نجران", "ahsa", "احساء", "hofuf", "هفوف",
+            "kharj", "خرج", "madaba", "مادبا", "salt", "سلط").map(DecisionEngine::fold).toSet()
 
         /** The reference engine's 14 city circles (`P20.process`: lat, lng, radius km): Saudi cities, then Jordan. */
         private val REGIONS = arrayOf(

@@ -18,7 +18,7 @@ object DistrictMatch {
     // district and the street one part (audit 08 UPG-08). A name's own hyphen («Al-Olaya») has no spaces and stays.
     private val SPLIT = Regex("[,،|\\n]|\\s[-–—/]\\s")
     private val LATIN_ARTICLES = setOf("al", "el", "as", "ar", "at", "ad", "an", "az", "ash", "adh", "ath")
-    private val LATIN_NOISE = setOf("district", "dist", "hayy", "hay", "hai", "near", "saudi", "arabia", "ksa", "jordan",
+    private val LATIN_NOISE = setOf("district", "dist", "hayy", "hay", "hai", "near", "saudi", "arabia", "ksa", "jordan", "quarter",
         "neighborhood", "neighbourhood", "suburb", "area", "city", "kingdom",
         // The cities around the district are no part of its name (audit 27 H-02).
         "riyadh", "jeddah", "jiddah", "makkah", "mecca", "madinah", "medina", "dammam", "khobar", "dhahran", "taif",
@@ -143,6 +143,8 @@ object DistrictMatch {
     fun centre(ring: List<DoubleArray>): Pair<DoubleArray, Double> {
         // The centre of area, as ZoneGeo takes a zone's (audit 08 UPG-11): the corners' average leaned to a side drawn
         // with many points, and the radius around it grew with that lean.
+        // No corners, no centre (audit 27 M-01): a district parsed empty never throws out of a read.
+        if (ring.isEmpty()) return doubleArrayOf(0.0, 0.0) to 0.0
         val (lat, lng) = ZoneGeo.areaCentre(DoubleArray(ring.size) { ring[it][0] }, DoubleArray(ring.size) { ring[it][1] })
         val radius = ring.maxOf { ZoneGeo.haversineKm(lat, lng, it[0], it[1]) } * 1000.0
         return doubleArrayOf(lat, lng) to radius
@@ -196,7 +198,9 @@ object DistrictMatch {
 
     /** The same name spelt as the map spells it: word for word, one letter apart in each word of 5+ letters. */
     private fun sameName(a: List<String>, b: List<String>): Boolean =
-        a.size == b.size && a.indices.all { i -> sameWord(a[i], b[i]) }
+        (a.size == b.size && a.indices.all { i -> sameWord(a[i], b[i]) }) ||
+            // A compound written as one word or two («Abdulrahman» / «Abdul Rahman», audit 27 H-02): the letters joined.
+            (a.size != b.size && a.size + b.size <= 6 && sameWord(a.joinToString(""), b.joinToString("")))
 
     /**
      * One word spelt the map's way or the ride app's: equal; a letter apart from 4 letters («Quds»/«Qouds»,

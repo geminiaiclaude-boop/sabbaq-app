@@ -336,13 +336,14 @@ class ZoneEngine(
         val districts = env.districts()
         if (districts.isEmpty()) return null
         val around = env.poiIndex()?.nationalPrefix(code).orEmpty().mapNotNull { CityIndex.districtAround(districts, it[0], it[1]) }
-        val d = around.distinctBy { it.name }.singleOrNull() ?: return null
+        val d = around.distinctBy { it.name }.singleOrNull()?.takeIf { it.ring.isNotEmpty() } ?: return null
         val (centre, radiusM) = DistrictMatch.centre(d.ring)
         return Located(centre, "district", "exact", radiusM, code, d.ring)
     }
 
     private fun byDistrict(dest: String, code: String?): Located? {
-        val d = DistrictMatch.find(dest, env.districts()) ?: return null
+        // A district parsed with no corners places nothing (audit 27 M-01): unplaced, never a point at 0,0.
+        val d = DistrictMatch.find(dest, env.districts())?.takeIf { it.ring.isNotEmpty() } ?: return null
         val (centre, radiusM) = DistrictMatch.centre(d.ring)
         return Located(centre, "district", "exact", radiusM, code, d.ring)
     }

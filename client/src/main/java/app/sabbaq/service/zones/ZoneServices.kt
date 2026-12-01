@@ -102,6 +102,9 @@ object ZoneStore : ZoneEnvironment {
         appContext = app
         prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         cacheFile = File(app.filesDir, CACHE_FILE)
+        // The district outlines on their own thread, alongside the address cache (audit 28 H-06): read after it, they
+        // waited for a 4,000-name file the zone stage does not need for them.
+        Thread({ runCatching { CityIndexStore.loadDistricts(app) } }, "sabbaq-districts").apply { isDaemon = true }.start()
         Thread({
             try {
                 runCatching {
@@ -125,8 +128,6 @@ object ZoneStore : ZoneEnvironment {
             } finally {
                 loaded.countDown()
             }
-            // The district outlines the zone stage places an address by when its name is not in the cache.
-            runCatching { CityIndexStore.loadDistricts(app) }
         }, "sabbaq-zone-cache").apply { isDaemon = true }.start()
     }
 
@@ -702,7 +703,9 @@ object GeocodeWorker {
     private fun androidGeocoder(context: Context, text: String, near: DoubleArray?): List<DoubleArray> {
         if (!Geocoder.isPresent()) return emptyList()
         // Asked in the address's own script, so the names it answers with can be compared with the address.
-        val latin = text.none { it in '\u0600'..'\u06FF' }
+        // The script most of its letters are in (audit 28 H-01): one Arabic letter in a Latin address asked in Arabic.
+        val arabic = text.count { it in '\u0600'..'\u06FF' }
+        val latin = arabic * 2 < text.count { it.isLetter() }
         val geocoder = Geocoder(context, if (latin) java.util.Locale.ENGLISH else java.util.Locale("ar"))
         val found = fromLocationName(geocoder, text, near)
         // A national short address («JBSA2696», queued alone by the zone stage) carries no name to compare: its answer is

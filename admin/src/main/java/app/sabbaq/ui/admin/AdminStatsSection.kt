@@ -265,6 +265,9 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
                     } else {
                         AdminFact(stringResource(R.string.pl_addresses), stringResource(R.string.pl_addresses_value, t.addresses, p.drivers))
                         AdminFact(stringResource(R.string.pl_firm), stringResource(R.string.pl_pct_of, t.firmPct, t.firm))
+                        // The district outlines' share on its own (audit 29 M-03): «firm» counts it with names and codes.
+                        AdminFact(stringResource(R.string.pl_district), stringResource(R.string.pl_pct_of,
+                            if (t.addresses == 0) 0 else t.district * 100 / t.addresses, t.district))
                         AdminFact(stringResource(R.string.pl_fuzzy), stringResource(R.string.pl_pct_of, t.fuzzyPct, t.fuzzy))
                         AdminFact(stringResource(R.string.pl_unplaced), stringResource(R.string.pl_pct_of, t.nonePct, t.none))
                         HorizontalDivider()

@@ -2,7 +2,6 @@ package app.sabbaq.ui
 
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import app.sabbaq.ui.map.MapFailedNotice
@@ -952,7 +951,13 @@ fun ZoneEditorDialog(
                     SabbaqMap(map, Modifier.fillMaxSize().testTag("zone-map"))
                     MapFailedNotice(map)
                 }
-                if (showAliases) OutlinedTextField(
+                // Folded until asked for or already filled (audit 28 U-05): the field and its help took the map's room.
+                var aliasesOpen by rememberSaveable { mutableStateOf(aliasText.isNotBlank()) }
+                if (showAliases && !aliasesOpen) TextButton(onClick = { aliasesOpen = true },
+                    modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp).testTag("zone-aliases-open")) {
+                    Text(stringResource(R.string.zp_aliases))
+                }
+                if (showAliases && aliasesOpen) OutlinedTextField(
                     value = aliasText, onValueChange = { aliasText = it.take(400) },
                     label = { Text(stringResource(R.string.zp_aliases)) },
                     supportingText = { Text(stringResource(R.string.zp_aliases_help)) },

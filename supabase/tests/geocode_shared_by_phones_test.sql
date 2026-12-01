@@ -72,6 +72,23 @@ delete from public.app_config where key = 'geocode_share_daily_cap';
 select pg_temp.expect_gs((select r ->> 'error' = 'disabled' from gs_off), 'the switch stops sharing');
 select pg_temp.expect_gs((select r ->> 'error' = 'cap' from gs_capped), 'the daily cap holds');
 
+-- 0160 (audit 06 H-05): a quorum of three people keeps two agreeing phones private until a third agrees.
+reset role;
+insert into public.app_config (key, value) values ('geocode_share_quorum', '3'::jsonb) on conflict (key) do update set value = excluded.value;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '12000000-0000-0000-0000-000000000001', false);
+create temp table gq_a as select public.geocode_contribute('Quorum Street', 24.6001, 46.6001, 24.7, 46.6) r;
+select set_config('request.jwt.claim.sub', '12000000-0000-0000-0000-000000000002', false);
+create temp table gq_b as select public.geocode_contribute('Quorum Street', 24.6003, 46.6003, 24.7, 46.6) r;
+select set_config('request.jwt.claim.sub', '12000000-0000-0000-0000-000000000003', false);
+create temp table gq_c as select public.geocode_contribute('Quorum Street', 24.6002, 46.6002, 24.7, 46.6) r;
+reset role;
+select pg_temp.expect_gs((select not (r ->> 'shared')::boolean from gq_b), 'quorum three: two people share nothing');
+select pg_temp.expect_gs((select (r ->> 'shared')::boolean from gq_c), 'quorum three: the third person shares it');
+select pg_temp.expect_gs((select abs((points -> 0 ->> 'lat')::double precision - 24.6002) < 0.0001 from public.geocode_cache
+    where key = private.geocode_fold('Quorum Street') || '@24.5,46.5'), 'the shared point is the centre of the three');
+delete from public.app_config where key = 'geocode_share_quorum';
+
 -- Blocked: refused. Deleted account: its votes go with it.
 reset role;
 update public.drivers set status = 'banned' where id = '12000000-0000-0000-0000-000000000002';
@@ -95,3 +112,4 @@ delete from private.geocode_usage where driver_id::text like '12000000-%';
 delete from public.drivers where id::text like '12000000-%';
 delete from auth.users where id::text like '12000000-%';
 select pg_temp.expect_gs((select count(*) = 0 from private.geocode_contributions where driver_id::text like '12000000-%'), 'votes go with the account');
+

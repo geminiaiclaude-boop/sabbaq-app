@@ -128,7 +128,10 @@ private fun rememberLocationAccess(): LocationAccess {
     var granted by remember { mutableStateOf(DriverLocationTracker.hasPermission(context)) }
     // After «don't ask again» the driver grants location in the system settings; back on the page it is read again.
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-        granted = DriverLocationTracker.hasPermission(context)
+        val now = DriverLocationTracker.hasPermission(context)
+        // Granted in the system settings: the engine's tracker registers now, not at the next settings save (audit 28 H-04).
+        if (now && !granted) app.sabbaq.service.SabbaqA11yService.instance?.onConfigSaved()
+        granted = now
     }
     // Hosts without an activity result registry (screen tests, previews) get the app's settings
     // page instead of the permission dialog; a missing registry must never crash the page.

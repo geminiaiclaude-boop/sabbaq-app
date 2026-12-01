@@ -204,6 +204,9 @@ object ZoneWarmer {
             var added = 0
             var calls = 0
             var unanswered = false
+            // Added once at the end (audit 28 M-01): each square copied the whole cache under its lock, up to 60 times.
+            val found = LinkedHashMap<String, ZoneName>()
+            try {
             for (z in zones) {
                 val corners = List(z.lats.size) { doubleArrayOf(z.lats[it], z.lngs[it]) }
                 val c = ZoneCacheWarm.centroid(corners)
@@ -217,13 +220,16 @@ object ZoneWarmer {
                     val asked = if (local == null) runCatching { overpass(square) }.getOrNull() else null
                     // A square no server answered leaves the road unfinished (audit 28 H-11: it was marked done anyway).
                     if (local == null && asked == null) unanswered = true
-                    val found = local ?: asked.orEmpty()
-                    val entries = ZoneCacheWarm.newEntries(found, ZoneStore.cache().keys)
-                    ZoneStore.addWarmed(entries, if (local != null) "warm_city_names" else "warm_corridor_osm")
+                    val entries = ZoneCacheWarm.newEntries(local ?: asked.orEmpty(), ZoneStore.cache().keys).filterKeys { it !in found }
+                    found.putAll(entries)
                     added += entries.size
                     if (local == null) delay(1_200L)
                 }
                 if (calls >= ZoneCacheWarm.MAX_CALLS || zonesWaiting.get() > 0) break
+            }
+            } finally {
+                // Kept even when the pass is cut short or cancelled: what was asked for is not asked again.
+                ZoneStore.addWarmed(found, "warm_corridor")
             }
             // Cut short for a saved zone: not marked done, so the next pass covers the rest.
             if (zonesWaiting.get() == 0 && !unanswered) ZoneStore.saveCorridorSignature(signature)

@@ -292,7 +292,8 @@ internal fun AdminZonesCard(session: AdminSession) {
         custom.forEach { c ->
             // Places of the tab in every country as saved, and in the list being edited here.
             val saved = savedByTab[c.id] ?: 0
-            val inUse = saved > 0 || zones.any { it.category == c.id }
+            // Another country's unsaved list counts too (audit 29 H-05): deleting the tab would leave its places orphaned.
+            val inUse = saved > 0 || zones.any { it.category == c.id } || drafts.values.any { (_, list) -> list.any { it.category == c.id } }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("admin-zone-tab-${c.id}")) {
                 Column(Modifier.weight(1f)) {
                     Text(if (ar) c.ar else c.en, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

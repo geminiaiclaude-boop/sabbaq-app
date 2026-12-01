@@ -20,10 +20,10 @@ internal val kotlinx.serialization.json.JsonElement.asPrimitive: kotlinx.seriali
 /** One polygon of a zones JSON: `[{"name","active","points":[[lat,lng],…]}]` (the reference engine format). */
 class ZonePolygon(val name: String, val lats: DoubleArray, val lngs: DoubleArray) {
     // Its box, once: a point outside it is outside the zone without walking the edges (audit A2-21).
-    private val minLat = lats.minOrNull() ?: 0.0
-    private val maxLat = lats.maxOrNull() ?: 0.0
-    private val minLng = lngs.minOrNull() ?: 0.0
-    private val maxLng = lngs.maxOrNull() ?: 0.0
+    internal val minLat = lats.minOrNull() ?: 0.0
+    internal val maxLat = lats.maxOrNull() ?: 0.0
+    internal val minLng = lngs.minOrNull() ?: 0.0
+    internal val maxLng = lngs.maxOrNull() ?: 0.0
 
     fun mayContain(lat: Double, lng: Double): Boolean = lat in minLat..maxLat && lng in minLng..maxLng
 
@@ -130,7 +130,8 @@ object ZoneGeo {
         // Never zero (a pole), as CityIndex keeps it: no division by it (audit M-13).
         val kx = (cos(app.sabbaq.core.Num.toRadians(lat)) * M_PER_DEG_LNG).coerceAtLeast(1.0)
         var best = Double.MAX_VALUE
-        for (z in zones) best = min(best, nearestOnPolygon(lat, lng, z, kx).first)
+        // A zone whose box is already farther than the nearest edge found cannot be nearer (audit 27 N-03).
+        for (z in zones) if (boxDistanceM(lat, lng, z, kx) < best) best = min(best, nearestOnPolygon(lat, lng, z, kx).first)
         return EdgeDistance(best / 1000.0, inside)
     }
 
@@ -145,10 +146,18 @@ object ZoneGeo {
         var bestLat = lat
         var bestLng = lng
         for (z in zones) {
+            if (boxDistanceM(lat, lng, z, kx) >= best) continue
             val (d, dx, dy) = nearestOnPolygon(lat, lng, z, kx)
             if (d < best) { best = d; bestLng = dx / kx + lng; bestLat = dy / M_PER_DEG_LAT + lat }
         }
         return NearestZonePoint(best / 1000.0, bestLat, bestLng, false)
+    }
+
+    /** The distance (m) from (lat,lng) to the zone's box: never more than to its outline, so a bound to skip it by. */
+    private fun boxDistanceM(lat: Double, lng: Double, z: ZonePolygon, kx: Double): Double {
+        val dy = (maxOf(z.minLat - lat, 0.0, lat - z.maxLat)) * M_PER_DEG_LAT
+        val dx = (maxOf(z.minLng - lng, 0.0, lng - z.maxLng)) * kx
+        return kotlin.math.sqrt(dx * dx + dy * dy)
     }
 
     /** Smallest distance (m) from (lat,lng) to the polygon outline, with the offset (x,y m) of that point. */
@@ -398,7 +407,7 @@ object ZoneGeo {
         val travel = (app.sabbaq.core.Num.toDegrees(atan2(end[0] - sx, -(end[1] - sy))) + 360.0) % 360.0
         val zones = polygons(zonesJson)
         if (zones.isEmpty()) return DirectionVerdict.INCONCLUSIVE
-        // A driver inside a destination zone, or within the margin's reach of one, heads anywhere into it: no bearing
+        // A driver inside a destination zone heads anywhere into it: no bearing
         // says «outside» then (audit 27 H-06: the bearings of a zone around the driver span every way, and a concave one
         // could still leave a «gap» that read a good offer as leaving the zone).
         if (zones.any { z -> z.mayContain(driverLat, driverLng) && contains(driverLat, driverLng, z.lats, z.lngs) }) return DirectionVerdict.INCONCLUSIVE

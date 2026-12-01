@@ -811,6 +811,7 @@
     <string name="pl_addresses">عناوين جديدة بحث عنها سبّاق</string>
     <string name="pl_addresses_value">%1$d من %2$d سائق</string>
     <string name="pl_firm">عُرف موقعها من أول مرة (اسم مطابق أو رمز أو حي)</string>
+    <string name="pl_district">منها بحدود الحي</string>
     <string name="pl_fuzzy">بتخمين من إملاء قريب (لا يُرفض به طلب)</string>
     <string name="pl_unplaced">لم يُعرف موقعها أول مرة</string>
     <string name="pl_pct_of">%1$d%% (%2$d)</string>

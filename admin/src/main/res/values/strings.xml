@@ -811,6 +811,7 @@
     <string name="pl_addresses">New addresses Sabbaq looked up</string>
     <string name="pl_addresses_value">%1$d from %2$d drivers</string>
     <string name="pl_firm">Placed the first time (exact name, code or district)</string>
+    <string name="pl_district">Of those, by a district’s outline</string>
     <string name="pl_fuzzy">Guessed from a near spelling (never rejects)</string>
     <string name="pl_unplaced">Not placed the first time</string>
     <string name="pl_pct_of">%1$d%% (%2$d)</string>
