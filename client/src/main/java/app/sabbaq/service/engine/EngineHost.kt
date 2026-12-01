@@ -125,7 +125,7 @@ class EngineHost(
     private val locationTracker = app.sabbaq.service.zones.DriverLocationTracker(service)
     private var corridorJob: kotlinx.coroutines.Job? = null
     internal val readerPool: ExecutorService = Executors.newFixedThreadPool(2) { runnable ->
-        Thread({ Process.setThreadPriority(-4); runnable.run() }, "sabbaq-reader").apply { isDaemon = true }
+        Thread({ urgentPriority(); runnable.run() }, "sabbaq-reader").apply { isDaemon = true }
     }
     /**
      * The work after or beside an offer's read (audit 09 P1-1): warm-up, the late capture, follow-up taps, the
@@ -133,7 +133,16 @@ class EngineHost(
      * holds the two reader threads an offer's read, its click retries and the smart delay's read are waiting for.
      */
     internal val auxPool: ExecutorService = Executors.newFixedThreadPool(2) { runnable ->
-        Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT); runnable.run() }, "sabbaq-aux").apply { isDaemon = true }
+        // Below the default (audit 33-04): warm-up and follow-up work never competes with an offer's read or tap.
+        Thread({ runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND) }; runnable.run() }, "sabbaq-aux").apply { isDaemon = true }
+    }
+    /**
+     * The read and tap threads at the display's priority (audit 33-04: -8, the system's own for drawing), or the -4
+     * they had where a phone refuses it; an offer's read races the ride app's other drivers.
+     */
+    private fun urgentPriority() {
+        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY) }
+            .onFailure { runCatching { Process.setThreadPriority(-4) } }
     }
     private val bookingLock = Any()
     private var bookedFrame: ReadFrame? = null
@@ -1019,7 +1028,7 @@ class EngineHost(
     // calls left every later tap waiting its cap for a thread); a seventh at once is refused (TapLadderThreads: NO).
     internal val tapper: ExecutorService = java.util.concurrent.ThreadPoolExecutor(2, 6, 30L, java.util.concurrent.TimeUnit.SECONDS,
         java.util.concurrent.SynchronousQueue()) { runnable ->
-        Thread({ Process.setThreadPriority(-4); runnable.run() }, "sabbaq-tap").apply { isDaemon = true }
+        Thread({ urgentPriority(); runnable.run() }, "sabbaq-tap").apply { isDaemon = true }
     }
 
     /** One accessibility click that holds the main thread at most [capMs]; a click still running is left to the ride app. */
@@ -1151,16 +1160,21 @@ class EngineHost(
     private fun frontRideRoot(cfg: EngineConfig): AccessibilityNodeInfo? {
         val deadline = SystemClock.uptimeMillis() + WINDOW_SEARCH_MS
         val windows = runCatching { service.windows }.getOrNull().orEmpty().sortedByDescending { runCatching { it.layer }.getOrDefault(0) }
-        val roots = ArrayList<AccessibilityNodeInfo?>()
+        // Window by window from the top, decided as soon as RideWindow.front can decide (audit 33-03): each root is a
+        // call into the system, and the windows under the first app in front were read for nothing. A system-type
+        // window is still read, as a ride app's overlay can be one.
         val seen = ArrayList<RideWindow.Win>()
         for (w in windows) {
             if (SystemClock.uptimeMillis() > deadline) break
             val root = runCatching { w.root }.getOrNull()
-            roots += root
             seen += RideWindow.Win(root?.packageName?.toString(), runCatching { w.type }.getOrNull() == AccessibilityWindowInfo.TYPE_APPLICATION)
+            val last = seen.size - 1
+            val isRide = { pkg: String? -> appOf(pkg, cfg) != null }
+            val isSelf = { pkg: String? -> pkg == service.packageName }
+            if (seen[last].pkg != null && isRide(seen[last].pkg)) return if (RideWindow.front(seen, isRide, isSelf) == last) root else null
+            if (seen[last].application && !isSelf(seen[last].pkg)) return null
         }
-        val i = RideWindow.front(seen, { appOf(it, cfg) != null }, { it == service.packageName }) ?: return null
-        return roots[i]
+        return null
     }
 
     private fun gestureAt(x: Float, y: Float, holdMs: Long = config().policy.timing.minTapHoldMs, offerTouch: Boolean = true): Boolean {
