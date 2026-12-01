@@ -147,3 +147,8 @@ with the header `x-ops-token` (a free cron service, or a GitHub Actions schedule
   `storage_sweep` (04:23) calls it. Redeploy `push-send` (it reads tokens through `push_tokens_page`) and `phone-access`.
 - The administration app must be the build that sends `p_client_id` (0138 revokes the inner signatures of
   admin_grant_days, admin_generate_codes, admin_schedule_notification and admin_publish_announcement from accounts).
+
+## 2026-12-01 — 0173_release_upload (بطلب المالك نشر 2.0.4)
+- الجدول `private.release_upload_key` ودالة `public.release_upload_authorized`؛ بصمة رمز الرفع فقط (الرمز في `C:\Tools\sabbaq-ops\release_token.txt` وفي Drive ‹Recovery-Kit/sabbaq-ops›).
+- نُشرت دالة Edge `release-upload` (v1، بلا JWT): تكتب `releases/sabbaq-<الاسم>.apk` جديدًا فقط ولا تستبدل ملفًا.
+- تحقق: رُفعت 2.0.4-20261114.2044 بها، والملف العام 200 وبصمته e5ce4191…f901a2 مطابقة.
