@@ -76,9 +76,19 @@ def auth_headers(key):
 
 def upload(path, object_name, content_type, cache):
     base = os.environ["SUPABASE_URL"].rstrip("/")
-    key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
     with open(path, "rb") as f:
         data = f.read()
+    # The maps-upload function with its own token (0166), when set: no service key on this machine.
+    token = os.environ.get("SABBAQ_MAPS_UPLOAD_TOKEN")
+    if token:
+        req = urllib.request.Request(f"{base}/functions/v1/maps-upload", data=data, method="POST",
+                                     headers={"x-upload-token": token, "x-path": object_name})
+        with urllib.request.urlopen(req, timeout=600) as r:
+            answer = json.loads(r.read().decode("utf-8"))
+        if answer.get("sha256") != hashlib.sha256(data).hexdigest():
+            sys.exit(f"upload {object_name}: the server stored other bytes")
+        return
+    key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
     req = urllib.request.Request(f"{base}/storage/v1/object/maps/{object_name}", data=data, method="POST", headers={
         **auth_headers(key), "Content-Type": content_type, "x-upsert": "true", "Cache-Control": cache})
     with urllib.request.urlopen(req, timeout=600) as r:
