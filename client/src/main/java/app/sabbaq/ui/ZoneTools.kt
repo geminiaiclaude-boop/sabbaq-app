@@ -149,7 +149,10 @@ internal fun ZoneNamesDialog(
 ) {
     // Off the main thread (M-12: up to 4,000 cached places were tested on it as the dialog opened).
     val inside by androidx.compose.runtime.produceState(emptyList<app.sabbaq.core.engine.zones.ZoneName>(), zone) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ZoneCacheWarm.namesInside(ZoneStore.cache(), zone.corners()) }
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            // The district outlines on the phone too, offline (audit 31-06).
+            ZoneCacheWarm.namesInside(ZoneStore.cache(), zone.corners()) + ZoneCacheWarm.districtsInside(ZoneStore.districts(), zone.corners())
+        }
     }
     // The conditions as they are when the button is pressed, not as the dialog opened (M-12).
     val latestDraft by androidx.compose.runtime.rememberUpdatedState(draft)

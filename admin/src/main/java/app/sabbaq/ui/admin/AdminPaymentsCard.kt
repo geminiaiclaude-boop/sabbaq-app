@@ -143,8 +143,13 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
         // amount and reference above it to compare (audit 20 M-01).
         var zoom by remember(image) { mutableStateOf(1f) }
         var pan by remember(image) { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+        // A receipt photographed sideways is turned a quarter at a time (audit 20 M-01).
+        var turns by remember(image) { mutableStateOf(0) }
         AlertDialog(onDismissRequest = { receipt = null; receiptFor = null }, confirmButton = {
             TextButton(onClick = { receipt = null; receiptFor = null }) { Text(stringResource(app.sabbaq.R.string.sv_close)) }
+        }, dismissButton = {
+            TextButton(onClick = { turns = (turns + 1) % 4; zoom = 1f; pan = androidx.compose.ui.geometry.Offset.Zero },
+                modifier = Modifier.testTag("admin-receipt-rotate")) { Text(stringResource(R.string.ad_receipt_rotate)) }
         }, title = { Text(stringResource(R.string.ad_receipt_photo)) }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 receiptFor?.let { r ->
@@ -160,7 +165,7 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
                     }
                     .pointerInput(image) { detectTapGestures(onDoubleTap = { zoom = 1f; pan = androidx.compose.ui.geometry.Offset.Zero }) }) {
                     Image(image, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth()
-                        .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y })
+                        .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y; rotationZ = turns * 90f })
                 }
             }
         })
@@ -391,7 +396,7 @@ internal fun AdminPaymentSettingsCard(session: AdminSession) {
         modifier = Modifier.testTag("admin-pay-settings")) {
         loaded?.let { Text(stringResource(R.string.ad_requests_pending, it.pending), style = MaterialTheme.typography.labelMedium) }
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Payments.COUNTRIES.forEach { c ->
+            app.sabbaq.admin.AdminZones.COUNTRIES.forEach { c ->
                 SabbaqChip(selected = country == c, onClick = {
                     if (c != country) {
                         loaded?.let { if (PaymentDrafts.changed(it, country, enabled, f)) drafts[country] = enabled to f.toMap() }

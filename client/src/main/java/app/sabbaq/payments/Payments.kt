@@ -69,7 +69,6 @@ object Payments {
     private val json = Json { ignoreUnknownKeys = true }
     private val REFERENCE = Regex("^[A-Z0-9-]{3,40}$")
     private val WHATSAPP = Regex("^[1-9][0-9]{7,14}$")
-    val COUNTRIES = listOf("SA", "JO")
 
     data class Plan(val months: Int, val amountMinor: Int, val fullMinor: Int, val discountPct: Int)
     data class Request(

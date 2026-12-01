@@ -384,6 +384,9 @@ private fun AdminWorkspace(session: AdminSession) {
                     onFailure = { failures++; homeFailure = session.failureOf(it, if (ar) "تعذر تحميل الرئيسية. تحقق من الاتصال." else "Could not load the home page. Check the connection.").text },
                 )
                 homeLoading = false
+                // A role changed by a full administrator reaches this panel within the poll (audit 20 §8.15): its sections
+                // follow it without signing out; a removed administrator is refused by the next call and leaves.
+                if (failures == 0) AdminRepository.myRole().getOrNull()?.let { AdminRoles.of(it) }?.takeIf { it != session.role }?.let { session.role = it }
                 // Failing (offline, a server down): asked again less often, up to five minutes; back to every 30 s once it answers.
                 delay((HOME_POLL_MILLIS shl failures.coerceAtMost(4)).coerceAtMost(300_000L))
             }
@@ -407,7 +410,9 @@ private fun AdminWorkspace(session: AdminSession) {
                     Icon(Icons.Outlined.AdminPanelSettings, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.adm_panel_title), style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(R.string.adm_panel_sub),
+                        // A limited role says so under the title (audit 18 §7.1): what the panel hides is its role, not a fault.
+                        Text(if (session.role == AdminRoles.FULL) stringResource(R.string.adm_panel_sub)
+                            else stringResource(R.string.ad_role_line, AdminRoles.label(session.role), AdminRoles.describe(session.role)),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

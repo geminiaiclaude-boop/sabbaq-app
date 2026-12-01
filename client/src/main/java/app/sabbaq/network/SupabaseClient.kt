@@ -268,13 +268,16 @@ object SupabaseClient {
              * Refusals raised with errcode 42501 (HTTP 403) that are about the request, not the session: they must not
              * lock the administration panel (0114 admin_set_status «admin_account»).
              */
-            private val NOT_SESSION = setOf("admin_account", "role_scope")
+            private val NOT_SESSION = setOf("admin_account")
+
+            /** Refusals of the same kind the administration app adds (its «role_scope», audit 23 A-01): none in the drivers' app. */
+            @Volatile var moreRequestRefusals: Set<String> = emptySet()
 
             fun fromStatus(code: Int, serverCode: String? = null): FeatureException {
                 val named = serverCode?.trim()?.takeIf { CODE.matches(it) }
                 return FeatureException(when (code) {
                     401 -> FeatureFailure.SESSION
-                    403 -> if (named in NOT_SESSION) FeatureFailure.REJECTED else FeatureFailure.SESSION
+                    403 -> if (named in NOT_SESSION || named in moreRequestRefusals) FeatureFailure.REJECTED else FeatureFailure.SESSION
                     400, 409, 422 -> FeatureFailure.REJECTED
                     else -> FeatureFailure.UNAVAILABLE
                 }, named, code)

@@ -199,12 +199,13 @@ internal fun AdminZonesCard(session: AdminSession) {
         }
         val shown = zones.withIndex().filter { (cityFilter == null || it.value.city == cityFilter) &&
             (tabFilter == null || SharedZones.categoryOf(it.value.category, order) == tabFilter) }
-        Column(Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()).testTag("admin-zones-list")) {
-            order.forEach { cat ->
-                val group = shown.filter { SharedZones.categoryOf(it.value.category, order) == cat }
-                if (group.isEmpty()) return@forEach
-                Text(categoryName(cat) + " (" + group.size + ")", style = MaterialTheme.typography.titleSmall)
-                group.forEach { (i, z) ->
+        // Only the rows on screen are composed (audit 20 N-01: up to 500 places were all drawn at once).
+        val groups = order.map { cat -> cat to shown.filter { SharedZones.categoryOf(it.value.category, order) == cat } }.filter { it.second.isNotEmpty() }
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp).testTag("admin-zones-list")) {
+            groups.forEach { (cat, group) ->
+                item(key = "h:$cat") { Text(categoryName(cat) + " (" + group.size + ")", style = MaterialTheme.typography.titleSmall) }
+                items(group.size, key = { "z:" + group[it].index }) { k ->
+                    val (i, z) = group[k]
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text(z.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -52,7 +52,7 @@ object AdminPayments {
     val STATUSES = setOf("pending", "approved", "rejected", "refunded", "cancelled")
 
     suspend fun requestsPage(status: String?, search: String, offset: Int, country: String? = null): Result<RequestsPage> {
-        if ((status != null && status !in STATUSES) || offset < 0 || (country != null && country !in Payments.COUNTRIES)) {
+        if ((status != null && status !in STATUSES) || offset < 0 || (country != null && country !in AdminZones.COUNTRIES)) {
             return Result.failure(FeatureException(FeatureFailure.REJECTED))
         }
         return AdminNetwork.adminRpc("admin_payment_requests_page", buildJsonObject {
@@ -143,7 +143,7 @@ object AdminPayments {
      * another administrator saved it meanwhile, instead of writing over it unseen (audit 20 H-04).
      */
     suspend fun saveSettings(country: String, change: JsonObject, expected: JsonObject): Result<Settings> {
-        if (country !in Payments.COUNTRIES) return Result.failure(FeatureException(FeatureFailure.REJECTED))
+        if (country !in AdminZones.COUNTRIES) return Result.failure(FeatureException(FeatureFailure.REJECTED))
         return AdminNetwork.adminRpc("admin_set_payment_settings", buildJsonObject { put("p_country", country); put("p", change); put("p_expected", expected) })
             .mapCatching { body ->
                 val o = json.parseToJsonElement(body).jsonObject

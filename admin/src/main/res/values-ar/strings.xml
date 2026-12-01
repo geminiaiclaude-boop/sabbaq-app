@@ -500,6 +500,7 @@
     <string name="ad_places">المناطق والمواقع</string>
     <string name="ad_learning">التعلم</string>
     <string name="ad_receipt_photo">صورة الإيصال</string>
+    <string name="ad_receipt_rotate">تدوير</string>
     <string name="ad_delete_the_receipt_photo">حذف صورة الإيصال؟</string>
     <string name="ad_the_photo_is_deleted_from">تُحذف الصورة نهائيًا من التخزين، ويبقى الطلب ورقم مرجعه كما هما.</string>
     <string name="ad_bank_transfer_requests">طلبات الدفع بالتحويل</string>

@@ -309,6 +309,19 @@ object ZoneCacheWarm {
     }
 
     /**
+     * The city's districts (its outlines on the phone, offline) that reach into the zone, by each of their names (audit
+     * 31-06: only the address cache was read): a district with corners outside it crosses the zone.
+     */
+    fun districtsInside(districts: List<CityIndex.District>, polygon: List<DoubleArray>): List<ZoneName> {
+        if (polygon.size < 3) return emptyList()
+        return districts.flatMap { d ->
+            val pts = d.ring.filter { inside(it[0], it[1], polygon) }
+            if (pts.isEmpty()) emptyList()
+            else (listOf(d.name) + d.alt).filter { it.isNotBlank() && !junk(it) }.map { ZoneName(it, pts, d.ring.size - pts.size) }
+        }
+    }
+
+    /**
      * «اقتراح كلمات لهذه المنطقة»: names inside the zone that the keyword list ([keywords],
      * comma or newline separated) does not already hold, compared folded.
      */
