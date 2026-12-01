@@ -141,7 +141,7 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
             }
             if (app.sabbaq.network.SupabaseClient.featureFailureOf(inbox.exceptionOrNull()) == app.sabbaq.network.SupabaseClient.FeatureFailure.UNAVAILABLE) serverInbox = false
             else {
-                val text = session.failureOf(inbox.exceptionOrNull(), (if (LocaleManager.isArabic()) "تعذر تحميل المحادثات. تحقق من الاتصال." else "Could not load the conversations. Check the connection."))
+                val text = session.failureOf(inbox.exceptionOrNull(), app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_1))
                 if (!quiet) notice = text
                 loadingList = false
                 return
@@ -153,7 +153,7 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                 if (filter == "open") onUnread(list.sumOf { it.unread })
                 else AdminRepository.threads("open").onSuccess { open -> onUnread(open.sumOf { it.unread }) }
             },
-            onFailure = { val text = session.failureOf(it, (if (LocaleManager.isArabic()) "تعذر تحميل المحادثات. تحقق من الاتصال." else "Could not load the conversations. Check the connection.")); if (!quiet) notice = text },
+            onFailure = { val text = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_2)); if (!quiet) notice = text },
         )
         loadingList = false
     }
@@ -161,7 +161,7 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
     suspend fun loadConversation(driverId: String, quiet: Boolean) {
         AdminRepository.conversation(driverId).fold(
             onSuccess = { if (selected == driverId) conversation = it },
-            onFailure = { val text = session.failureOf(it, (if (LocaleManager.isArabic()) "تعذر فتح المحادثة." else "Could not open the conversation.")); if (!quiet) notice = text },
+            onFailure = { val text = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_3)); if (!quiet) notice = text },
         )
     }
 
@@ -221,10 +221,10 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                             app.sabbaq.admin.AdminFiles.deleteFile(if (audio) "support_audio" else "support_image", id, path).fold(
                                 onSuccess = {
                                     SupportFiles.evict(path)
-                                    notice = success(if (ar) "حُذف الملف." else "The file was deleted.")
+                                    notice = success(app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_4))
                                     loadConversation(current, quiet = true)
                                 },
-                                onFailure = { notice = session.failureOf(it, if (ar) "تعذر حذف الملف. أعد المحاولة." else "Could not delete the file. Try again.") },
+                                onFailure = { notice = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_5)) },
                             )
                             deletingPath = null
                         }
@@ -242,8 +242,8 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
             onSaveReply = if (reply.isNotBlank() && AdminRoles.FULL == session.role) ({
                 scope.launch {
                     AdminRepository.saveCannedReply(reply.trim().lineSequence().first().take(40), reply).fold(
-                        { canned = it; notice = success(if (LocaleManager.isArabic()) "حُفظ الرد السريع." else "Quick reply saved.") },
-                        { notice = session.failureOf(it, if (LocaleManager.isArabic()) "لم يُحفظ الرد السريع." else "The quick reply was not saved.") })
+                        { canned = it; notice = success(app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_6)) },
+                        { notice = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_7)) })
                 }
                 Unit
             }) else null,
@@ -257,7 +257,7 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                     loadingOlder = true
                     AdminRepository.olderMessages(current, first).fold({ (list, more) ->
                         older = (list + older).distinctBy { it.id ?: it.clientId }; olderMore = more
-                    }, { notice = session.failureOf(it, if (LocaleManager.isArabic()) "تعذر تحميل الرسائل الأقدم." else "Could not load older messages.") })
+                    }, { notice = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_8)) })
                     loadingOlder = false
                 }
                 Unit
@@ -274,7 +274,7 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                 val body = reply.trim()
                 val attachment = staged
                 if (SupportConversation.bodyFor(body, attachment != null) == null) {
-                    notice = failure((if (LocaleManager.isArabic()) "اكتب ردًا حتى 1000 حرف أو أرفق صورة أو رسالة صوتية." else "Write a reply of up to 1000 characters, or attach a photo or a voice message."))
+                    notice = failure(app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_9))
                 } else {
                     // Shown at once and the field freed for the next reply (audit 19 §7.3أ); the server's copy replaces it.
                     val item = AdminOutgoing(current, pendingClientId ?: AdminRepository.newClientId(), body, attachment, uploadedPath)
@@ -304,7 +304,7 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                     if (result.getOrNull() != true && stillOpen()) {
                         set(message.adminReaction)
                         notice = session.failureOf(result.exceptionOrNull(),
-                            if (LocaleManager.isArabic()) "لم يُحفظ التفاعل. أعد المحاولة." else "The reaction was not saved. Try again.")
+                            app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_10))
                     }
                 }
             },
@@ -314,10 +314,10 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                     toggling = true
                     AdminRepository.setThreadClosed(current, closing).fold(
                         onSuccess = {
-                            notice = success(if (closing) (if (LocaleManager.isArabic()) "أُغلقت المحادثة. ستُفتح تلقائيًا إذا كتب السائق." else "The conversation was closed. It reopens automatically if the driver writes.") else (if (LocaleManager.isArabic()) "أُعيد فتح المحادثة." else "The conversation was reopened."))
+                            notice = success(if (closing) app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_11) else app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_12))
                             refreshTick++
                         },
-                        onFailure = { notice = session.failureOf(it, (if (LocaleManager.isArabic()) "تعذر تغيير حالة المحادثة." else "Could not change the conversation status.")); refreshTick++ },
+                        onFailure = { notice = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_13)); refreshTick++ },
                     )
                     toggling = false
                 }
@@ -334,18 +334,18 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
     LazyColumn(Modifier.fillMaxSize().testTag("admin-support"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item(key = "head") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text((if (LocaleManager.isArabic()) "محادثات السائقين داخل التطبيق. يصل ردك للسائق في المحادثة وكإشعار على جواله. تتحدث القائمة تلقائيًا كل 20 ثانية." else "Drivers' in-app conversations. Your reply reaches the driver in the chat and as a phone notification. The list refreshes automatically every 20 seconds."),
+                Text(stringResource(R.string.adm_g_sup_1),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                AdminChoice((if (LocaleManager.isArabic()) "العرض" else "View"), listOf("open" to (if (LocaleManager.isArabic()) "المفتوحة" else "Open"), "closed" to (if (LocaleManager.isArabic()) "المغلقة" else "Closed"), "all" to (if (LocaleManager.isArabic()) "الكل" else "All")), filter, onSelect = { filter = it; page = 0 })
+                AdminChoice(stringResource(R.string.adm_g_sup_2), listOf("open" to app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_14), "closed" to app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_15), "all" to app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_16)), filter, onSelect = { filter = it; page = 0 })
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(value = search, onValueChange = { search = it.take(40) }, singleLine = true, modifier = Modifier.weight(1f),
-                        placeholder = { Text(if (LocaleManager.isArabic()) "بحث بالاسم أو رقم الجوال" else "Search by name or phone number") })
+                        placeholder = { Text(app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_17)) })
                     SabbaqChip(selected = waitingOnly, onClick = { waitingOnly = !waitingOnly; page = 0 },
-                        label = { Text((if (LocaleManager.isArabic()) "بانتظار ردنا" else "Waiting for us") + (waitingCount?.let { " $it" } ?: "")) })
+                        label = { Text(app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_18) + (waitingCount?.let { " $it" } ?: "")) })
                     SabbaqChip(selected = unreadOnly, onClick = { unreadOnly = !unreadOnly; page = 0 },
-                        label = { Text((if (LocaleManager.isArabic()) "غير المقروءة" else "Unread") + " ${unreadAll ?: threads.orEmpty().sumOf { it.unread }}") })
+                        label = { Text(app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_19) + " ${unreadAll ?: threads.orEmpty().sumOf { it.unread }}") })
                 }
-                OutlinedButton(onClick = { refreshTick++ }, enabled = !loadingList) { Text(if (loadingList) (if (LocaleManager.isArabic()) "جارٍ التحديث…" else "Refreshing…") else (if (LocaleManager.isArabic()) "تحديث" else "Refresh")) }
+                OutlinedButton(onClick = { refreshTick++ }, enabled = !loadingList) { Text(if (loadingList) app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_20) else app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_21)) }
                 AdminNoticeLine(notice)
             }
         }
@@ -356,8 +356,8 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
         when {
             // The refresh button above retries; after a failure the line says so, not «loading» (audit 05 M-03).
             list == null -> item(key = "loading") { Text(if (!loadingList && notice != null) stringResource(R.string.ad_load_failed_retry)
-                else (if (LocaleManager.isArabic()) "جارٍ تحميل المحادثات…" else "Loading conversations…"), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            list.isEmpty() -> item(key = "empty") { Text((if (LocaleManager.isArabic()) "لا توجد محادثات في هذا العرض." else "No conversations in this view."), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                else app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_22), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            list.isEmpty() -> item(key = "empty") { Text(stringResource(R.string.adm_g_sup_3), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             else -> items(list, key = { it.driverId }) { thread ->
                 ThreadRow(thread, onClick = { notice = null; reply = ""; pendingClientId = null; conversation = null; older = emptyList(); olderMore = true
                     openedUnread = thread.unread; selected = thread.driverId })
@@ -379,7 +379,7 @@ private fun ThreadRow(thread: AdminThread, onClick: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(thread.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     fontWeight = if (thread.unread > 0) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f, fill = false))
-                if (thread.closed) Text(if (LocaleManager.isArabic()) "مغلقة" else "closed", style = MaterialTheme.typography.labelSmall,
+                if (thread.closed) Text(stringResource(R.string.adm_g_sup_4), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // Waiting for a reply: under 15 minutes calm, up to an hour a warning, beyond in red.
                 val waited = thread.lastAt?.takeIf { !thread.closed && thread.preview != null && !thread.previewFromAdmin }
@@ -389,7 +389,7 @@ private fun ThreadRow(thread: AdminThread, onClick: () -> Unit) {
                     style = MaterialTheme.typography.labelSmall,
                     color = when { waited < 15 -> MaterialTheme.colorScheme.primary; waited < 60 -> MaterialTheme.colorScheme.tertiary; else -> MaterialTheme.colorScheme.error })
             }
-            Text(thread.preview?.let { (if (thread.previewFromAdmin) (if (LocaleManager.isArabic()) "أنت: " else "You: ") else "") + it } ?: (if (LocaleManager.isArabic()) "لا رسائل" else "No messages"),
+            Text(thread.preview?.let { (if (thread.previewFromAdmin) app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_23) else "") + it } ?: app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_24),
                 style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = if (thread.unread > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -469,15 +469,15 @@ private fun ConversationView(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(conversation?.name ?: "…", style = MaterialTheme.typography.titleMedium)
-                        val meta = listOfNotNull(conversation?.phone?.takeIf { it.isNotEmpty() }, conversation?.appVersion?.let { (if (LocaleManager.isArabic()) "الإصدار $it" else "version $it") }).joinToString(" · ")
-                        Text(meta.ifEmpty { (if (LocaleManager.isArabic()) "لا توجد بيانات إضافية" else "No additional data") }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val meta = listOfNotNull(conversation?.phone?.takeIf { it.isNotEmpty() }, conversation?.appVersion?.let { app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_25, (it).toString()) }).joinToString(" · ")
+                        Text(meta.ifEmpty { app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_26) }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 if (!typing) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 8.dp).horizontalScroll(rememberScrollState())) {
-                    OutlinedButton(onClick = onOpenDriver) { Text(if (LocaleManager.isArabic()) "صفحة السائق" else "Driver page") }
-                    OutlinedButton(onClick = onDiagnose, enabled = conversation?.correlationId != null) { Text((if (LocaleManager.isArabic()) "تشخيص الشكوى" else "Diagnose complaint")) }
+                    OutlinedButton(onClick = onOpenDriver) { Text(stringResource(R.string.adm_g_sup_5)) }
+                    OutlinedButton(onClick = onDiagnose, enabled = conversation?.correlationId != null) { Text(stringResource(R.string.adm_g_sup_6)) }
                     OutlinedButton(onClick = onToggle, enabled = conversation != null && !toggling) {
-                        Text(if (conversation?.closed == true) (if (LocaleManager.isArabic()) "إعادة فتح المحادثة" else "Reopen the conversation") else (if (LocaleManager.isArabic()) "إغلاق المحادثة" else "Close the conversation"))
+                        Text(if (conversation?.closed == true) app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_27) else app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_28))
                     }
                 }
             }
@@ -493,8 +493,8 @@ private fun ConversationView(
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when {
                 conversation == null -> item { Text(if (notice != null) stringResource(R.string.ad_load_failed_retry)
-                    else (if (LocaleManager.isArabic()) "جارٍ فتح المحادثة…" else "Opening the conversation…"), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                conversation.messages.isEmpty() && outgoing.isEmpty() -> item { Text((if (LocaleManager.isArabic()) "لا رسائل بعد. يمكنك بدء المحادثة مع السائق." else "No messages yet. You can start the conversation with the driver."), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    else app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_29), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                conversation.messages.isEmpty() && outgoing.isEmpty() -> item { Text(stringResource(R.string.adm_g_sup_7), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 else -> {
                     if (onOlder != null) item(key = "older") {
                         androidx.compose.material3.TextButton(onClick = onOlder, modifier = Modifier.testTag("admin-support-older")) { Text(stringResource(R.string.ad_support_older)) }
@@ -519,7 +519,7 @@ private fun ConversationView(
         SupportMediaComposer(
             value = reply,
             onValueChange = onReplyChange,
-            placeholder = if (LocaleManager.isArabic()) "اكتب ردك…" else "Write your reply…",
+            placeholder = stringResource(R.string.adm_g_sup_8),
             staged = staged,
             onStage = onStage,
             sendEnabled = conversation != null && SupportConversation.bodyFor(reply, staged != null) != null,
@@ -528,7 +528,7 @@ private fun ConversationView(
             sendTag = "admin-reply-send",
             inputModifier = Modifier.focusRequester(replyFocus),
             footer = {
-                Text(if (sending) (if (LocaleManager.isArabic()) "جارٍ الإرسال…" else "Sending…") else "${reply.length} / 1000",
+                Text(if (sending) app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_30) else "${reply.length} / 1000",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, start = 4.dp))
             },
         )
@@ -588,7 +588,7 @@ private fun AdminSupportBubble(message: SupportMessage, conversation: AdminConve
                 color = if (fromAdmin) colors.primary else colors.surfaceVariant,
                 contentColor = if (fromAdmin) colors.onPrimary else colors.onSurface,
                 modifier = Modifier.widthIn(max = 320.dp)
-                    .semantics { contentDescription = (if (fromAdmin) (if (ar) "الإدارة: " else "Administration: ") else (if (ar) "السائق: " else "Driver: ")) + what }
+                    .semantics { contentDescription = (if (fromAdmin) app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_31) else app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_32)) + what }
                     .let { if (message.id != null) it.combinedClickable(onClick = { fileActions = false }, onLongClick = { menu = true; fileActions = true }) else it },
             ) { SupportMessageContent(message.body, message.imagePath, null, message.audioPath, null, message.audioMs) }
             ReactionMenu(expanded = menu, current = message.adminReaction, onDismiss = { menu = false }, onPick = onReact)
@@ -662,7 +662,7 @@ private fun ConversationAssist(session: AdminSession, driverId: String, onSugges
             if (p != null) androidx.compose.material3.TextButton(onClick = {
                 scope.launch {
                     AdminRepository.supportClaim(driverId, !p.mine).fold({ tick++ },
-                        { AdminToast.show(session.failureOf(it, if (ar) "تعذر تغيير من يتولى المحادثة." else "Could not change who handles it.")) })
+                        { AdminToast.show(session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_33))) })
                 }
             }) { Text(stringResource(if (p.mine) R.string.ad_support_release else R.string.ad_support_take), style = MaterialTheme.typography.labelMedium) }
             androidx.compose.material3.TextButton(onClick = {

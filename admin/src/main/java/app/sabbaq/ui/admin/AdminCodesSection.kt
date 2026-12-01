@@ -97,7 +97,7 @@ internal fun AdminCodesSection(session: AdminSession) {
     var revoking by remember { mutableStateOf<String?>(null) }
     val copy: (String) -> Unit = { code ->
         clipboard.setText(AnnotatedString(code))
-        notice = success(if (LocaleManager.isArabic()) "نُسخ الكود $code." else "Copied $code.")
+        notice = success(app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_1, (code).toString()))
     }
 
     LaunchedEffect(reload) {
@@ -112,10 +112,10 @@ internal fun AdminCodesSection(session: AdminSession) {
         AdminRepository.codes(offset, codeFilter).fold(
             onSuccess = { page ->
                 codes = page.items; hasMore = page.hasMore
-                notice = kept ?: success((if (LocaleManager.isArabic()) "تم تحميل ${page.items.size} سجل من أكواد التفعيل." else "Loaded ${page.items.size} activation-code records."))
+                notice = kept ?: success(app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_2, (page.items.size).toString()))
                 kept = null
             },
-            onFailure = { loadFailed = true; notice = session.failureOf(it, (if (LocaleManager.isArabic()) "تعذر تحميل أكواد التفعيل. تحقق من الاتصال ثم أعد المحاولة." else "Could not load the activation codes. Check the connection, then try again.")) },
+            onFailure = { loadFailed = true; notice = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_3)) },
         )
         loading = false
     }
@@ -129,15 +129,15 @@ internal fun AdminCodesSection(session: AdminSession) {
             when (result) {
                 is ExportResult.Ready -> result.csv to result.count
                 ExportResult.Empty -> "" to 0
-                ExportResult.TooMany -> { AdminToast.show(failure(if (LocaleManager.isArabic()) "أكثر من ${AdminRepository.MAX_EXPORT_ROWS} كود متاح؛ ألغِ الدفعات التي لا تحتاجها ثم صدّر من جديد. لم يُنشأ أي ملف." else "More than ${AdminRepository.MAX_EXPORT_ROWS} codes are available; revoke the batches you do not need, then export again. No file was created.")); "" to -1 }
-                ExportResult.Incomplete -> { AdminToast.show(failure(if (LocaleManager.isArabic()) "تعذر التأكد من اكتمال التصدير؛ لم يُنشأ أي ملف." else "Could not confirm the export is complete; no file was created.")); "" to -1 }
+                ExportResult.TooMany -> { AdminToast.show(failure(app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_4, (AdminRepository.MAX_EXPORT_ROWS).toString()))); "" to -1 }
+                ExportResult.Incomplete -> { AdminToast.show(failure(app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_5))); "" to -1 }
             }
         }
     }
 
     LazyColumn(Modifier.fillMaxSize().testTag("admin-codes"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "intro") {
-            Text((if (LocaleManager.isArabic()) "أنشئ دفعات محددة المدة وصدّر الأكواد المتاحة فقط." else "Create fixed-duration batches and export the available codes only."), style = MaterialTheme.typography.bodyMedium,
+            Text(stringResource(R.string.adm_g_codes_1), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         stats?.let { st -> item(key = "stats") { CodeStatsCard(st, session) { reload++ } } }
@@ -145,20 +145,20 @@ internal fun AdminCodesSection(session: AdminSession) {
             Text(stringResource(R.string.ad_code_stats_failed), color = MaterialTheme.colorScheme.error)
         }
         item(key = "generate") {
-            SabbaqCard(title = (if (LocaleManager.isArabic()) "توليد أكواد جديدة" else "Generate new codes"), subtitle = (if (LocaleManager.isArabic()) "حدّد الدفعة ومدة الاشتراك قبل الإنشاء." else "Set the batch and subscription duration before creating.")) {
-                AdminField((if (LocaleManager.isArabic()) "عدد الأكواد" else "Number of codes"), count, { count = app.sabbaq.admin.AdminInputs.digits(it) }, maxLength = 3, keyboard = KeyboardType.Number,
-                    hint = (if (LocaleManager.isArabic()) "من 1 إلى 500." else "From 1 to 500."), modifier = Modifier.testTag("admin-code-count"))
-                AdminChoice((if (LocaleManager.isArabic()) "مدة الاشتراك" else "Subscription duration"), listOf(7 to (if (LocaleManager.isArabic()) "7 أيام (أسبوع)" else "7 days (a week)"), 30 to (if (LocaleManager.isArabic()) "30 يومًا (شهر)" else "30 days (a month)"), 90 to (if (LocaleManager.isArabic()) "90 يومًا (3 أشهر)" else "90 days (3 months)"), 365 to (if (LocaleManager.isArabic()) "365 يومًا (سنة)" else "365 days (a year)")),
+            SabbaqCard(title = stringResource(R.string.adm_g_codes_2), subtitle = stringResource(R.string.adm_g_codes_3)) {
+                AdminField(stringResource(R.string.adm_g_codes_4), count, { count = app.sabbaq.admin.AdminInputs.digits(it) }, maxLength = 3, keyboard = KeyboardType.Number,
+                    hint = stringResource(R.string.adm_g_codes_5), modifier = Modifier.testTag("admin-code-count"))
+                AdminChoice(stringResource(R.string.adm_g_codes_6), listOf(7 to app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_6), 30 to app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_7), 90 to app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_8), 365 to app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_9)),
                     days, onSelect = { days = it })
-                AdminField((if (LocaleManager.isArabic()) "اسم الدفعة (اختياري)" else "Batch name (optional)"), batch, { batch = it }, maxLength = 80)
+                AdminField(stringResource(R.string.adm_g_codes_7), batch, { batch = it }, maxLength = 80)
                 AdminChoice(stringResource(R.string.ad_codes_expiry), listOf(0 to stringResource(R.string.ad_codes_expiry_none)) +
                     AdminRepository.CODE_EXPIRY_DAYS.map { it to stringResource(R.string.ad_days, it) }, expiry ?: 0, onSelect = { expiry = it.takeIf { d -> d > 0 } })
-                SabbaqButton((if (LocaleManager.isArabic()) "توليد الأكواد" else "Generate the codes"), busy = generating, busyText = (if (LocaleManager.isArabic()) "جارٍ التوليد…" else "Generating…"), modifier = Modifier.testTag("admin-code-generate"), onClick = {
+                SabbaqButton(stringResource(R.string.adm_g_codes_8), busy = generating, busyText = stringResource(R.string.adm_g_codes_9), modifier = Modifier.testTag("admin-code-generate"), onClick = {
                     val values = AdminRepository.generationValues(count, days, batch)
                     if (values == null) {
                         notice = failure(when {
-                            app.sabbaq.admin.AdminInputs.boundedInt(count, 1, 500) == null -> (if (LocaleManager.isArabic()) "يجب أن يكون عدد الأكواد رقمًا صحيحًا بين 1 و500." else "The number of codes must be an integer between 1 and 500.")
-                            else -> (if (LocaleManager.isArabic()) "اسم الدفعة غير صالح. استخدم نصًا حتى 80 حرفًا دون محارف تحكم." else "The batch name is invalid. Use text up to 80 characters with no control characters.")
+                            app.sabbaq.admin.AdminInputs.boundedInt(count, 1, 500) == null -> app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_10)
+                            else -> app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_11)
                         })
                     } else scope.launch { codesGate.run {
                         generating = true
@@ -166,26 +166,26 @@ internal fun AdminCodesSection(session: AdminSession) {
                             onSuccess = { list ->
                                 generationId = AdminRepository.newClientId()
                                 generated = list
-                                kept = success((if (LocaleManager.isArabic()) "تم توليد ${list.size.takeIf { it > 0 } ?: values.first} كود تفعيل." else "Generated ${list.size.takeIf { it > 0 } ?: values.first} activation codes."))
+                                kept = success(app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_12, (list.size.takeIf { it > 0).toString()))
                                 notice = kept
                                 batch = ""; offset = 0; reload++
                             },
-                            onFailure = { notice = session.failureOf(it, (if (LocaleManager.isArabic()) "تعذر توليد أكواد التفعيل." else "Could not generate the activation codes.")) },
+                            onFailure = { notice = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_13)) },
                         )
                         generating = false
                     } }
                 })
-                SabbaqButton((if (LocaleManager.isArabic()) "تصدير الأكواد المتاحة CSV" else "Export available codes CSV"), style = SabbaqButtonStyle.Secondary, enabled = !exporting, busy = exporting, busyText = (if (LocaleManager.isArabic()) "جارٍ التحقق من الاكتمال…" else "Verifying completeness…"), onClick = {
+                SabbaqButton(stringResource(R.string.adm_g_codes_10), style = SabbaqButtonStyle.Secondary, enabled = !exporting, busy = exporting, busyText = stringResource(R.string.adm_g_codes_11), onClick = {
                     exportCodes(null, "sabbaq_available_codes.csv")
                 })
                 AdminNoticeLine(notice)
                 if (generated.isNotEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text((if (LocaleManager.isArabic()) "الأكواد الجديدة (${generated.size})" else "New codes (${generated.size})"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        Text(stringResource(R.string.adm_g_codes_12, (generated.size).toString()), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                         IconButton(onClick = {
                             clipboard.setText(AnnotatedString(generated.joinToString("\n")))
-                            notice = success((if (LocaleManager.isArabic()) "نُسخت ${generated.size} أكواد. الصقها في مكان آمن." else "Copied ${generated.size} codes. Paste them in a secure place."))
-                        }) { Icon(Icons.Outlined.ContentCopy, contentDescription = (if (LocaleManager.isArabic()) "نسخ الأكواد الجديدة" else "Copy the new codes")) }
+                            notice = success(app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_14, (generated.size).toString()))
+                        }) { Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.adm_g_codes_13)) }
                     }
                     generated.forEach { code -> CodeLine(code, copy) }
                 }
@@ -210,7 +210,7 @@ internal fun AdminCodesSection(session: AdminSession) {
                             modifier = Modifier.testTag("admin-codes-status-${s ?: "all"}"))
                     }
                 }
-                SabbaqButton((if (LocaleManager.isArabic()) "تحديث الأكواد" else "Refresh the codes"), onClick = { offset = 0; reload++ }, style = SabbaqButtonStyle.Secondary, busy = loading, busyText = (if (LocaleManager.isArabic()) "جارٍ التحميل…" else "Loading…"))
+                SabbaqButton(stringResource(R.string.adm_g_codes_14), onClick = { offset = 0; reload++ }, style = SabbaqButtonStyle.Secondary, busy = loading, busyText = app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_15))
                 AdminPager(offset, AdminRepository.PAGE_SIZE, hasMore, loading) { offset = (offset + it * AdminRepository.PAGE_SIZE).coerceAtLeast(0) }
             }
         }
@@ -223,7 +223,7 @@ internal fun AdminCodesSection(session: AdminSession) {
                 }
             }
             list == null -> item(key = "loading") { Text(stringResource(app.sabbaq.R.string.ref_loading), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            list.isEmpty() -> item(key = "empty") { Text((if (LocaleManager.isArabic()) "لا توجد أكواد في هذه الصفحة." else "No codes on this page."), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            list.isEmpty() -> item(key = "empty") { Text(stringResource(R.string.adm_g_codes_15), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             else -> {
                 item(key = "table-head") { CodeTableHeader() }
                 items(list, key = { it.code }) { code -> CodeRow(code, copy, onRevoke = { confirmRevoke = it }, revoking = revoking == code.code) }
@@ -235,15 +235,15 @@ internal fun AdminCodesSection(session: AdminSession) {
     }
     confirmRevoke?.let { code ->
         AdminConfirm(
-            title = if (LocaleManager.isArabic()) "إلغاء الكود" else "Revoke the code",
-            text = if (LocaleManager.isArabic()) "لن يُفعِّل الكود $code أي حساب بعد الإلغاء، ولا يمكن التراجع." else "Code $code will activate no account after this; it cannot be undone.",
-            confirm = if (LocaleManager.isArabic()) "إلغاء الكود" else "Revoke",
+            title = stringResource(R.string.adm_g_codes_16),
+            text = stringResource(R.string.adm_g_codes_17, (code).toString()),
+            confirm = stringResource(R.string.adm_g_codes_18),
             onConfirm = {
                 scope.launch {
                     revoking = code
                     AdminRepository.revokeCode(code).fold(
-                        onSuccess = { kept = success(if (LocaleManager.isArabic()) "أُلغي الكود $code." else "Code $code was revoked."); notice = kept; reload++ },
-                        onFailure = { notice = session.failureOf(it, if (LocaleManager.isArabic()) "تعذر الإلغاء: الكود مستخدم أو غير موجود." else "Could not revoke: the code is used or unknown.") },
+                        onSuccess = { kept = success(app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_16, (code).toString())); notice = kept; reload++ },
+                        onFailure = { notice = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_17)) },
                     )
                     revoking = null
                 }
@@ -295,13 +295,13 @@ private fun CodeBatchesCard(b: AdminRepository.CodeBatches, session: AdminSessio
             SabbaqButton(stringResource(R.string.ad_save), busy = saving, style = SabbaqButtonStyle.Secondary, onClick = {
                 val value = level.toIntOrNull()
                 if (level.isNotBlank() && (value == null || value !in 1..100_000)) {
-                    AdminToast.show(failure(if (ar) "الحد رقم من 1 إلى 100000، أو اتركه فارغًا." else "The level is a number from 1 to 100000, or leave it empty."))
+                    AdminToast.show(failure(app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_18)))
                     return@SabbaqButton
                 }
                 scope.launch {
                     saving = true
-                    AdminRepository.setCodesLowStock(value).fold({ AdminToast.show(success(if (ar) "حُفظ حد التنبيه." else "The alert level was saved.")); onChanged() },
-                        { AdminToast.show(session.failureOf(it, if (ar) "تعذر حفظ الحد." else "Could not save the level.")) })
+                    AdminRepository.setCodesLowStock(value).fold({ AdminToast.show(success(app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_19))); onChanged() },
+                        { AdminToast.show(session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_20))) })
                     saving = false
                 }
             })
@@ -322,8 +322,8 @@ private fun CodeStatsCard(st: AdminCodeStats, session: AdminSession, onChanged: 
                 revoking = null
                 scope.launch {
                     app.sabbaq.admin.AdminPayments.revokeBatch(batch, reason).fold(
-                        { n -> AdminToast.show(success(if (LocaleManager.isArabic()) "أُلغي $n كود من الدفعة." else "$n codes of the batch were revoked.")); onChanged() },
-                        { AdminToast.show(session.failureOf(it, if (LocaleManager.isArabic()) "تعذر إلغاء الدفعة." else "Could not revoke the batch.")) })
+                        { n -> AdminToast.show(success(app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_21, (n).toString()))); onChanged() },
+                        { AdminToast.show(session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_22))) })
                 }
             }, onDismiss = { revoking = null }, destructive = true)
     }
@@ -374,7 +374,7 @@ private fun CodeLine(code: String, copy: (String) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         SelectionContainer(Modifier.weight(1f)) { Text(code, style = monoStyle) }
         IconButton(onClick = { copy(code) }) {
-            Icon(Icons.Outlined.ContentCopy, contentDescription = if (LocaleManager.isArabic()) "نسخ $code" else "Copy $code")
+            Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.adm_g_codes_19, (code).toString()))
         }
     }
 }

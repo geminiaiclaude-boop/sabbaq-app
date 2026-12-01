@@ -80,7 +80,7 @@ internal fun AdminProfilesSection(session: AdminSession) {
     LaunchedEffect(reload) {
         loading = true
         val published = notice.takeIf { selectAfterLoad != null }
-        notice = info((if (LocaleManager.isArabic()) "يجري تحميل ملفات التطبيقات…" else "Loading the app profiles…"))
+        notice = info(app.sabbaq.admin.AdminText.get(R.string.adm_t_prof_1))
         AdminRepository.profiles().fold(
             onSuccess = { list ->
                 profiles = list
@@ -89,11 +89,11 @@ internal fun AdminProfilesSection(session: AdminSession) {
                 if (!(restored && keep == selected && selectAfterLoad == null)) select(keep, list)
                 restored = true
                 notice = published ?: info(
-                    if (list.isNotEmpty()) (if (LocaleManager.isArabic()) "الملفات المنشورة تتقدّم على الملفات المضمّنة في التطبيق فقط إذا كان رقم إصدارها أكبر." else "Published profiles take precedence over the app's built-in profiles only if their version number is higher.")
-                    else (if (LocaleManager.isArabic()) "لا توجد ملفات منشورة بعد؛ التطبيق يستعمل الملفات المضمّنة (الإصدار 3). الصق ملفًا برقم إصدار 4 أو أكبر لنشر إصلاح." else "No published profiles yet; the app uses the built-in profiles (version 3). Paste a profile with version 4 or higher to publish a fix."))
+                    if (list.isNotEmpty()) app.sabbaq.admin.AdminText.get(R.string.adm_t_prof_2)
+                    else app.sabbaq.admin.AdminText.get(R.string.adm_t_prof_3))
                 selectAfterLoad = null
             },
-            onFailure = { notice = session.failureOf(it, (if (LocaleManager.isArabic()) "تعذر تحميل ملفات التطبيقات. تحقق من الاتصال." else "Could not load the app profiles. Check the connection.")) },
+            onFailure = { notice = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_prof_4)) },
         )
         loading = false
     }
@@ -120,31 +120,31 @@ internal fun AdminProfilesSection(session: AdminSession) {
                 val ar = LocaleManager.isArabic()
                 val pretty = runCatching { kotlinx.serialization.json.Json { prettyPrint = true }.let { j -> j.encodeToString(kotlinx.serialization.json.JsonElement.serializer(), j.parseToJsonElement(body)) } }.getOrNull()
                 if (pretty != null) body = pretty
-                notice = AdminRepository.validateProfile(body, profiles.orEmpty()).fold({ info(if (ar) "صالح للنشر." else "Ready to publish.") }, { failure(it.message ?: "") })
+                notice = AdminRepository.validateProfile(body, profiles.orEmpty()).fold({ info(app.sabbaq.admin.AdminText.get(R.string.adm_t_prof_5)) }, { failure(it.message ?: "") })
             }) { Text(stringResource(R.string.ad_profiles_format)) }
             AdminNoticeLine(notice)
             SabbaqButton(stringResource(R.string.ad_profiles_publish), busy = publishing, busyText = stringResource(R.string.ad_profiles_publishing), enabled = !loading, modifier = Modifier.testTag("admin-profile-publish"), onClick = {
                 val draft = AdminRepository.validateProfile(body, profiles.orEmpty())
-                draft.exceptionOrNull()?.let { notice = failure(it.message ?: (if (LocaleManager.isArabic()) "المحتوى غير صالح." else "The content is invalid.")); return@SabbaqButton }
+                draft.exceptionOrNull()?.let { notice = failure(it.message ?: app.sabbaq.admin.AdminText.get(R.string.adm_t_prof_6)); return@SabbaqButton }
                 val profileBody = draft.getOrThrow()
                 // What changes against the published profile, in the confirmation (HIGH-04.2).
                 val changed = AdminRepository.profileDiff(profileBody, profiles?.firstOrNull { it.id == profileBody.str("id") })
                 val ar = LocaleManager.isArabic()
                 asking = AdminAsk(AdminAsk.Kind.PROFILE_PUBLISH, "${profileBody.str("id").orEmpty()} · ${profileBody.int("version") ?: ""}",
-                    detail = (if (ar) "يتغير: " else "Changes: ") + changed.joinToString("، ").ifEmpty { if (ar) "لا شيء" else "nothing" }) { scope.launch {
+                    detail = app.sabbaq.admin.AdminText.get(R.string.adm_t_prof_7) + changed.joinToString("، ").ifEmpty { app.sabbaq.admin.AdminText.get(R.string.adm_t_prof_8) }) { scope.launch {
                     publishing = true
                     AdminRepository.publishProfile(profileBody, enabled).fold(
                         onSuccess = {
                             val id = profileBody.str("id").orEmpty()
                             val version = profileBody.int("version")?.toString().orEmpty()
-                            notice = success((if (LocaleManager.isArabic()) "نُشر $id الإصدار $version. يصل للسائقين خلال 6 ساعات أو عند تشغيل المتابعة." else "Published $id version $version. It reaches drivers within 6 hours or when they start monitoring."))
+                            notice = success(app.sabbaq.admin.AdminText.get(R.string.adm_t_prof_9, (id).toString(), (version).toString()))
                             selectAfterLoad = id
                             reload++
                         },
                         onFailure = {
                             notice = if (app.sabbaq.network.SupabaseClient.featureFailureOf(it) == app.sabbaq.network.SupabaseClient.FeatureFailure.REJECTED)
-                                failure((if (LocaleManager.isArabic()) "رفض الخادم الملف. تحقق من الحقول ورقم الإصدار ثم أعد المحاولة." else "The server rejected the profile. Check the fields and version number, then try again."))
-                            else session.failureOf(it, (if (LocaleManager.isArabic()) "تعذر نشر الملف. تحقق من الاتصال ثم أعد المحاولة." else "Could not publish the profile. Check the connection, then try again."))
+                                failure(app.sabbaq.admin.AdminText.get(R.string.adm_t_prof_10))
+                            else session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_prof_11))
                         },
                     )
                     publishing = false

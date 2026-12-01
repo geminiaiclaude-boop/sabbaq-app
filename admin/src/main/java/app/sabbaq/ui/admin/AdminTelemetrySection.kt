@@ -69,7 +69,7 @@ internal fun AdminTelemetrySection(session: AdminSession, consume: () -> AdminRe
             onSuccess = { diagnosis ->
                 diagnosis.correlationId?.let { supportId = it }
                 view = TelemetryView.Diagnosis(diagnosis); failed = false
-                notice = if (diagnosis.events.isEmpty()) info((if (LocaleManager.isArabic()) "اكتمل البحث." else "The search is complete.")) else success((if (LocaleManager.isArabic()) "تم تحميل بيانات metadata المسموح بها للمشرف." else "Loaded the metadata the admin is allowed to see."))
+                notice = if (diagnosis.events.isEmpty()) info(app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_1)) else success(app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_2))
             },
             onFailure = { view = null; failed = true; notice = session.failureOf(it, fallback) },
         )
@@ -78,12 +78,12 @@ internal fun AdminTelemetrySection(session: AdminSession, consume: () -> AdminRe
     fun search() {
         val id = supportId.trim().lowercase()
         if (!AdminDiagnostics.SUPPORT_ID.matches(id)) {
-            notice = failure((if (LocaleManager.isArabic()) "أدخل معرّف دعم سداسي عشري صحيحًا. لم تُرسل أي عملية." else "Enter a valid hexadecimal support ID. No operation was sent."))
+            notice = failure(app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_3))
             return
         }
         latest.launch(scope) {
-            busy = true; notice = info((if (LocaleManager.isArabic()) "يجري تحميل خط سير العرض…" else "Loading the offer funnel…"))
-            show(AdminRepository.diagnoseSupportId(id), (if (LocaleManager.isArabic()) "تعذر تحميل التشخيص. تحقق من الاتصال أو من صلاحية معرّف الدعم." else "Could not load the diagnosis. Check the connection or the support ID validity."))
+            busy = true; notice = info(app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_4))
+            show(AdminRepository.diagnoseSupportId(id), app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_5))
             busy = false
         }
     }
@@ -91,8 +91,8 @@ internal fun AdminTelemetrySection(session: AdminSession, consume: () -> AdminRe
     LaunchedEffect(AdminRequestTick.n) {
         when (val request = consume()) {
             is AdminRequest.DiagnoseDriver -> latest.launch(scope) {
-                busy = true; notice = info((if (LocaleManager.isArabic()) "يجري تحميل تشخيص ${request.name}…" else "Loading ${request.name}'s diagnosis…"))
-                show(AdminRepository.diagnose(request.driverId), (if (LocaleManager.isArabic()) "تعذر تحميل تشخيص هذا السائق. تحقق من الاتصال." else "Could not load this driver's diagnosis. Check the connection."))
+                busy = true; notice = info(app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_6, (request.name).toString()))
+                show(AdminRepository.diagnose(request.driverId), app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_7))
                 busy = false
             }
             is AdminRequest.DiagnoseSupportId -> { supportId = request.supportId; search() }
@@ -100,7 +100,7 @@ internal fun AdminTelemetrySection(session: AdminSession, consume: () -> AdminRe
                 busy = true
                 AdminRepository.loginHealth().fold(
                     onSuccess = { view = TelemetryView.Login(it); failed = false },
-                    onFailure = { view = null; failed = true; notice = session.failureOf(it, (if (LocaleManager.isArabic()) "تعذر تحميل مشاكل الدخول." else "Could not load the sign-in problems.")) },
+                    onFailure = { view = null; failed = true; notice = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_8)) },
                 )
                 busy = false
             }
@@ -118,8 +118,8 @@ internal fun AdminTelemetrySection(session: AdminSession, consume: () -> AdminRe
                     latest.launch(scope) {
                         busy = true
                         AdminRepository.overview().fold(
-                            onSuccess = { view = TelemetryView.Fleet(it); failed = false; notice = success((if (LocaleManager.isArabic()) "تم تحميل نظرة الأسطول." else "Loaded the fleet overview.")) },
-                            onFailure = { view = null; failed = true; notice = session.failureOf(it, (if (LocaleManager.isArabic()) "تعذر تحميل نظرة الأسطول." else "Could not load the fleet overview.")) },
+                            onSuccess = { view = TelemetryView.Fleet(it); failed = false; notice = success(app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_9)) },
+                            onFailure = { view = null; failed = true; notice = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_10)) },
                         )
                         busy = false
                     }
@@ -130,7 +130,7 @@ internal fun AdminTelemetrySection(session: AdminSession, consume: () -> AdminRe
                         busy = true
                         AdminRepository.loginHealth().fold(
                             onSuccess = { view = TelemetryView.Login(it); failed = false; notice = null },
-                            onFailure = { view = null; failed = true; notice = session.failureOf(it, (if (LocaleManager.isArabic()) "تعذر تحميل مشاكل الدخول." else "Could not load the sign-in problems.")) },
+                            onFailure = { view = null; failed = true; notice = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_11)) },
                         )
                         busy = false
                     }
@@ -151,7 +151,7 @@ internal fun AdminTelemetrySection(session: AdminSession, consume: () -> AdminRe
 
 private fun funnelLine(row: AdminFunnelRow, withDevices: Boolean): String = buildString {
     append(AdminDiagnostics.stageLabel(row.stage)); append(" · "); append(AdminDiagnostics.reasonLabel(row.stage, row.reason)); append(" · "); append(row.count)
-    if (withDevices) { append((if (LocaleManager.isArabic()) " حدث · " else " events · ")); append(row.devices ?: 0); append((if (LocaleManager.isArabic()) " جهاز" else " devices")) }
+    if (withDevices) { append(app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_12)); append(row.devices ?: 0); append(app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_13)) }
     row.detail?.let { append(" · "); append(it) }
 }
 
@@ -175,7 +175,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.diagnosisItems(result
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             androidx.compose.material3.TextButton(onClick = {
                 clipboard.setText(androidx.compose.ui.text.AnnotatedString(AdminDiagnostics.snapshot(result)))
-                AdminToast.show(info(if (LocaleManager.isArabic()) "نُسخت لقطة التشخيص." else "The diagnosis snapshot was copied."))
+                AdminToast.show(info(app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_14)))
             }) { Text(stringResource(R.string.ad_snapshot_copy)) }
             androidx.compose.material3.TextButton(onClick = {
                 runCatching { context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).apply {
@@ -297,12 +297,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.loginItems(result: Ad
 
 internal fun buildResponseLine(b: AdminBuildResponse): String {
     val ar = LocaleManager.isArabic()
-    val head = (if (ar) "سبّاق ${b.appVersion}" else "Sabbaq ${b.appVersion}") +
-        (if (b.running) "" else if (ar) " (أوقفها التحديث الإجباري)" else " (stopped by the forced update)") +
+    val head = app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_15, (b.appVersion).toString()) +
+        (if (b.running) "" else app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_16)) +
         " · " + app.sabbaq.ui.ArabicCount.devices(b.devices.toLong())
     val time = if (b.samples > 0 && b.p50Ms != null && b.p90Ms != null)
-        (if (ar) " · الوسيط ${b.p50Ms} م.ث · 90% أسرع من ${b.p90Ms} م.ث (${b.samples} عينة)" else " · median ${b.p50Ms} ms · 90% under ${b.p90Ms} ms (${b.samples} samples)")
-    else if (ar) " · بلا نقرات" else " · no taps"
+        app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_17, (b.p50Ms).toString(), (b.p90Ms).toString(), (b.samples).toString())
+    else app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_18)
     return head + time
 }
 

@@ -1,5 +1,7 @@
 package app.sabbaq.ui.admin
 
+import app.sabbaq.admin.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -78,7 +80,7 @@ internal fun AdminPolicySection(session: AdminSession, part: PolicyPart) {
     var confirmSave by remember { mutableStateOf<Pair<AdminPolicy, AdminPolicy>?>(null) }
     fun handleFailure(error: Throwable?, fallback: String) {
         if (SupabaseClient.featureFailureOf(error) == FeatureFailure.REJECTED) {
-            invalidate((if (LocaleManager.isArabic()) "رفض الخادم إحدى قيم السياسة. راجع الحقول ثم أعد تحميل السياسة قبل المحاولة مجددًا." else "The server rejected one of the policy values. Review the fields, then reload the policy before trying again."))
+            invalidate(app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_1))
         } else {
             val text = session.failureOf(error, fallback)
             confirmed = null
@@ -88,7 +90,7 @@ internal fun AdminPolicySection(session: AdminSession, part: PolicyPart) {
 
     suspend fun load(announce: Boolean): Boolean {
         loading = true
-        if (announce) notice = info((if (LocaleManager.isArabic()) "يجري تحميل سياسة العرض من الخادم…" else "Loading the offer policy from the server…"))
+        if (announce) notice = info(app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_2))
         val result = AdminRepository.policy()
         loading = false
         return result.fold(
@@ -102,12 +104,12 @@ internal fun AdminPolicySection(session: AdminSession, part: PolicyPart) {
                 contact = policy.contactUrl.orEmpty()
                 whatsapp = policy.whatsapp?.let { "+$it" }.orEmpty()
                 errors = PolicyErrors()
-                notice = if (announce) success((if (LocaleManager.isArabic()) "تم تحميل سياسة العرض المؤكدة من الخادم." else "Loaded the confirmed offer policy from the server.")) else null
+                notice = if (announce) success(app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_3)) else null
                 true
             },
             onFailure = {
                 handleFailure(it, if (SupabaseClient.featureFailureOf(it) == FeatureFailure.UNAVAILABLE)
-                    (if (LocaleManager.isArabic()) "تعذر التحقق من استجابة سياسة العرض. لم تُعرض أي قيم غير مؤكدة." else "Could not verify the offer-policy response. No unconfirmed values were shown.") else (if (LocaleManager.isArabic()) "تعذر تحميل سياسة العرض. لم تُعرض أي قيم غير مؤكدة." else "Could not load the offer policy. No unconfirmed values were shown."))
+                    app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_4) else app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_5))
                 false
             },
         )
@@ -117,20 +119,20 @@ internal fun AdminPolicySection(session: AdminSession, part: PolicyPart) {
     fun savePolicy(next: AdminPolicy) {
         scope.launch {
             saving = true
-            notice = info((if (LocaleManager.isArabic()) "يجري حفظ السياسة ورقم واتساب…" else "Saving the policy and the WhatsApp number…"))
+            notice = info(app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_6))
             val result = AdminRepository.savePolicy(next)
             saving = false
             result.fold(
-                onSuccess = { if (load(announce = false)) notice = success((if (LocaleManager.isArabic()) "تم حفظ سياسة العرض ورقم واتساب وتأكيدهما من الخادم." else "The offer policy and WhatsApp number were saved and confirmed by the server.")) },
-                onFailure = { handleFailure(it, (if (LocaleManager.isArabic()) "لم يُحفظ شيء؛ أعد تحميل السياسة قبل المحاولة مجددًا." else "Nothing was saved; reload the policy before trying again.")) },
+                onSuccess = { if (load(announce = false)) notice = success(app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_7)) },
+                onFailure = { handleFailure(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_8)) },
             )
         }
     }
     confirmSave?.let { (was, next) ->
         val ar = LocaleManager.isArabic()
-        AdminConfirm(if (ar) "حفظ سياسة العرض لكل السائقين؟" else "Save the offer policy for every driver?",
-            AdminPolicyDiff.lines(was, next, ar).ifEmpty { listOf(if (ar) "لا شيء يتغير." else "Nothing changes.") }.joinToString("\n"),
-            if (ar) "حفظ" else "Save", onConfirm = { confirmSave = null; savePolicy(next) }, onDismiss = { confirmSave = null }, destructive = true)
+        AdminConfirm(app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_9),
+            AdminPolicyDiff.lines(was, next, ar).ifEmpty { listOf(app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_10)) }.joinToString("\n"),
+            app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_11), onConfirm = { confirmSave = null; savePolicy(next) }, onDismiss = { confirmSave = null }, destructive = true)
     }
 
     LaunchedEffect(reload, part) { if (part.loadsOfferPolicy) load(announce = true) }
@@ -144,54 +146,54 @@ internal fun AdminPolicySection(session: AdminSession, part: PolicyPart) {
             PolicyPart.PLACES -> { AdminGeocodeCard(session); AdminZonesCard(session); return@Column }
             PolicyPart.LEARNING -> { AdminLearningCard(session); AdminSamplesCard(session); return@Column }
         }
-        SabbaqSectionTitle((if (LocaleManager.isArabic()) "العرض والاشتراك" else "Offer and subscription"), (if (LocaleManager.isArabic()) "ما يراه السائق عند التجربة والشراء. يُحفظ كله معًا بزر واحد بعد مراجعته." else "What a driver sees for the trial and purchase. Everything saves together with one button after review."))
-        if (confirmed == null) Text(if (everLoaded) (if (LocaleManager.isArabic()) "لا توجد سياسة مؤكدة حاليًا." else "No confirmed policy currently.") else (if (LocaleManager.isArabic()) "لم تُحمّل سياسة مؤكدة بعد." else "No confirmed policy loaded yet."),
+        SabbaqSectionTitle(stringResource(R.string.adm_g_policy_1), app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_12))
+        if (confirmed == null) Text(if (everLoaded) app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_13) else app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_14),
             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         AdminNoticeLine(notice)
-        SabbaqCard(title = if (LocaleManager.isArabic()) "كما يراه السائق" else "As a driver sees it") {
+        SabbaqCard(title = stringResource(R.string.adm_g_policy_2)) {
             Text(offerPreview(trialEnabled, trialDays, price, subscriptionDays, whatsapp.isNotBlank() || contact.isNotBlank()),
                 style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("admin-policy-preview"))
         }
-        SabbaqCard(title = if (LocaleManager.isArabic()) "التجربة المجانية" else "Free trial") {
+        SabbaqCard(title = stringResource(R.string.adm_g_policy_3)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text((if (LocaleManager.isArabic()) "تفعيل التجربة المجانية" else "Enable the free trial"), style = MaterialTheme.typography.titleSmall)
-                    Text((if (LocaleManager.isArabic()) "إيقافها يمنع منح تجارب جديدة. تبقى المدة مطلوبة لعمليات المنح المستقبلية عند إعادة التفعيل." else "Turning it off prevents granting new trials. The duration stays required for future grants when re-enabled."),
+                    Text(stringResource(R.string.adm_g_policy_4), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.adm_g_policy_5),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Switch(checked = trialEnabled, onCheckedChange = { trialEnabled = it }, enabled = editable)
-                    Text(if (confirmed == null) (if (LocaleManager.isArabic()) "غير مؤكد" else "Unconfirmed") else if (trialEnabled) (if (LocaleManager.isArabic()) "مفعلة" else "Enabled") else (if (LocaleManager.isArabic()) "متوقفة" else "Disabled"), style = MaterialTheme.typography.labelSmall)
+                    Text(if (confirmed == null) app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_15) else if (trialEnabled) app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_16) else app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_17), style = MaterialTheme.typography.labelSmall)
                 }
             }
-            AdminField((if (LocaleManager.isArabic()) "مدة التجربة (أيام)" else "Trial duration (days)"), trialDays, { trialDays = it; errors = errors.copy(trialDays = null) }, enabled = editable,
-                maxLength = 3, keyboard = KeyboardType.Number, hint = (if (LocaleManager.isArabic()) "من 1 إلى 365 يومًا." else "From 1 to 365 days."), error = errors.trialDays)
+            AdminField(stringResource(R.string.adm_g_policy_6), trialDays, { trialDays = it; errors = errors.copy(trialDays = null) }, enabled = editable,
+                maxLength = 3, keyboard = KeyboardType.Number, hint = stringResource(R.string.adm_g_policy_7), error = errors.trialDays)
         }
-        SabbaqCard(title = if (LocaleManager.isArabic()) "السعر والمدة" else "Price and length",
-            subtitle = if (LocaleManager.isArabic()) "بالريال السعودي، دون ضريبة القيمة المضافة." else "In Saudi riyals, without VAT.") {
-            AdminField((if (LocaleManager.isArabic()) "سعر الاشتراك (ريال سعودي)" else "Subscription price (Saudi riyals)"), price, { price = it; errors = errors.copy(price = null) }, enabled = editable,
+        SabbaqCard(title = stringResource(R.string.adm_g_policy_8),
+            subtitle = stringResource(R.string.adm_g_policy_9)) {
+            AdminField(stringResource(R.string.adm_g_policy_10), price, { price = it; errors = errors.copy(price = null) }, enabled = editable,
                 maxLength = 12, keyboard = KeyboardType.Decimal, ltr = true, error = errors.price,
-                hint = (if (LocaleManager.isArabic()) "مثال: 18.75. يُحوَّل إلى هللات من النص دون استخدام أرقام عشرية عائمة." else "Example: 18.75. Converted to halalas from the text without using floating-point numbers."))
-            AdminField((if (LocaleManager.isArabic()) "مدة الاشتراك (أيام)" else "Subscription duration (days)"), subscriptionDays, { subscriptionDays = it; errors = errors.copy(subscriptionDays = null) }, enabled = editable,
+                hint = stringResource(R.string.adm_g_policy_11))
+            AdminField(stringResource(R.string.adm_g_policy_12), subscriptionDays, { subscriptionDays = it; errors = errors.copy(subscriptionDays = null) }, enabled = editable,
                 maxLength = 3, keyboard = KeyboardType.Number, error = errors.subscriptionDays,
-                hint = (if (LocaleManager.isArabic()) "من 1 إلى 365 يومًا. تُعرض للعميل كمدة واضحة، مثل «شهري (30 يومًا)»." else "From 1 to 365 days. Shown to the customer as a clear duration, such as \u00ab monthly (30 days) \u00bb."))
+                hint = stringResource(R.string.adm_g_policy_13))
         }
-        SabbaqCard(title = if (LocaleManager.isArabic()) "قنوات الشراء" else "Purchase channels",
-            subtitle = if (LocaleManager.isArabic()) "كيف يتواصل السائق للاشتراك. اترك الحقل فارغًا لإخفاء زره." else "How a driver gets in touch to subscribe. Leave a field empty to hide its button.") {
-            AdminField((if (LocaleManager.isArabic()) "رابط التواصل للشراء (اختياري)" else "Purchase contact link (optional)"), contact, { contact = it; errors = errors.copy(contact = null) }, enabled = editable,
+        SabbaqCard(title = stringResource(R.string.adm_g_policy_14),
+            subtitle = stringResource(R.string.adm_g_policy_15)) {
+            AdminField(stringResource(R.string.adm_g_policy_16), contact, { contact = it; errors = errors.copy(contact = null) }, enabled = editable,
                 maxLength = 2048, keyboard = KeyboardType.Uri, ltr = true, error = errors.contact,
-                hint = (if (LocaleManager.isArabic()) "اتركه فارغًا أو استخدم رابط HTTPS صالحًا فقط، من دون مسافات." else "Leave it empty or use a valid HTTPS link only, with no spaces."))
-            AdminField((if (LocaleManager.isArabic()) "رقم واتساب الإدارة لطلبات الاشتراك" else "Administration WhatsApp number for subscription requests"), whatsapp, { whatsapp = it; errors = errors.copy(whatsapp = null) }, enabled = editable,
+                hint = stringResource(R.string.adm_g_policy_17))
+            AdminField(stringResource(R.string.adm_g_policy_18), whatsapp, { whatsapp = it; errors = errors.copy(whatsapp = null) }, enabled = editable,
                 maxLength = 20, keyboard = KeyboardType.Phone, ltr = true, error = errors.whatsapp,
-                hint = (if (LocaleManager.isArabic()) "زر «اشترك عبر واتساب» في التطبيق يفتح محادثة مع هذا الرقم برسالة جاهزة فيها السعر والمدة. مثال: 05XXXXXXXX أو +9665XXXXXXXX. فارغ يعني لا يظهر الزر." else "The \u00ab Subscribe via WhatsApp \u00bb button in the app opens a chat with this number with a ready message containing the price and duration. Example: 05XXXXXXXX or +9665XXXXXXXX. Empty means the button does not appear."))
+                hint = stringResource(R.string.adm_g_policy_19))
         }
         SabbaqCard {
-            Text(confirmed?.let { (if (LocaleManager.isArabic()) "آخر حفظ مؤكد: ${formatFull(it.updatedAt)}" else "Last confirmed save: ${formatFull(it.updatedAt)}") } ?: "",
+            Text(confirmed?.let { app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_18, (formatFull(it.updatedAt)).toString()) } ?: "",
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            SabbaqButton((if (LocaleManager.isArabic()) "حفظ السياسة كاملة" else "Save the full policy"), enabled = editable, busy = saving, busyText = (if (LocaleManager.isArabic()) "جارٍ الحفظ…" else "Saving…"), modifier = Modifier.testTag("admin-policy-save"), onClick = {
+            SabbaqButton(stringResource(R.string.adm_g_policy_20), enabled = editable, busy = saving, busyText = stringResource(R.string.adm_g_policy_21), modifier = Modifier.testTag("admin-policy-save"), onClick = {
                 val base = confirmed
                 if (base == null) {
-                    invalidate((if (LocaleManager.isArabic()) "لا يمكن الحفظ قبل تحميل سياسة مؤكدة من الخادم. أعد تحميلها أولًا." else "Cannot save before loading a confirmed policy from the server. Reload it first."))
+                    invalidate(app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_19))
                     return@SabbaqButton
                 }
                 val parsedTrial = AdminInputs.boundedInt(trialDays, 1, 365)
@@ -200,14 +202,14 @@ internal fun AdminPolicySection(session: AdminSession, part: PolicyPart) {
                 val cleanContact = contact.trim()
                 val parsedWhatsapp = AdminInputs.whatsapp(whatsapp)
                 errors = PolicyErrors(
-                    trialDays = if (parsedTrial == null) (if (LocaleManager.isArabic()) "أدخل عددًا صحيحًا من 1 إلى 365 يومًا." else "Enter an integer from 1 to 365 days.") else null,
-                    price = if (parsedPrice == null) (if (LocaleManager.isArabic()) "أدخل سعرًا موجبًا حتى 1,000,000.00 ريال، بدقة هللتين كحد أقصى." else "Enter a positive price up to 1,000,000.00 riyals, with at most two halala decimals.") else null,
-                    subscriptionDays = if (parsedDays == null) (if (LocaleManager.isArabic()) "أدخل عددًا صحيحًا من 1 إلى 365 يومًا." else "Enter an integer from 1 to 365 days.") else null,
-                    contact = if (cleanContact.isNotEmpty() && !AdminInputs.isHttpsContact(cleanContact)) (if (LocaleManager.isArabic()) "استخدم رابط HTTPS بلا مسافات وبحد أقصى 2048 بايت، أو اترك الحقل فارغًا." else "Use an HTTPS link with no spaces and at most 2048 bytes, or leave the field empty.") else null,
-                    whatsapp = if (parsedWhatsapp is AdminInputs.Whatsapp.Invalid) (if (LocaleManager.isArabic()) "أدخل رقمًا صحيحًا مثل 05XXXXXXXX أو +9665XXXXXXXX، أو اترك الحقل فارغًا." else "Enter a valid number like 05XXXXXXXX or +9665XXXXXXXX, or leave the field empty.") else null,
+                    trialDays = if (parsedTrial == null) app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_20) else null,
+                    price = if (parsedPrice == null) app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_21) else null,
+                    subscriptionDays = if (parsedDays == null) app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_22) else null,
+                    contact = if (cleanContact.isNotEmpty() && !AdminInputs.isHttpsContact(cleanContact)) app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_23) else null,
+                    whatsapp = if (parsedWhatsapp is AdminInputs.Whatsapp.Invalid) app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_24) else null,
                 )
                 if (errors.any || parsedTrial == null || parsedPrice == null || parsedDays == null) {
-                    notice = failure((if (LocaleManager.isArabic()) "صحح الحقول المعلَّمة قبل حفظ السياسة. لم تُرسل أي عملية إلى الخادم." else "Fix the marked fields before saving the policy. No operation was sent to the server."))
+                    notice = failure(app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_25))
                     return@SabbaqButton
                 }
                 val next = base.copy(
@@ -217,8 +219,8 @@ internal fun AdminPolicySection(session: AdminSession, part: PolicyPart) {
                 // Every driver's offer changes: what changes is said and confirmed first (audit 20 H-04).
                 confirmSave = base to next
             })
-            SabbaqButton((if (LocaleManager.isArabic()) "إعادة تحميل السياسة" else "Reload the policy"), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !loading && !saving,
-                busy = loading, busyText = (if (LocaleManager.isArabic()) "جارٍ التحميل…" else "Loading…"))
+            SabbaqButton(stringResource(R.string.adm_g_policy_22), onClick = { reload++ }, style = SabbaqButtonStyle.Secondary, enabled = !loading && !saving,
+                busy = loading, busyText = stringResource(R.string.adm_g_policy_23))
         }
     }
 }
@@ -236,8 +238,8 @@ internal fun offerPreview(trialOn: Boolean, trialDays: String, price: String, da
     val ar = LocaleManager.isArabic()
     fun span(raw: String) = raw.trim().toIntOrNull()?.let { app.sabbaq.ui.ArabicCount.days(it) } ?: raw
     val trial = if (trialOn && trialDays.isNotBlank()) (if (ar) "تجربة مجانية لمدة ${span(trialDays)}، ثم " else "$trialDays-day free trial, then ") else ""
-    val plan = if (price.isNotBlank() && days.isNotBlank()) (if (ar) "اشتراك $price ر.س لكل ${span(days)}." else "SAR $price for ${span(days)}.")
-        else (if (ar) "أكمل السعر والمدة." else "Fill in the price and length.")
-    val channel = if (hasChannel) "" else (if (ar) " لا توجد قناة شراء: لن يظهر زر الاشتراك." else " No purchase channel: the subscribe button will not appear.")
+    val plan = if (price.isNotBlank() && days.isNotBlank()) app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_26, (price).toString(), (span(days)).toString())
+        else app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_27)
+    val channel = if (hasChannel) "" else app.sabbaq.admin.AdminText.get(R.string.adm_t_policy_28)
     return trial + plan + channel
 }
