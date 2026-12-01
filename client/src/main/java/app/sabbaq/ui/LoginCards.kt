@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.saveable.rememberSaveable
 import app.sabbaq.network.PublicOffer
+import app.sabbaq.network.ClientFailure
 import app.sabbaq.network.SupabaseClient
 import app.sabbaq.ui.theme.LocalSabbaqBrand
 import app.sabbaq.ui.theme.sabbaqEntrance
@@ -476,15 +477,16 @@ private fun updateRequiredMessage(context: Context): String {
     }
 }
 
-internal fun licenseErrorMessage(context: Context, error: Throwable?): String = when (error?.message) {
-    "الحساب مرتبط بجهاز آخر" -> context.getString(R.string.login_err_device_other)
-    "تم حظر أو رفض الحساب" -> context.getString(R.string.login_err_banned)
-    "حساب السائق غير مكتمل؛ أعد تسجيل الدخول أو تواصل مع الإدارة" -> context.getString(R.string.login_err_incomplete_relogin)
-    "يلزم تحديث التطبيق قبل استخدام الخدمة" -> updateRequiredMessage(context)
+// Decided by the failure's code, never by its Arabic sentence (Gemini 279 #18).
+internal fun licenseErrorMessage(context: Context, error: Throwable?): String = when (ClientFailure.of(error)) {
+    ClientFailure.DEVICE_OTHER -> context.getString(R.string.login_err_device_other)
+    ClientFailure.BANNED -> context.getString(R.string.login_err_banned)
+    ClientFailure.INCOMPLETE -> context.getString(R.string.login_err_incomplete_relogin)
+    ClientFailure.UPDATE_REQUIRED -> updateRequiredMessage(context)
     else -> codedMessage(error) ?: context.getString(R.string.login_err_license_generic)
 }
 
-internal fun trialErrorMessage(context: Context, error: Throwable?): String = when (TrialError.kind(error?.message)) {
+internal fun trialErrorMessage(context: Context, error: Throwable?): String = when (TrialError.kind(error)) {
     TrialError.Kind.CANNOT -> context.getString(R.string.login_err_trial_cannot)
     TrialError.Kind.RELOGIN -> context.getString(R.string.login_err_trial_relogin)
     TrialError.Kind.RATE -> context.getString(R.string.login_err_trial_rate)
@@ -492,11 +494,11 @@ internal fun trialErrorMessage(context: Context, error: Throwable?): String = wh
     TrialError.Kind.GENERIC -> context.getString(R.string.login_err_trial_generic2)
 }
 
-internal fun activationErrorMessage(context: Context, error: Throwable?): String = when (error?.message) {
-    "رمز التفعيل غير صالح", "الرمز غير صحيح أو استُخدم مسبقًا" -> context.getString(R.string.login_err_code_invalid)
-    "انتهت الجلسة؛ سجّل الدخول من جديد" -> context.getString(R.string.login_err_code_session)
-    "محاولات كثيرة؛ يرجى الانتظار قبل المحاولة مجددًا" -> context.getString(R.string.login_err_code_rate)
-    "هذا الحساب مرتبط بجهاز آخر" -> context.getString(R.string.login_err_code_device)
+internal fun activationErrorMessage(context: Context, error: Throwable?): String = when (ClientFailure.of(error)) {
+    ClientFailure.CODE_INVALID -> context.getString(R.string.login_err_code_invalid)
+    ClientFailure.SESSION_ENDED -> context.getString(R.string.login_err_code_session)
+    ClientFailure.RATE_LIMITED -> context.getString(R.string.login_err_code_rate)
+    ClientFailure.DEVICE_OTHER -> context.getString(R.string.login_err_code_device)
     else -> context.getString(R.string.login_err_code_generic)
 }
 

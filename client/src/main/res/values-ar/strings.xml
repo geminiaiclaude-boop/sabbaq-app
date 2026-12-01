@@ -1371,6 +1371,7 @@
     <string name="list_page_of">صفحة %1$d من %2$d</string>
     <string name="zp_shared_body_each">أماكن جاهزة رسمتها إدارة سبّاق لمدينتك. كل مكان متوقف حتى تشغّله بنفسك، مستقلًا عن مناطقك.</string>
     <string name="login_phone_placeholder">05XXXXXXXX أو 07XXXXXXXX</string>
+    <string name="np_close_cd">إغلاق الإشعارات</string>
     <string name="np_clear_all">مسح الإشعارات</string>
     <string name="np_clear_all_q">مسح كل الإشعارات؟</string>
     <string name="np_clear_all_body">تُحذف كل الإشعارات من هذا الجوال، المقروءة وغير المقروءة.</string>

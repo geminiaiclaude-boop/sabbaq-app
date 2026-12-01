@@ -462,7 +462,7 @@ object SupabaseClient {
         renewIfDue()
         repeat(2) { attempt ->
             val token = sessions.snapshot()?.token
-                ?: return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد"))
+                ?: return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد", failure = ClientFailure.SESSION_ENDED))
             var expired = false
             val result = networkCall {
                 val response = execute(build(token))
@@ -476,11 +476,13 @@ object SupabaseClient {
             }
             if (!expired) return result
             if (!renewAccessToken()) {
-                return Result.failure(ClientRequestException(if (sessions.snapshot() == null) "انتهت الجلسة؛ سجّل الدخول من جديد"
-                    else "تعذر تجديد الجلسة مؤقتًا؛ تحقق من الشبكة وحاول لاحقًا", http = 0))
+                val ended = sessions.snapshot() == null
+                return Result.failure(ClientRequestException(if (ended) "انتهت الجلسة؛ سجّل الدخول من جديد"
+                    else "تعذر تجديد الجلسة مؤقتًا؛ تحقق من الشبكة وحاول لاحقًا", http = 0,
+                    failure = if (ended) ClientFailure.SESSION_ENDED else null))
             }
         }
-        return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد"))
+        return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد", failure = ClientFailure.SESSION_ENDED))
     }
 
     /**
@@ -1214,9 +1216,9 @@ object SupabaseClient {
      */
     suspend fun startTrial(): Result<Boolean> {
         val session = sessions.snapshot()
-            ?: return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد"))
+            ?: return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد", failure = ClientFailure.SESSION_ENDED))
         val deviceId = session.deviceId
-            ?: return Result.failure(ClientRequestException("أعد تسجيل الدخول قبل بدء تجربتك."))
+            ?: return Result.failure(ClientRequestException("أعد تسجيل الدخول قبل بدء تجربتك.", failure = ClientFailure.SESSION_ENDED))
         renewIfDue()
         sessions.snapshot()?.token?.let { reportDeviceFingerprint(it) }
         return accountCall({ token ->
@@ -1235,7 +1237,7 @@ object SupabaseClient {
             } catch (_: Exception) {
                 false
             }
-            if (!ok) return@accountCall Result.failure(ClientRequestException("تعذر بدء التجربة"))
+            if (!ok) return@accountCall Result.failure(ClientRequestException("تعذر بدء التجربة", failure = ClientFailure.TRIAL_REFUSED))
             Result.success(Unit)
         }.fold(
             onSuccess = {
@@ -1254,9 +1256,9 @@ object SupabaseClient {
      */
     suspend fun deleteAccount(): Result<Unit> {
         sessions.snapshot()
-            ?: return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد"))
+            ?: return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد", failure = ClientFailure.SESSION_ENDED))
         // A banned account's deletion is refused by the server (0044): keep its files until the administration decides.
-        if (subscriptionSnapshot()?.state == LicenseState.BANNED) return Result.failure(ClientRequestException(if (LocaleManager.isArabic()) "لا يمكن حذف حساب محظور من التطبيق. تواصل مع إدارة سبّاق." else "A blocked account cannot be deleted from the app. Contact Sabbaq's administration."))
+        if (subscriptionSnapshot()?.state == LicenseState.BANNED) return Result.failure(ClientRequestException(if (LocaleManager.isArabic()) "لا يمكن حذف حساب محظور من التطبيق. تواصل مع إدارة سبّاق." else "A blocked account cannot be deleted from the app. Contact Sabbaq's administration.", failure = ClientFailure.ACCOUNT_BLOCKED))
         // An administrator's account is refused by the server too (admin_account): its files are not deleted first
         // (audit A4-04), so the server is asked before anything goes. A banned account's files are kept by the storage
         // policy itself (0050).
@@ -1289,13 +1291,20 @@ object SupabaseClient {
                 }
                 Result.success(Unit)
             } else {
+                val code = result["error"]?.jsonPrimitive?.contentOrNull
                 Result.failure(ClientRequestException(
-                    when (result["error"]?.jsonPrimitive?.contentOrNull) {
+                    when (code) {
                         "admin_account" -> "لا يمكن حذف هذا الحساب من التطبيق؛ تواصل مع إدارة سبّاق."
                         "account_blocked" -> if (LocaleManager.isArabic()) "لا يمكن حذف حساب محظور من التطبيق. تواصل مع إدارة سبّاق." else "A blocked account cannot be deleted from the app. Contact Sabbaq's administration."
                         "not_found" -> "لم يعد هذا الحساب موجودًا."
                         else -> "تعذر حذف الحساب الآن. حاول مجددًا بعد قليل."
-                    }
+                    },
+                    failure = when (code) {
+                        "admin_account" -> ClientFailure.ADMIN_ACCOUNT
+                        "account_blocked" -> ClientFailure.ACCOUNT_BLOCKED
+                        "not_found" -> ClientFailure.ACCOUNT_GONE
+                        else -> null
+                    },
                 ))
             }
         }
@@ -1412,7 +1421,7 @@ object SupabaseClient {
             }
             if (!expired || !renewAccessToken()) return if (expired) Result.failure(ClientRequestException("تعذر تجديد الجلسة مؤقتًا؛ تحقق من الشبكة وحاول لاحقًا")) else result
         }
-        return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد"))
+        return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد", failure = ClientFailure.SESSION_ENDED))
     }
 
     /**
@@ -1433,7 +1442,7 @@ object SupabaseClient {
             val result = transferOnce(live, safeDeviceId, renewable = attempt == 0) { expired = true }
             if (!expired || !renewAccessToken()) return if (expired) Result.failure(ClientRequestException("تعذر تجديد الجلسة مؤقتًا؛ تحقق من الشبكة وحاول لاحقًا")) else result
         }
-        return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد"))
+        return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد", failure = ClientFailure.SESSION_ENDED))
     }
 
     private suspend fun transferOnce(token: String, safeDeviceId: String, renewable: Boolean, onExpired: () -> Unit): Result<Unit> {
@@ -1455,7 +1464,7 @@ object SupabaseClient {
                     "transfer_limit" -> Result.failure(DeviceTransferLimitException(
                         result["retry_after"]?.jsonPrimitive?.contentOrNull?.take(10)
                     ))
-                    "account_blocked" -> Result.failure(ClientRequestException("تم حظر أو رفض الحساب"))
+                    "account_blocked" -> Result.failure(ClientRequestException("تم حظر أو رفض الحساب", failure = ClientFailure.BANNED))
                     else -> Result.failure(ClientRequestException("تعذر نقل الحساب الآن. حاول مجددًا بعد قليل."))
                 }
             }
@@ -1482,9 +1491,9 @@ object SupabaseClient {
 
     private suspend fun revalidateOnce(): Result<Boolean> {
         val session = sessions.snapshot()
-            ?: return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد"))
+            ?: return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد", failure = ClientFailure.SESSION_ENDED))
         val deviceId = session.deviceId
-            ?: return Result.failure(ClientRequestException("تحقق من الترخيص والجهاز قبل المتابعة"))
+            ?: return Result.failure(ClientRequestException("تحقق من الترخيص والجهاز قبل المتابعة", failure = ClientFailure.NOT_CONFIRMED_HERE))
 
         return networkCall {
             val requestStartedAt = sessions.monotonicNow()
@@ -1516,9 +1525,9 @@ object SupabaseClient {
 
     suspend fun redeemCode(code: String): Result<Boolean> {
         val safeCode = NetworkInputValidator.activationCode(code)
-            ?: return invalidInput("رمز التفعيل غير صالح")
+            ?: return Result.failure(ClientRequestException("رمز التفعيل غير صالح", failure = ClientFailure.CODE_INVALID))
         val session = sessions.snapshot()
-            ?: return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد"))
+            ?: return Result.failure(ClientRequestException("انتهت الجلسة؛ سجّل الدخول من جديد", failure = ClientFailure.SESSION_ENDED))
         val deviceId = session.deviceId
             ?: return Result.failure(ClientRequestException("تحقق من الترخيص والجهاز قبل إدخال رمز التفعيل"))
 
@@ -1542,9 +1551,9 @@ object SupabaseClient {
                 else staleSessionFailure()
             } else {
                 when (result["error"]?.jsonPrimitive?.contentOrNull?.lowercase(Locale.ROOT)) {
-                    "invalid_code" -> Result.failure(ClientRequestException("الرمز غير صحيح أو استُخدم مسبقًا"))
-                    "rate_limited" -> Result.failure(ClientRequestException("محاولات كثيرة؛ يرجى الانتظار قبل المحاولة مجددًا"))
-                    "device_mismatch" -> Result.failure(ClientRequestException("هذا الحساب مرتبط بجهاز آخر"))
+                    "invalid_code" -> Result.failure(ClientRequestException("الرمز غير صحيح أو استُخدم مسبقًا", failure = ClientFailure.CODE_INVALID))
+                    "rate_limited" -> Result.failure(ClientRequestException("محاولات كثيرة؛ يرجى الانتظار قبل المحاولة مجددًا", failure = ClientFailure.RATE_LIMITED))
+                    "device_mismatch" -> Result.failure(ClientRequestException("هذا الحساب مرتبط بجهاز آخر", failure = ClientFailure.DEVICE_OTHER))
                     "unregistered" -> Result.failure(licenseStateFailure(LicenseState.UNREGISTERED))
                     else -> Result.failure(ClientRequestException("تعذر تفعيل الرمز"))
                 }

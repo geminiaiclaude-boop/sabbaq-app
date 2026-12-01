@@ -52,6 +52,7 @@ import app.sabbaq.ui.theme.LocalSabbaqBrand
 import app.sabbaq.network.LicenseState
 import app.sabbaq.network.PublicOffer
 import app.sabbaq.network.SubscriptionSnapshot
+import app.sabbaq.network.ClientFailure
 import app.sabbaq.network.SupabaseClient
 import java.time.Instant
 import java.time.ZoneId
@@ -108,7 +109,7 @@ fun SubscriptionScreen(
                         showDeleteDialog = false
                         onAccountDeleted()
                     },
-                    onFailure = { deleteError = DeletionErrorText.shown(it.message, LocaleManager.isArabic()) },
+                    onFailure = { deleteError = DeletionErrorText.shown(it, LocaleManager.isArabic()) },
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -682,21 +683,14 @@ internal data class CustomerTrialPresentation(
  * whatever the app's language, and an English screen showed them as they came.
  */
 internal object DeletionErrorText {
-    private val ENGLISH = mapOf(
-        "انتهت الجلسة؛ سجّل الدخول من جديد" to "Your session ended; sign in again.",
-        "لا يمكن حذف هذا الحساب من التطبيق؛ تواصل مع إدارة سبّاق." to "This account cannot be deleted from the app; contact Sabbaq's administration.",
-        "لم يعد هذا الحساب موجودًا." to "This account no longer exists.",
-        "لا يمكن حذف حساب محظور من التطبيق. تواصل مع إدارة سبّاق." to "A blocked account cannot be deleted from the app. Contact Sabbaq's administration.",
-        "تعذر حذف صور الإيصالات. تحقق من الاتصال ثم أعد المحاولة." to "Could not delete the receipt photos. Check the connection and try again.",
-        "تعذر حذف صور الدعم ورسائله الصوتية. تحقق من الاتصال ثم أعد المحاولة." to "Could not delete the support photos and voice notes. Check the connection and try again.",
-    )
-
-    fun shown(message: String?, ar: Boolean): String {
-        val m = message?.trim().orEmpty()
-        val arabic = m.any { it in '\u0600'..'\u06FF' }
-        if (m.isNotEmpty() && arabic == ar) return m
-        if (!ar && arabic) ENGLISH[m]?.let { return it }
-        return if (ar) "تعذر حذف الحساب الآن. حاول مجددًا بعد قليل." else "Could not delete the account now. Try again shortly."
+    // By the failure's code (Gemini 279 #18): the sentence the network layer wrote is never compared.
+    fun shown(error: Throwable?, ar: Boolean): String = when (ClientFailure.of(error)) {
+        ClientFailure.SESSION_ENDED -> if (ar) "انتهت الجلسة؛ سجّل الدخول من جديد" else "Your session ended; sign in again."
+        ClientFailure.ADMIN_ACCOUNT -> if (ar) "لا يمكن حذف هذا الحساب من التطبيق؛ تواصل مع إدارة سبّاق." else "This account cannot be deleted from the app; contact Sabbaq's administration."
+        ClientFailure.ACCOUNT_GONE -> if (ar) "لم يعد هذا الحساب موجودًا." else "This account no longer exists."
+        ClientFailure.ACCOUNT_BLOCKED, ClientFailure.BANNED ->
+            if (ar) "لا يمكن حذف حساب محظور من التطبيق. تواصل مع إدارة سبّاق." else "A blocked account cannot be deleted from the app. Contact Sabbaq's administration."
+        else -> if (ar) "تعذر حذف الحساب الآن. حاول مجددًا بعد قليل." else "Could not delete the account now. Try again shortly."
     }
 }
 

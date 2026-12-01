@@ -310,7 +310,9 @@ object EngineCode {
         }
     }
 
-    internal fun encodeRide(r: ParsedRide, index: Map<UiNode, Int>): JsonObject = buildJsonObject {
+    // The caller's own conditions and, when it already decided, its decision (Gemini 279 #13: the package's host read the
+    // global config and decided every offer again for each report).
+    internal fun encodeRide(r: ParsedRide, index: Map<UiNode, Int>, cfg: EngineConfig = config, known: Decision? = null): JsonObject = buildJsonObject {
         r.price?.let { put("price", it) }
         r.minutes?.let { put("minutes", it) }
         r.destination?.let { put("destination", it) }
@@ -335,7 +337,7 @@ object EngineCode {
         r.tripKm?.let { put("tripKm", it) }
         put("explicitNoDestination", r.explicitNoDestination)
         // The driver's conditions decided here, with the code that read the offer: a fix to them is a fix to this package.
-        if (r.acceptNode != null && !r.isActiveRide) runCatching { DecisionEngine.conditions(r, config, r.provider == "bolt") }.getOrNull()?.let { d ->
+        if (r.acceptNode != null && !r.isActiveRide) (known ?: runCatching { DecisionEngine.conditions(r, cfg, r.provider == "bolt") }.getOrNull())?.let { d ->
             put("decided", buildJsonObject {
                 put("accept", d.accept); put("price", d.matchedPrice); put("time", d.matchedTime); put("dest", d.matchedDestination)
                 d.reason?.let { put("reason", it) }; d.diagnostic?.let { put("diag", it) }; put("zones", d.zoneStage)

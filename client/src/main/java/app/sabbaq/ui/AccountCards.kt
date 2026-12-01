@@ -39,6 +39,7 @@ import app.sabbaq.LocaleManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.saveable.rememberSaveable
 import app.sabbaq.network.LicenseState
+import app.sabbaq.network.ClientFailure
 import app.sabbaq.network.SupabaseClient
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -475,23 +476,24 @@ internal fun ActivationCodeCard(
 
 internal fun subscriptionRequestError(error: Throwable?): String {
     val ar = LocaleManager.isArabic()
-    return when (error?.message) {
-        "انتهت الجلسة؛ سجّل الدخول من جديد" -> if (ar) "انتهت الجلسة؛ سجّل الدخول من جديد ثم أعد التحقق." else "Your session ended; sign in again, then re-verify."
-        "تحقق من الترخيص والجهاز قبل المتابعة" -> if (ar) "لا يمكن تأكيد الحساب على هذا الجهاز." else "The account cannot be confirmed on this device."
-        "الحساب مرتبط بجهاز آخر" -> if (ar) "الحساب مرتبط بجهاز آخر" else "The account is linked to another device."
-        "تم حظر أو رفض الحساب" -> if (ar) "تم حظر أو رفض الحساب" else "The account has been banned or rejected."
-        "يلزم تحديث التطبيق قبل استخدام الخدمة" -> if (ar) "يلزم تحديث التطبيق قبل استخدام الخدمة" else "The app must be updated before using the service."
+    // By the failure's code (Gemini 279 #18).
+    return when (ClientFailure.of(error)) {
+        ClientFailure.SESSION_ENDED -> if (ar) "انتهت الجلسة؛ سجّل الدخول من جديد ثم أعد التحقق." else "Your session ended; sign in again, then re-verify."
+        ClientFailure.NOT_CONFIRMED_HERE -> if (ar) "لا يمكن تأكيد الحساب على هذا الجهاز." else "The account cannot be confirmed on this device."
+        ClientFailure.DEVICE_OTHER -> if (ar) "الحساب مرتبط بجهاز آخر" else "The account is linked to another device."
+        ClientFailure.BANNED -> if (ar) "تم حظر أو رفض الحساب" else "The account has been banned or rejected."
+        ClientFailure.UPDATE_REQUIRED -> if (ar) "يلزم تحديث التطبيق قبل استخدام الخدمة" else "The app must be updated before using the service."
         else -> if (ar) "تعذر تأكيد حالة الوصول. تحقق من الاتصال ثم أعد المحاولة." else "Could not confirm the access status. Check the connection and try again."
     }
 }
 
 internal fun directCodeError(error: Throwable?): String {
     val ar = LocaleManager.isArabic()
-    return when (error?.message) {
-        "الرمز غير صحيح أو استُخدم مسبقًا" -> if (ar) "رمز التفعيل غير صحيح أو استُخدم مسبقًا. راجعه ثم أعد المحاولة." else "The activation code is incorrect or already used. Check it and try again."
-        "محاولات كثيرة؛ يرجى الانتظار قبل المحاولة مجددًا" -> if (ar) "محاولات كثيرة؛ انتظر قليلًا ثم أعد المحاولة." else "Too many attempts; wait a little, then try again."
-        "هذا الحساب مرتبط بجهاز آخر" -> if (ar) "نُقل حسابك إلى جهاز آخر. سجّل الدخول هنا مجددًا لنقله إلى هذا الجهاز." else "Your account moved to another device. Sign in here again to move it to this device."
-        "انتهت الجلسة؛ سجّل الدخول من جديد" -> if (ar) "انتهت الجلسة؛ سجّل الدخول من جديد ثم أعد إرسال رمز التفعيل." else "Your session ended; sign in again, then resend the activation code."
+    return when (ClientFailure.of(error)) {
+        ClientFailure.CODE_INVALID -> if (ar) "رمز التفعيل غير صحيح أو استُخدم مسبقًا. راجعه ثم أعد المحاولة." else "The activation code is incorrect or already used. Check it and try again."
+        ClientFailure.RATE_LIMITED -> if (ar) "محاولات كثيرة؛ انتظر قليلًا ثم أعد المحاولة." else "Too many attempts; wait a little, then try again."
+        ClientFailure.DEVICE_OTHER -> if (ar) "نُقل حسابك إلى جهاز آخر. سجّل الدخول هنا مجددًا لنقله إلى هذا الجهاز." else "Your account moved to another device. Sign in here again to move it to this device."
+        ClientFailure.SESSION_ENDED -> if (ar) "انتهت الجلسة؛ سجّل الدخول من جديد ثم أعد إرسال رمز التفعيل." else "Your session ended; sign in again, then resend the activation code."
         else -> if (ar) "تعذر إرسال رمز التفعيل. تحقق من الرمز والاتصال ثم أعد المحاولة." else "Could not send the activation code. Check the code and the connection, then try again."
     }
 }

@@ -21,10 +21,17 @@ object MonitoringStarter {
         if (!SupabaseClient.hasSavedSession()) return "no_session"
         // Monitoring without the accessibility service reads no offer (2026-11-13: two drivers «on» with it off).
         if (!app.sabbaq.telemetry.DeviceHealthProbe.accessibilityEnabled(context)) return "no_a11y"
+        // Every refusal known before the start is answered before the wish is written (Gemini 279 #16: the wish, its
+        // heartbeat and the tile said «on» for a start that could never run).
+        if (!Settings.a11yDisclosureAccepted) return "no_disclosure"
         Settings.monitoringWanted = true
         Settings.isActive = true
         val why = KeeperService.resumeOrWhy(context)
-        if (why != null) Settings.isActive = false
+        if (why != null) {
+            Settings.isActive = false
+            // Android's background refusal stays a wish the next app open or boot starts; any other failure is no wish.
+            if (why != "refused") Settings.stopMonitoring("start_failed")
+        }
         return why
     }
 

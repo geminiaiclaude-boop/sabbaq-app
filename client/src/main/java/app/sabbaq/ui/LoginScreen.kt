@@ -801,6 +801,14 @@ internal object TrialError {
         "أعد تسجيل الدخول قبل بدء تجربتك.",
     )
 
+    /** The failure's code first (Gemini 279 #18); a bracketed server code in its message second. */
+    fun kind(error: Throwable?): Kind = when (app.sabbaq.network.ClientFailure.of(error)) {
+        app.sabbaq.network.ClientFailure.TRIAL_REFUSED -> Kind.CANNOT
+        app.sabbaq.network.ClientFailure.SESSION_ENDED -> Kind.RELOGIN
+        app.sabbaq.network.ClientFailure.RATE_LIMITED -> Kind.RATE
+        else -> kind(error?.message)
+    }
+
     fun kind(message: String?): Kind {
         val m = message?.trim().orEmpty()
         val code = Regex("""\[([A-Z0-9-]{3,24})]""").find(m)?.groupValues?.get(1)

@@ -33,7 +33,8 @@ class AuditReport24Test {
     @Test fun n02_the_refused_deletion_names_no_account_class() {
         val ar = "لا يمكن حذف هذا الحساب من التطبيق؛ تواصل مع إدارة سبّاق."
         assertTrue(ar in src("client/src/main/java/app/sabbaq/network/SupabaseClient.kt"))
-        assertEquals("This account cannot be deleted from the app; contact Sabbaq's administration.", DeletionErrorText.shown(ar, ar = false))
+        val refused = app.sabbaq.network.SupabaseWire.ClientRequestException(ar, failure = app.sabbaq.network.ClientFailure.ADMIN_ACCOUNT)
+        assertEquals("This account cannot be deleted from the app; contact Sabbaq's administration.", DeletionErrorText.shown(refused, ar = false))
     }
 
     /** D-01: no «driver» route that nothing reads; D-04: no choice page wrapper. */

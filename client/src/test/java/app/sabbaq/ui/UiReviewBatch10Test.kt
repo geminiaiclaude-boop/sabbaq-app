@@ -22,10 +22,11 @@ class UiReviewBatch10Test {
 
     /** U10: an Arabic server reason is not shown on an English screen. */
     @Test fun u10_deletion_error_language() {
-        assertEquals("This account no longer exists.", DeletionErrorText.shown("لم يعد هذا الحساب موجودًا.", ar = false))
-        assertEquals("Could not delete the account now. Try again shortly.", DeletionErrorText.shown("خطأ غير معروف", ar = false))
-        assertEquals("لم يعد هذا الحساب موجودًا.", DeletionErrorText.shown("لم يعد هذا الحساب موجودًا.", ar = true))
-        assertEquals("Could not delete the receipt photos.", DeletionErrorText.shown("Could not delete the receipt photos.", ar = false))
+        val gone = app.sabbaq.network.SupabaseWire.ClientRequestException("أي نص", failure = app.sabbaq.network.ClientFailure.ACCOUNT_GONE)
+        assertEquals("This account no longer exists.", DeletionErrorText.shown(gone, ar = false))
+        assertEquals("لم يعد هذا الحساب موجودًا.", DeletionErrorText.shown(gone, ar = true))
+        assertEquals("Could not delete the account now. Try again shortly.", DeletionErrorText.shown(IllegalStateException("خطأ غير معروف"), ar = false))
+        assertEquals("Could not delete the account now. Try again shortly.", DeletionErrorText.shown(null, ar = false))
     }
 
     /** U11: «1,500» is fifteen hundred, as the stepper reads it. */

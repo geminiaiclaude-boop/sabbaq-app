@@ -89,7 +89,7 @@ internal object SupabaseWire {
         status.minimumVersionCode == null || status.minimumVersionCode < 1 ->
             ClientRequestException("تعذر التحقق من اشتراكك الآن. حاول مجددًا.")
         BuildConfig.VERSION_CODE < status.minimumVersionCode ->
-            ClientRequestException("يلزم تحديث التطبيق قبل استخدام الخدمة")
+            ClientRequestException("يلزم تحديث التطبيق قبل استخدام الخدمة", failure = ClientFailure.UPDATE_REQUIRED)
         status.serverTime == null || status.validUntil == null ->
             ClientRequestException("تعذر تأكيد مدة اشتراكك الآن. حاول مجددًا.")
         else -> ClientRequestException("الترخيص غير صالح أو انتهت صلاحيته")
@@ -151,5 +151,28 @@ internal object SupabaseWire {
         val http: Int = -1,
         val providerCode: String? = null,
         val detail: String? = null,
+        val failure: ClientFailure? = null,
     ) : Exception(message)
+}
+
+/**
+ * Why a request failed, as a code the screens decide by (Gemini 279 #18: they compared the Arabic sentence, so a reworded
+ * message fell silently to the generic text). The message stays for logs and the diagnostic, never for a decision.
+ */
+internal enum class ClientFailure {
+    SESSION_ENDED, NOT_CONFIRMED_HERE, DEVICE_OTHER, BANNED, INCOMPLETE, UPDATE_REQUIRED, CODE_INVALID, RATE_LIMITED,
+    ADMIN_ACCOUNT, ACCOUNT_BLOCKED, ACCOUNT_GONE, TRIAL_REFUSED;
+
+    companion object {
+        fun of(error: Throwable?): ClientFailure? = when (error) {
+            is SupabaseWire.ClientRequestException -> error.failure
+            is LicenseStateException -> when (error.state) {
+                LicenseState.UNREGISTERED -> INCOMPLETE
+                LicenseState.DEVICE_MISMATCH -> DEVICE_OTHER
+                LicenseState.BANNED, LicenseState.REJECTED -> BANNED
+                else -> null
+            }
+            else -> null
+        }
+    }
 }

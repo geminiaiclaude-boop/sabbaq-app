@@ -1364,6 +1364,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="list_page_of">Page %1$d of %2$d</string>
     <string name="zp_shared_body_each">Places Sabbaq’s administration drew for your city. Each is off until you switch it on, apart from your own zones.</string>
     <string name="login_phone_placeholder">05XXXXXXXX or 07XXXXXXXX</string>
+    <string name="np_close_cd">Close notifications</string>
     <string name="np_clear_all">Clear notifications</string>
     <string name="np_clear_all_q">Clear all notifications?</string>
     <string name="np_clear_all_body">Every notification is removed from this phone, read or not.</string>

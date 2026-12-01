@@ -161,6 +161,11 @@ internal fun NotificationsSheet(onDismiss: () -> Unit, onAction: (NotificationAc
                     if (inbox.items.isNotEmpty()) TextButton(onClick = { askClearAll = true }, modifier = Modifier.testTag("notifications-clear-all")) {
                         Text(stringResource(R.string.np_clear_all))
                     }
+                    // A visible way out of the full-screen sheet (Gemini 279 #17): the phone's back works too, but a
+                    // driver using gesture navigation or a screen reader needs a control to find.
+                    IconButton(onClick = onDismiss, modifier = Modifier.testTag("notifications-close")) {
+                        Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.np_close_cd))
+                    }
                 }
                 if (askClearAll) androidx.compose.material3.AlertDialog(
                     onDismissRequest = { askClearAll = false },

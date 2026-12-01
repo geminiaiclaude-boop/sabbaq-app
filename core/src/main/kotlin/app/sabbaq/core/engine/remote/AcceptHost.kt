@@ -288,7 +288,7 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         if (why != null && !reread && ride?.acceptNode == null) cmd("report") {
             put("kind", "miss"); put("read", id); put("reason", why); missDetail?.let { put("detail", it) }; put("pkg", r.s("pkg"))
         }
-        if (ride?.acceptNode != null) cmd("report") { put("kind", "offer"); put("read", id); put("ride", EngineCode.encodeRide(ride, index)); put("source", "host") }
+        if (ride?.acceptNode != null) cmd("report") { put("kind", "offer"); put("read", id); put("ride", EngineCode.encodeRide(ride, index, cfg)); put("source", "host") }
         val outcomes = ArrayList<PendingOutcome>()
         val action = flow.onFrame(ride, cfg, fromRoot = true, isJeeny = app == RideApp.JEENY, parseMs = 0L,
             frameDetectedMs = frame.detectedAtMs, verify = { runCatching { verify() }.getOrDefault(PostAcceptOutcome.Inconclusive) },
@@ -298,7 +298,7 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
             // The trip screen says which ride app it is (the phone's onTripScreen; audit 10 UPG-05: the package sent none).
             is FlowAction.Idle -> cmd("report") { put("kind", "idle"); put("reason", action.reason); put("app", app.name) }
             is FlowAction.Rejected -> cmd("report") {
-                put("kind", "rejected"); put("read", id); put("ride", EngineCode.encodeRide(action.ride, index))
+                put("kind", "rejected"); put("read", id); put("ride", EngineCode.encodeRide(action.ride, index, cfg, action.decision))
                 put("decision", decisionJson(action.decision)); put("first", action.firstTimeForThisOffer)
             }
             is FlowAction.Tap -> {
@@ -307,7 +307,7 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
                 setPlanned(p)
                 // The zone stage needs the phone's location and place cache: asked of the phone before the tap.
                 if (cfg.zoneStageOn) {
-                    p.zonesRide = EngineCode.encodeRide(action.ride, index)
+                    p.zonesRide = EngineCode.encodeRide(action.ride, index, cfg, action.decision)
                     askZones(p)
                 } else sendTap(p, cfg)
             }
@@ -737,7 +737,7 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         }
     }
 
-    private fun rideWithoutNode(r: ParsedRide): JsonObject = EngineCode.encodeRide(r, emptyMap())
+    private fun rideWithoutNode(r: ParsedRide): JsonObject = EngineCode.encodeRide(r, emptyMap(), config())
 
     private fun JsonArrayBuilder.startAfter(accepted: RideApp) {
         val cfg = config()
