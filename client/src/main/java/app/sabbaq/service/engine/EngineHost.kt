@@ -77,6 +77,8 @@ class EngineHost(
         fun onMainThreadLate(lagMs: Long, spans: String)
         /** Android cancelled a tap's stroke before it lifted (audit 32-01). */
         fun onGestureCancelled() {}
+        /** A coordinate touch was held back: another window covered the accept button (audit 33-19). */
+        fun onTouchOccluded() {}
         fun onPendingOutcome(outcome: PendingOutcome)
         fun onIdle(reason: String)
         /** A trip screen of [app] was read (the window cycle's "active_ride"; null when the package did not say whose). */
@@ -1184,6 +1186,13 @@ class EngineHost(
         // The gate (monitoring on, disclosure accepted, licence, no forced update) again at the last moment: the aim
         // above reads the screen, and the driver may have stopped or the licence ended since the tap was decided.
         if (offerTouch && !allowed()) return false
+        // A heads-up, a call or another app's bubble over the accept button would take the touch (audit 33-19): no touch
+        // then; the ladder goes on to its next step, and an accessibility click reaches the button under any window.
+        val (ax, ay) = aimed ?: (x.toInt() to y.toInt())
+        if (offerTouch && occludedAt(ax, ay)) {
+            listener.onTouchOccluded()
+            return false
+        }
         app.sabbaq.fleet.FloatingBubble.letTouchesThrough()
         // A stroke at a negative point, or with no duration, throws on the main thread: clamped, and built inside the guard.
         val (px, py) = TapStyle.onScreen(aimed?.first?.toFloat() ?: x, aimed?.second?.toFloat() ?: y)
@@ -1201,6 +1210,22 @@ class EngineHost(
             }, main).also { if (it) gestureHeldUntil = held }
         }.getOrDefault(false)
     }
+
+    /**
+     * Whether a window above the ride app's covers ([x], [y]) (audit 33-19): any window layered over the ride app's own
+     * window whose bounds hold the point, except Sabbaq's bubble, which lets touches through before each touch.
+     */
+    private fun occludedAt(x: Int, y: Int): Boolean = runCatching {
+        val windows = service.windows
+        val ride = windows.firstOrNull { w -> appOf(runCatching { w.root?.packageName?.toString() }.getOrNull(), config()) != null } ?: return false
+        val rect = android.graphics.Rect()
+        windows.any { w ->
+            if (w.layer <= ride.layer || w.id == ride.id) return@any false
+            if (runCatching { w.root?.packageName?.toString() }.getOrNull() == service.packageName) return@any false
+            w.getBoundsInScreen(rect)
+            rect.contains(x, y)
+        }
+    }.getOrDefault(false)
 
     /**
      * Until when the last gesture holds its finger down: a new gesture before then cancels it on Android, so its tap never

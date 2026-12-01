@@ -166,6 +166,10 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         TelemetryRepository.trace(TelemetryStage.ACCEPT_DISPATCHED, "gesture_cancelled", provider = provider)
     }
 
+    override fun onTouchOccluded() {
+        TelemetryRepository.trace(TelemetryStage.ACCEPT_DISPATCHED, "occluded_by_upper_window", provider = provider)
+    }
+
     /** The cause for an unconfirmed tap: a stroke Android cancelled after the tap went out comes first. */
     private fun unconfirmedCause(p: PendingRide, otherwise: String): String = when {
         gestureCancelledAtMs != 0L && gestureCancelledAtMs >= p.clickedAtMs -> "gesture_refused"
