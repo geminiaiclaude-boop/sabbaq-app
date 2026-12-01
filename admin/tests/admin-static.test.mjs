@@ -31,7 +31,11 @@ test('the administration app is an Android module of the build', () => {
     assert.match(readFileSync(join(repo, 'admin', 'src', 'main', 'AndroidManifest.xml'), 'utf8'), /app\.sabbaq\.admin\.AdminActivity/);
 });
 
-test('the handbook names the app as the only administration', () => {
+// The administration is its own app since 2026-11-23 (audit 25 N-05): the handbook says so, the old wording of a
+// panel inside the drivers' app is gone, and the module really is that app.
+test('the handbook names the separate administration app as the only administration', () => {
     const handbook = readFileSync(join(repo, 'docs', 'MAINTAINERS_HANDBOOK.md'), 'utf8');
-    assert.match(handbook, /لوحة الإدارة داخل التطبيق هي الوحيدة/);
+    assert.match(handbook, /الإدارة الوحيدة هي تطبيق الإدارة المستقل `app\.sabbaq\.admin`/);
+    assert.doesNotMatch(handbook, /لوحة الإدارة داخل التطبيق هي الوحيدة/);
+    assert.match(readFileSync(join(repo, 'admin', 'build.gradle.kts'), 'utf8'), /applicationId = "app\.sabbaq\.admin"/);
 });
