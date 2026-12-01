@@ -53,9 +53,9 @@ object ReceiptImage {
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         // Halved while the long side is still past the bound (audit 03 N-04: a 3199-pixel photo stayed whole, about
-        // 41 MB, and was scaled after); the result is at most twice the bound before the final scaling.
+        // 41 MB): decoded at most at the bound, then scaled to it.
         var sample = 1
-        while (max(bounds.outWidth, bounds.outHeight) / sample > MAX_SIDE * 2) sample *= 2
+        while (max(bounds.outWidth, bounds.outHeight) / sample > MAX_SIDE) sample *= 2
         val decoded = resolver.openInputStream(uri)?.use {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
         } ?: return null

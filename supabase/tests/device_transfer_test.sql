@@ -454,3 +454,5 @@ reset role; select set_config('request.jwt.claim.sub', '', false); select set_co
 \ir feature_switches_test.sql
 reset role; select set_config('request.jwt.claim.sub', '', false); select set_config('request.path', '', false);
 \ir maps_upload_key_test.sql
+reset role; select set_config('request.jwt.claim.sub', '', false); select set_config('request.path', '', false);
+\ir gemini279_server_test.sql

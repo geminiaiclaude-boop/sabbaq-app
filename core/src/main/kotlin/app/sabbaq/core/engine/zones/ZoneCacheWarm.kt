@@ -308,6 +308,11 @@ object ZoneCacheWarm {
         return byName.map { (name, pts) -> ZoneName(name, pts, outsideByName[name] ?: 0) }.sortedBy { it.name }
     }
 
+    /** [a] and [b] as one list with one row per name: their points together, the crossing counts added. */
+    fun mergeNames(a: List<ZoneName>, b: List<ZoneName>): List<ZoneName> =
+        (a + b).groupBy { it.name }.map { (name, rows) -> ZoneName(name, rows.flatMap { it.points }, rows.sumOf { it.outside }) }
+            .sortedBy { it.name }
+
     /**
      * The city's districts (its outlines on the phone, offline) that reach into the zone, by each of their names (audit
      * 31-06: only the address cache was read): a district with corners outside it crosses the zone.

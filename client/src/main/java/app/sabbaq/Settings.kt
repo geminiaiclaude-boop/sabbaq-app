@@ -244,7 +244,8 @@ object Settings {
         runCatching {
             val e = prefs().edit().putLong(KEY_SUBSCRIPTION_ENDS_AT, next.ends).putLong(KEY_NEWEST_SEEN, next.newest)
                 .putLong(KEY_ANCHOR_WALL, next.anchorWall).putLong(KEY_ANCHOR_ELAPSED, next.anchorElapsed).putInt(KEY_ANCHOR_BOOT, next.anchorBoot)
-            if (mac != null) e.putString(KEY_GATE_SEAL2, mac).putBoolean(KEY_GATE_SEALED, true)
+            // The first seal goes with the first v2 written (audit 02 C-01): left, deleting v2 had v1 vouch for forged anchors.
+            if (mac != null) e.putString(KEY_GATE_SEAL2, mac).putBoolean(KEY_GATE_SEALED, true).remove(KEY_GATE_SEAL)
             e.apply()
         }
         if (mac != null) gateSealChecked = next.text
@@ -286,7 +287,7 @@ object Settings {
 
     private fun sealNow(s: SealedInputs) {
         val mac = GateSeal.mac(s.text) ?: return
-        runCatching { prefs().edit().putString(KEY_GATE_SEAL2, mac).putBoolean(KEY_GATE_SEALED, true).apply() }
+        runCatching { prefs().edit().putString(KEY_GATE_SEAL2, mac).putBoolean(KEY_GATE_SEALED, true).remove(KEY_GATE_SEAL).apply() }
         gateSealChecked = s.text
     }
 

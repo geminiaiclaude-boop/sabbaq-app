@@ -151,7 +151,10 @@ internal fun ZoneNamesDialog(
     val inside by androidx.compose.runtime.produceState(emptyList<app.sabbaq.core.engine.zones.ZoneName>(), zone) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             // The district outlines on the phone too, offline (audit 31-06).
-            ZoneCacheWarm.namesInside(ZoneStore.cache(), zone.corners()) + ZoneCacheWarm.districtsInside(ZoneStore.districts(), zone.corners())
+            // One row per name, as namesInside keeps it: a district named as a cached place was a second row with the
+            // same key, and the list crashed (Gemini 279 #10).
+            ZoneCacheWarm.mergeNames(ZoneCacheWarm.namesInside(ZoneStore.cache(), zone.corners()),
+                ZoneCacheWarm.districtsInside(ZoneStore.districts(), zone.corners()))
         }
     }
     // The conditions as they are when the button is pressed, not as the dialog opened (M-12).
