@@ -200,6 +200,45 @@ def check_dexes(blobs, sig):
     return hits
 
 
+def load_alignments(so):
+    """The alignments of an ELF library's loadable segments (PT_LOAD), or None when [so] is no ELF file."""
+    if so[:4] != b"\x7fELF":
+        return None
+    is64 = so[4] == 2
+    if is64:
+        phoff, = struct.unpack_from("<Q", so, 0x20)
+        phentsize, phnum = struct.unpack_from("<HH", so, 0x36)
+    else:
+        phoff, = struct.unpack_from("<I", so, 0x1C)
+        phentsize, phnum = struct.unpack_from("<HH", so, 0x2A)
+    out = []
+    for i in range(phnum):
+        at = phoff + i * phentsize
+        if struct.unpack_from("<I", so, at)[0] != 1:
+            continue
+        out.append(struct.unpack_from("<Q", so, at + 48)[0] if is64 else struct.unpack_from("<I", so, at + 28)[0])
+    return out
+
+
+def check_page_size(z, entries):
+    """
+    Every 64-bit ARM library loads on a phone with 16 KB memory pages (Android 15+; Gemini 279 #36): its loadable
+    segments are aligned to 16 KB at least. The libraries are stored compressed (useLegacyPackaging, owner 2026-10-30)
+    and extracted at install, so the ELF alignment is what such a phone needs. Phones with 16 KB pages are all 64-bit;
+    the 32-bit library (libmaplibre, 4 KB in 2.0.4) never runs on one.
+    """
+    hits = []
+    for name in entries:
+        if not (name.startswith("lib/arm64-v8a/") and name.endswith(".so")):
+            continue
+        aligns = load_alignments(z.read(name))
+        if aligns is None:
+            hits.append("%s is no ELF library" % name)
+        elif not aligns or min(aligns) < 16384:
+            hits.append("%s loads with %s-byte alignment: not on 16 KB page phones" % (name, min(aligns) if aligns else 0))
+    return hits
+
+
 def check(apk, sig):
     hits = []
     with zipfile.ZipFile(apk) as z:
@@ -214,6 +253,7 @@ def check(apk, sig):
             if not manifest & {"app.sabbaq.driver", "app.sabbaq.driver.debug"}:
                 hits.append("the manifest is not the drivers' app (app.sabbaq.driver)")
             hits += ["manifest names %r" % s for s in sorted(manifest) if ADMIN_COMPONENT.search(s)]
+        hits += check_page_size(z, entries)
         dexes = [n for n in entries if re.match(r"classes\d*\.dex$", n)]
         if not dexes:
             return hits + ["no classes.dex in the APK"]
