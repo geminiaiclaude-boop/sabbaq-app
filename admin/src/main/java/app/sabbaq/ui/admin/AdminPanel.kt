@@ -81,7 +81,7 @@ enum class PaymentsPart { REQUESTS, REVENUE, CODES, BANK }
 enum class CommsPart { SUPPORT, NOTIFICATIONS, ANNOUNCEMENTS, SOCIAL, ROAD_ALERTS }
 
 /** The sub-pages of «الإعدادات». */
-enum class SettingsPart { OFFER, ENGINE, REFERRALS, RELEASES, PLACES, LEARNING, PROFILES, ADMINS, AUDIT }
+enum class SettingsPart { SWITCHES, OFFER, ENGINE, REFERRALS, RELEASES, PLACES, LEARNING, PROFILES, ADMINS, AUDIT }
 
 /** What one section asks another to open: a driver's diagnosis, a notification to one driver, a chat. */
 sealed interface AdminRequest {
@@ -487,7 +487,7 @@ private fun AdminWorkspace(session: AdminSession) {
                 }
                 AdminSection.DIAGNOSIS -> AdminTelemetrySection(session, consume, open)
                 AdminSection.SETTINGS -> Column(Modifier.fillMaxSize()) {
-                    AdminSubTabs(listOf(SettingsPart.OFFER to stringResource(R.string.adm_sec_policy), SettingsPart.ENGINE to (stringResource(R.string.ad_remote_engine)), SettingsPart.REFERRALS to (stringResource(R.string.ad_referrals_2)),
+                    AdminSubTabs(listOf(SettingsPart.SWITCHES to stringResource(R.string.ad_switches_tab), SettingsPart.OFFER to stringResource(R.string.adm_sec_policy), SettingsPart.ENGINE to (stringResource(R.string.ad_remote_engine)), SettingsPart.REFERRALS to (stringResource(R.string.ad_referrals_2)),
                         SettingsPart.RELEASES to (stringResource(R.string.ad_releases)), SettingsPart.PLACES to (stringResource(R.string.ad_places)),
                         SettingsPart.LEARNING to (stringResource(R.string.ad_learning)), SettingsPart.PROFILES to stringResource(R.string.adm_sec_profiles),
                         SettingsPart.ADMINS to (stringResource(R.string.ad_administrators)), SettingsPart.AUDIT to (stringResource(R.string.ad_audit_log))),
@@ -495,6 +495,7 @@ private fun AdminWorkspace(session: AdminSession) {
                         badge = { if (it == SettingsPart.LEARNING) h?.learningWaiting ?: 0 else 0 })
                     Box(Modifier.weight(1f)) {
                         pages.SaveableStateProvider("settings-" + settingsPart.name) { when (settingsPart) {
+                            SettingsPart.SWITCHES -> AdminSwitchesSection(session)
                             SettingsPart.OFFER -> AdminPolicySection(session, PolicyPart.OFFER)
                             SettingsPart.ENGINE -> AdminEngineSection(session)
                             SettingsPart.REFERRALS -> AdminPolicySection(session, PolicyPart.REFERRALS)

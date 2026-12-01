@@ -1164,4 +1164,16 @@
     <string name="ad_shell_section">Administration</string>
     <string name="ad_shell_logout_text">You will leave the administration panel on this phone; nothing changes for the drivers.</string>
     <string name="ad_shell_logout_btn">Sign out</string>
+    <string name="ad_switches_tab">Switches</string>
+    <string name="ad_switches_title">Feature switches</string>
+    <string name="ad_switches_sub">Everything the administration turns on or off, in one place; each switch writes the setting its own card writes.</string>
+    <string name="ad_switches_loading">Loading…</string>
+    <string name="ad_switches_retry">Retry</string>
+    <string name="ad_switches_load_failed">Could not load the switches.</string>
+    <string name="ad_switches_failed">Could not change the switch.</string>
+    <string name="ad_switches_done">Saved.</string>
+    <string name="ad_switches_on_q">Turn on «%1$s» for every driver now?</string>
+    <string name="ad_switches_off_q">Turn off «%1$s» for every driver now?</string>
+    <string name="ad_switches_turn_on">Turn on</string>
+    <string name="ad_switches_turn_off">Turn off</string>
 </resources>

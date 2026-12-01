@@ -23,6 +23,12 @@ object AdminErrors {
         "blocked_phone" to ("الرقم في قائمة الحظر." to "The number is on the block list."),
         "still_blocked_by_other" to ("رُفع حظره، لكنه ما زال مرفوضًا: جواله أو رقمه أو بصمته مشتركة مع حساب محظور آخر. ارفع حظر ذلك الحساب." to "The block was lifted, but the account is still refused: its phone, number or fingerprint is shared with another blocked account. Lift that account's block."),
         "full_admin_only" to ("هذا الإجراء لمدير كامل الصلاحيات فقط." to "Only a full administrator does this."),
+        // 0165: a switch turned on before what it needs is there.
+        "needs_google_key" to ("ضع مفتاح Google أولًا في «الإعدادات ← المناطق والمواقع ← تحديد المواقع»." to "Set the Google key first in Settings → Places → Geocoding."),
+        "needs_google_geocode" to ("شغّل «تحديد العناوين بـGoogle» أولًا." to "Turn on «Google address lookup» first."),
+        "needs_bank_details" to ("أكمل بيانات التحويل لهذه الدولة أولًا (الآيبان أو CliQ واسم المستفيد) في «المدفوعات ← التحويل البنكي»." to "Complete this country’s transfer details first (IBAN or CliQ and the beneficiary) in Payments → Bank transfer."),
+        "needs_message" to ("اكتب رسالة الصيانة باللغتين أولًا في بطاقة «وضع الصيانة»." to "Write the maintenance message in both languages first in the «Maintenance notice» card."),
+        "unknown_switch" to ("مفتاح غير معروف لهذا الخادم؛ حدّث تطبيق الإدارة." to "A switch this server does not know; update the administration app."),
         "reserved_note" to ("الملاحظة لا تبدأ بكلمة «autoheal»: هذه البادئة للإصلاح الذاتي وحده." to "A note never starts with «autoheal»: that prefix is the self-repair's own."),
         "self_grant" to ("لا يمدّد مدير محدود الصلاحيات اشتراك حسابه بنفسه." to "A limited administrator does not extend their own account."),
         "driver_blocked" to ("الحساب محظور أو مرفوض؛ ارفع الحظر أو أعد تفعيله قبل إضافة أيام." to "The account is blocked or refused; lift the block or reactivate it before adding days."),

@@ -1164,4 +1164,16 @@
     <string name="ad_shell_section">الإدارة</string>
     <string name="ad_shell_logout_text">ستخرج من لوحة الإدارة على هذا الجوال، ولا يتغير شيء عند السائقين.</string>
     <string name="ad_shell_logout_btn">الخروج</string>
+    <string name="ad_switches_tab">المفاتيح</string>
+    <string name="ad_switches_title">مفاتيح الميزات</string>
+    <string name="ad_switches_sub">كل ما تشغّله الإدارة أو تطفئه في مكان واحد؛ كل مفتاح يكتب الإعداد نفسه الذي تكتبه بطاقته.</string>
+    <string name="ad_switches_loading">جارٍ التحميل…</string>
+    <string name="ad_switches_retry">إعادة المحاولة</string>
+    <string name="ad_switches_load_failed">تعذر تحميل المفاتيح.</string>
+    <string name="ad_switches_failed">تعذر تغيير المفتاح.</string>
+    <string name="ad_switches_done">حُفظ.</string>
+    <string name="ad_switches_on_q">تشغيل «%1$s» لكل السائقين الآن؟</string>
+    <string name="ad_switches_off_q">إيقاف «%1$s» لكل السائقين الآن؟</string>
+    <string name="ad_switches_turn_on">تشغيل</string>
+    <string name="ad_switches_turn_off">إيقاف</string>
 </resources>
