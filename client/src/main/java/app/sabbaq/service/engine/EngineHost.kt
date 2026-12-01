@@ -665,7 +665,7 @@ class EngineHost(
                     put("provider", action.ride.provider); put("pending", true)
                 }
                 if (held) { giveUp(action.pending); listener.onIdle("hook_hold") }
-                else scheduleTap(action, detectedAtMs, cfg, height, app == RideApp.JEENY, waits.detail(parseMs, action.pending.delayMs))
+                else scheduleTap(action, detectedAtMs, cfg, height, app == RideApp.JEENY, waits.detail(parseMs, action.pending.delayMs), waits.eventLagMs)
             }
         }
     }
@@ -752,7 +752,8 @@ class EngineHost(
     /** The tap being sent, its package-chosen methods and whether it went out yet: one state (TapSession, audit 09 P2-1). */
     private val tapSession = app.sabbaq.core.engine.TapSession()
 
-    private fun scheduleTap(action: FlowAction.Tap, detectedAtMs: Long, cfg: EngineConfig, height: Int, isJeeny: Boolean, waits: String? = null) {
+    private fun scheduleTap(action: FlowAction.Tap, detectedAtMs: Long, cfg: EngineConfig, height: Int, isJeeny: Boolean, waits: String? = null,
+                            eventLagMs: Long = -1L) {
         lastAimMs = -1L
         val pending = action.pending
         val target = action.ride.acceptNode
@@ -784,8 +785,10 @@ class EngineHost(
         val finish = { method: String ->
             tappedBy = pending to method
             val aimed = lastAimMs.takeIf { it >= 0 }?.let { ",am=${it.coerceAtMost(99_999L)}" }.orEmpty()
-            listener.onTap(action.ride, action.decision, pending, method, SystemClock.elapsedRealtime() - detectedAtMs,
-                waits?.let { app.sabbaq.core.engine.WaitLog.join(ladderDetail(), it + aimed) } ?: ladderDetail())
+            val sinceFrame = SystemClock.elapsedRealtime() - detectedAtMs
+            listener.onTap(action.ride, action.decision, pending, method, sinceFrame,
+                waits?.let { app.sabbaq.core.engine.WaitLog.join(ladderDetail(), app.sabbaq.core.engine.WaitLog.endToEnd(eventLagMs, sinceFrame) + it + aimed) }
+                    ?: ladderDetail())
             if (isJeeny && action.ride.destination == null) lateCapture(pending, cfg, height)
             val held = lastLadder?.first == TapLadder.Answer.LATE
             val next = PostClickRetry.afterTap(method, pending, target != null, held, cfg.policy.switches.postClickRetry)

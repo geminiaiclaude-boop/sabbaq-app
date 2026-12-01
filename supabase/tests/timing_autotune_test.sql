@@ -25,6 +25,24 @@ select gen_random_uuid(), now(), 'dadadadadadadada', 'sabbaq', '2.0.6-20261120.1
 from generate_series(0, 59) i;
 
 select pg_temp.expect_ta((select count(*) = 60 and min(pa) = 30 and max(pa) = 59 from private.timing_samples(7) where provider = 'jeeny'), 'the taps are read');
+-- 0178 (Gemini 279 #35): builds before e2e send none; then a third of the taps carry it, first of the waits.
+select pg_temp.expect_ta((select taps = 0 and p50 is null from private.timing_e2e(7) where provider = 'jeeny'), 'no e2e from builds without it');
+update public.offer_telemetry_events set detail = 'a=yes,r=0,ck=12,e2e=' || (200 + (abs(hashtext(event_id::text)) % 3) * 100) || ',' || substring(detail from 'ph=.*')
+where correlation_id = 'dadadadadadadada' and abs(hashtext(event_id::text)) % 3 = 0;
+select pg_temp.expect_ta((select taps between 1 and 59 and p50 = 200 from private.timing_e2e(7) where provider = 'jeeny'), 'the e2e taps are read');
+select pg_temp.expect_ta((select count(*) = 60 from private.timing_samples(7) where provider = 'jeeny'), 'and the waits of those taps still are');
+insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values ('17800000-0000-0000-0000-0000000000a1', 'g178@example.test', '{}', '{}') on conflict do nothing;
+insert into public.admins (user_id) values ('17800000-0000-0000-0000-0000000000a1') on conflict do nothing;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '17800000-0000-0000-0000-0000000000a1', false);
+select set_config('request.path', '', false);
+select set_config('g178.report', public.admin_timing_report(7)::text, false);
+reset role;
+select pg_temp.expect_ta((select (a ->> 'e2e_p50')::numeric = 200 and (a ->> 'e2e_taps')::int > 0
+    from jsonb_array_elements(current_setting('g178.report')::jsonb -> 'apps') a where a ->> 'provider' = 'jeeny'), 'the card gets the e2e line');
+delete from public.admins where user_id = '17800000-0000-0000-0000-0000000000a1';
+delete from auth.users where id = '17800000-0000-0000-0000-0000000000a1';
+select set_config('request.jwt.claim.sub', '', false);
 select pg_temp.expect_ta(private.timing_tuned(array[30, 40, 59], 400) between 70 and 90, '95th percentile + 20 ms, to the next 10');
 select pg_temp.expect_ta(private.timing_autotune() like 'rolled_out:%', 'a wait far from what the field needs is rolled out');
 select pg_temp.expect_ta((select (body #>> '{timing,price_hold_ms}')::int = 80 and note like 'autotune:%' and status = 'rollout' and rollout_pct = 100

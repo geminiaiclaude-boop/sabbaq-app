@@ -120,3 +120,14 @@ class Gemini279DistrictLevelTest {
         assertEquals("a city with municipalities alone still answers", "بلدية الملز", app.sabbaq.core.engine.zones.DistrictMatch.find("x, بلدية الملز", onlyMunicipal)?.name)
     }
 }
+
+/** #35 (audit 31-04): the tap carries its whole time from the ride app's event, within the 96 characters. */
+class Gemini279EndToEndTest {
+    @Test fun n35_e2e_is_the_event_lag_plus_the_frame_to_the_tap() {
+        assertEquals("e2e=312,", WaitLog.endToEnd(12, 300))
+        assertEquals("a frame from no event names no e2e", "", WaitLog.endToEnd(-1, 300))
+        val waits = WaitLog(99_999, 99_999, 99_999, 99_999, 99).eventLag(99_999).queued(99_999).root(99_999).detail(99_999, 99_999)
+        val d = WaitLog.join("a=late,r=1,ck=99999", WaitLog.endToEnd(99_999, 99_999) + waits)
+        assertTrue(d, d.contains("e2e=99999,") && d.length <= WaitLog.MAX_DETAIL)
+    }
+}

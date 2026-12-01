@@ -18,6 +18,8 @@ data class TimingApp(
     val priceHoldMs: Long?, val destinationHoldMs: Long?, val priceHoldTuned: Long?, val destinationHoldTuned: Long?,
     /** The server sends these too (0110), and they were dropped (audit 21 MED-06.1). */
     val priceP90: Double? = null, val destinationP90: Double? = null, val readsP90: Double? = null, val inForce: String? = null,
+    /** From the ride app's event to the tap (0178; audit 31-04): the taps that carry it, and its median and 90%. */
+    val e2eTaps: Long = 0L, val e2eP50: Double? = null, val e2eP90: Double? = null,
 )
 
 data class AdminTimingReport(val days: Int, val apps: List<TimingApp>, val autotune: Boolean)
@@ -48,6 +50,7 @@ object TimingReport {
                 priceHoldTuned = a.num("price_hold_tuned")?.toLong(), destinationHoldTuned = a.num("destination_hold_tuned")?.toLong(),
                 priceP90 = a.num("price_p90"), destinationP90 = a.num("destination_p90"), readsP90 = a.num("reads_p90"),
                 inForce = (a["in_force"] as? JsonPrimitive)?.contentOrNull ?: (a["in_force"] as? JsonObject)?.toString(),
+                e2eTaps = a.long("e2e_taps"), e2eP50 = a.num("e2e_p50"), e2eP90 = a.num("e2e_p90"),
             )
         },
         autotune = (o["autotune"] as? JsonPrimitive)?.booleanOrNull ?: true,
@@ -60,6 +63,9 @@ object TimingReport {
     fun rows(a: TimingApp): List<Pair<String, String>> = buildList {
         add(t("النقرات", "Taps") to t("${a.taps} من ${app.sabbaq.ui.ArabicCount.drivers(a.drivers.toInt())}", "${a.taps} by ${app.sabbaq.ui.ArabicCount.drivers(a.drivers.toInt())}"))
         add(t("من ظهور العرض إلى النقر", "Offer to tap") to t("الوسيط ${ms(a.tapP50)} · 90% أسرع من ${ms(a.tapP90)}", "median ${ms(a.tapP50)} · 90% under ${ms(a.tapP90)}"))
+        // With the event's own delay before Sabbaq saw the screen; builds before 0178 send no such number.
+        if (a.e2eTaps > 0) add(t("من حدث تطبيق الرحلات إلى النقر", "Ride app event to tap") to t("الوسيط ${ms(a.e2eP50)} · 90% أسرع من ${ms(a.e2eP90)} · ${a.e2eTaps} نقرة",
+            "median ${ms(a.e2eP50)} · 90% under ${ms(a.e2eP90)} · ${a.e2eTaps} taps"))
         add(t("انتظار الأجرة", "Fare wait") to t("${a.priceWaits} نقرة انتظرت (${pct(a.priceWaits, a.taps)}) · المعمول ${a.priceHoldMs ?: "—"} م.ث",
             "${a.priceWaits} taps waited (${pct(a.priceWaits, a.taps)}) · in force ${a.priceHoldMs ?: "—"} ms"))
         if (a.priceArrivals > 0) add(t("متى ظهرت الأجرة", "When the fare showed") to t("الوسيط ${ms(a.priceP50)} · 90% قبل ${ms(a.priceP90)} · 95% قبل ${ms(a.priceP95)} · المقترح ${a.priceHoldTuned ?: "—"} م.ث",

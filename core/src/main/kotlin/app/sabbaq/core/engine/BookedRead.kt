@@ -109,6 +109,14 @@ data class WaitLog(val priceMs: Long = 0L, val destinationMs: Long = 0L, val zon
     private fun c(ms: Long) = ms.coerceIn(0L, 99_999L)
 
     companion object {
+        /**
+         * From the ride app's event to the tap sent (audit 31-04 «e2e_ms»): the event's lag before the frame plus the frame
+         * to the tap. The tap's latency starts at the frame, so a slow event delivery never showed in it. First of the
+         * waits, so the 96 characters keep it; nothing when the frame came from no event (a re-read, a timer).
+         */
+        fun endToEnd(eventLagMs: Long, sinceFrameMs: Long): String =
+            if (eventLagMs < 0 || sinceFrameMs < 0) "" else "e2e=${(eventLagMs + sinceFrameMs).coerceIn(0L, 99_999L)},"
+
         /** The tap ladder's words ("a=…,r=…,ck=…") and then the waits, or the waits alone. */
         fun join(ladder: String?, waits: String): String = fit(if (ladder.isNullOrEmpty()) waits else "$ladder,$waits")
 

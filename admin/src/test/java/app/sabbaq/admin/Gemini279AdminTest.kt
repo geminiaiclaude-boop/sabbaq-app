@@ -30,3 +30,18 @@ class Gemini279AdminTest {
         assertFalse(shared.contains("driver_read_at") || shared.contains("driverReadAt"))
     }
 }
+
+/** #35 (0178): the timing card shows the tap's whole time from the ride app's event, and nothing for builds without it. */
+class Gemini279TimingE2eTest {
+    private fun report(extra: String) = TimingReport.parse(kotlinx.serialization.json.Json.parseToJsonElement(
+        """{"days":7,"apps":[{"provider":"jeeny","taps":40,"drivers":3,"tap_p50":250,"tap_p90":880$extra}]}""") as kotlinx.serialization.json.JsonObject)
+
+    @Test fun n35_the_event_to_tap_line() {
+        val with = report(",\"e2e_taps\":30,\"e2e_p50\":270,\"e2e_p90\":910").apps.single()
+        assertEquals(30L, with.e2eTaps)
+        assertTrue(TimingReport.rows(with).any { it.second.contains("270") && it.second.contains("910") })
+        val without = report("").apps.single()
+        assertEquals(0L, without.e2eTaps)
+        assertEquals(TimingReport.rows(without).size + 1, TimingReport.rows(with).size)
+    }
+}
