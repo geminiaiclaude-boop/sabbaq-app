@@ -165,10 +165,13 @@ class ZoneEngine(
                 }
             } else {
                 queueOnce(dest!!)
+                // The map's markers are a guess at the way, not the destination: the screen map may be turned to the car's
+                // heading, and an unknown destination never rejects by a guess (rule 1.5; Gemini 279 #24). Pointing away
+                // is the unknown destination it is: only the driver's «reject when unknown» rejects it, under its own name.
                 when (direction(config, dLat, dLng, ride)) {
                     DirectionVerdict.INSIDE_DIRECTION -> Unit
-                    DirectionVerdict.OUTSIDE_DIRECTION -> return ZoneOutcome("outside_dest_zone_bearing", diag)
-                    DirectionVerdict.INCONCLUSIVE -> if (config.destZonesRejectOnUnknown) return ZoneOutcome("dest_zone_unknown_reject", diag)
+                    DirectionVerdict.OUTSIDE_DIRECTION, DirectionVerdict.INCONCLUSIVE ->
+                        if (config.destZonesRejectOnUnknown) return ZoneOutcome("dest_zone_unknown_reject", diag)
                 }
             }
         }

@@ -46,6 +46,8 @@ object SampleReplay {
         val destination: String? = null, val payment: Payment = Payment.UNKNOWN,
         /** The accept control's bounds and the screen's height, for the tap-target gate. */
         val acceptBounds: app.sabbaq.core.Bounds? = null, val height: Int = 0,
+        /** What the screen was taken for and why (ScreenClassifier), for the replay's report. */
+        val screen: ScreenClassifier.ScreenVerdict? = null,
     ) {
         val offer: Boolean get() = accept
     }
@@ -136,7 +138,7 @@ object SampleReplay {
         }.getOrElse { miss = "error"; null }
         return Outcome(ride?.acceptNode != null, ride?.minutes, ride?.price, ride?.isActiveRide == true, miss, profile,
             ride?.destination?.takeIf { ride.acceptNode != null }, ride?.payment ?: Payment.UNKNOWN,
-            ride?.acceptNode?.let { runCatching { it.bounds() }.getOrNull() }, height)
+            ride?.acceptNode?.let { runCatching { it.bounds() }.getOrNull() }, height, ScreenClassifier.classify(ride, miss))
     }
 
     /**

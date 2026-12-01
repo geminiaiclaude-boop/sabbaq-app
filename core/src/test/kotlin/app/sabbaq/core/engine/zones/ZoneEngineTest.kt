@@ -318,7 +318,10 @@ class ZoneEngineTest {
         val north = ParsedRide(price = 20.0, minutes = 4, destination = "مكان مجهول", markers = markers)
         val env = Env(doubleArrayOf(24.75, 46.70))
         assertNull("the map points north, the airport zone is north", ZoneEngine(env).evaluate(north, includeCfg.copy(destZonesJson = airport), true, null).rejectReason)
-        assertEquals("outside_dest_zone_bearing", ZoneEngine(env).evaluate(north, includeCfg, true, null).rejectReason)
+        // A way pointing off the zone is a guess, not the destination (Gemini 279 #24): it rejects only by the driver's
+        // «reject when unknown», and never alone.
+        assertNull(ZoneEngine(env).evaluate(north, includeCfg.copy(destZonesRejectOnUnknown = false), true, null).rejectReason)
+        assertEquals("dest_zone_unknown_reject", ZoneEngine(env).evaluate(north, includeCfg.copy(destZonesRejectOnUnknown = true), true, null).rejectReason)
     }
 
     @Test
