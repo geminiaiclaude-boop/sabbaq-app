@@ -319,6 +319,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         val now = SystemClock.elapsedRealtime()
         missedOffers(ride.provider).tapped(now)
         provider = ride.provider
+        // The driver's live speed (audit 33-06): a tap that went out, from the offer read to it.
+        if (!method.startsWith("not_dispatched")) CoexistenceAdvisor.speed.add(latencyMs)
         if (method.startsWith("not_dispatched")) {
             DiagnosisRepository.funnel.notDispatched(method.substringAfter(':', "unknown"))
             sampleActiveWindow("not_sent_" + method.substringAfter(':', "unknown"))

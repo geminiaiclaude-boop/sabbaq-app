@@ -540,6 +540,8 @@
     <string name="odl_filter_unconfirmed">Not confirmed</string>
     <string name="odl_filter_empty">Nothing here in the last seven days.</string>
     <string name="odl_fix_condition">Change the condition that turned it down</string>
+    <string name="coex_notice">%1$d other accessibility service(s) that tap automatically are on. Two services on the same app slow down one another and can cancel one another’s taps.</string>
+    <string name="speed_badge">⚡ Sabbaq speed on your phone: %1$d ms</string>
     <string name="noi_arm">Inspect the next offer screen (once)</string>
     <string name="noi_waiting">Waiting for the next offer (up to 10 minutes). Its screen is kept on this phone only.</string>
     <string name="noi_title">The offer screen Sabbaq read</string>

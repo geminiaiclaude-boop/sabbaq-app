@@ -547,6 +547,8 @@
     <string name="odl_filter_unconfirmed">لم يتأكد</string>
     <string name="odl_filter_empty">لا شيء هنا في آخر سبعة أيام.</string>
     <string name="odl_fix_condition">عدّل الشرط الذي رفضه</string>
+    <string name="coex_notice">خدمات وصول أخرى تنقر تلقائيًا مفعّلة: %1$d. خدمتان على التطبيق نفسه تبطئان قراءة بعضهما وقد تلغي إحداهما نقرة الأخرى.</string>
+    <string name="speed_badge">⚡ سرعة سبّاق على جوالك: %1$d م.ث</string>
     <string name="noi_arm">فحص شاشة العرض التالي (مرة واحدة)</string>
     <string name="noi_waiting">بانتظار العرض التالي (حتى 10 دقائق). تُحفظ شاشته على هذا الجوال فقط.</string>
     <string name="noi_title">شاشة العرض كما قرأها سبّاق</string>

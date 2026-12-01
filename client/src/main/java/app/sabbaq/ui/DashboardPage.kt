@@ -319,6 +319,7 @@ internal fun DashboardPage(
     val missing = (readiness + power).filterNot { it.ready }
     if (missing.isNotEmpty()) MissingPermissionsCard(missing, Modifier.sabbaqEntrance(1))
     TodayStatsStrip(onOpen = onOpenHistory, modifier = Modifier.sabbaqEntrance(2))
+    AcceptSpeedBadge()
     AvoidBandsBadge(onOpen = onOpenFilters)
     // Always on the dashboard, whether monitoring runs or not: the control works in both states.
     FloatingControlButton(Modifier.sabbaqEntrance(2))
