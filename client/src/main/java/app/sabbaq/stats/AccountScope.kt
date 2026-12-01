@@ -26,6 +26,7 @@ object AccountScope {
             if (switched(previous, key)) {
                 val stats = OfferStatsStore.clear(context)
                 val log = OfferDecisionLogStore.clear(context)
+                WinLedger.clear(context)
                 // A store that could not be wiped keeps the old owner, so the next answer tries again.
                 if (!stats || !log) return
             }

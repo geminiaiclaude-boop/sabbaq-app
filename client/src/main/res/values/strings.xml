@@ -547,6 +547,14 @@
     <string name="odl_filter_unconfirmed">Not confirmed</string>
     <string name="odl_filter_empty">Nothing here in the last seven days.</string>
     <string name="odl_fix_condition">Change the condition that turned it down</string>
+    <string name="goal_title">Today’s goal</string>
+    <string name="goal_progress">%1$s of %2$s (%3$d%%)</string>
+    <string name="goal_none">Accepted today: %1$s. Set a goal to follow it.</string>
+    <string name="goal_set">Set a daily goal</string>
+    <string name="goal_change">Change the goal</string>
+    <string name="goal_amount">Goal for the day (fares)</string>
+    <string name="win_locked">Taken with the screen locked: %1$d</string>
+    <string name="win_fastest">Fastest tap today: %1$d ms</string>
     <string name="shift_title">Shifts</string>
     <string name="shift_sub">Different limits for different hours, switched by themselves. Your own conditions come back when no shift holds.</string>
     <string name="shift_add">Add a shift</string>

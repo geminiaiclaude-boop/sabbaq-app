@@ -101,6 +101,16 @@ object OfferStatsStore {
         updateDayLocked(today) { it.recordAccepted() }
     }
 
+    /** A confirmed accept with its fare, screen state and tap speed (WinLedger, audit 33-14). */
+    fun recordWin(fare: Double?, locked: Boolean, tapMs: Long?) = synchronized(lock) {
+        val today = LocalDate.now()
+        rollLocked(today)
+        updateDayLocked(today) { it.recordWin(fare, locked, tapMs) }
+    }
+
+    /** Today's record, or null before the store is ready. */
+    fun today(): OfferStatsDay? = synchronized(lock) { runCatching { daily[LocalDate.now()] }.getOrNull() }
+
     private fun updateDayLocked(today: LocalDate, update: (OfferStatsDay) -> OfferStatsDay) {
         requireInitialized()
         val current = daily[today] ?: OfferStatsDay(today.format(isoDate))

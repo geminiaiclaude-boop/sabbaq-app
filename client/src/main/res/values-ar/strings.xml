@@ -554,6 +554,14 @@
     <string name="odl_filter_unconfirmed">لم يتأكد</string>
     <string name="odl_filter_empty">لا شيء هنا في آخر سبعة أيام.</string>
     <string name="odl_fix_condition">عدّل الشرط الذي رفضه</string>
+    <string name="goal_title">هدف اليوم</string>
+    <string name="goal_progress">%1$s من %2$s (%3$d%%)</string>
+    <string name="goal_none">قُبل اليوم: %1$s. ضع هدفًا لتتابعه.</string>
+    <string name="goal_set">ضع هدفًا يوميًا</string>
+    <string name="goal_change">تغيير الهدف</string>
+    <string name="goal_amount">هدف اليوم (أجرة)</string>
+    <string name="win_locked">قُبل والشاشة مقفلة: %1$d</string>
+    <string name="win_fastest">أسرع نقرة اليوم: %1$d م.ث</string>
     <string name="shift_title">الورديات</string>
     <string name="shift_sub">حدود مختلفة لساعات مختلفة تتبدل وحدها. تعود شروطك متى لم تكن وردية تعمل.</string>
     <string name="shift_add">إضافة وردية</string>

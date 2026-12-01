@@ -12,6 +12,10 @@ data class OfferStatsDay(
     val rejectionsByReason: Map<String, Long> = emptyMap(),
     /** Offers that met the driver's conditions, once each (OfferLedger); days saved before it load as 0. */
     val matchedOffers: Long = 0,
+    /** The confirmed accepts' fares added up, those taken with the screen locked or off, and the fastest tap (audit 33-14). */
+    val acceptedFare: Double = 0.0,
+    val lockedAccepts: Long = 0,
+    val fastestTapMs: Long = 0,
 ) {
     fun recordVisible(): OfferStatsDay = copy(visibleOffers = visibleOffers.increment())
 
@@ -30,6 +34,14 @@ data class OfferStatsDay(
     }
 
     fun recordAccepted(): OfferStatsDay = copy(acceptedOffers = acceptedOffers.increment())
+
+    /** One confirmed accept with what is known of it: the fare, a locked or dark screen, the tap's speed. */
+    fun recordWin(fare: Double?, locked: Boolean, tapMs: Long?): OfferStatsDay = copy(
+        acceptedOffers = acceptedOffers.increment(),
+        acceptedFare = acceptedFare + (fare?.takeIf { it.isFinite() && it > 0.0 && it < 100_000.0 } ?: 0.0),
+        lockedAccepts = if (locked) lockedAccepts.increment() else lockedAccepts,
+        fastestTapMs = tapMs?.takeIf { it in 1..60_000 }?.let { t -> if (fastestTapMs == 0L) t else minOf(fastestTapMs, t) } ?: fastestTapMs,
+    )
 
     private fun Long.increment(): Long = if (this == Long.MAX_VALUE) this else this + 1
 }

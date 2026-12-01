@@ -390,7 +390,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
                 if (p.tapX > 0 && p.tapY > 0) { Settings.lastConfirmedTapX = p.tapX; Settings.lastConfirmedTapY = p.tapY }
                 record(DiagnosticStage.CONFIRMATION_CONFIRMED, now, if (outcome.late) app.sabbaq.core.engine.OfferFlow.LATE_TRIP_CONFIRMED else "post_click_confirmed")
                 runCatching { OfferDecisionLogStore.recordOutcome(provider, DecisionLogOutcome.ACCEPTED_CONFIRMED) }
-                runCatching { OfferStatsStore.recordAcceptedConfirmed() }
+                runCatching { app.sabbaq.stats.WinLedger.confirmed(this, p.reportPrice, (p.clickedAtMs - p.detectedAtMs).takeIf { it >= 0 }) }
                 val fare = p.reportPrice?.let { BigDecimal.valueOf(it) }
                 runCatching { NotificationCenter.postAcceptedRide(fare, null, provider) }
                 OfferEvents.accepted(fare, null, provider)

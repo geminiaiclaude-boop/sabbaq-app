@@ -19,6 +19,8 @@ object Settings {
 
     @Volatile
     private var appContext: Context? = null
+    /** The application context once Settings is set up (for paths with no context of their own, as the notification accept). */
+    val context: Context? get() = appContext
 
     fun init(context: Context) {
         appContext = context.applicationContext

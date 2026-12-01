@@ -320,6 +320,7 @@ internal fun DashboardPage(
     if (missing.isNotEmpty()) MissingPermissionsCard(missing, Modifier.sabbaqEntrance(1))
     TodayStatsStrip(onOpen = onOpenHistory, modifier = Modifier.sabbaqEntrance(2))
     AcceptSpeedBadge()
+    DailyGoalCard()
     AvoidBandsBadge(onOpen = onOpenFilters)
     ActiveShiftBadge()
     // Always on the dashboard, whether monitoring runs or not: the control works in both states.
