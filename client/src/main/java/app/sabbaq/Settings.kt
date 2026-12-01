@@ -112,6 +112,11 @@ object Settings {
         }
 
     /** The secret of the reminder's «شغّل سبّاق» now shown; empty = none (PausedOfferReminder.takeStartToken). */
+    /** This phone's tap methods and their confirmations (AdaptiveTapOrder.export), kept across restarts. */
+    var adaptiveTapCounts: String
+        get() = runCatching { prefs().getString("adaptive_tap_counts", "") ?: "" }.getOrDefault("")
+        set(value) { runCatching { prefs().edit().putString("adaptive_tap_counts", value).apply() } }
+
     var reminderStartToken: String
         get() = runCatching { prefs().getString("reminder_start_token", "") ?: "" }.getOrDefault("")
         set(value) { runCatching { prefs().edit().putString("reminder_start_token", value).apply() } }

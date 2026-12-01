@@ -60,3 +60,28 @@ class Gemini279CoreTest {
         assertTrue(NeedlessHold.destinationCanChange(unread, config, isBolt = false))
     }
 }
+
+/** #25 (audit 09 P2-2): the stages before the read are measured, and the tap order learns from this phone's confirmations. */
+class Gemini279TapOrderTest {
+    @Test fun n25_the_waits_name_every_stage_and_stay_in_96_characters() {
+        val w = WaitLog().eventLag(12).queued(3).root(8).queued(99).aimed(1)
+        val d = w.detail(20, 0)
+        assertTrue(d, d.contains(",el=12") && d.contains(",qw=3") && d.contains(",rm=8") && d.contains(",am=1"))
+        val long = WaitLog.join("a=yes,r=1,ck=99999", WaitLog(99_999, 99_999, 99_999, 99_999, 99).eventLag(99_999).queued(99_999).root(99_999).detail(99_999, 99_999))
+        assertTrue(long.length <= WaitLog.MAX_DETAIL)
+        assertFalse("never a word cut in half", long.endsWith("="))
+    }
+
+    @Test fun n25_a_method_moves_ahead_only_when_surely_better() {
+        AdaptiveTapOrder.clear()
+        val base = TapRules.DEFAULT_METHODS
+        repeat(10) { AdaptiveTapOrder.record("semantic", confirmed = it < 5); AdaptiveTapOrder.record("gesture", confirmed = it < 6) }
+        assertEquals("6 of 10 against 5 of 10 proves nothing", base, AdaptiveTapOrder.order(base))
+        repeat(60) { AdaptiveTapOrder.record("semantic", confirmed = it % 5 == 0); AdaptiveTapOrder.record("gesture", confirmed = it % 10 != 0) }
+        assertEquals("gesture", AdaptiveTapOrder.order(base).first())
+        val saved = AdaptiveTapOrder.export()
+        AdaptiveTapOrder.clear(); AdaptiveTapOrder.import(saved)
+        assertEquals("kept across a restart", "gesture", AdaptiveTapOrder.order(base).first())
+        AdaptiveTapOrder.clear()
+    }
+}

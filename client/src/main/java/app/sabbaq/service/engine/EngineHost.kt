@@ -105,6 +105,8 @@ class EngineHost(
     @Volatile private var zoneWake: ZoneWake? = null
 
     init {
+        // This phone's learned tap order, as its last taps left it (AdaptiveTapOrder).
+        app.sabbaq.core.engine.AdaptiveTapOrder.import(app.sabbaq.Settings.adaptiveTapCounts)
         app.sabbaq.service.zones.ZoneStore.onSettled = { text ->
             postSafe("zone_settled") {
                 val w = zoneWake
@@ -320,7 +322,8 @@ class EngineHost(
         if (contentChange && flow.pending == null && !flow.lastRootReadWasActiveRide) {
             if (!allowed()) return
             if (!config().instantTurbo) {
-                bookRootRead(ReadFrame(now))
+                // The event's age when the engine took it (Gemini 279 #25 `el`): the main thread's own lateness.
+                bookRootRead(ReadFrame(now, waits = app.sabbaq.core.engine.WaitLog().eventLag(SystemClock.uptimeMillis() - event.eventTime)))
                 return
             }
         }
@@ -405,8 +408,9 @@ class EngineHost(
             inFlight.forEach { it.set(true) }
             inFlight.add(abort)
         }
+        val booked = frame.copy(bookedAtUptime = SystemClock.uptimeMillis())
         try {
-            readerPool.execute { runBookedRead(frame, abort, cfg, height) }
+            readerPool.execute { runBookedRead(booked, abort, cfg, height) }
         } catch (_: RejectedExecutionException) {
             synchronized(bookingLock) { bookedFrame = null; inFlight.remove(abort) }
         }
@@ -438,8 +442,10 @@ class EngineHost(
         null
     }
 
-    private fun runBookedRead(frame: ReadFrame, abort: AbortFlag, cfg: EngineConfig, height: Int) {
+    private fun runBookedRead(booked: ReadFrame, abort: AbortFlag, cfg: EngineConfig, height: Int) {
         val start = SystemClock.uptimeMillis()
+        // Its wait for the reader thread (`qw`) and, below, getting the window's root (`rm`).
+        var frame = if (booked.bookedAtUptime >= 0) booked.copy(waits = booked.waits.queued(start - booked.bookedAtUptime)) else booked
         synchronized(bookingLock) { bookedFrame = null }
         var root: AccessibilityNodeInfo? = null
         var parsed: ParsedRide? = null
@@ -450,8 +456,10 @@ class EngineHost(
             // While a tap waits for its confirmation the active window can be another app's (a heads-up, the keyboard,
             // a messenger: 3 of 7 unconfirmed taps, 2026-11-11..13) and the ride app's trip screen sits behind it.
             var fromBackground = false
+            val rootStart = SystemClock.uptimeMillis()
             root = if (flow.pending != null) rideAppRoot(cfg)?.also { (_, behind) -> fromBackground = behind }?.first
                 else activeOrFrontRideRoot(cfg)
+            frame = frame.copy(waits = frame.waits.root(SystemClock.uptimeMillis() - rootStart))
             val app = root?.let { appOf(it.packageName?.toString(), cfg) }
             if (root != null && app != null) {
                 val idle = if (frame.abandons < OfferFlow.MAX_BOOKED_READ_ABANDONS) start + cfg.policy.timing.bookedReadIdleBudgetMs else 0L
@@ -745,6 +753,7 @@ class EngineHost(
     private val tapSession = app.sabbaq.core.engine.TapSession()
 
     private fun scheduleTap(action: FlowAction.Tap, detectedAtMs: Long, cfg: EngineConfig, height: Int, isJeeny: Boolean, waits: String? = null) {
+        lastAimMs = -1L
         val pending = action.pending
         val target = action.ride.acceptNode
         if (target == null && !cfg.hasBlindCoords) { giveUp(pending); return }
@@ -773,8 +782,10 @@ class EngineHost(
         val retake = cfg.policy.timing.retakeAfterMs
         if (retake > 0L) main.postDelayed(safe("retake") { if (flow.pending === pending && allowed()) bookRootRead(ReadFrame(SystemClock.elapsedRealtime())) }, retake + delayMs + 10L)
         val finish = { method: String ->
+            tappedBy = pending to method
+            val aimed = lastAimMs.takeIf { it >= 0 }?.let { ",am=${it.coerceAtMost(99_999L)}" }.orEmpty()
             listener.onTap(action.ride, action.decision, pending, method, SystemClock.elapsedRealtime() - detectedAtMs,
-                waits?.let { app.sabbaq.core.engine.WaitLog.join(ladderDetail(), it) } ?: ladderDetail())
+                waits?.let { app.sabbaq.core.engine.WaitLog.join(ladderDetail(), it + aimed) } ?: ladderDetail())
             if (isJeeny && action.ride.destination == null) lateCapture(pending, cfg, height)
             val held = lastLadder?.first == TapLadder.Answer.LATE
             val next = PostClickRetry.afterTap(method, pending, target != null, held, cfg.policy.switches.postClickRetry)
@@ -997,7 +1008,11 @@ class EngineHost(
         val cfg = config()
         val height = service.resources.displayMetrics.heightPixels
         val started = SystemClock.uptimeMillis()
-        val out = TapLadder.run(node, point, methods ?: tapSession.currentMethods.takeIf { fromPlan } ?: cfg.policy.tap.methods,
+        // The built-in order as this phone's confirmations ranked it (AdaptiveTapOrder); a policy's own order is its word.
+        val order = cfg.policy.tap.methods.let { m ->
+            if (cfg.policy.switches.adaptiveTapOrder && m == app.sabbaq.core.engine.TapRules.DEFAULT_METHODS) app.sabbaq.core.engine.AdaptiveTapOrder.order(m) else m
+        }
+        val out = TapLadder.run(node, point, methods ?: tapSession.currentMethods.takeIf { fromPlan } ?: order,
             click = { cappedClick(it, cfg.policy.timing.semanticCapMs) },
             parentOk = { ScreenProfiles.parentAllowed(it, cfg.policy.tap.maxTargetShare, height) },
             gesture = { x, y, w, h -> styledGesture(x.toFloat(), y.toFloat(), w, h, offerTouch) },
@@ -1242,7 +1257,15 @@ class EngineHost(
     internal class HostOffer(val identity: Int, val decidedAtMs: Long)
     internal var hostOffer: HostOffer? = null
 
+    /** The last touch's aim check in ms (`am`, Gemini 279 #25), sent with its tap; -1 before any. */
+    @Volatile private var lastAimMs = -1L
+
     internal fun aimOfferTouch(x: Int, y: Int): Pair<Int, Int>? {
+        val started = SystemClock.uptimeMillis()
+        try { return aimOfferTouchNow(x, y) } finally { lastAimMs = SystemClock.uptimeMillis() - started }
+    }
+
+    private fun aimOfferTouchNow(x: Int, y: Int): Pair<Int, Int>? {
         val cfg = config()
         val root = activeOrFrontRideRoot(cfg) ?: return null
         val pkg = root.packageName?.toString()
@@ -1391,7 +1414,23 @@ class EngineHost(
         if (accepted != null && allowed() && config().tripModeEnabled && config().policy.switches.tripMode) tripMode.start(accepted, config().policy)
     }
 
+    /** The method that sent the pending tap, for the learned order (AdaptiveTapOrder). */
+    @Volatile private var tappedBy: Pair<PendingRide, String>? = null
+
     private fun handleOutcome(outcome: PendingOutcome) {
+        // Only a tap the ride app confirmed or plainly let go counts; a new offer over it says nothing of the method.
+        tappedBy?.takeIf { it.first === outcome.pending }?.let { (_, method) ->
+            tappedBy = null
+            val confirmed = when (outcome) {
+                is PendingOutcome.Confirmed -> true
+                is PendingOutcome.Disappeared, is PendingOutcome.ConfirmationTimeout -> false
+                is PendingOutcome.NewOfferAppeared -> null
+            }
+            if (confirmed != null) {
+                app.sabbaq.core.engine.AdaptiveTapOrder.record(method, confirmed)
+                app.sabbaq.Settings.adaptiveTapCounts = app.sabbaq.core.engine.AdaptiveTapOrder.export()
+            }
+        }
         if (outcome is PendingOutcome.Confirmed) {
             playAcceptTone()
             val accepted = RideApp.entries.firstOrNull { it.name.equals(outcome.pending.provider, ignoreCase = true) }

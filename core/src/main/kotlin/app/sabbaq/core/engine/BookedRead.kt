@@ -42,6 +42,8 @@ data class ReadFrame(
     val zoneHolds: Int = 0,
     /** What this change waited for so far, sent with its tap (WaitLog). */
     val waits: WaitLog = WaitLog(),
+    /** When the read was booked (uptime), for its wait for the reader thread (`qw`); -1 when not booked. */
+    val bookedAtUptime: Long = -1L,
 ) {
     /** The read gave up on the idle budget: the next one runs without it. */
     fun afterAbandon(): ReadFrame = copy(abandons = abandons + 1, waits = waits.read())
@@ -58,12 +60,15 @@ data class ReadFrame(
  * offer to tap took 294 ms at the median and the tap itself 18 ms, with nothing saying what the rest waited for).
  * `ph` the fare's waits, `dh` the destination's, `zh` the place lookup's, `rr` the half-read offer's pauses, `rd` the
  * deciding read, `n` the reads, `sd` the driver's own smart delay; every number in milliseconds, capped at 99 999.
+ * The stages before the read (Gemini 279 #25): `el` the event's age when the engine took it, `qw` the booked read's wait
+ * for the reader thread, `rm` getting the window's root, `am` the touch's aim check; each only when measured.
  */
 data class WaitLog(val priceMs: Long = 0L, val destinationMs: Long = 0L, val zoneMs: Long = 0L, val rereadMs: Long = 0L, val reads: Int = 1,
                    /** When the fare and the destination waited for actually showed, ms after the offer; -1 when never waited for or never shown. */
                    val priceArrivedMs: Long = -1L, val destinationArrivedMs: Long = -1L,
                    /** A pause waited for the fare / the destination, whichever part its time was counted to (audit N-9). */
-                   val priceWaited: Boolean = false, val destinationWaited: Boolean = false) {
+                   val priceWaited: Boolean = false, val destinationWaited: Boolean = false,
+                   val eventLagMs: Long = -1L, val queueWaitMs: Long = -1L, val rootMs: Long = -1L, val aimMs: Long = -1L) {
     /**
      * The decided frame [ride], [elapsedMs] after the offer: a fare or destination this offer waited for and has now is
      * recorded as arrived then (`pa`, `da`), what the server tunes the waits by (0110). One that never showed stays -1.
@@ -74,6 +79,11 @@ data class WaitLog(val priceMs: Long = 0L, val destinationMs: Long = 0L, val zon
             elapsedMs.coerceAtLeast(0L) else destinationArrivedMs)
 
     fun read(): WaitLog = copy(reads = reads + 1)
+    /** The first measure of a stage is kept: a reread's own queue or root is not this offer's first wait. */
+    fun eventLag(ms: Long): WaitLog = if (eventLagMs >= 0) this else copy(eventLagMs = ms.coerceAtLeast(0L))
+    fun queued(ms: Long): WaitLog = if (queueWaitMs >= 0) this else copy(queueWaitMs = ms.coerceAtLeast(0L))
+    fun root(ms: Long): WaitLog = if (rootMs >= 0) this else copy(rootMs = ms.coerceAtLeast(0L))
+    fun aimed(ms: Long): WaitLog = if (ms < 0) this else copy(aimMs = ms)
     fun reread(ms: Long): WaitLog = copy(rereadMs = rereadMs + ms.coerceAtLeast(0L), reads = reads + 1)
     fun zone(ms: Long): WaitLog = copy(zoneMs = zoneMs + ms.coerceAtLeast(0L), reads = reads + 1)
     /** The one pause that waited for both is the longer one's; the other part waited nothing more. */
@@ -92,12 +102,22 @@ data class WaitLog(val priceMs: Long = 0L, val destinationMs: Long = 0L, val zon
     fun detail(readMs: Long, smartDelayMs: Long): String =
         "ph=${c(priceMs)},dh=${c(destinationMs)},zh=${c(zoneMs)},rr=${c(rereadMs)},rd=${c(readMs)},n=${reads.coerceIn(0, 99)},sd=${c(smartDelayMs)}" +
             (if (priceArrivedMs >= 0) ",pa=${c(priceArrivedMs)}" else if (priceMs > 0 || priceWaited) ",pc=1" else "") +
-            (if (destinationArrivedMs >= 0) ",da=${c(destinationArrivedMs)}" else if (destinationMs > 0 || destinationWaited) ",dc=1" else "")
+            (if (destinationArrivedMs >= 0) ",da=${c(destinationArrivedMs)}" else if (destinationMs > 0 || destinationWaited) ",dc=1" else "") +
+            (if (eventLagMs >= 0) ",el=${c(eventLagMs)}" else "") + (if (queueWaitMs >= 0) ",qw=${c(queueWaitMs)}" else "") +
+            (if (rootMs >= 0) ",rm=${c(rootMs)}" else "") + (if (aimMs >= 0) ",am=${c(aimMs)}" else "")
 
     private fun c(ms: Long) = ms.coerceIn(0L, 99_999L)
 
     companion object {
         /** The tap ladder's words ("a=…,r=…,ck=…") and then the waits, or the waits alone. */
-        fun join(ladder: String?, waits: String): String = if (ladder.isNullOrEmpty()) waits else "$ladder,$waits"
+        fun join(ladder: String?, waits: String): String = fit(if (ladder.isNullOrEmpty()) waits else "$ladder,$waits")
+
+        /** The server keeps 96 characters of a detail: whole words are dropped from the end, never cut in half. */
+        const val MAX_DETAIL = 96
+        fun fit(detail: String): String {
+            if (detail.length <= MAX_DETAIL) return detail
+            val cut = detail.lastIndexOf(',', MAX_DETAIL)
+            return if (cut > 0) detail.substring(0, cut) else detail.take(MAX_DETAIL)
+        }
     }
 }

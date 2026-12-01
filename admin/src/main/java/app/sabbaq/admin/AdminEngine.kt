@@ -798,6 +798,7 @@ object AdminEngine {
         "trip_mode" -> "وضع الرحلة"
         "setup_moves" -> "التنقل في إعدادات الجوال"
         "notification_accept" -> "القبول من إشعار العرض (الشاشة مطفأة أو مقفلة)"
+        "adaptive_tap_order" -> "ترتيب طرق النقر يتعلّمه الجوال من تأكيداته"
         else -> key
     } else key.replace('_', ' ')
 
