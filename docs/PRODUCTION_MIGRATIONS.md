@@ -152,3 +152,8 @@ with the header `x-ops-token` (a free cron service, or a GitHub Actions schedule
 - الجدول `private.release_upload_key` ودالة `public.release_upload_authorized`؛ بصمة رمز الرفع فقط (الرمز في `C:\Tools\sabbaq-ops\release_token.txt` وفي Drive ‹Recovery-Kit/sabbaq-ops›).
 - نُشرت دالة Edge `release-upload` (v1، بلا JWT): تكتب `releases/sabbaq-<الاسم>.apk` جديدًا فقط ولا تستبدل ملفًا.
 - تحقق: رُفعت 2.0.4-20261114.2044 بها، والملف العام 200 وبصمته e5ce4191…f901a2 مطابقة.
+
+## 2026-12-01 — 0174_fast_build_checks و0175_app_stats_cache (شكوى المالك: «الإحصائيات» 7 أيام والشهر «تعذر التحميل»)
+- السبب: `private.app_build_ran` لكل صف تليمتري (دالة security definer تستدعي PL/pgSQL بكتلة استثناء) ≈4 ث للاستعمال الواحد، والشهر يقرأ 60 يومًا (250 ألف صف)، فيتجاوز مهلة الطلب 8 ث.
+- 0174: الدوال صارت SQL تُدمج في المستدعي (`app_code_of` بلا استثناء، `min_code_at` من سجل الحد الأدنى بـCASE يُعاد كتابته عند تغيّره)؛ الشرط وحده 4.2 ث ← 0.68 ث، و7 أيام 2.4–2.8 ث.
+- 0175: الأسبوع والشهر (للأسطول ولكل نسخة) تحسبهما مهمة `app_stats_cache` كل 15 دقيقة، واللوحة تقرأ النسخة الأحدث من 30 دقيقة، وإلا تحسب مباشرة كما كانت. تحقق: الأسبوع والشهر ونسخة 2.0.4 بالشهر في 8 م.ث بدور مدير.
