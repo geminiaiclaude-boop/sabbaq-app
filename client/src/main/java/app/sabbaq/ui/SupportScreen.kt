@@ -464,7 +464,7 @@ private fun SupportBubble(
                 SupportDelivery.SENT -> if (showTime) {
                     Text(time, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                     if (mine) {
-                        val read = SupportConversation.readByOther(message, thread)
+                        val read = SupportConversation.readByAdmin(message, thread)
                         val readCd = stringResource(if (read) R.string.sup_read else R.string.sup_delivered)
                         Text(if (read) "✓✓" else "✓", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
                             color = if (read) colors.primary else colors.onSurfaceVariant,

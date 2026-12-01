@@ -93,14 +93,15 @@ class SupportConversationTest {
     }
 
     @Test
-    fun `read ticks come from the other side's read time`() {
-        val thread = SupportThread(driverReadAtEpochMs = 5_000, adminReadAtEpochMs = 2_000)
-        assertTrue(SupportConversation.readByOther(SupportMessage("a", SupportSender.DRIVER, "x", 1_000), thread))
-        assertFalse(SupportConversation.readByOther(SupportMessage("b", SupportSender.DRIVER, "x", 3_000), thread))
-        assertTrue(SupportConversation.readByOther(SupportMessage("c", SupportSender.ADMIN, "x", 4_000), thread))
+    fun `read ticks come from the administration's read time`() {
+        val thread = SupportThread(adminReadAtEpochMs = 2_000)
+        assertTrue(SupportConversation.readByAdmin(SupportMessage("a", SupportSender.DRIVER, "x", 1_000), thread))
+        assertFalse(SupportConversation.readByAdmin(SupportMessage("b", SupportSender.DRIVER, "x", 3_000), thread))
+        assertFalse("the driver's app never answers for the driver's own reading",
+            SupportConversation.readByAdmin(SupportMessage("c", SupportSender.ADMIN, "x", 1_000), thread))
         assertFalse("a message still sending is never read",
-            SupportConversation.readByOther(SupportMessage("d", SupportSender.DRIVER, "x", 1_000, SupportDelivery.SENDING), thread))
-        assertFalse(SupportConversation.readByOther(SupportMessage("e", SupportSender.DRIVER, "x", 1_000), SupportThread()))
+            SupportConversation.readByAdmin(SupportMessage("d", SupportSender.DRIVER, "x", 1_000, SupportDelivery.SENDING), thread))
+        assertFalse(SupportConversation.readByAdmin(SupportMessage("e", SupportSender.DRIVER, "x", 1_000), SupportThread()))
     }
 
     @Test

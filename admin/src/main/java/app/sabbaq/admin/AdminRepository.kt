@@ -93,6 +93,8 @@ data class AdminConversation(
     val thread: SupportThread,
     /** How many rows the server sent before parsing (audit 19 H-05: a dropped row hid «older messages» at 199). */
     val rowsSent: Int = thread.messages.size,
+    /** When the driver last opened the conversation (audit 23 C-04: the administration's read mark, not the shared code's). */
+    val driverReadAtEpochMs: Long? = null,
 ) {
     val messages: List<SupportMessage> get() = thread.messages
 }
@@ -1334,6 +1336,7 @@ object AdminRepository {
                 correlationId = root.str("last_correlation_id")?.takeIf(AdminDiagnostics.SUPPORT_ID::matches),
                 thread = SupportConversation.parseThread(json, body) ?: SupportThread(),
                 rowsSent = (root["messages"] as? JsonArray)?.size ?: 0,
+                driverReadAtEpochMs = AdminSupportRead.at(root.str("driver_read_at")),
             )
         }
     }

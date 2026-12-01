@@ -69,8 +69,7 @@ data class SupportOutbox(
 data class SupportThread(
     val closed: Boolean = false,
     val messages: List<SupportMessage> = emptyList(),
-    /** When each side last opened the conversation; the other side shows it as «read». */
-    val driverReadAtEpochMs: Long? = null,
+    /** When the administration last opened the conversation: the driver's own messages before it show «read». */
     val adminReadAtEpochMs: Long? = null,
 )
 
@@ -177,7 +176,6 @@ object SupportConversation {
         return SupportThread(
             closed = root.text("status") == "closed",
             messages = messages,
-            driverReadAtEpochMs = root.text("driver_read_at")?.let(::parseInstant)?.toEpochMilli(),
             adminReadAtEpochMs = root.text("admin_read_at")?.let(::parseInstant)?.toEpochMilli(),
         )
     }
@@ -202,13 +200,12 @@ object SupportConversation {
     }
 
     /**
-     * True when the other side opened the conversation after [message] was sent. The thread is the server's one row for
-     * both sides (both read marks), read by one parser in both apps; the driver's screen asks only about its own
-     * messages (audit 23 C-04: kept two-sided on purpose, a second parser would drift).
+     * True when the administration opened the conversation after the driver's [message] was sent. The driver's read
+     * mark is the administration app's own (AdminSupportRead, audit 23 C-04): the shared code never reads it.
      */
-    fun readByOther(message: SupportMessage, thread: SupportThread): Boolean {
-        if (message.delivery != SupportDelivery.SENT) return false
-        val readAt = if (message.sender == SupportSender.DRIVER) thread.adminReadAtEpochMs else thread.driverReadAtEpochMs
+    fun readByAdmin(message: SupportMessage, thread: SupportThread): Boolean {
+        if (message.sender != SupportSender.DRIVER || message.delivery != SupportDelivery.SENT) return false
+        val readAt = thread.adminReadAtEpochMs
         return readAt != null && readAt >= message.createdAtEpochMs
     }
 

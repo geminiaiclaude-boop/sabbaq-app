@@ -610,7 +610,7 @@ private fun AdminSupportBubble(message: SupportMessage, conversation: AdminConve
             fromAdmin -> stringResource(R.string.ad_shell_section)
             else -> stringResource(R.string.ad_driver)
         }
-        val read = fromAdmin && SupportConversation.readByOther(message, conversation.thread)
+        val read = fromAdmin && app.sabbaq.admin.AdminSupportRead.readByDriver(message, conversation.driverReadAtEpochMs)
         val tick = if (!fromAdmin) "" else if (read) (stringResource(R.string.ad_read_by_the_driver)) else " · ✓"
         Text("$who · ${formatDateTime(java.time.Instant.ofEpochMilli(message.createdAtEpochMs))}$tick",
             style = MaterialTheme.typography.labelSmall, color = if (read) colors.primary else colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 6.dp))
