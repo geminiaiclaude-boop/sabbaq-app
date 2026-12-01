@@ -392,8 +392,10 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
                 runCatching { OfferDecisionLogStore.recordOutcome(provider, DecisionLogOutcome.ACCEPTED_CONFIRMED) }
                 runCatching { app.sabbaq.stats.WinLedger.confirmed(this, p.reportPrice, (p.clickedAtMs - p.detectedAtMs).takeIf { it >= 0 }) }
                 val fare = p.reportPrice?.let { BigDecimal.valueOf(it) }
-                runCatching { NotificationCenter.postAcceptedRide(fare, null, provider) }
-                OfferEvents.accepted(fare, null, provider)
+                // The distance the card printed is said with the fare (audit 33-12), not left out.
+                val km = p.pickupKm?.let { BigDecimal.valueOf(it) }
+                runCatching { NotificationCenter.postAcceptedRide(fare, km, provider) }
+                OfferEvents.accepted(fare, km, provider)
                 // A late confirmation already had its zone check when the tap was declared disappeared.
                 if (!outcome.late) ExcludeZoneAlerts.onAccepted(this, p.reportDestination)
             }

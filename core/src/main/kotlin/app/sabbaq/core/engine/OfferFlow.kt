@@ -20,6 +20,8 @@ class PendingRide(
     val tapY: Int = 0,
     /** Ride app of the tapped offer ("jeeny", "bolt", "petra"). */
     val provider: String = "jeeny",
+    /** The distance to the rider the card printed (32-04), said after the accept (audit 33-12). */
+    val pickupKm: Double? = null,
 ) {
     /** Filled by the late capture after the tap when the frame lacked them (the reference engine `late*`). */
     @app.sabbaq.core.Shared var latePrice: Double? = null
@@ -245,7 +247,7 @@ class OfferFlow(
             price = parsed.price, minutes = parsed.minutes, destination = parsed.destination,
             identity = parsed.identity, detectedAtMs = ride.detectedAtMs, clickedAtMs = now + delay, delayMs = delay,
             tapX = saved?.first ?: parsed.clickX, tapY = saved?.second ?: parsed.clickY,
-            provider = parsed.provider,
+            provider = parsed.provider, pickupKm = parsed.pickupKm,
         )
         // The tap still waiting gives way to this one: another offer on screen is what the StillOffer branch calls it too;
         // the same offer (or a blind tap that read none) is the earlier tap's card gone.
