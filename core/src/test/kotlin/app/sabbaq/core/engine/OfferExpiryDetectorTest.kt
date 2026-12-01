@@ -22,8 +22,9 @@ class OfferExpiryDetectorTest {
     }
 
     @Test fun the_ride_app_words_say_gone() {
-        assertTrue(OfferExpiryDetector.found(node(null, node("عذرًا، تم قبول الطلب من سائق آخر"))))
-        assertTrue(OfferExpiryDetector.found(node(null, node("This offer has expired"))))
+        assertTrue(OfferExpiryDetector.found(node(null, node("هذا العرض لم يعد متاحًا"))))
+        assertTrue(OfferExpiryDetector.found(node(null, node("This offer is no longer available"))))
+        assertFalse(OfferExpiryDetector.found(node(null, node("Offer expired!"))))
         assertTrue(OfferExpiryDetector.found(node(null, node("انتهى الوقت")), listOf("انتهى الوقت")))
         assertFalse(OfferExpiryDetector.found(node(null, node("قبول العرض"), node("25.50 ر.س"))))
         assertFalse(OfferExpiryDetector.found(null))
