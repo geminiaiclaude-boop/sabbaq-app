@@ -16,14 +16,20 @@ do $$ begin
     create table if not exists cron.job_run_details (jobid bigint, status text, start_time timestamptz, end_time timestamptz, return_message text);
     insert into cron.job values (1, 'guard_running_now', '*/10 * * * *'), (2, 'cron_watch', '40 */6 * * *'),
         (3, 'stuck', '*/10 * * * *'), (4, 'failed_one', '*/10 * * * *'), (5, 'late', '*/10 * * * *'),
-        (6, 'daily_new', '20 3 * * *'), (7, 'frequent_never', '*/5 * * * *');
+        (6, 'daily_new', '20 3 * * *'), (7, 'frequent_never', '*/5 * * * *'), (8, 'daily_old_never', '30 3 * * *'),
+        (9, 'weeks_old', '*/10 * * * *');
+    -- The scheduler has run for weeks, as in production (0167: the old rule flagged every new daily job then).
+    insert into private.cron_jobs_seen (jobname, first_seen) values ('frequent_never', now() - interval '3 hours'),
+        ('daily_old_never', now() - interval '3 days') on conflict (jobname) do update set first_seen = excluded.first_seen;
     insert into cron.job_run_details values
         (1, 'succeeded', now() - interval '10 minutes', now() - interval '10 minutes' + interval '1 second', ''),
         (1, 'running', now() - interval '2 seconds', null, ''),
         (2, 'running', now() - interval '1 second', null, ''),
         (3, 'running', now() - interval '2 hours', null, ''),
         (4, 'failed', now() - interval '5 minutes', now() - interval '5 minutes', 'boom'),
-        (5, 'succeeded', now() - interval '3 hours', now() - interval '3 hours', '');
+        (5, 'succeeded', now() - interval '3 hours', now() - interval '3 hours', ''),
+        (9, 'succeeded', now() - interval '20 days', now() - interval '20 days', ''),
+        (9, 'succeeded', now() - interval '5 minutes', now() - interval '5 minutes', '');
 end $$;
 
 do $$ begin
@@ -39,5 +45,12 @@ do $$ begin
         'a daily job added today is not reported before its first run');
     perform pg_temp.expect_cw(exists (select 1 from private.cron_stopped_jobs() where jobname = 'frequent_never'),
         'a frequent job that never ran');
+    perform pg_temp.expect_cw(exists (select 1 from private.cron_stopped_jobs() where jobname = 'daily_old_never'),
+        'a daily job seen three days ago that never ran');
+    perform private.cron_watch();
+    perform pg_temp.expect_cw(not exists (select 1 from private.cron_stopped_jobs() where jobname = 'daily_new'),
+        'a daily job first seen now is not stopped, even with the scheduler weeks old');
+    delete from private.cron_jobs_seen;
+    delete from public.driver_notifications where title like 'مهمة مجدولة متوقفة: %';
     drop table cron.job_run_details; drop table cron.job;
 end $$;
