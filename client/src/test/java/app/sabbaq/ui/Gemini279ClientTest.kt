@@ -32,3 +32,25 @@ class Gemini279ClientTest {
         }
     }
 }
+
+/** #30 (audit 24 M-04): the drivers' profile names the start and accept paths, and only serializable companions are kept. */
+class BaselineProfileScopeTest {
+    private val repo = java.io.File("..").canonicalFile
+    private fun file(path: String) = java.io.File(repo, path).readText()
+
+    @Test fun n30_the_profile_and_keep_rules_stay_narrow() {
+        val rules = file("app/src/main/baseline-prof.txt").lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+        for (broad in listOf("Lapp/sabbaq/**;", "HSPLapp/sabbaq/ui/**;->**(**)**", "HSPLapp/sabbaq/network/SupabaseClient;->**(**)**", "HSPLapp/sabbaq/**;->**(**)**")) {
+            assert(broad !in rules) { "broad rule back: $broad" }
+        }
+        // Every class the profile loads at start exists, so a renamed class does not leave a dead line.
+        val sources = java.io.File(repo, "client/src/main/java").walkTopDown().filter { it.extension == "kt" }.map { it.readText() }.joinToString("\n")
+        for (r in rules.filter { it.startsWith("L") }) {
+            val name = r.removePrefix("L").removeSuffix(";").substringAfterLast('/')
+            assert(Regex("""(class|object) $name\b""").containsMatchIn(sources)) { "no class $name for $r" }
+        }
+        val keep = file("client/consumer-rules.pro")
+        assert(!Regex("""-keepclassmembers class app\.sabbaq\.\*\* \{\s*\*\*\* Companion;""").containsMatchIn(keep)) { "every companion kept again" }
+        assert("-keepclassmembers @kotlinx.serialization.Serializable class ** {" in keep)
+    }
+}
