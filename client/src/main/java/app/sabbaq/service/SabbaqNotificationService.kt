@@ -144,10 +144,22 @@ class SabbaqNotificationService : NotificationListenerService() {
         // Opened in front when the driver chose it (audit 31-05): the window, read in the grace below, has the destination.
         if (cfg.bringRideAppToFront) RideForegroundAssist.bring(this, notification.contentIntent, ::send)
         val key = sbn.key
-        val r = Runnable { waitingDecisions.remove(key); runCatching { decide(key, acceptAction.actionIntent, ride) } }
+        // The phone kept awake through the wait and the decision (audit 33-07): a delayed post can freeze in Doze.
+        val wake = runCatching {
+            (getSystemService(POWER_SERVICE) as android.os.PowerManager).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "sabbaq:notif-offer")
+                .apply { setReferenceCounted(false); acquire(WAKE_MAX_MS) }
+        }.getOrNull()
+        val r = Runnable {
+            waitingDecisions.remove(key)
+            try { runCatching { decide(key, acceptAction.actionIntent, ride) } } finally { runCatching { if (wake?.isHeld == true) wake.release() } }
+        }
         // Registered and scheduled in one step on the main thread (audit M-07): the wait is never on the queue unregistered,
         // where a removal of the notification could not reach it.
-        val graceMs = cfg.policy.timing.notifGraceMs
+        // The wait fits what the window could add (audit 33-07): short with the screen off when no rule needs the window.
+        val power = getSystemService(POWER_SERVICE) as? android.os.PowerManager
+        val keyguard = getSystemService(KEYGUARD_SERVICE) as? android.app.KeyguardManager
+        val graceMs = app.sabbaq.core.engine.AdaptiveNotifGrace.ms(cfg.policy.timing.notifGraceMs, SabbaqA11yService.instance != null, ride, cfg,
+            interactive = power?.isInteractive != false, locked = keyguard?.isKeyguardLocked == true)
         main.post {
             waitingDecisions.remove(key)?.let(main::removeCallbacks)
             waitingDecisions[key] = r
@@ -247,6 +259,8 @@ class SabbaqNotificationService : NotificationListenerService() {
     private fun tripTitles(cfg: EngineConfig) = NotificationProof.titles(runCatching { cfg.policy.list("jeeny.active_ride") }.getOrDefault(emptyList()))
 
     companion object {
+        /** The longest the phone is kept awake for one notification offer (wait plus decision). */
+        private const val WAKE_MAX_MS = 2_500L
         /** The listener is bound now (between onListenerConnected and onListenerDisconnected). */
         @Volatile var connected = false
             private set
