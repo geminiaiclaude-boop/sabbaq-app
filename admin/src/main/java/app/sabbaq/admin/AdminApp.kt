@@ -25,6 +25,8 @@ class AdminApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // An administrator signing in here is no driver (audit 18 M2).
+        app.sabbaq.network.SupabaseClient.createsDriverProfile = false
         LocaleManager.restore(this)
         Settings.init(this)
         runCatching { Settings.applyNightMode() }

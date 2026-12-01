@@ -161,11 +161,12 @@ private val LocationStripRed = Color(0xFFD92D20)
 
 /** Location permission and freshness for the zone rules; shown wherever zones are edited. */
 @Composable
-internal fun ZoneLocationNotice(draft: FilterDraft) {
+internal fun ZoneLocationNotice(draft: FilterDraft, forCity: Boolean = false) {
     val location = rememberLocationAccess()
     val requestLocation = location.request
     // A ready place switched on needs the driver's city, so location too (audit 28 H-09).
-    val needsLocation = draft.zonesEnabled || draft.excludeZonesEnabled || draft.smartDestActive ||
+    // The ready places page lists the driver's city's places, so it needs the city before any place is on (H-09).
+    val needsLocation = forCity || draft.zonesEnabled || draft.excludeZonesEnabled || draft.smartDestActive ||
         app.sabbaq.core.engine.zones.SharedZones.parseOff(draft.globalZonesOnJson).isNotEmpty()
     // On the zone pages only (owner, 2026-11-11): just the red strip, a little lighter than the error red, and the
     // whole strip asks for the location when tapped.

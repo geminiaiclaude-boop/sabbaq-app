@@ -218,7 +218,7 @@ internal fun ZoneKindPage(
         stringResource(when (kind) { ZoneKind.GO -> R.string.zk_go_intro; ZoneKind.AVOID -> R.string.zk_avoid_intro; ZoneKind.GOV -> R.string.zk_gov_intro }),
     )
     // The ready places are the driver's city's: without location there is no city, so the notice is shown here too (H-09).
-    ZoneLocationNotice(draft)
+    ZoneLocationNotice(draft, forCity = kind == ZoneKind.GOV)
     notice?.let { (text, warn) ->
         Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("zones-notice"),
             color = if (warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)

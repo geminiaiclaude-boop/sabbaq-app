@@ -24,7 +24,7 @@
     <string name="adm_failed_offline">لا يوجد اتصال بالشبكة؛ تعذر التحقق من صلاحية الإدارة.</string>
     <string name="adm_failed">تعذر التحقق من صلاحية الإدارة الآن. أعد المحاولة بعد قليل.</string>
     <string name="adm_continue">متابعة</string>
-    <string name="adm_lock_unavailable">تعذّر عرض قفل الجوال للتأكيد، فتبقى اللوحة مقفلة. حاول مجددًا أو سجّل الخروج.</string>
+    <string name="adm_lock_unavailable">تعذّر تأكيد هويتك بقفل الجوال، فتبقى اللوحة مقفلة. إن لم يكن للجوال قفل شاشة فضع له رمزًا أو بصمة من الإعدادات، ثم حاول مجددًا.</string>
     <string name="adm_panel_title">لوحة الإدارة</string>
     <string name="adm_panel_sub">راجع الحالة قبل تنفيذ أي إجراء. تُقفل اللوحة بعد 15 دقيقة من عدم النشاط.</string>
     <string name="adm_section_waiting_cd">%1$s، %2$d بانتظارك</string>

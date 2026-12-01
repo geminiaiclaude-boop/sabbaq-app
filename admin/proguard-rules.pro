@@ -27,6 +27,8 @@
 # last update). The engine's classes keep their names for the same reason; the engine itself is published as readable
 # JavaScript (docs/REMOTE_ENGINE_CODE.md), so renaming it here would hide nothing.
 -keepattributes SourceFile,LineNumberTable
+# Line numbers for crash reports, file names hidden (audit 18 H3): every class reads «SourceFile».
+-renamesourcefileattribute SourceFile
 # The readers run here only in the sample replay; the drivers' service and its remote engine do not run in this app.
 -keepnames class app.sabbaq.core.engine.** { *; }
 

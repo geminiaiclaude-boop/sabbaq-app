@@ -988,6 +988,9 @@ object SupabaseClient {
      * يبدأ Google Credential Manager من Activity فقط، ثم يستبدل Google ID token بجلسة
      * Supabase ويفحص إنشاء ملف السائق قبل كشف رمز الجلسة للمستدعي.
      */
+    /** False in the administration app (AdminApp): a sign-in there makes no driver profile and claims no referral. */
+    @Volatile var createsDriverProfile: Boolean = true
+
     suspend fun signInWithGoogle(context: Context): Result<String> = googleSignIn(context).reportedAs("google")
 
     private suspend fun googleSignIn(context: Context): Result<String> {
@@ -1061,11 +1064,14 @@ object SupabaseClient {
             }
             val token = accessTokenFrom(response.body)
                 ?: return@networkCall Result.failure(ClientRequestException((if (LocaleManager.isArabic()) "لم يكتمل تسجيل الدخول. حاول مجددًا." else "Sign-in did not complete. Try again.")))
-            val profile = ensureDriverProfile(token, displayName)
-            if (profile.isFailure) {
-                return@networkCall Result.failure(profile.exceptionOrNull()!!)
+            // The administration app signs in an administrator, never a driver (audit 18 M2): no driver row, no referral.
+            if (createsDriverProfile) {
+                val profile = ensureDriverProfile(token, displayName)
+                if (profile.isFailure) {
+                    return@networkCall Result.failure(profile.exceptionOrNull()!!)
+                }
+                claimPendingReferral(token)
             }
-            claimPendingReferral(token)
             if (!sessions.activate(attempt, token, tokenPairFrom(response.body)?.second, SystemClock.elapsedRealtime())) return@networkCall staleSessionFailure()
             Result.success(token)
         }
@@ -1121,9 +1127,11 @@ object SupabaseClient {
             if (!verify.isSuccessful) return@networkCall httpFailure("phone_access", verify)
             val token = accessTokenFrom(verify.body)
                 ?: return@networkCall Result.failure(ClientRequestException(phoneAccessMessage("server")))
-            val profile = ensureDriverProfile(token, fullName)
-            if (profile.isFailure) return@networkCall Result.failure(profile.exceptionOrNull()!!)
-            claimPendingReferral(token)
+            if (createsDriverProfile) {
+                val profile = ensureDriverProfile(token, fullName)
+                if (profile.isFailure) return@networkCall Result.failure(profile.exceptionOrNull()!!)
+                claimPendingReferral(token)
+            }
             if (!sessions.activate(attempt, token, tokenPairFrom(verify.body)?.second, SystemClock.elapsedRealtime())) return@networkCall staleSessionFailure()
             Result.success(token)
         }

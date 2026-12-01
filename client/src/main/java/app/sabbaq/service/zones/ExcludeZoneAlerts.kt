@@ -81,7 +81,7 @@ object ExcludeZoneAlerts {
         appContext?.let(::restore)
         val app = appContext ?: return
         val precision = cached(address)?.second ?: ExcludeZoneWatch.UNKNOWN_PRECISION_M
-        if (watch.onPlaced(config(), address, lat, lng, precision)) warn(app, address)
+        if (watch.onPlaced(config(), address, lat, lng, precision, ZoneStore.driverLocation())) warn(app, address)
     }
 
     /** The settings the engine runs with: the driver's own plus the administration's shared zones. */

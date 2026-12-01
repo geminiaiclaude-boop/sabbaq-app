@@ -123,8 +123,9 @@ class ExcludeZoneWatch(private val nowMs: () -> Long) {
     }
 
     /** The geocoder path (`Mb.listener`): a freshly placed address that was accepted recently. */
-    fun onPlaced(config: EngineConfig, address: String, lat: Double, lng: Double, precisionM: Double = 0.0): Boolean =
-        address.isNotBlank() && applies(config) && inside(config, lat, lng, precisionM) && acceptedRecently(address) && claimWarning(address)
+    /** [driver]: the shared places near the driver only, as the zone stage applies them (audit 27 M-08). */
+    fun onPlaced(config: EngineConfig, address: String, lat: Double, lng: Double, precisionM: Double = 0.0, driver: DoubleArray? = null): Boolean =
+        address.isNotBlank() && applies(config) && inside(config, lat, lng, precisionM, driver) && acceptedRecently(address) && claimWarning(address)
 
     companion object {
         /** `Mb.connect` delays between attempts. */

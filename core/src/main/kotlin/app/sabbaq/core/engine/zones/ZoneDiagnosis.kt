@@ -73,6 +73,14 @@ object ZoneDiagnosis {
         val unplaced = outcome.rejectReason == null && (outcome.diagnostic == "exclude_zone_unknown_fail_open" || (includeOn && cached == null))
 
         if (!includeOn && !excludeOn) return Report(Where.NO_ZONES, null, cached != null, point, outcome.rejectReason, false)
+        // An alias the driver gave a zone places the destination by its name alone, as the engine does (audit 27 H-04):
+        // never «unplaced» for an offer the engine turned down by the alias.
+        if (excludeOn && config.destExcludeZonesEnabled && ZoneAliases.matches(destination, config.destExcludeZonesJson, config.policy.decision)) {
+            return Report(Where.INSIDE_EXCLUDE, null, cached != null, point, outcome.rejectReason, false)
+        }
+        if (includeOn && ZoneAliases.matches(destination, config.destZonesJson, config.policy.decision)) {
+            return Report(Where.INSIDE_INCLUDE, null, cached != null, point, outcome.rejectReason, false)
+        }
         if (point == null) return Report(Where.UNPLACED, null, false, null, outcome.rejectReason, unplaced)
         // A district is an area: it is in a zone only when it lies wholly inside, as the engine judges it (H-04).
         located.area?.takeIf { cached != null }?.let { ring ->

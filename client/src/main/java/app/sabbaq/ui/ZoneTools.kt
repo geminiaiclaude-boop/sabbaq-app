@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -173,7 +174,8 @@ internal fun ZoneNamesDialog(
             }
             items(suggestions, key = { "s:$it" }) { word ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Checkbox(checked = word in chosen, onCheckedChange = { if (it) chosen += word else chosen -= word })
+                    // A changed choice can be added again (audit 28 M-12).
+                    Checkbox(checked = word in chosen, onCheckedChange = { if (it) chosen += word else chosen -= word; added = false })
                     androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
                         Text(word, style = MaterialTheme.typography.bodyMedium)
                         if (word !in safe) Text(stringResource(R.string.zp_suggest_crossing), style = MaterialTheme.typography.bodySmall,
@@ -248,7 +250,9 @@ internal fun ZoneDiagnosisDialog(draft: FilterDraft, onDismiss: () -> Unit) {
     }
 
     ZoneToolDialog(stringResource(R.string.zp_diag_title), onDismiss) {
-        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Scrolls (audit 28 M-12): the lines, a 220dp map and the buttons do not fit a small phone.
+        Column(Modifier.weight(1f).fillMaxWidth().then(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.zp_diag_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(value = text, onValueChange = { text = it.take(120) }, singleLine = true,
                 label = { Text(stringResource(R.string.zp_diag_dest)) },

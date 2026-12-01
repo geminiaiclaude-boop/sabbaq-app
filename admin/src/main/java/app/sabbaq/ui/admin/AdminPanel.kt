@@ -254,9 +254,12 @@ internal fun rememberDeviceConfirm(onUnavailable: () -> Unit, onConfirmed: () ->
             val keyguard = context.getSystemService(android.app.KeyguardManager::class.java)
             val activity = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
                 .firstOrNull { it is androidx.fragment.app.FragmentActivity } as? androidx.fragment.app.FragmentActivity
-            val allowed = androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK or
+            // A strong biometric or the phone's own lock (audit 18 C2); Android 9–10 take no strong-or-credential pair.
+            val allowed = (if (android.os.Build.VERSION.SDK_INT >= 30) androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+                else androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK) or
                 androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
-            if (keyguard?.isDeviceSecure != true) latest.value()
+            // A phone with no screen lock cannot confirm who holds it: the panel stays locked and says why (audit 18 C2).
+            if (keyguard?.isDeviceSecure != true) latestUnavailable.value()
             else if (activity != null && app.sabbaq.admin.AdminLock.usePrompt(android.os.Build.VERSION.SDK_INT,
                     androidx.biometric.BiometricManager.from(context).canAuthenticate(allowed))) {
                 val prompt = androidx.biometric.BiometricPrompt(activity, androidx.core.content.ContextCompat.getMainExecutor(context),

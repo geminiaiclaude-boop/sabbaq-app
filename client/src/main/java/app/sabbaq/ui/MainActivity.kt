@@ -408,6 +408,8 @@ class MainActivity : AppCompatActivity() {
                 lifecycleScope.launch(kotlinx.coroutines.NonCancellable) { SupabaseClient.revokeSession(pushToken) }
                 Settings.knownSubscriber = false
                 ZoneActivation.clear()
+                // The accepted destinations the excluded-zone alert watches belong to the account that left (audit 28 M-09).
+                runCatching { app.sabbaq.service.zones.ExcludeZoneAlerts.clear(this@MainActivity) }
                 // The account's country zones and its background retries go with it (audit 03 M-06).
                 runCatching { app.sabbaq.fleet.ZonePolicyRepository.forget() }
                 runCatching { app.sabbaq.fleet.BackgroundRetry.cancelAll() }

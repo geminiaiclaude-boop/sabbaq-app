@@ -24,7 +24,7 @@
     <string name="adm_failed_offline">No network connection; admin access could not be verified.</string>
     <string name="adm_failed">Admin access could not be verified now. Try again shortly.</string>
     <string name="adm_continue">Continue</string>
-    <string name="adm_lock_unavailable">This phone could not show its own lock screen, so the panel stays locked. Try again, or sign out.</string>
+    <string name="adm_lock_unavailable">Your identity could not be confirmed with the phone lock, so the panel stays locked. If the phone has no screen lock, set a PIN or fingerprint in its settings, then try again.</string>
     <string name="adm_panel_title">Admin panel</string>
     <string name="adm_panel_sub">Review the status before taking any action. The panel locks after 15 minutes of inactivity.</string>
     <string name="adm_section_waiting_cd">%1$s, %2$d waiting</string>
