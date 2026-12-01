@@ -38,6 +38,13 @@ update public.drivers set created_at = now() - interval '10 days', device_id = '
 update public.drivers set device_id = 'ah-device-1' where id = '58000000-0000-0000-0000-000000000004';
 update public.drivers set created_at = now() - interval '1 day' where id = '58000000-0000-0000-0000-000000000005';
 
+-- 0168: two of six taps confirmed on two phones is chance, not a broken screen (the 2026-12-01 false request).
+select pg_temp.ev('58000000-0000-0000-0000-000000000001', 'CLICK_RESULT', 'semantic', 4, 'ep0');
+select pg_temp.ev('58000000-0000-0000-0000-000000000001', 'CONFIRMATION_CONFIRMED', 'post_click_confirmed', 2, 'ep0');
+select pg_temp.ev('58000000-0000-0000-0000-000000000002', 'CLICK_RESULT', 'semantic', 2, 'ep0');
+select pg_temp.expect_ah(private.autoheal_job() = 'healthy', 'two of six confirmed asks for no repair');
+delete from public.offer_telemetry_events where ingested_by::text like '58000000-%';
+
 -- A driver without access breaking things is no signal.
 select pg_temp.ev('58000000-0000-0000-0000-000000000003', 'CLICK_RESULT', 'gesture', 50, 'ep0');
 select pg_temp.expect_ah(private.autoheal_job() = 'healthy', 'an expired driver''s telemetry is ignored');
