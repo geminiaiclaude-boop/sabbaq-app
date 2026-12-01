@@ -38,7 +38,7 @@ object AdminRoles {
             "admin_driver_zone_limit", "admin_offer_telemetry", "admin_offer_telemetry_overview", "admin_clear_file",
             "admin_sign_out_driver", "admin_linked_accounts",
             "admin_support_presence", "admin_support_claim", "admin_canned_replies", "admin_driver_timeline", "admin_set_note_pin",
-            "admin_overview_by_app",
+            "admin_overview_by_app", "admin_driver_integrity",
         ),
         PAYMENTS to setOf(
             "is_admin", "admin_session_status", "admin_home", "admin_driver_list", "admin_driver_detail", "admin_driver_notes",
@@ -68,6 +68,7 @@ object AdminRoles {
         FILE_CLEANUP("admin_support_orphans", "admin_receipt_orphans"),
         SIGN_OUT("admin_sign_out_driver"),
         LINKED_ACCOUNTS("admin_linked_accounts"),
+        DEVICE_INTEGRITY("admin_driver_integrity"),
         REVOKE_BATCH("admin_revoke_batch"),
     }
 

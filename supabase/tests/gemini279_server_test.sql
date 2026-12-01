@@ -85,3 +85,43 @@ delete from public.audit_log where actor = '17700000-0000-0000-0000-0000000000a1
 delete from public.admins where user_id = '17700000-0000-0000-0000-0000000000a1';
 delete from auth.users where id = '17700000-0000-0000-0000-0000000000a1';
 select set_config('request.jwt.claim.sub', '', false);
+
+-- #38 (0179): a nonce once a day for the signed-in driver, spent once by its own account; the verdict is kept and the
+-- administration reads it; a foreign or old nonce is kept as the problem, never as a pass.
+reset role;
+insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
+    ('17900000-0000-0000-0000-000000000001', 'g179-1@example.test', '{}', '{}'),
+    ('17900000-0000-0000-0000-000000000002', 'g179-2@example.test', '{}', '{}'),
+    ('17900000-0000-0000-0000-0000000000a1', 'g179-admin@example.test', '{}', '{}');
+insert into public.drivers (id, full_name, status) values
+    ('17900000-0000-0000-0000-000000000001', 'I One', 'active'), ('17900000-0000-0000-0000-000000000002', 'I Two', 'active');
+insert into public.admins (user_id) values ('17900000-0000-0000-0000-0000000000a1');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '17900000-0000-0000-0000-000000000001', false);
+select set_config('g179.n1', public.integrity_nonce(), false);
+select set_config('g179.n2', public.integrity_nonce(), false);
+reset role;
+select pg_temp.expect_g(current_setting('g179.n1') ~ '^[A-Za-z0-9_-]{32,64}$' and current_setting('g179.n1') <> current_setting('g179.n2'), 'a fresh nonce each time');
+select pg_temp.expect_g(public.integrity_record('17900000-0000-0000-0000-000000000002', current_setting('g179.n1'),
+    array['MEETS_DEVICE_INTEGRITY'], 'UNRECOGNIZED_VERSION', 'UNLICENSED', true) = 'foreign_nonce', 'another account cannot spend it');
+select pg_temp.expect_g(public.integrity_record('17900000-0000-0000-0000-000000000001', current_setting('g179.n1'),
+    array['MEETS_DEVICE_INTEGRITY'], 'UNRECOGNIZED_VERSION', 'UNLICENSED', true) = 'unknown_nonce', 'a nonce is spent once, tried or not');
+select pg_temp.expect_g(public.integrity_record('17900000-0000-0000-0000-000000000001', current_setting('g179.n2'),
+    array['MEETS_DEVICE_INTEGRITY', 'not a word'], 'UNRECOGNIZED_VERSION', 'UNLICENSED', true) = 'ok', 'its own fresh nonce passes');
+select pg_temp.expect_g((select device = array['MEETS_DEVICE_INTEGRITY'] from private.device_attestations
+    where driver_id = '17900000-0000-0000-0000-000000000001' and problem is null), 'only Google''s words are kept');
+set role authenticated;
+select pg_temp.expect_g(public.integrity_nonce() is null, 'no second check the same day');
+select set_config('request.jwt.claim.sub', '17900000-0000-0000-0000-0000000000a1', false);
+select set_config('request.path', '', false);
+select set_config('g179.r', public.admin_driver_integrity('17900000-0000-0000-0000-000000000001')::text, false);
+reset role;
+select pg_temp.expect_g((current_setting('g179.r')::jsonb ->> 'device') like '%MEETS_DEVICE_INTEGRITY%', 'the administration reads the newest verdict');
+select pg_temp.expect_g(not has_function_privilege('authenticated', 'public.integrity_record(uuid, text, text[], text, text, boolean)', 'execute'),
+    'a phone cannot write its own verdict');
+delete from private.device_attestations where driver_id::text like '17900000-%';
+delete from private.integrity_nonces where driver_id::text like '17900000-%';
+delete from public.admins where user_id = '17900000-0000-0000-0000-0000000000a1';
+delete from public.drivers where id::text like '17900000-%';
+delete from auth.users where id::text like '17900000-%';
+select set_config('request.jwt.claim.sub', '', false);

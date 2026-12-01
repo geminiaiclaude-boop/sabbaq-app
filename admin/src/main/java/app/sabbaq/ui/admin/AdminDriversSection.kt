@@ -444,6 +444,7 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
         }
         if (AdminRoles.can(session.role, AdminRoles.Ability.JOURNEY)) if (tab.shows(DriverPageTab.JOURNEY)) item(key = "journey") { DriverJourneyCard(session, driverId, r.name, r.phone, reload) }
         if (tab.shows(DriverPageTab.JOURNEY)) item(key = "notes") { DriverNotesCard(session, driverId, reload) }
+        if (tab.shows(DriverPageTab.JOURNEY) && AdminRoles.can(session.role, AdminRoles.Ability.DEVICE_INTEGRITY)) item(key = "integrity") { DeviceIntegrityCard(session, driverId, reload) }
         if (tab.shows(DriverPageTab.JOURNEY)) item(key = "timeline") { DriverTimelineCard(session, driverId) }
         if (tab.shows(DriverPageTab.OVERVIEW)) item(key = "live") {
             SabbaqCard(title = stringResource(R.string.ad_the_app_now)) {

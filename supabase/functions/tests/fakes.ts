@@ -10,6 +10,7 @@ export const fake = {
     generateLink: (_a: Row): Answer => ({ data: { properties: { hashed_token: "hash" } }, error: null }),
     createUser: (_a: Row): Answer => ({ data: { user: { id: "u1" } }, error: null }),
     deleteUser: (_id: string): Answer => ({ data: null, error: null }),
+    getUser: (_jwt: string): Answer => ({ data: { user: null }, error: { message: "no session" } }),
   },
   model: (_req: Row): unknown => ({ stop_reason: "end_turn", content: [] }),
   log: [] as Array<{ op: string; name: string; args?: unknown }>,
@@ -56,7 +57,8 @@ export function createClient(_url: string, _key: string, _opts?: unknown) {
     storage: { from: (bucket: string) => ({
       remove: (names: string[]) => { fake.log.push({ op: "remove", name: bucket, args: names }); return Promise.resolve({ data: null, error: null }); },
     }) },
-    auth: { admin: {
+    auth: { getUser: (jwt: string) => { fake.log.push({ op: "auth", name: "getUser", args: jwt }); return Promise.resolve(fake.auth.getUser(jwt)); },
+      admin: {
       generateLink: (a: Row) => { fake.log.push({ op: "auth", name: "generateLink", args: a }); return Promise.resolve(fake.auth.generateLink(a)); },
       createUser: (a: Row) => { fake.log.push({ op: "auth", name: "createUser", args: a }); return Promise.resolve(fake.auth.createUser(a)); },
       deleteUser: (id: string) => { fake.log.push({ op: "auth", name: "deleteUser", args: id }); return Promise.resolve(fake.auth.deleteUser(id)); },

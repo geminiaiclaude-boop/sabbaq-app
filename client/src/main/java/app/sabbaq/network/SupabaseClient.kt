@@ -738,6 +738,23 @@ object SupabaseClient {
         }
     }
 
+    /**
+     * Google Play Integrity's token for the server's one-time nonce, sent to verify-integrity (0179; Gemini 279 #38).
+     * The server answers whether a check is due ([integrityNonce] null: not due); the verdict is a signal for the
+     * administration only, so every failure here is silent and blocks nothing.
+     */
+    suspend fun integrityNonce(): Result<String?> = rpcRaw("integrity_nonce").map { body ->
+        body.trim().removeSurrounding("\"").takeIf { INTEGRITY_NONCE.matches(it) }
+    }
+
+    suspend fun sendIntegrityToken(token: String): Result<String> =
+        featureCall({ auth -> authenticatedRequest(endpoint("functions/v1/verify-integrity"), auth,
+            buildJsonObject { put("token", token) }.toString().toRequestBody(jsonMediaType)) }) { response ->
+            if (response.isSuccessful) Result.success(response.body) else Result.failure(FeatureException.fromStatus(response.code))
+        }
+
+    private val INTEGRITY_NONCE = Regex("^[A-Za-z0-9_-]{32,64}$")
+
     /** Rows of one table read plus, when asked for, the exact number of matching rows on the server. */
     data class TablePage(val body: String, val total: Long?)
 

@@ -832,6 +832,10 @@
     <string name="ad_zone_tab_name_en">Name in English</string>
     <string name="ad_zone_tab_id_bad">This id is taken or reserved (the five built-in types).</string>
     <string name="ad_notes_title">Administration notes</string>
+    <string name="ad_integrity_title">Phone integrity</string>
+    <string name="ad_integrity_help">Google Play Integrity’s verdict on the driver’s phone, once a day: a signal for you, never a refusal.</string>
+    <string name="ad_integrity_loading">Loading the phone check…</string>
+    <string name="ad_integrity_retry">Try again</string>
     <string name="ad_notes_help">What you learned or told this driver (a call, a promise, a device detail), for every administrator. The driver never sees it.</string>
     <string name="ad_notes_field">New note</string>
     <string name="ad_notes_add">Save the note</string>

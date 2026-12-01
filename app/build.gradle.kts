@@ -95,6 +95,8 @@ dependencies {
     implementation(project(":client"))
     // The shared code's PushSetup compiles against it; only this app ships it (audit 05 I-01).
     implementation(libs.firebase.messaging)
+    // The shared code's IntegrityAttestor compiles against it; only this app ships it (Gemini 279 #38).
+    implementation(libs.play.integrity)
     implementation(libs.androidx.profileinstaller)
     debugImplementation(libs.compose.ui.test.manifest)
     androidTestImplementation(platform(libs.compose.bom))

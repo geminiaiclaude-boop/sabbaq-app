@@ -275,6 +275,8 @@ object TelemetryRepository {
                         regionNow(force = true)
                         // Where destinations were placed and how fast since the last report (0119); nothing when none was looked up.
                         app.sabbaq.service.zones.ZoneStore.lookups.drain()?.let { trace(TelemetryStage.DEVICE_INFO, "place_lookup", detail = it) }
+                        // Google Play Integrity once a day when the server says it is due (0179); a signal only.
+                        appContext?.let { ctx -> launch { runCatching { app.sabbaq.security.IntegrityAttestor.checkIfDue(ctx, now) } } }
                     }
                     drainCounters()
                     flush()

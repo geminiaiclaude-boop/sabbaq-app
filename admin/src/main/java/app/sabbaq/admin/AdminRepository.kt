@@ -708,6 +708,12 @@ object AdminRepository {
 
     const val NOTE_MAX = 1000
 
+    /** The driver's newest Play Integrity check (0179), or null when there is none. */
+    suspend fun driverIntegrity(driverId: String): Result<DeviceIntegrity?> {
+        if (!UUID_PATTERN.matches(driverId)) return rejected()
+        return AdminNetwork.adminRpc("admin_driver_integrity", buildJsonObject { put("p_driver", driverId) }).map(DeviceIntegrity::parse)
+    }
+
     suspend fun driverNotes(driverId: String): Result<List<DriverNote>> {
         if (!UUID_PATTERN.matches(driverId)) return rejected()
         return AdminNetwork.adminRpc("admin_driver_notes", buildJsonObject { put("p_driver", driverId) }).mapCatching(::parseNotes)

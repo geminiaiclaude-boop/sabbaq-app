@@ -396,3 +396,25 @@ private fun timelineLine(e: AdminRepository.TimelineEvent): String {
         else -> app.sabbaq.admin.AdminControl.actionLabel(e.what.orEmpty())
     }
 }
+
+/** «سلامة الجوال» (0179; Gemini 279 #38): Google Play Integrity's verdict on the driver's phone, a signal only. */
+@Composable
+internal fun DeviceIntegrityCard(session: AdminSession, driverId: String, reload: Int) {
+    val ar = LocaleManager.isArabic()
+    var state by remember(driverId) { mutableStateOf<Result<app.sabbaq.admin.DeviceIntegrity?>?>(null) }
+    var attempt by remember(driverId) { mutableIntStateOf(0) }
+    LaunchedEffect(driverId, reload, attempt) { state = AdminRepository.driverIntegrity(driverId) }
+    SabbaqCard(title = stringResource(R.string.ad_integrity_title), modifier = Modifier.testTag("admin-driver-integrity")) {
+        Text(stringResource(R.string.ad_integrity_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val s = state
+        when {
+            s == null -> Text(stringResource(R.string.ad_integrity_loading), style = MaterialTheme.typography.bodySmall)
+            s.isFailure -> {
+                Text(session.failureOf(s.exceptionOrNull()!!, if (ar) "تعذر تحميل فحص الجوال." else "Could not load the phone check.").text,
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                SabbaqButton(stringResource(R.string.ad_integrity_retry), onClick = { attempt++ })
+            }
+            else -> app.sabbaq.admin.DeviceIntegrity.lines(s.getOrNull()).forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        }
+    }
+}

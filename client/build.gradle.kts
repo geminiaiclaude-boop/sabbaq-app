@@ -86,6 +86,8 @@ dependencies {
     // app ships it, so the administration app carries none of Firebase or its event transport.
     compileOnly(libs.firebase.messaging)
     testImplementation(libs.firebase.messaging)
+    // Play Integrity is the drivers' app's alone (Gemini 279 #38), as push is: compiled against here, shipped by :app.
+    compileOnly(libs.play.integrity)
     api(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
     api(libs.googleid)

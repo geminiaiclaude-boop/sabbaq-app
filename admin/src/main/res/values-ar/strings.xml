@@ -832,6 +832,10 @@
     <string name="ad_zone_tab_name_en">الاسم بالإنجليزية</string>
     <string name="ad_zone_tab_id_bad">هذا المعرّف مستعمل أو محجوز (الأنواع الخمسة المدمجة).</string>
     <string name="ad_notes_title">ملاحظات الإدارة</string>
+    <string name="ad_integrity_title">سلامة الجوال</string>
+    <string name="ad_integrity_help">حكم Google Play Integrity على جوال السائق، مرة في اليوم: إشارة لك، لا سبب لأي رفض.</string>
+    <string name="ad_integrity_loading">جارٍ تحميل فحص الجوال…</string>
+    <string name="ad_integrity_retry">حاول مرة أخرى</string>
     <string name="ad_notes_help">ما عرفته عن هذا السائق أو قلته له (اتصال، وعد، تفصيل في جواله)، لكل المدراء. لا يراها السائق أبدًا.</string>
     <string name="ad_notes_field">ملاحظة جديدة</string>
     <string name="ad_notes_add">حفظ الملاحظة</string>
