@@ -27,4 +27,8 @@ data class SubscriptionSnapshot(
     val trialDays: Int?,
     /** Confirmed accepts the server counted for the account; null when the server does not send it. */
     val confirmedAccepts: Long? = null,
+    /** The current access period's start, its kind and the last transfer's months (audit 32-11). */
+    val periodStart: Instant? = null,
+    val planKind: String? = null,
+    val planMonths: Int? = null,
 )

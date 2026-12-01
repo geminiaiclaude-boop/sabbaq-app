@@ -1890,4 +1890,7 @@ internal fun LicenseStatus.toSubscriptionSnapshot(): SubscriptionSnapshot = Subs
     trialEnabled = trialEnabled,
     trialDays = trialDays,
     confirmedAccepts = confirmedAccepts,
+    periodStart = periodStart,
+    planKind = planKind,
+    planMonths = planMonths,
 )

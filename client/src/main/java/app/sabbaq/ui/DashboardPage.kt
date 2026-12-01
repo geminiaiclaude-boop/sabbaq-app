@@ -148,10 +148,13 @@ private fun ActiveSubscriptionStatusCard(
         else -> stringResource(R.string.ss_sub_open_account_detail)
     }
     val endingSoon = (isPro || isTrial) && remainingDays != null && remainingDays <= 2
-    // Trial length is known, so its progress is shown; a paid period's start is not, so Pro shows the date only.
-    val trialProgress = if (isTrial && remaining != null) snapshot?.trialDays?.takeIf { it > 0 }?.let { days ->
-        (remaining.toMinutes().toFloat() / (days * 24 * 60f)).coerceIn(0f, 1f)
-    } else null
+    // The share left of the period from the server's start (0156, audit 32-11), for a paid period too; without a start
+    // (a period from before the server kept it) a trial falls back to its length, and a paid period shows the date only.
+    val timeline = if (isPro || isTrial) app.sabbaq.core.SubscriptionTimeline.of(snapshot?.periodStart?.toEpochMilli(), until?.toEpochMilli(), nowMs) else null
+    val trialProgress = timeline?.let { 1f - it.usedFraction }
+        ?: if (isTrial && remaining != null) snapshot?.trialDays?.takeIf { it > 0 }?.let { days ->
+            (remaining.toMinutes().toFloat() / (days * 24 * 60f)).coerceIn(0f, 1f)
+        } else null
 
     val content = colors.onSurface
     val cardStateDescription = stringResource(R.string.ss_sub_state_desc, title, detail)

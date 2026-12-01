@@ -52,6 +52,11 @@ internal data class LicenseStatus(
     val trialDays: Int? = null,
     /** The account's confirmed accepts as the server counts them (absent on servers without it). */
     val confirmedAccepts: Long? = null,
+    /** When the current access period began (0156, audit 32-11); null before it or on older servers. */
+    val periodStart: Instant? = null,
+    /** «paid», «trial» or «none»; and the last approved transfer's months. */
+    val planKind: String? = null,
+    val planMonths: Int? = null,
 )
 
 /** The server refused a device move: two moves per 30 days. [retryAfter] is yyyy-MM-dd when known. */

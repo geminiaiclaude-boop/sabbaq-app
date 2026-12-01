@@ -444,3 +444,5 @@ reset role; select set_config('request.jwt.claim.sub', '', false); select set_co
 \ir referral_renewals_test.sql
 reset role; select set_config('request.jwt.claim.sub', '', false); select set_config('request.path', '', false);
 \ir ready_zone_suggestions_test.sql
+reset role; select set_config('request.jwt.claim.sub', '', false); select set_config('request.path', '', false);
+\ir subscription_timeline_test.sql

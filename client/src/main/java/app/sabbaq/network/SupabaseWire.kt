@@ -76,6 +76,9 @@ internal object SupabaseWire {
                 trialDays = response["trial_days"]?.jsonPrimitive?.intOrNull
                     ?.takeIf { it in MIN_OFFER_DAYS..MAX_OFFER_DAYS },
                 confirmedAccepts = response["confirmed_accepts"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()?.takeIf { it >= 0 },
+                periodStart = response.instantOrNull("period_start"),
+                planKind = response["plan_kind"]?.jsonPrimitive?.contentOrNull?.takeIf { it in setOf("paid", "trial", "none") },
+                planMonths = response["plan_months"]?.jsonPrimitive?.intOrNull?.takeIf { it in 1..120 },
             )
         } catch (_: Exception) {
             null
