@@ -58,3 +58,30 @@ delete from private.autoheal_log where version = '77.7.7';
 delete from public.offer_telemetry_events where ingested_by::text like '17200000-%';
 delete from public.drivers where id::text like '17200000-%';
 delete from auth.users where id::text like '17200000-%';
+
+-- #34 (0177): the audit log drops a row's secret columns by their names, and the phantom «places_api_key» is gone.
+reset role;
+select pg_temp.expect_g(position('places_api_key' in pg_get_functiondef('private.audit_admin_change()'::regprocedure)) = 0,
+    'no column name that no table has');
+create table public.g279_secret_probe (id text primary key, webhook_token text, client_secret text, label text);
+create trigger g279_secret_probe_audit after insert or update or delete on public.g279_secret_probe
+    for each row execute function private.audit_admin_change();
+insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data)
+values ('17700000-0000-0000-0000-0000000000a1', 'g177@example.test', '{}'::jsonb, '{}'::jsonb);
+insert into public.admins (user_id) values ('17700000-0000-0000-0000-0000000000a1');
+select set_config('request.jwt.claim.sub', '17700000-0000-0000-0000-0000000000a1', false);
+select set_config('request.path', '', false);
+set role authenticated;
+select pg_temp.expect_g(public.is_admin(), 'the probe writes as an administrator');
+reset role;
+-- The trigger reads auth.uid() from the claim, whatever the role that wrote the row.
+insert into public.g279_secret_probe values ('p1', 'tok-SHOULD-NOT-LOG', 'sec-SHOULD-NOT-LOG', 'kept');
+select pg_temp.expect_g(exists (select 1 from public.audit_log where action = 'g279_secret_probe_insert' and detail ->> 'label' = 'kept'),
+    'the row is logged');
+select pg_temp.expect_g(not exists (select 1 from public.audit_log where detail::text like '%SHOULD-NOT-LOG%'),
+    'a column named as a secret never reaches the log');
+drop table public.g279_secret_probe;
+delete from public.audit_log where actor = '17700000-0000-0000-0000-0000000000a1';
+delete from public.admins where user_id = '17700000-0000-0000-0000-0000000000a1';
+delete from auth.users where id = '17700000-0000-0000-0000-0000000000a1';
+select set_config('request.jwt.claim.sub', '', false);
