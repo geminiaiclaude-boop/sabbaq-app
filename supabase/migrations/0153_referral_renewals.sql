@@ -158,3 +158,8 @@ language sql stable security definer set search_path = pg_catalog, public as $$
 $$;
 revoke all on function public.my_referral_renewals() from public, anon;
 grant execute on function public.my_referral_renewals() to authenticated;
+
+-- Row level security on every private table (the project's rule, block_account_test): no policy, so only the
+-- functions that own them read or write them.
+alter table private.referral_renewal_events enable row level security;
+alter table private.referral_renewal_awards enable row level security;

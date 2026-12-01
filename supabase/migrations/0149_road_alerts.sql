@@ -268,3 +268,8 @@ begin
         execute format('grant execute on function %s to authenticated', f);
     end loop;
 end $$;
+
+-- Row level security on every private table (the project's rule, block_account_test): no policy, so only the
+-- functions that own them read or write them.
+alter table private.road_alert_votes enable row level security;
+alter table private.road_alert_listeners enable row level security;

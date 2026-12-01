@@ -47,7 +47,7 @@ begin
        or p_lat not between -90 and 90 or p_lng not between -180 and 180 then
         raise exception 'invalid_point' using errcode = '22023';
     end if;
-    v_hash := encode(extensions.hmac(v_uid::text, (select salt from private.suggestion_salt), 'sha256'), 'hex');
+    v_hash := encode(extensions.hmac(convert_to(v_uid::text, 'UTF8'), (select salt from private.suggestion_salt), 'sha256'), 'hex');
     select count(*) into v_today from private.avoid_suggestions where driver_hash = v_hash and at > now() - interval '1 day';
     if v_today >= 20 then return jsonb_build_object('ok', false, 'error', 'daily_cap'); end if;
     insert into private.avoid_suggestions (driver_hash, city, cell, lat, lng) values (v_hash, p_city, private.spot_cell(p_lat, p_lng), p_lat, p_lng)
@@ -56,7 +56,7 @@ begin
 end $$;
 
 -- Spots at least 5 different drivers suggested in [p_days] days (never fewer: nobody is singled out).
-create or replace function public.get_avoid_zone_consensus(p_city text, p_days integer default 30) returns jsonb
+create or replace function public.admin_avoid_zone_consensus(p_city text, p_days integer default 30) returns jsonb
 language plpgsql stable security definer set search_path = pg_catalog, public as $$
 begin
     if not public.is_admin() then raise exception 'not_admin' using errcode = '42501'; end if;
@@ -68,7 +68,7 @@ begin
 end $$;
 
 -- The city's road reports by spot: how many, from how many drivers, and the hour most came; the reporters are never sent.
-create or replace function public.get_road_alert_hotspots(p_city text, p_days integer default 7) returns jsonb
+create or replace function public.admin_road_alert_hotspots(p_city text, p_days integer default 7) returns jsonb
 language plpgsql stable security definer set search_path = pg_catalog, public as $$
 begin
     if not public.is_admin() then raise exception 'not_admin' using errcode = '42501'; end if;
@@ -83,7 +83,7 @@ begin
 end $$;
 
 -- A spot becomes a ready place: a circle of [p_radius_km] (0.2–5 km), 24 points, its name and kind, an optional end.
-create or replace function public.promote_hotspot_to_ready_zone(p_country text, p_city text, p_lat double precision, p_lng double precision,
+create or replace function public.admin_promote_to_ready_zone(p_country text, p_city text, p_lat double precision, p_lng double precision,
                                                                p_radius_km double precision, p_name text, p_category text,
                                                                p_until timestamptz default null) returns jsonb
 language plpgsql security definer set search_path = pg_catalog, public as $$
@@ -154,9 +154,14 @@ declare f text;
 begin
     foreach f in array array[
         'public.submit_anonymous_avoid_suggestion(text, double precision, double precision)',
-        'public.get_avoid_zone_consensus(text, integer)', 'public.get_road_alert_hotspots(text, integer)',
-        'public.promote_hotspot_to_ready_zone(text, text, double precision, double precision, double precision, text, text, timestamptz)'] loop
+        'public.admin_avoid_zone_consensus(text, integer)', 'public.admin_road_alert_hotspots(text, integer)',
+        'public.admin_promote_to_ready_zone(text, text, double precision, double precision, double precision, text, text, timestamptz)'] loop
         execute format('revoke all on function %s from public, anon', f);
         execute format('grant execute on function %s to authenticated', f);
     end loop;
 end $$;
+
+-- Row level security on every private table (the project's rule, block_account_test): no policy, so only the
+-- functions that own them read or write them.
+alter table private.suggestion_salt enable row level security;
+alter table private.avoid_suggestions enable row level security;

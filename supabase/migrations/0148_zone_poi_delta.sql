@@ -91,3 +91,7 @@ end;
 $$;
 revoke all on function public.fetch_zone_poi_delta(double precision, double precision, double precision, double precision, timestamptz) from public, anon;
 grant execute on function public.fetch_zone_poi_delta(double precision, double precision, double precision, double precision, timestamptz) to authenticated;
+
+-- Row level security on every private table (the project's rule, block_account_test): no policy, so only the
+-- functions that own them read or write them.
+alter table private.poi_delta_usage enable row level security;

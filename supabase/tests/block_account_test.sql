@@ -202,8 +202,13 @@ from (select string_agg(p.proname, ', ') missing
                               -- 0138: the account's older support messages (support stays open for an appeal) and the
                               -- storage policy helper that keeps a file a message carries.
                               'support_my_older', 'support_file_in_use',
-                              'social_links', 'support_my_thread', 'support_react', 'support_send', 'support_unread')
-        and pg_get_functiondef(p.oid) !~ 'account_blocked|account_refused') s;
+                              'social_links', 'support_my_thread', 'support_react', 'support_send', 'support_unread',
+                              -- 0151, 0152, 0153: the phone setup wording, the maintenance notice, the account's own renewals.
+                              'oem_setup_guides', 'maintenance_notice', 'my_referral_renewals')
+        -- 0149: the road-alert functions check the block in their one caller check (private.road_alerts_caller).
+        and pg_get_functiondef(p.oid) !~ 'account_blocked|account_refused|road_alerts_caller') s;
+select pg_temp.expect_blk(pg_get_functiondef('private.road_alerts_caller()'::regprocedure) ~ 'account_blocked',
+    'the road-alert caller check refuses a blocked account');
 
 -- Lifting the block opens sign-in again; the other way to ban signs out too.
 set role authenticated;
