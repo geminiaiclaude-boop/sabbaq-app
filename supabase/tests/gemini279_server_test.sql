@@ -125,3 +125,38 @@ delete from public.admins where user_id = '17900000-0000-0000-0000-0000000000a1'
 delete from public.drivers where id::text like '17900000-%';
 delete from auth.users where id::text like '17900000-%';
 select set_config('request.jwt.claim.sub', '', false);
+
+-- #46 (0181): the hourly cap is counted once per upload and trims the batch in order; the same 300 tap results and
+-- 3000 decisions an hour as the per-row trigger, which now steps aside for the upload's own rows.
+reset role;
+insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values ('18100000-0000-0000-0000-000000000001', 'g181@example.test', '{}', '{}');
+insert into public.drivers (id, full_name, status) values ('18100000-0000-0000-0000-000000000001', 'Cap One', 'active');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '18100000-0000-0000-0000-000000000001', false);
+-- 40 tap results of 10 each (400) and 10 decisions of 1: 300 tap results kept, the 31st row trimmed to what is left.
+create temp table g181_a as select public.ingest_offer_telemetry((
+    select jsonb_agg(jsonb_build_object('eventId', ('181a0000-0000-0000-0000-' || lpad(i::text, 12, '0'))::text,
+        'occurredAtEpochMs', (extract(epoch from now()) * 1000)::bigint, 'appId', 'app.sabbaq.driver', 'provider', 'jeeny',
+        'stage', case when i <= 40 then 'CLICK_RESULT' else 'REJECTED' end, 'reasonCode', 'semantic',
+        'eventCount', case when i <= 40 then 10 else 1 end) order by i)
+    from generate_series(1, 50) i)) r;
+create temp table g181_b as select public.ingest_offer_telemetry(jsonb_build_array(jsonb_build_object(
+    'eventId', '181b0000-0000-0000-0000-000000000001', 'occurredAtEpochMs', (extract(epoch from now()) * 1000)::bigint,
+    'appId', 'app.sabbaq.driver', 'provider', 'jeeny', 'stage', 'CLICK_RESULT', 'reasonCode', 'semantic', 'eventCount', 5))) r;
+reset role;
+select pg_temp.expect_g((select sum(event_count) = 300 from public.offer_telemetry_events
+    where ingested_by = '18100000-0000-0000-0000-000000000001' and stage = 'CLICK_RESULT'), 'tap results capped at 300 in one upload');
+select pg_temp.expect_g((select count(*) = 30 from public.offer_telemetry_events
+    where ingested_by = '18100000-0000-0000-0000-000000000001' and stage = 'CLICK_RESULT'), 'the first 30 rows in order, none after');
+select pg_temp.expect_g((select sum(event_count) = 10 from public.offer_telemetry_events
+    where ingested_by = '18100000-0000-0000-0000-000000000001' and stage = 'REJECTED'), 'another stage is not touched');
+select pg_temp.expect_g((select (r ->> 'accepted')::int = 0 from g181_b), 'the next upload of the same stage in the hour is refused');
+-- Any other writer still meets the row trigger's cap.
+insert into public.offer_telemetry_events (event_id, occurred_at, app_id, provider, stage, reason_code, event_count, ingested_by)
+values ('181c0000-0000-0000-0000-000000000001', now(), 'app.sabbaq.driver', 'jeeny', 'CLICK_RESULT', 'semantic', 7, '18100000-0000-0000-0000-000000000001');
+select pg_temp.expect_g(not exists (select 1 from public.offer_telemetry_events where event_id = '181c0000-0000-0000-0000-000000000001'),
+    'a direct insert past the cap is dropped by the trigger');
+delete from public.offer_telemetry_events where ingested_by = '18100000-0000-0000-0000-000000000001';
+delete from public.drivers where id = '18100000-0000-0000-0000-000000000001';
+delete from auth.users where id = '18100000-0000-0000-0000-000000000001';
+select set_config('request.jwt.claim.sub', '', false);
