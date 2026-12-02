@@ -16,13 +16,21 @@ import app.sabbaq.telemetry.TelemetryRepository
  * Jeeny is already in front. Every outcome is traced, so the fleet's numbers show whether it helps.
  */
 object RideForegroundAssist {
+    /** At most one pull to the front in this time (Gemini 279 #244): a driver who left Jeeny is not pulled back again and again. */
+    const val COOLDOWN_MS = 3_000L
+    @Volatile private var lastSentAt = Long.MIN_VALUE / 2
+
+    internal fun coolingDown(now: Long, last: Long): Boolean = now - last < COOLDOWN_MS
+
     fun bring(context: Context, contentIntent: PendingIntent?, send: (PendingIntent) -> Boolean) {
-        val why = skipReason(context, contentIntent)
+        val now = android.os.SystemClock.elapsedRealtime()
+        val why = if (coolingDown(now, lastSentAt)) "cooldown" else skipReason(context, contentIntent)
         if (why != null) {
             TelemetryRepository.trace(TelemetryStage.ACCEPT_LEARNED, "notif_front_skip:$why", provider = "jeeny")
             return
         }
         val sent = send(contentIntent!!)
+        if (sent) lastSentAt = now
         TelemetryRepository.trace(TelemetryStage.ACCEPT_LEARNED, if (sent) "notif_front" else "notif_front_failed", provider = "jeeny")
     }
 

@@ -606,7 +606,7 @@ private fun FilterGroup(
                 modifier = Modifier
                     .fillMaxWidth()
                     .toggleable(value = expanded, role = Role.Button, onValueChange = { expanded = it })
-                    .heightIn(min = 40.dp)
+                    .heightIn(min = 48.dp)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),

@@ -298,4 +298,11 @@ class ServicesReviewTest {
         assertFalse("setOf(RideApps.JEENY_PACKAGE)" in trip)
         assertTrue("RideApps.packages(TargetApp.valueOf(app.name), \"\")" in trip)
     }
+
+    /** Gemini 279 #244: one pull of Jeeny to the front in three seconds at most. */
+    @Test fun g244_ride_app_pulled_to_front_once_in_three_seconds() {
+        assertTrue(RideForegroundAssist.coolingDown(now = 10_000L, last = 8_000L))
+        assertFalse(RideForegroundAssist.coolingDown(now = 11_000L, last = 8_000L))
+        assertFalse(RideForegroundAssist.coolingDown(now = 0L, last = Long.MIN_VALUE / 2))
+    }
 }
