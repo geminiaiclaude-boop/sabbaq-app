@@ -78,7 +78,10 @@ internal fun AvoidBandsCard() {
 /** The dashboard's line while a band is on, so a band added in a hurry is never mistaken for an engine that stopped. */
 @Composable
 internal fun AvoidBandsBadge(onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    val count = remember { AvoidBandsStore.active().size }
+    // Read again each minute (Gemini 279 #257): a band that ran out («today only») left the line saying it was on.
+    val count by androidx.compose.runtime.produceState(AvoidBandsStore.active().size) {
+        while (true) { value = AvoidBandsStore.active().size; kotlinx.coroutines.delay(60_000L) }
+    }
     if (count == 0) return
     TextButton(onClick = onOpen, modifier = modifier.heightIn(min = 48.dp).testTag("avb-badge")) {
         Text(stringResource(R.string.avb_badge, count), color = MaterialTheme.colorScheme.error)

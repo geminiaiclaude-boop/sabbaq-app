@@ -110,13 +110,14 @@ private fun ActiveSubscriptionStatusCard(
         else -> null
     }
     // A live countdown in the last 48 hours (audit 31-13): the card redraws each minute then, each half hour before.
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // The gate's own clock (Gemini 279 #260): a phone clock moved forward or back no longer moves the bar.
+    var nowMs by remember { mutableLongStateOf(app.sabbaq.service.EngineGate.licenceNow()) }
     LaunchedEffect(until) {
         while (true) {
-            val left = until?.toEpochMilli()?.minus(System.currentTimeMillis()) ?: return@LaunchedEffect
-            if (left <= 0) { nowMs = System.currentTimeMillis(); return@LaunchedEffect }
+            val left = until?.toEpochMilli()?.minus(app.sabbaq.service.EngineGate.licenceNow()) ?: return@LaunchedEffect
+            if (left <= 0) { nowMs = app.sabbaq.service.EngineGate.licenceNow(); return@LaunchedEffect }
             kotlinx.coroutines.delay(if (left <= COUNTDOWN_MS) 60_000L - System.currentTimeMillis() % 60_000L else 30 * 60_000L)
-            nowMs = System.currentTimeMillis()
+            nowMs = app.sabbaq.service.EngineGate.licenceNow()
         }
     }
     val now = java.time.Instant.ofEpochMilli(nowMs)
