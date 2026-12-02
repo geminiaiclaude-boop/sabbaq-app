@@ -85,7 +85,7 @@ begin
         on conflict (key) do update set value = excluded.value;
     for i in 1..2 loop
         insert into private.phone_access_attempts (sender, phone, outcome)
-        values (left(md5('device:none|' || coalesce((select salt from private.login_report_salt), '')), 32), '+96650001360' || i, 'register');
+        values (left(encode(sha256(convert_to('device:none|' || coalesce((select salt from private.login_report_salt), ''), 'UTF8')), 'hex'), 32), '+96650001360' || i, 'register');
     end loop;
     d := public.phone_access_decide('0500013609', null, null, 'secret12', null, 'register', '');
     if d ->> 'decision' <> 'limited' then raise exception 'EXPECTATION FAILED: a third sign-up in the hour: %', d; end if;

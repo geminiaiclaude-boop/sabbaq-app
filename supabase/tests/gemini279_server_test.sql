@@ -50,7 +50,12 @@ insert into private.autoheal_log (provider, version, stage, at) values
     ('jeeny', '77.7.7', 'dropped', now() - interval '6 days'), ('jeeny', '77.7.7', 'dropped', now() - interval '4 days'),
     ('jeeny', '77.7.7', 'dropped', now() - interval '30 hours');
 select pg_temp.expect_g(private.autoheal_job() not like '%77.7.7%', 'three failures: a day and a half later is still inside the wait');
-update private.autoheal_log set at = at - interval '3 days' where version = '77.7.7';
+-- Three failures inside the week, the last past the 96-hour wait three failures earn (shifting all three by three days
+-- took two of them out of the week, and one failure escalates nothing).
+delete from private.autoheal_log where version = '77.7.7';
+insert into private.autoheal_log (provider, version, stage, at) values
+    ('jeeny', '77.7.7', 'dropped', now() - interval '6 days 12 hours'), ('jeeny', '77.7.7', 'dropped', now() - interval '5 days 12 hours'),
+    ('jeeny', '77.7.7', 'dropped', now() - interval '4 days 12 hours');
 select pg_temp.expect_g(private.autoheal_job() = 'waiting:jeeny:77.7.7', 'after the longer wait the version is asked again');
 select pg_temp.expect_g(exists (select 1 from private.autoheal_log where version = '77.7.7' and stage = 'requested' and detail like 'escalated%'),
     'the third failure is told to the administrators');
