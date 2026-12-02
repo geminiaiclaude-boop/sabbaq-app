@@ -401,6 +401,7 @@ object EngineCode {
     private fun JsonObject.dbl(k: String) = (this[k] as? JsonPrimitive)?.doubleOrNull
     private fun JsonObject.bool(k: String) = (this[k] as? JsonPrimitive)?.booleanOrNull == true
     private fun JsonObject.strings(k: String) = (this[k] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-    private fun JsonArray.int(i: Int): Int = (this[i] as? JsonPrimitive)?.intOrNull ?: 0
-    private fun JsonArray.str(i: Int): String = (this[i] as? JsonPrimitive)?.contentOrNull.orEmpty()
+    // A short array from a package reads as missing, never as an error that counts against the package (audit 01 M-2).
+    private fun JsonArray.int(i: Int): Int = (getOrNull(i) as? JsonPrimitive)?.intOrNull ?: 0
+    private fun JsonArray.str(i: Int): String = (getOrNull(i) as? JsonPrimitive)?.contentOrNull.orEmpty()
 }

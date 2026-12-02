@@ -251,3 +251,13 @@ class Gemini279InAcceptIdentityTest {
         assertTrue("fare ${read?.price}", read?.price == null || read.priceSource != "profile")
     }
 }
+
+/** #49 (audit 01 M-2): a package's short arrays read as missing, not as an error that fails the package. */
+class Gemini279WireArraysTest {
+    @Test fun n49_short_marker_and_profile_arrays() {
+        val answer = """{"api":${app.sabbaq.core.engine.remote.EngineCode.API},"ride":{"price":12.0,"minutes":3,"markers":[[5]]},"profiles":[["only_id"]]}"""
+        val a = app.sabbaq.core.engine.remote.EngineCode.decodeRide(answer, emptyList())
+        assertEquals(12.0, a.ride?.price ?: -1.0, 0.0)
+        assertEquals("only_id" to "", a.profiles.single())
+    }
+}
