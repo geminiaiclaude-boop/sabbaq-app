@@ -474,6 +474,7 @@
 | `python scripts/resource_check.py` | مراجع الموارد لكل وحدة، وأن لا اسم في موارد الوحدتين معًا، وتطابق مفاتيح العربية والإنجليزية ومتغيراتها، وترجمة aapt2. المطلوب `0 problem(s)` |
 | `bash scripts/ui_draft_check.sh` | مسودة الشروط وأسباب الرفض، ويشغّل `ConditionsDraftTest`. شاشات المناطق يغطيها `app_compile_check` |
 | اختبارات قاعدة البيانات | Postgres 16 معزول على منفذ خاص، **لا تستخدم Postgres أي نظام آخر**. شغّل `bootstrap.sql`، ثم كل الترحيلات بالترتيب، ثم ملفات `supabase/tests/*.sql`، وكلها بـ`-v ON_ERROR_STOP=1`. على Linux: `scripts/test_database_local.sh` |
+| `bash scripts/engine_js/smoke.sh` | يترجم المحرك إلى حزمة JavaScript كما تُنشر، ويشغّلها في node أو deno ويمرّرها بفحص الجوال نفسه (الحدّ وengineSelfTest) دون توقيع |
 | `node --test admin/tests/admin-static.test.mjs` | يتحقق أنه لا توجد لوحة ويب (CI يشغّله) |
 
 **قبل أي `git push`:** شغّل الفحوص الثلاثة الأولى، واختبارات قاعدة البيانات إذا لمست `supabase/`.

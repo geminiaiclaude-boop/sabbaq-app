@@ -90,12 +90,16 @@ def public_keys() -> list:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("bundle")
-    ap.add_argument("--version", type=int, required=True)
-    ap.add_argument("--mode", choices=["shadow", "live"], required=True)
+    ap.add_argument("--version", type=int)
+    ap.add_argument("--mode", choices=["shadow", "live"])
+    # Only run the package's checks (load, boundary, self-test) and sign nothing: scripts/engine_js/smoke.sh (Gemini 279 #54).
+    ap.add_argument("--check", action="store_true")
     ap.add_argument("--key", default=str(pathlib.Path.home() / ".sabbaq/engine-signing/engine_ec_p256.pem"))
     ap.add_argument("--dest", default=str(ROOT.parent / "engine-packages"))
     a = ap.parse_args()
-    if not 1 <= a.version <= 1_000_000:
+    if not a.check and (a.version is None or a.mode is None):
+        sys.exit("--version and --mode are needed to sign")
+    if not a.check and not 1 <= a.version <= 1_000_000:
         sys.exit("version must be 1..1000000")
     data = pathlib.Path(a.bundle).read_bytes()
     if len(data) > 12 * 1024 * 1024:
@@ -123,6 +127,9 @@ def main() -> None:
         sys.exit(f"the bundle answers for boundary {ran.get('api')}, the app for {API}")
     if ran.get("selftest") != "ok":
         sys.exit("the bundle fails the phone's self-test: " + str(ran.get("selftest")))
+    if a.check:
+        print("the bundle loads, answers for boundary %d and passes the phone's self-test" % API)
+        return
     sha = hashlib.sha256(data).hexdigest()
     dest = pathlib.Path(a.dest)
     # A version is published once (audit 10 UPG-11): another package under a version already made would be refused by
