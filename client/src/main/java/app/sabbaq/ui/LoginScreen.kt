@@ -109,7 +109,6 @@ fun LoginScreen(
      * reason. The drivers' app never sets it.
      */
     restricted: RestrictedSignIn? = null,
-    initialIntent: AccessIntent = AccessIntent.None,
     /** Why the driver is here when the app sent them (a resume the server refused). */
     initialInfo: String? = null,
     // Always the activity's own (audit 04 4.2): a default made here lived outside any ViewModelStore and was never cleared.
@@ -148,7 +147,6 @@ fun LoginScreen(
     var activationValidationRequested by remember { mutableStateOf(false) }
     var activationError by flow::activationError
     // The driver's choice before signing in (trial / subscribe / existing subscription).
-    var accessIntent by rememberSaveable { mutableStateOf(initialIntent) }
     val knownSubscriber = remember { Settings.knownSubscriber }
     // Set when a new driver signs in with a trial on offer; the trial then starts by itself.
     var autoTrial by flow::autoTrial
@@ -168,12 +166,11 @@ fun LoginScreen(
     // number, from a chosen intent to none. Otherwise it reaches the app shell, where two presses leave; it swallowed
     // every press before, so a driver on this screen could not leave the app.
     val backStep = !isBusy && !knownSubscriber && !awaitingAccess && journey != AuthJourney.DeviceTransfer &&
-        (forgot || phoneStage != PhoneStage.Enter || accessIntent != AccessIntent.None)
+        (forgot || phoneStage != PhoneStage.Enter)
     BackHandler(enabled = backStep) {
         when {
             forgot -> { forgot = false; resetCode = "" }
-            phoneStage != PhoneStage.Enter -> { phoneStage = PhoneStage.Enter; password = ""; passwordValidationRequested = false }
-            else -> accessIntent = AccessIntent.None
+            else -> { phoneStage = PhoneStage.Enter; password = ""; passwordValidationRequested = false }
         }
     }
 
@@ -629,7 +626,7 @@ fun LoginScreen(
                                 null
                             },
                             showTrial = canStartTrial(SupabaseClient.subscriptionSnapshot(), offer),
-                            intent = accessIntent,
+                            intent = AccessIntent.None,
                             onRetryOffer = {
                                 if (!loadingOffer && journey == AuthJourney.AwaitingAccess) {
                                     scope.launch {
@@ -668,15 +665,10 @@ fun LoginScreen(
                     } else {
                     // The owner's sequence (2026-11-03): welcome, then sign-in straight away; no choice page (audit 24 D-04).
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        if (!restrictedSignIn) AccessIntentBanner(accessIntent, offer)
                         AuthenticationCard(
                             title = when {
                                 restrictedSignIn -> restricted?.title.orEmpty()
-                                else -> when (accessIntent) {
-                                AccessIntent.Trial -> stringResource(R.string.login_title_trial)
-                                AccessIntent.Subscribe -> stringResource(R.string.login_title_subscribe)
                                 else -> stringResource(R.string.login_title_signin)
-                                }
                             },
                             phone = phone,
                             stage = phoneStage,

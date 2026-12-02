@@ -88,14 +88,9 @@
     <string name="login_err_trial_start">Could not start the trial now. Check your connection, then try again.</string>
     <string name="login_err_code_confirm">Could not confirm the activation code. Check your connection, then try again.</string>
     <string name="login_err_open_contact">Could not open the contact channel. Try again or contact the administration.</string>
-    <string name="login_title_trial">Create your account and start your trial</string>
-    <string name="login_title_subscribe">Sign in or create your account</string>
     <string name="login_title_signin">Sign in</string>
     <string name="login_privacy_consent">By continuing you agree to the processing of your data as described in the privacy policy.</string>
     <string name="login_hero_subtitle">Sign in to your account, then set your offer conditions.</string>
-    <string name="login_intent_trial_days">You chose the free trial (%1$s). After signing in you start it with one tap.</string>
-    <string name="login_intent_trial">You chose the free trial. After signing in we check your account eligibility.</string>
-    <string name="login_intent_subscribe">You chose to subscribe. After signing in you see the payment method and activate your subscription.</string>
     <string name="login_or">or</string>
     <string name="login_card_subtitle">One account for sign-in and sign-up: if you have no account, one is created automatically on first sign-in.</string>
     <string name="login_continue_google">Continue with Google</string>

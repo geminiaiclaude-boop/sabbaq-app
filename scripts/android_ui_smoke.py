@@ -232,7 +232,6 @@ cases = [
     ('welcome-features', 'welcome-features', False, 1.0, None),
     ('welcome-example', 'welcome-example', False, 1.0, None),
     ('login', 'login', False, 1.0, None),
-    ('login-trial', 'login-trial', False, 1.0, None),
     ('dashboard', 'dashboard', False, 1.0, None),
     ('decision-log-screen', 'history', False, 1.0, None),
     ('decision-log', 'decision-log', False, 1.0, None),

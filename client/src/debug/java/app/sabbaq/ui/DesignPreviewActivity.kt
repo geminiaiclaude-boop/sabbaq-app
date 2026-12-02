@@ -74,7 +74,6 @@ class DesignPreviewActivity : ComponentActivity() {
                     ) {
                         if (screen == "intro") SabbaqLaunchIntro(onFinished = {}, staticFrame = true)
                         else if (screen == "login") LoginScreen(onLoginSuccess = { finish() }, flow = loginFlow)
-                        else if (screen == "login-trial") LoginScreen(onLoginSuccess = { finish() }, initialIntent = AccessIntent.Trial, flow = loginFlow)
                         else if (screen == "welcome") OnboardingScreen(onContinue = { finish() }, initialPage = OnboardingPage.INTRODUCTION)
                         else if (screen == "welcome-features" || screen == "welcome-ready") OnboardingScreen(onContinue = { finish() }, initialPage = OnboardingPage.FEATURES)
                         else if (screen == "welcome-example") OnboardingScreen(onContinue = { finish() }, initialPage = OnboardingPage.HOW_IT_WORKS)

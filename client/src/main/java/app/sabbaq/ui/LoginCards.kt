@@ -58,19 +58,6 @@ internal fun AuthBrandHero() {
     }
 }
 
-/** Reminds the driver what they chose on the previous page, and what happens after signing in. */
-@Composable
-internal fun AccessIntentBanner(intent: AccessIntent, offer: PublicOffer?) {
-    val text = when (intent) {
-        AccessIntent.Trial -> offer?.takeIf { it.trialEnabled && it.trialDays > 0 }
-            ?.let { stringResource(R.string.login_intent_trial_days, pluralStringResource(R.plurals.days_count, it.trialDays, it.trialDays)) }
-            ?: stringResource(R.string.login_intent_trial)
-        AccessIntent.Subscribe -> stringResource(R.string.login_intent_subscribe)
-        else -> null
-    } ?: return
-    SabbaqMessage(text, tone = SabbaqTone.Info)
-}
-
 @Composable
 private fun OrDivider() {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

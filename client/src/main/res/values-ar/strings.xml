@@ -91,14 +91,9 @@
     <string name="login_err_trial_start">تعذر بدء التجربة الآن. تحقق من الاتصال ثم أعد المحاولة.</string>
     <string name="login_err_code_confirm">تعذر تأكيد رمز التفعيل. تحقق من الاتصال ثم أعد المحاولة.</string>
     <string name="login_err_open_contact">تعذر فتح قناة التواصل. أعد المحاولة أو تواصل مع الإدارة.</string>
-    <string name="login_title_trial">أنشئ حسابك وابدأ تجربتك</string>
-    <string name="login_title_subscribe">سجّل الدخول أو أنشئ حسابك</string>
     <string name="login_title_signin">تسجيل الدخول</string>
     <string name="login_privacy_consent">بالمتابعة توافق على معالجة بياناتك كما توضح سياسة الخصوصية.</string>
     <string name="login_hero_subtitle">ادخل إلى حسابك، ثم اضبط شروط طلباتك.</string>
-    <string name="login_intent_trial_days">اخترت التجربة المجانية (%1$s). بعد الدخول تبدأها بضغطة.</string>
-    <string name="login_intent_trial">اخترت التجربة المجانية. بعد الدخول نتحقق من أهلية حسابك.</string>
-    <string name="login_intent_subscribe">اخترت الاشتراك. بعد الدخول ترى طريقة الدفع وتفعّل اشتراكك.</string>
     <string name="login_or">أو</string>
     <string name="login_card_subtitle">حساب واحد للدخول والتسجيل: إن لم يكن لديك حساب يُنشأ تلقائيًا عند أول دخول.</string>
     <string name="login_continue_google">المتابعة باستخدام Google</string>
