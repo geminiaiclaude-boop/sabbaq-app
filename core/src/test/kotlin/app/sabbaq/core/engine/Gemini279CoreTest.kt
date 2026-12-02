@@ -405,4 +405,11 @@ class Gemini279LexiconCacheTest {
         assertTrue(OfferSignal.WORDS.any { it in "ride_offer_screen_root" })
         assertTrue(EnginePolicy.DEFAULT.list("host.offer_signal").contains("ride_offer_btn_accept"))
     }
+
+    /** #106: a route far from a zone is not crossed with its edges; one that crosses it still is. */
+    @Test fun n106_route_box_check_keeps_the_answer() {
+        val zone = """[{"name":"z","active":true,"points":[[24.70,46.60],[24.70,46.70],[24.80,46.70],[24.80,46.60]]}]"""
+        assertTrue(app.sabbaq.core.engine.zones.ZoneGeo.routeCrossesZone(zone, listOf(doubleArrayOf(24.75, 46.50), doubleArrayOf(24.75, 46.80))))
+        assertFalse(app.sabbaq.core.engine.zones.ZoneGeo.routeCrossesZone(zone, listOf(doubleArrayOf(25.0, 46.50), doubleArrayOf(25.0, 46.80))))
+    }
 }

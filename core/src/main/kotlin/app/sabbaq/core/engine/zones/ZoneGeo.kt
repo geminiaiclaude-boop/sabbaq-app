@@ -235,6 +235,9 @@ object ZoneGeo {
             val bx = (bLng - aLng) * kx
             val by = (bLat - aLat) * M_PER_DEG_LAT
             for (z in zones) {
+                // A segment whose box misses the zone's box meets none of its edges (Gemini 279 #106): every edge was crossed
+                // against every segment of the route.
+                if (maxOf(aLat, bLat) < z.minLat || minOf(aLat, bLat) > z.maxLat || maxOf(aLng, bLng) < z.minLng || minOf(aLng, bLng) > z.maxLng) continue
                 if ((z.mayContain(aLat, aLng) && contains(aLat, aLng, z.lats, z.lngs)) || (z.mayContain(bLat, bLng) && contains(bLat, bLng, z.lats, z.lngs))) return true
                 var j = z.lats.size - 1
                 for (i in z.lats.indices) {
