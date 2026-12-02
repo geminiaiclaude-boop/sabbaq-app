@@ -358,7 +358,7 @@ object ZoneCacheWarm {
     /** `ZH.parser`: points [corridorKm] × 2 apart (1 km at least). */
     fun corridorStepKm(corridorKm: Double): Double = (corridorKm * 2.0).coerceAtLeast(1.0)
 
-    /** `ZH.controller`: the mean of the zone's corners. */
+    /** `ZH.controller`: the zone's centre of area (ZoneGeo.areaCentre), not the mean of its corners. */
     fun centroid(polygon: List<DoubleArray>): DoubleArray =
         ZoneGeo.areaCentre(DoubleArray(polygon.size) { polygon[it][0] }, DoubleArray(polygon.size) { polygon[it][1] })
             .let { doubleArrayOf(it.first, it.second) }

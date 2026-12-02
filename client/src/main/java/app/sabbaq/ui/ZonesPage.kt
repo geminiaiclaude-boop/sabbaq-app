@@ -85,7 +85,7 @@ import app.sabbaq.service.zones.CityIndexStore
 import app.sabbaq.ui.map.GeoPoint
 import app.sabbaq.ui.map.MapPackLine
 import app.sabbaq.ui.map.SabbaqMap
-import app.sabbaq.ui.map.cityBox
+import app.sabbaq.ui.map.hereBox
 import app.sabbaq.ui.map.rememberSabbaqMap
 import app.sabbaq.service.zones.GeocodeWorker
 import app.sabbaq.service.zones.ZoneStore
@@ -618,7 +618,6 @@ fun ZoneEditorDialog(
      * which know none, so its editor hides them (audit 24 H-03: one flag hid them from every driver too).
      */
     showAliases: Boolean = true,
-    initialQuery: String = "",
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -629,7 +628,7 @@ fun ZoneEditorDialog(
     val points = rememberSaveable(saver = PointsSaver) { mutableStateListOf<GeoPoint>().apply { initial?.points?.let(::addAll) } }
     var error by remember { mutableStateOf<String?>(null) }
     var circleKm by remember { mutableStateOf<Float?>(null) }
-    var query by rememberSaveable { mutableStateOf(initialQuery) }
+    var query by rememberSaveable { mutableStateOf("") }
     var suggestions by remember { mutableStateOf<List<CityPlace>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
     // The last finished search found nothing: said under the field, never an empty silence.
@@ -645,7 +644,7 @@ fun ZoneEditorDialog(
     // Kept across a rotation (audit 28 F-05).
     var wholeMap by rememberSaveable {
         mutableStateOf(initial?.points?.let { p ->
-            val c = MapPackStore.cityBox(context) ?: CityIndexStore.city.value?.box
+            val c = MapPackStore.hereBox(context) ?: CityIndexStore.city.value?.box
             c != null && !c.contains(p.sumOf { it.latitude } / p.size, p.sumOf { it.longitude } / p.size)
         } ?: false)
     }
@@ -712,7 +711,7 @@ fun ZoneEditorDialog(
     // The map stays on the driver's city (the offline map's box, else the names index's) unless
     // «كل الخريطة» is on.
     LaunchedEffect(city, wholeMap, packStatus) {
-        val box = MapPackStore.cityBox(context) ?: city?.box
+        val box = MapPackStore.hereBox(context) ?: city?.box
         if (box != null && !wholeMap) {
             map.restrictTo(box)
             map.center()?.let { c ->

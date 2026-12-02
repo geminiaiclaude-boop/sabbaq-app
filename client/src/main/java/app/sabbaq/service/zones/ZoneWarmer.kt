@@ -255,7 +255,7 @@ object ZoneWarmer {
 
     private const val CORRIDOR_EVERY_MS = 90_000L
 
-    /** `fragment.execute`: each Overpass server by POST then GET, the whole list twice with 2 s between. */
+    /** `fragment.execute`: every Overpass server at once through [overpassFirst], the first answer within 30 s. */
     private suspend fun overpass(polygon: List<DoubleArray>): List<ZoneName>? =
         overpassFirst(ZoneCacheWarm.overpassQuery(polygon), budgetMs = 30_000L)?.let { ZoneCacheWarm.parseOverpass(it, polygon) }
 

@@ -424,3 +424,10 @@ fun SabbaqMap(state: SabbaqMapState, modifier: Modifier = Modifier) {
 
 /** The city map the driver has (or the stored city box from the names index): what the editor stays inside. */
 fun MapPackStore.cityBox(context: Context): GeoBox? = stored(context)?.first?.let { GeoBox(it.south, it.west, it.north, it.east) }
+
+/**
+ * The city the driver is in now, else the stored one (Gemini 279 #234): a driver who travelled kept the editor
+ * locked on the old city's box. The offline tiles still follow [cityBox], the stored file's own box.
+ */
+fun MapPackStore.hereBox(context: Context): GeoBox? =
+    currentCity(context)?.let { GeoBox(it.south, it.west, it.north, it.east) } ?: cityBox(context)

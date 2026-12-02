@@ -35,5 +35,5 @@ internal fun ZonesPreview(editor: Boolean) {
         ZoneKindPage(ZoneKind.GO, draft, emptyMap(), { draft = it })
         ZoneKindPage(ZoneKind.AVOID, draft, emptyMap(), { draft = it })
     }
-    if (editor) ZoneEditorDialog(initial = null, initialExclude = false, onDismiss = {}, onSave = { _, _ -> }, initialQuery = "العليا الرياض")
+    if (editor) ZoneEditorDialog(initial = null, initialExclude = false, onDismiss = {}, onSave = { _, _ -> })
 }
