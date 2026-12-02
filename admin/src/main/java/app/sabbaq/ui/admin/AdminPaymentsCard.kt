@@ -111,7 +111,9 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
                         reload++
                     }, { message = session.failureOf(it, if (ar) "تعذر الاسترداد." else "Could not reverse it.") })
                 }
-            }, onDismiss = { refunding = null })
+            }, onDismiss = { refunding = null },
+            // Takes back paid time: red, and the phone's lock confirms it (Gemini 279 #200).
+            destructive = true)
     }
 
     fun review(r: AdminPayments.AdminRequest, approve: Boolean) = scope.launch {

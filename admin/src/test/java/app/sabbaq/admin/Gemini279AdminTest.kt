@@ -175,3 +175,11 @@ class Gemini279ClientIdTest {
         assertTrue(src.contains("AdminRepository.blockAccount(driverId, note, blockId).onSuccess { blockId = AdminRepository.newClientId() }"))
     }
 }
+
+/** #200 (audit 20 M-01): reversing a transfer takes back paid time, so it is confirmed as destructive. */
+class Gemini279RefundTest {
+    @Test fun n200_refund_is_destructive() {
+        val src = java.io.File("../admin/src/main/java/app/sabbaq/ui/admin/AdminPaymentsCard.kt").readText()
+        assertTrue(src.substringAfter("refunding?.let { r ->").substringBefore("\n    }").contains("destructive = true"))
+    }
+}
