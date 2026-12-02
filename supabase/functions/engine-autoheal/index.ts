@@ -159,15 +159,26 @@ Deno.serve(async (req: Request) => {
 async function repair(given: string, provider: string, version: string,
                       note: (stage: string, detail?: string) => PromiseLike<unknown>): Promise<Record<string, unknown>> {
 
-  const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
-  if (!apiKey) { await note("no_key"); return { ok: false, reason: "no_key" }; }
-
   // The broken version's screens, from drivers with an active trial or subscription only, at most 3 each, and only
   // when two drivers or more sent them (autoheal_samples): one modified phone cannot write what the model learns from.
   const { data: broken, error: samplesError } = await supabase.rpc("autoheal_samples", { p_secret: given, p_provider: provider, p_version: version });
   // A database that did not answer is no «no samples» (audit 13 EF-08: it was logged so and held the repair 3 hours).
   if (samplesError) { await note("samples_failed"); return { ok: false, reason: "samples_failed" }; }
   if (!Array.isArray(broken) || broken.length === 0) { await note("no_samples"); return { ok: false, reason: "no_samples" }; }
+
+  // The deterministic draft first (Gemini 279 #45): the samples' shared accept control, fare and time, written by the
+  // engine package's ProfileDraft with no model; submitted when the same publishing gate passes it. A model is asked
+  // only when it does not.
+  const drafted = await draftFirst(broken, provider, version);
+  if (drafted) {
+    const { data: result, error } = await supabase.rpc("autoheal_submit",
+      { p_secret: given, p_provider: provider, p_version: version, p_profile: drafted, p_model: "synthesizer" });
+    if (!error) return result as Record<string, unknown>;
+    await note("submit_failed", String(error.code ?? ""));
+  }
+
+  const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!apiKey) { await note("no_key"); return { ok: false, reason: "no_key" }; }
 
   // A nonce the samples cannot guess closes each one, so no screen text can end its sample and speak as the request.
   const nonce = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
@@ -224,6 +235,24 @@ async function repair(given: string, provider: string, version: string,
 }
 
 type Gate = { passes: boolean; reason?: string; applied?: number; harms?: string[]; refused?: string[] };
+
+// The package's ProfileDraft on the samples, kept only when the publishing gate passes it; null otherwise.
+async function draftFirst(broken: Array<Record<string, unknown>>, provider: string, version: string): Promise<Record<string, unknown> | null> {
+  try {
+    await import(new URL("./engine_bundle.js", import.meta.url).href);
+    // deno-lint-ignore no-explicit-any
+    const api = (globalThis as any).sabbaq_engine?.app?.sabbaq?.core?.engine?.remote;
+    if (typeof api?.engineProfileDraft !== "function") return null;
+    const text: string = api.engineProfileDraft(provider, version, JSON.stringify(broken));
+    if (!text) return null;
+    const profile = JSON.parse(text) as Record<string, unknown>;
+    const published = { ...profile, id: "autoheal_draft", app: provider, mode: "shadow", versions: { from: version, to: version } };
+    const gate = await replayGate(broken.map((s, i) => ({ ...s, id: `s${i + 1}`, provider, target_app_version: version })), published);
+    return gate.passes ? profile : null;
+  } catch {
+    return null;
+  }
+}
 
 // The gate from the engine package deployed WITH this function (engine_bundle.js, copied by
 // scripts/engine_js/publish_engine.py when a package is signed): code chosen at deploy time, never fetched or chosen by a

@@ -199,3 +199,32 @@ class Gemini279ForegroundProbeTest {
         assertTrue("a phone key of schema 15 needs schema 15", older.isFailure)
     }
 }
+
+/** #45: the draft finds the accept control by its view id or element name, and taps a card's label, not the card. */
+class Gemini279ProfileDraftTest {
+    private fun screen(vararg kids: FakeNode) = FakeNode(rect = app.sabbaq.core.Bounds(0, 0, 1080, 2400), children = kids.toList())
+
+    @Test fun n45_named_button_on_a_clickable_card() {
+        // Jeeny 24.1.0's shape: the named button carries no word, inside a clickable card taller than a quarter of the screen.
+        fun card(fare: String) = screen(FakeNode(isClickable = true, rect = app.sabbaq.core.Bounds(0, 1000, 1080, 2400), children = listOf(
+            FakeNode(text = "يبعُد 4 دقائق", rect = app.sabbaq.core.Bounds(60, 1300, 1020, 1360)),
+            FakeNode(text = "$fare ر.س", rect = app.sabbaq.core.Bounds(60, 1400, 1020, 1460)),
+            FakeNode(description = "ride_offer_btn_accept", rect = app.sabbaq.core.Bounds(60, 2136, 1020, 2280)))))
+        val home = screen(FakeNode(text = "أنت متصل", rect = app.sabbaq.core.Bounds(60, 300, 1020, 360)))
+        val draft = ProfileDraft.draft("jeeny", "24.9.1", listOf(card("25.50"), card("31")), listOf(home))!!
+        val accept = draft["accept"] as JsonObject
+        assertTrue(accept.toString(), accept.toString().contains("ride_offer_btn_accept"))
+        assertEquals("label", (accept["point"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertEquals(1, (accept["climb"] as kotlinx.serialization.json.JsonPrimitive).content.toInt())
+    }
+
+    @Test fun n45_a_shared_view_id_is_the_steadiest_selector() {
+        fun card(word: String) = screen(
+            FakeNode(text = "12 ر.س", rect = app.sabbaq.core.Bounds(60, 1400, 1020, 1460)),
+            FakeNode(text = word, viewId = "com.ride:id/btn_accept_offer", isClickable = true, rect = app.sabbaq.core.Bounds(60, 2136, 1020, 2280)))
+        // The button's word changed between the two screens (a renamed label): its id did not.
+        val draft = ProfileDraft.draft("bolt", "6.3.0", listOf(card("Accept"), card("Accept ride")), emptyList())!!
+        assertTrue(draft["accept"].toString(), draft["accept"].toString().contains("\"id\":\"btn_accept_offer\""))
+        assertFalse("a clickable button of its own is tapped as itself", (draft["accept"] as JsonObject).containsKey("point"))
+    }
+}

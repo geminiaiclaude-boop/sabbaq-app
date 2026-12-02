@@ -43,6 +43,21 @@ fun engineRead(app: String, appVersion: String?, screenHeight: Int, treeJson: St
     EngineCode.read(app, appVersion, screenHeight, treeJson, minutesSettled, collectAddresses, elapsedMs.toLong(), priceHolds, rereads, waiting)
 
 /**
+ * The deterministic first draft of a screen profile from the broken version's samples (Gemini 279 #45, audit 11 UPG-13):
+ * [app.sabbaq.core.engine.ProfileDraft] on the samples' trees, with no model; "" when the samples share no accept control.
+ * The server's writer tries it, through [engineProfileGate], before it asks a model.
+ */
+@JsExport
+fun engineProfileDraft(app: String, version: String, samplesJson: String): String = runCatching {
+    val rows = kotlinx.serialization.json.Json.parseToJsonElement(samplesJson) as kotlinx.serialization.json.JsonArray
+    val trees = rows.mapNotNull { r ->
+        ((r as? kotlinx.serialization.json.JsonObject)?.get("nodes") as? kotlinx.serialization.json.JsonArray)
+            ?.let { app.sabbaq.core.engine.SampleReplay.tree(app.sabbaq.core.engine.SampleReplay.nodesOf(it)) }
+    }
+    app.sabbaq.core.engine.ProfileDraft.draft(app, version, trees, emptyList())?.toString().orEmpty()
+}.getOrElse { "" }
+
+/**
  * The publishing gate for a screen profile (audit 11 UPG-02): samples, the profile and the active policy's body, as JSON;
  * the answer is [app.sabbaq.core.engine.ProfileGate.summary]. The server's writer runs it from this package, so the
  * replay is the phones' own reader, never a second copy.

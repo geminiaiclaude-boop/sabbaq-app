@@ -55,10 +55,12 @@ Deno.test("a wrong target is 400 before anything is noted or read", async () => 
   }
 });
 
+// The samples are read first (Gemini 279 #45: the deterministic draft needs no key); with no draft that passes, no key
+// is still no_key.
 Deno.test("no model key: noted and answered no_key", async () => {
   fake.reset();
   Deno.env.delete("ANTHROPIC_API_KEY");
-  rpcs({ autoheal_authorized: true });
+  rpcs({ autoheal_authorized: true, autoheal_samples: [{ reason: "miss_no_accept", nodes: [] }] });
   const res = await handler(post({ provider: "bolt", version: "6.2" }, secret));
   assert((await res.json()).reason === "no_key", "no_key");
   assert(fake.log.some((l) => l.name === "autoheal_note" && (l.args as Record<string, unknown>).p_stage === "no_key"), "noted");
