@@ -396,6 +396,7 @@ class MainActivity : AppCompatActivity() {
             val endSession = {
                 // Signing out ends automatic resume too; clearSession() also wipes the saved session.
                 Settings.stopMonitoring("signed_out")
+                app.sabbaq.celebrate.CelebrationCenter.signedOut()
                 Settings.isActive = false
                 Settings.a11yDisclosureAccepted = false
                 // C-06: the paid period belongs to the account that signed out.

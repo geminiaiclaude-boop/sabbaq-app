@@ -79,6 +79,12 @@ object CelebrationCenter {
 
     fun onBackground() { foreground = false }
 
+    /** Signed out (audit 03 M-05): nothing of that account's is celebrated on the sign-in screen or for the next one. */
+    fun signedOut() {
+        state.value = null
+        runCatching { prefs()?.edit()?.remove(KEY_PENDING)?.apply() }
+    }
+
     /** The driver closed the celebration; the next waiting one (if any) follows. */
     fun dismiss() {
         state.value = null

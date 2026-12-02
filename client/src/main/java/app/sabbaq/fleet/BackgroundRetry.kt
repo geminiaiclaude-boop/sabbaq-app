@@ -13,6 +13,15 @@ import kotlinx.coroutines.launch
  * loop per [key]: a second failure of the same fetch while its loop runs joins that loop instead of starting another.
  * The loop lives as long as the app's process; the next app start or periodic job fetches again anyway.
  */
+/** [block]'s result; a coroutine's cancellation is thrown on, never taken for the block's failure. */
+internal suspend inline fun <T> step(block: () -> T): Result<T> = try {
+    Result.success(block())
+} catch (e: kotlinx.coroutines.CancellationException) {
+    throw e
+} catch (e: Throwable) {
+    Result.failure(e)
+}
+
 object BackgroundRetry {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val loops = HashMap<String, Job>()
@@ -24,7 +33,8 @@ object BackgroundRetry {
                 var i = 0
                 while (true) {
                     delay(RetrySchedule.delayBefore(i++))
-                    if (runCatching { attempt() }.getOrDefault(false)) break
+                    // A cancelled loop ends here (audit 03 M-05): runCatching took the cancellation for a failed attempt.
+                    if (step { attempt() }.getOrDefault(false)) break
                 }
             }
         }

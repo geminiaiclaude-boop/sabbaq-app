@@ -160,6 +160,8 @@ object NotificationInbox {
             .distinctBy { it.id }
             .sortedByDescending { it.createdAtEpochMs }
             .take(MAX_ITEMS),
+        // The dismissed list is trimmed as it is on every merge (audit 03 M-05), not left to grow until the next sync.
+        dismissedIds = trimLocal(state.dismissedIds),
     )
 
     /** Rows of `my_notifications`; a malformed row is skipped instead of failing the whole sync. */

@@ -140,16 +140,16 @@ object FleetRepository {
             false -> Unit
             null -> all = false
         }
-        if (!runCatching { ZonePolicyRepository.refresh() }.getOrDefault(false)) all = false
+        if (!step { ZonePolicyRepository.refresh() }.getOrDefault(false)) all = false
         // The fleet's agreed places near the driver's zones, after the zones themselves (audit 31-09); best effort.
-        appContext?.let { runCatching { app.sabbaq.service.zones.SharedPlacesSync.run(it) } }
+        appContext?.let { step { app.sabbaq.service.zones.SharedPlacesSync.run(it) } }
         // The road alerts' city follows the driver (audit 31-10).
-        appContext?.let { runCatching { app.sabbaq.roadalerts.RoadAlerts.relisten(it) } }
-        if (!runCatching { EnginePolicyRepository.refresh() }.getOrDefault(false)) all = false
-        if (!runCatching { SocialLinks.refresh() }.getOrDefault(false)) all = false
+        appContext?.let { step { app.sabbaq.roadalerts.RoadAlerts.relisten(it) } }
+        if (!step { EnginePolicyRepository.refresh() }.getOrDefault(false)) all = false
+        if (!step { SocialLinks.refresh() }.getOrDefault(false)) all = false
         // The makers' setup words (audit 31-16): the app's own words stand when this fails, so it never holds a retry.
-        runCatching { OemSetupGuides.refresh() }
-        runCatching { MaintenanceNotice.refresh() }
+        step { OemSetupGuides.refresh() }
+        step { MaintenanceNotice.refresh() }
         if (any) lastRefreshAt = now
         appContext?.let { runCatching { UpdateNotifier.maybeNotify(it, releaseState.value) } }
         if (!all && !BackgroundRetry.running(RETRY_KEY)) BackgroundRetry.retry(RETRY_KEY) { refreshIfStale(force = true) }
