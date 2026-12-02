@@ -270,6 +270,13 @@ object RootTap {
      * down, sync, hold, lighter pressure, finger up, sync. [randomInt] returns a value in [from, until). The point is
      * drawn in display pixels and written in [panel] units.
      */
+    /** The finger lifted on [device]: tracking id -1, touch up, sync; nothing for a node that is no touch device. */
+    fun release(device: String): List<String> {
+        if (!DEVICE_NODE.matches(device)) return emptyList()
+        val e = "sendevent $device"
+        return listOf("$e 3 57 -1", "$e 1 330 0", "$e 0 2 0", "$e 0 0 0")
+    }
+
     fun commands(
         device: String, x: Int, y: Int, width: Int, height: Int, turbo: Boolean, panel: Panel,
         uniform: () -> Double, randomInt: (Int, Int) -> Int,
@@ -292,7 +299,8 @@ object RootTap {
         val e = "sendevent $device"
         return listOf(
             "$e 3 57 ${randomInt(1, 65535)}", "$e 3 53 $tx", "$e 3 54 $ty", "$e 3 58 $pressure",
-            "$e 3 48 $touchMajor", "$e 3 49 $touchMinor", "$e 3 8 $orientation", "$e 1 330 1", "$e 0 2 0", "$e 0 0 0",
+            // ABS_MT_ORIENTATION is 52 (Gemini 279 #110): the reference's «3 8» is ABS_WHEEL, which a touch panel ignores.
+            "$e 3 48 $touchMajor", "$e 3 49 $touchMinor", "$e 3 52 $orientation", "$e 1 330 1", "$e 0 2 0", "$e 0 0 0",
             "sleep $sleep",
             "$e 3 58 $release", "$e 3 57 -1", "$e 1 330 0", "$e 0 2 0", "$e 0 0 0",
         )

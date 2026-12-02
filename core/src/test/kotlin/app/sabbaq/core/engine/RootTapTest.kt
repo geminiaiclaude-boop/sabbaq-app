@@ -58,7 +58,7 @@ class RootTapTest {
                 uniform = { r.nextDouble() }, randomInt = { a, b -> r.nextInt(a, b) })
             assertEquals(16, c.size)
             val codes = c.map { it.removePrefix("sendevent /dev/input/event4 ").substringBeforeLast(' ') }
-            assertEquals(listOf("3 57", "3 53", "3 54", "3 58", "3 48", "3 49", "3 8", "1 330", "0 2", "0 0"), codes.take(10))
+            assertEquals(listOf("3 57", "3 53", "3 54", "3 58", "3 48", "3 49", "3 52", "1 330", "0 2", "0 0"), codes.take(10))
             assertEquals(listOf("3 58", "3 57", "1 330", "0 2", "0 0"), codes.drop(11))
             assertEquals("-1", c[12].substringAfterLast(' '))
             val x = c[1].substringAfterLast(' ').toInt()

@@ -123,7 +123,21 @@ object RootShell {
         val script = RootTap.commands(dev, x, y, width, height, turbo, panel, uniform = { random.nextDouble() },
             randomInt = { from, until -> from + random.nextInt(until - from) })
         if (script.isEmpty()) return false
-        return run(script.joinToString("\n"), TAP_TIMEOUT_MS)?.first == 0
+        val result = run(script.joinToString("\n"), TAP_TIMEOUT_MS)
+        // A shell lost in the middle of the touch left the finger down on the panel (Gemini 279 #110): it is lifted
+        // by a separate root command, so the screen does not stay pressed until the next touch.
+        if (result == null) releaseFinger(dev)
+        return result?.first == 0
+    }
+
+    private fun releaseFinger(dev: String) {
+        val lines = RootTap.release(dev)
+        if (lines.isEmpty()) return
+        runCatching {
+            val p = ProcessBuilder("su", "-c", lines.joinToString("; ")).redirectErrorStream(true).start()
+            if (!p.waitFor(1, TimeUnit.SECONDS)) p.destroyForcibly()
+            TelemetryRepository.trace(TelemetryStage.DEVICE_INFO, "root_touch_released")
+        }
     }
 
     private fun sinceScanMs(): Long = SystemClock.elapsedRealtime() - scannedAtMs

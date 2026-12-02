@@ -412,4 +412,13 @@ class Gemini279LexiconCacheTest {
         assertTrue(app.sabbaq.core.engine.zones.ZoneGeo.routeCrossesZone(zone, listOf(doubleArrayOf(24.75, 46.50), doubleArrayOf(24.75, 46.80))))
         assertFalse(app.sabbaq.core.engine.zones.ZoneGeo.routeCrossesZone(zone, listOf(doubleArrayOf(25.0, 46.50), doubleArrayOf(25.0, 46.80))))
     }
+
+    /** #110: the orientation goes on ABS_MT_ORIENTATION (52), and a lost touch can be lifted. */
+    @Test fun n110_orientation_code_and_release() {
+        val panel = RootTap.panel("ABS_MT_POSITION_X : value 0, min 0, max 1079\nABS_MT_POSITION_Y : value 0, min 0, max 2399", 1080, 2400, 0)
+        val lines = if (panel == null) emptyList() else RootTap.commands("/dev/input/event3", 500, 2200, 400, 120, false, panel, { 0.5 }, { a, _ -> a })
+        assertTrue(lines.isEmpty() || lines.any { it.contains(" 3 52 ") } && lines.none { it.contains(" 3 8 ") })
+        assertEquals(4, RootTap.release("/dev/input/event3").size)
+        assertTrue(RootTap.release("/dev/input/event3; reboot").isEmpty())
+    }
 }
