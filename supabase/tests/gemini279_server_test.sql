@@ -316,3 +316,8 @@ delete from private.ride_profile_history where profile = 'g192_app';
 delete from public.ride_profiles where id = 'g192_app';
 delete from public.admins where user_id = '19200000-0000-0000-0000-0000000000a1';
 delete from auth.users where id = '19200000-0000-0000-0000-0000000000a1';
+
+-- 0193 (Gemini 279 #202): each top referrer carries the account id the panel opens.
+reset role;
+select pg_temp.expect_g((select prosrc from pg_proc where oid = 'public.admin_referral_settings(boolean, integer, integer)'::regprocedure)
+    like '%select d.id as id, d.full_name as name%', 'the top referrers name their account');

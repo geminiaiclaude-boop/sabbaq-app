@@ -1016,7 +1016,7 @@ object AdminRepository {
         }
     }
 
-    data class ReferralLeader(val name: String, val code: String, val invited: Int, val rewarded: Int)
+    data class ReferralLeader(val name: String, val code: String, val invited: Int, val rewarded: Int, val id: String? = null)
     data class ReferralSettings(
         val enabled: Boolean, val rewardDays: Int, val claimWindowDays: Int,
         val claims: Int, val rewarded: Int, val rejected: Int, val top: List<ReferralLeader>,
@@ -1040,7 +1040,8 @@ object AdminRepository {
             claims = row.int("claims") ?: 0, rewarded = row.int("rewarded") ?: 0, rejected = row.int("rejected") ?: 0,
             top = (row["top"] as? JsonArray).orEmpty().mapNotNull { t ->
                 val o = t as? JsonObject ?: return@mapNotNull null
-                ReferralLeader(o.str("name").orEmpty(), o.str("code").orEmpty(), o.int("invited") ?: 0, o.int("rewarded") ?: 0)
+                ReferralLeader(o.str("name").orEmpty(), o.str("code").orEmpty(), o.int("invited") ?: 0, o.int("rewarded") ?: 0,
+                    o.str("id")?.takeIf(UUID_PATTERN::matches))
             },
         )
     }

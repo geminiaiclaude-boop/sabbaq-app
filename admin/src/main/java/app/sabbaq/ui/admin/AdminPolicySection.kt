@@ -55,7 +55,7 @@ private data class PolicyErrors(
  * until the policy is reloaded.
  */
 @Composable
-internal fun AdminPolicySection(session: AdminSession, part: PolicyPart) {
+internal fun AdminPolicySection(session: AdminSession, part: PolicyPart, onOpenDriver: (String) -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var confirmed by remember { mutableStateOf<AdminPolicy?>(null) }
     var everLoaded by remember { mutableStateOf(false) }
@@ -141,7 +141,7 @@ internal fun AdminPolicySection(session: AdminSession, part: PolicyPart) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("admin-policy"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when (part) {
             PolicyPart.OFFER -> Unit
-            PolicyPart.REFERRALS -> { AdminReferralCard(session); AdminReferralReport(session); return@Column }
+            PolicyPart.REFERRALS -> { AdminReferralCard(session, onOpenDriver); AdminReferralReport(session); return@Column }
             PolicyPart.RELEASES -> { AdminReleaseCard(session); AdminVersionReportCard(session); return@Column }
             PolicyPart.PLACES -> { AdminGeocodeCard(session); AdminZonesCard(session); return@Column }
             PolicyPart.LEARNING -> { AdminLearningCard(session); AdminSamplesCard(session); return@Column }

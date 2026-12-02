@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -63,7 +64,7 @@ internal fun AdminReferralReport(session: AdminSession) {
 
 /** «الإحالات والمكافآت»: on/off, reward days, claim window, totals and the top referrers. */
 @Composable
-internal fun AdminReferralCard(session: AdminSession) {
+internal fun AdminReferralCard(session: AdminSession, onOpenDriver: (String) -> Unit = {}) {
     val ar = LocaleManager.isArabic()
     val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf<AdminRepository.ReferralSettings?>(null) }
@@ -96,8 +97,12 @@ internal fun AdminReferralCard(session: AdminSession) {
             if (s.claims > 0) Text(stringResource(R.string.ad_referrals_refused_share, s.rejected * 100 / s.claims),
                 style = MaterialTheme.typography.bodySmall,
                 color = if (s.rejected * 100 / s.claims >= 30) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            // A referrer opens their page (Gemini 279 #202); a server before 0193 sends no id and the row stays text.
             s.top.forEach { t ->
-                Text("${t.name} (${t.code}): ${t.rewarded}/${t.invited}", style = MaterialTheme.typography.bodySmall)
+                val line = "${t.name} (${t.code}): ${t.rewarded}/${t.invited}"
+                if (t.id != null) TextButton(onClick = { onOpenDriver(t.id) }, modifier = Modifier.testTag("admin-ref-top-${t.code}")) {
+                    Text(line, style = MaterialTheme.typography.bodySmall)
+                } else Text(line, style = MaterialTheme.typography.bodySmall)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

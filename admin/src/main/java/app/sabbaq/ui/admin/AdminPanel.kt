@@ -519,7 +519,7 @@ private fun AdminWorkspace(session: AdminSession) {
                             SettingsPart.SWITCHES -> AdminSwitchesSection(session)
                             SettingsPart.OFFER -> AdminPolicySection(session, PolicyPart.OFFER)
                             SettingsPart.ENGINE -> AdminEngineSection(session)
-                            SettingsPart.REFERRALS -> AdminPolicySection(session, PolicyPart.REFERRALS)
+                            SettingsPart.REFERRALS -> AdminPolicySection(session, PolicyPart.REFERRALS) { open(AdminRequest.OpenDriver(it)) }
                             SettingsPart.RELEASES -> AdminPolicySection(session, PolicyPart.RELEASES)
                             SettingsPart.PLACES -> AdminPolicySection(session, PolicyPart.PLACES)
                             SettingsPart.LEARNING -> AdminPolicySection(session, PolicyPart.LEARNING)
