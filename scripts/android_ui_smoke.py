@@ -189,8 +189,11 @@ def reachable_by_scrolling(text, visible):
     # Derive a gesture from the actual scroll viewport. Fixed phone coordinates
     # land inside the tablet's rail or a card and can fail to scroll the content.
     # Keep each drag long, slow and inside the viewport to avoid accidental taps.
+    # One dump a round (Gemini 279 #96: the page was read before and after each swipe, 80 dumps for 40 swipes); the
+    # dump after a swipe is the next round's page.
+    current_xml = ui_xml()
+    scrolled_xml = current_xml
     for attempt in range(40):
-        current_xml = ui_xml()
         current_root = ET.fromstring(current_xml)
         scroll_nodes = [n for n in current_root.iter('node') if n.get('scrollable') == 'true']
         if scroll_nodes:
@@ -212,6 +215,7 @@ def reachable_by_scrolling(text, visible):
         scrolled = ET.fromstring(scrolled_xml).findall('.//node')
         if any(text in (n.get('text', '') + n.get('content-desc', '')) for n in scrolled):
             return True
+        current_xml = scrolled_xml
     # Preserve enough evidence to distinguish layout regression from a test gesture issue.
     # The Arabic titles left nothing after the filter, so every failure wrote over the last one (audit 07 M-08).
     safe_name = (re.sub(r'[^A-Za-z0-9_-]+', '-', text).strip('-')[:40] or 'section') + '-' + hashlib.sha1(text.encode('utf-8')).hexdigest()[:8]
