@@ -9,10 +9,12 @@
 set +e
 FAILED=0
 C=~/.gradle/caches/modules-2/files-2.1
-J=$(ls ~/Desktop/apk-analysis/tools/jre/*/bin/java.exe | head -1)
+. "$(dirname "$0")/_env.sh"
+J=$(sabbaq_java)
 jar() { find $C/$1 -name "$2" | grep -v sources | head -1; }
 cd "$(dirname "$0")/.."
 SDK=$(grep sdk.dir local.properties | cut -d= -f2)
+DECLARED=$(sabbaq_declared_versions "$PWD")
 CP_C="$(jar org.jetbrains.kotlin/kotlin-compiler-embeddable/2.1.21 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-stdlib/2.1.21 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-script-runtime/2.1.21 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-reflect/1.6.10 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-daemon-embeddable/2.1.21 '*.jar'):$(jar org.jetbrains.kotlinx 'kotlinx-coroutines-core-jvm-1.10.2.jar'):$(jar org.jetbrains.intellij.deps 'trove4j*.jar'):$(jar org.jetbrains/annotations/13.0 '*.jar')"
 SER="$(jar org.jetbrains.kotlin/kotlin-serialization-compiler-plugin-embeddable/2.1.21 '*.jar')"
 COMPOSE="$(jar org.jetbrains.kotlin/kotlin-compose-compiler-plugin-embeddable/2.1.21 '*.jar')"
@@ -23,7 +25,10 @@ for dir in $(ls -d $C/androidx.* $C/org.maplibre.gl $C/org.jetbrains.kotlinx $C/
     [ -d "$dir/$art" ] || continue
     case "$art" in *compiler*|*gradle*|*daemon*|*scripting*|*build-tools*|*-test*|*junit*) continue ;; esac
     f=""
-    for v in $(ls $dir/$art | sort -V -r); do
+    # The version gradle/libs.versions.toml pins first, when cached; else the newest there (Gemini 279 #97).
+    want=$(echo "$DECLARED" | awk -v k="$(basename $dir):$art" '$1==k{print $2}')
+    for v in $want $(ls $dir/$art | sort -V -r); do
+      [ -d "$dir/$art/$v" ] || continue
       f=$(find $dir/$art/$v \( -name "*.aar" -o -name "*.jar" \) | grep -v "sources\|javadoc" | head -1)
       [ -n "$f" ] && break
     done

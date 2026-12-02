@@ -6,7 +6,8 @@
 set -u
 cd "$(dirname "$0")/.."
 C=~/.gradle/caches/modules-2/files-2.1
-J=$(ls ~/Desktop/apk-analysis/tools/jre/*/bin/java.exe | head -1)
+. scripts/_env.sh
+J=$(sabbaq_java)
 jar() { find $C/$1 -name "$2" | grep -v sources | head -1; }
 P=$(mktemp)
 # Every folder the compile check leaves goes on exit, whatever happens (audit 07 H-06: the classes, the libraries'
