@@ -272,8 +272,10 @@ object DecisionEngine {
      */
     fun fold(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
-        val sb = StringBuilder(raw.length)
-        for (ch in raw) {
+        // Presentation forms as letters first (Gemini 279 #102: «ﺍﻟﻤﻄﺎﺭ» never met «المطار»).
+        val text = ArabicNormalizer.letters(raw)
+        val sb = StringBuilder(text.length)
+        for (ch in text) {
             val c = if (ch.isWhitespace()) ' ' else ch.lowercaseChar()
             when {
                 c == ' ' -> if (sb.isNotEmpty() && sb[sb.length - 1] != ' ') sb.append(' ')

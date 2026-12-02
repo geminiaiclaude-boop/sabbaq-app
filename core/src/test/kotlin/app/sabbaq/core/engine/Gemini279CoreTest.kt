@@ -359,4 +359,14 @@ class Gemini279LexiconCacheTest {
             """{"version":5,"body":{"schema":14,"decision":{"three_valued_or":true}}}""") as JsonObject)
         assertTrue("a schema-14 policy may not use it", old.isFailure)
     }
+
+    /** #102: presentation forms read as letters; alef, taa marbuta and alef maqsura compared as one form. */
+    @Test fun n102_arabic_as_one_form() {
+        val airport = "ﺍﻟﻤﻄﺎﺭ"
+        assertEquals("المطار", ArabicNormalizer.letters(airport))
+        assertEquals("لا", ArabicNormalizer.letters("ﻻ"))
+        assertEquals(ArabicNormalizer.unify("الغاء الرحله"), ArabicNormalizer.unify("إلغاء الرحلة"))
+        assertEquals("المطار", DecisionEngine.fold(airport))
+        assertEquals("plain text is not copied", "abc", ArabicNormalizer.letters("abc"))
+    }
 }

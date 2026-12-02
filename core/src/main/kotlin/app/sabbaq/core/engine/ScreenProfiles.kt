@@ -254,7 +254,10 @@ data class ProfileRead(
  */
 object ScreenProfiles {
     /** [mark]: the text is an element's name taken from its description («ride_offer_card_earnings»). */
-    private class Seen(val node: UiNode, val text: String, val bounds: app.sabbaq.core.Bounds, val mark: Boolean = false)
+    private class Seen(val node: UiNode, val text: String, val bounds: app.sabbaq.core.Bounds, val mark: Boolean = false) {
+        /** [text] as one form for comparing (ArabicNormalizer.unify), made once per node. */
+        val key: String by lazy { ArabicNormalizer.unify(text) }
+    }
 
     private val ELEMENT_NAME = Regex("^[a-z]+(_[a-z0-9]+)+$")
 
@@ -469,9 +472,10 @@ object ScreenProfiles {
         // «in»: "accept" is one more condition with the others, not instead of them (audit A1-14).
         if (s.inAccept && (acceptSeen == null || n !== acceptSeen)) return false
         if (s.id != null && runCatching { n.node.viewId }.getOrNull()?.substringAfter(":id/") != s.id) return false
-        if (s.text != null && n.text != fold(s.text)) return false
-        if (s.starts != null && !n.text.startsWith(fold(s.starts))) return false
-        if (s.contains != null && !n.text.contains(fold(s.contains))) return false
+        // Compared as one form (Gemini 279 #102): «إلغاء» in a profile meets «الغاء» on the screen, and «ﻻ» meets «لا».
+        if (s.text != null && n.key != ArabicNormalizer.unify(fold(s.text))) return false
+        if (s.starts != null && !n.key.startsWith(ArabicNormalizer.unify(fold(s.starts)))) return false
+        if (s.contains != null && !n.key.contains(ArabicNormalizer.unify(fold(s.contains)))) return false
         if (s.cls != null && runCatching { n.node.className }.getOrNull()?.endsWith(s.cls) != true) return false
         if (s.clickable != null && runCatching { n.node.isClickable }.getOrDefault(false) != s.clickable) return false
         if (s.region != null) {
