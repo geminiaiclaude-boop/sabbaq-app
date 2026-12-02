@@ -380,7 +380,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                             val value = JeenyLexicon.amount(digits)
                             if (value != null && value > 0.0 && node.bounds().top > priceFloor) {
                                 val hasCurrency = lex.currency.found(norm)
-                                val unit = lex.unit.found(norm)
+                                // A distance first («12 كم») is no fare, here as in the branch before a currency is seen (audit 01 M-3).
+                                val unit = lex.unit.found(norm) || JeenyLexicon.LEADING_DISTANCE.found(lower)
                                 val looksLikeTime = lex.time.found(norm) || (minutes != null && value == minutes!!.toDouble())
                                 if (hasCurrency && !unit && !looksLikeTime && value in 0.1..800.0) {
                                     price = value

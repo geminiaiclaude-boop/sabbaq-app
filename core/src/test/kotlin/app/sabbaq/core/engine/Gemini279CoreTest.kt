@@ -261,3 +261,11 @@ class Gemini279WireArraysTest {
         assertEquals("only_id" to "", a.profiles.single())
     }
 }
+
+/** #50 (audit 01 M-3): «ر س» is no currency mark: it is inside «الامير سلطان» in a real sample (501). */
+class Gemini279CurrencyMarksTest {
+    @Test fun n50_an_address_never_reads_as_a_fare() {
+        assertEquals(null, JeenyLexicon.priceAmount("حي المحمدية - الامير سلطان فرعي 12"))
+        assertEquals(25.5, JeenyLexicon.priceAmount("25.50 ر.س") ?: -1.0, 0.0)
+    }
+}
