@@ -602,8 +602,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
      * The driver's online status line («أنت متصل», «Online»): the word in a short line of its own, never inside an
      * address («Online Store, Al Malqa» ended the read before the accept button, audit 01 N-2).
      */
-    private fun onlineStatus(norm: String): Boolean =
-        lex.online.found(norm) && ',' !in norm && '،' !in norm && wordsAtMost(norm, 3)
+    private fun onlineStatus(norm: String): Boolean = onlineLine(lex.online.found(norm), norm)
 
     private fun isAddressCandidate(raw: String, norm: String, lower: String): Boolean {
         if (raw.isBlank() || raw.length <= 2) return false
@@ -662,6 +661,18 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         val SPOKEN_MINUTES = listOf("ثلاثة أرباع دقيقة", "نصف دقيقة", "نص دقيقة", "ربع دقيقة", "half a minute", "half minute")
 
         /** The earnings lines above the accept button (24.1.0), which would otherwise read as the destination. */
+        /**
+         * Jeeny's own status line («أنت متصل», «You're online»), never a line that only says «online» about something else:
+         * no comma (an address, audit N-2), three words at most, and no word of a payment or a shop (Gemini 279 #98:
+         * «Online payment» on a card ended the read before its accept button). The window and the notification share it.
+         */
+        internal fun onlineLine(found: Boolean, norm: String): Boolean {
+            if (!found || ',' in norm || '،' in norm || !wordsAtMost(norm, 3)) return false
+            val lower = norm.lowercase()
+            return NOT_STATUS.none { it in lower }
+        }
+        private val NOT_STATUS = listOf("payment", "pay ", "paid", "store", "shop", "card", "دفع", "مدفوع", "متجر", "بطاقة", "شراء")
+
         /** At most [n] words, counted in one pass with no list nor pattern made (audit 33-02: a Regex per node). */
         internal fun wordsAtMost(text: String, n: Int): Boolean {
             var words = 0

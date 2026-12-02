@@ -297,4 +297,17 @@ class Gemini279LexiconCacheTest {
         org.junit.Assert.assertTrue("the tap goes to the live node", ride?.acceptNode !is SnapshotNode)
         org.junit.Assert.assertEquals("parents asked of the system", 0, asked[0])
     }
+
+    /** #98: «Online payment» on a card is no status line; Jeeny's own status still is. */
+    @Test fun n98_online_payment_never_ends_the_offer() {
+        assertTrue(JeenyScreenReader.onlineLine(true, "You're online"))
+        assertTrue(JeenyScreenReader.onlineLine(true, "أنت متصل"))
+        assertFalse(JeenyScreenReader.onlineLine(true, "Online payment"))
+        assertFalse(JeenyScreenReader.onlineLine(true, "دفع online"))
+        var top = 1200
+        fun line(t: String) = FakeNode(text = t, rect = app.sabbaq.core.Bounds(60, top, 1020, top + 60).also { top += 80 })
+        val root = FakeNode(rect = app.sabbaq.core.Bounds(0, 0, 1080, 2400), children = listOf(line("Online payment"), line("يبعد 4 دقائق"),
+            line("⃁ 25.50"), line("حي النرجس"), FakeNode(text = "قبول", isClickable = true, rect = app.sabbaq.core.Bounds(60, 2136, 1020, 2280))))
+        org.junit.Assert.assertNotNull("the offer under «Online payment» is read", JeenyScreenReader(EngineConfig()) { 0L }.read(root, 2400)?.acceptNode)
+    }
 }

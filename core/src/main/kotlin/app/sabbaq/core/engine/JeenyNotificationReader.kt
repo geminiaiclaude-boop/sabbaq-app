@@ -72,7 +72,7 @@ class JeenyNotificationReader(private val config: EngineConfig) {
 
             // A trip or online line means this is not an offer notification, whatever the service passed.
             if (!activeRide && lex.activeRide.found(norm)) activeRide = true
-            if (!online && lex.online.found(norm)) online = true
+            if (!online && JeenyScreenReader.onlineLine(lex.online.found(norm), norm)) online = true
             if (!currencySeen && lex.currency.found(norm)) currencySeen = true
 
             // The ETA to the customer, «يبعد N دقائق» / «N mins away»: the same rule as the card's pickup time.
