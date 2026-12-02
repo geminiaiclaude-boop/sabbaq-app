@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -147,7 +148,10 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
         var pan by remember(image) { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
         // A receipt photographed sideways is turned a quarter at a time (audit 20 M-01).
         var turns by remember(image) { mutableStateOf(0) }
-        AlertDialog(onDismissRequest = { receipt = null; receiptFor = null }, confirmButton = {
+        // The phone's whole width, the reference selectable to copy, and the decision beside the receipt (Gemini 279 #200).
+        AlertDialog(onDismissRequest = { receipt = null; receiptFor = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), confirmButton = {
             TextButton(onClick = { receipt = null; receiptFor = null }) { Text(stringResource(app.sabbaq.R.string.sv_close)) }
         }, dismissButton = {
             TextButton(onClick = { turns = (turns + 1) % 4; zoom = 1f; pan = androidx.compose.ui.geometry.Offset.Zero },
@@ -155,10 +159,18 @@ internal fun AdminPaymentRequestsCard(session: AdminSession) {
         }, title = { Text(stringResource(R.string.ad_receipt_photo)) }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 receiptFor?.let { r ->
-                    Text("${Payments.money(r.amountMinor)} ${app.sabbaq.admin.AdminControl.currencyLabel(r.currency)} · " + stringResource(R.string.ad_reference) + r.reference,
-                        style = MaterialTheme.typography.titleSmall)
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text("${Payments.money(r.amountMinor)} ${app.sabbaq.admin.AdminControl.currencyLabel(r.currency)} · " + stringResource(R.string.ad_reference) + r.reference,
+                            style = MaterialTheme.typography.titleSmall)
+                    }
+                    if (r.status == "pending") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { receipt = null; receiptFor = null; reviewing = r to true },
+                            modifier = Modifier.testTag("admin-receipt-approve")) { Text(stringResource(R.string.ad_approve_2)) }
+                        TextButton(onClick = { receipt = null; receiptFor = null; reviewing = r to false },
+                            modifier = Modifier.testTag("admin-receipt-reject")) { Text(stringResource(R.string.ad_reject), color = MaterialTheme.colorScheme.error) }
+                    }
                 }
-                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().heightIn(max = 520.dp).clipToBounds()
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().heightIn(max = 640.dp).clipToBounds()
                     .pointerInput(image) {
                         detectTransformGestures { _, move, scale, _ ->
                             zoom = (zoom * scale).coerceIn(1f, 6f)
