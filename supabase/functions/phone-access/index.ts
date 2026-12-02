@@ -15,9 +15,12 @@ const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPAB
 // A one-time sign-in hash is in some answers: never kept by a cache on the way (audit A8-01).
 const json = jsonResp;
 
+const ACTIONS = new Set(["check", "login", "register"]);
+
 // One sender a day: Cloudflare's own header, else the last X-Forwarded-For hop (the first one is the caller's word).
 async function sender(req: Request): Promise<string> {
-  const ip = req.headers.get("cf-connecting-ip") ??
+  // Then the proxy's own x-real-ip (Gemini 279 #145), before the last X-Forwarded-For hop.
+  const ip = req.headers.get("cf-connecting-ip") ?? req.headers.get("x-real-ip") ??
     (req.headers.get("x-forwarded-for") ?? "").split(",").map((s) => s.trim()).filter(Boolean).pop() ?? "";
   // No address: the database counts the phone instead (audit A8-01), never one shared «unknown».
   if (!ip) return "";
@@ -66,6 +69,12 @@ Deno.serve(async (req: Request) => {
   const fingerprint = typeof body?.fingerprint === "string" ? body.fingerprint.slice(0, 64) : null;
   // Not cut: a cut password would be checked as another one. The decision refuses one past the server's 72 bytes.
   const password = typeof body?.password === "string" && body.password.length <= 200 ? body.password : null;
+  // Gemini 279 #144: what is no request of the app never reaches the database with the service key (an unknown action, a
+  // number too short to be one). #147: a control character in a password (a NUL made Postgres fail with 22P05, a 500)
+  // is refused with the app's own words for a password it cannot take.
+  if (!ACTIONS.has(action) || phone.replace(/\D/g, "").length < 8) return json({ error: "bad_request" }, 400);
+  // deno-lint-ignore no-control-regex -- control characters are what this pattern refuses
+  if (password !== null && /[\u0000-\u001F\u007F]/.test(password)) return json({ error: "weak_password" }, 400);
   // A code in Arabic-Indic or Persian digits is the same code; a malformed one is a wrong code, never «no code» (audit 13
   // EF-06: it became a password sign-in that compared the new password with the forgotten one).
   const rawReset = typeof body?.reset === "string" ? body.reset.trim() : "";
