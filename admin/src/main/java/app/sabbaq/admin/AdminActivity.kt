@@ -242,6 +242,7 @@ class AdminActivity : AppCompatActivity() {
                         AdminRoute.PANEL -> AdminPanel(
                             onDenied = { lost -> loginFlow.reset(); session.denied(lost) },
                             onOpenChange = { panelOpen = it },
+                            onSignOut = { loginFlow.reset(); session.signOut() },
                         )
                     }
                 }

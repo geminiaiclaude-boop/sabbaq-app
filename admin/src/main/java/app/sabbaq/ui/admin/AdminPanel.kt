@@ -117,6 +117,11 @@ fun AdminPanel(
      * tapped notification asks for wait on it, since they draw outside this panel's cover.
      */
     onOpenChange: (Boolean) -> Unit = {},
+    /**
+     * Sign out from the lock or a failed check (audit 05 H-02): the drawer hides its own while the panel is closed, so a
+     * phone whose lock cannot be confirmed left the administrator with no way out.
+     */
+    onSignOut: (() -> Unit)? = null,
 ) {
     val session = remember { AdminSession.current() }
     var attempt by remember { mutableIntStateOf(0) }
@@ -198,6 +203,7 @@ fun AdminPanel(
                     if (accessFailure == FeatureFailure.OFFLINE) stringResource(R.string.adm_failed_offline)
                     else stringResource(R.string.adm_failed),
                     retry = { attempt++ },
+                    signOut = onSignOut,
                 )
                 // After the idle lock the phone's own lock confirms who is there before the role is asked again
                 // (audit A6-03: the same tap reopened the panel for anyone holding an unlocked phone).
@@ -208,6 +214,7 @@ fun AdminPanel(
                         if (unavailable) stringResource(R.string.adm_lock_unavailable) else session.locked.orEmpty(),
                         retry = { unavailable = false; confirm() },
                         retryText = stringResource(R.string.adm_continue),
+                        signOut = onSignOut,
                     )
                 }
             }
@@ -293,11 +300,14 @@ private fun AdminCentered(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun AdminGate(message: String, retry: () -> Unit, retryText: String = "") {
+private fun AdminGate(message: String, retry: () -> Unit, retryText: String = "", signOut: (() -> Unit)? = null) {
     Column(Modifier.widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         SabbaqCard(title = stringResource(R.string.adm_panel_title)) {
             SabbaqMessage(message, isError = true)
             SabbaqButton(retryText.ifEmpty { stringResource(app.sabbaq.R.string.ss_retry) }, onClick = retry, modifier = Modifier.testTag("admin-retry"))
+            if (signOut != null) androidx.compose.material3.TextButton(onClick = signOut, modifier = Modifier.testTag("admin-gate-sign-out")) {
+                Text(stringResource(R.string.ad_shell_logout_btn))
+            }
         }
     }
 }
