@@ -401,7 +401,7 @@ object CityIndexStore {
         containingDistrict(lat, lng)?.let { (_, ring) -> name to ring } ?: (name to mapped)
     }
 
-    private fun cityAround(lat: Double, lng: Double): Pair<String, GeoBox>? {
+    private suspend fun cityAround(lat: Double, lng: Double): Pair<String, GeoBox>? {
         val body = runCatching {
             ZoneWarmer.get("https://nominatim.openstreetmap.org/reverse?lat=${round(lat)}&lon=${round(lng)}&format=jsonv2&zoom=10&accept-language=ar,en", 10_000)
         }.getOrNull() ?: return null

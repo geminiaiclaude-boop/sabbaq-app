@@ -619,7 +619,7 @@ object GeocodeWorker {
         }
     }
 
-    private fun nominatimPlaces(text: String, near: DoubleArray?): List<Pair<String, DoubleArray>> =
+    private suspend fun nominatimPlaces(text: String, near: DoubleArray?): List<Pair<String, DoubleArray>> =
         nominatimJson(text, near).mapNotNull { o ->
             val lat = o["lat"]?.jsonPrimitive?.content?.toDoubleOrNull()
             val lng = o["lon"]?.jsonPrimitive?.content?.toDoubleOrNull()
@@ -627,7 +627,7 @@ object GeocodeWorker {
             if (lat == null || lng == null) null else name to doubleArrayOf(lat, lng)
         }
 
-    private fun nominatimReverse(lat: Double, lng: Double): String? {
+    private suspend fun nominatimReverse(lat: Double, lng: Double): String? {
         // The map services' one client and Nominatim's one-a-second turn (ZoneWarmer.get; audit 02 I-05).
         val body = ZoneWarmer.get("https://nominatim.openstreetmap.org/reverse?lat=$lat&lon=$lng&format=jsonv2&zoom=14&accept-language=ar,en", 8_000)
             ?: return null
@@ -656,7 +656,7 @@ object GeocodeWorker {
         else points.minByOrNull { app.sabbaq.core.engine.zones.ZoneGeo.haversineKm(near[0], near[1], it[0], it[1]) }
     }
 
-    private fun nominatim(text: String, near: DoubleArray?): List<DoubleArray> =
+    private suspend fun nominatim(text: String, near: DoubleArray?): List<DoubleArray> =
         nominatimJson(text, near).mapNotNull { o ->
             val lat = o["lat"]?.jsonPrimitive?.content?.toDoubleOrNull()
             val lng = o["lon"]?.jsonPrimitive?.content?.toDoubleOrNull()
@@ -667,7 +667,7 @@ object GeocodeWorker {
             else doubleArrayOf(lat, lng)
         }
 
-    private fun nominatimJson(text: String, near: DoubleArray?): List<JsonObject> {
+    private suspend fun nominatimJson(text: String, near: DoubleArray?): List<JsonObject> {
         val q = URLEncoder.encode(text, "UTF-8")
         val box = near?.let {
             val lat = Math.round(it[0] * 2.0) / 2.0

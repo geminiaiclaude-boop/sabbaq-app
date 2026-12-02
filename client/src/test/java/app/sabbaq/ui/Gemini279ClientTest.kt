@@ -136,3 +136,19 @@ class A11yRestoreShellTest {
         assert(!app.sabbaq.service.A11yRestore.shellSafe("a/b\nreboot"))
     }
 }
+
+/** #58 (audit 02 F-03): Nominatim's one-a-second turn is waited suspended, so a cancelled search neither holds a thread nor asks. */
+class NominatimTurnTest {
+    @Test fun n58_a_cancelled_wait_never_sends() = kotlinx.coroutines.runBlocking {
+        val clock = { System.nanoTime() / 1_000_000 }
+        app.sabbaq.service.zones.ZoneWarmer.nominatimTurn(clock)
+        var sent = false
+        val started = System.nanoTime()
+        val job = launch { app.sabbaq.service.zones.ZoneWarmer.nominatimTurn(clock); sent = true }
+        kotlinx.coroutines.delay(50)
+        job.cancel()
+        job.join()
+        assert(!sent) { "the second caller waits about a second; cancelled, it must not go on to its request" }
+        assert(System.nanoTime() - started < 900_000_000L) { "the cancel ends the wait at once (Thread.sleep held it)" }
+    }
+}

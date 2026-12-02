@@ -160,7 +160,7 @@ class AuditReport02Test {
     /** M-10: the accept-time lookup takes the nearest point and keeps «not found»; an address that failed every try waits. */
     @Test fun m10_lookups_agree_and_do_not_repeat() {
         val z = src("app/sabbaq/service/zones/ZoneServices.kt")
-        val now = z.substringAfter("suspend fun resolveNow(").substringBefore("private fun nominatim(")
+        val now = z.substringAfter("suspend fun resolveNow(").substringBefore("private suspend fun nominatim(")
         assertTrue("if (ZoneStore.knownNotFound(text)) return@withContext null" in now)
         assertTrue("if (answer.serverSaidNone) { ZoneStore.finishNotFound(text); return@withContext null }" in now)
         assertTrue("points.minByOrNull" in now)
@@ -210,7 +210,7 @@ class AuditReport02Test {
     /** F-01: the Overpass servers that lost the race are disconnected, not left downloading. */
     @Test fun f01_losing_servers_are_disconnected() {
         val z = src("app/sabbaq/service/zones/ZoneWarmer.kt")
-        val first = z.substringAfter("internal suspend fun overpassFirst(").substringBefore("private fun reverseRoads(")
+        val first = z.substringAfter("internal suspend fun overpassFirst(").substringBefore("private suspend fun reverseRoads(")
         // Every connection, one opened after the winner too (audit 29 M-10: OpenConnections).
         assertTrue("open.close()" in first)
         assertTrue("if (closed) runCatching { call.cancel() }" in z)

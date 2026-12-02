@@ -302,7 +302,7 @@ object ZoneWarmer {
     }
 
     /** `fragment.validator` without a Google key: OpenStreetMap's road name at the point. */
-    private fun reverseRoads(lat: Double, lng: Double): List<String> {
+    private suspend fun reverseRoads(lat: Double, lng: Double): List<String> {
         val text = get("https://nominatim.openstreetmap.org/reverse?lat=$lat&lon=$lng&format=jsonv2&accept-language=ar&zoom=16", 5_000) ?: return emptyList()
         val address = (Json.parseToJsonElement(text) as? JsonObject)?.get("address") as? JsonObject ?: return emptyList()
         return listOfNotNull(address["road"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() })
@@ -335,7 +335,7 @@ object ZoneWarmer {
             .build(), readTimeoutMs, POST_MAX_BYTES, open)
 
     /** A GET to a map service; a Nominatim one waits its turn first (one a second from the whole app). */
-    internal fun get(url: String, readTimeoutMs: Int, maxBytes: Long = GET_MAX_BYTES): String? {
+    internal suspend fun get(url: String, readTimeoutMs: Int, maxBytes: Long = GET_MAX_BYTES): String? {
         if (url.startsWith(NOMINATIM)) nominatimTurn()
         return call(okhttp3.Request.Builder().url(url).header("User-Agent", USER_AGENT).build(), readTimeoutMs, maxBytes)
     }
@@ -370,18 +370,21 @@ object ZoneWarmer {
 
     /**
      * One request a second to Nominatim from the whole app, as its usage policy asks (audit A2-14: the address worker,
-     * the city index and the warm-up each asked on their own, at once). The caller's thread waits its turn.
+     * the city index and the warm-up each asked on their own, at once). The caller waits its turn suspended (Gemini 279
+     * #58): a sleeping thread held one of the IO threads per waiting search, and a search the driver had already left
+     * (a new letter typed, the page closed) still waited and then sent its request. A cancelled wait keeps its second,
+     * so the gap to the server is never shorter than [NOMINATIM_GAP_MS].
      */
-    internal fun nominatimTurn() {
+    internal suspend fun nominatimTurn(clock: () -> Long = { android.os.SystemClock.elapsedRealtime() }) {
         // Each caller takes the next free second under the lock and waits outside it (M-10: the wait was inside the lock,
         // so every other caller queued on the monitor behind it).
         val wait = synchronized(nominatimLock) {
-            val now = android.os.SystemClock.elapsedRealtime()
+            val now = clock()
             val slot = maxOf(now, nominatimAtMs + NOMINATIM_GAP_MS)
             nominatimAtMs = slot
             slot - now
         }
-        if (wait > 0) Thread.sleep(wait)
+        if (wait > 0) delay(wait)
     }
 
     /** The racing servers' connections; one opened after [close] is disconnected at once (M-10). */
