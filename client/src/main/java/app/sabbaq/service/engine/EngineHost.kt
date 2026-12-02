@@ -1226,6 +1226,9 @@ class EngineHost(
 
     private fun gestureAt(x: Float, y: Float, holdMs: Long = config().policy.timing.minTapHoldMs, offerTouch: Boolean = true): Boolean {
         if (!rideAppInFront()) return false
+        // A touch still held is never cut by a new one (Gemini 279 #115: Android cancels the stroke under way, so the first
+        // finger never completed); the ladder goes on to its next step.
+        if (SystemClock.uptimeMillis() < gestureHeldUntil) return false
         // An offer's touch lands on its accept control as read now, or nowhere (TouchAim).
         val aimed = if (offerTouch) aimOfferTouch(x.toInt(), y.toInt()) ?: return false else null
         // The gate (monitoring on, disclosure accepted, licence, no forced update) again at the last moment: the aim
