@@ -109,7 +109,9 @@ class AdminInboxJob : JobService() {
             override suspend fun resume() = SupabaseClient.resumeWithoutLicence().getOrNull()
             override suspend fun isAdmin() = AdminNetwork.access().getOrNull()
             override suspend fun refreshInbox() = NotificationCenter.refresh()
-            override fun cancel() = cancel(context)
+            // Ended in the background (refused session, no longer an administrator): the shown notices, which can name a
+            // driver or an amount, go with it, as at a sign-out (Gemini 279 #180).
+            override fun cancel() = signedOut(context)
             override fun raiseNew() = raiseNew(context)
         })
 
@@ -134,6 +136,9 @@ class AdminInboxJob : JobService() {
         private fun raiseNew(context: Context) {
             // Notices the system would drop (notifications off) are not marked shown: they come once allowed (audit 05 H-07).
             if (!androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+            // Nor while the administrator switched this channel off (Gemini 279 #180).
+            val channel = context.getSystemService(NotificationManager::class.java)?.getNotificationChannel(CHANNEL_ID)
+            if (channel != null && channel.importance == NotificationManager.IMPORTANCE_NONE) return
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val alerted = prefs.getString(KEY_ALERTED, null)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty()
             val seen = alerted.toHashSet()
@@ -147,6 +152,8 @@ class AdminInboxJob : JobService() {
             prefs.edit().putString(KEY_ALERTED, (alerted + fresh.map { it.id }).distinct().takeLast(200).joinToString("\n")).apply()
         }
 
+        internal fun requestCode(tag: String): Int = BASE_ID + (tag.hashCode() and 0x3FFF_FFFF) % 1_000_000
+
         private fun post(context: Context, tag: String, title: String, body: String) {
             val ctx = context.applicationContext
             val manager = ctx.getSystemService(NotificationManager::class.java) ?: return
@@ -156,7 +163,9 @@ class AdminInboxJob : JobService() {
             val intent = Intent(ctx, AdminActivity::class.java).putExtra(EXTRA_OPEN_INBOX, true)
                 .putExtra(AdminDeepLink.EXTRA_TARGET, AdminDeepLink.targetOf(title))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            val open = PendingIntent.getActivity(ctx, BASE_ID, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            // One request code per notice (Gemini 279 #180): with one code for all, FLAG_UPDATE_CURRENT gave every shown
+            // notice the last one's target.
+            val open = PendingIntent.getActivity(ctx, requestCode(tag), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             // An administration notice can name a driver or an amount: on a locked screen only a generic line shows, the
             // text after the phone is unlocked (security review 2026-11-24).
             val generic = NotificationCompat.Builder(ctx, CHANNEL_ID)

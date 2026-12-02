@@ -125,3 +125,16 @@ class Gemini279LockTest {
         assertTrue(panel.contains("Settings.ACTION_SECURITY_SETTINGS") && panel.contains("\"admin-gate-security\""))
     }
 }
+
+/** #180 (audit 18 H2): each notice opens its own target, and a job ended in the background takes its notices with it. */
+class Gemini279InboxJobTest {
+    @Test fun n180_each_notice_has_its_own_request_code() {
+        val a = AdminInboxJob.requestCode("1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed")
+        val b = AdminInboxJob.requestCode("6ec0bd7f-11c0-43da-975e-2a8ad9ebae0b")
+        assertTrue(a != b)
+        assertEquals(a, AdminInboxJob.requestCode("1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed"))
+        val src = java.io.File("../admin/src/main/java/app/sabbaq/admin/AdminInboxJob.kt").readText()
+        assertTrue(src.contains("override fun cancel() = signedOut(context)"))
+        assertTrue(src.contains("IMPORTANCE_NONE"))
+    }
+}
