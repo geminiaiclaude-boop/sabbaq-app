@@ -412,10 +412,14 @@ internal fun AdminSamplesCard(session: AdminSession) {
     var samples by remember { mutableStateOf<List<AdminFleet.ScreenSample>?>(null) }
     var message by remember { mutableStateOf<AdminNotice?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    // A read in progress shows and holds the refresh (Gemini 279 #209: a second tap read the list twice, with no sign).
+    var loading by remember { mutableStateOf(false) }
     LaunchedEffect(reload, onlyNew) {
+        loading = true
         AdminFleet.samples(if (onlyNew) "new" else null).fold({ samples = it; message = null }, {
             message = session.failureOf(it, if (ar) "تعذر تحميل عيّنات الشاشات." else "Could not load the screen samples.")
         })
+        loading = false
     }
     fun reasonText(r: String): String = when {
         r == "check_price" -> if (ar) "طلب رُفض بالأجرة: تحقق أن الأجرة قُرئت صحيحة" else "Rejected on the fare: check the fare was read right"
@@ -437,8 +441,9 @@ internal fun AdminSamplesCard(session: AdminSession) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             AssistChip(onClick = { onlyNew = true }, label = { Text((stringResource(R.string.ad_new)) + if (onlyNew) " ✓" else "") })
             AssistChip(onClick = { onlyNew = false }, label = { Text((stringResource(app.sabbaq.R.string.afe_target_all)) + if (!onlyNew) " ✓" else "") })
-            TextButton(onClick = { reload++ }) { Text(stringResource(app.sabbaq.R.string.sub_refresh)) }
+            TextButton(onClick = { reload++ }, enabled = !loading) { Text(stringResource(app.sabbaq.R.string.sub_refresh)) }
         }
+        if (loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
         AdminNoticeLine(message)
         val all = samples
         // The reason's kind before its detail («manual_no_minutes» → «manual»).
