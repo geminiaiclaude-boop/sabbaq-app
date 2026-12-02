@@ -727,6 +727,9 @@ class KeeperService : Service() {
         @Volatile var withoutLocation: Boolean = false
             private set
 
+        @Volatile private var lastResumeAtMs = 0L
+        private const val RESUME_ONCE_MS = 5_000L
+
         /** Starts monitoring if the driver left it on; safe to call from any context. */
         fun resumeIfWanted(context: Context): Boolean = resumeOrWhy(context) == null
 
@@ -740,6 +743,11 @@ class KeeperService : Service() {
             if (!Settings.monitoringWanted) return "not_wanted"
             if (!SupabaseClient.hasSavedSession()) return "no_session"
             if (!Settings.a11yDisclosureAccepted) return "no_disclosure"
+            // One start for the cold start's several callers (App, the accessibility service, the boot receiver; audit 02
+            // F-03): a running keeper, or one asked to start within the last 5 s, is not started again.
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (isRunning || (lastResumeAtMs != 0L && now - lastResumeAtMs < RESUME_ONCE_MS)) return null
+            lastResumeAtMs = now
             val intent = Intent(context, KeeperService::class.java)
             return try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
@@ -749,9 +757,11 @@ class KeeperService : Service() {
                 // Android may refuse a background start (no battery exemption): the next
                 // boot, app open or sticky restart will try again.
                 Log.w(TAG, "رفض النظام استئناف الخدمة الآن")
+                lastResumeAtMs = 0L
                 "refused"
             } catch (e: SecurityException) {
                 Log.w(TAG, "تعذر استئناف الخدمة لسبب أمني")
+                lastResumeAtMs = 0L
                 "security"
             }
         }

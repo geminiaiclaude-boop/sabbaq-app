@@ -85,3 +85,13 @@ class FirstWinProofTest {
         assertEquals(null, app.sabbaq.celebrate.CelebrationRules.accepts(2, 294))
     }
 }
+
+/** #59 (audit 02 F-03): no start button over a missing sign-in or consent. */
+class BootAlertStartTest {
+    @Test fun n59_sign_in_and_consent_open_the_app() {
+        assert(app.sabbaq.service.BootStartAlert.needsTheApp("no_session"))
+        assert(app.sabbaq.service.BootStartAlert.needsTheApp("no_disclosure"))
+        assert(!app.sabbaq.service.BootStartAlert.needsTheApp("start_failed"))
+        assert(!app.sabbaq.service.BootStartAlert.needsTheApp(null))
+    }
+}

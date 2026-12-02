@@ -54,12 +54,15 @@ object BootStartAlert {
             else -> if (ar) "اضغط لتشغيل متابعة الطلبات." else "Tap to start order monitoring."
         }
         KeeperService.createChannels(context)
-        val start = PendingIntent.getActivity(context, NOTIFICATION_ID,
-            Intent(context, MainActivity::class.java).setAction("app.sabbaq.action.START_MONITORING")
-                .putExtra(app.sabbaq.fleet.FloatingBubble.EXTRA_ROUTE, PausedOfferReminder.ROUTE_START)
-                .putExtra(PausedOfferReminder.EXTRA_START_TOKEN, PausedOfferReminder.issueStartToken())
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        // A missing sign-in or consent cannot be started past (Gemini 279 #59): the app opens where the driver does it,
+        // with no start route and no one-time start token.
+        val canStart = !needsTheApp(why)
+        val open = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (canStart) open.setAction("app.sabbaq.action.START_MONITORING")
+            .putExtra(app.sabbaq.fleet.FloatingBubble.EXTRA_ROUTE, PausedOfferReminder.ROUTE_START)
+            .putExtra(PausedOfferReminder.EXTRA_START_TOKEN, PausedOfferReminder.issueStartToken())
+        val start = PendingIntent.getActivity(context, NOTIFICATION_ID, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(context, KeeperService.ALERT_CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(text)
@@ -68,10 +71,13 @@ object BootStartAlert {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(start)
-            .addAction(0, if (ar) "شغّل سبّاق" else "Start Sabbaq", start)
+            .addAction(0, if (!canStart) (if (ar) "افتح سبّاق" else "Open Sabbaq") else if (ar) "شغّل سبّاق" else "Start Sabbaq", start)
             .build()
         runCatching { context.getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification) }
     }
+
+    /** A refusal the driver must fix in the app (sign in, the disclosure): no start from the notification. */
+    internal fun needsTheApp(why: String?): Boolean = why == "no_session" || why == "no_disclosure"
 
     private const val PREFS = "boot_start_alert"
     private const val KEY_WATCHDOG_AT = "watchdog_alert_at"
