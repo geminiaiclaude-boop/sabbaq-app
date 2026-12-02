@@ -719,8 +719,16 @@ class EngineHost(
     internal val hostReadAt = HashMap<String, Long>()
     /** The reads of [hostReads] taken of the ride app's window behind another app's. */
     internal val hostBehind = HashSet<String>()
-    internal val hostReads = object : LinkedHashMap<String, List<UiNode>>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<UiNode>>?) = size > HOST_READS
+    internal val hostReads = LinkedHashMap<String, List<UiNode>>(16, 0.75f, true)
+    /** The read the package's planned tap will use («pin», Gemini 279 #122): never the one dropped past [HOST_READS]. */
+    @Volatile internal var hostPinned: String? = null
+
+    /** The oldest reads past [HOST_READS] let go, the pinned one kept; called under the [hostReads] lock. */
+    internal fun trimHostReads() {
+        while (hostReads.size > HOST_READS) {
+            val drop = hostReads.keys.firstOrNull { it != hostPinned } ?: break
+            hostReads.remove(drop)
+        }
     }
     internal val hostTimers = HashMap<String, Runnable>()
 

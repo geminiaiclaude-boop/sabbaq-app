@@ -180,6 +180,7 @@ internal fun EngineHost.hostCommand(c: kotlinx.serialization.json.JsonObject, cf
                 val encoded = if (!rideWindow) null else root?.let { runCatching { app.sabbaq.core.engine.remote.EngineCode.encodeTree(LiveNode(it), max) }.getOrNull() }
                 if (encoded != null) synchronized(hostReads) {
                     hostReads[id] = encoded.second
+                    trimHostReads()
                     hostReadAt[id] = SystemClock.elapsedRealtime()
                     hostReadAt.keys.retainAll(hostReads.keys)
                     if (behind) hostBehind += id else hostBehind -= id
@@ -289,6 +290,7 @@ internal fun EngineHost.hostCommand(c: kotlinx.serialization.json.JsonObject, cf
         }
         "cancel" -> hostTimers.remove(id)?.let(main::removeCallbacks)
         "forget" -> synchronized(hostReads) { hostReads.remove(c.s("read") ?: id) }
+        "pin" -> synchronized(hostReads) { hostPinned = c.s("read")?.takeIf { it in hostReads } }
         "zones" -> {
             val nodes = synchronized(hostReads) { c.s("read")?.let { hostReads[it] } }.orEmpty()
             val ride = c.o("ride")?.let { app.sabbaq.core.engine.remote.EngineCode.rideFrom(it, nodes) } ?: return

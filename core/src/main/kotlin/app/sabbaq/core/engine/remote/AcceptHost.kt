@@ -178,6 +178,9 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         val old = planned
         if (old != null && old !== next && (next == null || next.pending !== old.pending)) old.timerIds().forEach { id -> cmd("cancel") { put("id", id) } }
         planned = next
+        // The phone keeps the planned tap's read whatever else it reads (Gemini 279 #122): it drops its oldest read past
+        // eight, and the tap's own was among them while confirmations and watchdogs read on. Older phones ignore «pin».
+        if (next != null && next.read != old?.read) cmd("pin") { put("read", next.read) }
     }
 
     private fun JsonArrayBuilder.onEvent(e: JsonObject) {
@@ -255,7 +258,11 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         val version = r.s("ver")
         val verify = { PostAcceptVerifier.verify(root, cfg.policy, app, version) }
         when (read.purpose) {
-            Purpose.WATCHDOG -> { watchdogVerdict(runCatching { verify() }.getOrDefault(PostAcceptOutcome.Inconclusive)); return }
+            Purpose.WATCHDOG -> {
+                // Used once: the phone lets it go at once, it never pushes a read a tap needs out (Gemini 279 #122).
+                readNodes.remove(id); cmd("forget") { put("read", id) }
+                watchdogVerdict(runCatching { verify() }.getOrDefault(PostAcceptOutcome.Inconclusive)); return
+            }
             Purpose.RETRY -> { retryOn(id, nodes, app, height, cfg, version); return }
             Purpose.DELAY -> { delayOn(id, nodes, app, height, cfg, version); return }
             else -> Unit

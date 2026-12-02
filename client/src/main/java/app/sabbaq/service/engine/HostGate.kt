@@ -17,7 +17,7 @@ object HostGate {
     val ACTING = setOf("tap", "refresh", "launch", "global", "directions", "trip_mode")
 
     /** Commands that only record or let go: they run whatever the gate says. */
-    val PASSIVE = setOf("report", "telemetry", "forget", "cancel")
+    val PASSIVE = setOf("report", "telemetry", "forget", "cancel", "pin")
 
     /** Whether command [c] may run now; [endsWatch] a watch with no packages, which only stops watching. */
     fun mayRun(c: String?, allowed: Boolean, endsWatch: Boolean = false): Boolean = allowed || c in PASSIVE || (c == "watch" && endsWatch)
