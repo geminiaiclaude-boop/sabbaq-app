@@ -314,7 +314,9 @@ for name, screen, dark, font_scale, env in cases:
         time.sleep(5)
     assert any(node.get('package') == args.package for node in nodes), f'No app accessibility tree: {name}'
     visible = ' '.join(node.get('text', '') + ' ' + node.get('content-desc', '') for node in nodes)
-    for jargon in ('GOOGLE_WEB_CLIENT_ID', 'RPC', 'JSON', 'تعرض هذه المعلومات للقراءة فقط', 'تجربة محلية للتعلّم'):
+    # Nor any word of the administration in the drivers' app (Gemini 279 #225).
+    for jargon in ('GOOGLE_WEB_CLIENT_ID', 'RPC', 'JSON', 'تعرض هذه المعلومات للقراءة فقط', 'تجربة محلية للتعلّم',
+                   'لوحة الإدارة', 'الدخول إلى الإدارة', 'Admin panel', 'Administration panel'):
         assert jargon not in visible, f'Developer-facing copy in customer screen {name}: {jargon}'
     if name in ('first-launch', 'cinematic-opening'):
         assert 'سبّاق' in visible, 'Brand-led cinematic opening did not expose the Sabbaq identity'

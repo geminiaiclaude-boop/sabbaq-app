@@ -45,6 +45,8 @@ run_module() {
   fi
   local classes
   classes=$(cd "$out" && find . -name '*Test.class' | grep -v '\$' | sed 's|^\./||; s|\.class$||; s|/|.|g' | sort)
+  # No test class built is a failure, never «OK (0 tests)» (Gemini 279 #222).
+  if [ -z "$classes" ]; then echo "$module: no test class was built"; STATUS=1; return; fi
   cp -r $module/src/test/resources/. "$out"/ 2>/dev/null
   # As Gradle runs them: from the module folder, with the JVM pinned to Arabic (the module's build.gradle.kts).
   (cd $module && "$J" -Xmx700m -Duser.language=ar -Duser.country=SA -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 \
