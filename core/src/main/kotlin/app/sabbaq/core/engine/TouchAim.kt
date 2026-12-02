@@ -47,11 +47,7 @@ object TouchAim {
      * when it says no, the caller reads the screen and aims ([aim]).
      */
     fun acceptAt(root: UiNode, x: Int, y: Int, policy: EnginePolicy, maxDepth: Int = 40, maxNodes: Int = MAX_NODES): Boolean {
-        val words = (policy.list("jeeny.strong_accept") + policy.list("bolt.accept_words") + policy.list("petra.accept_words"))
-            .map { it.trim().lowercase() }.filter { it.isNotEmpty() }
-        // Bolt's generic «button» id names any button (going online, a dialog's OK): it counts only with an accept word
-        // on the control or a child of it, as Bolt's reader takes it (audit A1-03).
-        val ids = (policy.list("bolt.accept_ids") + policy.list("petra.accept_ids")).filter { it != BoltScreenReader.GENERIC_ID }
+        val (words, ids) = listsOf(policy)
         // Every branch under the point, topmost first, within a budget: a transparent layer over the button no longer
         // hides it (the walk went down one child only).
         val stack = ArrayDeque<Pair<UiNode, Int>>()
@@ -71,6 +67,22 @@ object TouchAim {
     }
 
     private const val MAX_NODES = 60
+
+    /**
+     * The accept words and ids of [policy], made once per policy (Gemini 279 #112: they were built again on every touch,
+     * on the tap's own path). A policy object is never changed, so its lists stay right until the next one arrives.
+     */
+    private fun listsOf(policy: EnginePolicy): Pair<List<String>, List<String>> {
+        lists?.let { (p, l) -> if (p === policy) return l }
+        val words = (policy.list("jeeny.strong_accept") + policy.list("bolt.accept_words") + policy.list("petra.accept_words"))
+            .map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        // Bolt's generic «button» id names any button (going online, a dialog's OK): it counts only with an accept word
+        // on the control or a child of it, as Bolt's reader takes it (audit A1-03).
+        val ids = (policy.list("bolt.accept_ids") + policy.list("petra.accept_ids")).filter { it != BoltScreenReader.GENERIC_ID }
+        return (words to ids).also { lists = policy to it }
+    }
+    // One immutable pair written whole: a thread that sees an older one only builds the lists again.
+    private var lists: Pair<EnginePolicy, Pair<List<String>, List<String>>>? = null
 
     private fun isAccept(n: UiNode, words: List<String>, ids: List<String>): Boolean {
         // A disabled control takes no touch (audit A1-03).
