@@ -196,3 +196,27 @@ delete from public.admins where user_id in ('18200000-0000-0000-0000-00000000000
 delete from public.drivers where id in ('18200000-0000-0000-0000-000000000001', '18200000-0000-0000-0000-000000000002');
 delete from auth.users where id in ('18200000-0000-0000-0000-000000000001', '18200000-0000-0000-0000-000000000002');
 select set_config('request.jwt.claim.sub', '', false); select set_config('request.path', '', false);
+
+-- 0183 (Gemini 279 #89): views count for a live announcement and one stopped or ended within a day, not older.
+reset role;
+insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
+    ('18300000-0000-0000-0000-000000000001', 'g89@example.test', '{}'::jsonb, '{}'::jsonb);
+insert into public.drivers (id, full_name, status) values ('18300000-0000-0000-0000-000000000001', 'G89', 'active');
+insert into public.announcements (id, title, body, icon, buttons, audience, starts_at, ends_at, active, updated_at) overriding system value values
+    (918301, 'live', 'b', 'campaign', '[]'::jsonb, 'all', now() - interval '2 days', null, true, now() - interval '2 days'),
+    (918302, 'stopped now', 'b', 'campaign', '[]'::jsonb, 'all', now() - interval '2 days', null, false, now() - interval '1 hour'),
+    (918303, 'stopped long ago', 'b', 'campaign', '[]'::jsonb, 'all', now() - interval '90 days', null, false, now() - interval '60 days'),
+    (918304, 'ended long ago', 'b', 'campaign', '[]'::jsonb, 'all', now() - interval '90 days', now() - interval '30 days', true, now() - interval '90 days');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '18300000-0000-0000-0000-000000000001', false);
+select public.announcement_seen(918301, true), public.announcement_seen(918302, false),
+       public.announcement_seen(918303, true), public.announcement_seen(918304, true);
+reset role;
+select pg_temp.expect_g((select array_agg(announcement_id order by announcement_id) from public.announcement_views
+    where user_id = '18300000-0000-0000-0000-000000000001') = array[918301, 918302]::bigint[],
+    'live and just-stopped count; long stopped or ended do not');
+delete from public.announcement_views where user_id = '18300000-0000-0000-0000-000000000001';
+delete from public.announcements where id between 918301 and 918304;
+delete from public.drivers where id = '18300000-0000-0000-0000-000000000001';
+delete from auth.users where id = '18300000-0000-0000-0000-000000000001';
+select set_config('request.jwt.claim.sub', '', false);
