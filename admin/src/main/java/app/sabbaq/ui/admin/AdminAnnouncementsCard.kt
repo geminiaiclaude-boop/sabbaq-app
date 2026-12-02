@@ -74,20 +74,9 @@ internal object AdminAnnouncements {
         }
     }
 
-    fun errorText(code: String): String {
-        val ar = LocaleManager.isArabic()
-        return when (code) {
-            "bad_title" -> if (ar) "اكتب عنوانًا من 1 إلى ${Announcements.MAX_TITLE} حرفًا." else "Write a title of 1 to ${Announcements.MAX_TITLE} characters."
-            "bad_body" -> if (ar) "النص أطول من ${Announcements.MAX_BODY} حرف." else "The text is longer than ${Announcements.MAX_BODY} characters."
-            "bad_button_label" -> if (ar) "لكل زر كلمات من 1 إلى ${Announcements.MAX_LABEL} حرفًا." else "Each button needs 1 to ${Announcements.MAX_LABEL} characters."
-            "bad_button_url" -> if (ar) "رابط الزر يجب أن يبدأ بـ https:// أو يكون صفحة من صفحات سبّاق." else "A button link must start with https:// or be one of Sabbaq's pages."
-            "bad_buttons" -> if (ar) "ثلاثة أزرار على الأكثر." else "Three buttons at most."
-            "bad_send_at" -> if (ar) "اختر وقتًا بعد دقيقة على الأقل وخلال 90 يومًا." else "Choose a time at least a minute ahead and within 90 days."
-            "bad_audience" -> if (ar) "الجمهور غير معروف." else "The audience is not known."
-            "bad_icon" -> if (ar) "الأيقونة غير معروفة." else "The icon is not known."
-            else -> if (ar) "رفض الخادم الإعلان ($code)." else "The server refused the announcement ($code)."
-        }
-    }
+    /** The words for an announcement's refusal, from the panel's one table of refusals ([app.sabbaq.admin.AdminErrors]). */
+    fun errorText(code: String): String = app.sabbaq.admin.AdminErrors.text(code)
+        ?: if (LocaleManager.isArabic()) "رفض الخادم الإعلان ($code)." else "The server refused the announcement ($code)."
 }
 
 /**

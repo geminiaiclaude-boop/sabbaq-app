@@ -211,6 +211,30 @@ class Gemini279SendPickerTest {
         assertNull(app.sabbaq.ui.admin.SendTime.parts("9pm"))
     }
 
+    /** #184: the floating bar takes an action and is swiped away; every refusal's words in one table; one screen state;
+     * a one-line field clears and moves on. */
+    @Test fun n184_the_bar_the_refusals_the_state_and_the_field() {
+        val retry = app.sabbaq.ui.admin.AdminNoticeAction("Try again") {}
+        val withAction = app.sabbaq.ui.admin.failure("x").copy(tone = app.sabbaq.ui.SabbaqTone.Info, action = retry)
+        assertNull("a bar with an action stays until used or dismissed", app.sabbaq.ui.admin.AdminToast.lifetimeMs(withAction))
+        assertEquals(app.sabbaq.ui.admin.AdminToast.SHOW_MS, app.sabbaq.ui.admin.AdminToast.lifetimeMs(app.sabbaq.ui.admin.info("x")))
+        for (code in listOf("no_account", "already_admin", "blocked_account", "ambiguous", "bad_identity", "self", "last_admin",
+                "bad_title", "bad_body", "bad_button_label", "bad_button_url", "bad_buttons", "bad_icon"))
+            assertTrue(code, AdminErrors.text(code) != null)
+        assertEquals(AdminErrors.text("bad_title"), app.sabbaq.ui.admin.AdminAnnouncements.errorText("bad_title"))
+        val cards = src("admin/src/main/java/app/sabbaq/ui/admin/AdminControlCards.kt")
+        assertFalse("the card writes no refusal of its own", "\"no_account\" ->" in cards)
+        assertFalse("bad_title\" ->" in src("admin/src/main/java/app/sabbaq/ui/admin/AdminAnnouncementsCard.kt"))
+        val ready: app.sabbaq.ui.admin.AdminUiState<List<Int>> = app.sabbaq.ui.admin.AdminUiState.Ready(listOf(1))
+        assertEquals(listOf(1), ready.value)
+        assertNull(app.sabbaq.ui.admin.AdminUiState.Loading.value)
+        assertNull(app.sabbaq.ui.admin.AdminUiState.Failed(app.sabbaq.ui.admin.failure("x")).value)
+        val toast = src("admin/src/main/java/app/sabbaq/ui/admin/AdminToast.kt")
+        assertTrue(".draggable(" in toast && "admin-toast-action" in toast)
+        val field = src("admin/src/main/java/app/sabbaq/ui/admin/AdminCommon.kt").substringAfter("internal fun AdminField(").substringBefore("/** Previous / page n")
+        assertTrue("imeAction = imeAction" in field && "Icons.Filled.Clear" in field)
+    }
+
     /** #194, #197, #206: an export writes each page to its file as it comes; nothing is held whole, and only a whole read
      * with rows leaves a file. */
     @Test fun n194_exports_stream_their_pages_to_the_file() = kotlinx.coroutines.runBlocking {

@@ -26,6 +26,24 @@ import androidx.compose.ui.unit.dp
 import app.sabbaq.ui.SabbaqMessage
 import app.sabbaq.ui.SabbaqTone
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.abs
+
+/** How far the bar is swiped sideways before it goes. */
+private const val SWIPE_DP = 96
 
 /**
  * The result of an administration action where the administrator looks (owner, 2026-11-16): a bar floating at the top
@@ -56,7 +74,7 @@ internal object AdminToast {
     fun dismiss() { current = null }
 
     /** How long [notice] stays on screen; null until the administrator taps it (an error must be read). */
-    fun lifetimeMs(notice: AdminNotice): Long? = if (notice.tone == SabbaqTone.Error) null else SHOW_MS
+    fun lifetimeMs(notice: AdminNotice): Long? = if (notice.tone == SabbaqTone.Error || notice.action != null) null else SHOW_MS
 
     /** Leaving the panel forgets what was shown. */
     fun reset() { current = null; shown.clear() }
@@ -82,11 +100,25 @@ internal fun AdminToastHost(modifier: Modifier = Modifier) {
     AnimatedVisibility(visible = notice != null, modifier = modifier,
         enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
         val shown = notice ?: return@AnimatedVisibility
-        SabbaqMessage(shown.text, tone = shown.tone, modifier = Modifier
+        // Swiped sideways past [SWIPE_DP] it goes, as a tap does (Gemini 279 #184); a shorter swipe springs back.
+        var dragged by remember(shown) { mutableFloatStateOf(0f) }
+        val limit = with(LocalDensity.current) { SWIPE_DP.dp.toPx() }
+        Column(Modifier
             .widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
-            .shadow(8.dp, androidx.compose.material3.MaterialTheme.shapes.medium)
+            .graphicsLayer { translationX = dragged; alpha = 1f - (abs(dragged) / (limit * 2)).coerceIn(0f, 0.6f) }
+            .draggable(rememberDraggableState { dragged += it }, Orientation.Horizontal,
+                onDragStopped = { if (abs(dragged) > limit) AdminToast.dismiss() else dragged = 0f })
+            .shadow(8.dp, MaterialTheme.shapes.medium)
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surface)
             .clickable { AdminToast.dismiss() }
             .semantics { liveRegion = LiveRegionMode.Polite }
-            .testTag("admin-toast"))
+            .testTag("admin-toast")) {
+            SabbaqMessage(shown.text, tone = shown.tone)
+            shown.action?.let { action ->
+                TextButton(onClick = { AdminToast.dismiss(); action.run() },
+                    modifier = Modifier.align(Alignment.End).testTag("admin-toast-action")) { Text(action.label) }
+            }
+        }
     }
 }

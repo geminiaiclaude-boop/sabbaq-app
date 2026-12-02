@@ -24,7 +24,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
@@ -40,8 +45,25 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** A feedback line under a section: the text and how it reads (info, success, error). */
-data class AdminNotice(val text: String, val tone: SabbaqTone)
+/** A feedback line under a section: the text, how it reads (info, success, error), and an optional action on the bar
+ * («حاول مرة أخرى»; Gemini 279 #184). */
+data class AdminNotice(val text: String, val tone: SabbaqTone, val action: AdminNoticeAction? = null)
+
+/** A button on the floating bar: its words and what it does. */
+class AdminNoticeAction(val label: String, val run: () -> Unit)
+
+/**
+ * What a part of a screen shows while it reads (Gemini 279 #184): reading, the answer, or why reading failed. One value
+ * instead of a list and a separate «failed» flag that could disagree.
+ */
+sealed interface AdminUiState<out T> {
+    /** The answer when there is one. */
+    val value: T? get() = null
+
+    data object Loading : AdminUiState<Nothing>
+    data class Ready<out T>(override val value: T) : AdminUiState<T>
+    data class Failed(val notice: AdminNotice) : AdminUiState<Nothing>
+}
 
 internal fun info(text: String) = AdminNotice(text, SabbaqTone.Info)
 internal fun success(text: String) = AdminNotice(text, SabbaqTone.Success)
@@ -294,6 +316,10 @@ internal fun AdminField(
     singleLine: Boolean = true,
     minLines: Int = 1,
     textStyle: TextStyle? = null,
+    // The keyboard's key moves to the next field on a one-line field (Gemini 279 #184), and a one-line field has a clear
+    // button while it holds text.
+    imeAction: ImeAction = if (singleLine) ImeAction.Next else ImeAction.Default,
+    clearable: Boolean = singleLine,
 ) {
     val support = error ?: hint
     val field: @Composable () -> Unit = {
@@ -309,7 +335,10 @@ internal fun AdminField(
             singleLine = singleLine,
             minLines = minLines,
             textStyle = textStyle ?: MaterialTheme.typography.bodyLarge,
-            keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+            trailingIcon = if (clearable && enabled && value.isNotEmpty()) {
+                { IconButton(onClick = { onValueChange("") }) { Icon(Icons.Filled.Clear, stringResource(R.string.ad_clear_field)) } }
+            } else null,
+            keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = imeAction),
             modifier = modifier.fillMaxWidth(),
         )
     }

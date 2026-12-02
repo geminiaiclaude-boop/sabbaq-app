@@ -23,6 +23,21 @@ object AdminErrors {
         "blocked_phone" to ("الرقم في قائمة الحظر." to "The number is on the block list."),
         "still_blocked_by_other" to ("رُفع حظره، لكنه ما زال مرفوضًا: جواله أو رقمه أو بصمته مشتركة مع حساب محظور آخر. ارفع حظر ذلك الحساب." to "The block was lifted, but the account is still refused: its phone, number or fingerprint is shared with another blocked account. Lift that account's block."),
         "full_admin_only" to ("هذا الإجراء لمدير كامل الصلاحيات فقط." to "Only a full administrator does this."),
+        // «المدراء» (Gemini 279 #184: these were written in the card itself).
+        "no_account" to ("لا يوجد حساب بهذا البريد أو الجوال. يجب أن يسجّل الدخول في سبّاق مرة أولًا." to "No account with this e-mail or phone. They must sign in to Sabbaq once first."),
+        "already_admin" to ("هذا الحساب مدير بالفعل." to "This account is already an administrator."),
+        "blocked_account" to ("هذا الحساب محظور أو مرفوض؛ لا يصير مديرًا." to "This account is blocked or refused; it cannot become an administrator."),
+        "ambiguous" to ("أكثر من حساب بهذا البريد؛ استخدم الجوال." to "More than one account has this e-mail; use the phone."),
+        "bad_identity" to ("اكتب الجوال كاملًا: 05XXXXXXXX أو +966… أو +962…" to "Write the full phone: 05XXXXXXXX, +966… or +962…"),
+        "self" to ("لا يمكنك إزالة نفسك." to "You cannot remove yourself."),
+        "last_admin" to ("لا يمكن إزالة آخر مدير." to "The last administrator cannot be removed."),
+        // «الإعلانات» (they were written in AdminAnnouncements).
+        "bad_title" to ("اكتب عنوانًا من 1 إلى ${app.sabbaq.notifications.Announcements.MAX_TITLE} حرفًا." to "Write a title of 1 to ${app.sabbaq.notifications.Announcements.MAX_TITLE} characters."),
+        "bad_body" to ("النص أطول من ${app.sabbaq.notifications.Announcements.MAX_BODY} حرف." to "The text is longer than ${app.sabbaq.notifications.Announcements.MAX_BODY} characters."),
+        "bad_button_label" to ("لكل زر كلمات من 1 إلى ${app.sabbaq.notifications.Announcements.MAX_LABEL} حرفًا." to "Each button needs 1 to ${app.sabbaq.notifications.Announcements.MAX_LABEL} characters."),
+        "bad_button_url" to ("رابط الزر يجب أن يبدأ بـ https:// أو يكون صفحة من صفحات سبّاق." to "A button link must start with https:// or be one of Sabbaq's pages."),
+        "bad_buttons" to ("ثلاثة أزرار على الأكثر." to "Three buttons at most."),
+        "bad_icon" to ("الأيقونة غير معروفة." to "The icon is not known."),
         // 0165: a switch turned on before what it needs is there.
         "needs_google_key" to ("ضع مفتاح Google أولًا في «الإعدادات ← المناطق والمواقع ← تحديد المواقع»." to "Set the Google key first in Settings → Places → Geocoding."),
         "needs_google_geocode" to ("شغّل «تحديد العناوين بـGoogle» أولًا." to "Turn on «Google address lookup» first."),

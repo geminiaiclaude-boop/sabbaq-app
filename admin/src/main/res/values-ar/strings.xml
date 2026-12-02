@@ -1417,4 +1417,5 @@
     <string name="adm_t_tel_17">" · الوسيط %1$s م.ث · 90%% أسرع من %2$s م.ث (%3$s عينة)"</string>
     <string name="adm_t_tel_18">" · بلا نقرات"</string>
     <string name="ad_contact_not_recorded">فُتح التواصل لكن لم يُسجَّل في صفحته.</string>
+    <string name="ad_clear_field">مسح</string>
 </resources>

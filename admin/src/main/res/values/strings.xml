@@ -1417,4 +1417,5 @@
     <string name="adm_t_tel_17">" · median %1$s ms · 90%% under %2$s ms (%3$s samples)"</string>
     <string name="adm_t_tel_18">" · no taps"</string>
     <string name="ad_contact_not_recorded">The contact opened but was not recorded on the page.</string>
+    <string name="ad_clear_field">Clear</string>
 </resources>

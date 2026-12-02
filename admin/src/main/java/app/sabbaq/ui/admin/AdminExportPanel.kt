@@ -55,7 +55,8 @@ internal fun rememberAdminExport(session: AdminSession, mime: String = "text/csv
         }
     }
     val export = remember {
-        AdminExport({ name, read ->
+        lateinit var go: (String, suspend (Appendable, (Int) -> Unit) -> Result<Int>) -> Unit
+        go = { name, read ->
             if (progress == null) scope.launch {
                 progress = 0
                 // Read and written off the main thread, one page at a time; nothing of it is kept in memory.
@@ -70,11 +71,13 @@ internal fun rememberAdminExport(session: AdminSession, mime: String = "text/csv
                     if (count == 0 || file == null) { AdminToast.show(info(if (ar) "لا سطور تطابق؛ لم يُنشأ ملف." else "No rows match; no file was made.")); return@fold }
                     rows = count; path = file.path
                 }, {
-                    AdminToast.show(if (it is AdminExports.WriteFailed) failure(if (ar) "تعذر كتابة الملف المؤقت." else "Could not write the temporary file.")
-                        else session.failureOf(it, if (ar) "تعذر التصدير." else "Could not export."))
+                    val why = if (it is AdminExports.WriteFailed) failure(if (ar) "تعذر كتابة الملف المؤقت." else "Could not write the temporary file.")
+                        else session.failureOf(it, if (ar) "تعذر التصدير." else "Could not export.")
+                    AdminToast.show(why.copy(action = AdminNoticeAction(if (ar) "حاول مرة أخرى" else "Try again") { go(name, read) }))
                 })
             }
-        }, { progress })
+        }
+        AdminExport(go, { progress })
     }
     progress?.let { n ->
         AlertDialog(onDismissRequest = {}, confirmButton = {},

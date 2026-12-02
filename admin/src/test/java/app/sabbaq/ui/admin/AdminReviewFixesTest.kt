@@ -150,7 +150,7 @@ class AdminReviewFixesTest {
     @Test fun a_failed_administrators_load_offers_a_retry() {
         val s = src("AdminControlCards.kt")
         val card = block(s, "internal fun AdminAdminsCard(")
-        assertTrue("if (l == null && loadFailed)" in card && "admin-admins-retry" in card)
+        assertTrue("if (state is AdminUiState.Failed)" in card && "admin-admins-retry" in card)
     }
 
     // #38: every new message pulled the administrator to the bottom while reading older ones.

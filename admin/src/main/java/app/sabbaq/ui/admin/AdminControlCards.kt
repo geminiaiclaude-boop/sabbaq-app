@@ -407,7 +407,7 @@ private const val PAGE = 50
 internal fun AdminAdminsCard(session: AdminSession) {
     val ar = LocaleManager.isArabic()
     val scope = rememberCoroutineScope()
-    var list by remember { mutableStateOf<List<AdminAccount>?>(null) }
+    var admins by remember { mutableStateOf<AdminUiState<List<AdminAccount>>>(AdminUiState.Loading) }
     var identity by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<AdminNotice?>(null) }
@@ -416,32 +416,26 @@ internal fun AdminAdminsCard(session: AdminSession) {
     var confirmRole by remember { mutableStateOf<Pair<AdminAccount, String>?>(null) }
     var newRole by remember { mutableStateOf(AdminRoles.SUPPORT) }
     var confirmRemove by remember { mutableStateOf<AdminAccount?>(null) }
-    // A failed load said «loading» for ever with no way to try again (review admin #10).
-    var loadFailed by remember { mutableStateOf(false) }
+    // A failed load said «loading» for ever with no way to try again (review admin #10). A reload keeps the list on screen
+    // until the new one comes; only a failed one goes back to «loading».
     LaunchedEffect(reload) {
-        loadFailed = false
-        AdminRepository.admins().fold({ list = it }, {
-            loadFailed = true
-            notice = session.failureOf(it, if (ar) "تعذر تحميل المدراء." else "Could not load the administrators.")
+        if (admins is AdminUiState.Failed) admins = AdminUiState.Loading
+        AdminRepository.admins().fold({ admins = AdminUiState.Ready(it) }, {
+            val why = session.failureOf(it, if (ar) "تعذر تحميل المدراء." else "Could not load the administrators.")
+            admins = AdminUiState.Failed(why)
+            notice = why
         })
     }
-    fun reason(code: String): String = when (code) {
-        "no_account" -> if (ar) "لا يوجد حساب بهذا البريد أو الجوال. يجب أن يسجّل الدخول في سبّاق مرة أولًا." else "No account with this e-mail or phone. They must sign in to Sabbaq once first."
-        "already_admin" -> if (ar) "هذا الحساب مدير بالفعل." else "This account is already an administrator."
-        "blocked_account" -> if (ar) "هذا الحساب محظور أو مرفوض؛ لا يصير مديرًا." else "This account is blocked or refused; it cannot become an administrator."
-        "ambiguous" -> if (ar) "أكثر من حساب بهذا البريد؛ استخدم الجوال." else "More than one account has this e-mail; use the phone."
-        "bad_identity" -> if (ar) "اكتب الجوال كاملًا: 05XXXXXXXX أو +966… أو +962…" else "Write the full phone: 05XXXXXXXX, +966… or +962…"
-        "self" -> if (ar) "لا يمكنك إزالة نفسك." else "You cannot remove yourself."
-        "last_admin" -> if (ar) "لا يمكن إزالة آخر مدير." else "The last administrator cannot be removed."
-        "last_full_admin" -> if (ar) "يجب أن يبقى مدير واحد على الأقل بصلاحيات كاملة." else "At least one administrator must keep the full role."
-        else -> if (ar) "رفض الخادم العملية." else "The server refused the operation."
-    }
+    // The words come from the panel's one table of refusals (Gemini 279 #184).
+    fun reason(code: String): String = app.sabbaq.admin.AdminErrors.text(code)
+        ?: if (ar) "رفض الخادم العملية." else "The server refused the operation."
     LazyColumn(Modifier.fillMaxSize().testTag("admin-admins"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "card") {
             SabbaqCard(title = stringResource(R.string.ad_administrators),
                 subtitle = stringResource(R.string.ad_every_administrator_has_the_full)) {
-                val l = list
-                if (l == null && loadFailed) {
+                val state = admins
+                val l = state.value
+                if (state is AdminUiState.Failed) {
                     Text(stringResource(R.string.ad_load_failed_retry), color = MaterialTheme.colorScheme.error)
                     SabbaqButton(stringResource(app.sabbaq.R.string.ss_retry), style = SabbaqButtonStyle.Secondary, modifier = Modifier.testTag("admin-admins-retry"),
                         onClick = { reload++ })
