@@ -421,4 +421,12 @@ class Gemini279LexiconCacheTest {
         assertEquals(4, RootTap.release("/dev/input/event3").size)
         assertTrue(RootTap.release("/dev/input/event3; reboot").isEmpty())
     }
+
+    /** #114: five read misses after the last confirmed accept are named, not hidden under «working». */
+    @Test fun n114_misses_after_an_accept_are_named() {
+        val base = FunnelSnapshot(mapOf("confirm" to 1, "event" to 9, "miss:no_accept" to 6), true, 1_000L, 0L, null, 500L,
+            lastConfirmedAtMs = 500L, lastUnconfirmedAtMs = 0L)
+        assertEquals("working", AcceptanceFunnel.diagnose(base, 2_000L).code)
+        assertEquals("offer_not_read", AcceptanceFunnel.diagnose(base.copy(missesSinceConfirm = 6), 2_000L).code)
+    }
 }
