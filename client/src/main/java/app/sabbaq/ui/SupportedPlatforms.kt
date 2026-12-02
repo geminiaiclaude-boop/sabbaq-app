@@ -169,9 +169,13 @@ internal fun SupportedPlatformsRow(
 @Composable
 private fun rememberPresence(detect: Boolean): Map<String, SupportedPlatforms.Presence> {
     val context = LocalContext.current
-    fun read() = if (detect) runCatching { SupportedPlatforms.presence(context) }.getOrDefault(emptyMap()) else emptyMap()
-    var presence by remember(detect) { mutableStateOf(read()) }
-    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { presence = read() }
+    // Package lookups on the IO threads, on start and on every return (audit 04 7.2: on the main thread while composing).
+    suspend fun read() = if (!detect) emptyMap() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching { SupportedPlatforms.presence(context) }.getOrDefault(emptyMap())
+    }
+    var resumes by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { resumes++ }
+    val presence by androidx.compose.runtime.produceState(emptyMap(), detect, resumes) { value = read() }
     return presence
 }
 

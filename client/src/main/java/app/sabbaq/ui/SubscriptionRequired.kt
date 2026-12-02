@@ -170,8 +170,12 @@ internal fun SubscriptionRequiredPage(snapshot: SubscriptionSnapshot?, onOpenAcc
                     Text(stringResource(when (gap) { AccessGap.CLOSED -> R.string.pay_closed_title; AccessGap.ENDED -> R.string.pay_expired_title; AccessGap.NEVER -> R.string.pay_required_title }),
                         style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                     val ended = AccessGap.endedAt(snapshot)
-                    if (gap == AccessGap.ENDED && ended != null) {
-                        Text(stringResource(R.string.pay_gap_ended_on, ended.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMMM yyyy", sabbaqDateLocale()))),
+                    // Formatted once per date and language, not on every composition (audit 04 7.4).
+                    val endedText = remember(ended, app.sabbaq.LocaleManager.isArabic()) {
+                        ended?.atZone(ZoneId.systemDefault())?.format(DateTimeFormatter.ofPattern("d MMMM yyyy", sabbaqDateLocale()))
+                    }
+                    if (gap == AccessGap.ENDED && endedText != null) {
+                        Text(stringResource(R.string.pay_gap_ended_on, endedText),
                             style = MaterialTheme.typography.bodyMedium, color = LocalSabbaqBrand.current.onHeroMuted)
                     }
                 }
