@@ -51,11 +51,15 @@ object LoginFailureReport {
         put("p_stage", stage)
         put("p_code", code.take(48))
         put("p_http", http.coerceIn(0, 599))
-        providerCode?.takeIf { Regex("^[a-z0-9_]{1,48}$").matches(it) }?.let { put("p_provider_code", it) }
+        providerCode?.takeIf { PROVIDER_CODE.matches(it) }?.let { put("p_provider_code", it) }
         detail(detail)?.let { put("p_detail", it) }
-        supportId?.takeIf { Regex("^[a-f0-9]{16,64}$").matches(it) }?.let { put("p_support_id", it) }
+        supportId?.takeIf { SUPPORT_ID.matches(it) }?.let { put("p_support_id", it) }
         appVersion?.filter { it.isLetterOrDigit() && it.code < 128 || it in "._-" }?.take(32)?.takeIf { it.isNotEmpty() }?.let { put("p_app_version", it) }
         maker?.lowercase()?.filter { it in 'a'..'z' || it in '0'..'9' || it in " ._-" }?.take(24)?.takeIf { it.isNotBlank() }?.let { put("p_maker", it) }
         if (sdk in 1..99) put("p_sdk", sdk)
     }
+
+    // Built once, not on every report (audit 03 I-01).
+    private val PROVIDER_CODE = Regex("^[a-z0-9_]{1,48}$")
+    private val SUPPORT_ID = Regex("^[a-f0-9]{16,64}$")
 }

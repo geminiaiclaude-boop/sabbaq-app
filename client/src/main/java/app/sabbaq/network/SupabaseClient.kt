@@ -610,7 +610,7 @@ object SupabaseClient {
      * delete. The administration app's file cleanup uses it (audit 18 H3: its functions left the shared code).
      */
     suspend fun deleteStorageObjects(bucket: String, paths: List<String>): Result<Unit> {
-        if (!Regex("^[a-z_]{3,32}$").matches(bucket)) return Result.failure(FeatureException(FeatureFailure.REJECTED))
+        if (!BUCKET.matches(bucket)) return Result.failure(FeatureException(FeatureFailure.REJECTED))
         for (chunk in paths.chunked(100)) {
             val deleteBody = buildJsonObject { put("prefixes", JsonArray(chunk.map { JsonPrimitive(it) })) }.toString().toRequestBody(jsonMediaType)
             featureCall({ token ->
@@ -754,6 +754,8 @@ object SupabaseClient {
         }
 
     private val INTEGRITY_NONCE = Regex("^[A-Za-z0-9_-]{32,64}$")
+    // Built once, not on every call (audit 03 I-01).
+    private val BUCKET = Regex("^[a-z_]{3,32}$")
 
     /** Rows of one table read plus, when asked for, the exact number of matching rows on the server. */
     data class TablePage(val body: String, val total: Long?)

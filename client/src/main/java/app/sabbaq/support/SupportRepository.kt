@@ -269,7 +269,7 @@ object SupportRepository {
             val result = SupabaseClient.sendSupportMessage(
                 clientId = ready.clientId,
                 body = ready.body,
-                appVersion = BuildConfig.VERSION_NAME.takeIf { it.matches(Regex("^[A-Za-z0-9._-]{1,32}$")) },
+                appVersion = BuildConfig.VERSION_NAME.takeIf { it.length in 1..32 && it.all { c -> c.isLetterOrDigit() && c.code < 128 || c in "._-" } },
                 correlationId = TelemetryRepository.currentCorrelationId(),
                 imagePath = ready.imagePath,
                 audioPath = ready.audioPath,

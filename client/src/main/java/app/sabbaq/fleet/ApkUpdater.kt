@@ -129,8 +129,10 @@ object ApkUpdater {
     const val UPDATES_DIR = "updates"
 
     /** The files of the updates folder that no install needs: an APK of [installedCode] or older, or not one of ours. */
+    private val UPDATE_FILE = Regex("^sabbaq-(\\d+)\\.apk$")
+
     fun staleFiles(names: List<String>, installedCode: Long): List<String> = names.filter { name ->
-        val code = Regex("^sabbaq-(\\d+)\\.apk$").find(name)?.groupValues?.get(1)?.toLongOrNull()
+        val code = UPDATE_FILE.find(name)?.groupValues?.get(1)?.toLongOrNull()
         code == null || code <= installedCode
     }
 
@@ -154,6 +156,8 @@ object ApkUpdater {
                 val body = response.body ?: return@runCatching "empty"
                 val digest = MessageDigest.getInstance("SHA-256")
                 var read = 0L
+                // The screen is told a new percent only (audit 03 I-02: a new state for every 64 KB block).
+                var lastPct = 0
                 body.byteStream().use { input ->
                     part.outputStream().use { output ->
                         val buffer = ByteArray(64 * 1024)
@@ -164,7 +168,8 @@ object ApkUpdater {
                             if (read > release.apkSize) return@runCatching "too_large"
                             digest.update(buffer, 0, n)
                             output.write(buffer, 0, n)
-                            state.value = State.Downloading((read * 100 / release.apkSize).toInt().coerceIn(0, 100))
+                            val pct = (read * 100 / release.apkSize).toInt().coerceIn(0, 100)
+                            if (pct != lastPct) { lastPct = pct; state.value = State.Downloading(pct) }
                         }
                     }
                 }
