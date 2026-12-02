@@ -44,8 +44,10 @@ Deno.test("a database that did not answer is 503", async () => {
   assert(!(await res.text()).includes("relation"), "never the database's words");
 });
 
+// A name of another shape is 400 here; a well-shaped name the server does not serve is the database's to refuse
+// (private.ride_apps(), autoheal_note drops it: Gemini 279 #44).
 Deno.test("a wrong target is 400 before anything is noted or read", async () => {
-  for (const body of [{ provider: "uber", version: "1.0" }, { provider: "jeeny", version: "1.0; drop" }, { provider: "jeeny" }]) {
+  for (const body of [{ provider: "Uber!", version: "1.0" }, { provider: "x".repeat(25), version: "1.0" }, { provider: "jeeny", version: "1.0; drop" }, { provider: "jeeny" }]) {
     fake.reset();
     rpcs({ autoheal_authorized: true });
     assert((await handler(post(body, secret))).status === 400, "400 " + JSON.stringify(body));

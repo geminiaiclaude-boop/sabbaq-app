@@ -23,5 +23,16 @@ begin
             end if;
         end loop;
     end loop;
-    if found_lists < 5 then raise exception 'expected the ride-app lists of the current functions, found %', found_lists; end if;
+    -- Gemini 279 #44 (0180): no current function writes the list out any more; each reads private.ride_apps().
+    if found_lists <> 0 then raise exception 'a current function still writes the ride-app list out (% found)', found_lists; end if;
+end $$;
+
+-- 0180: a self-repair note names a served ride app only.
+do $$
+begin
+    perform public.autoheal_note((select secret from private.autoheal_secret), 'uber', '1.0', 'no_samples', 'x');
+    perform public.autoheal_note((select secret from private.autoheal_secret), 'bolt', '9.9.8', 'no_samples', 'x');
+    if exists (select 1 from private.autoheal_log where provider = 'uber') then raise exception 'a note for an unserved name was kept'; end if;
+    if not exists (select 1 from private.autoheal_log where provider = 'bolt' and version = '9.9.8') then raise exception 'a served app''s note was dropped'; end if;
+    delete from private.autoheal_log where version in ('1.0', '9.9.8') and provider in ('uber', 'bolt');
 end $$;

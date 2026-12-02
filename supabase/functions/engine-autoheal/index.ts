@@ -9,8 +9,9 @@ import Anthropic from "npm:@anthropic-ai/sdk@1.8.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import { jsonResp, logFailure } from "../_shared/http.ts";
 
-// The ride apps the server serves: private.ride_apps() in 0142, held equal by RideAppsOneListTest (audit 06 P-06).
-export const RIDE_APPS = ["jeeny", "bolt", "petra"] as const;
+// A ride app's name has this shape; which names are served is the database's one list, private.ride_apps() (0142,
+// 0180: every function and autoheal_note read it), so a new ride app needs no redeploy here (Gemini 279 #44).
+export const PROVIDER_SHAPE = /^[a-z0-9_]{1,24}$/;
 
 const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -140,7 +141,7 @@ Deno.serve(async (req: Request) => {
   const { provider, version } = (() => { try { return JSON.parse(text); } catch { return {}; } })();
   // Checked before anything is noted or read: a wrong target reached the log and the samples before (audit 06 M-04).
   if (typeof provider !== "string" || typeof version !== "string"
-      || !(RIDE_APPS as readonly string[]).includes(provider) || !/^[0-9]{1,4}(\.[0-9]{1,5}){0,3}$/.test(version)) {
+      || !PROVIDER_SHAPE.test(provider) || !/^[0-9]{1,4}(\.[0-9]{1,5}){0,3}$/.test(version)) {
     return reply({ error: "bad_request" }, 400);
   }
   const note = (stage: string, detail?: string) =>

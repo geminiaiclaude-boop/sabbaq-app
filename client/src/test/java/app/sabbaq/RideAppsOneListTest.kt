@@ -20,12 +20,13 @@ class RideAppsOneListTest {
         val sql = File("../supabase/migrations/0142_audit_open_items.sql").readText()
         val server = names(Regex("""private\.ride_apps\(\)[^$]*\$\$ select array\[([^\]]+)]""").find(sql)!!.groupValues[1])
         val edge = File("../supabase/functions/engine-autoheal/index.ts").readText()
-        val edgeApps = names(Regex("""export const RIDE_APPS = \[([^\]]+)]""").find(edge)!!.groupValues[1])
-        assertEquals(server, edgeApps)
         assertEquals(server, RideAppsReport.PROVIDERS.map { it.first })
-        // The Edge function checks the provider against that list, not a pattern of its own.
-        assertTrue("(RIDE_APPS as readonly string[]).includes(provider)" in edge)
-        assertFalse("jeeny|bolt|petra" in edge)
+        // Gemini 279 #44: the Edge function keeps no copy; it checks the shape and the database decides the names.
+        assertFalse("RIDE_APPS" in edge || "jeeny|bolt|petra" in edge || "\"jeeny\"" in edge)
+        assertTrue("PROVIDER_SHAPE.test(provider)" in edge)
+        // No live server function writes the list out: each reads private.ride_apps() (0180).
+        val once = File("../supabase/migrations/0180_ride_apps_once.sql").readText()
+        assertTrue(once.contains("= any (private.ride_apps())") && once.contains("p_provider <> all (private.ride_apps())"))
         assertTrue("\\ir ride_apps_one_list_test.sql" in File("../supabase/tests/device_transfer_test.sql").readText())
     }
 }
