@@ -63,7 +63,7 @@ import kotlinx.coroutines.launch
  * to a shared or temporary location.
  */
 @Composable
-internal fun AdminCodesSection(session: AdminSession) {
+internal fun AdminCodesSection(session: AdminSession, onOpenDriver: (String) -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     var count by rememberSaveable { mutableStateOf("10") }
@@ -93,7 +93,9 @@ internal fun AdminCodesSection(session: AdminSession) {
     // Searched and filtered on the server (audit 20 H-06); a change starts from the first page.
     var codeStatus by rememberSaveable { mutableStateOf<String?>(null) }
     var codeSearch by rememberSaveable { mutableStateOf("") }
-    val codeFilter = AdminRepository.CodeFilter(status = codeStatus, search = codeSearch)
+    // By duration too, as the server reads it (0145 p_days; Gemini 279 #204).
+    var codeDays by rememberSaveable { mutableStateOf<Int?>(null) }
+    val codeFilter = AdminRepository.CodeFilter(status = codeStatus, days = codeDays, search = codeSearch)
     var revoking by remember { mutableStateOf<String?>(null) }
     val copy: (String) -> Unit = { code ->
         clipboard.setText(AnnotatedString(code))
@@ -210,6 +212,14 @@ internal fun AdminCodesSection(session: AdminSession) {
                             modifier = Modifier.testTag("admin-codes-status-${s ?: "all"}"))
                     }
                 }
+                val durations = stats?.byDays?.map { it.first }?.distinct()?.sorted().orEmpty()
+                if (durations.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (listOf<Int?>(null) + durations).forEach { d ->
+                        SabbaqChip(selected = codeDays == d, onClick = { codeDays = d; offset = 0 },
+                            label = { Text(if (d == null) stringResource(R.string.ad_codes_all) else stringResource(R.string.ad_days, d), maxLines = 1) },
+                            modifier = Modifier.testTag("admin-codes-days-${d ?: "all"}"))
+                    }
+                }
                 SabbaqButton(stringResource(R.string.adm_g_codes_14), onClick = { offset = 0; reload++ }, style = SabbaqButtonStyle.Secondary, busy = loading, busyText = app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_15))
                 AdminPager(offset, AdminRepository.PAGE_SIZE, hasMore, loading) { offset = (offset + it * AdminRepository.PAGE_SIZE).coerceAtLeast(0) }
             }
@@ -226,7 +236,7 @@ internal fun AdminCodesSection(session: AdminSession) {
             list.isEmpty() -> item(key = "empty") { Text(stringResource(R.string.adm_g_codes_15), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             else -> {
                 item(key = "table-head") { CodeTableHeader() }
-                items(list, key = { it.code }) { code -> CodeRow(code, copy, onRevoke = { confirmRevoke = it }, revoking = revoking == code.code) }
+                items(list, key = { it.code }) { code -> CodeRow(code, copy, onRevoke = { confirmRevoke = it }, revoking = revoking == code.code, onOpenDriver = onOpenDriver) }
             }
         }
         if ((codes?.size ?: 0) > 5) item(key = "foot") {
@@ -393,7 +403,7 @@ private fun CodeTableHeader() {
 
 /** One code per row: the code, its days, its state in one word, and a copy button. */
 @Composable
-private fun CodeRow(code: AdminCode, copy: (String) -> Unit, onRevoke: (String) -> Unit, revoking: Boolean) {
+private fun CodeRow(code: AdminCode, copy: (String) -> Unit, onRevoke: (String) -> Unit, revoking: Boolean, onOpenDriver: (String) -> Unit = {}) {
     val (state, color) = when {
         code.revoked -> (stringResource(R.string.ad_revoked)) to MaterialTheme.colorScheme.error
         code.redeemed -> (stringResource(R.string.ad_redeemed)) to MaterialTheme.colorScheme.onSurfaceVariant
@@ -406,6 +416,12 @@ private fun CodeRow(code: AdminCode, copy: (String) -> Unit, onRevoke: (String) 
                 SelectionContainer { Text(code.code, style = monoStyle, maxLines = 1) }
                 Text(listOfNotNull(code.batch, formatDate(code.createdAt)).joinToString(" · "), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                // Who used it opens their page (Gemini 279 #204).
+                val by = code.redeemedBy
+                if (by != null && app.sabbaq.admin.AdminInputs.UUID.matches(by)) androidx.compose.material3.TextButton(onClick = { onOpenDriver(by) },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp), modifier = Modifier.testTag("admin-code-driver-${code.code}")) {
+                    Text(code.redeemedName ?: by.take(8), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                }
                 if (code.available) androidx.compose.material3.TextButton(onClick = { onRevoke(code.code) }, enabled = !revoking,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
                     Text(if (revoking) (stringResource(R.string.ad_revoking)) else (stringResource(R.string.ad_revoke)),

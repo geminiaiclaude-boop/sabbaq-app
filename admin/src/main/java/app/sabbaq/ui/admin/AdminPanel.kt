@@ -484,7 +484,7 @@ private fun AdminWorkspace(session: AdminSession) {
                         when (shownPay) {
                             PaymentsPart.REQUESTS -> pages.SaveableStateProvider("payments-requests") { AdminScrollPage { AdminPaymentRequestsCard(session) } }
                             PaymentsPart.REVENUE -> pages.SaveableStateProvider("payments-revenue") { AdminScrollPage { AdminRevenueCard(session) } }
-                            PaymentsPart.CODES -> pages.SaveableStateProvider("payments-codes") { AdminCodesSection(session) }
+                            PaymentsPart.CODES -> pages.SaveableStateProvider("payments-codes") { AdminCodesSection(session) { open(AdminRequest.OpenDriver(it)) } }
                             PaymentsPart.BANK -> pages.SaveableStateProvider("payments-bank") { AdminScrollPage { AdminPaymentSettingsCard(session) } }
                         }
                     }
