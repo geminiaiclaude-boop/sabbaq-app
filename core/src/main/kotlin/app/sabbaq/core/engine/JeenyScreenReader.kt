@@ -224,6 +224,9 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         // whose button word is new is still one.
         var offerScreen = false
         var offerRoot: UiNode? = null
+        // The nodes the walk reached under the named offer sheet (Gemini 279 #41): the walk comes down from the root, so
+        // it knows what lies under the sheet without asking Android for any parent (each parent() is a call to the system).
+        val underOffer = HashSet<UiNode>()
         var chatScreen = false
         var markedAccept: UiNode? = null
         var markedLabel: UiNode? = null
@@ -249,7 +252,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 when (rawDescription) {
                     OFFER_SCREEN -> if (offerRoot == null) { offerScreen = true; offerRoot = node }
                     CHAT_SCREEN -> chatScreen = true
-                    OFFER_ACCEPT -> if (markedAccept == null && node.isEnabledSafe() && offerRoot?.let { within(node, it) } == true) {
+                    OFFER_ACCEPT -> if (markedAccept == null && node.isEnabledSafe() && offerRoot?.let { node in underOffer || within(node, it) } == true) {
                         markedLabel = node
                         markedAccept = ScreenProfiles.target(node, config.policy.tap.climbHops, config.policy.tap.maxTargetShare, screenHeight)
                         // The named button is the offer's accept control, whatever word it shows: the walk may end on it
@@ -258,7 +261,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                     }
                 }
                 // An element's name is no text: it is never read as a word, a fare or an address.
-                enqueueChildren(node, queue, maxNodes)
+                enqueueChildren(node, queue, maxNodes, if (node == offerRoot || node in underOffer) underOffer else null)
                 continue
             }
             val norm = JeenyLexicon.latinDigits((if (rawText.isBlank()) rawDescription else rawText).trim())
@@ -288,7 +291,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                         val h = b.bottom - b.top
                         if (w in 1..400 && h in 1..600) markers += (b.centerX.toLong() shl 32) or (b.centerY.toLong() and 0xffffffffL)
                     }
-                    enqueueChildren(node, queue, maxNodes)
+                    enqueueChildren(node, queue, maxNodes, if (node == offerRoot || node in underOffer) underOffer else null)
                     continue
                 }
                 val disabled = !node.isEnabledSafe()
@@ -445,7 +448,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 }
             }
 
-            enqueueChildren(node, queue, maxNodes)
+            enqueueChildren(node, queue, maxNodes, if (node == offerRoot || node in underOffer) underOffer else null)
 
             // Only a fare next to a currency mark (or in the accept label) ends the walk: a bare number such as the rider's
             // «4.9» came before the real «35.00 SAR» and stopped the read there (audit A1-08). A driver whose conditions read
@@ -646,10 +649,10 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         return best
     }
 
-    private fun enqueueChildren(node: UiNode, queue: ArrayDeque<UiNode>, maxNodes: Int) {
+    private fun enqueueChildren(node: UiNode, queue: ArrayDeque<UiNode>, maxNodes: Int, mark: MutableSet<UiNode>? = null) {
         for (i in 0 until node.childCount) {
             val child = node.childSafe(i) ?: continue
-            if (queue.size < maxNodes) queue.addLast(child)
+            if (queue.size < maxNodes) { queue.addLast(child); mark?.add(child) }
         }
     }
 

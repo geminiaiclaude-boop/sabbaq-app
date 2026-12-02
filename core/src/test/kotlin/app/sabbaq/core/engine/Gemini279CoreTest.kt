@@ -145,3 +145,36 @@ class Gemini279ManualCityTest {
         assertEquals(null, app.sabbaq.core.maps.MapPacks.chosen(m, null, null))
     }
 }
+
+/** #41: the named accept button deep under Jeeny's offer sheet is known from the walk down, not by asking for parents. */
+class Gemini279NoParentClimbTest {
+    /** A node that counts every parent() asked of the tree (each is a call to the system on a phone). */
+    private class Counting(val n: FakeNode, val asked: IntArray) : UiNode {
+        override val text get() = n.text
+        override val description get() = n.description
+        override val className get() = n.className
+        override val viewId get() = n.viewId
+        override val isClickable get() = n.isClickable
+        override val isEnabled get() = n.isEnabled
+        override val childCount get() = n.childCount
+        override fun child(index: Int): UiNode? = (n.child(index) as? FakeNode)?.let { Counting(it, asked) }
+        override fun parent(): UiNode? { asked[0]++; return n.parentNode?.let { Counting(it, asked) } }
+        override fun bounds() = n.bounds()
+        override fun findByViewId(viewId: String): List<UiNode> = n.findByViewId(viewId).map { Counting(it as FakeNode, asked) }
+        override fun click() = n.click()
+        override fun equals(other: Any?) = other is Counting && other.n === n
+        override fun hashCode() = System.identityHashCode(n)
+    }
+
+    @Test fun n41_no_parent_is_asked_to_place_the_button_under_the_sheet() {
+        var inner = FakeNode(description = "ride_offer_btn_accept", isClickable = true, rect = app.sabbaq.core.Bounds(40, 2200, 1040, 2320))
+        repeat(12) { inner = FakeNode(rect = app.sabbaq.core.Bounds(0, 1200, 1080, 2400), children = listOf(inner)) }
+        val sheet = FakeNode(description = "ride_offer_screen_root", rect = app.sabbaq.core.Bounds(0, 1200, 1080, 2400), children = listOf(
+            FakeNode(text = "يبعُد 5 دقائق", rect = row(1300)), FakeNode(text = "25.00 ر.س", rect = row(1400)), inner))
+        val asked = intArrayOf(0)
+        val ride = JeenyScreenReader(EngineConfig()) { 0L }.read(Counting(FakeNode(rect = app.sabbaq.core.Bounds(0, 0, 1080, 2400), children = listOf(sheet)), asked), 2400)
+        assertTrue("the button under the sheet is the accept control", ride?.acceptNode != null)
+        // Only the tap target's own climb (tap.climb, 3 hops) may ask; placing the button under the sheet took 13 before.
+        assertTrue("parents asked: ${asked[0]}", asked[0] <= 3)
+    }
+}
