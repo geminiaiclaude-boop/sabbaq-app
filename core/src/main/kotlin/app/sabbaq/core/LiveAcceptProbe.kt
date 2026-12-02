@@ -93,6 +93,5 @@ object LiveAcceptProbe {
         packages = emptyList(),
         acceptLabels = listOf(ACCEPT_LABEL),
         currencyTokens = listOf("ر.س", "sar", "ريال"),
-        addressCues = listOf("شارع", "طريق", "حي"),
     )
 }

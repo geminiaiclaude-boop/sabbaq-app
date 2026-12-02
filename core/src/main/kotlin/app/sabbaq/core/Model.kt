@@ -13,12 +13,6 @@ data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int) 
     }
 }
 
-@Serializable
-enum class DistanceRole { PICKUP, TRIP }
-
-@Serializable
-enum class FareSelect { FIRST, MIN, MAX }
-
 /**
  * Describes how to read one ride-hailing app. Profiles ship inside the APK and
  * are replaced by newer versions from the server, so a changed ride-app layout
@@ -39,26 +33,10 @@ data class RideProfile(
      */
     val weakConfirmLabels: List<String> = emptyList(),
     val currencyTokens: List<String>,
-    val kmUnits: List<String> = listOf("km", "كم", "كلم"),
-    val meterUnits: List<String> = listOf("m", "متر", "مترا", "أمتار"),
-    val minuteUnits: List<String> = listOf("min", "mins", "minute", "minutes", "دقيقة", "دقائق", "دقيقه", "د"),
-    val hourUnits: List<String> = listOf("h", "hr", "hrs", "hour", "hours", "ساعة", "ساعات", "س"),
-    val distanceOrder: List<DistanceRole> = listOf(DistanceRole.PICKUP, DistanceRole.TRIP),
-    val singleDistanceRole: DistanceRole = DistanceRole.TRIP,
-    val minuteOrder: List<DistanceRole> = listOf(DistanceRole.PICKUP, DistanceRole.TRIP),
-    val singleMinuteRole: DistanceRole = DistanceRole.PICKUP,
-    val fareSelect: FareSelect = FareSelect.FIRST,
-    val addressCues: List<String> = emptyList(),
-    /** Labels next to the amount the driver gets ("ستربح 5.84"), used when the currency is an icon. */
-    val fareCues: List<String> = DEFAULT_FARE_CUES,
+    // Units, orders and cues the readers never read are gone (audit 01 D-5); a stored or served profile that still
+    // names them is read as before (Profiles.json ignores unknown keys).
     val version: Int = 1,
     val enabled: Boolean = true,
-)
-
-/** Generic earnings and price labels; a profile may replace them over the air. */
-val DEFAULT_FARE_CUES = listOf(
-    "ستربح", "سوف تربح", "تربح", "الأرباح", "صافي الأرباح", "الربح", "الأجرة", "الاجرة", "السعر", "التكلفة",
-    "you will earn", "you'll earn", "earn", "earnings", "fare", "price",
 )
 
 
