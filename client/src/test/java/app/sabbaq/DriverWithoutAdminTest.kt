@@ -130,4 +130,12 @@ class DriverWithoutAdminTest {
         }
         assertFalse("the drivers' app does not depend on the administration's", "project(\":admin\")" in driver)
     }
+
+    /** The shared R8 rules every app applies name nothing of the administration (Gemini 279 #220). */
+    @Test fun shared_consumer_rules_name_no_administration() {
+        val rules = java.io.File(java.io.File("..").canonicalFile, "client/consumer-rules.pro").readLines()
+            .map { it.substringBefore('#') }.filter { it.isNotBlank() }
+        assertTrue(rules.isNotEmpty())
+        assertFalse(rules.joinToString(" | "), rules.any { Regex("(?i)admin").containsMatchIn(it) })
+    }
 }

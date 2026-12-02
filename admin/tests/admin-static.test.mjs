@@ -21,7 +21,7 @@ test('admin/ is the Android administration app, never a web panel', () => {
     assert.deepEqual(top, ['build.gradle.kts', 'proguard-rules.pro', 'src', 'tests']);
     assert.deepEqual(readdirSync(join(repo, 'admin', 'tests')), ['admin-static.test.mjs']);
     // Every web kind (audit 25 D-01: the guard's own .mjs never matched the old pattern, so its exception was dead).
-    const web = files(join(repo, 'admin')).filter((path) => /\.(html?|m?js|cjs|jsx|m?ts|cts|tsx|vue|svelte|astro|css|scss|sass|less|php)$/i.test(path))
+    const web = files(join(repo, 'admin')).filter((path) => /\.(html?|m?js|cjs|jsx|m?ts|cts|tsx|vue|svelte|astro|css|scss|sass|less|php|wasm)$/i.test(path))
         .filter((path) => path !== 'admin/tests/admin-static.test.mjs');
     assert.deepEqual(web, [], `no web files in the administration app: ${web.join(', ')}`);
 });

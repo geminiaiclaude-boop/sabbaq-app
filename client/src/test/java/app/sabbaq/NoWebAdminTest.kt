@@ -27,7 +27,7 @@ class NoWebAdminTest {
         val guard = "admin/tests/admin-static.test.mjs"
         val pages = repo.walkTopDown().onEnter { it.name !in skip }
             // Every web page, script and style kind (audit 25 M-06: .mjs, .svelte, .scss, .php… passed).
-            .filter { it.isFile && it.extension.lowercase() in setOf("html", "htm", "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "vue", "svelte", "astro", "css", "scss", "sass", "less", "php") }
+            .filter { it.isFile && it.extension.lowercase() in setOf("html", "htm", "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "vue", "svelte", "astro", "css", "scss", "sass", "less", "php", "wasm") }
             .map { it.relativeTo(repo).invariantSeparatorsPath }
             // The map assets are data only (json, pbf, png, txt): no exemption for a page or script among them (M-06).
             // Server code (Supabase Edge Functions), not a page anyone opens.

@@ -14,7 +14,9 @@ class BrandNameTest {
         val root = File("..").canonicalFile
         val scanned = listOf("app/src", "client/src", "core/src", "admin", "scripts", "docs", "supabase", ".github", "README.md", "AGENTS.md",
             "CLAUDE.md", "settings.gradle.kts", "build.gradle.kts", "gradle/sabbaq-release.gradle.kts", "app/build.gradle.kts",
-            "app/proguard-rules.pro", "client/build.gradle.kts", "client/consumer-rules.pro")
+            "app/proguard-rules.pro", "client/build.gradle.kts", "client/consumer-rules.pro",
+            // The public config, the version catalogue and the repair skill too (Gemini 279 #221).
+            "config", "gradle/libs.versions.toml", ".claude")
             .map { File(root, it) }
             .filter { it.exists() }
             // Build output (admin/ is a Gradle module since 2026-11-23) is written while the test runs: never read.
