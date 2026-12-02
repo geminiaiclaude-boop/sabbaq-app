@@ -45,10 +45,17 @@ object OfferDecisionLogStore {
     /** Newest first; updates on every decision so the log screen stays live. */
     val rows: kotlinx.coroutines.flow.StateFlow<List<OfferDecisionLogEntry>> = _rows
     private val observedFingerprintHashes = LinkedHashSet<String>()
+    private val loader = BackgroundLoad("sabbaq-decision-log-load")
 
     fun init(context: Context) = synchronized(lock) {
         if (prefs == null) {
             prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            loader.start { synchronized(lock) { loadLocked() } }
+        }
+    }
+
+    private fun loadLocked() {
+        run {
             val raw = prefs?.getString(KEY, null)?.takeIf { it.length <= MAX_CHARS }
             entries = runCatching {
                 raw?.let { json.decodeFromString<List<OfferDecisionLogEntry>>(it) }
@@ -60,17 +67,18 @@ object OfferDecisionLogStore {
                     System.currentTimeMillis() - it.timestampEpochMs <= MAX_AGE_MS }
                 .takeLast(MAX_ENTRIES)
             persistLocked()
+            publishLocked()
         }
     }
 
     /** Dedupe material is transient, process-local only, and never serialized. */
     fun recordDecision(fingerprint: String, profileId: String, rejectedReason: String, note: String? = null,
-                       price: Double? = null, minutes: Int? = null) = synchronized(lock) {
+                       price: Double? = null, minutes: Int? = null) = loader.locked(lock) {
         val rejectedReasons = listOf(rejectedReason).filter { it.isNotBlank() }
         // A 64-bit digest, and the oldest go one by one (audit A4-23: clearing all at 2048 logged the offer on screen
         // again, and 32-bit hashes of two offers could meet).
         val hash = app.sabbaq.core.Num.digest(fingerprint)
-        if (!observedFingerprintHashes.add(hash)) return@synchronized
+        if (!observedFingerprintHashes.add(hash)) return@locked
         while (observedFingerprintHashes.size > 2048) observedFingerprintHashes.remove(observedFingerprintHashes.first())
         appendLocked(OfferDecisionLogEntry(
             timestampEpochMs = System.currentTimeMillis(),
@@ -82,18 +90,18 @@ object OfferDecisionLogStore {
         ))
     }
 
-    fun recordOutcome(profileId: String, outcome: DecisionLogOutcome, cause: String? = null) = synchronized(lock) {
-        if (outcome == DecisionLogOutcome.REJECTED || outcome == DecisionLogOutcome.MATCHED) return@synchronized
+    fun recordOutcome(profileId: String, outcome: DecisionLogOutcome, cause: String? = null) = loader.locked(lock) {
+        if (outcome == DecisionLogOutcome.REJECTED || outcome == DecisionLogOutcome.MATCHED) return@locked
         appendLocked(OfferDecisionLogEntry(System.currentTimeMillis(), safeProfile(profileId), outcome,
             cause = cause?.filter { it in 'a'..'z' || it == '_' }?.take(32)))
     }
 
-    fun snapshot(): List<OfferDecisionLogEntry> = synchronized(lock) {
+    fun snapshot(): List<OfferDecisionLogEntry> = loader.locked(lock) {
         pruneLocked(System.currentTimeMillis())
         entries.sortedByDescending { it.timestampEpochMs }
     }
 
-    fun clear(context: Context): Boolean = synchronized(lock) {
+    fun clear(context: Context): Boolean = loader.locked(lock) {
         val target = prefs ?: context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).also { prefs = it }
         writer.cancel()
         val ok = runCatching { target.edit().remove(KEY).commit() }.getOrDefault(false)

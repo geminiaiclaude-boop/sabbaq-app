@@ -24,16 +24,24 @@ object ProfileRepository {
     @Volatile private var appContext: Context? = null
     @Volatile private var effective: List<RideProfile> = emptyList()
     @Volatile private var lastRefreshAt = 0L
+    private val loader = app.sabbaq.stats.BackgroundLoad("sabbaq-profiles-load")
 
 
     fun init(context: Context) {
         val app = context.applicationContext
         appContext = app
-        val cached = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
-        apply(cached?.let(::decodeRemote).orEmpty())
+        // Decoded off the main thread (Gemini 279 #57, #61); [current] waits for it, so the first frame never reads the
+        // bundled profiles in place of a published fix.
+        loader.start {
+            val cached = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+            apply(cached?.let(::decodeRemote).orEmpty())
+        }
     }
 
-    fun current(): List<RideProfile> = effective.ifEmpty { bundled }
+    fun current(): List<RideProfile> {
+        loader.await()
+        return effective.ifEmpty { bundled }
+    }
 
     fun versionOf(profileId: String): Int? = current().firstOrNull { it.id == profileId }?.version
 

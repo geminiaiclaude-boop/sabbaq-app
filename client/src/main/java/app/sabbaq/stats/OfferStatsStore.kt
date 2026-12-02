@@ -37,25 +37,27 @@ object OfferStatsStore {
     private var preferences: SharedPreferences? = null
     private var daily = emptyMap<LocalDate, OfferStatsDay>()
     private val writer = LatestWrite("sabbaq-offer-stats")
+    private val loader = BackgroundLoad("sabbaq-offer-stats-load")
     private val _snapshots = MutableStateFlow(emptySnapshot(LocalDate.now()))
     val snapshots: StateFlow<DriverStatsSnapshot> = _snapshots.asStateFlow()
 
     fun init(context: Context) = synchronized(lock) {
         if (preferences == null) {
             preferences = context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-            loadLocked()
+            loader.start { synchronized(lock) { loadLocked(); publishLocked(LocalDate.now()) } }
+        } else {
+            publishLocked(LocalDate.now())
         }
-        publishLocked(LocalDate.now())
     }
 
     /** Refresh at screen resume so date/period boundaries follow the device's local date. */
-    fun refresh() = synchronized(lock) {
-        if (preferences == null) return@synchronized
+    fun refresh() = loader.locked(lock) {
+        if (preferences == null) return@locked
         rollAndPublishLocked(LocalDate.now())
     }
 
     /** Remove the device-local history after account deletion or an explicit privacy request. */
-    fun clear(context: Context): Boolean = synchronized(lock) {
+    fun clear(context: Context): Boolean = loader.locked(lock) {
         val prefs = preferences ?: context.applicationContext
             .getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
             .also { preferences = it }
@@ -69,52 +71,52 @@ object OfferStatsStore {
     }
 
     /** One offer the service's ledger counted as new (OfferLedger: one count per offer, as the server's). */
-    fun recordVisibleCounted() = synchronized(lock) {
+    fun recordVisibleCounted() = loader.locked(lock) {
         val today = LocalDate.now()
         rollLocked(today)
         updateDayLocked(today) { it.recordVisible() }
     }
 
     /** One offer the ledger matched, the first time it did («طابقت شروطك» counts it once). */
-    fun recordMatchedCounted() = synchronized(lock) {
+    fun recordMatchedCounted() = loader.locked(lock) {
         val today = LocalDate.now()
         rollLocked(today)
         updateDayLocked(today) { it.recordMatched() }
     }
 
     /** One offer the ledger closed as turned down, never matched. */
-    fun recordRejectedCounted(reason: String) = synchronized(lock) {
-        if (reason.isBlank()) return@synchronized
+    fun recordRejectedCounted(reason: String) = loader.locked(lock) {
+        if (reason.isBlank()) return@locked
         val today = LocalDate.now()
         rollLocked(today)
         updateDayLocked(today) { it.recordRejected(listOf(reason)) }
     }
 
     /** Seen and accepted offers on one local day; null when nothing was recorded that day. */
-    fun totalsFor(date: LocalDate): Pair<Long, Long>? = synchronized(lock) {
+    fun totalsFor(date: LocalDate): Pair<Long, Long>? = loader.locked(lock) {
         daily[date]?.let { it.visibleOffers to it.acceptedOffers }
     }
 
-    fun recordAcceptedConfirmed() = synchronized(lock) {
+    fun recordAcceptedConfirmed() = loader.locked(lock) {
         val today = LocalDate.now()
         rollLocked(today)
         updateDayLocked(today) { it.recordAccepted() }
     }
 
     /** A confirmed accept with its fare, screen state and tap speed (WinLedger, audit 33-14). */
-    fun recordWin(fare: Double?, locked: Boolean, tapMs: Long?) = synchronized(lock) {
+    fun recordWin(fare: Double?, locked: Boolean, tapMs: Long?) = loader.locked(lock) {
         val today = LocalDate.now()
         rollLocked(today)
         updateDayLocked(today) { it.recordWin(fare, locked, tapMs) }
     }
 
     /** The last [n] days' records, newest first (days with nothing are left out). */
-    fun lastDays(n: Int): List<OfferStatsDay> = synchronized(lock) {
+    fun lastDays(n: Int): List<OfferStatsDay> = loader.locked(lock) {
         runCatching { daily.entries.sortedByDescending { it.key }.take(n).map { it.value } }.getOrDefault(emptyList())
     }
 
     /** Today's record, or null before the store is ready. */
-    fun today(): OfferStatsDay? = synchronized(lock) { runCatching { daily[LocalDate.now()] }.getOrNull() }
+    fun today(): OfferStatsDay? = loader.locked(lock) { runCatching { daily[LocalDate.now()] }.getOrNull() }
 
     private fun updateDayLocked(today: LocalDate, update: (OfferStatsDay) -> OfferStatsDay) {
         requireInitialized()
