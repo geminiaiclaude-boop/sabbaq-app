@@ -205,7 +205,30 @@ class EngineHost(
         }
     }
 
+    // The foreground offer probe (Gemini 279 #42): the ride app's last event and whether its window was in front at the
+    // last read; a probe frame is told apart in the telemetry by its time (OFFER_DETECTED src=probe).
+    @Volatile private var lastRideEventMs = 0L
+    @Volatile private var rideInFront = false
+    @Volatile private var probeFrameAt = -1L
+    private val probeTick = object : Runnable {
+        override fun run() {
+            if (destroyed) return
+            val iv = app.sabbaq.core.engine.ForegroundOfferProbe.interval(config().policy.timing.probeIntervalMs)
+            if (iv > 0L && allowed() && !hosting()) {
+                val now = SystemClock.elapsedRealtime()
+                val busy = synchronized(bookingLock) { bookedFrame != null || inFlight.isNotEmpty() }
+                if (app.sabbaq.core.engine.ForegroundOfferProbe.due(iv, now, lastRideEventMs, rideInFront, busy, flow.pending != null)) {
+                    probeFrameAt = now
+                    bookRootRead(ReadFrame(now))
+                }
+            }
+            main.postDelayed(this, if (iv > 0L) iv else app.sabbaq.core.engine.ForegroundOfferProbe.OFF_RECHECK_MS)
+        }
+    }
+
     fun onConnected() {
+        main.removeCallbacks(probeTick)
+        main.post(probeTick)
         main.removeCallbacks(locationCheck)
         locationCheck.run()
         corridorJob?.cancel()
@@ -314,6 +337,7 @@ class EngineHost(
             return
         }
         noteEventLag(event.eventTime)
+        lastRideEventMs = SystemClock.elapsedRealtime()
         val type = event.eventType
         if (type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val now = SystemClock.elapsedRealtime()
@@ -461,6 +485,7 @@ class EngineHost(
                 else activeOrFrontRideRoot(cfg)
             frame = frame.copy(waits = frame.waits.root(SystemClock.uptimeMillis() - rootStart))
             val app = root?.let { appOf(it.packageName?.toString(), cfg) }
+            rideInFront = root != null && app != null
             if (root != null && app != null) {
                 val idle = if (frame.abandons < OfferFlow.MAX_BOOKED_READ_ABANDONS) start + cfg.policy.timing.bookedReadIdleBudgetMs else 0L
                 val settled = !cfg.policy.switches.partialReread || cfg.policy.timing.rereadDelaysMs.let { d ->
@@ -639,6 +664,8 @@ class EngineHost(
         if (parsed?.fromFastIds == true) source = "fast_ids"
         // Measures what the extra reads of half-read offers catch (OFFER_DETECTED src=reread).
         if (rereads > 0 && source == "root") source = "reread"
+        // A frame the foreground probe read, no event behind it (Gemini 279 #42).
+        if (detectedAtMs == probeFrameAt && source == "root") source = "probe"
         val parseMs = booked?.elapsedMs ?: (SystemClock.uptimeMillis() - started)
         if (parsed != null && parsed.acceptNode != null) listener.onOffer(parsed, source)
         val verifyRoot = root

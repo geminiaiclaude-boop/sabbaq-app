@@ -180,6 +180,8 @@ data class EnginePolicy(
         val semanticCapMs: Long = TapLadder.SEMANTIC_CAP_MS,
         /** How long an offer read from Jeeny's notification waits for its floating window before it is decided (schema 11). */
         val notifGraceMs: Long = EnginePolicy.NOTIF_GRACE_MS,
+        /** Schema 15: the foreground offer probe's period, 0 = off (ForegroundOfferProbe; Gemini 279 #42). */
+        val probeIntervalMs: Long = 0L,
         /**
          * Schema 12: the card of the same offer still shown this long after a tap means the tap did not take (the card
          * was still moving, or its button not ready): it is tapped again, at most [retakes] times; 0 waits for the
@@ -387,7 +389,7 @@ data class EnginePolicy(
         val SCHEMA14_KEYS = setOf("root_write", "cycle")
 
         /** The phone's learned tap order (schema 15, Gemini 279 #25): older phones refuse the switch. */
-        val SCHEMA15_KEYS = setOf("adaptive_tap_order")
+        val SCHEMA15_KEYS = setOf("adaptive_tap_order", "probe_interval_ms")
 
         /** The notification path's switch and wait (schema 11): a policy using one is never served to older phones. */
         val SCHEMA11_KEYS = setOf("notification_accept", "notif_grace_ms")
@@ -499,6 +501,7 @@ data class EnginePolicy(
             "notif_grace_ms" to 0L..3000L,
             "retake_after_ms" to 0L..6000L,
             "retakes" to 0L..3L,
+            "probe_interval_ms" to 0L..1000L,
         )
         val REREAD_BOUNDS = 50L..2000L
         const val MAX_REREADS = 3
@@ -577,7 +580,7 @@ data class EnginePolicy(
             if (usesSchema13(body) && schema != null && schema < 13) errors += "schema_needs_13"
             val usesSchema14 = (body["tap"] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA14_KEYS }
             if (usesSchema14 && schema != null && schema < 14) errors += "schema_needs_14"
-            val usesSchema15 = (body["switches"] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA15_KEYS }
+            val usesSchema15 = listOf("switches", "timing").any { part -> (body[part] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA15_KEYS } }
             if (usesSchema15 && schema != null && schema < 15) errors += "schema_needs_15"
             val code = body["code"]?.let { el -> parseCode(el, errors) }
 
@@ -644,6 +647,7 @@ data class EnginePolicy(
                     notifGraceMs = num("notif_grace_ms", d.notifGraceMs),
                     retakeAfterMs = num("retake_after_ms", d.retakeAfterMs),
                     retakes = num("retakes", d.retakes),
+                    probeIntervalMs = num("probe_interval_ms", d.probeIntervalMs),
                 )
             }
 

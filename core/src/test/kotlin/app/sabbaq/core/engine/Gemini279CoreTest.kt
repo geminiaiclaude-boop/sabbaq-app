@@ -178,3 +178,24 @@ class Gemini279NoParentClimbTest {
         assertTrue("parents asked: ${asked[0]}", asked[0] <= 3)
     }
 }
+
+/** #42: the foreground probe is off by default, never spins, and reads only when nothing else does. */
+class Gemini279ForegroundProbeTest {
+    @Test fun n42_the_probe_reads_only_a_silent_ride_app_in_front() {
+        assertEquals("off by default", 0L, EnginePolicy.DEFAULT.timing.probeIntervalMs)
+        assertEquals(0L, ForegroundOfferProbe.interval(0))
+        assertEquals("no policy makes it spin", 45L, ForegroundOfferProbe.interval(5))
+        assertTrue(ForegroundOfferProbe.due(50, 1_000, 900, rideInFront = true, readBusy = false, tapPending = false))
+        assertFalse("an event came within the period", ForegroundOfferProbe.due(50, 1_000, 980, true, false, false))
+        assertFalse("another app in front", ForegroundOfferProbe.due(50, 1_000, 0, false, false, false))
+        assertFalse("never over a read in flight", ForegroundOfferProbe.due(50, 1_000, 0, true, true, false))
+        assertFalse("never while a tap waits", ForegroundOfferProbe.due(50, 1_000, 0, true, false, true))
+        assertFalse("off", ForegroundOfferProbe.due(0, 1_000, 0, true, false, false))
+        val parsed = EnginePolicy.parse(kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"version":2,"body":{"schema":15,"timing":{"probe_interval_ms":60}}}""") as JsonObject)
+        assertEquals(60L, parsed.getOrThrow().timing.probeIntervalMs)
+        val older = EnginePolicy.parse(kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"version":2,"body":{"schema":14,"timing":{"probe_interval_ms":60}}}""") as JsonObject)
+        assertTrue("a phone key of schema 15 needs schema 15", older.isFailure)
+    }
+}

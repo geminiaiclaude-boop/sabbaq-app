@@ -83,7 +83,8 @@ language sql immutable as $$
         "semantic_cap_ms": [50, 1000],
         "notif_grace_ms": [0, 3000],
         "retake_after_ms": [0, 6000],
-        "retakes": [0, 3]
+        "retakes": [0, 3],
+        "probe_interval_ms": [0, 1000]
       },
       "reread": [50, 2000, 3],
       "switches": ["root_tap", "turbo", "partial_reread", "learned_id_fallback", "beside_reject_fallback",
@@ -98,7 +99,7 @@ language sql immutable as $$
       "schema12_keys": ["skip_needless_holds", "retake_after_ms", "retakes"],
       "schema5_keys": ["tap", "profiles", "zones"],
       "schema14_keys": ["root_write", "cycle"],
-      "schema15_keys": ["adaptive_tap_order"],
+      "schema15_keys": ["adaptive_tap_order", "probe_interval_ms"],
       "package_vendors": {"apps.jeeny_packages": ["jeeny", "easytaxi"], "apps.bolt_packages": ["mtakso", "bolt"], "apps.petra_packages": ["petra"]},
       "package_denied": ["app.sabbaq", "android", "com.android.", "com.google.", "com.samsung.", "com.miui.", "com.huawei."],
       "schema6_keys": ["decision", "apps.jeeny_packages", "apps.bolt_packages", "apps.petra_packages", "subtree_parse_budget_ms", "probe_budget_ms", "booked_read_idle_budget_ms", "late_capture_budget_ms", "min_tap_hold_ms"],

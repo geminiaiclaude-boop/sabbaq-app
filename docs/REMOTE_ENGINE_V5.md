@@ -189,6 +189,7 @@ and lowers the schema (`EnginePolicy.forPackage`). Only keys listed as phone-onl
 |---|---|---|---|---|
 | `retake_after_ms` | `timing` | 0 (مطفأ) | 0–6000 | بطاقة العرض نفسه ما زالت ظاهرة بعد هذه المدة من النقر: نقرة لم تأخذ، يُنقر العرض ثانية |
 | `retakes` | `timing` | 2 | 0–3 | أقصى مرات إعادة النقر على العرض نفسه |
+| `probe_interval_ms` | `timing` | 0 (مطفأ) | 0 أو 45–1000 | الصيغة 15: مسبار العروض في المقدمة؛ يقرأ نافذة تطبيق الرحلات حين لا يصل منه حدث خلال هذه المدة، ولا يقرأ فوق قراءة جارية ولا والنقرة تنتظر (`ForegroundOfferProbe`، `OFFER_DETECTED src=probe`). يُشغَّل بعد قياس البطارية على جوال حقيقي |
 
 النسخ بالصيغة 11 وأقدم لا تصلها؛ وحزمة محرك أقدم تأخذها بلا المفتاحين (`EnginePolicy.forPackage`). مدد الانتظار `price_hold_ms` و`bolt_price_hold_ms` و`destination_hold_ms` يضبطها `private.timing_autotune` يوميًا من قياس الميدان (`pa`، `da` في `CLICK_RESULT`)، ويعرضها `admin_timing_report`.
 
