@@ -662,7 +662,7 @@ fun LoginScreen(
                             error = transferError,
                             supportUrl = if (transferLimitReached) offer?.adminWhatsapp?.let { PurchaseLink.supportChatUrl(it) } else null,
                             onTransfer = ::transferDeviceHere,
-                            onOpenSupport = { url -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } },
+                            onOpenSupport = { url -> PublicLinks.open(context, url) },
                             onCancel = ::abandonAccess,
                         )
                     } else {
