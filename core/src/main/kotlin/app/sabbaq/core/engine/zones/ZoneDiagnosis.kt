@@ -72,6 +72,17 @@ object ZoneDiagnosis {
         val outcome = engine.evaluate(ParsedRide(destination = destination), config, accepted = false, diagnostic = null)
         val unplaced = outcome.rejectReason == null && (outcome.diagnostic == "exclude_zone_unknown_fail_open" || (includeOn && cached == null))
 
+        // The ready places' names too, as the engine reads them (Gemini 279 #228): all of them before the driver's position
+        // is known, the near ones after.
+        val globalByName = when {
+            !config.sharedZonesOn -> "[]"
+            driverKnown -> globalJson
+            config.policy.decision.aliasWithoutLocation -> config.globalDestExcludeZonesJson
+            else -> "[]"
+        }
+        if (ZoneAliases.matches(destination, globalByName, config.policy.decision)) {
+            return Report(Where.INSIDE_EXCLUDE, null, cached != null, point, outcome.rejectReason, false)
+        }
         if (!includeOn && !excludeOn) return Report(Where.NO_ZONES, null, cached != null, point, outcome.rejectReason, false)
         // An alias the driver gave a zone places the destination by its name alone, as the engine does (audit 27 H-04):
         // never «unplaced» for an offer the engine turned down by the alias.

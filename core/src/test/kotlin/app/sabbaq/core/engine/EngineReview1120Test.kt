@@ -535,6 +535,14 @@ class EngineReview1120Test {
         assertEquals(app.sabbaq.core.engine.zones.ZoneDiagnosis.Where.INSIDE_EXCLUDE, report.where)
         assertEquals("zurich", report.zoneName)
     }
+    // Gemini 279 #228: a ready place rejected by its name was «unplaced» in the diagnosis.
+    @Test fun g228_the_diagnosis_reads_a_ready_place_by_its_name() {
+        val ready = """[{"name":"airport","active":true,"aliases":["مطار الملك خالد"],"points":[[24.90,46.65],[24.90,46.75],[25.00,46.75],[25.00,46.65]]}]"""
+        val cfg = EngineConfig(governmentZonesEnabled = true, globalDestExcludeZonesJson = ready, priceEnabled = false, timeEnabled = false)
+        val report = app.sabbaq.core.engine.zones.ZoneDiagnosis.diagnose(cfg, "مطار الملك خالد الدولي", null, null, null)
+        assertEquals(app.sabbaq.core.engine.zones.ZoneDiagnosis.Where.INSIDE_EXCLUDE, report.where)
+        assertEquals("dest_global_excluded_zone", report.engineReject)
+    }
     // #32: a sample kept 150 nodes of a screen the reader walked up to 600 of, and said nothing of the cut.
     @Test fun e32_a_sample_can_hold_what_the_reader_saw_and_says_when_it_is_cut() {
         val nodes = (0 until 300).map { FakeNode(text = if (it == 200) "قبول العرض" else "t$it", rect = row(100)) }
