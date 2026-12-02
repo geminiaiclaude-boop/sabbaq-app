@@ -342,23 +342,24 @@ object ScreenProfiles {
                 // The control climbed to is disabled too (a Compose button disabled around an enabled label; audit M-12).
                 .takeIf { t -> runCatching { t.isEnabled }.getOrDefault(true) }
         }
-        val acceptText = label?.text
+        // The accept label itself, by identity (audit 01 H-6): another node with the same words is not it.
+        val acceptSeen = label
         val point = if (acceptRule?.point == ScreenProfile.Point.LABEL || accept === label?.node) label?.bounds else accept?.let { runCatching { it.bounds() }.getOrNull() }
         // Payment is read from words only, never from an element's name (audit 08 UPG-07).
         val words = if (p.cash.isEmpty() && p.card.isEmpty()) nodes else nodes.filter { !it.mark }
         return ProfileRead(
             p, accept, point?.centerX ?: 0, point?.centerY ?: 0,
-            price = p.price?.let { number(it, nodes, height, acceptText, currency) },
-            minutes = p.minutes?.let { number(it, nodes, height, acceptText, currency)?.toInt() },
-            destination = p.destination?.let { text(it, nodes, height, acceptText) },
-            pickup = p.pickup?.let { text(it, nodes, height, acceptText) },
-            addresses = p.addresses?.let { rule -> rule.find.flatMap { s -> nodes.filter { matches(it, s, height, acceptText) && it.text.isNotBlank() && !excluded(rule, it, height, acceptText) } }
+            price = p.price?.let { number(it, nodes, height, acceptSeen, currency) },
+            minutes = p.minutes?.let { number(it, nodes, height, acceptSeen, currency)?.toInt() },
+            destination = p.destination?.let { text(it, nodes, height, acceptSeen) },
+            pickup = p.pickup?.let { text(it, nodes, height, acceptSeen) },
+            addresses = p.addresses?.let { rule -> rule.find.flatMap { s -> nodes.filter { matches(it, s, height, acceptSeen) && it.text.isNotBlank() && !excluded(rule, it, height, acceptSeen) } }
                 .mapNotNull { runCatching { it.node.text ?: it.node.description }.getOrNull()?.trim()?.take(120) }.distinct().take(6) },
-            paymentSeen = (p.cash.isNotEmpty() && p.cash.all { s -> words.any { matches(it, s, height, acceptText) } }) ||
-                (p.card.isNotEmpty() && p.card.all { s -> words.any { matches(it, s, height, acceptText) } }),
+            paymentSeen = (p.cash.isNotEmpty() && p.cash.all { s -> words.any { matches(it, s, height, acceptSeen) } }) ||
+                (p.card.isNotEmpty() && p.card.all { s -> words.any { matches(it, s, height, acceptSeen) } }),
             payment = run {
-                val cash = p.cash.isNotEmpty() && p.cash.all { s -> words.any { matches(it, s, height, acceptText) } }
-                val card = p.card.isNotEmpty() && p.card.all { s -> words.any { matches(it, s, height, acceptText) } }
+                val cash = p.cash.isNotEmpty() && p.cash.all { s -> words.any { matches(it, s, height, acceptSeen) } }
+                val card = p.card.isNotEmpty() && p.card.all { s -> words.any { matches(it, s, height, acceptSeen) } }
                 // Both on one card is a payment not known, as the built-in readers say (audit A1-14; rule 1.5).
                 when {
                     cash && card -> Payment.UNKNOWN
@@ -368,8 +369,8 @@ object ScreenProfiles {
                     else -> null
                 }
             },
-            rating = p.rating?.let { number(it, nodes, height, acceptText, currency) },
-            waitSave = if (p.waitSave.isEmpty()) null else p.waitSave.all { s -> nodes.any { matches(it, s, height, acceptText) } },
+            rating = p.rating?.let { number(it, nodes, height, acceptSeen, currency) },
+            waitSave = if (p.waitSave.isEmpty()) null else p.waitSave.all { s -> nodes.any { matches(it, s, height, acceptSeen) } },
         )
     }
 
@@ -408,13 +409,14 @@ object ScreenProfiles {
         return (b.bottom - b.top) <= height.coerceAtLeast(1) * share
     }
 
-    private fun number(rule: ScreenProfile.FieldRule, nodes: List<Seen>, height: Int, acceptText: String?, currency: Rx): Double? {
+    private fun number(rule: ScreenProfile.FieldRule, nodes: List<Seen>, height: Int, acceptSeen: Seen?, currency: Rx): Double? {
         for (s in rule.find) {
             // «in»: "accept" with other conditions passes them all (audit H-6: the accept label was taken whatever they
             // said, so a profile's «contains: ر.س» read the minutes in «قبول 5 دقائق»); alone, it is the label itself.
             val alone = s.inAccept && s.id == null && s.text == null && s.starts == null && s.contains == null &&
                 s.cls == null && s.clickable == null && s.region == null
-            val texts = if (alone) listOfNotNull(acceptText) else nodes.filter { matches(it, s, height, acceptText) && !excluded(rule, it, height, acceptText) }.map { it.text }
+            // Alone, the label is still held to the rule's exclusions (audit 01 H-6).
+            val texts = if (alone) listOfNotNull(acceptSeen?.takeIf { !excluded(rule, it, height, acceptSeen) }?.text) else nodes.filter { matches(it, s, height, acceptSeen) && !excluded(rule, it, height, acceptSeen) }.map { it.text }
             val ordered = if (rule.last) texts.reversed() else texts
             for (t in ordered) {
                 val value = when (rule.take) {
@@ -430,12 +432,12 @@ object ScreenProfiles {
         return null
     }
 
-    private fun excluded(rule: ScreenProfile.FieldRule, n: Seen, height: Int, acceptText: String?): Boolean =
-        rule.exclude.any { matches(n, it, height, acceptText) }
+    private fun excluded(rule: ScreenProfile.FieldRule, n: Seen, height: Int, acceptSeen: Seen?): Boolean =
+        rule.exclude.any { matches(n, it, height, acceptSeen) }
 
-    private fun text(rule: ScreenProfile.FieldRule, nodes: List<Seen>, height: Int, acceptText: String?): String? {
+    private fun text(rule: ScreenProfile.FieldRule, nodes: List<Seen>, height: Int, acceptSeen: Seen?): String? {
         for (s in rule.find) {
-            val found = nodes.filter { matches(it, s, height, acceptText) && it.text.isNotBlank() && !excluded(rule, it, height, acceptText) }
+            val found = nodes.filter { matches(it, s, height, acceptSeen) && it.text.isNotBlank() && !excluded(rule, it, height, acceptSeen) }
             val pick = if (rule.last) found.lastOrNull() else found.firstOrNull()
             if (pick != null) return runCatching { pick.node.text ?: pick.node.description }.getOrNull()?.trim()?.take(120)
         }
@@ -463,9 +465,9 @@ object ScreenProfiles {
     /** Harakat and tatweel, folded on both sides: Jeeny writes «يبعُد», a profile «يبعد» (audit 08 UPG-06). */
     private fun silent(c: Char): Boolean = c in '\u064B'..'\u065F' || c == '\u0670' || c == '\u0640'
 
-    private fun matches(n: Seen, s: ScreenProfile.Selector, height: Int, acceptText: String?): Boolean {
+    private fun matches(n: Seen, s: ScreenProfile.Selector, height: Int, acceptSeen: Seen?): Boolean {
         // «in»: "accept" is one more condition with the others, not instead of them (audit A1-14).
-        if (s.inAccept && (acceptText == null || n.text != acceptText)) return false
+        if (s.inAccept && (acceptSeen == null || n !== acceptSeen)) return false
         if (s.id != null && runCatching { n.node.viewId }.getOrNull()?.substringAfter(":id/") != s.id) return false
         if (s.text != null && n.text != fold(s.text)) return false
         if (s.starts != null && !n.text.startsWith(fold(s.starts))) return false

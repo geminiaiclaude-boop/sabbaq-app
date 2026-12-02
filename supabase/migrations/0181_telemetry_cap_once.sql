@@ -35,6 +35,12 @@ begin
     perform set_config('sabbaq.telemetry_capped', v_uid::text, true);
     select count(*) into v_recent from public.offer_telemetry_events
         where ingested_by = v_uid and received_at > now() - interval '1 hour';
+    -- A count outside the table's own range refuses the whole batch before the cap is counted, as the table's check did
+    -- (security review of 0181: a negative count left out of the insert still lowered the running sum before it).
+    if exists (select 1 from jsonb_array_elements(p_events) x
+               where coalesce((x->>'eventCount')::integer, 1) not between 1 and 1000000) then
+        raise exception 'invalid_telemetry_event' using errcode = '22023';
+    end if;
     v_room := greatest(c_hourly_limit - v_recent, 0);
     if v_room = 0 then
         return jsonb_build_object('accepted', 0, 'received', jsonb_array_length(p_events), 'rate_limited', true);

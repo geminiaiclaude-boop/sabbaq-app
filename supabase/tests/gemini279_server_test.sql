@@ -151,6 +151,17 @@ select pg_temp.expect_g((select count(*) = 30 from public.offer_telemetry_events
 select pg_temp.expect_g((select sum(event_count) = 10 from public.offer_telemetry_events
     where ingested_by = '18100000-0000-0000-0000-000000000001' and stage = 'REJECTED'), 'another stage is not touched');
 select pg_temp.expect_g((select (r ->> 'accepted')::int = 0 from g181_b), 'the next upload of the same stage in the hour is refused');
+-- A negative count cannot lower the running sum: the batch is refused whole (security review of 0181).
+set role authenticated;
+select set_config('request.jwt.claim.sub', '18100000-0000-0000-0000-000000000001', false);
+do $$ begin
+    perform public.ingest_offer_telemetry(jsonb_build_array(jsonb_build_object('eventId', '181d0000-0000-0000-0000-000000000001',
+        'occurredAtEpochMs', (extract(epoch from now()) * 1000)::bigint, 'appId', 'app.sabbaq.driver', 'provider', 'jeeny',
+        'stage', 'REJECTED', 'reasonCode', 'x', 'eventCount', -1000)));
+    raise exception 'a negative count was taken';
+exception when sqlstate '22023' then null;
+end $$;
+reset role;
 -- Any other writer still meets the row trigger's cap.
 insert into public.offer_telemetry_events (event_id, occurred_at, app_id, provider, stage, reason_code, event_count, ingested_by)
 values ('181c0000-0000-0000-0000-000000000001', now(), 'app.sabbaq.driver', 'jeeny', 'CLICK_RESULT', 'semantic', 7, '18100000-0000-0000-0000-000000000001');
