@@ -246,3 +246,9 @@ select pg_temp.expect_g(cardinality(private.profile_errors(
 reset role;
 select pg_temp.expect_g((select prosrc from pg_proc where oid = 'private.autoheal_job()'::regprocedure) like '%pf:agree:tap:%',
     'autoheal_job counts pf:agree:tap as agreement');
+
+-- 0187 (Gemini 279 #137): the wait tuning lengthens a wait cut too often and moves 40 ms a day at most.
+reset role;
+select pg_temp.expect_g((select prosrc from pg_proc where oid = 'private.timing_autotune()'::regprocedure) like '%least(cur + 30, r.max)%'
+    and (select prosrc from pg_proc where oid = 'private.timing_autotune()'::regprocedure) like '%greatest(cur - 40%',
+    'timing_autotune lengthens cut waits and bounds its step');
