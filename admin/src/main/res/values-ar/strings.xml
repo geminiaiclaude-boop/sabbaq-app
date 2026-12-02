@@ -849,6 +849,8 @@
     <string name="ad_send_later">لاحقًا</string>
     <string name="ad_send_today">اليوم</string>
     <string name="ad_send_tomorrow">غدًا</string>
+    <string name="ad_send_pick_date">اختر التاريخ</string>
+    <string name="ad_send_pick_time">اختر الوقت</string>
     <string name="ad_send_clock">الساعة (24 ساعة)</string>
     <string name="ad_send_at_line">يُرسل %1$s.</string>
     <string name="ad_scheduled_title">الإشعارات المجدولة</string>

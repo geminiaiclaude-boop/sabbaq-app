@@ -35,6 +35,13 @@ internal object SendTime {
         return today.plusDays(dayOffset.toLong()).atTime(m.groupValues[1].toInt(), m.groupValues[2].toInt()).atZone(zone).toInstant()
     }
 
+    /** Days from [today] to [picked] when the server takes them (0 to [MAX_DAY]), else null. */
+    fun dayOffset(today: LocalDate, picked: LocalDate): Int? =
+        java.time.temporal.ChronoUnit.DAYS.between(today, picked).toInt().takeIf { it in 0..MAX_DAY }
+
+    /** «HH:MM» as hours and minutes, or null. */
+    fun parts(time: String): Pair<Int, Int>? = TIME.matchEntire(time.trim())?.let { it.groupValues[1].toInt() to it.groupValues[2].toInt() }
+
     /** Null when [at] is a time the server takes (a minute to 90 days ahead), else why not. */
     fun problem(at: Instant?, now: Instant = Instant.now(), ar: Boolean = LocaleManager.isArabic()): String? = when {
         at == null -> if (ar) "اكتب الوقت بالساعة والدقيقة، مثل 21:30." else "Write the time as hours and minutes, such as 21:30."
@@ -45,7 +52,7 @@ internal object SendTime {
 }
 
 /** «الآن» or «لاحقًا» with the day and the time; the caller keeps the three values. */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun SendTimePicker(later: Boolean, onLater: (Boolean) -> Unit, day: Int, onDay: (Int) -> Unit, time: String, onTime: (String) -> Unit,
                             enabled: Boolean = true) {
@@ -74,6 +81,44 @@ internal fun SendTimePicker(later: Boolean, onLater: (Boolean) -> Unit, day: Int
     }, ltr = true, hint = "30", enabled = enabled, modifier = Modifier.testTag("admin-send-days-ahead"))
     AdminField(stringResource(R.string.ad_send_clock), time, { v -> onTime(app.sabbaq.admin.AdminInputs.normalizeDigits(v).filter { it in '0'..'9' || it == ':' }.take(5)) }, ltr = true,
         hint = "21:30", enabled = enabled, modifier = Modifier.testTag("admin-send-clock"))
+    // The calendar and the clock too (Gemini 279 #183, #195): picked, they fill the same day and time as typing.
+    var pickDate by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var pickTime by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.material3.TextButton(onClick = { pickDate = true }, enabled = enabled, modifier = Modifier.testTag("admin-send-pick-date")) {
+            Text(stringResource(R.string.ad_send_pick_date))
+        }
+        androidx.compose.material3.TextButton(onClick = { pickTime = true }, enabled = enabled, modifier = Modifier.testTag("admin-send-pick-time")) {
+            Text(stringResource(R.string.ad_send_pick_time))
+        }
+    }
+    if (pickDate) {
+        val zone = java.time.ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val state = androidx.compose.material3.rememberDatePickerState(
+            initialSelectedDateMillis = today.plusDays(day.toLong()).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli())
+        androidx.compose.material3.DatePickerDialog(onDismissRequest = { pickDate = false }, confirmButton = {
+            androidx.compose.material3.TextButton(onClick = {
+                state.selectedDateMillis?.let { ms ->
+                    val picked = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+                    SendTime.dayOffset(today, picked)?.let { d -> onDay(d); typed = if (d >= SendTime.DAYS) d.toString() else "" }
+                }
+                pickDate = false
+            }) { Text(stringResource(app.sabbaq.R.string.ma_ok)) }
+        }, dismissButton = { androidx.compose.material3.TextButton(onClick = { pickDate = false }) { Text(stringResource(app.sabbaq.R.string.ss_cancel)) } }) {
+            androidx.compose.material3.DatePicker(state)
+        }
+    }
+    if (pickTime) {
+        val now = SendTime.parts(time) ?: (21 to 30)
+        val state = androidx.compose.material3.rememberTimePickerState(initialHour = now.first, initialMinute = now.second, is24Hour = true)
+        androidx.compose.material3.AlertDialog(onDismissRequest = { pickTime = false }, confirmButton = {
+            androidx.compose.material3.TextButton(onClick = { onTime("%02d:%02d".format(Locale.ROOT, state.hour, state.minute)); pickTime = false }) {
+                Text(stringResource(app.sabbaq.R.string.ma_ok))
+            }
+        }, dismissButton = { androidx.compose.material3.TextButton(onClick = { pickTime = false }) { Text(stringResource(app.sabbaq.R.string.ss_cancel)) } },
+            text = { androidx.compose.material3.TimePicker(state) })
+    }
     val at = SendTime.at(day, time)
     val problem = SendTime.problem(at)
     // The phone's own time zone named, so a time read from elsewhere is not taken as Riyadh's (audit 18 M3).

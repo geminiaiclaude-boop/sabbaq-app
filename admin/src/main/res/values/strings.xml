@@ -849,6 +849,8 @@
     <string name="ad_send_later">Later</string>
     <string name="ad_send_today">Today</string>
     <string name="ad_send_tomorrow">Tomorrow</string>
+    <string name="ad_send_pick_date">Pick the date</string>
+    <string name="ad_send_pick_time">Pick the time</string>
     <string name="ad_send_clock">Time (24 hours)</string>
     <string name="ad_send_at_line">Goes out %1$s.</string>
     <string name="ad_scheduled_title">Scheduled notifications</string>

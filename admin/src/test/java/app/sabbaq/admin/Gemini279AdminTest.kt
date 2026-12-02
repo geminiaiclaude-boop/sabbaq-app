@@ -198,3 +198,16 @@ class Gemini279ProfileHistoryTest {
         assertTrue(java.io.File("../supabase/migrations/0192_ride_profile_history.sql").readText().contains("insert into private.ride_profile_history"))
     }
 }
+
+/** #195 (audit 19 N-07): a date picked on the calendar becomes the day offset the server takes; a time reads back. */
+class Gemini279SendPickerTest {
+    @Test fun n195_picked_date_and_time() {
+        val today = java.time.LocalDate.of(2026, 12, 2)
+        assertEquals(0, app.sabbaq.ui.admin.SendTime.dayOffset(today, today))
+        assertEquals(30, app.sabbaq.ui.admin.SendTime.dayOffset(today, today.plusDays(30)))
+        assertNull(app.sabbaq.ui.admin.SendTime.dayOffset(today, today.minusDays(1)))
+        assertNull(app.sabbaq.ui.admin.SendTime.dayOffset(today, today.plusDays(90)))
+        assertEquals(21 to 30, app.sabbaq.ui.admin.SendTime.parts("21:30"))
+        assertNull(app.sabbaq.ui.admin.SendTime.parts("9pm"))
+    }
+}
