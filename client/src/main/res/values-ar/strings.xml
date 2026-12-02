@@ -1448,4 +1448,10 @@
     <string name="odl_cause_click_no_op">بقي العرض وزر قبوله على الشاشة: لم تفعل النقرة شيئًا.</string>
     <string name="odl_cause_button_missing">بقي العرض على الشاشة بلا زر القبول.</string>
     <string name="odl_destination">إلى: %1$s</string>
+    <string name="privacy_saved_on">نسخة محفوظة على الجوال بتاريخ %1$s من صفحة السياسة.</string>
+    <string name="privacy_none_saved">لا توجد نسخة محفوظة على الجوال بعد: اتصل بالإنترنت مرة وافتحها ثانية، أو افتحها في المتصفح.</string>
+    <string name="privacy_open_browser">فتح في المتصفح</string>
+    <string name="privacy_close">إغلاق</string>
+    <string name="pay_pending_title">حسابك بانتظار التفعيل</string>
+    <string name="pay_pending_lead">لم يُفعَّل حسابك بعد. يُفعَّل حين تقبل الإدارة تحويلك، أو تُدخل كود تفعيل، أو تمنحك الإدارة أيامًا.</string>
 </resources>

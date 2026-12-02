@@ -56,15 +56,24 @@ import kotlinx.coroutines.launch
 internal enum class AccessGap {
     /** A trial or subscription existed and has ended. */
     ENDED,
-    /** No trial or subscription yet (new or pending account). */
+    /** No trial or subscription yet (a new account). */
     NEVER,
+    /**
+     * The account's status is «pending» (Gemini 279 #261): the server answers it before any trial or payment (0156), so
+     * it was told «no subscription yet» even with one. It waits for the administration, a transfer or a code.
+     */
+    PENDING,
     /** Suspended or rejected by the administration: no payment is offered. */
     CLOSED;
+
+    /** No access was ever opened on this account: the ways to subscribe, not to renew. */
+    val firstAccess: Boolean get() = this == NEVER || this == PENDING
 
     companion object {
         fun of(state: LicenseState?): AccessGap = when (state) {
             LicenseState.BANNED, LicenseState.REJECTED -> CLOSED
             LicenseState.EXPIRED, LicenseState.ACTIVE, LicenseState.TRIAL -> ENDED
+            LicenseState.PENDING -> PENDING
             else -> NEVER
         }
 
@@ -163,11 +172,12 @@ internal fun SubscriptionRequiredPage(snapshot: SubscriptionSnapshot?, onOpenAcc
         SabbaqHeroSurface(scene = false) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Box(Modifier.size(56.dp).clip(CircleShape).background(LocalSabbaqBrand.current.signature), contentAlignment = Alignment.Center) {
-                    Icon(when (gap) { AccessGap.CLOSED -> Icons.Outlined.Block; AccessGap.ENDED -> Icons.Outlined.HourglassEmpty; AccessGap.NEVER -> Icons.Outlined.Key },
+                    Icon(when (gap) { AccessGap.CLOSED -> Icons.Outlined.Block; AccessGap.ENDED -> Icons.Outlined.HourglassEmpty; AccessGap.NEVER, AccessGap.PENDING -> Icons.Outlined.Key },
                         contentDescription = null, tint = LocalSabbaqBrand.current.onSignature, modifier = Modifier.size(30.dp))
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(stringResource(when (gap) { AccessGap.CLOSED -> R.string.pay_closed_title; AccessGap.ENDED -> R.string.pay_expired_title; AccessGap.NEVER -> R.string.pay_required_title }),
+                    Text(stringResource(when (gap) { AccessGap.CLOSED -> R.string.pay_closed_title; AccessGap.ENDED -> R.string.pay_expired_title; AccessGap.NEVER -> R.string.pay_required_title
+                        AccessGap.PENDING -> R.string.pay_pending_title }),
                         style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                     val ended = AccessGap.endedAt(snapshot)
                     // Formatted once per date and language, not on every composition (audit 04 7.4).
@@ -183,6 +193,7 @@ internal fun SubscriptionRequiredPage(snapshot: SubscriptionSnapshot?, onOpenAcc
             Text(stringResource(when (gap) {
                 AccessGap.CLOSED -> R.string.pay_closed_body
                 AccessGap.ENDED -> R.string.pay_gap_lead
+                AccessGap.PENDING -> R.string.pay_pending_lead
                 AccessGap.NEVER -> when (AccessGap.neverReason(snapshot?.trialEligible, snapshot?.trialEnabled)) {
                     NeverReason.TRIAL_USED -> R.string.pay_never_trial_used
                     NeverReason.TRIAL_OFF -> R.string.pay_never_trial_off
@@ -199,7 +210,7 @@ internal fun SubscriptionRequiredPage(snapshot: SubscriptionSnapshot?, onOpenAcc
         // 2. What it means for the driver.
         SabbaqCard(style = SabbaqCardStyle.Muted, title = stringResource(R.string.pay_gap_means_title)) {
             GapLine(Icons.Outlined.PauseCircle, stringResource(R.string.pay_gap_engine_t),
-                stringResource(if (gap == AccessGap.NEVER) R.string.pay_never_engine_b else R.string.pay_gap_engine_b))
+                stringResource(if (gap.firstAccess) R.string.pay_never_engine_b else R.string.pay_gap_engine_b))
             if (gap != AccessGap.CLOSED) {
                 GapLine(Icons.Outlined.TaskAlt, stringResource(R.string.pay_gap_kept_t), stringResource(R.string.pay_gap_kept_b))
                 GapLine(Icons.Outlined.Bolt, stringResource(R.string.pay_gap_back_t), stringResource(R.string.pay_gap_back_b))
@@ -231,12 +242,12 @@ internal fun SubscriptionRequiredPage(snapshot: SubscriptionSnapshot?, onOpenAcc
         }
 
         // 4. How to come back, in order.
-        SabbaqCard(title = stringResource(if (gap == AccessGap.NEVER) R.string.pay_never_how_title else R.string.pay_gap_how_title)) {
-            GapStep(1, stringResource(if (gap == AccessGap.NEVER) R.string.pay_never_step1 else R.string.pay_gap_step1))
+        SabbaqCard(title = stringResource(if (gap.firstAccess) R.string.pay_never_how_title else R.string.pay_gap_how_title)) {
+            GapStep(1, stringResource(if (gap.firstAccess) R.string.pay_never_step1 else R.string.pay_gap_step1))
             GapStep(2, stringResource(R.string.pay_gap_step2))
             GapStep(3, stringResource(R.string.pay_gap_step3))
-            SabbaqButton(stringResource(if (gap == AccessGap.NEVER) R.string.ac_subscribe_now else R.string.pay_renew), onClick = onOpenAccount, modifier = Modifier.fillMaxWidth().testTag("expired-renew"))
-            SabbaqButton(stringResource(if (gap == AccessGap.NEVER) R.string.pay_whatsapp_subscribe else R.string.pay_whatsapp_renew), style = SabbaqButtonStyle.Secondary, onClick = openWhatsapp, modifier = Modifier.fillMaxWidth(),
+            SabbaqButton(stringResource(if (gap.firstAccess) R.string.ac_subscribe_now else R.string.pay_renew), onClick = onOpenAccount, modifier = Modifier.fillMaxWidth().testTag("expired-renew"))
+            SabbaqButton(stringResource(if (gap.firstAccess) R.string.pay_whatsapp_subscribe else R.string.pay_whatsapp_renew), style = SabbaqButtonStyle.Secondary, onClick = openWhatsapp, modifier = Modifier.fillMaxWidth(),
                 enabled = !openingWhatsapp)
             SabbaqButton(stringResource(R.string.pay_gap_have_code), style = SabbaqButtonStyle.Secondary, icon = Icons.Outlined.Key, onClick = onOpenAccount,
                 modifier = Modifier.fillMaxWidth())

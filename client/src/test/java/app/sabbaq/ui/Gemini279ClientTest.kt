@@ -185,6 +185,19 @@ class Gemini279ZoneListWarningTest {
         org.junit.Assert.assertNull(zoneProblem("[]"))
     }
 
+    /** #259: a condition's value is not changed while it is off, except fare and time where a limit turns it on; the
+     * privacy policy reads on the phone, saved from its one source. */
+    @Test fun n259_locked_values_and_the_policy_on_the_phone() {
+        val stepper = java.io.File("src/main/java/app/sabbaq/ui/ProStepper.kt").readText()
+        org.junit.Assert.assertTrue("val locked = dimmed && LocalOptionEditPolicy.current == OptionEditPolicy.LOCKED_WHILE_OFF" in stepper)
+        org.junit.Assert.assertTrue(".clickable(enabled = !locked, role = Role.Button)" in stepper)
+        org.junit.Assert.assertEquals(2, Regex("enabled = !locked\\) \\{").findAll(stepper).count())
+        val editor = java.io.File("src/main/java/app/sabbaq/ui/AdvancedFiltersEditor.kt").readText()
+        org.junit.Assert.assertEquals("only fare and pickup time edit while off", 2, Regex("editPolicy = OptionEditPolicy.EDIT_TURNS_ON").findAll(editor).count())
+        val links = java.io.File("src/main/java/app/sabbaq/ui/LegalLinks.kt").readText()
+        org.junit.Assert.assertTrue("java.net.URL(PublicLinks.PRIVACY_POLICY)" in links && "onClick = { reading = true }" in links)
+    }
+
     /** #247: the decision log is a file written whole, keeps the destination's area, and names each unconfirmed cause. */
     @Test fun n247_the_decision_log_file_destination_and_causes() {
         val store = java.io.File("src/main/java/app/sabbaq/stats/OfferDecisionLogStore.kt").readText()

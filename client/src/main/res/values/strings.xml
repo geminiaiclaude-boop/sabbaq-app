@@ -1441,4 +1441,10 @@ Write your problem or question and our team will reply here during working hours
     <string name="odl_cause_click_no_op">The offer and its accept button stayed on screen: the tap did nothing.</string>
     <string name="odl_cause_button_missing">The offer stayed on screen without its accept button.</string>
     <string name="odl_destination">To: %1$s</string>
+    <string name="privacy_saved_on">Saved on the phone on %1$s from the policy page.</string>
+    <string name="privacy_none_saved">No copy is saved on the phone yet: connect once and open it again, or open it in the browser.</string>
+    <string name="privacy_open_browser">Open in the browser</string>
+    <string name="privacy_close">Close</string>
+    <string name="pay_pending_title">Your account is waiting to be activated</string>
+    <string name="pay_pending_lead">Your account is not active yet. It becomes active once the administration approves your transfer, you enter an activation code, or the administration grants you days.</string>
 </resources>

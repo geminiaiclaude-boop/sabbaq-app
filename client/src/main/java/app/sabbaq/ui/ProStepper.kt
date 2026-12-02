@@ -49,6 +49,15 @@ import app.sabbaq.core.Text as CoreText
 import java.math.BigDecimal
 
 /**
+ * What a condition's values do while it is off (Gemini 279 #259): locked until its switch is on, so a value never
+ * changes behind a condition the driver sees as off; or edited as the way to turn it on, where the value itself switches
+ * it on (fare and pickup time: FilterDraft.withPriceLimits / withTimeLimits).
+ */
+internal enum class OptionEditPolicy { LOCKED_WHILE_OFF, EDIT_TURNS_ON }
+
+internal val LocalOptionEditPolicy = androidx.compose.runtime.staticCompositionLocalOf { OptionEditPolicy.LOCKED_WHILE_OFF }
+
+/**
  * One condition in its compact form: a title line, then one row with the inputs and the
  * switch. Inputs stay visible (dimmed while the condition is off) so the stored value is seen
  * before switching it on. [framed] draws it as its own card; unframed rows sit inside a
@@ -68,6 +77,8 @@ internal fun ProConditionCard(
     footer: (@Composable () -> Unit)? = null,
     /** A setting with effects the driver may not expect: a red switch that explains before it changes. */
     risk: Risk? = null,
+    /** What its values do while it is off ([OptionEditPolicy]). */
+    editPolicy: OptionEditPolicy = OptionEditPolicy.LOCKED_WHILE_OFF,
     inputs: @Composable RowScope.(dimmed: Boolean) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -103,7 +114,7 @@ internal fun ProConditionCard(
                 // The inputs take the width before the switch, so the switch ends the row on every card (audit 04 5.7: a
                 // card with no inputs put its switch at the start).
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    inputs(!enabled)
+                    androidx.compose.runtime.CompositionLocalProvider(LocalOptionEditPolicy provides editPolicy) { inputs(!enabled) }
                 }
                 val switchModifier = Modifier
                     .testTag("filter-switch-$testKey")
@@ -181,7 +192,7 @@ private fun StepperEditorDialog(
 /**
  * Compact stepper: label inside the field, 36 dp tall, small −/+ buttons. Same value
  * rules, step and editor dialog everywhere; [dimmed] shows the condition is off while
- * keeping its stored value visible and editable.
+ * keeping its stored value visible, editable only where the card's [OptionEditPolicy] says editing turns it on.
  */
 @Composable
 internal fun CompactStepperValue(
@@ -205,6 +216,8 @@ internal fun CompactStepperValue(
     val colors = MaterialTheme.colorScheme
     val editCd = stringResource(R.string.ps_edit, label)
     val stepperState = if (value.isBlank()) stringResource(R.string.ps_undefined) else stringResource(R.string.ps_value_unit, value, unit)
+    // While its condition is off a value is not changed behind it (Gemini 279 #259), unless editing is the way to turn it on.
+    val locked = dimmed && LocalOptionEditPolicy.current == OptionEditPolicy.LOCKED_WHILE_OFF
     // The reason under the field: a red frame alone did not say which value was wrong nor why (audit A5-14).
     Column(modifier.alpha(if (dimmed) 0.5f else 1f)) {
     Surface(
@@ -214,13 +227,13 @@ internal fun CompactStepperValue(
         border = BorderStroke(1.dp, if (error != null) colors.error else colors.outlineVariant),
     ) {
         Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-            CompactStepButton(stringResource(R.string.ps_decrease, label), Icons.Outlined.Remove, "filter-stepper-$testKey-decrement") {
+            CompactStepButton(stringResource(R.string.ps_decrease, label), Icons.Outlined.Remove, "filter-stepper-$testKey-decrement", enabled = !locked) {
                 onValueChange(stepValue(value, step, keyboardType, direction = -1, max = max, min = min))
             }
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clickable(role = Role.Button) { editorValue = value; showEditor = true }
+                    .clickable(enabled = !locked, role = Role.Button) { editorValue = value; showEditor = true }
                     .testTag("filter-stepper-$testKey-value")
                     .semantics {
                         contentDescription = editCd
@@ -237,7 +250,7 @@ internal fun CompactStepperValue(
                     maxLines = 1,
                 )
             }
-            CompactStepButton(stringResource(R.string.ps_increase, label), Icons.Outlined.Add, "filter-stepper-$testKey-increment") {
+            CompactStepButton(stringResource(R.string.ps_increase, label), Icons.Outlined.Add, "filter-stepper-$testKey-increment", enabled = !locked) {
                 onValueChange(stepValue(value, step, keyboardType, direction = 1, max = max))
             }
         }
@@ -254,8 +267,8 @@ internal fun CompactStepperValue(
 }
 
 @Composable
-private fun CompactStepButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, testTag: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(48.dp).testTag(testTag).semantics { contentDescription = label }) {
+private fun CompactStepButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, testTag: String, enabled: Boolean = true, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp).testTag(testTag).semantics { contentDescription = label }) {
         Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
     }
 }

@@ -155,6 +155,8 @@ internal fun FareRangeCondition(
         testKey = keyPrefix + "fare-range",
         framed = framed,
         onEnabledChange = { onDraftChange(draft.copy(priceEnabled = it)) },
+        // A limit typed switches the fare on (FilterDraft.withPriceLimits).
+        editPolicy = OptionEditPolicy.EDIT_TURNS_ON,
     ) { dimmed ->
         CompactStepperValue(
             stringResource(R.string.afe_min_fare), draft.minPrice, "", "1", KeyboardType.Decimal,
@@ -184,6 +186,8 @@ internal fun PickupTimeCondition(
         testKey = keyPrefix + "pickup-time",
         framed = framed,
         onEnabledChange = { onDraftChange(draft.copy(timeEnabled = it)) },
+        // A limit typed switches the pickup time on (FilterDraft.withTimeLimits, and the distance's own copy).
+        editPolicy = OptionEditPolicy.EDIT_TURNS_ON,
     ) { dimmed ->
         CompactStepperValue(
             stringResource(R.string.afe_min_time), draft.minTime, stringResource(R.string.ss_unit_min), "1", KeyboardType.Number,

@@ -50,7 +50,9 @@ class SubscriptionGateTest {
         assertEquals(false, AccessGap.trialWaiting(null, null, null))
         assertEquals(AccessGap.ENDED, AccessGap.of(LicenseState.EXPIRED))
         assertEquals(AccessGap.ENDED, AccessGap.of(LicenseState.TRIAL))
-        assertEquals(AccessGap.NEVER, AccessGap.of(LicenseState.PENDING))
+        // A pending account has its own page (Gemini 279 #261), with the first-access ways.
+        assertEquals(AccessGap.PENDING, AccessGap.of(LicenseState.PENDING))
+        assertEquals(true, AccessGap.PENDING.firstAccess && AccessGap.NEVER.firstAccess && !AccessGap.ENDED.firstAccess)
         assertEquals(AccessGap.NEVER, AccessGap.of(LicenseState.UNREGISTERED))
         assertEquals(AccessGap.NEVER, AccessGap.of(null))
         // A new account on a phone that spent its trial is told so, not asked to «renew» (owner, 2026-11-10).

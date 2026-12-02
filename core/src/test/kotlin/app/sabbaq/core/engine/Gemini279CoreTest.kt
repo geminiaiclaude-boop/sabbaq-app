@@ -431,6 +431,13 @@ class Gemini279LexiconCacheTest {
         assertEquals("offer_not_read", AcceptanceFunnel.diagnose(base.copy(missesSinceConfirm = 6), 2_000L).code)
     }
 
+    /** #259: a web page's text for reading on the phone. */
+    @Test fun n259_html_to_text() {
+        val html = "<html><head><title>x</title><style>p{}</style></head><body><h1>Privacy</h1><script>var a=1</script>" +
+            "<p>We keep &amp; protect&nbsp;data &#1587;&#x628;.</p><ul><li>One</li><li>Two</li></ul></body></html>"
+        assertEquals("Privacy\nWe keep & protect data سب.\nOne\nTwo", app.sabbaq.core.HtmlText.plain(html))
+    }
+
     /** #247: an unconfirmed tap's cause from the screen, and the destination the log keeps. */
     @Test fun n247_unconfirmed_causes_and_the_destination_kept() {
         val p = EnginePolicy.DEFAULT
