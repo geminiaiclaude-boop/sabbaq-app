@@ -5,7 +5,9 @@ and the log are kept as evidence. No account or network service is used.
 Usage: python3 scripts/admin_ui_smoke.py --apk <admin-debug.apk> --package app.sabbaq.admin.debug --out <dir>
 """
 import argparse
+import atexit
 import os
+import re
 import subprocess
 import sys
 import time
@@ -29,14 +31,64 @@ def adb(*params, binary=False, timeout=60, retries=2):
             time.sleep(2)
 
 
+log_saved = False
+
+
+def save_log():
+    """The emulator's log, kept whatever ended the run (Gemini 279 #94: an install or start that threw left none)."""
+    global log_saved
+    if log_saved:
+        return
+    log_saved = True
+    try:
+        text = subprocess.check_output(['adb', 'logcat', '-d', '-v', 'time'], timeout=60, text=True, stderr=subprocess.STDOUT)
+        with open(os.path.join(args.out, 'logcat.txt'), 'w', encoding='utf-8') as f:
+            f.write(text)
+    except Exception as e:
+        print('logcat not saved: ' + str(e), flush=True)
+
+
+atexit.register(save_log)
+
+
 def fail(message):
     print('ADMIN SMOKE FAILED: ' + message, flush=True)
-    with open(os.path.join(args.out, 'logcat.txt'), 'w', encoding='utf-8') as f:
-        f.write(adb('logcat', '-d', '-v', 'time'))
+    save_log()
     sys.exit(1)
 
 
+def dismiss_system_dialogs(xml):
+    """Android's own «isn't responding» of another app, or its immersive notice, closed so the app's page shows
+    (as android_ui_smoke does). True when one was closed."""
+    try:
+        import xml.etree.ElementTree as ET
+        root = ET.fromstring(xml)
+    except Exception:
+        return False
+    for node in root.iter('node'):
+        rid = node.get('resource-id')
+        system_ok = rid == 'android:id/ok' and node.get('package') == 'android'
+        other_anr = rid in ('android:id/aerr_close', 'android:id/aerr_wait') and node.get('package') != args.package
+        if system_ok or other_anr:
+            x1, y1, x2, y2 = map(int, re.findall(r'\d+', node.get('bounds', '')))
+            print('dismissing system dialog ' + rid, flush=True)
+            adb('shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2))
+            time.sleep(2)
+            return True
+    return False
+
+
 adb('wait-for-device')
+# The package manager answers only after the boot ends (Gemini 279 #94: an install right after the device came up failed).
+for _ in range(90):
+    try:
+        if adb('shell', 'getprop', 'sys.boot_completed', retries=0).strip() == '1':
+            break
+    except subprocess.CalledProcessError:
+        pass
+    time.sleep(2)
+else:
+    fail('the emulator did not finish booting')
 adb('install', '-r', '-g', args.apk, timeout=240)
 adb('logcat', '-c')
 adb('shell', 'am', 'start', '-W', '-n', f'{args.package}/app.sabbaq.admin.AdminActivity', timeout=90)
@@ -71,14 +123,13 @@ for _ in range(30):
         continue
     if drawn_by_app(seen):
         break
+    dismiss_system_dialogs(seen)
 with open(os.path.join(args.out, 'admin-ui.xml'), 'w', encoding='utf-8') as f:
     f.write(seen)
 with open(os.path.join(args.out, 'admin-start.png'), 'wb') as f:
     f.write(adb('exec-out', 'screencap', '-p', binary=True))
 
 log = adb('logcat', '-d', '-v', 'time')
-with open(os.path.join(args.out, 'logcat.txt'), 'w', encoding='utf-8') as f:
-    f.write(log)
 # Only this app's crash: «Process: <package>» in an AndroidRuntime block (audit 07 M-02: the package's name is in the
 # start lines anyway, so any system process's crash failed the run).
 lines = log.splitlines()
@@ -109,6 +160,7 @@ def dump_after(seconds=2):
             continue
         if drawn_by_app(xml):
             return xml
+        dismiss_system_dialogs(xml)
     return ''
 
 
