@@ -113,7 +113,9 @@ internal class TripModeRunner(
                     // Only the menu's own tap opens it (audit 09 P1-6: the end-call tap marked it open, and it was never asked for).
                     if (other == RideApp.JEENY && step.menu) menuOpened = true
                 }
-                is TripStep.Wait -> Unit
+                // A menu tap that opened no menu (the screen still shows no busy or offline item a while after it) is
+                // tried again (Gemini 279 #118): marked open, the step waited for an item that never came until the time ran out.
+                is TripStep.Wait -> if (menuOpened && now - lastActionAt >= MENU_RETRY_MS) menuOpened = false
             }
         }
         worker.postDelayed({ scan(run, other) }, TripMode.SCAN_MS)
