@@ -92,7 +92,8 @@ class AdminSession(startLocked: Boolean = false) {
     fun unlock() { locked = null; touch() }
 
     /** The administrator's role (0124); a limited one is refused calls outside it, which does not end the session. */
-    var role by mutableStateOf(AdminRoles.FULL)
+    // Nothing but the home page until the server names the role (Gemini 279 #179).
+    var role by mutableStateOf(AdminRoles.UNKNOWN)
 
     @Volatile private var rechecking = false
 

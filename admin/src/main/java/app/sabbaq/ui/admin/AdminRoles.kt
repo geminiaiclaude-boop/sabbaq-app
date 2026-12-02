@@ -13,12 +13,13 @@ object AdminRoles {
     const val PAYMENTS = "payments"
     val ALL = listOf(FULL, SUPPORT, PAYMENTS)
 
-    /** A role this panel does not know (a newer server's): nothing opens but the home page (audit 18 H1: it was full).
-     * A server before 0124 answers no role at all: full, as it was. */
+    /** A role this panel does not know (a newer server's), or none in the answer: nothing opens but the home page (audit
+     * 18 H1: it was full). Production answers a role since 0124 (2026-11-22), so a missing one fails closed (Gemini 279
+     * #179). */
     const val UNKNOWN = "unknown"
 
     fun of(wire: String?): String = when {
-        wire == null -> FULL
+        wire == null -> UNKNOWN
         wire in ALL -> wire
         else -> UNKNOWN
     }
@@ -127,7 +128,8 @@ object AdminRoles {
         return when (role) {
             SUPPORT -> if (ar) "السائقون ورحلتهم وملاحظاتهم، والدعم، وتشخيص الشكاوى." else "Drivers, their journey and notes, support and complaint diagnosis."
             PAYMENTS -> if (ar) "السائقون، وطلبات التحويل، والإيرادات، وأكواد التفعيل، وتمديد الأيام." else "Drivers, transfer requests, revenue, activation codes and extra days."
-            else -> if (ar) "كل اللوحة." else "The whole panel."
+            FULL -> if (ar) "كل اللوحة." else "The whole panel."
+            else -> if (ar) "الصفحة الرئيسية فقط." else "The home page only."
         }
     }
 }

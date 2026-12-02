@@ -14,7 +14,7 @@ import java.time.ZoneId
 class AdminRolesScheduleTest {
     @Test fun a_limited_role_sees_only_its_sections_and_never_the_settings() {
         assertEquals(AdminSection.entries, AdminRoles.sections(AdminRoles.FULL))
-        assertEquals("an unknown or missing role is full, as on a server before 0124", AdminRoles.FULL, AdminRoles.of(null))
+        assertEquals("a missing role opens the home page only (Gemini 279 #179)", AdminRoles.UNKNOWN, AdminRoles.of(null))
         assertFalse(AdminSection.SETTINGS in AdminRoles.sections(AdminRoles.SUPPORT))
         assertFalse(AdminSection.PAYMENTS in AdminRoles.sections(AdminRoles.SUPPORT))
         assertFalse(AdminSection.SETTINGS in AdminRoles.sections(AdminRoles.PAYMENTS))

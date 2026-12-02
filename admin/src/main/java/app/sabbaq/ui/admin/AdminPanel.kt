@@ -140,11 +140,14 @@ fun AdminPanel(
         // section, and the first refusal then locked the panel as a lost session).
         val role = if (result.getOrNull() == true) app.sabbaq.admin.AdminRepository.myRole() else null
         if (role?.isFailure == true) accessFailure = SupabaseClient.featureFailureOf(role.exceptionOrNull())
-        access = app.sabbaq.admin.AdminAccess.resolve(result.getOrNull(), role?.isSuccess, accessFailure)
+        val resolved = app.sabbaq.admin.AdminAccess.resolve(result.getOrNull(), role?.isSuccess, accessFailure)
+        // The role is set before the panel opens, never after (Gemini 279 #179).
+        if (resolved == Access.GRANTED) session.role = AdminRoles.of(role?.getOrNull())
+        access = resolved
         when (access) {
             // A grant never lifts the lock: only the phone's confirmation does (audit 18 C1: a check made again after a
             // rotation opened a locked panel).
-            Access.GRANTED -> { session.role = AdminRoles.of(role?.getOrNull()); session.lockIfIdle(); everGranted = true }
+            Access.GRANTED -> { session.lockIfIdle(); everGranted = true }
             Access.DENIED -> if (result.getOrNull() == false) everGranted = false
             else -> Unit
         }

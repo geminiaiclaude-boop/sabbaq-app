@@ -34,7 +34,7 @@ class AuditReport18Test {
         val r = AdminRoles.of("auditor")
         assertEquals(listOf(AdminSection.HOME), AdminRoles.sections(r))
         assertFalse(AdminRoles.can(r, AdminRoles.Ability.ACCOUNT))
-        assertEquals(AdminRoles.FULL, AdminRoles.of(null))
+        assertEquals("no role in the answer fails closed (Gemini 279 #179)", AdminRoles.UNKNOWN, AdminRoles.of(null))
     }
 
     @Test fun m4_a_notice_names_its_page() {
