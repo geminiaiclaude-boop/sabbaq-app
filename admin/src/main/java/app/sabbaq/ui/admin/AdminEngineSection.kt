@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
-import kotlinx.coroutines.async
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material3.AlertDialog
@@ -79,18 +78,20 @@ private enum class DraftPart(val prefixes: List<String>) {
 internal fun AdminEngineSection(session: AdminSession) {
     val ar = LocaleManager.isArabic()
     val scope = rememberCoroutineScope()
-    var policies by remember { mutableStateOf<List<EnginePolicyRow>?>(null) }
-    var stats by remember { mutableStateOf<List<EngineStats>>(emptyList()) }
+    // The policies, their numbers and one action at a time live in [AdminEngineState] (Gemini 279 #211).
+    val engine = remember { AdminEngineState({ AdminEngine.policies() }, { AdminEngine.stats(24) }) }
+    val policies = engine.policies
+    val stats = engine.stats
     var reload by remember { mutableIntStateOf(0) }
-    var busy by remember { mutableStateOf(false) }
+    val busy = engine.busy
     var notice by remember { mutableStateOf<AdminNotice?>(null) }
     // Saved across leaving the page and the idle lock (review admin #19); [draftSource] is what it was started from,
     // so replacing an edited draft asks first.
     var draft by rememberSaveable(stateSaver = DraftSaver) { mutableStateOf(EngineDraft.blank()) }
     var draftSource by rememberSaveable(stateSaver = DraftSaver) { mutableStateOf(EngineDraft.blank()) }
     var replaceAsk by remember { mutableStateOf<EngineDraft?>(null) }
-    var statsFailed by remember { mutableStateOf(false) }
-    var policiesFailed by remember { mutableStateOf(false) }
+    val statsFailed = engine.statsFailed
+    val policiesFailed = engine.policiesFailed
     var widenAsk by remember { mutableStateOf<Pair<EnginePolicyRow, Int>?>(null) }
     var part by rememberSaveable { mutableStateOf(DraftPart.JEENY) }
     var draftErrors by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -110,16 +111,9 @@ internal fun AdminEngineSection(session: AdminSession) {
 
     LaunchedEffect(reload) {
         // Both at once (MED-03.3: one after the other).
-        val (pol, st) = kotlinx.coroutines.coroutineScope {
-            val a = async { AdminEngine.policies() }; val b = async { AdminEngine.stats(24) }
-            a.await() to b.await()
-        }
-        pol.fold({ policies = it; policiesFailed = false }, { policiesFailed = true
-            notice = session.failureOf(it, if (ar) "تعذر تحميل سياسات المحرك." else "Could not load the engine policies.") })
-        st.fold({ stats = it; statsFailed = false }, {
-            statsFailed = true
-            notice = session.failureOf(it, if (ar) "تعذر تحميل أرقام السياسات." else "Could not load the policies' numbers.")
-        })
+        val (pol, st) = engine.load()
+        pol?.let { notice = session.failureOf(it, if (ar) "تعذر تحميل سياسات المحرك." else "Could not load the engine policies.") }
+        st?.let { notice = session.failureOf(it, if (ar) "تعذر تحميل أرقام السياسات." else "Could not load the policies' numbers.") }
     }
     val active = policies?.firstOrNull { it.status == "active" }
     fun putDraft(next: EngineDraft) { draft = next; draftSource = next; replay = null; draftErrors = emptyList() }
@@ -128,24 +122,24 @@ internal fun AdminEngineSection(session: AdminSession) {
     val candidate = policies?.firstOrNull { it.candidate }
     fun act(done: String, call: suspend () -> Result<String?>) {
         scope.launch {
-            busy = true
-            call().fold({ err -> notice = if (err == null) success(done).also { reload++ } else failure(AdminEngine.rolloutErrorLabel(err)) },
-                { notice = session.failureOf(it, if (ar) "تعذر تنفيذ الإجراء." else "Could not do it.") })
-            busy = false
+            engine.act {
+                call().fold({ err -> notice = if (err == null) success(done).also { reload++ } else failure(AdminEngine.rolloutErrorLabel(err)) },
+                    { notice = session.failureOf(it, if (ar) "تعذر تنفيذ الإجراء." else "Could not do it.") })
+            }
         }
     }
     // A rollout or promotion the server refuses because it would drop live content (0098) asks before sending it anyway.
     fun engineAct(done: String, call: suspend (allowDrop: Boolean) -> Result<EngineRefusal?>) {
         scope.launch {
-            busy = true
-            call(false).fold({ r ->
-                when {
-                    r == null -> { notice = success(done); reload++ }
-                    r.error == "drops_live" -> dropsAsk = DropsAsk(r.dropped, done, call)
-                    else -> notice = failure(AdminEngine.rolloutErrorLabel(r.error))
-                }
-            }, { notice = session.failureOf(it, if (ar) "تعذر تنفيذ الإجراء." else "Could not do it.") })
-            busy = false
+            engine.act {
+                call(false).fold({ r ->
+                    when {
+                        r == null -> { notice = success(done); reload++ }
+                        r.error == "drops_live" -> dropsAsk = DropsAsk(r.dropped, done, call)
+                        else -> notice = failure(AdminEngine.rolloutErrorLabel(r.error))
+                    }
+                }, { notice = session.failureOf(it, if (ar) "تعذر تنفيذ الإجراء." else "Could not do it.") })
+            }
         }
     }
 
@@ -272,9 +266,9 @@ internal fun AdminEngineSection(session: AdminSession) {
                         val current = active?.let { a -> EnginePolicy.parse(kotlinx.serialization.json.buildJsonObject {
                             put("version", kotlinx.serialization.json.JsonPrimitive(a.version)); put("body", a.body) }).getOrNull() } ?: EnginePolicy.DEFAULT
                         scope.launch {
-                            busy = true
-                            AdminEngine.replay(current, next).fold({ replay = it }, { notice = session.failureOf(it, if (ar) "تعذر تحميل العيّنات." else "Could not load the samples.") })
-                            busy = false
+                            engine.act {
+                                AdminEngine.replay(current, next).fold({ replay = it }, { notice = session.failureOf(it, if (ar) "تعذر تحميل العيّنات." else "Could not load the samples.") })
+                            }
                         }
                     })
                 replay?.let { list -> ReplaySummary(list, ar) }
@@ -302,14 +296,14 @@ internal fun AdminEngineSection(session: AdminSession) {
                 SabbaqButton(stringResource(R.string.ad_save_the_draft), enabled = !busy, busy = busy, busyText = stringResource(app.sabbaq.R.string.ma_logout_saving_btn),
                     modifier = Modifier.testTag("admin-engine-save"), onClick = {
                         scope.launch {
-                            busy = true
-                            AdminEngine.saveWithDrops(draft).fold({ s ->
-                                draftErrors = s.errors
-                                savedDrops = s.dropped
-                                if (s.version != null) { draftSource = draft; notice = success(if (ar) "حُفظت المسودة ${s.version}. أرسلها للتجربة من السجل أدناه." else "Saved draft ${s.version}. Send it to a trial from the history below."); reload++ }
-                                else notice = failure(if (ar) "رُفضت المسودة؛ الأسباب تحتها." else "The draft was refused; the reasons are below it.")
-                            }, { notice = session.failureOf(it, if (ar) "تعذر الحفظ." else "Could not save.") })
-                            busy = false
+                            engine.act {
+                                AdminEngine.saveWithDrops(draft).fold({ s ->
+                                    draftErrors = s.errors
+                                    savedDrops = s.dropped
+                                    if (s.version != null) { draftSource = draft; notice = success(if (ar) "حُفظت المسودة ${s.version}. أرسلها للتجربة من السجل أدناه." else "Saved draft ${s.version}. Send it to a trial from the history below."); reload++ }
+                                    else notice = failure(if (ar) "رُفضت المسودة؛ الأسباب تحتها." else "The draft was refused; the reasons are below it.")
+                                }, { notice = session.failureOf(it, if (ar) "تعذر الحفظ." else "Could not save.") })
+                            }
                         }
                     })
             }
@@ -423,17 +417,17 @@ internal fun AdminEngineSection(session: AdminSession) {
                 blockAsk = false
                 val d = AdminEngine.emergencyBlock(active, app, version, ar) ?: return@AdminConfirm
                 scope.launch {
-                    busy = true
-                    AdminEngine.saveWithDrops(d).fold({ s ->
-                        val v = s.version
-                        if (v == null) { draftErrors = s.errors; notice = failure(if (ar) "رُفض ملف الحظر: ${s.errors.joinToString("، ") { AdminEngine.errorLabel(it) }}" else "The block was refused: ${s.errors.joinToString(", ") { AdminEngine.errorLabel(it) }}") }
-                        else AdminEngine.rollout(v, emptyList(), 100, null).fold({ r ->
-                            notice = if (r == null) success(if (ar) "أُرسل الحظر (السياسة $v) لكل الهواتف؛ لا نقر على $version حتى يُرفع." else "The block (policy $v) went to every phone; no tap on $version until it is lifted.")
-                                else failure(AdminEngine.rolloutErrorLabel(r.error))
-                            blockVersion = ""; reload++
-                        }, { notice = session.failureOf(it, if (ar) "حُفظ الحظر ولم يُطرح؛ اطرحه من السجل." else "Saved but not sent; send it from the history.") })
-                    }, { notice = session.failureOf(it, if (ar) "تعذر الحظر." else "Could not block.") })
-                    busy = false
+                    engine.act {
+                        AdminEngine.saveWithDrops(d).fold({ s ->
+                            val v = s.version
+                            if (v == null) { draftErrors = s.errors; notice = failure(if (ar) "رُفض ملف الحظر: ${s.errors.joinToString("، ") { AdminEngine.errorLabel(it) }}" else "The block was refused: ${s.errors.joinToString(", ") { AdminEngine.errorLabel(it) }}") }
+                            else AdminEngine.rollout(v, emptyList(), 100, null).fold({ r ->
+                                notice = if (r == null) success(if (ar) "أُرسل الحظر (السياسة $v) لكل الهواتف؛ لا نقر على $version حتى يُرفع." else "The block (policy $v) went to every phone; no tap on $version until it is lifted.")
+                                    else failure(AdminEngine.rolloutErrorLabel(r.error))
+                                blockVersion = ""; reload++
+                            }, { notice = session.failureOf(it, if (ar) "حُفظ الحظر ولم يُطرح؛ اطرحه من السجل." else "Saved but not sent; send it from the history.") })
+                        }, { notice = session.failureOf(it, if (ar) "تعذر الحظر." else "Could not block.") })
+                    }
                 }
             }, onDismiss = { blockAsk = false }, destructive = true)
     }

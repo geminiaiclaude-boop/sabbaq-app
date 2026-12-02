@@ -42,7 +42,7 @@ import app.sabbaq.ui.SabbaqMessage
 import app.sabbaq.ui.SabbaqTone
 import kotlinx.coroutines.launch
 
-private sealed interface TelemetryView {
+internal sealed interface TelemetryView {
     data class Diagnosis(val result: AdminDiagnosis) : TelemetryView
     data class Fleet(val result: AdminOverview) : TelemetryView
     data class Login(val result: AdminLoginHealth) : TelemetryView
@@ -57,21 +57,22 @@ private sealed interface TelemetryView {
 internal fun AdminTelemetrySection(session: AdminSession, consume: () -> AdminRequest?, open: (AdminRequest) -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var supportId by rememberSaveable { mutableStateOf("") }
-    var view by remember { mutableStateOf<TelemetryView?>(null) }
     var notice by remember { mutableStateOf<AdminNotice?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    // One load at a time: the newest view asked wins (NAIVE-04).
+    // What is shown, and the newest read asked owning it, live in [AdminTelemetryState] (Gemini 279 #211); the screen
+    // says each outcome. One load at a time: the newest view asked wins (NAIVE-04).
+    val telemetry = remember { AdminTelemetryState() }
+    val view = telemetry.view
+    val busy = telemetry.busy
+    val failed = telemetry.failed
     val latest = remember { app.sabbaq.admin.LatestJob() }
 
-    fun show(result: Result<AdminDiagnosis>, fallback: String) {
-        result.fold(
+    suspend fun diagnose(read: suspend () -> Result<AdminDiagnosis>, fallback: String) {
+        telemetry.show(read) { TelemetryView.Diagnosis(it) }?.fold(
             onSuccess = { diagnosis ->
                 diagnosis.correlationId?.let { supportId = it }
-                view = TelemetryView.Diagnosis(diagnosis); failed = false
                 notice = if (diagnosis.events.isEmpty()) info(app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_1)) else success(app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_2))
             },
-            onFailure = { view = null; failed = true; notice = session.failureOf(it, fallback) },
+            onFailure = { notice = session.failureOf(it, fallback) },
         )
     }
 
@@ -82,27 +83,21 @@ internal fun AdminTelemetrySection(session: AdminSession, consume: () -> AdminRe
             return
         }
         latest.launch(scope) {
-            busy = true; notice = info(app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_4))
-            show(AdminRepository.diagnoseSupportId(id), app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_5))
-            busy = false
+            notice = info(app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_4))
+            diagnose({ AdminRepository.diagnoseSupportId(id) }, app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_5))
         }
     }
 
     LaunchedEffect(AdminRequestTick.n) {
         when (val request = consume()) {
             is AdminRequest.DiagnoseDriver -> latest.launch(scope) {
-                busy = true; notice = info(app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_6, (request.name).toString()))
-                show(AdminRepository.diagnose(request.driverId), app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_7))
-                busy = false
+                notice = info(app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_6, (request.name).toString()))
+                diagnose({ AdminRepository.diagnose(request.driverId) }, app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_7))
             }
             is AdminRequest.DiagnoseSupportId -> { supportId = request.supportId; search() }
             AdminRequest.LoginHealth -> latest.launch(scope) {
-                busy = true
-                AdminRepository.loginHealth().fold(
-                    onSuccess = { view = TelemetryView.Login(it); failed = false },
-                    onFailure = { view = null; failed = true; notice = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_8)) },
-                )
-                busy = false
+                telemetry.show({ AdminRepository.loginHealth() }) { TelemetryView.Login(it) }
+                    ?.onFailure { notice = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_8)) }
             }
             else -> Unit
         }
@@ -116,23 +111,19 @@ internal fun AdminTelemetrySection(session: AdminSession, consume: () -> AdminRe
                 SabbaqButton((stringResource(R.string.ad_tl_4)), onClick = ::search, busy = busy, busyText = (stringResource(R.string.ad_tl_5)))
                 SabbaqButton((stringResource(R.string.ad_tl_6)), style = SabbaqButtonStyle.Secondary, enabled = !busy, onClick = {
                     latest.launch(scope) {
-                        busy = true
-                        AdminRepository.overview().fold(
-                            onSuccess = { view = TelemetryView.Fleet(it); failed = false; notice = success(app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_9)) },
-                            onFailure = { view = null; failed = true; notice = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_10)) },
+                        telemetry.show({ AdminRepository.overview() }) { TelemetryView.Fleet(it) }?.fold(
+                            onSuccess = { notice = success(app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_9)) },
+                            onFailure = { notice = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_10)) },
                         )
-                        busy = false
                     }
                 })
                 SabbaqButton((stringResource(R.string.ad_tl_7)), style = SabbaqButtonStyle.Secondary, enabled = !busy,
                     modifier = Modifier.testTag("admin-login-health"), onClick = {
                     latest.launch(scope) {
-                        busy = true
-                        AdminRepository.loginHealth().fold(
-                            onSuccess = { view = TelemetryView.Login(it); failed = false; notice = null },
-                            onFailure = { view = null; failed = true; notice = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_11)) },
+                        telemetry.show({ AdminRepository.loginHealth() }) { TelemetryView.Login(it) }?.fold(
+                            onSuccess = { notice = null },
+                            onFailure = { notice = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_tel_11)) },
                         )
-                        busy = false
                     }
                 })
                 AdminNoticeLine(notice)

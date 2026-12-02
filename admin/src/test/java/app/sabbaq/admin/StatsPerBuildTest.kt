@@ -73,7 +73,9 @@ class StatsPerBuildTest {
 
     @Test fun the_page_asks_for_the_tab_s_build_and_shows_only_its_answer() {
         val page = File("src/main/java/app/sabbaq/ui/admin/AdminStatsSection.kt").readText()
-        assertTrue("AdminRepository.appStats(days, asked)" in page)
+        // The tab's load lives in AdminStatsState (Gemini 279 #211); the page hands it the server's read.
+        assertTrue("{ d, v -> AdminRepository.appStats(d, v) }" in page)
+        assertTrue("readStats(days, asked)" in File("src/main/java/app/sabbaq/ui/admin/AdminScreenStates.kt").readText())
         assertTrue("AdminRepository.rideAppStats(days, asked)" in page)
         assertTrue("stats?.takeIf { it.version == asked }" in page)
         assertTrue("admin-stats-fleet" in page)

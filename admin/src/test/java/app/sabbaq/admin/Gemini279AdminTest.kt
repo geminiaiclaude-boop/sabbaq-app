@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import kotlinx.coroutines.async
 import org.junit.Test
 import java.io.File
 
@@ -209,6 +210,74 @@ class Gemini279SendPickerTest {
         assertNull(app.sabbaq.ui.admin.SendTime.dayOffset(today, today.plusDays(90)))
         assertEquals(21 to 30, app.sabbaq.ui.admin.SendTime.parts("21:30"))
         assertNull(app.sabbaq.ui.admin.SendTime.parts("9pm"))
+    }
+
+    /** #207, #211: the heavier screens' state and load rules live in plain holders a JVM test drives without a screen. */
+    @Test fun n207_n211_screen_state_holders() = kotlinx.coroutines.runBlocking {
+        // Diagnosis: an older read finishing after a newer one never replaces it.
+        val telemetry = app.sabbaq.ui.admin.AdminTelemetryState()
+        val slow = kotlinx.coroutines.CompletableDeferred<Result<Int>>()
+        val older = this.async { telemetry.show({ slow.await() }) { error("an older answer is never shown") } }
+        kotlinx.coroutines.yield()
+        val newer = telemetry.show({ Result.failure<Int>(IllegalStateException("x")) }) { error("not shown") }
+        assertTrue(newer!!.isFailure && telemetry.failed && telemetry.view == null)
+        slow.complete(Result.success(1))
+        assertNull("the older answer is dropped", older.await())
+        assertTrue(telemetry.failed && !telemetry.busy)
+
+        // Statistics: the builds first when no tab is known; a build tab shows only its own numbers.
+        val build = StatsBuild("2.1", running = true, devices = 3L)
+        val stats = app.sabbaq.ui.admin.AdminStatsState({ Result.success(listOf(build)) }, { _, _ -> error("the fleet is not asked before the first build's tab") })
+        val first = stats.load(7, "") { "failed" }
+        assertEquals("the first build's tab comes from the cheap list", "2.1", first)
+        assertEquals(listOf(build), stats.builds)
+        assertNull(stats.stats)
+        assertFalse(stats.busy)
+        val failing = app.sabbaq.ui.admin.AdminStatsState({ Result.success(emptyList()) }, { _, _ -> Result.failure(IllegalStateException("x")) })
+        failing.load(7, StatsTabs.FLEET) { "failed: ${it.message}" }
+        assertEquals("failed: x", failing.failure)
+
+        // Engine: one action at a time; a failed read keeps the list on screen.
+        var reads = 0
+        val engine = app.sabbaq.ui.admin.AdminEngineState({ if (reads++ == 0) Result.success(emptyList()) else Result.failure(IllegalStateException("x")) }, { Result.success(emptyList()) })
+        engine.load()
+        assertEquals(emptyList<EnginePolicyRow>(), engine.policies)
+        val (failed, _) = engine.load()
+        assertTrue(failed != null && engine.policiesFailed && engine.policies != null)
+        val hold = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val running = this.async { engine.act { hold.await() } }
+        kotlinx.coroutines.yield()
+        assertTrue(engine.busy)
+        assertFalse("a second action while one runs is refused", engine.act { })
+        hold.complete(Unit); assertTrue(running.await()); assertFalse(engine.busy)
+
+        // Codes: the newest page asked wins; a failed page says so and keeps the rows.
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val codes = app.sabbaq.ui.admin.AdminCodesStateHolder({ Result.failure(IllegalStateException("x")) }, { Result.failure(IllegalStateException("x")) },
+            { o, _ -> if (o == 0) { gate.await(); Result.success(AdminPageOf(listOf(AdminCode("OLD", 30, null, null, false, null)), 0, false)) }
+                      else Result.success(AdminPageOf(listOf(AdminCode("NEW", 30, null, null, false, null)), 50, true)) })
+        codes.loadSummary()
+        assertTrue(codes.statsFailed)
+        val stale = this.async { codes.loadPage(0, AdminRepository.CodeFilter()) }
+        kotlinx.coroutines.yield()
+        assertTrue(codes.loadPage(50, AdminRepository.CodeFilter())!!.isSuccess)
+        gate.complete(Unit)
+        assertNull(stale.await())
+        assertEquals(listOf("NEW"), codes.codes!!.map { it.code })
+        assertTrue(codes.hasMore && !codes.loading)
+
+        // Zones: switching country keeps an edited list as a draft and shows the other country's saved one.
+        val policy = AdminZones.Policy(1, 3, 2.0, mapOf("SA" to AdminZones.Country(true, "[]"), "JO" to AdminZones.Country(false, "[]")))
+        val zones = app.sabbaq.ui.admin.AdminZonesStateHolder { Result.success(policy) }
+        assertNull(zones.load())
+        assertEquals("3", zones.maxZones)
+        assertTrue(zones.enabled)
+        zones.enabled = false
+        zones.switchCountry("JO")
+        assertEquals("JO", zones.country)
+        assertTrue("SA" in zones.drafts)
+        zones.switchCountry("SA")
+        assertFalse("the draft comes back", zones.enabled)
     }
 
     /** #193: the driver page's three reads go out together; a card takes the page's read once, then reads by itself. */

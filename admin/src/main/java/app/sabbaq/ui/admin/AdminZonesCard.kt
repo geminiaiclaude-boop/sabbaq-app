@@ -36,7 +36,6 @@ import app.sabbaq.admin.AdminZoneText
 import app.sabbaq.admin.AdminZones
 import app.sabbaq.core.engine.zones.SharedZones
 import app.sabbaq.core.maps.MapPack
-import app.sabbaq.ui.EditableZone
 import app.sabbaq.ui.SabbaqButton
 import app.sabbaq.ui.SabbaqButtonStyle
 import app.sabbaq.ui.SabbaqCard
@@ -62,28 +61,30 @@ internal object AdminZoneDrafts {
 internal fun AdminZonesCard(session: AdminSession) {
     val ar = LocaleManager.isArabic()
     val scope = rememberCoroutineScope()
-    var policy by remember { mutableStateOf<AdminZones.Policy?>(null) }
+    // The server's policy, the country shown, its list and each country's draft live in [AdminZonesStateHolder] (Gemini
+    // 279 #207), with the rules for switching country and showing a policy.
+    val holder = remember { AdminZonesStateHolder { AdminZones.policy() } }
+    var policy by holder::policy
     var reload by remember { mutableIntStateOf(0) }
-    var busy by remember { mutableStateOf(false) }
+    var busy by holder::busy
     var message by remember { mutableStateOf<AdminNotice?>(null) }
     var asking by remember { mutableStateOf<AdminAsk?>(null) }
     // One publish to the fleet at a time (audit 20 U-04).
     val zonesGate = remember { app.sabbaq.admin.AdminActionGate() }
-    // A country's unsaved list and switch, kept while the other country is shown and while the limits are saved.
-    val drafts = remember { androidx.compose.runtime.mutableStateMapOf<String, Pair<Boolean, List<EditableZone>>>() }
-    var country by remember { mutableStateOf(AdminZones.COUNTRIES.first()) }
-    var enabled by remember { mutableStateOf(false) }
-    var zones by remember { mutableStateOf<List<EditableZone>>(emptyList()) }
+    val drafts = holder.drafts
+    val country = holder.country
+    var enabled by holder::enabled
+    var zones by holder::zones
     var editing by remember { mutableStateOf<Int?>(null) }
     var adding by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Int?>(null) }
-    var maxZones by remember { mutableStateOf("") }
+    var maxZones by holder::maxZones
     val context = LocalContext.current
     var cities by remember { mutableStateOf<List<MapPack>>(emptyList()) }
     // The city the list shows: null = every zone, "" = the country-wide ones, else a city id.
     var cityFilter by remember { mutableStateOf<String?>(null) }
     var describing by remember { mutableStateOf<Int?>(null) }
-    var proximity by remember { mutableStateOf("") }
+    var proximity by holder::proximity
     // The whole country's list as text (what the retired web panel offered): paste, edit, apply.
     var textDraft by remember { mutableStateOf<String?>(null) }
     var textError by remember { mutableStateOf<String?>(null) }
@@ -94,24 +95,9 @@ internal fun AdminZonesCard(session: AdminSession) {
     // The tab the list shows: null = every tab.
     var tabFilter by remember { mutableStateOf<String?>(null) }
 
-    fun showLimits(p: AdminZones.Policy) {
-        policy = p
-        maxZones = p.defaultMax.toString(); proximity = p.proximityKm.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }
-    }
-    fun show(p: AdminZones.Policy) {
-        showLimits(p)
-        drafts[country]?.let { (on, list) -> enabled = on; zones = list; return }
-        val c = p.countries[country] ?: AdminZones.Country()
-        enabled = c.enabled; zones = ZoneJson.parse(c.zonesJson)
-    }
-    fun switchCountry(next: String) {
-        if (next == country) return
-        policy?.let { p -> if (AdminZoneDrafts.changed(p, country, enabled, ZoneJson.write(zones))) drafts[country] = enabled to zones else drafts.remove(country) }
-        country = next
-        // The new country's zones in the same step: one frame with this country and the other's zones could save them
-        // over it (audit 20 M-03).
-        policy?.let(::show)
-    }
+    fun showLimits(p: AdminZones.Policy) = holder.showLimits(p)
+    fun show(p: AdminZones.Policy) = holder.show(p)
+    fun switchCountry(next: String) = holder.switchCountry(next)
 
     LaunchedEffect(country) { policy?.let(::show); cityFilter = null; tabFilter = null }
     LaunchedEffect(country) { cities = runCatching { app.sabbaq.admin.AdminCities.of(context, country) }.getOrDefault(emptyList()) }
@@ -140,11 +126,7 @@ internal fun AdminZonesCard(session: AdminSession) {
         }
     }
     LaunchedEffect(reload) {
-        busy = true
-        AdminZones.policy().fold({ show(it) }, {
-            message = session.failureOf(it, if (ar) "تعذر تحميل مناطق الاستثناء." else "Could not load the exclude zones.")
-        })
-        busy = false
+        holder.load()?.let { message = session.failureOf(it, if (ar) "تعذر تحميل مناطق الاستثناء." else "Could not load the exclude zones.") }
     }
 
     AdminAskDialog(asking) { asking = null }

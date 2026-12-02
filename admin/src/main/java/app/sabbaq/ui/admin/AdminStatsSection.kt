@@ -30,7 +30,6 @@ import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.dp
 import app.sabbaq.LocaleManager
-import app.sabbaq.admin.AdminAppStats
 import app.sabbaq.admin.AdminRepository
 import app.sabbaq.admin.AppStats
 import app.sabbaq.admin.DriverFilter
@@ -54,35 +53,37 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
     var days by rememberSaveable { mutableIntStateOf(7) }
     // "" until the period's builds are known, then a build's name or StatsTabs.FLEET.
     var tab by rememberSaveable { mutableStateOf("") }
-    var builds by remember { mutableStateOf<List<app.sabbaq.admin.StatsBuild>>(emptyList()) }
+    // The numbers, each card's read and the rules of the tab's load live in [AdminStatsState] (Gemini 279 #211).
+    val holder = remember { AdminStatsState({ AdminRepository.statsBuilds(it) }, { d, v -> AdminRepository.appStats(d, v) }) }
+    val builds = holder.builds
     val asked = app.sabbaq.admin.StatsTabs.asked(tab)
     var reload by remember { mutableIntStateOf(0) }
-    var stats by remember { mutableStateOf<AdminAppStats?>(null) }
-    var failure by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
+    val stats = holder.stats
+    val failure = holder.failure
+    val busy = holder.busy
     // Each card's load is kept as its Result: a failure draws the card with the failure and a retry, never removes it
     // (review admin #28: a failed autoheal log hid the only place a waiting repair request shows).
-    var autoheal by remember { mutableStateOf<Result<Pair<Boolean, List<app.sabbaq.admin.AutohealStep>>>?>(null) }
+    var autoheal by holder::autoheal
     var copied by remember { mutableStateOf(false) }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     LaunchedEffect(reload) { autoheal = session.call(app.sabbaq.admin.AdminText.get(R.string.ad_load_failed_retry)) { AdminRepository.autohealLog() } }
-    var rideApps by remember { mutableStateOf<Result<app.sabbaq.admin.AdminRideAppStats>?>(null) }
-    var server by remember { mutableStateOf<Result<app.sabbaq.admin.AdminServerHealth>?>(null) }
+    var rideApps by holder::rideApps
+    var server by holder::server
     LaunchedEffect(reload) { server = session.call(app.sabbaq.admin.AdminText.get(R.string.ad_load_failed_retry)) { AdminRepository.serverHealth() } }
-    var timing by remember { mutableStateOf<Result<app.sabbaq.admin.AdminTimingReport>?>(null) }
+    var timing by holder::timing
     LaunchedEffect(days, reload) { timing = null; timing = session.call(app.sabbaq.admin.AdminText.get(R.string.ad_load_failed_retry)) { AdminRepository.timingReport(days) } }
-    var places by remember { mutableStateOf<Result<app.sabbaq.admin.PlaceLookupReportData>?>(null) }
+    var places by holder::places
     LaunchedEffect(days, reload) { places = null; places = session.call(app.sabbaq.admin.AdminText.get(R.string.ad_load_failed_retry)) { AdminRepository.placeLookups(days.coerceIn(1, 30)) } }
     // The notification path's way and the timing tuning's history (§8.5, §8.6).
-    var notif by remember { mutableStateOf<Result<List<app.sabbaq.admin.NotifOutcome>>?>(null) }
+    var notif by holder::notif
     LaunchedEffect(days, reload) { notif = session.call(app.sabbaq.admin.AdminText.get(R.string.ad_load_failed_retry)) { AdminRepository.notificationFunnel(days.coerceIn(1, 30)) } }
-    var tuneHistory by remember { mutableStateOf<List<AdminRepository.AutotuneStep>>(emptyList()) }
+    var tuneHistory by holder::tuneHistory
     LaunchedEffect(reload) { tuneHistory = session.call(app.sabbaq.admin.AdminText.get(R.string.ad_load_failed_retry)) { AdminRepository.timingAutotuneHistory() }.getOrDefault(emptyList()) }
     var radarAsk by remember { mutableStateOf<app.sabbaq.admin.RideAppRadar.Alert?>(null) }
     // One ride app at a time on the waits card (§7.2 drill-down); null = all.
     var timingApp by rememberSaveable { mutableStateOf<String?>(null) }
     var tuneAsk by remember { mutableStateOf<Boolean?>(null) }
-    var funnel by remember { mutableStateOf<Result<app.sabbaq.admin.JourneyReport>?>(null) }
+    var funnel by holder::funnel
     LaunchedEffect(reload) { funnel = session.call(app.sabbaq.admin.AdminText.get(R.string.ad_load_failed_retry)) { AdminRepository.journey(app.sabbaq.admin.DriverJourneys.NEW, 30) } }
     LaunchedEffect(days, reload, tab) {
         rideApps = null
@@ -90,26 +91,11 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
     }
     // Keyed by the build asked, not the tab: choosing the fleet's tab first asks the same as before a tab is known.
     LaunchedEffect(days, reload, asked) {
-        busy = true
         // The builds first, cheaply (audit 21 MED-01): the first opening asked the whole fleet, then the first build at
         // once, loading twice. A server before 0146 has no list: the fleet is asked as before.
-        if (tab.isEmpty()) AdminRepository.statsBuilds(days).getOrNull()?.let { b ->
-            builds = b
-            val next = app.sabbaq.admin.StatsTabs.next(tab, b)
-            tab = next
-            if (app.sabbaq.admin.StatsTabs.asked(next) != asked) { busy = false; return@LaunchedEffect }
+        tab = holder.load(days, tab) {
+            session.failureOf(it, if (ar) "تعذر تحميل الإحصائيات. تحقق من الاتصال." else "Could not load the statistics. Check the connection.").text
         }
-        AdminRepository.appStats(days, asked).fold(
-            onSuccess = { st ->
-                builds = st.builds
-                val next = app.sabbaq.admin.StatsTabs.next(tab, st.builds)
-                if (app.sabbaq.admin.StatsTabs.asked(next) == asked) { stats = st; failure = null }
-                else stats = null
-                tab = next
-            },
-            onFailure = { failure = session.failureOf(it, if (ar) "تعذر تحميل الإحصائيات. تحقق من الاتصال." else "Could not load the statistics. Check the connection.").text },
-        )
-        busy = false
     }
     // The measures once per answer, not on every redraw (MED-02).
     val shown = stats?.takeIf { it.version == asked }
