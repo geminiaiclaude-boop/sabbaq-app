@@ -153,6 +153,9 @@ jobs:
       # Names defined in both modules, Arabic and English keys and placeholders, and aapt2's own compile (audit 07 M-01).
       - name: Check the resources
         run: python3 scripts/resource_check.py
+      # Imports nothing uses, in every module (Gemini 279 #85: two came back after the cleanup with no check in CI).
+      - name: Check for unused imports
+        run: python3 scripts/unused_imports_check.py
       # The built artefact itself, not only its sources: nothing of the administration app is inside the drivers' APK.
       - name: Check the drivers' APK carries no administration
         run: python3 scripts/check_driver_apk.py app/build/outputs/apk/debug/*.apk

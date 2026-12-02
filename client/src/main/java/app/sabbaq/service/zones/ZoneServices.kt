@@ -15,7 +15,6 @@ import android.location.LocationManager
 import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
-import app.sabbaq.BuildConfig
 import app.sabbaq.core.engine.DecisionEngine
 import app.sabbaq.core.engine.EngineConfig
 import app.sabbaq.core.engine.zones.PoiIndex
@@ -39,7 +38,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.File
-import java.net.URL
 import java.net.URLEncoder
 
 /**

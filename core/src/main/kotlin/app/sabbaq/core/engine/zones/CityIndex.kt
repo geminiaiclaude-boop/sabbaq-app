@@ -16,7 +16,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlin.math.cos
-import kotlin.math.sqrt
 
 /** The value when it is a primitive: a map server's answer of another shape is skipped, where the library's `jsonPrimitive` throws. */
 private val JsonElement.primitive: JsonPrimitive? get() = this as? JsonPrimitive
