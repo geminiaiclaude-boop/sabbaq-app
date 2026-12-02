@@ -29,6 +29,7 @@ object AccountScope {
                 val win = WinLedger.clear(context)
                 // A store that could not be wiped keeps the old owner, so the next answer tries again.
                 if (!stats || !log || !win) return
+                app.sabbaq.ui.PaymentMarks.clear(context)
             }
             prefs.edit().putString(KEY_OWNER, key).commit()
         }
@@ -38,6 +39,7 @@ object AccountScope {
     fun forget(context: Context) {
         synchronized(lock) {
             runCatching { context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_OWNER).commit() }
+            app.sabbaq.ui.PaymentMarks.clear(context)
         }
     }
 }

@@ -356,6 +356,11 @@ internal object PaymentMarks {
         return true
     }
 
+    /** Another account on this phone starts with nothing seen (audit 04 4.11: its lower request ids were «seen»). */
+    fun clear(context: Context) {
+        runCatching { context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply() }
+    }
+
     /** An approval is worth a line on the page for a week after it was given. */
     fun recent(reviewedAt: String?): Boolean {
         val at = reviewedAt?.let(Payments::instant) ?: return false
