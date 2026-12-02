@@ -220,3 +220,9 @@ delete from public.announcements where id between 918301 and 918304;
 delete from public.drivers where id = '18300000-0000-0000-0000-000000000001';
 delete from auth.users where id = '18300000-0000-0000-0000-000000000001';
 select set_config('request.jwt.claim.sub', '', false);
+
+-- 0184 (Gemini 279 #90): the phone sign-in's sender key is SHA-256, not MD5.
+reset role;
+select pg_temp.expect_g((select prosrc from pg_proc where oid = 'public.phone_access_decide(text,text,text,text,text,text,text)'::regprocedure) not like '%md5(%'
+    and (select prosrc from pg_proc where oid = 'public.phone_access_decide(text,text,text,text,text,text,text)'::regprocedure) like '%sha256(%',
+    'phone_access_decide keys the sender with sha256');

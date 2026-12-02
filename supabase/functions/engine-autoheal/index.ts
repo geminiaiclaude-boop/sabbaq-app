@@ -144,8 +144,11 @@ Deno.serve(async (req: Request) => {
       || !PROVIDER_SHAPE.test(provider) || !/^[0-9]{1,4}(\.[0-9]{1,5}){0,3}$/.test(version)) {
     return reply({ error: "bad_request" }, 400);
   }
-  const note = (stage: string, detail?: string) =>
-    supabase.rpc("autoheal_note", { p_secret: given, p_provider: provider, p_version: version, p_stage: stage, p_detail: detail ?? null });
+  // A note the server refused is logged (Gemini 279 #91): the admin card reads these notes, and a lost one left no trace.
+  const note = async (stage: string, detail?: string) => {
+    const { error } = await supabase.rpc("autoheal_note", { p_secret: given, p_provider: provider, p_version: version, p_stage: stage, p_detail: detail ?? null });
+    if (error) logFailure("engine-autoheal", "note:" + stage, error.code ?? null);
+  };
 
   const work = () => repair(given, provider, version, note);
   if (typeof EdgeRuntime !== "undefined" && EdgeRuntime?.waitUntil) {
