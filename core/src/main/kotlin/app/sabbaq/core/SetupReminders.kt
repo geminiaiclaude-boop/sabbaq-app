@@ -41,4 +41,12 @@ object SetupReminders {
             else -> null
         }
     }
+
+    /**
+     * The reminders kept when another account signs in on this phone (Gemini 279 #66): signing in and the setup belong
+     * to the phone, the first start and the idle streak to the account. The new account starts with no start of its own
+     * (AccountScope), so without this its «Sabbaq is ready» never came: the previous account had used the tag.
+     */
+    fun keptForNewAccount(shown: Set<String>): Set<String> =
+        shown.filterNot { it == Reminder.FIRST_START.key || it.startsWith(Reminder.COME_BACK.key + "_") }.toSet()
 }

@@ -194,6 +194,13 @@ object SystemAlerts {
         return fresh.size
     }
 
+    /** Another account signed in (AccountScope): its own first start and idle streak are reminded again. */
+    fun forgetAccountReminders(context: Context): Boolean {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val shown = prefs.getStringSet(KEY_REMINDED, emptySet()).orEmpty()
+        return prefs.edit().putStringSet(KEY_REMINDED, SetupReminders.keptForNewAccount(shown)).commit()
+    }
+
     /** The install-to-use reminder due now (SetupReminders), at most one per run. */
     fun remind(context: Context) {
         val ctx = context.applicationContext

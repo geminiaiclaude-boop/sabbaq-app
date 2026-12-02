@@ -30,6 +30,10 @@ object AccountScope {
                 // A store that could not be wiped keeps the old owner, so the next answer tries again.
                 if (!stats || !log || !win) return
                 app.sabbaq.ui.PaymentMarks.clear(context)
+                // The first start and the idle streak are the account's (Gemini 279 #66): the new account has not started
+                // Sabbaq yet, so its «Sabbaq is ready» reminder, its first-win help and its first-run choice of app apply.
+                app.sabbaq.Settings.lastMonitoringStartedAtMs = 0L
+                if (!app.sabbaq.notifications.SystemAlerts.forgetAccountReminders(context)) return
             }
             prefs.edit().putString(KEY_OWNER, key).commit()
         }

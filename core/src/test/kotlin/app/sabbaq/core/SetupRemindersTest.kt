@@ -35,4 +35,15 @@ class SetupRemindersTest {
         assertNull(SetupReminders.due(f, 20 * day, setOf(first!!.second)))
         assertNull("running now", SetupReminders.due(f.copy(monitoringOn = true), 13 * day, emptySet()))
     }
+
+    /** Gemini 279 #66: a second account on the phone is reminded of its own first start; the phone's reminders stay. */
+    @Test fun n66_new_account_keeps_phone_reminders_only() {
+        val shown = setOf("sign_in_1", "finish_setup_3", "first_start", "come_back_20400")
+        assertEquals(setOf("sign_in_1", "finish_setup_3"), SetupReminders.keptForNewAccount(shown))
+        val facts = SetupReminders.Facts(0L, signedIn = true, setupComplete = true, everStarted = false, monitoringOn = false,
+            lastStartedAtMs = 0L, paidOrTrial = true)
+        val now = 2 * SetupReminders.DAY_MS
+        assertNull(SetupReminders.due(facts, now, shown))
+        assertEquals(SetupReminders.Reminder.FIRST_START, SetupReminders.due(facts, now, SetupReminders.keptForNewAccount(shown))?.first)
+    }
 }
