@@ -3,7 +3,6 @@ package app.sabbaq.ui.admin
 import androidx.compose.ui.res.stringResource
 import app.sabbaq.admin.R
 import app.sabbaq.ui.SabbaqChip
-import app.sabbaq.network.SupabaseClient
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.activity.compose.BackHandler
@@ -111,7 +110,6 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
     // 200-row list filtered here.
     var page by rememberSaveable { mutableIntStateOf(0) }
     var total by remember { mutableIntStateOf(0) }
-    var serverInbox by remember { mutableStateOf(true) }
     var query by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(search) { delay(400); if (query != search.trim()) { query = search.trim(); page = 0 } }
     // Older messages of the open conversation, fetched on «older messages» and kept across the 20-second refresh.
@@ -132,29 +130,11 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
 
     suspend fun loadList(quiet: Boolean) {
         loadingList = !quiet
-        if (serverInbox) {
-            val inbox = AdminRepository.inbox(filter.takeIf { it != "all" }, query, unreadOnly, page * AdminRepository.INBOX_PAGE, waitingOnly)
-            if (inbox.isSuccess) {
-                inbox.getOrThrow().let { threads = it.threads; total = it.total; unreadAll = it.unreadThreads ?: it.unreadTotal; waitingCount = it.waiting; onUnread(it.unreadTotal) }
-                loadingList = false
-                return
-            }
-            if (app.sabbaq.network.SupabaseClient.featureFailureOf(inbox.exceptionOrNull()) == app.sabbaq.network.SupabaseClient.FeatureFailure.UNAVAILABLE) serverInbox = false
-            else {
-                val text = session.failureOf(inbox.exceptionOrNull(), app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_1))
-                if (!quiet) notice = text
-                loadingList = false
-                return
-            }
-        }
-        AdminRepository.threads(filter.takeIf { it != "all" }).fold(
-            onSuccess = { list ->
-                threads = list
-                if (filter == "open") onUnread(list.sumOf { it.unread })
-                else AdminRepository.threads("open").onSuccess { open -> onUnread(open.sumOf { it.unread }) }
-            },
-            onFailure = { val text = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_2)); if (!quiet) notice = text },
-        )
+        // The server's inbox only (Gemini 279 #160): the old whole-list fallback served servers before 0115, applied in
+        // production since 2026-11-22.
+        val inbox = AdminRepository.inbox(filter.takeIf { it != "all" }, query, unreadOnly, page * AdminRepository.INBOX_PAGE, waitingOnly)
+        inbox.onSuccess { threads = it.threads; total = it.total; unreadAll = it.unreadThreads ?: it.unreadTotal; waitingCount = it.waiting; onUnread(it.unreadTotal) }
+            .onFailure { val text = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_1)); if (!quiet) notice = text }
         loadingList = false
     }
 
@@ -349,10 +329,7 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                 AdminNoticeLine(notice)
             }
         }
-        val list = if (serverInbox) threads else threads?.filter { t ->
-            (!unreadOnly || t.unread > 0) && (search.isBlank() || app.sabbaq.admin.AdminInputs.normalizeDigits(search).trim().let { q ->
-                t.name.contains(q, ignoreCase = true) || app.sabbaq.admin.AdminInputs.digits(q).let { n -> n.length >= 3 && app.sabbaq.admin.AdminInputs.digits(t.phone).contains(n) } })
-        }
+        val list = threads
         when {
             // The refresh button above retries; after a failure the line says so, not «loading» (audit 05 M-03).
             list == null -> item(key = "loading") { Text(if (!loadingList && notice != null) stringResource(R.string.ad_load_failed_retry)
@@ -364,7 +341,7 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
-        if (serverInbox && total > AdminRepository.INBOX_PAGE) item(key = "pager") {
+        if (total > AdminRepository.INBOX_PAGE) item(key = "pager") {
             AdminPager(page * AdminRepository.INBOX_PAGE, AdminRepository.INBOX_PAGE, (page + 1) * AdminRepository.INBOX_PAGE < total, loadingList) { page = (page + it).coerceAtLeast(0) }
         }
     }

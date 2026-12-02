@@ -9,6 +9,8 @@ declare v_uid uuid := auth.uid(); v_plan text;
 begin
     if v_uid is null or private.account_blocked(v_uid) then return; end if;
     select private.plan_state(d.trial_until, d.pro_until) into v_plan from public.drivers d where d.id = v_uid;
+    -- An account with no driver row (an administrator) records no view (Gemini 279 #158).
+    if not found then return; end if;
     if not exists (select 1 from public.announcements a where a.id = p_id and a.starts_at <= now()
                    and (a.active or a.updated_at > now() - interval '1 day')
                    and (a.ends_at is null or a.ends_at > now() - interval '1 day')

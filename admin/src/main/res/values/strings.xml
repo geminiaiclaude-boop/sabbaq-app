@@ -1361,7 +1361,6 @@
     <string name="adm_t_prof_10">The server rejected the profile. Check the fields and version number, then try again.</string>
     <string name="adm_t_prof_11">Could not publish the profile. Check the connection, then try again.</string>
     <string name="adm_t_sup_1">Could not load the conversations. Check the connection.</string>
-    <string name="adm_t_sup_2">Could not load the conversations. Check the connection.</string>
     <string name="adm_t_sup_3">Could not open the conversation.</string>
     <string name="adm_t_sup_4">The file was deleted.</string>
     <string name="adm_t_sup_5">Could not delete the file. Try again.</string>

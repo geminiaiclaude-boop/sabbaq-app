@@ -1361,7 +1361,6 @@
     <string name="adm_t_prof_10">رفض الخادم الملف. تحقق من الحقول ورقم الإصدار ثم أعد المحاولة.</string>
     <string name="adm_t_prof_11">تعذر نشر الملف. تحقق من الاتصال ثم أعد المحاولة.</string>
     <string name="adm_t_sup_1">تعذر تحميل المحادثات. تحقق من الاتصال.</string>
-    <string name="adm_t_sup_2">تعذر تحميل المحادثات. تحقق من الاتصال.</string>
     <string name="adm_t_sup_3">تعذر فتح المحادثة.</string>
     <string name="adm_t_sup_4">حُذف الملف.</string>
     <string name="adm_t_sup_5">تعذر حذف الملف. أعد المحاولة.</string>

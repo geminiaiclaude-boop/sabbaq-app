@@ -1277,14 +1277,6 @@ object AdminRepository {
 
     // ---- Support inbox
 
-    /** [status] is "open", "closed" or null for every conversation. */
-    suspend fun threads(status: String?): Result<List<AdminThread>> {
-        if (status != null && status != "open" && status != "closed") return rejected()
-        return AdminNetwork.adminRpc("admin_support_threads", buildJsonObject {
-            put("p_status", status?.let { JsonPrimitive(it) } ?: JsonNull); put("p_limit", 200)
-        }).mapCatching { body -> rows(body).mapNotNull(::threadRow) }
-    }
-
     private fun threadRow(row: JsonObject): AdminThread? {
         val id = row.str("driver_id")?.takeIf(UUID_PATTERN::matches) ?: return null
         val last = row["last_message"] as? JsonObject
