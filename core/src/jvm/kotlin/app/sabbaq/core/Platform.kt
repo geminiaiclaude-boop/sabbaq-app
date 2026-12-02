@@ -15,7 +15,7 @@ object Platform {
     fun <K : Any, V : Any> concurrentMap(): MutableMap<K, V> = java.util.concurrent.ConcurrentHashMap()
 
     /** [value] with [digits] decimals, a point as separator whatever the phone's language (`%.Nf`, Locale.ROOT). */
-    fun fixed(value: Double, digits: Int): String = String.format(java.util.Locale.ROOT, "%.${digits}f", value)
+    fun fixed(value: Double, digits: Int): String = String.format(java.util.Locale.ROOT, "%.${digits.coerceAtLeast(0)}f", value)
 
     fun urlEncode(text: String): String = java.net.URLEncoder.encode(text, "UTF-8")
 }

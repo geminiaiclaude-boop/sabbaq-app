@@ -14,6 +14,8 @@ object Platform {
 
     /** [value] with [digits] decimals and a point, as `%.Nf` writes it (half away from zero, like Java's HALF_UP). */
     fun fixed(value: Double, digits: Int): String {
+        // Never fewer than none (Gemini 279 #128): a negative count threw in padEnd and take.
+        val places = digits.coerceAtLeast(0)
         if (value.isNaN()) return "NaN"
         if (value.isInfinite()) return if (value > 0) "Infinity" else "-Infinity"
         // As Java rounds: the shortest decimal of the double, half up (audit A2-17: toFixed rounds the binary value, so
@@ -26,16 +28,16 @@ object Platform {
         val point = shortest.indexOf('.')
         val whole = if (point < 0) shortest else shortest.substring(0, point)
         val frac = if (point < 0) "" else shortest.substring(point + 1)
-        val digitsOut = StringBuilder(whole + frac.padEnd(digits, '0').take(digits))
-        if (frac.length > digits && frac[digits] >= '5') {
-            var i = digitsOut.length - 1
+        val placesOut = StringBuilder(whole + frac.padEnd(places, '0').take(places))
+        if (frac.length > places && frac[places] >= '5') {
+            var i = placesOut.length - 1
             while (i >= 0) {
-                if (digitsOut[i] == '9') { digitsOut[i] = '0'; i-- } else { digitsOut[i] = digitsOut[i] + 1; break }
+                if (placesOut[i] == '9') { placesOut[i] = '0'; i-- } else { placesOut[i] = placesOut[i] + 1; break }
             }
-            if (i < 0) digitsOut.insert(0, '1')
+            if (i < 0) placesOut.insert(0, '1')
         }
-        val wholeLen = digitsOut.length - digits
-        val text = if (digits == 0) digitsOut.toString() else digitsOut.substring(0, wholeLen) + "." + digitsOut.substring(wholeLen)
+        val wholeLen = placesOut.length - places
+        val text = if (places == 0) placesOut.toString() else placesOut.substring(0, wholeLen) + "." + placesOut.substring(wholeLen)
         return if (negative) "-$text" else text
     }
 
