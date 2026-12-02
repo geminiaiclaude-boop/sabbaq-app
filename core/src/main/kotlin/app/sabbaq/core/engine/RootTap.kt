@@ -51,6 +51,13 @@ object RootTap {
     private val TOUCH_WORDS = listOf("touch", "finger", "ts-input", "synaptics", "ft5", "goodix", "atmel", "maxim",
         "cyttsp", "elan", "sec_ts", "samsung", "focal", "fts", "himax", "novatek", "nvt", "ilitek", "_ts")
     private val EVENT = Regex("event(\\d+)")
+    // Built once, not on every parse (audit 01 I-2).
+    private val BLANK_LINES = Regex("\n\\s*\n")
+    private val SPACES = Regex("\\s+")
+    private val AXIS = app.sabbaq.core.Platform.concurrentMap<String, Regex>()
+    private fun axis(name: String, code: String): Regex = app.sabbaq.core.Platform.locked(AXIS) {
+        AXIS.getOrPut("$name|$code") { Regex("(?:$name|\\b$code)\\s*:\\s*value\\s+-?\\d+,\\s*min\\s+(-?\\d+),\\s*max\\s+(-?\\d+)") }
+    }
     private const val ABS_MT_POSITION_X = 0x35
     private const val ABS_MT_POSITION_Y = 0x36
     private const val INPUT_PROP_DIRECT = 1
@@ -64,7 +71,7 @@ object RootTap {
      */
     fun touchDevice(devices: String): String? {
         var direct: String? = null
-        for (block in devices.replace("\r\n", "\n").split(Regex("\n\\s*\n"))) {
+        for (block in devices.replace("\r\n", "\n").split(BLANK_LINES)) {
             val lines = block.lines().map { it.trim() }
             val name = lines.firstOrNull { it.startsWith("N: Name=") }?.removePrefix("N: Name=")?.trim('"', ' ')?.lowercase() ?: continue
             if ("button" in name || "key" in name) continue
@@ -84,7 +91,7 @@ object RootTap {
     private val DEVICE_NODE = Regex("^/dev/input/event[0-9]{1,3}$")
 
     private fun bits(lines: List<String>, prefix: String, vararg want: Int): Boolean {
-        val words = lines.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix)?.trim()?.split(Regex("\\s+"))
+        val words = lines.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix)?.trim()?.split(SPACES)
             ?.filter { it.isNotEmpty() } ?: return false
         if (words.isEmpty()) return false
         // Only the low 64 bits are ever asked for: the last two 32-bit words, or the last 64-bit one. A word longer than
@@ -119,7 +126,7 @@ object RootTap {
     }
 
     private fun axis(getevent: String, name: String, code: String): Pair<Int, Int>? =
-        Regex("(?:$name|\\b$code)\\s*:\\s*value\\s+-?\\d+,\\s*min\\s+(-?\\d+),\\s*max\\s+(-?\\d+)").find(getevent)
+        axis(name, code).find(getevent)
             ?.let { it.groupValues[1].toIntOrNull()?.let { lo -> it.groupValues[2].toIntOrNull()?.let { hi -> lo to hi } } }
             ?.takeIf { it.second > it.first }
 
@@ -156,7 +163,7 @@ object RootTap {
 
     // A range of one value is an axis too (a slot count of one, an orientation the panel never changes).
     private fun axisRange(getevent: String, name: String, code: String): Pair<Int, Int>? =
-        Regex("(?:$name|\\b$code)\\s*:\\s*value\\s+-?\\d+,\\s*min\\s+(-?\\d+),\\s*max\\s+(-?\\d+)").find(getevent)
+        axis(name, code).find(getevent)
             ?.let { it.groupValues[1].toIntOrNull()?.let { lo -> it.groupValues[2].toIntOrNull()?.let { hi -> lo to hi } } }
             ?.takeIf { it.second >= it.first }
 

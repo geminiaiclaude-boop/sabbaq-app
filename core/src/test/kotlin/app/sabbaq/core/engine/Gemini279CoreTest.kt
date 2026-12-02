@@ -269,3 +269,14 @@ class Gemini279CurrencyMarksTest {
         assertEquals(25.5, JeenyLexicon.priceAmount("25.50 ر.س") ?: -1.0, 0.0)
     }
 }
+
+/** #53 (audit 01 I-2): a shadow check's one-word lexicons never evict the live one the next offer reads with. */
+class Gemini279LexiconCacheTest {
+    @Test fun n53_the_live_lexicon_survives_a_shadow_check() {
+        val live = EngineConfig(acceptKeywordsExtra = "live_probe_word")
+        val first = live.lexicon()
+        assertTrue(first === live.lexicon())
+        repeat(30) { i -> EngineConfig(acceptKeywordsExtra = "shadow_word_$i").lexicon() }
+        assertTrue("the live lexicon is not compiled again", first === live.lexicon())
+    }
+}

@@ -207,9 +207,13 @@ data class EngineConfig(
     /** Compiled once per change of the extra words or the policy: a reader is made for every frame. */
     fun lexicon(): JeenyLexicon {
         val key = LexiconCache.Key(acceptKeywordsExtra, timeKeywordsExtra, currencyKeywordsExtra, noiseKeywordsExtra, policy)
-        LexiconCache.entries.firstOrNull { it.first == key }?.let { return it.second }
-        return JeenyLexicon(acceptKeywordsExtra, timeKeywordsExtra, currencyKeywordsExtra, noiseKeywordsExtra, policy)
-            .also { lex -> LexiconCache.entries = (listOf(key to lex) + LexiconCache.entries.filter { it.first != key }).take(LexiconCache.SIZE) }
+        LexiconCache.entries.firstOrNull { it.key == key }?.let { e ->
+            e.hits++
+            return e.lexicon
+        }
+        val lex = JeenyLexicon(acceptKeywordsExtra, timeKeywordsExtra, currencyKeywordsExtra, noiseKeywordsExtra, policy)
+        LexiconCache.entries = LexiconCache.keep(listOf(LexiconCache.Entry(key, lex)) + LexiconCache.entries)
+        return lex
     }
 }
 
@@ -223,5 +227,16 @@ private object LexiconCache {
     // offer compiled its patterns again (audit I-2).
     const val SIZE = 16
     data class Key(val accept: String, val time: String, val currency: String, val noise: String, val policy: EnginePolicy)
-    @app.sabbaq.core.Shared var entries: List<Pair<Key, JeenyLexicon>> = emptyList()
+    class Entry(val key: Key, val lexicon: JeenyLexicon) { var hits = 0 }
+    @app.sabbaq.core.Shared var entries: List<Entry> = emptyList()
+
+    /**
+     * Over [SIZE], the oldest lexicon used once goes first: a shadow check's 30 one-word lexicons (ShadowCheck.falseOffers)
+     * each read one screen and filled the cache, evicting the live one the next offer needed (Gemini 279 #53).
+     */
+    fun keep(all: List<Entry>): List<Entry> {
+        if (all.size <= SIZE) return all
+        val drop = all.lastOrNull { it.hits == 0 } ?: all.last()
+        return keep(all.filter { it !== drop })
+    }
 }
