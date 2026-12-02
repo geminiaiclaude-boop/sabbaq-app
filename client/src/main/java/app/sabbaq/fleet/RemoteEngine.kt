@@ -347,7 +347,7 @@ object RemoteEngine {
     /**
      * In shadow ("shadow" mode, or a phone too slow for live), the remote engine reads the screen the built-in engine
      * has just read, on its own thread after the decision, and reports whether they agree (rc_agree / rc_differ:<field>).
-     * The server's guard promotes or rolls back the package by these, as it does screen profiles.
+     * The administration moves a package to live by its policy's mode after reading these (no server job promotes it).
      */
     fun shadow(app: RideApp, appVersion: String?, screenHeight: Int, root: UiNode, minutesSettled: Boolean, built: ParsedRide?, cfg: EngineConfig) {
         if (state != State.READY || live) return
