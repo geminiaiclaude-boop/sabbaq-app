@@ -105,8 +105,9 @@ class AdminSessionModel : ViewModel() {
         notice = reason
         route = AdminRoute.SIGN_IN
         NotificationCenter.clear()
-        // Drivers' support photos and voice notes cached while reading the inbox do not outlive the session.
-        app.sabbaq.support.SupportFiles.clear()
+        // Drivers' support photos and voice notes cached while reading the inbox, and the administrator's own attachments
+        // staged for a reply (support_out), do not outlive the session (Gemini 279 #189); clear() takes SupportFiles too.
+        app.sabbaq.support.SupportRepository.clear()
         // Not cancelled with the screen (audit 18 M1): signing out and closing the app at once still ends the server session.
         viewModelScope.launch(kotlinx.coroutines.NonCancellable) { SupabaseClient.revokeSession() }
     }

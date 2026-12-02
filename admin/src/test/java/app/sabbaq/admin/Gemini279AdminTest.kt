@@ -147,3 +147,14 @@ class Gemini279HomePollTest {
         assertTrue(panel.contains("if (session.locked != null || !online) return@LaunchedEffect"))
     }
 }
+
+/** #189 (audit 19 C-01): signing out of the administration app takes the reply attachments staged in support_out. */
+class Gemini279SignOutFilesTest {
+    @Test fun n189_sign_out_clears_the_staged_attachments() {
+        val activity = java.io.File("../admin/src/main/java/app/sabbaq/admin/AdminActivity.kt").readText()
+        val signOut = activity.substringAfter("fun signOut(").substringBefore("fun denied(")
+        assertTrue(signOut.contains("app.sabbaq.support.SupportRepository.clear()"))
+        val repo = java.io.File("../client/src/main/java/app/sabbaq/support/SupportRepository.kt").readText()
+        assertTrue(repo.substringAfter("fun clear() = synchronized(lock) {").substringBefore("\n    }").contains("SupportFiles.clear()"))
+    }
+}
