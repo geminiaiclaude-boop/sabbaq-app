@@ -74,6 +74,7 @@ import app.sabbaq.ui.SabbaqButtonStyle
 import app.sabbaq.ui.SabbaqCard
 import app.sabbaq.ui.SabbaqTone
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 internal fun driverStatusLabel(status: String): String = when (status) {
@@ -346,6 +347,16 @@ private fun DriverTableRow(row: AdminDriverRow, onClick: () -> Unit) {
     }
 }
 
+/** The driver page's reads started with its detail, for its cards to take. */
+internal class DriverPrefetch(
+    val journey: kotlinx.coroutines.Deferred<Result<app.sabbaq.admin.DriverJourney>>?,
+    val notes: kotlinx.coroutines.Deferred<Result<List<AdminRepository.DriverNote>>>,
+)
+
+/** [prefetched] the first time a card reads it, else null (the card then reads by itself). */
+internal fun <T> takePrefetch(prefetched: kotlinx.coroutines.Deferred<T>?, taken: MutableSet<Any>): kotlinx.coroutines.Deferred<T>? =
+    prefetched?.takeIf { taken.add(it) }
+
 /** Everything about one driver, and every action on the account, on its own page. */
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -394,8 +405,15 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
         }
     }
 
+    // The page's three reads go out together (Gemini 279 #193): the journey and the notes cards are composed only once
+    // the detail came, so their reads waited for it and the cards filled in one after another. Each card takes its
+    // read from here, and reads again by itself only for its own retry or a later change.
+    var prefetch by remember(driverId) { mutableStateOf<DriverPrefetch?>(null) }
     LaunchedEffect(driverId, reload) {
         loading = true
+        prefetch = DriverPrefetch(
+            journey = if (AdminRoles.can(session.role, AdminRoles.Ability.JOURNEY)) scope.async { AdminRepository.driverJourney(driverId) } else null,
+            notes = scope.async { AdminRepository.driverNotes(driverId) })
         AdminRepository.driverDetail(driverId).fold(
             onSuccess = { detail = it },
             onFailure = { notice = session.failureOf(it, if (ar) "تعذر تحميل صفحة السائق." else "Could not load the driver page.") },
@@ -444,8 +462,8 @@ private fun AdminDriverPage(session: AdminSession, driverId: String, open: (Admi
                 }
             }
         }
-        if (AdminRoles.can(session.role, AdminRoles.Ability.JOURNEY)) if (tab.shows(DriverPageTab.JOURNEY)) item(key = "journey") { DriverJourneyCard(session, driverId, r.name, r.phone, reload) }
-        if (tab.shows(DriverPageTab.JOURNEY)) item(key = "notes") { DriverNotesCard(session, driverId, reload) }
+        if (AdminRoles.can(session.role, AdminRoles.Ability.JOURNEY)) if (tab.shows(DriverPageTab.JOURNEY)) item(key = "journey") { DriverJourneyCard(session, driverId, r.name, r.phone, reload, prefetch?.journey) }
+        if (tab.shows(DriverPageTab.JOURNEY)) item(key = "notes") { DriverNotesCard(session, driverId, reload, prefetch?.notes) }
         if (tab.shows(DriverPageTab.JOURNEY) && AdminRoles.can(session.role, AdminRoles.Ability.DEVICE_INTEGRITY)) item(key = "integrity") { DeviceIntegrityCard(session, driverId, reload) }
         if (tab.shows(DriverPageTab.JOURNEY)) item(key = "timeline") { DriverTimelineCard(session, driverId) }
         if (tab.shows(DriverPageTab.OVERVIEW)) item(key = "live") {

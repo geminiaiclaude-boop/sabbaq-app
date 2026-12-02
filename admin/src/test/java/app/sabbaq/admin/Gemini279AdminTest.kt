@@ -211,6 +211,22 @@ class Gemini279SendPickerTest {
         assertNull(app.sabbaq.ui.admin.SendTime.parts("9pm"))
     }
 
+    /** #193: the driver page's three reads go out together; a card takes the page's read once, then reads by itself. */
+    @Test fun n193_the_driver_page_reads_together() = kotlinx.coroutines.runBlocking {
+        val read = kotlinx.coroutines.CompletableDeferred(Result.success(1))
+        val taken = mutableSetOf<Any>()
+        assertTrue(app.sabbaq.ui.admin.takePrefetch(read, taken) === read)
+        assertNull("a retry reads again", app.sabbaq.ui.admin.takePrefetch(read, taken))
+        assertNull(app.sabbaq.ui.admin.takePrefetch<Result<Int>>(null, taken))
+        val page = src("admin/src/main/java/app/sabbaq/ui/admin/AdminDriversSection.kt")
+        val load = page.substringAfter("LaunchedEffect(driverId, reload) {").substringBefore("loading = false")
+        assertTrue("the journey and notes start before the detail is read",
+            load.indexOf("scope.async { AdminRepository.driverNotes(driverId) }") in 0 until load.indexOf("AdminRepository.driverDetail(driverId)"))
+        val cards = src("admin/src/main/java/app/sabbaq/ui/admin/AdminDriverTools.kt")
+        assertTrue("takePrefetch(prefetched, taken)?.await() ?: AdminRepository.driverJourney(driverId)" in cards)
+        assertTrue("takePrefetch(prefetched, taken)?.await() ?: AdminRepository.driverNotes(driverId)" in cards)
+    }
+
     /** #184: the floating bar takes an action and is swiped away; every refusal's words in one table; one screen state;
      * a one-line field clears and moves on. */
     @Test fun n184_the_bar_the_refusals_the_state_and_the_field() {

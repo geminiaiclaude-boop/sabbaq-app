@@ -45,14 +45,18 @@ import kotlinx.coroutines.launch
  * rules as «السائقون العالقون» (0086, 0092).
  */
 @Composable
-internal fun DriverJourneyCard(session: AdminSession, driverId: String, name: String, phone: String, reload: Int) {
+internal fun DriverJourneyCard(session: AdminSession, driverId: String, name: String, phone: String, reload: Int,
+                                prefetched: kotlinx.coroutines.Deferred<Result<DriverJourney>>? = null) {
     val context = LocalContext.current
     var journey by remember(driverId) { mutableStateOf<DriverJourney?>(null) }
     var failed by remember(driverId) { mutableStateOf(false) }
     var again by remember { mutableIntStateOf(0) }
+    val taken = remember(driverId) { mutableSetOf<Any>() }
     val journeyScope = androidx.compose.runtime.rememberCoroutineScope()
-    LaunchedEffect(driverId, reload, again) {
-        AdminRepository.driverJourney(driverId).fold({ journey = it; failed = false }, {
+    LaunchedEffect(driverId, reload, again, prefetched) {
+        // The page's read when it started one for this load (Gemini 279 #193), else its own.
+        val read = takePrefetch(prefetched, taken)?.await() ?: AdminRepository.driverJourney(driverId)
+        read.fold({ journey = it; failed = false }, {
             // A lost session locks the panel (audit 05 M-03); an older journey on screen stays and the failed refresh is
             // said (audit 19 M-06: it was swallowed).
             val notice = session.failureOf(it, if (LocaleManager.isArabic()) "تعذر تحديث «أين وصل السائق»." else "Could not refresh «where the driver got to».")
@@ -258,7 +262,8 @@ internal fun DiagnosedDriverCard(d: app.sabbaq.admin.DiagnosedDriver, result: ap
  * one does not ask again. Seen by administrators only; any administrator may remove a note, after asking.
  */
 @Composable
-internal fun DriverNotesCard(session: AdminSession, driverId: String, reload: Int) {
+internal fun DriverNotesCard(session: AdminSession, driverId: String, reload: Int,
+                              prefetched: kotlinx.coroutines.Deferred<Result<List<AdminRepository.DriverNote>>>? = null) {
     val ar = LocaleManager.isArabic()
     val scope = rememberCoroutineScope()
     var notes by remember(driverId) { mutableStateOf<List<AdminRepository.DriverNote>?>(null) }
@@ -269,9 +274,11 @@ internal fun DriverNotesCard(session: AdminSession, driverId: String, reload: In
     var busy by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<AdminRepository.DriverNote?>(null) }
     var message by remember { mutableStateOf<AdminNotice?>(null) }
-    LaunchedEffect(driverId, reload, attempt) {
+    val taken = remember(driverId) { mutableSetOf<Any>() }
+    LaunchedEffect(driverId, reload, attempt, prefetched) {
         failed = false
-        AdminRepository.driverNotes(driverId).fold({ notes = it }, { failed = true; message = session.failureOf(it, if (ar) "تعذر تحميل الملاحظات." else "Could not load the notes.") })
+        // The page's read when it started one for this load (Gemini 279 #193), else its own.
+        (takePrefetch(prefetched, taken)?.await() ?: AdminRepository.driverNotes(driverId)).fold({ notes = it }, { failed = true; message = session.failureOf(it, if (ar) "تعذر تحميل الملاحظات." else "Could not load the notes.") })
     }
     SabbaqCard(title = stringResource(R.string.ad_notes_title), modifier = Modifier.testTag("admin-driver-notes")) {
         Text(stringResource(R.string.ad_notes_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

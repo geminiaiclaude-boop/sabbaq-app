@@ -38,7 +38,7 @@ class DriverJourneyTest {
 
     @Test fun the_driver_page_and_the_list_carry_the_three_tools() {
         val page = File("src/main/java/app/sabbaq/ui/admin/AdminDriversSection.kt").readText()
-        assertTrue("DriverJourneyCard(session, driverId, r.name, r.phone, reload)" in page)
+        assertTrue("DriverJourneyCard(session, driverId, r.name, r.phone, reload, prefetch?.journey)" in page)
         assertTrue("DriverAnnouncementCard(session, driverId, r.name)" in page)
         assertTrue("RenewExpiredDialog(" in page)
         assertTrue(app.sabbaq.ui.admin.AdminAnnouncements.audienceLabel("driver") in setOf("سائق واحد", "One driver"))
