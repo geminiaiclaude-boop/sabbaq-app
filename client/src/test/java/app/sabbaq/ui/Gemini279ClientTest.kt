@@ -185,6 +185,16 @@ class Gemini279ZoneListWarningTest {
         org.junit.Assert.assertNull(zoneProblem("[]"))
     }
 
+    /** #263: a node's bounds are read once into one Rect per thread and kept until refresh(); recycling only where owned. */
+    @Test fun n263_bounds_without_a_rect_per_call() {
+        val node = java.io.File("src/main/java/app/sabbaq/service/engine/LiveNode.kt").readText()
+        val bounds = node.substringAfter("override fun bounds(): Bounds {").substringBefore("override fun findByViewId")
+        org.junit.Assert.assertFalse("no Rect made per call", "Rect()" in bounds)
+        org.junit.Assert.assertTrue("RECT.get()" in bounds && "cachedBounds?.let { return it }" in bounds)
+        org.junit.Assert.assertTrue(".also { cachedBounds = null }" in node)
+        org.junit.Assert.assertTrue("android.os.Build.VERSION.SDK_INT < 33" in node && "if (n !== info) recycleCompat(n)" in node)
+    }
+
     /** #259: a condition's value is not changed while it is off, except fare and time where a limit turns it on; the
      * privacy policy reads on the phone, saved from its one source. */
     @Test fun n259_locked_values_and_the_policy_on_the_phone() {

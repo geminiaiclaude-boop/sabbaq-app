@@ -431,6 +431,19 @@ class Gemini279LexiconCacheTest {
         assertEquals("offer_not_read", AcceptanceFunnel.diagnose(base.copy(missesSinceConfirm = 6), 2_000L).code)
     }
 
+    /** #262: a list prepared once and the same decisions; folding gives the very text back when nothing changes. */
+    @Test fun n262_prepared_lists_and_fast_folding() {
+        val set = CompiledKeywordSet.of("المطار، Al-Olaya; مستشفى")
+        assertTrue("the same list text is prepared once", set === CompiledKeywordSet.of("المطار، Al-Olaya; مستشفى"))
+        assertEquals(listOf("المطار", "al-olaya", "مستشفي"), set.words)
+        for (address in listOf("طريق المطار، الرياض", "al olaya st", "Mall, Riyadh", "مستشفى الحبيب"))
+            assertEquals(address, DecisionEngine.keywordHit(DecisionEngine.fold(address), set.words), DecisionEngine.keywordHit(DecisionEngine.fold(address), set))
+        val folded = "king fahd rd, riyadh"
+        assertTrue("an address already folded comes back as itself", DecisionEngine.fold(folded) === folded)
+        for (raw in listOf("  Al-Olaya  ", "طريق ٢ الملك", "مدرسة\u200f الأمل", "KING FAHD", "a  b", "ﺍﻟﻤﻄﺎﺭ", "ok", "مستشفى"))
+            assertEquals(raw, DecisionEngine.foldLetters(ArabicNormalizer.letters(raw)), DecisionEngine.fold(raw))
+    }
+
     /** #259: a web page's text for reading on the phone. */
     @Test fun n259_html_to_text() {
         val html = "<html><head><title>x</title><style>p{}</style></head><body><h1>Privacy</h1><script>var a=1</script>" +

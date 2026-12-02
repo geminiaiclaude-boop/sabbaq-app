@@ -94,8 +94,9 @@ object DecisionEngine {
 
         var diagnostic: String? = null
         if (config.excludeOn) {
-            val keywords = keywords(config.destExcludeKeywords)
-            if (keywords.isNotEmpty()) {
+            // Prepared once per list, not on every frame (Gemini 279 #262).
+            val keywords = CompiledKeywordSet.of(config.destExcludeKeywords)
+            if (keywords.words.isNotEmpty()) {
                 // An ambiguous read has no destination: its one address is the pickup, which no keyword may reject.
                 var candidates = if (ambiguous) emptyList() else ride.addresses.ifEmpty { listOfNotNull(ride.destination?.takeIf { it.isNotBlank() }) }
                 // Only the pickup's own line goes: a round trip to the same place left nothing to check (audit 08 UPG-05).
@@ -123,11 +124,11 @@ object DecisionEngine {
             true
         } else {
             val destination = ride.destination
-            val wanted = keywords(config.destKeywords)
+            val wanted = CompiledKeywordSet.of(config.destKeywords)
             when {
                 // An empty destination is one Sabbaq did not read: it rejects only when the driver asked (audit 08 UPG-05).
                 destination.isNullOrBlank() -> !config.destIncludeRejectOnUnknown
-                wanted.isEmpty() -> true
+                wanted.words.isEmpty() -> true
                 else -> keywordHit(fold(destination), wanted, config.policy.decision)
             }
         }
@@ -244,13 +245,21 @@ object DecisionEngine {
      * or the other-language form of a known place word as whole words ([BilingualTerms]); [rules] can turn either
      * part back remotely.
      */
-    fun keywordHit(folded: String, keywords: List<String>, rules: EnginePolicy.DecisionRules = EnginePolicy.DEFAULT.decision): Boolean {
+    fun keywordHit(folded: String, keywords: List<String>, rules: EnginePolicy.DecisionRules = EnginePolicy.DEFAULT.decision): Boolean =
+        hit(folded, keywords, keywords.map(::spaced), keywords.any { k -> k.any(::separator) }, rules)
+
+    /** [keywordHit] over a list prepared once ([CompiledKeywordSet], Gemini 279 #262). */
+    fun keywordHit(folded: String, keywords: CompiledKeywordSet, rules: EnginePolicy.DecisionRules = EnginePolicy.DEFAULT.decision): Boolean =
+        hit(folded, keywords.words, keywords.spacedWords, keywords.anySeparator, rules)
+
+    private fun hit(folded: String, keywords: List<String>, spacedKeywords: List<String>, keywordSeparator: Boolean,
+                    rules: EnginePolicy.DecisionRules): Boolean {
         if (folded.isBlank() || keywords.isEmpty()) return false
         if (keywords.any { it in folded }) return true
         // A hyphen, underscore or slash between words is a space (audit 08 UPG-06: «al olaya» missed «Al-Olaya»).
-        if (keywords.any { k -> k.any(::separator) } || folded.any(::separator)) {
+        if (keywordSeparator || folded.any(::separator)) {
             val plain = spaced(folded)
-            if (keywords.any { spaced(it) in plain }) return true
+            if (spacedKeywords.any { it in plain }) return true
         }
         if (!rules.otherLanguage) return false
         val spaced = " " + BilingualTerms.words(folded) + " "
@@ -262,6 +271,10 @@ object DecisionEngine {
 
     private fun separator(c: Char): Boolean = c == '-' || c == '_' || c == '/' || c == '–'
 
+    internal fun isSeparator(c: Char): Boolean = separator(c)
+
+    internal fun spacedForm(s: String): String = spaced(s)
+
     private fun spaced(s: String): String =
         s.map { if (separator(it)) ' ' else it }.joinToString("").split(' ').filter { it.isNotEmpty() }.joinToString(" ")
 
@@ -270,10 +283,17 @@ object DecisionEngine {
      * ta marbuta as ha, one ya, Persian kaf as kaf, waw hamza as waw, diacritics, tatweel and
      * bare hamza removed, lower case, single spaces.
      */
-    fun fold(raw: String?): String {
-        if (raw.isNullOrBlank()) return ""
-        // Presentation forms as letters first (Gemini 279 #102: «ﺍﻟﻤﻄﺎﺭ» never met «المطار»).
-        val text = ArabicNormalizer.letters(raw)
+    fun fold(raw: String?): String = FastTextNorm.fold(raw)
+
+    /** What [fold] does to a letter other than a space or its case: a digit, letter form or mark it changes or drops. */
+    internal fun foldChanges(c: Char): Boolean =
+        c in '٠'..'٩' || c in '۰'..'۹' || c == 'أ' || c == 'إ' || c == 'آ' || c == 'ٱ' || c == 'ٲ' || c == 'ٳ' ||
+            c == 'ة' || c == 'ى' || c == 'ئ' || c == 'ی' || c == 'ک' || c == 'ؤ' ||
+            c in 'ً'..'ٕ' || c == 'ٰ' || c == 'ـ' || c == 'ء' ||
+            c in '\u200b'..'\u200f' || c == '\u061c' || c in '\u202a'..'\u202e' || c in '\u2066'..'\u2069' || c == '\ufeff'
+
+    /** The folding itself, over text whose presentation forms are letters already (Gemini 279 #102). */
+    internal fun foldLetters(text: String): String {
         val sb = StringBuilder(text.length)
         for (ch in text) {
             val c = if (ch.isWhitespace()) ' ' else ch.lowercaseChar()

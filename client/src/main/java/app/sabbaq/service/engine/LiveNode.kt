@@ -16,15 +16,21 @@ class LiveNode(val info: AccessibilityNodeInfo) : UiNode {
     override val childCount: Int get() = runCatching { info.childCount }.getOrDefault(0)
     override fun child(index: Int): UiNode? = runCatching { info.getChild(index) }.getOrNull()?.let(::LiveNode)
     override fun parent(): UiNode? = runCatching { info.parent }.getOrNull()?.let(::LiveNode)
+    // The node is a snapshot until refresh(): its bounds are read once and kept, into one Rect per thread (audit 33-03,
+    // Gemini 279 #263: every call made a Rect, many times a frame for the tap and the aim).
+    @Volatile private var cachedBounds: Bounds? = null
+
     override fun bounds(): Bounds {
-        val r = Rect()
+        cachedBounds?.let { return it }
+        val r = RECT.get() ?: Rect()
+        r.setEmpty()
         runCatching { info.getBoundsInScreen(r) }
-        return Bounds(r.left, r.top, r.right, r.bottom)
+        return Bounds(r.left, r.top, r.right, r.bottom).also { cachedBounds = it }
     }
     override fun findByViewId(viewId: String): List<UiNode> =
         runCatching { info.findAccessibilityNodeInfosByViewId(viewId) }.getOrNull().orEmpty().map(::LiveNode)
     override fun click(): Boolean = runCatching { info.performAction(AccessibilityNodeInfo.ACTION_CLICK) }.getOrDefault(false)
-    override fun refresh(): Boolean = runCatching { info.refresh() }.getOrDefault(false)
+    override fun refresh(): Boolean = runCatching { info.refresh() }.getOrDefault(false).also { cachedBounds = null }
     val packageName: String? get() = runCatching { info.packageName?.toString() }.getOrNull()
 
     // The same node whatever wrapper holds it (audit A1-26): every parent() and child() makes a new wrapper, so «is this
@@ -46,7 +52,22 @@ class LiveNode(val info: AccessibilityNodeInfo) : UiNode {
             val n = queue.removeFirst()
             if (runCatching { n.isScrollable }.getOrDefault(false)) return runCatching { n.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) }.getOrDefault(false)
             for (i in 0 until runCatching { n.childCount }.getOrDefault(0)) runCatching { n.getChild(i) }.getOrNull()?.let { queue.addLast(it) }
+            // A child this search took and let go goes back to the pool on Android 12 and older (never the wrapped node).
+            if (n !== info) recycleCompat(n)
         }
         return false
+    }
+
+    companion object {
+        private val RECT = ThreadLocal.withInitial { Rect() }
+
+        /**
+         * Gives [node] back on Android 12 and older, where nodes come from a pool; a no-op from Android 13 (recycle() is
+         * deprecated and does nothing). Only for a node nothing else holds: one used after it is recycled fails.
+         */
+        fun recycleCompat(node: AccessibilityNodeInfo) {
+            @Suppress("DEPRECATION")
+            if (android.os.Build.VERSION.SDK_INT < 33) runCatching { node.recycle() }
+        }
     }
 }

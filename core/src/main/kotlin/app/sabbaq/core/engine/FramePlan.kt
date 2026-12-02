@@ -86,7 +86,7 @@ object NeedlessHold {
         // Only an include rule in force has wanted words; in exclude mode the old include words are no destination (A1-16).
         // One wanted word is enough: the include and exclude rules are two modes, never on together (EngineConfig.includeOn,
         // excludeOn), so no other word decides differently on the destination (Gemini 279 #14 checked on this).
-        val wanted = if (config.includeActive) DecisionEngine.keywords(config.destKeywords).firstOrNull() else null
+        val wanted = if (config.includeActive) CompiledKeywordSet.of(config.destKeywords).words.firstOrNull() else null
         val best = wanted ?: BEST_PLACE
         val read = ride.copy(addressAmbiguous = false, destination = best, addresses = listOfNotNull(ride.pickup, best))
         return runCatching { DecisionEngine.conditions(read, config, isBolt).accept }.getOrNull() ?: true
