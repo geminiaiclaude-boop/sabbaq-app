@@ -154,6 +154,7 @@ select private.push_retry();
 -- The drivers file: every driver once, audited.
 set role authenticated;
 select set_config('request.jwt.claim.sub', 'fa500000-0000-0000-0000-000000000001', false);
-select pg_temp.expect_v2((select count(*) from jsonb_array_elements(public.admin_export_drivers()) r where r ->> 'name' like 'زد %') = 4, 'drivers file');
+select pg_temp.expect_v2((select count(*) from jsonb_array_elements(public.admin_export_drivers_page(null, null, 1000, null, null) -> 'rows') r
+    where r ->> 'name' like 'زد %') = 4, 'drivers file');
 reset role;
 select pg_temp.expect_v2(exists (select 1 from public.audit_log where action = 'export_drivers'), 'export audited');

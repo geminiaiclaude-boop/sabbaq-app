@@ -73,7 +73,7 @@ reset role;
 insert into public.admins (user_id) values ('12300000-0000-0000-0000-000000000001') on conflict do nothing;
 set role authenticated;
 select set_config('request.jwt.claim.sub', '12300000-0000-0000-0000-000000000001', false);
-create temp table sc_export as select public.admin_export_audit(1, 'notification_schedule', null) r;
+create temp table sc_export as select public.admin_export_audit_page(1, 'notification_schedule', null, null, 1000) -> 'rows' r;
 reset role;
 select pg_temp.expect_sc((select jsonb_array_length(r) >= 3 from sc_export), 'the export holds the filtered rows');
 select pg_temp.expect_sc((select count(*) >= 1 from public.audit_log where action = 'export_audit' and actor = '12300000-0000-0000-0000-000000000001'),
