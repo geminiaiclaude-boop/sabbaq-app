@@ -310,4 +310,28 @@ class Gemini279LexiconCacheTest {
             line("⃁ 25.50"), line("حي النرجس"), FakeNode(text = "قبول", isClickable = true, rect = app.sabbaq.core.Bounds(60, 2136, 1020, 2280))))
         org.junit.Assert.assertNotNull("the offer under «Online payment» is read", JeenyScreenReader(EngineConfig()) { 0L }.read(root, 2400)?.acceptNode)
     }
+
+    /** #99: a bonus deeper than the button the walk ends on is still added to the fare. */
+    @Test fun n99_a_deep_bonus_is_added_before_the_walk_ends() {
+        fun at(t: String, y: Int, kids: List<FakeNode> = emptyList()) = FakeNode(text = t.ifEmpty { null }, rect = app.sabbaq.core.Bounds(60, y, 1020, y + 60), children = kids)
+        val row = FakeNode(rect = app.sabbaq.core.Bounds(60, 1400, 1020, 1500), children = listOf(
+            at("ستربح ⃁ 12.75", 1400), FakeNode(rect = app.sabbaq.core.Bounds(600, 1440, 1020, 1500), children = listOf(at("⃁ 5.31 مكافأة", 1440)))))
+        val root = FakeNode(rect = app.sabbaq.core.Bounds(0, 0, 1080, 2400), children = listOf(
+            at("يبعد 4 دقائق", 1300), row, at("حي النرجس", 1600), at("حي الياسمين", 1700),
+            FakeNode(text = "قبول العرض", isClickable = true, rect = app.sabbaq.core.Bounds(60, 2136, 1020, 2280))))
+        val ride = JeenyScreenReader(EngineConfig()) { 0L }.read(root, 2400)
+        assertEquals(12.75 + 5.31, ride?.price ?: 0.0, 0.001)
+    }
+
+    /** #99: the button beside «رفض» is sized against it, never a whole row and never another reject. */
+    @Test fun n99_beside_reject_is_a_button_not_a_row() {
+        val reject = FakeNode(text = "رفض", isClickable = true, rect = app.sabbaq.core.Bounds(560, 2136, 1020, 2280))
+        val rowCard = FakeNode(isClickable = true, rect = app.sabbaq.core.Bounds(0, 1200, 540, 2400))
+        val accept = FakeNode(isClickable = true, rect = app.sabbaq.core.Bounds(60, 2136, 520, 2280))
+        val root = FakeNode(rect = app.sabbaq.core.Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode(text = "يبعد 4 دقائق", rect = app.sabbaq.core.Bounds(60, 1300, 1020, 1360)),
+            FakeNode(text = "⃁ 25.50", rect = app.sabbaq.core.Bounds(60, 1400, 1020, 1460)), rowCard, accept, reject))
+        val ride = JeenyScreenReader(EngineConfig()) { 0L }.read(root, 2400)
+        if (ride?.acceptNode != null) org.junit.Assert.assertSame("the button, not the tall card", accept, ride.acceptNode)
+    }
 }

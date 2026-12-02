@@ -164,6 +164,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         val readPayment = config.paymentFilterMode != PaymentMode.ALL
         var cardSeen = false
         var bonus: Double? = null
+        // The node the fare was read from: its row is looked at for a bonus not reached when the walk ends (Gemini 279 #99).
+        var priceNode: UiNode? = null
         var cashSeen = false
 
         val queue = ArrayDeque<UiNode>()
@@ -458,7 +460,13 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
             // A bare minutes number (the map's «17 mins» trip label) does not end the walk: the card's «يبعد 5» may still
             // come, and only nodes visited before the break can replace it (bounded by maxNodes and the deadlines).
             val minutesFinal = minutes != null && (minutesAnchored || minutesSource != "read")
-            if (hasPrice && minutesFinal && acceptFound && (addresses.size >= 2 || !collect)) break
+            if (price != null && priceNode == null) priceNode = node
+            if (hasPrice && minutesFinal && acceptFound && (addresses.size >= 2 || !collect)) {
+                // The bonus sits beside the earnings («⃁ 5.31 مكافأة»), possibly deeper than the button the walk just met:
+                // its row is read before the walk ends, or the fare would be short of it (Gemini 279 #99).
+                if (bonus == null) priceNode?.let { rowBonus(it) }?.let { bonus = it }
+                break
+            }
             // A trip's words under Jeeny's named offer sheet are the trip it floats over: the sheet is read to its button
             // (audit H-5, 2026-11-24: the walk ended on the fare, before a button word not known yet, and lost the offer).
             if (activeRide && !acceptFound && hasPrice && !offerScreen) break
@@ -620,6 +628,22 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
     }
 
     /** A clickable control on the reject button's row, to its right (accept drawn as an icon). */
+    /** A bonus amount among the fare node's row: its parent's children and theirs, a dozen nodes at most. */
+    private fun rowBonus(priceNode: UiNode): Double? {
+        val row = runCatching { priceNode.parent() }.getOrNull() ?: return null
+        val queue = ArrayDeque<UiNode>()
+        for (i in 0 until row.childCount) row.childSafe(i)?.let(queue::addLast)
+        var seen = 0
+        while (queue.isNotEmpty() && seen < 12) {
+            val n = queue.removeFirst()
+            seen++
+            val norm = JeenyLexicon.latinDigits(labelOf(n).trim())
+            if (norm.isNotEmpty() && BONUS.found(norm)) JeenyLexicon.priceAmount(norm)?.takeIf { it in 0.1..800.0 }?.let { return it }
+            for (i in 0 until n.childCount) n.childSafe(i)?.let(queue::addLast)
+        }
+        return null
+    }
+
     private fun findBesideReject(root: UiNode, reject: UiNode): Triple<UiNode, Int, Int>? {
         val r = reject.bounds()
         val rowY = r.centerY
@@ -639,7 +663,14 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 val sameRow = kotlin.math.abs(b.centerY - rowY) < height
                 val toTheRight = b.left >= r.right - (width * 0.5).toInt()
                 val toTheLeft = b.right <= r.left + (width * 0.5).toInt()
-                if (sameRow && (toTheRight || toTheLeft) && b.right - b.left > 50 && b.bottom - b.top > 30) {
+                // Sized against the reject button itself, not fixed pixels (Gemini 279 #99: 50×30 px is a different size on
+                // every screen): at least half its width and height, at most three times its height (a row or the card is
+                // no button), and never another reject.
+                val w = b.right - b.left
+                val h = b.bottom - b.top
+                val sized = w >= width / 2 && h >= height / 2 && h <= height * 3
+                val label = JeenyLexicon.latinDigits(labelOf(n).trim())
+                if (sameRow && (toTheRight || toTheLeft) && sized && n !== reject && !(label.isNotEmpty() && lex.reject.found(label))) {
                     val gap = if (toTheRight) b.left - r.right else r.left - b.right
                     if (kotlin.math.abs(gap) < bestGap) { bestGap = kotlin.math.abs(gap); best = Triple(n, b.centerX, b.centerY) }
                 }
