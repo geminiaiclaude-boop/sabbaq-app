@@ -333,10 +333,12 @@ internal fun SmartDestinationCondition(
 
     if (homeMapOpen) HomePointDialog(
         home = if (draft.homeSet) GeoPoint(draft.smartDestLat, draft.smartDestLng) else null,
+        angle = draft.smartDestAngle.toDoubleOrNull() ?: 45.0,
         onDismiss = { homeMapOpen = false },
-        onSave = { home ->
+        onSave = { home, angle ->
             homeMapOpen = false
-            onDraftChange(draft.copy(smartDestLat = home?.latitude ?: 0.0, smartDestLng = home?.longitude ?: 0.0))
+            onDraftChange(draft.copy(smartDestLat = home?.latitude ?: 0.0, smartDestLng = home?.longitude ?: 0.0,
+                smartDestAngle = angle.toInt().toString()))
         },
     )
 }
@@ -466,17 +468,37 @@ private val GeoPointSaver = androidx.compose.runtime.saveable.Saver<GeoPoint?, D
 @Composable
 internal fun HomePointDialog(
     home: GeoPoint?,
+    angle: Double,
     onDismiss: () -> Unit,
-    onSave: (home: GeoPoint?) -> Unit,
+    onSave: (home: GeoPoint?, angle: Double) -> Unit,
 ) {
     val context = LocalContext.current
     // Kept across a rotation (audit 04 7.10): turning the phone lost the point just placed.
     var homePoint by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = GeoPointSaver) { mutableStateOf(home) }
+    // The angle the cone shows and the draft takes, 1..180 as the draft accepts (Gemini 279 #245).
+    var angleDeg by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(angle.coerceIn(1.0, 180.0)) }
+    val here by androidx.compose.runtime.produceState<DoubleArray?>(null) { value = app.sabbaq.service.zones.ZoneStore.driverLocation() }
+    val districts = remember { app.sabbaq.service.zones.CityIndexStore.loadedDistricts() }
     val map = rememberSabbaqMap()
     val packStatus by MapPackStore.status.collectAsState()
 
+    // The home point, the driver, and from the driver the cone of destinations that count as on the way home (the
+    // engine's rule, ZoneGeo.directionCone), drawn a few kilometres past the home point.
     fun redraw() {
-        map.setPins(listOfNotNull(homePoint?.let { it to "#f29900" }))
+        val h = here
+        val p = homePoint
+        map.setPins(listOfNotNull(p?.let { it to "#f29900" }, h?.let { GeoPoint(it[0], it[1]) to "#1F2A37" }))
+        val cone = if (h != null && p != null) app.sabbaq.core.engine.zones.ZoneGeo.directionCone(h[0], h[1], p.latitude, p.longitude, angleDeg,
+            (app.sabbaq.core.engine.zones.ZoneGeo.haversineKm(h[0], h[1], p.latitude, p.longitude) + 5.0).coerceAtMost(60.0)) else emptyList()
+        map.setAreas(if (cone.size >= 3) listOf(app.sabbaq.ui.map.MapArea(cone.map { GeoPoint(it[0], it[1]) }, "#2F6FED", "#2F6FED", opacity = 0.18))
+            else emptyList())
+    }
+    LaunchedEffect(here, angleDeg) { redraw() }
+    val onTheWay = remember(here, homePoint, angleDeg, districts) {
+        val h = here
+        val p = homePoint
+        if (h == null || p == null || districts.isEmpty()) null
+        else app.sabbaq.core.engine.zones.ZoneGeo.onTheWayCount(h[0], h[1], p.latitude, p.longitude, angleDeg, districts.map { it.ring })
     }
 
     remember {
@@ -533,7 +555,17 @@ internal fun HomePointDialog(
                 }
                 // As the zone editor has (audit 28 M-13): the city map's state, the driver's own position, and a way to
                 // clear the point once set.
-                Column(Modifier.padding(horizontal = 12.dp)) { app.sabbaq.ui.map.MapPackLine(packStatus) }
+                Column(Modifier.padding(horizontal = 12.dp)) {
+                    app.sabbaq.ui.map.MapPackLine(packStatus)
+                    Text(stringResource(R.string.zone_home_angle_value, angleDeg.toInt()), style = MaterialTheme.typography.labelLarge)
+                    androidx.compose.material3.Slider(value = angleDeg.toFloat(), onValueChange = { angleDeg = Math.round(it).toDouble().coerceIn(1.0, 180.0) },
+                        valueRange = 1f..180f, modifier = Modifier.testTag("home-angle"))
+                    Text(when {
+                        here == null -> stringResource(R.string.zone_home_cone_no_location)
+                        onTheWay != null -> stringResource(R.string.zone_home_cone_districts, onTheWay, districts.size)
+                        else -> stringResource(R.string.zone_home_cone_hint)
+                    }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 val location = rememberLocationAccess()
                 val scope = androidx.compose.runtime.rememberCoroutineScope()
                 Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
@@ -550,7 +582,7 @@ internal fun HomePointDialog(
                         Text(stringResource(R.string.zone_home_clear), color = MaterialTheme.colorScheme.error)
                     }
                     TextButton(onClick = onDismiss) { Text(stringResource(R.string.zone_cancel)) }
-                    Button(onClick = { onSave(homePoint) }, modifier = Modifier.testTag("zone-save")) {
+                    Button(onClick = { onSave(homePoint, angleDeg) }, modifier = Modifier.testTag("zone-save")) {
                         Text(stringResource(R.string.zone_save))
                     }
                 }

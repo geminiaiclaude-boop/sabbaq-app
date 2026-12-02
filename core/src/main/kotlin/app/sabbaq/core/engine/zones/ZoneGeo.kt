@@ -356,6 +356,43 @@ object ZoneGeo {
         return diff <= toleranceDeg
     }
 
+    /** The point [km] from (lat, lng) along [bearingDeg] on the sphere, [lat, lng]. */
+    fun destinationPoint(lat: Double, lng: Double, bearingDeg: Double, km: Double): DoubleArray {
+        val d = km / 6371.0
+        val b = app.sabbaq.core.Num.toRadians(bearingDeg)
+        val p1 = app.sabbaq.core.Num.toRadians(lat)
+        val l1 = app.sabbaq.core.Num.toRadians(lng)
+        val p2 = kotlin.math.asin((sin(p1) * cos(d) + cos(p1) * sin(d) * cos(b)).coerceIn(-1.0, 1.0))
+        val l2 = l1 + atan2(sin(b) * sin(d) * cos(p1), cos(d) - sin(p1) * sin(p2))
+        return doubleArrayOf(app.sabbaq.core.Num.toDegrees(p2), (app.sabbaq.core.Num.toDegrees(l2) + 540.0) % 360.0 - 180.0)
+    }
+
+    /**
+     * The smart destination's cone from the driver (Gemini 279 #245): where a destination lies within [angleDeg] of the
+     * home point's bearing, the rule [sameDirection] applies, drawn to [reachKm]. The driver's point first, then the
+     * arc, one corner every 10° or less. Empty when the driver stands on the home point (no bearing).
+     */
+    fun directionCone(dLat: Double, dLng: Double, hLat: Double, hLng: Double, angleDeg: Double, reachKm: Double): List<DoubleArray> {
+        if (haversineKm(dLat, dLng, hLat, hLng) < 0.05 || reachKm <= 0.0) return emptyList()
+        val axis = bearing(dLat, dLng, hLat, hLng)
+        val half = angleDeg.coerceIn(0.0, 180.0)
+        val steps = kotlin.math.max(2, kotlin.math.ceil(half * 2.0 / 10.0).toInt())
+        val out = ArrayList<DoubleArray>(steps + 2)
+        out += doubleArrayOf(dLat, dLng)
+        for (i in 0..steps) out += destinationPoint(dLat, dLng, axis - half + 2.0 * half * i / steps, reachKm)
+        return out
+    }
+
+    /**
+     * How many of [rings] (districts' corners) lie on the way home from the driver, by the engine's rule for a located
+     * district (ZoneEngine): off the way only when the driver is outside it and every corner is off the cone.
+     */
+    fun onTheWayCount(dLat: Double, dLng: Double, hLat: Double, hLng: Double, angleDeg: Double, rings: List<List<DoubleArray>>): Int =
+        rings.count { r ->
+            r.isNotEmpty() && (contains(dLat, dLng, DoubleArray(r.size) { r[it][0] }, DoubleArray(r.size) { r[it][1] }) ||
+                r.any { p -> sameDirection(dLat, dLng, p[0], p[1], hLat, hLng, angleDeg) })
+        }
+
     /** Kilometres from a point to the centre of a zone's corners ([lat, lng] each), or null without corners. */
     fun centreKm(points: List<DoubleArray>, lat: Double, lng: Double): Double? {
         if (points.isEmpty()) return null

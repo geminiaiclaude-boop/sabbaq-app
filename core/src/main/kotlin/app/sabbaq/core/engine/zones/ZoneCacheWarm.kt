@@ -349,6 +349,25 @@ object ZoneCacheWarm {
      * `ZH.parser`'s cell: the destination zones and the driver's 2 km square. The road is warmed
      * again only when either changes (`corridor_warm_signature`).
      */
+    /**
+     * The zones whose way from the driver is warmed (Gemini 279 #245): the destination zones when «on the way» is on, and
+     * the smart destination's home point as a square of about a kilometre when it is on, so the streets on the way home
+     * are named before an offer asks; "[]" when neither.
+     */
+    fun corridorZones(config: app.sabbaq.core.engine.EngineConfig): String {
+        val parts = ArrayList<String>()
+        if (config.destZonesEnabled && config.destZonesOnTheWayEnabled) {
+            runCatching { Json.parseToJsonElement(config.destZonesJson).jsonArray }.getOrNull()?.forEach { parts += it.toString() }
+        }
+        val la = config.smartDestLat
+        val lo = config.smartDestLng
+        if (config.smartDestActive && !(la == 0.0 && lo == 0.0) && la in -90.0..90.0 && lo in -180.0..180.0) {
+            val d = 0.005
+            parts += "{\"name\":\"home\",\"points\":[[${la - d},${lo - d}],[${la - d},${lo + d}],[${la + d},${lo + d}],[${la + d},${lo - d}]]}"
+        }
+        return "[" + parts.joinToString(",") + "]"
+    }
+
     fun corridorSignature(zonesJson: String, lat: Double, lng: Double): String {
         val y = app.sabbaq.core.Num.round(lat * 110.54 / 2.0)
         val x = app.sabbaq.core.Num.round(lng * 111.32 * kotlin.math.cos(app.sabbaq.core.Num.toRadians(lat)) / 2.0)

@@ -430,4 +430,27 @@ class Gemini279LexiconCacheTest {
         assertEquals("working", AcceptanceFunnel.diagnose(base, 2_000L).code)
         assertEquals("offer_not_read", AcceptanceFunnel.diagnose(base.copy(missesSinceConfirm = 6), 2_000L).code)
     }
+
+    /** #245: the way home is drawn and counted by the engine's own rule, and warmed. */
+    @Test fun n245_the_way_home_cone_and_its_warming() {
+        val g = app.sabbaq.core.engine.zones.ZoneGeo
+        // Driver in Riyadh, home 10 km due north.
+        val home = g.destinationPoint(24.70, 46.70, 0.0, 10.0)
+        assertEquals(10.0, g.haversineKm(24.70, 46.70, home[0], home[1]), 0.05)
+        val cone = g.directionCone(24.70, 46.70, home[0], home[1], 30.0, 15.0)
+        assertTrue(cone.size >= 4)
+        // Every arc corner lies within the angle of the home bearing, by the engine's rule; the driver is the first point.
+        cone.drop(1).forEach { p -> assertTrue(g.sameDirection(24.70, 46.70, p[0], p[1], home[0], home[1], 30.001)) }
+        assertTrue(g.directionCone(24.70, 46.70, 24.70, 46.70, 30.0, 15.0).isEmpty())
+        val north = listOf(g.destinationPoint(24.70, 46.70, 0.0, 3.0), g.destinationPoint(24.70, 46.70, 5.0, 4.0), g.destinationPoint(24.70, 46.70, 355.0, 4.0))
+        val south = listOf(g.destinationPoint(24.70, 46.70, 180.0, 3.0), g.destinationPoint(24.70, 46.70, 175.0, 4.0), g.destinationPoint(24.70, 46.70, 185.0, 4.0))
+        assertEquals(1, g.onTheWayCount(24.70, 46.70, home[0], home[1], 30.0, listOf(north, south)))
+        assertEquals("a wide angle takes both", 2, g.onTheWayCount(24.70, 46.70, home[0], home[1], 180.0, listOf(north, south)))
+
+        val w = app.sabbaq.core.engine.zones.ZoneCacheWarm
+        assertEquals("[]", w.corridorZones(EngineConfig()))
+        val smart = EngineConfig(smartDestActive = true, smartDestLat = home[0], smartDestLng = home[1])
+        assertEquals("the way home is warmed", 1, g.polygons(w.corridorZones(smart)).size)
+        assertEquals("[]", w.corridorZones(smart.copy(smartDestActive = false)))
+    }
 }

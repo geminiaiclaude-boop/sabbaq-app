@@ -1440,4 +1440,8 @@
     <string name="pay_cancel_failed">تعذر إلغاء الطلب. أعد المحاولة.</string>
     <string name="sup_older">رسائل أقدم</string>
     <string name="zp_corners_full">المنطقة %1$d زاوية على الأكثر: حرّك زاوية بدل إضافة أخرى.</string>
+    <string name="zone_home_angle_value">الزاوية المسموحة: %1$d°</string>
+    <string name="zone_home_cone_hint">الأزرق: من موقعك الآن، الوجهة فيه تُعدّ في طريق العودة.</string>
+    <string name="zone_home_cone_no_location">موقعك غير معروف بعد: تظهر المنطقة الزرقاء متى عرفه سبّاق.</string>
+    <string name="zone_home_cone_districts">الأزرق: طريق العودة من موقعك الآن. يقع عليه %1$d من %2$d حيًّا في مدينتك.</string>
 </resources>

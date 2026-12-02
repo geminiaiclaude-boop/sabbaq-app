@@ -192,7 +192,7 @@ object ZoneWarmer {
      * cell; skipped while another warming runs. Only the squares' corners leave the phone.
      */
     suspend fun warmCorridor(config: EngineConfig, driver: DoubleArray?, force: Boolean = false): Int = withContext(Dispatchers.IO) {
-        val zonesJson = config.destZonesJson
+        val zonesJson = ZoneCacheWarm.corridorZones(config)
         val zones = ZoneGeo.polygons(zonesJson)
         if (zones.isEmpty() || driver == null) return@withContext 0
         val signature = ZoneCacheWarm.corridorSignature(zonesJson, driver[0], driver[1])
@@ -247,7 +247,9 @@ object ZoneWarmer {
         while (isActive) {
             delay(runCatching { app.sabbaq.fleet.EnginePolicyRepository.policy().zones.corridorEveryMs }.getOrDefault(CORRIDOR_EVERY_MS))
             val cfg = config()
-            if (running() && cfg.destZonesEnabled && cfg.destZonesOnTheWayEnabled) {
+            // The destination zones' ways when «on the way» is on, and the way home when the smart destination is
+            // (Gemini 279 #245: it was never warmed).
+            if (running() && ZoneCacheWarm.corridorZones(cfg) != "[]") {
                 runCatching { warmCorridor(cfg, ZoneStore.driverLocation()) }
             }
         }

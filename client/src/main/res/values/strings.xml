@@ -1433,4 +1433,8 @@ Write your problem or question and our team will reply here during working hours
     <string name="pay_cancel_failed">Could not cancel the request. Try again.</string>
     <string name="sup_older">Older messages</string>
     <string name="zp_corners_full">A zone has %1$d corners at most: move a corner instead of adding one.</string>
+    <string name="zone_home_angle_value">Allowed angle: %1$d°</string>
+    <string name="zone_home_cone_hint">Blue: from where you are now, a destination there counts as on the way home.</string>
+    <string name="zone_home_cone_no_location">Your position is not known yet: the blue area shows once Sabbaq has it.</string>
+    <string name="zone_home_cone_districts">Blue: the way home from where you are now. %1$d of the %2$d districts in your city lie on it.</string>
 </resources>
