@@ -11,6 +11,9 @@ object DirectionsButton {
     val PETRA = listOf("التنقل", "navigate")
     val GOOGLE = listOf("جوجل", "google")
 
+    /** The longest text taken for a control's label. */
+    private const val MAX_LABEL = 40
+
     fun find(root: UiNode, app: RideApp, policy: EnginePolicy = EnginePolicy.DEFAULT): UiNode? {
         val jeeny = policy.words("maps.jeeny")
         val boltIds = policy.list("maps.bolt_ids")
@@ -22,7 +25,9 @@ object DirectionsButton {
         var googleSeen = false
         while (queue.isNotEmpty() && visited++ < MAX_NODES) {
             val node = queue.removeFirst()
-            val lower = (node.text ?: node.description).orEmpty().lowercase()
+            // A control's own label, never a line of text that only mentions the word (Gemini 279 #118: a chat message
+            // reading «please navigate…» on a clickable bubble was a match).
+            val lower = (node.text ?: node.description).orEmpty().lowercase().takeIf { it.length <= MAX_LABEL }.orEmpty()
             when (app) {
                 // A word with no control to press over it (a line of text) is passed, and the search goes on to the
                 // button itself (audit 09 P1-6: the first «navigate» text was returned and pressed to no effect).
