@@ -326,6 +326,8 @@ internal fun SmartDestinationCondition(
             stringResource(R.string.zone_home_angle), draft.smartDestAngle, "°", "5", KeyboardType.Number,
             onValueChange = { onDraftChange(draft.copy(smartDestAngle = it)) }, testKey = "smart-dest-angle",
             modifier = Modifier.weight(1f), error = errors["smartDestAngle"], dimmed = dimmed,
+            // The angle the draft takes, 1..180 (FilterDraft): «−» never reaches a refused 0 (audit 04 5.5).
+            min = java.math.BigDecimal.ONE, max = java.math.BigDecimal(180),
         )
     }
 
