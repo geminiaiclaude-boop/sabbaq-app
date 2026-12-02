@@ -252,3 +252,29 @@ reset role;
 select pg_temp.expect_g((select prosrc from pg_proc where oid = 'private.timing_autotune()'::regprocedure) like '%least(cur + 30, r.max)%'
     and (select prosrc from pg_proc where oid = 'private.timing_autotune()'::regprocedure) like '%greatest(cur - 40%',
     'timing_autotune lengthens cut waits and bounds its step');
+
+-- 0190 (Gemini 279 #170): an administrator with no driver row receives the server's alerts in the inbox, and sees no
+-- driver broadcast.
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
+    ('19000000-0000-0000-0000-0000000000a1', 'g190-admin@test.invalid', '{}', '{}');
+insert into public.admins (user_id, role) values ('19000000-0000-0000-0000-0000000000a1', 'full');
+select private.tell_admins(array['full'], 'Alert title', 'Alert body', 'warning');
+insert into public.driver_notifications (driver_id, title, body) values (null, 'Broadcast', 'For drivers');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '19000000-0000-0000-0000-0000000000a1', false);
+select pg_temp.expect_g(public.my_notifications_unread() >= 1, 'the administrator without a driver row has the alert unread');
+select pg_temp.expect_g(exists (select 1 from jsonb_array_elements(public.my_notifications(100)) e where e->>'title' = 'Alert title'),
+    'the alert is in the administrator''s inbox');
+select pg_temp.expect_g(not exists (select 1 from jsonb_array_elements(public.my_notifications(100)) e where e->>'title' = 'Broadcast'),
+    'a driver broadcast is not');
+select pg_temp.expect_g(public.mark_notifications_read(array(select (e->>'id')::uuid from jsonb_array_elements(public.my_notifications(100)) e)) >= 1,
+    'the administrator marks it read');
+select pg_temp.expect_g(public.my_notifications_unread() = 0, 'and nothing is left unread');
+reset role;
+select pg_temp.expect_g(not exists (select 1 from public.push_queue where driver_id = '19000000-0000-0000-0000-0000000000a1'),
+    'no push is queued for an account with no driver row');
+delete from public.driver_notifications where title in ('Alert title', 'Broadcast');
+delete from public.admins where user_id = '19000000-0000-0000-0000-0000000000a1';
+delete from auth.users where id = '19000000-0000-0000-0000-0000000000a1';
