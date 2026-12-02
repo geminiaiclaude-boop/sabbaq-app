@@ -70,8 +70,3 @@ begin
     values (auth.uid(), 'driver_note_delete', v_driver::text, jsonb_build_object('note', p_id, 'author', v_author));
     return private.driver_notes_of(v_driver);
 end $$;
-
--- #167: the one-call exports (20 000 rows in one answer) are closed; the administration app reads the files page by page
--- (admin_export_drivers_page, admin_export_audit_page), and no other caller is left.
-revoke all on function public.admin_export_drivers() from public, anon, authenticated;
-revoke all on function public.admin_export_audit(integer, text, text) from public, anon, authenticated;

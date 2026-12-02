@@ -19,3 +19,8 @@ revoke all on function public.admin_set_zone_limits(integer, numeric) from publi
 revoke all on function public.admin_onboarding_funnel(integer) from public, anon, authenticated;
 revoke all on function public.admin_stuck_drivers(integer) from public, anon, authenticated;
 revoke all on function public.admin_grant_days(uuid, integer) from public, anon, authenticated;
+
+-- Gemini 279 #167 (moved here from 0191, with the panel they belong to): the one-call exports of 20 000 rows; the
+-- administration app reads both files page by page (admin_export_drivers_page, admin_export_audit_page).
+revoke all on function public.admin_export_drivers() from public, anon, authenticated;
+revoke all on function public.admin_export_audit(integer, text, text) from public, anon, authenticated;
