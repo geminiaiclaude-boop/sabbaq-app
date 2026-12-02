@@ -244,7 +244,7 @@ class AuditReport04Test {
 
     /** 5.7: a condition card's switch ends its row whether or not the card has inputs. */
     @Test fun r5_7_switch_ends_the_row() {
-        assertTrue("Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n                    inputs(!enabled)" in src("app/sabbaq/ui/ProStepper.kt"))
+        assertTrue("Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n                    androidx.compose.runtime.CompositionLocalProvider(LocalOptionEditPolicy provides editPolicy) { inputs(!enabled) }" in src("app/sabbaq/ui/ProStepper.kt"))
     }
 
     /** 5.8: the new password follows the sign-in rule, and both fields can be shown. */
