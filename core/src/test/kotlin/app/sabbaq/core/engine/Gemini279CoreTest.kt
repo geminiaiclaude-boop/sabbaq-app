@@ -336,4 +336,12 @@ class Gemini279LexiconCacheTest {
         val ride = JeenyScreenReader(EngineConfig()) { 0L }.read(root, 2400)
         org.junit.Assert.assertSame("the button, not the tall card", accept, ride?.acceptNode)
     }
+
+    /** #100: the English «Accept» is an accept word for Bolt and Petra, and the dinar a currency for Bolt. */
+    @Test fun n100_english_accept_and_the_dinar() {
+        assertTrue("accept" in BoltScreenReader.ACCEPT_WORDS && "accept" in PetraScreenReader.ACCEPT_WORDS)
+        assertTrue(BoltScreenReader.PRICE.found("2.75 JOD"))
+        assertTrue(BoltScreenReader.PRICE.found("3 د.أ"))
+        assertFalse(BoltScreenReader.PRICE.found("Jodhpur 5"))
+    }
 }

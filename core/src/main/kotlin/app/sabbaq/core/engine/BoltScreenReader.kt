@@ -48,7 +48,9 @@ class BoltScreenReader(private val config: EngineConfig) {
     private fun gap(px: Int): Int = (px * density).toInt()
 
     fun read(root: UiNode, screenHeight: Int): ParsedRide? {
-        density = (screenHeight / 2400.0).coerceAtLeast(1.0)
+        // The gaps follow the screen both ways (Gemini 279 #100: held at 1.0, a 1600-pixel screen kept 2400's gaps and
+        // joined lines that are apart); never under half, so a height read wrong does not shrink them to nothing.
+        density = (screenHeight / 2400.0).coerceAtLeast(0.5)
         val cap = if (screenHeight <= 1600) 300 else 500
         val records = ArrayList<Rec>(64)
         val queue = ArrayDeque<UiNode>()
@@ -290,7 +292,8 @@ class BoltScreenReader(private val config: EngineConfig) {
         private val BIDI: Rx = Rx("[\\u200E\\u200F\\u061C\\u202A-\\u202E\\u2066-\\u2069]")
         // «min»/«mins» as a whole word: «20 Mina Street» is an address, not 20 minutes (audit H-4; as JeenyLexicon A1-07).
         val MINUTES: Rx = Rx("(?<!\\d)(\\d+)\\s*(?:دقيقة|دقائق|دقيقه|دقائ|(?:mins|min)${Rx.WORD_END})", true)
-        private const val CURRENCY_MARK = "ر\\.?\\s?س|﷼|⃁|sar|${Rx.WORD_START}sr${Rx.WORD_END}|ريال"
+        // Jordan's dinar too (Gemini 279 #100), as a whole word or its marks.
+        private const val CURRENCY_MARK = "ر\\.?\\s?س|﷼|⃁|sar|${Rx.WORD_START}sr${Rx.WORD_END}|ريال|${Rx.WORD_START}jod${Rx.WORD_END}|د\\.أ|د\\.ا|دينار"
         val PRICE: Rx = Rx("(\\d+(?:[.,]\\d+)?)\\s*(?:$CURRENCY_MARK)|(?:$CURRENCY_MARK)\\s*(\\d+(?:[.,]\\d+)?)", true)
         private const val NET = "صافي(?:\\s+الأرباح)?|net(?:\\s+earnings)?"
         private val NET_FARE: Rx = Rx("(?:$NET)\\s*[:：-]?\\s*(\\d{1,5}(?:[.,]\\d{1,2})?)|(\\d{1,5}(?:[.,]\\d{1,2})?)\\s*\\(?\\s*(?:$NET)", true)
@@ -340,7 +343,8 @@ class BoltScreenReader(private val config: EngineConfig) {
             "timeoutLabelText", "timeoutLabelTime", "activeOrderMenuButton", "breakButton", "safetyToolkitButton",
             "externalNavigationButton", "internalNavigationButton", "chatButton", "reportBadPickupButton")
         val ACTIVE_IDS = setOf("slideText", "activeOrderTimerText", "activeOrderMenuButton", "activeOrderDestinationTitle", "reportBadPickupButton")
-        val ACCEPT_WORDS = listOf("قبول")
+        // «Accept» of the app in English (Gemini 279 #100): Bolt's generic «button» id counts only with an accept word.
+        val ACCEPT_WORDS = listOf("قبول", "accept")
         val ACCEPT_IDS = listOf("acceptButton", "button")
         /** Bolt's generic view id, shared by every button: an accept control only with an accept word or the offer's evidence. */
         const val GENERIC_ID = "button"
