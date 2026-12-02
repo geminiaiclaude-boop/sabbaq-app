@@ -255,7 +255,7 @@ class ZoneEngineTest {
         assertEquals("dest_excluded_zone", zones.evaluate(ride("مطار الملك خالد الدولي"), excludeCfg, true, null).rejectReason)
         env.index = null
         assertEquals("cached while fresh", "dest_excluded_zone", zones.evaluate(ride("مطار الملك خالد الدولي"), excludeCfg, true, null).rejectReason)
-        env.now += ZoneEngine.VERDICT_TTL_MS
+        env.now += app.sabbaq.core.engine.EnginePolicy.ZoneRules().verdictTtlMs
         assertNull("expired: unknown point fails open", zones.evaluate(ride("مطار الملك خالد الدولي"), excludeCfg, true, null).rejectReason)
     }
 

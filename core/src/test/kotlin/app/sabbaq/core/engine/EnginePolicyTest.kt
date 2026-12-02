@@ -32,10 +32,10 @@ class EnginePolicyTest {
         assertEquals(OfferFlow.POST_ACCEPT_TIMEOUT_MS, p.timing.postAcceptTimeoutMs)
         assertEquals(OfferFlow.WATCHDOG_MS, p.timing.watchdogMs)
         assertEquals(OfferFlow.SAME_RIDE_COOLDOWN_MS, p.timing.sameRideCooldownMs)
-        assertEquals(OfferFlow.POST_CLICK_SUPPRESS_MS, p.timing.postClickSuppressMs)
-        assertEquals(OfferFlow.GLOBAL_CLICK_COOLDOWN_MS, p.timing.globalClickCooldownMs)
-        assertEquals(OfferFlow.LATE_CAPTURE_DELAY_MS, p.timing.lateCaptureDelayMs)
-        assertEquals(OfferFlow.TURBO_SAME_OFFER_MS, p.timing.turboSameOfferMs)
+        assertEquals(4000L, p.timing.postClickSuppressMs)
+        assertEquals(100L, p.timing.globalClickCooldownMs)
+        assertEquals(60L, p.timing.lateCaptureDelayMs)
+        assertEquals(350L, p.timing.turboSameOfferMs)
         assertEquals("ep0", p.tag)
     }
 

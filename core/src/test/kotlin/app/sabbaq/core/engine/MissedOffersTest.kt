@@ -47,7 +47,7 @@ class MissedOffersTest {
         assertFalse(PartialFrame.worthRereading("no_minutes", "p=1,m=0,a=1,t=1,n=40"))
         assertFalse(PartialFrame.worthRereading("not_offer_screen", "p=0,m=0,a=0,t=0,n=12"))
         assertFalse(PartialFrame.worthRereading("no_minutes", null))
-        assertEquals(3, PartialFrame.REREAD_DELAYS_MS.size)
+        assertEquals(3, EnginePolicy.Timing().rereadDelaysMs.size)
     }
 
     @Test fun a_trip_after_a_half_read_offer_and_no_tap_is_a_missed_offer() {

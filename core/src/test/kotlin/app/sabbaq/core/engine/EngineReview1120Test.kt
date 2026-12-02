@@ -299,7 +299,7 @@ class EngineReview1120Test {
         assertEquals(EnginePolicy.Timing(), none.timing)
         val t = EnginePolicy.Timing()
         // Every key's field: AdminEngine.timingValue's test (admin, audit 23 A-15).
-        assertEquals(t.rereadDelaysMs, PartialFrame.REREAD_DELAYS_MS.toList())
+        assertEquals(listOf(50L, 150L, 400L), t.rereadDelaysMs)
     }
     // #13: the package runs on the interpreter's wall clock; a clock stepped back 40 minutes held turbo's blind tap
     // for 40 minutes. On the steady clock the hold lasts its own 2.5 s.

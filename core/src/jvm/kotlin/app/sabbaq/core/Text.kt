@@ -51,18 +51,4 @@ object Text {
         return canonical.toBigDecimalOrNull()
     }
 
-    /** True when [label] appears in [text] bounded by non-letters on both sides. */
-    fun containsWord(text: String, label: String): Boolean {
-        if (label.isEmpty()) return false
-        var from = 0
-        while (true) {
-            val i = text.indexOf(label, from)
-            if (i < 0) return false
-            val before = if (i == 0) ' ' else text[i - 1]
-            val afterIndex = i + label.length
-            val after = if (afterIndex >= text.length) ' ' else text[afterIndex]
-            if (!before.isLetter() && !after.isLetter()) return true
-            from = i + 1
-        }
-    }
 }

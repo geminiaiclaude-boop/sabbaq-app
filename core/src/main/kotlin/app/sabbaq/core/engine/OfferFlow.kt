@@ -411,9 +411,7 @@ class OfferFlow(
 
     /** The reference values; the administration's engine policy (0031) may change them within bounds. */
     companion object {
-        const val GLOBAL_CLICK_COOLDOWN_MS = 100L
         const val SAME_RIDE_COOLDOWN_MS = 2500L
-        const val POST_CLICK_SUPPRESS_MS = 4000L
         const val POST_ACCEPT_TIMEOUT_MS = 6000L
         const val WATCHDOG_MS = POST_ACCEPT_TIMEOUT_MS + 250L
         /** How long after a «disappeared» verdict the same ride app's trip screen still confirms the tap. */
@@ -426,9 +424,7 @@ class OfferFlow(
         const val BOOKED_READ_IDLE_BUDGET_MS = 30L
         const val MAX_BOOKED_READ_ABANDONS = 1
         const val MIN_TAP_HOLD_MS = 40L
-        const val LATE_CAPTURE_DELAY_MS = 60L
         const val LATE_CAPTURE_BUDGET_MS = 80L
-        const val TURBO_SAME_OFFER_MS = 350L
     }
 }
 

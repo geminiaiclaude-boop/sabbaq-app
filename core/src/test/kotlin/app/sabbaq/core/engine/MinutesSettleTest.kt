@@ -12,7 +12,7 @@ import org.junit.Test
  * «settled». The wait is now counted in time across frames.
  */
 class MinutesSettleTest {
-    private val wait = PartialFrame.REREAD_DELAYS_MS.sum()
+    private val wait = EnginePolicy.Timing().rereadDelaysMs.sum()
 
     @Test fun a_card_without_minutes_settles_after_the_re_reads_time_even_on_fresh_frames() {
         // A redraw's frame: no re-read yet, the card first seen without minutes 650 ms ago.

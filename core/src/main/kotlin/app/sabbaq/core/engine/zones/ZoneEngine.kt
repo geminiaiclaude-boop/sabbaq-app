@@ -369,7 +369,6 @@ class ZoneEngine(
     }
 
     companion object {
-        const val VERDICT_TTL_MS = 600_000L
         private const val MAX_VERDICTS = 500
     }
 }

@@ -21,9 +21,6 @@ object PartialFrame {
 
     private val ZONE_UNKNOWN = setOf("dest_exclude_zone_unknown_reject", "dest_zone_unknown_reject")
 
-    /** Delays of the extra reads after a half-read frame, in order: the policy's built-in value, one source (FramePlan uses the policy's). */
-    val REREAD_DELAYS_MS: LongArray get() = EnginePolicy.Timing().rereadDelaysMs.toLongArray()
-
     /**
      * Whether a card that shows its accept button and fare but no minutes number («يبعُد دقائق») has waited long enough
      * to be decided with unknown minutes. Counting re-reads of one frame was not enough: Jeeny's map redraws all the
