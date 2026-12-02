@@ -113,7 +113,9 @@ class PoiIndex(private val root: JsonObject) {
         val kinds = ArrayList<String>()
         for (h in hits) {
             val pts = points(h.value)
-            val p = precisionM(pts.size, h.kind, h.key)
+            // A name's points cover its street: the destination is anywhere along it (Gemini 279 #104: a fixed 1500 m
+            // called a six-kilometre road firmly outside a zone it crosses).
+            val p = maxOf(precisionM(pts.size, h.kind, h.key), spreadM(pts))
             for (pt in pts) { points += pt; precision += p; kinds += h.kind }
         }
         if (points.isEmpty()) return ResolvedCoords(null, null, 500.0)
@@ -383,6 +385,16 @@ class PoiIndex(private val root: JsonObject) {
         private val BROAD_START = listOf("طريق ", "شارع ", "حي ", "دوار ", "ميدان ", "الطريق ", "الشارع ", "الحي ", "الدوار ", "الميدان ")
         private val BROAD_END = listOf(" street", " road", " rd", " st", " avenue", " ave", " highway", " hwy", " district")
         private val BROAD_WORDS = setOf("street", "road", "rd", "avenue", "ave", "highway", "hwy", "district", "طريق", "شارع", "حي", "دوار", "ميدان")
+
+        /** Half the diagonal of [pts]'s box in metres, at most 10 km; 0 for one point. */
+        fun spreadM(pts: List<DoubleArray>): Double {
+            if (pts.size < 2) return 0.0
+            var minLat = 90.0; var maxLat = -90.0; var minLng = 180.0; var maxLng = -180.0
+            for (p in pts) {
+                minLat = minOf(minLat, p[0]); maxLat = maxOf(maxLat, p[0]); minLng = minOf(minLng, p[1]); maxLng = maxOf(maxLng, p[1])
+            }
+            return (ZoneGeo.haversineKm(minLat, minLng, maxLat, maxLng) * 1000.0 / 2.0).coerceAtMost(10_000.0)
+        }
 
         fun precisionM(pointCount: Int, kind: String, key: String): Double {
             // A street word anywhere, not only at the end (M-05.2: «king fahd road, riyadh» ends with its city).

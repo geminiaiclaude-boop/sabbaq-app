@@ -391,4 +391,12 @@ class Gemini279LexiconCacheTest {
         val old = EnginePolicy.parse(kotlinx.serialization.json.Json.parseToJsonElement(profile.replace("\"schema\":16", "\"schema\":15")) as JsonObject)
         assertTrue("a schema-15 policy may not use them", old.isFailure)
     }
+
+    /** #104: a street's points set how far the destination may be from the point chosen. */
+    @Test fun n104_a_long_street_is_as_uncertain_as_its_length() {
+        val road = (0..10).map { doubleArrayOf(24.70 + it * 0.005, 46.67) }
+        val spread = app.sabbaq.core.engine.zones.PoiIndex.spreadM(road)
+        assertTrue("about 2.8 km: $spread", spread in 2_500.0..3_000.0)
+        assertEquals(0.0, app.sabbaq.core.engine.zones.PoiIndex.spreadM(listOf(doubleArrayOf(24.7, 46.67))), 0.0)
+    }
 }
