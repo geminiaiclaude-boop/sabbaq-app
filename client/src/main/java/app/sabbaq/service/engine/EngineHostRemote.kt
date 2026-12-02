@@ -157,8 +157,9 @@ internal fun EngineHost.hostCommand(c: kotlinx.serialization.json.JsonObject, cf
             val max = (c.i("max") ?: 2000).coerceIn(50, if (c.s("async") == "false") 200 else 4000)
             val window = c.s("window")
             // Taken on the main thread when the command arrives: the reader thread never reads the field the next
-            // event replaces (audit M-03).
-            val source = hostSource
+            // event replaces (audit M-03), and reads its own copy of the node (Gemini 279 #56: a node is not made for two
+            // threads, and the main thread may look at the event's node again).
+            val source = hostSource?.let { runCatching { copyOf(it) }.getOrNull() }
             val work = {
                 var behind = false
                 val root = when (window) {
@@ -382,3 +383,9 @@ internal fun EngineHost.hostRideAppNode(node: UiNode?, cfg: EngineConfig): Boole
     val target = if (cfg.tripModeEnabled) app.sabbaq.core.engine.TargetApp.BOTH else cfg.targetApp
     return RideApps.of(live.packageName, target) != null
 }
+
+/** A copy of [node] for another thread; the system's own copy, the same window and connection (Gemini 279 #56). */
+@Suppress("DEPRECATION")
+private fun copyOf(node: android.view.accessibility.AccessibilityNodeInfo): android.view.accessibility.AccessibilityNodeInfo =
+    if (android.os.Build.VERSION.SDK_INT >= 33) android.view.accessibility.AccessibilityNodeInfo(node)
+    else android.view.accessibility.AccessibilityNodeInfo.obtain(node)
