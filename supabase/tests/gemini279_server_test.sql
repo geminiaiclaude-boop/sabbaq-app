@@ -171,3 +171,28 @@ delete from public.offer_telemetry_events where ingested_by = '18100000-0000-000
 delete from public.drivers where id = '18100000-0000-0000-0000-000000000001';
 delete from auth.users where id = '18100000-0000-0000-0000-000000000001';
 select set_config('request.jwt.claim.sub', '', false);
+
+-- 0182 (Gemini 279 #88): a blocked limited administrator passes nothing; a full one is not locked out by it.
+reset role;
+insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
+    ('18200000-0000-0000-0000-000000000001', 'g88-support@example.test', '{}'::jsonb, '{}'::jsonb),
+    ('18200000-0000-0000-0000-000000000002', 'g88-full@example.test', '{}'::jsonb, '{}'::jsonb);
+insert into public.drivers (id, full_name, status) values
+    ('18200000-0000-0000-0000-000000000001', 'G88 Support', 'active'), ('18200000-0000-0000-0000-000000000002', 'G88 Full', 'active');
+insert into public.admins (user_id, role) values ('18200000-0000-0000-0000-000000000001', 'support'), ('18200000-0000-0000-0000-000000000002', 'full');
+set role authenticated;
+select set_config('request.path', '/rpc/admin_support_inbox', false);
+select set_config('request.jwt.claim.sub', '18200000-0000-0000-0000-000000000001', false);
+select pg_temp.expect_g(public.is_admin() and public.admin_role() = 'support', 'support passes while not blocked');
+reset role;
+update public.drivers set status = 'banned' where id in ('18200000-0000-0000-0000-000000000001', '18200000-0000-0000-0000-000000000002');
+set role authenticated;
+select pg_temp.expect_g(not public.is_admin(), 'a blocked support administrator is refused');
+select pg_temp.expect_g(public.admin_role() is null, 'and has no role for the storage policies');
+select set_config('request.jwt.claim.sub', '18200000-0000-0000-0000-000000000002', false);
+select pg_temp.expect_g(public.is_admin() and public.admin_role() = 'full', 'a full administrator is never locked out by a block');
+reset role;
+delete from public.admins where user_id in ('18200000-0000-0000-0000-000000000001', '18200000-0000-0000-0000-000000000002');
+delete from public.drivers where id in ('18200000-0000-0000-0000-000000000001', '18200000-0000-0000-0000-000000000002');
+delete from auth.users where id in ('18200000-0000-0000-0000-000000000001', '18200000-0000-0000-0000-000000000002');
+select set_config('request.jwt.claim.sub', '', false); select set_config('request.path', '', false);
