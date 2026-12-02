@@ -450,6 +450,7 @@ internal fun SharedZonesCard(zonesJson: String, draft: FilterDraft, onDraftChang
                 TextButton(onClick = { cityAttempt++ }, modifier = Modifier.testTag("zones-shared-city-retry")) {
                     Text(stringResource(R.string.ss_retry))
                 }
+                ManualCityPicker(onChosen = { cityAttempt++ })
             }
             is DriverCity.Found -> {
                 val onCount = listed.count { z -> SharedZones.keysFor(z.id, z.city, z.name).any { it in on } }
@@ -560,4 +561,29 @@ internal object ListPages {
     const val SIZE = 10
     fun count(total: Int): Int = maxOf(1, (total + SIZE - 1) / SIZE)
     fun <T> slice(items: List<T>, page: Int): List<T> = items.drop(page.coerceAtLeast(0) * SIZE).take(SIZE)
+}
+
+/**
+ * «اختر مدينتك» while the position is unknown (Gemini 279 #40): the cities of the driver's country; the choice brings
+ * the city's map, street names, districts and ready places at once, and a known position later decides instead.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ManualCityPicker(onChosen: () -> Unit) {
+    val context = LocalContext.current
+    var cities by remember { mutableStateOf<List<app.sabbaq.core.maps.MapPack>?>(null) }
+    LaunchedEffect(Unit) { cities = runCatching { MapPackStore.cities(context) }.getOrNull().orEmpty() }
+    val list = cities ?: return
+    if (list.isEmpty()) return
+    val picked = remember { mutableStateOf(MapPackStore.manualCity(context)) }
+    Text(stringResource(R.string.zp_pick_city), style = MaterialTheme.typography.labelLarge, modifier = Modifier.testTag("zones-pick-city"))
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        list.sortedBy { if (LocaleManager.isArabic()) it.name_ar else it.name_en }.forEach { pack ->
+            SabbaqChip(selected = picked.value == pack.id, onClick = {
+                picked.value = pack.id
+                MapPackStore.setManualCity(context, pack.id)
+                onChosen()
+            }, label = { Text(if (LocaleManager.isArabic()) pack.name_ar else pack.name_en) })
+        }
+    }
 }

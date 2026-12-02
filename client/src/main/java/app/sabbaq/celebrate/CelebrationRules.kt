@@ -31,6 +31,8 @@ data class CelebrationMoment(
     val until: Instant? = null,
     val addedDays: Int? = null,
     val count: Int? = null,
+    /** The first accept's proof (Gemini 279 #40 «winProof»): how long Sabbaq took from the offer on screen to its tap. */
+    val tapMs: Long? = null,
 ) {
     val key: String get() = "${occasion.name}:${until?.epochSecond?.div(DAY_S) ?: ""}:${count ?: ""}"
 
@@ -118,8 +120,8 @@ object CelebrationRules {
     fun seededCount(local: Int, server: Long?): Int = maxOf(local, (server ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong() - 1).toInt())
 
     /** The celebration for the [count]-th confirmed accept, if it is one. */
-    fun accepts(count: Int): CelebrationMoment? = when {
-        count == 1 -> CelebrationMoment(Occasion.FIRST_ACCEPT, count = 1)
+    fun accepts(count: Int, tapMs: Long? = null): CelebrationMoment? = when {
+        count == 1 -> CelebrationMoment(Occasion.FIRST_ACCEPT, count = 1, tapMs = tapMs?.takeIf { it in 1..60_000 })
         count in MILESTONES -> CelebrationMoment(Occasion.ACCEPT_MILESTONE, count = count)
         else -> null
     }

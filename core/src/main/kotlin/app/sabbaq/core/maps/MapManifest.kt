@@ -94,6 +94,14 @@ object MapPacks {
         else -> storedAtMs > nowMs || nowMs - storedAtMs >= REFRESH_MS
     }
 
+    /**
+     * The driver's city: the pack of their position when one is known, else the city they chose themselves
+     * (Gemini 279 #40: 19 of 45 drivers in 30 days had no position fix, so no city map, street names or ready places).
+     * The position always wins: a driver who moved is never held to the city they once picked.
+     */
+    fun chosen(manifest: MapManifest, here: DoubleArray?, manualId: String?): MapPack? =
+        here?.let { packFor(manifest, it[0], it[1]) } ?: manualId?.let { id -> manifest.packs.firstOrNull { it.id == id } }
+
     /** The pack containing the driver (the smallest when several do), else the nearest within [NEAR_KM]. */
     fun packFor(manifest: MapManifest, lat: Double, lng: Double): MapPack? {
         manifest.packs.filter { it.contains(lat, lng) }.minByOrNull { (it.east - it.west) * (it.north - it.south) }?.let { return it }

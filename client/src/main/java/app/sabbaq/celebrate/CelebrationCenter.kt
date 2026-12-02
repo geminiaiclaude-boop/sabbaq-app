@@ -125,13 +125,13 @@ object CelebrationCenter {
     }
 
     /** A confirmed accept (SabbaqA11yService): the first, and each milestone, is celebrated. */
-    fun acceptConfirmed() {
+    fun acceptConfirmed(tapMs: Long? = null) {
         val prefs = appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE) ?: return
         val count = synchronized(lock) {
             forAccount(app.sabbaq.network.SupabaseClient.accountKey())
             (prefs.getInt(KEY_ACCEPTS, 0) + 1).also { prefs.edit().putInt(KEY_ACCEPTS, it).apply() }
         }
-        CelebrationRules.accepts(count)?.let(::deliver)
+        CelebrationRules.accepts(count, tapMs)?.let(::deliver)
     }
 
     private fun deliver(moment: CelebrationMoment) {
@@ -210,7 +210,7 @@ object CelebrationCenter {
                 val o = e as? JsonObject ?: return@mapNotNull null
                 val occasion = (o["o"] as? JsonPrimitive)?.contentOrNull?.let { n -> Occasion.entries.firstOrNull { it.name == n } } ?: return@mapNotNull null
                 CelebrationMoment(occasion, (o["u"] as? JsonPrimitive)?.longOrNull?.let(Instant::ofEpochMilli),
-                    (o["d"] as? JsonPrimitive)?.intOrNull, (o["c"] as? JsonPrimitive)?.intOrNull)
+                    (o["d"] as? JsonPrimitive)?.intOrNull, (o["c"] as? JsonPrimitive)?.intOrNull, (o["t"] as? JsonPrimitive)?.longOrNull)
             }
         }.getOrNull()
     }.orEmpty()
@@ -220,7 +220,7 @@ object CelebrationCenter {
             list.forEach { m ->
                 add(buildJsonObject {
                     put("o", m.occasion.name); m.until?.let { put("u", it.toEpochMilli()) }
-                    m.addedDays?.let { put("d", it) }; m.count?.let { put("c", it) }
+                    m.addedDays?.let { put("d", it) }; m.count?.let { put("c", it) }; m.tapMs?.let { put("t", it) }
                 })
             }
         }.toString())?.apply()

@@ -1157,6 +1157,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="zp_shared_show">Show the places (%1$d)</string>
     <string name="zp_shared_hide">Hide the places</string>
     <string name="zp_shared_no_city">Allow location access so the default places of your city show here.</string>
+    <string name="zp_pick_city">Or choose your city: its map, street names and ready places come at once; your location decides once it is known.</string>
     <string name="zp_shared_none_city">No default places in your city yet.</string>
     <string name="zp_cat_airport">Airports</string>
     <string name="zp_cat_hospital">Hospitals</string>

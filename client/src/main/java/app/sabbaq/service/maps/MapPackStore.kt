@@ -59,6 +59,8 @@ object MapPackStore {
     private const val KEY_ID = "pack_id"
     private const val KEY_FILE = "pack_file"
     private const val KEY_SHA = "pack_sha"
+    /** The city the driver chose while no position was known, per country (Gemini 279 #40). */
+    private const val KEY_MANUAL = "manual_city"
     private const val KEY_AT = "pack_at"
     private const val KEY_MANIFEST_AT = "manifest_at"
     private const val KEEP = 2
@@ -125,8 +127,7 @@ object MapPackStore {
             if (_status.value is Status.Failed) idleOrReady(context)
             val manifest = manifest(context) ?: return@withContext stored(context)?.let { Status.Ready(it.first, it.second) }
                 .also { if (it != null) _status.value = it } ?: Status.Failed("manifest").also { _status.value = it }
-            val here = ZoneStore.driverLocation() ?: return@withContext idleOrReady(context)
-            val wanted = MapPacks.packFor(manifest, here[0], here[1]) ?: return@withContext idleOrReady(context)
+            val wanted = MapPacks.chosen(manifest, ZoneStore.driverLocation(), manualCity(context)) ?: return@withContext idleOrReady(context)
             val p = prefs(context)
             val sameCity = p.getString(KEY_ID, null) == wanted.id
             val have = File(dir(context), p.getString(KEY_FILE, "") ?: "")
@@ -192,7 +193,8 @@ object MapPackStore {
 
     /** The city map pack the driver is in (its id names the city of the default zones), from the stored list. */
     fun currentCity(context: Context): MapPack? {
-        val here = ZoneStore.driverLocation() ?: return null
+        val here = ZoneStore.driverLocation()
+            ?: return manualCity(context)?.let { id -> cachedManifest(context)?.packs?.firstOrNull { it.id == id } }
         // Asked on every settings merge, on the main thread: no file is touched again until the position or the list changes.
         // Keyed to about 100 m: every fix no longer walks the list again (audit A2-23).
         // A change of country is another list (H-06).
@@ -201,6 +203,22 @@ object MapPackStore {
             cachedManifest(context)?.let { MapPacks.packFor(it, here[0], here[1]) }
         }
     }
+
+    /** The city the driver picked for this country, or null. */
+    fun manualCity(context: Context): String? = prefs(context).getString("${KEY_MANUAL}_${country()}", null)
+
+    /**
+     * The driver's own city while their position is unknown: its map, street names, districts and ready places follow
+     * at once; a known position still decides ([MapPacks.chosen]). Null clears the choice.
+     */
+    fun setManualCity(context: Context, id: String?) {
+        prefs(context).edit().apply { if (id == null) remove("${KEY_MANUAL}_${country()}") else putString("${KEY_MANUAL}_${country()}", id) }.apply()
+        ensure(context, force = true)
+        app.sabbaq.telemetry.TelemetryRepository.regionSoon()
+    }
+
+    /** The cities of the driver's country, from the stored list or the server. */
+    suspend fun cities(context: Context): List<MapPack> = storedOrFetchedManifest(context)?.packs.orEmpty()
 
     private val cityMemo = KeyedMemo<Pair<Double, Double>, MapPack?>()
     @Volatile private var memoCountry: String? = null

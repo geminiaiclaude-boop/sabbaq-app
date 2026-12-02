@@ -73,3 +73,15 @@ class AdminApkEncryptedTest {
         keys.forEach { assert(!it.readText().contains("PRIVATE KEY")) { "private key in the repository: $it" } }
     }
 }
+
+/** #40: the first accept's celebration carries its proof, the time from the offer on screen to the tap. */
+class FirstWinProofTest {
+    @Test fun n40_the_first_accept_says_how_fast() {
+        val m = app.sabbaq.celebrate.CelebrationRules.accepts(1, 294)!!
+        assertEquals(294L, m.tapMs)
+        assert(CelebrationCopy.winProof(m).contains("0.29")) { CelebrationCopy.winProof(m) }
+        assertEquals("no time measured, no proof line", "", CelebrationCopy.winProof(app.sabbaq.celebrate.CelebrationRules.accepts(1)!!))
+        assertEquals("a time no tap can take is no proof", null, app.sabbaq.celebrate.CelebrationRules.accepts(1, 0)!!.tapMs)
+        assertEquals(null, app.sabbaq.celebrate.CelebrationRules.accepts(2, 294))
+    }
+}

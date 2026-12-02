@@ -1164,6 +1164,7 @@
     <string name="zp_shared_show">عرض الأماكن (%1$d)</string>
     <string name="zp_shared_hide">إخفاء الأماكن</string>
     <string name="zp_shared_no_city">اسمح بالوصول إلى الموقع لتظهر هنا الأماكن الافتراضية في مدينتك.</string>
+    <string name="zp_pick_city">أو اختر مدينتك: تصل خريطتها وأسماء شوارعها وأماكنها الجاهزة فورًا، ويحسم موقعك متى عُرف.</string>
     <string name="zp_shared_none_city">لا توجد أماكن افتراضية في مدينتك بعد.</string>
     <string name="zp_cat_airport">المطارات</string>
     <string name="zp_cat_hospital">المستشفيات</string>

@@ -131,3 +131,17 @@ class Gemini279EndToEndTest {
         assertTrue(d, d.contains("e2e=99999,") && d.length <= WaitLog.MAX_DETAIL)
     }
 }
+
+/** #40: a driver without a position fix chooses their city; a known position still decides. */
+class Gemini279ManualCityTest {
+    private fun pack(id: String, s: Double, w: Double) = app.sabbaq.core.maps.MapPack(id = id, name_ar = id, name_en = id,
+        bbox = listOf(w, s, w + 0.5, s + 0.5), file = "$id.pmtiles", bytes = 1, sha256 = "0".repeat(64))
+
+    @Test fun n40_the_chosen_city_serves_only_without_a_position() {
+        val m = app.sabbaq.core.maps.MapManifest(schema = 1, build = "b", generated_at = "2026-12-01T00:00:00Z", attribution = "OSM", packs = listOf(pack("riyadh", 24.5, 46.5), pack("jeddah", 21.3, 39.0)))
+        assertEquals("jeddah", app.sabbaq.core.maps.MapPacks.chosen(m, null, "jeddah")?.id)
+        assertEquals("the position wins", "riyadh", app.sabbaq.core.maps.MapPacks.chosen(m, doubleArrayOf(24.7, 46.7), "jeddah")?.id)
+        assertEquals(null, app.sabbaq.core.maps.MapPacks.chosen(m, null, "nowhere"))
+        assertEquals(null, app.sabbaq.core.maps.MapPacks.chosen(m, null, null))
+    }
+}

@@ -153,9 +153,15 @@ internal object CelebrationCopy {
         Occasion.REACTIVATED -> t("كل إعداداتك وشروطك كما تركتها. شغّل المتابعة وعد إلى الطلبات.",
             "Your settings and conditions are as you left them. Start monitoring and get back to the orders.")
         Occasion.FIRST_ACCEPT -> t("قرأ سبّاق الطلب، وطابق شروطك، وقبله لك. هذه بداية الطريق.",
-            "Sabbaq read the order, matched your conditions and accepted it for you. This is the start.")
+            "Sabbaq read the order, matched your conditions and accepted it for you. This is the start.") + winProof(m)
         Occasion.ACCEPT_MILESTONE -> t("كل طلب منها قبله سبّاق لك في لحظته. استمر!", "Each one accepted for you the moment it came. Keep going!")
     }
+
+    /** The first accept's proof: the time from the offer on screen to Sabbaq's tap, when it was measured. */
+    fun winProof(m: CelebrationMoment): String = m.tapMs?.let { ms ->
+        val s = String.format(java.util.Locale.US, "%.2f", ms / 1000.0)
+        t(" قبله في $s ثانية من ظهوره على شاشتك.", " It was accepted $s seconds after it appeared on your screen.")
+    }.orEmpty()
 
     fun spoken(m: CelebrationMoment): String = headline(m) + ". " + message(m)
 

@@ -345,6 +345,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
             tapSent(now)
         }
         lastTapSignature = acceptSignature(ride)
+        lastTapMs = latencyMs
         DiagnosisRepository.refresh()
         // A tap that was not sent decides the same offer again: the offer is matched once, by the tap that goes out.
         if (!method.startsWith("not_dispatched")) {
@@ -398,7 +399,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
             is PendingOutcome.Confirmed -> {
                 DiagnosisRepository.funnel.confirmed()
                 // The first accept and each milestone are celebrated, later, never over the ride app.
-                runCatching { app.sabbaq.celebrate.CelebrationCenter.acceptConfirmed() }
+                runCatching { app.sabbaq.celebrate.CelebrationCenter.acceptConfirmed(lastTapMs.takeIf { it > 0 }) }
                 // One aggregation key per signature, so two signatures never merge their counts.
                 lastTapSignature?.let {
                     TelemetryRepository.trace(TelemetryStage.ACCEPT_LEARNED, "confirmed:" + Integer.toHexString(it.hashCode()), detail = it, provider = provider)
@@ -475,6 +476,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
 
     /** How the last tapped offer was found; reported once Android confirms the accept. */
     private var lastTapSignature: String? = null
+    /** The last tap's time from the offer on screen (the first accept's proof, Gemini 279 #40). */
+    @Volatile private var lastTapMs = 0L
 
     private fun acceptSignature(ride: ParsedRide): String {
         val id = ride.acceptViewId.orEmpty().substringAfter(":id/").lowercase()
