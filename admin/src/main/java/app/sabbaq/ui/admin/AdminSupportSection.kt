@@ -236,8 +236,9 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
                 if (first != null && !loadingOlder) scope.launch {
                     loadingOlder = true
                     AdminRepository.olderMessages(current, first).fold({ (list, more) ->
-                        older = (list + older).distinctBy { it.id ?: it.clientId }; olderMore = more
-                    }, { notice = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_8)) })
+                        // Another conversation opened meanwhile: these messages are not its own (Gemini 279 #190).
+                        if (stillOpen()) { older = (list + older).distinctBy { it.id ?: it.clientId }; olderMore = more }
+                    }, { if (stillOpen()) notice = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_8)) })
                     loadingOlder = false
                 }
                 Unit

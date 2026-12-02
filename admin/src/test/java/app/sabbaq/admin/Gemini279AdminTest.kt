@@ -158,3 +158,11 @@ class Gemini279SignOutFilesTest {
         assertTrue(repo.substringAfter("fun clear() = synchronized(lock) {").substringBefore("\n    }").contains("SupportFiles.clear()"))
     }
 }
+
+/** #190 (audit 19 C-03): older messages fetched for one driver never land in another driver's conversation. */
+class Gemini279OlderMessagesTest {
+    @Test fun n190_older_messages_belong_to_the_open_conversation() {
+        val src = java.io.File("../admin/src/main/java/app/sabbaq/ui/admin/AdminSupportSection.kt").readText()
+        assertTrue(src.contains("if (stillOpen()) { older = (list + older)"))
+    }
+}
