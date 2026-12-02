@@ -24,6 +24,7 @@ android {
         targetSdk = 36
         versionCode = rootProject.extra["sabbaqVersionCode"] as Int
         versionName = rootProject.extra["sabbaqVersionName"] as String
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -93,4 +94,10 @@ dependencies {
     // The idle lock's confirmation (audit 05 H-02): the supported prompt, fingerprint or the phone's own lock.
     implementation(libs.androidx.biometric)
     testImplementation(libs.junit)
+    // The panel's own screens driven on the emulator, no server (Gemini 279 #95): AdminFlowTest.
+    debugImplementation(libs.compose.ui.test.manifest)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
 }

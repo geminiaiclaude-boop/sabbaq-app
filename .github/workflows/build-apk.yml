@@ -136,7 +136,7 @@ jobs:
         run: >-
           ./gradlew --no-daemon :core:test :client:testDebugUnitTest :admin:testDebugUnitTest
           :app:lintDebug :admin:lintDebug
-          :app:assembleDebug :app:assembleDebugAndroidTest :admin:assembleDebug
+          :app:assembleDebug :app:assembleDebugAndroidTest :admin:assembleDebug :admin:assembleDebugAndroidTest
       # The administration app's R8 full-mode shrink, as its signed release does, before any merge (review 2026-11-24:
       # it ran for the first time on main otherwise). No signing key is needed for it.
       - name: Shrink the administration release (R8)
@@ -184,7 +184,9 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: sabbaq-admin-debug-${{ github.sha }}
-          path: admin/build/outputs/apk/debug/*.apk
+          path: |
+            admin/build/outputs/apk/debug/*.apk
+            admin/build/outputs/apk/androidTest/debug/*.apk
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
@@ -210,7 +212,12 @@ jobs:
             command: python3 scripts/android_ui_smoke.py --apk ci-input/app/build/outputs/apk/debug/app-debug.apk --package app.sabbaq.driver.debug --out ui-screenshots/screens
           # The administration app starts and draws its sign-in page (review 2026-11-24: launched nowhere before).
           - suite: admin
-            command: python3 scripts/admin_ui_smoke.py --apk ci-input/admin/build/outputs/apk/debug/admin-debug.apk --package app.sabbaq.admin.debug --out ui-screenshots/admin
+            # Then its own screens driven on the same emulator (Gemini 279 #95: AdminFlowTest).
+            command: >-
+              python3 scripts/admin_ui_smoke.py --apk ci-input/admin/build/outputs/apk/debug/admin-debug.apk --package app.sabbaq.admin.debug --out ui-screenshots/admin &&
+              python3 scripts/android_flow_tests.py --apk ci-input/admin/build/outputs/apk/debug/admin-debug.apk
+              --test-apk ci-input/admin/build/outputs/apk/androidTest/debug/admin-debug-androidTest.apk --package app.sabbaq.admin.debug
+              --out ui-screenshots/admin-flows
           - suite: flows
             command: python3 scripts/android_flow_tests.py --apk ci-input/app/build/outputs/apk/debug/app-debug.apk --test-apk ci-input/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk --out ui-screenshots/flow-tests
     steps:
@@ -231,7 +238,7 @@ jobs:
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: sabbaq-admin-debug-${{ github.sha }}
-          path: ci-input/admin/build/outputs/apk/debug
+          path: ci-input/admin/build/outputs/apk
       - name: Configure emulator acceleration when KVM is available
         run: |
           if [[ -e /dev/kvm ]]; then

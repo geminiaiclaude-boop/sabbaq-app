@@ -300,7 +300,7 @@ private fun AdminCentered(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun AdminGate(message: String, retry: () -> Unit, retryText: String = "", signOut: (() -> Unit)? = null) {
+internal fun AdminGate(message: String, retry: () -> Unit, retryText: String = "", signOut: (() -> Unit)? = null) {
     Column(Modifier.widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         SabbaqCard(title = stringResource(R.string.adm_panel_title)) {
             SabbaqMessage(message, isError = true)
