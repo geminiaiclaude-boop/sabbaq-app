@@ -737,6 +737,9 @@ fun ZoneEditorDialog(
             searching = true
             try {
                 val remote = CityIndexStore.suggestRemoteAnswer(q)
+                // A place picked while the network answered (its name is this very text, so the effect was not
+                // restarted) keeps the field: no list is drawn over the choice (audit 04 4.10).
+                if (picked?.name == q) { suggestions = emptyList(); return@LaunchedEffect }
                 suggestions = (local + remote.places).distinctBy { DecisionEngine.fold(it.names.last()) }.take(8)
                 searchUnreachable = SearchOutcome.unreachable(suggestions.isEmpty(), ConnectivityState.isOnline(context), remote.reached)
                 nothingFound = suggestions.isEmpty() && !searchUnreachable
