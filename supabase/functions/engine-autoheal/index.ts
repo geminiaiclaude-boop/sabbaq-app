@@ -178,6 +178,7 @@ async function repair(given: string, provider: string, version: string,
       { p_secret: given, p_provider: provider, p_version: version, p_profile: drafted, p_model: "synthesizer" });
     if (!error) return result as Record<string, unknown>;
     await note("submit_failed", String(error.code ?? ""));
+    logFailure("engine-autoheal", "submit", error.code ?? null);
   }
 
   const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
