@@ -39,36 +39,13 @@ import app.sabbaq.admin.R
 import app.sabbaq.fleet.SocialLink
 import app.sabbaq.fleet.SocialLinks
 import app.sabbaq.admin.AdminRepository
+import app.sabbaq.admin.adminSocialRowsAt
 import app.sabbaq.ui.SabbaqButton
 import app.sabbaq.ui.SabbaqCard
 import app.sabbaq.ui.SabbaqTone
 import app.sabbaq.ui.SocialStyle
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.contentOrNull
 
-/**
- * The administration's rows (kind, link, shown), or null when the answer is not a list: shown as empty rows, one
- * saved by mistake wrote a blank over the real link.
- */
-internal fun adminSocialRows(body: String): List<Triple<String, String, Boolean>>? = adminSocialRowsAt(body)?.map { Triple(it.kind, it.url, it.enabled) }
-
-/** One row with the time it was last saved (audit 19 M-09: the server's «updated_at» was dropped). */
-internal data class AdminSocialRow(val kind: String, val url: String, val enabled: Boolean, val updatedAt: java.time.Instant?)
-
-internal fun adminSocialRowsAt(body: String): List<AdminSocialRow>? {
-    val rows = runCatching { Json.parseToJsonElement(body) as JsonArray }.getOrNull() ?: return null
-    return rows.mapNotNull { e ->
-        val o = e as? JsonObject ?: return@mapNotNull null
-        val kind = (o["kind"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
-        AdminSocialRow(kind, (o["url"] as? JsonPrimitive)?.contentOrNull.orEmpty(), (o["enabled"] as? JsonPrimitive)?.booleanOrNull == true,
-            (o["updated_at"] as? JsonPrimitive)?.contentOrNull?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() })
-    }
-}
 
 /**
  * «حسابات سبّاق» (0032): the link of each social account and whether drivers see it. Each row is
@@ -125,8 +102,7 @@ internal fun AdminSocialLinksSection(session: AdminSession) {
         scope.launch {
             saving = kind
             AdminRepository.setSocialLink(kind, url.ifEmpty { null }, on).fold({ body ->
-                val o = runCatching { Json.parseToJsonElement(body) as JsonObject }.getOrNull()
-                if ((o?.get("ok") as? JsonPrimitive)?.booleanOrNull == true) {
+                if (app.sabbaq.admin.adminReply(body).ok == true) {
                     notice = success(if (ar) "حُفظ رابط ${SocialLinks.label(kind)}." else "${SocialLinks.label(kind)} link saved.")
                     // The administration app keeps no drivers' cache of the links (audit 19 D-04): the saved state is the server's.
                     savedUrls[kind] = url; savedOn[kind] = on; savedAt[kind] = java.time.Instant.now()

@@ -1,6 +1,7 @@
 package app.sabbaq.ui.admin
 
 import app.sabbaq.admin.AdminPayments
+import app.sabbaq.admin.adminSocialRows
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

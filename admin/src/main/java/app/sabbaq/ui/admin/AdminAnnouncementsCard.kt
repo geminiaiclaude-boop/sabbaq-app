@@ -36,6 +36,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import app.sabbaq.LocaleManager
 import app.sabbaq.admin.AdminRepository
+import app.sabbaq.admin.AnnouncementReplies
+import app.sabbaq.admin.SentAnnouncement
 import app.sabbaq.notifications.Announcement
 import app.sabbaq.notifications.AnnouncementButton
 import app.sabbaq.notifications.Announcements
@@ -46,33 +48,8 @@ import app.sabbaq.ui.SabbaqCard
 import app.sabbaq.ui.announcementIcon
 import app.sabbaq.ui.openAnnouncementLink
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.longOrNull
-import java.time.Instant
-
-/** A sent announcement as the administration lists it, with how many accounts saw it and tapped a button. */
-internal data class SentAnnouncement(val item: Announcement, val audience: String, val live: Boolean, val endsAt: Instant?, val shown: Long, val clicked: Long,
-    val driverName: String? = null,
-    /** Published for a later start (0123): drivers see it from [startsAt]. */
-    val scheduled: Boolean = false, val startsAt: Instant? = null)
 
 internal object AdminAnnouncements {
-    fun parse(body: String): List<SentAnnouncement> = runCatching { Json.parseToJsonElement(body) as JsonArray }.getOrNull().orEmpty().mapNotNull { e ->
-        val o = e as? JsonObject ?: return@mapNotNull null
-        fun s(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
-        fun n(k: String) = (o[k] as? JsonPrimitive)?.longOrNull ?: s(k)?.toLongOrNull() ?: 0L
-        val item = Announcements.parseOne(o) ?: return@mapNotNull null
-        SentAnnouncement(item, s("audience") ?: "all", (o["live"] as? JsonPrimitive)?.booleanOrNull == true,
-            s("ends_at")?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() }, n("shown"), n("clicked"),
-            s("driver_name"), (o["scheduled"] as? JsonPrimitive)?.booleanOrNull == true,
-            s("starts_at")?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() })
-    }
-
     fun audienceLabel(code: String): String {
         val ar = LocaleManager.isArabic()
         return when (code) {
@@ -153,7 +130,7 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
     LaunchedEffect(audience) { reach = null; AdminRepository.announcementAudienceCount(audience).onSuccess { reach = it } }
     LaunchedEffect(reload) {
         loadFailed = false
-        AdminRepository.announcementsBody().fold({ sent = AdminAnnouncements.parse(it) },
+        AdminRepository.announcementsBody().fold({ sent = AnnouncementReplies.sent(it) },
             { loadFailed = true; notice = session.failureOf(it, if (ar) "تعذر تحميل الإعلانات." else "Could not load the announcements.") })
     }
 
@@ -165,8 +142,8 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
         busy = true
         val startsAt = if (later) SendTime.at(day, time) else null
         AdminRepository.publishAnnouncement(title, body, icon, audience, days, startsAt, draft.buttons.map { it.label to it.url }, publishId).fold({ res ->
-            val o = runCatching { Json.parseToJsonElement(res) as JsonObject }.getOrNull()
-            if ((o?.get("ok") as? JsonPrimitive)?.booleanOrNull == true) {
+            val reply = AnnouncementReplies.reply(res)
+            if (reply.ok == true) {
                 notice = success(when {
                     startsAt != null && ar -> "جُدول الإعلان: يظهر لكل سائق مرة واحدة عند فتحه سبّاق بعد ${formatDateTime(startsAt)}."
                     startsAt != null -> "Scheduled: each driver sees it once when opening Sabbaq after ${formatDateTime(startsAt)}."
@@ -175,7 +152,7 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
                 })
                 title = ""; body = ""; labels.clear(); urls.clear(); later = false; reload++
                 publishId = java.util.UUID.randomUUID().toString()
-            } else notice = failure(AdminAnnouncements.errorText((o?.get("error") as? JsonPrimitive)?.contentOrNull ?: "unknown"))
+            } else notice = failure(AdminAnnouncements.errorText(reply.error ?: "unknown"))
         }, { notice = session.failureOf(it, if (ar) "تعذر البث." else "Could not broadcast.") })
         busy = false
     }
@@ -299,12 +276,11 @@ internal fun AdminAnnouncementsSection(session: AdminSession) {
                     AdminRepository.stopAnnouncement(s.item.id).fold(
                         { res ->
                             // The server answers {"ok": false, "error": "not_found"} for one that ended or is gone: said, not «stopped».
-                            val o = runCatching { Json.parseToJsonElement(res) as JsonObject }.getOrNull()
-                            val ok = (o?.get("ok") as? JsonPrimitive)?.booleanOrNull
+                            val reply = AnnouncementReplies.reply(res)
                             notice = when {
-                                ok == false && (o["error"] as? JsonPrimitive)?.contentOrNull == "not_found" ->
+                                reply.ok == false && reply.error == "not_found" ->
                                     failure(if (ar) "هذا الإعلان انتهى أو لم يعد موجودًا." else "This announcement has ended or no longer exists.")
-                                ok == false -> failure(AdminAnnouncements.errorText((o["error"] as? JsonPrimitive)?.contentOrNull ?: "unknown"))
+                                reply.ok == false -> failure(AdminAnnouncements.errorText(reply.error ?: "unknown"))
                                 else -> success(if (ar) "أُوقف الإعلان." else "Stopped.")
                             }
                             reload++

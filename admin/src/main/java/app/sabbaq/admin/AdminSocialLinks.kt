@@ -1,6 +1,8 @@
 package app.sabbaq.admin
 
 import app.sabbaq.fleet.SocialLinks
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 
 /**
  * The administrator's side of «حسابات سبّاق» (audit 23 A-12): a link as it is stored (WhatsApp's tracking parameters
@@ -49,5 +51,24 @@ object AdminSocialLinks {
         "youtube" -> "https://www.youtube.com/@…"
         "telegram" -> "https://t.me/…"
         else -> "https://…"
+    }
+}
+
+/**
+ * Read in the administration layer, not the screen (Gemini 279 #87). The administration's rows (kind, link, shown), or null when the answer is not a list: shown as empty rows, one
+ * saved by mistake wrote a blank over the real link.
+ */
+internal fun adminSocialRows(body: String): List<Triple<String, String, Boolean>>? = adminSocialRowsAt(body)?.map { Triple(it.kind, it.url, it.enabled) }
+
+/** One row with the time it was last saved (audit 19 M-09: the server's «updated_at» was dropped). */
+internal data class AdminSocialRow(val kind: String, val url: String, val enabled: Boolean, val updatedAt: java.time.Instant?)
+
+internal fun adminSocialRowsAt(body: String): List<AdminSocialRow>? {
+    val rows = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(body) as kotlinx.serialization.json.JsonArray }.getOrNull() ?: return null
+    return rows.mapNotNull { e ->
+        val o = e as? kotlinx.serialization.json.JsonObject ?: return@mapNotNull null
+        val kind = (o["kind"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+        AdminSocialRow(kind, (o["url"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull.orEmpty(), (o["enabled"] as? kotlinx.serialization.json.JsonPrimitive)?.booleanOrNull == true,
+            (o["updated_at"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() })
     }
 }
