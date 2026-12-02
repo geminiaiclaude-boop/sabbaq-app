@@ -24,8 +24,10 @@ object AlarmBoost {
                 val max = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
                 val current = audio.getStreamVolume(AudioManager.STREAM_ALARM)
                 if (current < max) {
-                    // Written before the raise, so a kill right after still knows the level to give back.
-                    prefs(context).edit().putInt(KEY_SAVED, current).commit()
+                    // Kept before the raise, so a kill right after still knows the level to give back: in memory at once and
+                    // on disk in order with the later removal, off the main thread (audit 02 I-06: a synchronous write on
+                    // every accept tone, while the click retries run on the main thread).
+                    prefs(context).edit().putInt(KEY_SAVED, current).apply()
                     audio.setStreamVolume(AudioManager.STREAM_ALARM, max, 0)
                     saved = current
                 } else saved = -1
