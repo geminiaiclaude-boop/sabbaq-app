@@ -183,3 +183,18 @@ class Gemini279RefundTest {
         assertTrue(src.substringAfter("refunding?.let { r ->").substringBefore("\n    }").contains("destructive = true"))
     }
 }
+
+/** #208 (audit 21 HIGH-04): the profile before the published one comes back as a draft with the next version. */
+class Gemini279ProfileHistoryTest {
+    @Test fun n208_previous_profile_is_a_draft_above_the_published_version() {
+        val o = kotlinx.serialization.json.Json.parseToJsonElement(
+            "{\"version\":3,\"enabled\":false,\"body\":{\"id\":\"jeeny\",\"version\":3,\"packages\":[\"x\"]}}") as kotlinx.serialization.json.JsonObject
+        val (text, enabled) = AdminRepository.previousDraft(o, published = 4)!!
+        val body = kotlinx.serialization.json.Json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject
+        assertEquals("5", body["version"].toString())
+        assertEquals("\"jeeny\"", body["id"].toString())
+        assertFalse(enabled)
+        assertNull(AdminRepository.previousDraft(kotlinx.serialization.json.JsonObject(emptyMap()), 4))
+        assertTrue(java.io.File("../supabase/migrations/0192_ride_profile_history.sql").readText().contains("insert into private.ride_profile_history"))
+    }
+}

@@ -151,6 +151,22 @@ internal fun AdminProfilesSection(session: AdminSession) {
                 } }
             })
             TextButton(onClick = { guarded { reload++ } }, enabled = !loading && !publishing) { Text(stringResource(R.string.ad_profiles_refresh)) }
+            // A wrong profile reaches every phone: the one before it comes back into the editor in a tap, and is
+            // published through the same checks and confirmation (Gemini 279 #208).
+            val current = profiles?.firstOrNull { it.id == selected }
+            if (current != null) TextButton(enabled = !loading && !publishing, modifier = Modifier.testTag("admin-profile-previous"), onClick = {
+                guarded {
+                    scope.launch {
+                        AdminRepository.previousProfile(current.id, current.version).fold(
+                            onSuccess = { draft ->
+                                if (draft == null) notice = info(app.sabbaq.admin.AdminText.get(R.string.ad_profile_no_previous))
+                                else { body = draft.first; enabled = draft.second; notice = info(app.sabbaq.admin.AdminText.get(R.string.ad_profile_previous_loaded)) }
+                            },
+                            onFailure = { notice = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_prof_4)) },
+                        )
+                    }
+                }
+            }) { Text(stringResource(R.string.ad_profile_previous)) }
         }
     }
 }

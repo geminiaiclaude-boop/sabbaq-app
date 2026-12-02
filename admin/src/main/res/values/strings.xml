@@ -1103,6 +1103,9 @@
     <string name="ad_profiles_body">Profile content (JSON)</string>
     <string name="ad_profiles_publish">Publish the profile</string>
     <string name="ad_profiles_publishing">Publishing…</string>
+    <string name="ad_profile_previous">Load the previous version</string>
+    <string name="ad_profile_no_previous">No earlier version of this profile was kept.</string>
+    <string name="ad_profile_previous_loaded">The previous version is in the editor with the next version number. Check it, then publish.</string>
     <string name="ad_profiles_refresh">Refresh</string>
     <string name="ad_fo_by_app">Each ride app (24 hours)</string>
     <string name="ad_accounts_sessions_plan">%1$s accounts · %2$s sessions · limits of the Supabase plan in use</string>

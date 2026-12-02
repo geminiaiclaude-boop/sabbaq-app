@@ -297,3 +297,22 @@ select pg_temp.expect_g(not exists (select 1 from public.announcements where tit
 -- 0191 (#175): the audit line of a deleted note names its author.
 select pg_temp.expect_g((select prosrc from pg_proc where oid = 'public.admin_delete_driver_note(bigint)'::regprocedure)
     like '%''author'', v_author%', 'a deleted note''s author is in the audit line');
+
+-- 0192 (Gemini 279 #208): a published ride-app profile keeps the one it replaced, and the panel reads it back.
+reset role;
+insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
+    ('19200000-0000-0000-0000-0000000000a1', 'g192-admin@test.invalid', '{}', '{}');
+insert into public.admins (user_id) values ('19200000-0000-0000-0000-0000000000a1');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '19200000-0000-0000-0000-0000000000a1', false);
+select public.admin_upsert_profile('{"id":"g192_app","version":1,"packages":["a"],"acceptLabels":["x"],"currencyTokens":[]}'::jsonb, true);
+select pg_temp.expect_g(public.admin_profile_previous('g192_app') is null, 'a first profile has nothing before it');
+select public.admin_upsert_profile('{"id":"g192_app","version":2,"packages":["b"],"acceptLabels":["x"],"currencyTokens":[]}'::jsonb, false);
+select pg_temp.expect_g((public.admin_profile_previous('g192_app') ->> 'version')::int = 1
+    and public.admin_profile_previous('g192_app') -> 'body' -> 'packages' ->> 0 = 'a'
+    and (public.admin_profile_previous('g192_app') ->> 'enabled')::boolean, 'the replaced profile is kept with its switch');
+reset role;
+delete from private.ride_profile_history where profile = 'g192_app';
+delete from public.ride_profiles where id = 'g192_app';
+delete from public.admins where user_id = '19200000-0000-0000-0000-0000000000a1';
+delete from auth.users where id = '19200000-0000-0000-0000-0000000000a1';

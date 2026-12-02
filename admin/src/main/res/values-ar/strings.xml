@@ -1103,6 +1103,9 @@
     <string name="ad_profiles_body">محتوى الملف (JSON)</string>
     <string name="ad_profiles_publish">نشر الملف</string>
     <string name="ad_profiles_publishing">جارٍ النشر…</string>
+    <string name="ad_profile_previous">تحميل الإصدار السابق</string>
+    <string name="ad_profile_no_previous">لا إصدار سابقًا محفوظًا لهذا الملف.</string>
+    <string name="ad_profile_previous_loaded">الإصدار السابق في المحرر برقم الإصدار التالي. راجعه ثم انشره.</string>
     <string name="ad_profiles_refresh">تحديث</string>
     <string name="ad_fo_by_app">كل تطبيق رحلات (24 ساعة)</string>
     <string name="ad_accounts_sessions_plan">%1$s حساب · %2$s جلسة دخول · حدود خطة Supabase المستعملة</string>

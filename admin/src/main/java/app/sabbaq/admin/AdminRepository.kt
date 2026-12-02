@@ -1432,6 +1432,23 @@ object AdminRepository {
         return Result.success(body)
     }
 
+    /**
+     * The profile kept before the published one (0192, Gemini 279 #208), as a draft to publish again: its body with the
+     * version above [published], and its switch; null when none was kept.
+     */
+    suspend fun previousProfile(id: String, published: Int): Result<Pair<String, Boolean>?> =
+        AdminNetwork.adminRpc("admin_profile_previous", buildJsonObject { put("p_id", id) }).mapCatching { raw ->
+            val o = json.parseToJsonElement(raw) as? JsonObject ?: return@mapCatching null
+            previousDraft(o, published)
+        }
+
+    internal fun previousDraft(o: JsonObject, published: Int): Pair<String, Boolean>? {
+        val body = o["body"] as? JsonObject ?: return null
+        val next = JsonObject(body + ("version" to JsonPrimitive(published + 1)))
+        val pretty = Json { prettyPrint = true }
+        return pretty.encodeToString(JsonObject.serializer(), next) to (o.bool("enabled") ?: true)
+    }
+
     suspend fun publishProfile(body: JsonObject, enabled: Boolean): Result<Unit> =
         AdminNetwork.adminRpc("admin_upsert_profile", buildJsonObject { put("p_body", body); put("p_enabled", enabled) }).map { }
 
