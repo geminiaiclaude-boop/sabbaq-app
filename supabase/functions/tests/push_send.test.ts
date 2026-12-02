@@ -202,3 +202,12 @@ Deno.test("a secret not shaped like the database's is refused before any call to
   const res = await handler(post({}, { "x-sabbaq-push": "x" }));
   assert(res.status === 401 && fake.log.length === 0, "401, nothing asked");
 });
+
+// Gemini 279 #142: dead tokens are deleted in batches by the address's length, never one over the limit unless alone.
+Deno.test("dead tokens go in batches under the URL limit", async () => {
+  const { byLength } = await import("../push-send/index.ts");
+  const long = "t".repeat(4096);
+  const batches = byLength([long, long, "a", "b"], 6_000);
+  assert(batches.length === 3, JSON.stringify(batches.map((x: string[]) => x.length)));
+  assert(batches.every((x: string[]) => x.join(",").length <= 6_000 || x.length === 1));
+});

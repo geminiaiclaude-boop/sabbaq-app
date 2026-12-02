@@ -188,9 +188,11 @@ Deno.serve(async (req: Request) => {
         // Dead tokens forgotten 25 at a time: the filter travels in the address, and a few hundred tokens of 160
         // characters passed the URL limit, so none was ever deleted (audit 06 H-06).
         const gone = tokens.filter((_, n) => outcomes[n] === "gone").map((t) => t.token);
-        for (let i = 0; i < gone.length; i += 25) {
-          const { error } = await supabase.from("push_tokens").delete().in("token", gone.slice(i, i + 25));
-          if (error) break;
+        // Batches by the address's length, not a count (Gemini 279 #142: a token may be 4096 characters, and 25 of them
+        // passed the URL limit), and a batch refused is logged and the others still go.
+        for (const batch of byLength(gone, 6_000)) {
+          const { error } = await supabase.from("push_tokens").delete().in("token", batch);
+          if (error) logFailure("push-send", "token_delete", error.code ?? null);
         }
         const ok = outcomes.filter((o) => o === "ok").length;
         const retry = outcomes.filter((o) => o === "retry").length;
@@ -219,3 +221,17 @@ Deno.serve(async (req: Request) => {
   }
   return await work();
 });
+
+/** [items] in batches whose joined length stays under [limit] characters (one item longer than it goes alone). */
+export function byLength(items: string[], limit: number): string[][] {
+  const out: string[][] = [];
+  let batch: string[] = [];
+  let size = 0;
+  for (const item of items) {
+    if (batch.length > 0 && size + item.length + 1 > limit) { out.push(batch); batch = []; size = 0; }
+    batch.push(item);
+    size += item.length + 1;
+  }
+  if (batch.length > 0) out.push(batch);
+  return out;
+}
