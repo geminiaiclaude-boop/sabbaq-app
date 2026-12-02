@@ -387,11 +387,22 @@ data class EnginePolicy(
         /** Lists older phones (schema 1) do not know: a policy using them, or "reading", is schema 2. */
         val SCHEMA2_LISTS = setOf("verify.still_offer", "verify.active_ride", "host.offer_signal")
         /** The newest policy schema this build reads; sent with every policy request. */
-        const val SCHEMA = 15
+        const val SCHEMA = 16
 
         /** A screen profile field's «exclude» guards (schema 13, audit 08 UPG-07): older phones refuse the key. */
         fun usesSchema13(body: JsonObject): Boolean = (body["profiles"] as? kotlinx.serialization.json.JsonArray).orEmpty().any { p ->
             (p as? JsonObject)?.values.orEmpty().any { field -> (field as? JsonObject)?.containsKey("exclude") == true }
+        }
+
+        /** A profile's «bonus» or a selector's «word» (schema 16, Gemini 279 #103): older phones refuse both keys. */
+        fun usesSchema16(body: JsonObject): Boolean = (body["profiles"] as? kotlinx.serialization.json.JsonArray).orEmpty().any { p ->
+            val o = p as? JsonObject ?: return@any false
+            o.containsKey("bonus") || hasKey(o, "word")
+        }
+        private fun hasKey(e: kotlinx.serialization.json.JsonElement, key: String): Boolean = when (e) {
+            is JsonObject -> e.containsKey(key) || e.values.any { hasKey(it, key) }
+            is kotlinx.serialization.json.JsonArray -> e.any { hasKey(it, key) }
+            else -> false
         }
 
         /** How a rooted phone writes its touch (schema 14, audit 09 P0-3): older phones refuse the tap key. */
@@ -592,6 +603,7 @@ data class EnginePolicy(
             if (usesSchema14 && schema != null && schema < 14) errors += "schema_needs_14"
             val usesSchema15 = listOf("switches", "timing", "decision").any { part -> (body[part] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA15_KEYS } }
             if (usesSchema15 && schema != null && schema < 15) errors += "schema_needs_15"
+            if (usesSchema16(body) && schema != null && schema < 16) errors += "schema_needs_16"
             val code = body["code"]?.let { el -> parseCode(el, errors) }
 
             val lists = LinkedHashMap<String, Delta>()

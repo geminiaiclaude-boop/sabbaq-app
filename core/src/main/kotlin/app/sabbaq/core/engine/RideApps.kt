@@ -197,7 +197,8 @@ object RideApps {
                         (built ?: ParsedRide(provider = provider)).copy(
                             acceptNode = accept, clickX = read.clickX, clickY = read.clickY,
                             acceptViewId = runCatching { accept.viewId }.getOrNull(),
-                            price = read.price?.let { it + (built?.bonus ?: 0.0) } ?: built?.price,
+                            // The profile's bonus first, else the built-in reader's (Gemini 279 #103).
+                            price = read.price?.let { it + (read.bonus ?: built?.bonus ?: 0.0) } ?: built?.price,
                             priceSource = if (read.price != null) "profile" else built?.priceSource.orEmpty(),
                             minutes = read.minutes ?: built?.minutes,
                             // Minutes the profile read are known minutes: the built-in reader's «unknown» made the

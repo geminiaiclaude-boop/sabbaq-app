@@ -90,7 +90,7 @@ language sql immutable as $$
       "switches": ["root_tap", "turbo", "partial_reread", "learned_id_fallback", "beside_reject_fallback",
                    "missed_offer_watch", "paused_reminder", "post_click_retry", "split_fare", "trip_mode", "setup_moves", "notification_accept", "adaptive_tap_order"],
       "max_entries": 60, "max_word": 40,
-      "schema": 15,
+      "schema": 16,
       "code": {"modes": ["shadow", "live"], "api": [1, 99], "version": [1, 1000000], "max_url": 300, "max_sig": 200},
       "schema7_keys": ["semantic_cap_ms"],
       "schema8_keys": ["zone_hold_ms", "zone_holds", "zones.street_words", "zones.son_words", "unread_price_passes", "weak_accept_not_offer"],

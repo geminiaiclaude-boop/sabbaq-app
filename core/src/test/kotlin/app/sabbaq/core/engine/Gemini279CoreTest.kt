@@ -369,4 +369,26 @@ class Gemini279LexiconCacheTest {
         assertEquals("المطار", DecisionEngine.fold(airport))
         assertEquals("plain text is not copied", "abc", ArabicNormalizer.letters("abc"))
     }
+
+    /** #103: a profile's «word» matches whole words only, and its «bonus» is added to the fare it reads (schema 16). */
+    @Test fun n103_profile_word_and_bonus() {
+        assertTrue(ScreenProfiles.wholeWord("25 sar", "sar"))
+        assertFalse(ScreenProfiles.wholeWord("al ansar", "sar"))
+        val card = FakeNode(rect = app.sabbaq.core.Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode(text = "Al Ansar", rect = app.sabbaq.core.Bounds(60, 1200, 1020, 1260)),
+            FakeNode(text = "25.50 SAR", rect = app.sabbaq.core.Bounds(60, 1300, 1020, 1360)),
+            FakeNode(text = "⃁ 5.00 مكافأة", rect = app.sabbaq.core.Bounds(60, 1360, 1020, 1420)),
+            FakeNode(text = "يبعد 4 دقائق", rect = app.sabbaq.core.Bounds(60, 1450, 1020, 1510)),
+            FakeNode(text = "قبول العرض", isClickable = true, rect = app.sabbaq.core.Bounds(60, 2136, 1020, 2280))))
+        val profile = """{"version":7,"body":{"schema":16,"profiles":[{"id":"p16","app":"jeeny","mode":"live","kind":"offer",
+            "when":[{"starts":"قبول العرض"}],"accept":{"find":[{"starts":"قبول العرض"}]},
+            "price":{"find":[{"word":"sar"}],"take":"currency_number","range":[1,800]},
+            "bonus":{"find":[{"contains":"مكافأة"}],"take":"currency_number","range":[0.1,800]},
+            "minutes":{"find":[{"contains":"يبعد"}],"take":"number","range":[0,120]}}]}}"""
+        val policy = EnginePolicy.parse(kotlinx.serialization.json.Json.parseToJsonElement(profile) as JsonObject).getOrThrow()
+        val ride = RideApps.read(RideApp.JEENY, card, 2400, EngineConfig(policy = policy), null, { 0L }, minutesSettled = true, appVersion = "24.1.0")
+        assertEquals(30.5, ride?.price ?: 0.0, 0.001)
+        val old = EnginePolicy.parse(kotlinx.serialization.json.Json.parseToJsonElement(profile.replace("\"schema\":16", "\"schema\":15")) as JsonObject)
+        assertTrue("a schema-15 policy may not use them", old.isFailure)
+    }
 }

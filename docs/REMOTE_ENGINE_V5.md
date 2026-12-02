@@ -191,6 +191,7 @@ and lowers the schema (`EnginePolicy.forPackage`). Only keys listed as phone-onl
 | `retakes` | `timing` | 2 | 0–3 | أقصى مرات إعادة النقر على العرض نفسه |
 | `probe_interval_ms` | `timing` | 0 (مطفأ) | 0 أو 45–1000 | الصيغة 15: مسبار العروض في المقدمة؛ يقرأ نافذة تطبيق الرحلات حين لا يصل منه حدث خلال هذه المدة، ولا يقرأ فوق قراءة جارية ولا والنقرة تنتظر (`ForegroundOfferProbe`، `OFFER_DETECTED src=probe`). يُشغَّل بعد قياس البطارية على جوال حقيقي |
 | `three_valued_or` | `decision` | false | true أو false | الصيغة 15: في «أو» لا يكفي ما لم يُقرأ (الأجرة أو الوجهة) وحده للقبول، ويجب أن ينجح شرط مقروء؛ وبلا أي شرط مقروء يمرّ العرض. الإطفاء = القاعدة 1.5 كما قررها المالك 2026-11-13، وفي «و» لا تغيير (Gemini 279 #101) |
+| `word` (محدد) و`bonus` (حقل) | `profiles` | — | `word`: نص 1–40؛ `bonus`: كحقل الأجرة | الصيغة 16: `word` يطابق كلمات كاملة فقط («sar» لا تطابق «Ansar»)، و`bonus` يقرأ المكافأة بجانب الأرباح ويُضاف إلى الأجرة التي يقرؤها الملف كما يضيفها القارئ المدمج (Gemini 279 #103، ترحيل 0185) |
 
 النسخ بالصيغة 11 وأقدم لا تصلها؛ وحزمة محرك أقدم تأخذها بلا المفتاحين (`EnginePolicy.forPackage`). مدد الانتظار `price_hold_ms` و`bolt_price_hold_ms` و`destination_hold_ms` يضبطها `private.timing_autotune` يوميًا من قياس الميدان (`pa`، `da` في `CLICK_RESULT`)، ويعرضها `admin_timing_report`.
 

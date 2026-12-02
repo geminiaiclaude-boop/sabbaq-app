@@ -67,6 +67,8 @@ data class ScreenProfile(
     val waitSave: List<Selector> = emptyList(),
     /** Taps after the accept tap, in order: a second confirm dialog a ride app may add (up to 3 steps). */
     val afterAccept: List<Step> = emptyList(),
+    /** Schema 16 (Gemini 279 #103): the bonus beside the earnings, added to [price] as the built-in reader adds its own. */
+    val bonus: FieldRule? = null,
 ) {
     /** One follow-up tap: the first control matching [find] within [withinMs] of the previous tap. */
     data class Step(val find: List<Selector>, val withinMs: Long = 1500L)
@@ -81,6 +83,8 @@ data class ScreenProfile(
     data class Selector(
         val id: String? = null, val text: String? = null, val starts: String? = null, val contains: String? = null,
         val cls: String? = null, val clickable: Boolean? = null, val region: Pair<Double, Double>? = null, val inAccept: Boolean = false,
+        /** Schema 16 (Gemini 279 #103): these words as whole words in the text, never inside another word («sar» in «Ansar»). */
+        val word: String? = null,
     )
 
     data class AcceptRule(val find: List<Selector>, val climb: Int? = null, val maxShare: Double? = null, val point: Point = Point.TARGET)
@@ -112,8 +116,8 @@ data class ScreenProfile(
         private val CLS = Regex("^[A-Za-z0-9_.]{1,64}$")
         private val VERSION = Regex("^[0-9]{1,4}(\\.[0-9]{1,5}){0,3}$")
         val KEYS = setOf("id", "app", "versions", "mode", "kind", "when", "unless", "accept", "price", "minutes", "destination", "pickup", "confirm", "still_offer",
-            "addresses", "payment", "rating", "wait_save", "after_accept")
-        private val SELECTOR_KEYS = setOf("id", "text", "starts", "contains", "cls", "clickable", "region", "in")
+            "addresses", "payment", "rating", "wait_save", "after_accept", "bonus")
+        private val SELECTOR_KEYS = setOf("id", "text", "starts", "contains", "cls", "clickable", "region", "in", "word")
 
         fun version(raw: String?): List<Int>? = raw?.trim()?.takeIf { VERSION.matches(it) }?.split('.')?.map { it.toInt() }
 
@@ -169,6 +173,7 @@ data class ScreenProfile(
             val stillOffer = selectors(o["still_offer"], "$at:still_offer", errors)
             val addresses = field(o["addresses"], "$at:addresses", errors)
             val rating = field(o["rating"], "$at:rating", errors)
+            val bonus = field(o["bonus"], "$at:bonus", errors)
             val waitSave = selectors(o["wait_save"], "$at:wait_save", errors)
             var cash = emptyList<Selector>(); var card = emptyList<Selector>()
             o["payment"]?.let { pay ->
@@ -190,7 +195,7 @@ data class ScreenProfile(
             }
             if (errors.size > before) return null
             return ScreenProfile(id, app, from, to, mode, kind, whenAll, unless, accept, price, minutes, destination, pickup, confirm, stillOffer,
-                addresses, cash, card, rating, waitSave, steps)
+                addresses, cash, card, rating, waitSave, steps, bonus = bonus)
         }
 
         private fun field(el: JsonElement?, at: String, errors: MutableList<String>): FieldRule? {
@@ -223,7 +228,7 @@ data class ScreenProfile(
                     if (a == null || a.size != 2 || a.any { it == null || it < 0.0 || it > 1.0 } || a[0]!! >= a[1]!!) { errors += "$at[$i]:region"; null } else a[0]!! to a[1]!!
                 }
                 val inAccept = o["in"]?.let { if (str(it) == "accept") true else { errors += "$at[$i]:in"; false } } ?: false
-                Selector(id, text("text"), text("starts"), text("contains"), cls, clickable, region, inAccept)
+                Selector(id, text("text"), text("starts"), text("contains"), cls, clickable, region, inAccept, word = text("word"))
             }
         }
 
@@ -245,6 +250,8 @@ data class ProfileRead(
     /** A cash or card selector of the profile matched (ParsedRide.paymentSeen). */
     val paymentSeen: Boolean = false,
     val rating: Double? = null,
+    /** The profile's own bonus (schema 16), added to [price] by RideApps. */
+    val bonus: Double? = null,
     val waitSave: Boolean? = null,
 )
 
@@ -373,6 +380,7 @@ object ScreenProfiles {
                 }
             },
             rating = p.rating?.let { number(it, nodes, height, acceptSeen, currency) },
+            bonus = p.bonus?.let { number(it, nodes, height, acceptSeen, currency) },
             waitSave = if (p.waitSave.isEmpty()) null else p.waitSave.all { s -> nodes.any { matches(it, s, height, acceptSeen) } },
         )
     }
@@ -465,6 +473,20 @@ object ScreenProfiles {
         return out.toString()
     }
 
+    /** [w] in [text] with no letter or digit right before or after it. */
+    internal fun wholeWord(text: String, w: String): Boolean {
+        if (w.isEmpty()) return false
+        var from = 0
+        while (true) {
+            val i = text.indexOf(w, from)
+            if (i < 0) return false
+            val before = if (i == 0) ' ' else text[i - 1]
+            val after = if (i + w.length >= text.length) ' ' else text[i + w.length]
+            if (!before.isLetterOrDigit() && !after.isLetterOrDigit()) return true
+            from = i + 1
+        }
+    }
+
     /** Harakat and tatweel, folded on both sides: Jeeny writes «يبعُد», a profile «يبعد» (audit 08 UPG-06). */
     private fun silent(c: Char): Boolean = c in '\u064B'..'\u065F' || c == '\u0670' || c == '\u0640'
 
@@ -476,6 +498,7 @@ object ScreenProfiles {
         if (s.text != null && n.key != ArabicNormalizer.unify(fold(s.text))) return false
         if (s.starts != null && !n.key.startsWith(ArabicNormalizer.unify(fold(s.starts)))) return false
         if (s.contains != null && !n.key.contains(ArabicNormalizer.unify(fold(s.contains)))) return false
+        if (s.word != null && !wholeWord(n.key, ArabicNormalizer.unify(fold(s.word)))) return false
         if (s.cls != null && runCatching { n.node.className }.getOrNull()?.endsWith(s.cls) != true) return false
         if (s.clickable != null && runCatching { n.node.isClickable }.getOrDefault(false) != s.clickable) return false
         if (s.region != null) {
