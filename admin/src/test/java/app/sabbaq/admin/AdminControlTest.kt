@@ -19,13 +19,13 @@ class AdminControlTest {
             "expiring_3d":4,"pending_payments":2,"support_unread":5,"support_open":3,"learning_waiting":1,"month_approved":8,
             "month_revenue":{"SAR":123000,"JOD":2500,"USD":1},"month_codes":2}"""))
         assertEquals(40, h.drivers); assertEquals(4, h.expiring3d); assertEquals(2, h.pendingPayments)
-        assertEquals(2 + 3 + 1, h.waiting)
+        assertEquals(3, h.supportOpen); assertEquals(1, h.learningWaiting)
         assertEquals(mapOf("SAR" to 123000L, "JOD" to 2500L), h.monthRevenue)
     }
 
     @Test fun home_without_fields_is_zero_not_a_crash() {
         val h = AdminControl.home(obj("{}"))
-        assertEquals(0, h.drivers); assertEquals(0, h.waiting); assertTrue(h.monthRevenue.isEmpty())
+        assertEquals(0, h.drivers); assertEquals(0, h.pendingPayments); assertTrue(h.monthRevenue.isEmpty())
     }
 
     @Test fun revenue_keeps_valid_months_and_currencies() {

@@ -29,10 +29,7 @@ data class AdminHome(
     /** Accounts created since midnight Saudi time, and in the last 24 hours (0055; 0 from an older server). */
     val newToday: Int = 0,
     val new24h: Int = 0,
-) {
-    /** Everything that needs a decision now; the home page's «تنتظرك» list and the badges. */
-    val waiting: Int get() = pendingPayments + supportOpen + learningWaiting
-}
+)
 
 /** One currency's approved transfers in one month, by plan length. */
 data class AdminRevenueLine(val currency: String, val count: Int, val amountMinor: Long, val month1: Int, val month3: Int, val month12: Int, val other: Int)
