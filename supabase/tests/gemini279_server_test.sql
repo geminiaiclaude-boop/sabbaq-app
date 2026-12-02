@@ -278,3 +278,22 @@ select pg_temp.expect_g(not exists (select 1 from public.push_queue where driver
 delete from public.driver_notifications where title in ('Alert title', 'Broadcast');
 delete from public.admins where user_id = '19000000-0000-0000-0000-0000000000a1';
 delete from auth.users where id = '19000000-0000-0000-0000-0000000000a1';
+
+-- 0191 (Gemini 279 #167): a backslash in the drivers' search is the character itself.
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+select pg_temp.expect_g((select private.admin_driver_picked(x, 'a\b', 'all')
+    from (select gen_random_uuid() id, 'Za\bc'::text full_name, null::text phone) x), 'a name with a backslash is found by it');
+select pg_temp.expect_g(not (select private.admin_driver_picked(x, 'a\b', 'all')
+    from (select gen_random_uuid() id, 'Zabc'::text full_name, null::text phone) x), 'a backslash escapes nothing');
+
+-- 0191 (#172): an announcement stopped with no end date goes 180 days after it was made.
+insert into public.announcements (title, body, icon, audience, active, created_at)
+overriding system value values ('Stopped long ago', 'x', 'campaign', 'all', false, now() - interval '200 days');
+select private.purge_housekeeping();
+select pg_temp.expect_g(not exists (select 1 from public.announcements where title = 'Stopped long ago'),
+    'a stopped announcement with no end is purged after 180 days');
+
+-- 0191 (#175): the audit line of a deleted note names its author.
+select pg_temp.expect_g((select prosrc from pg_proc where oid = 'public.admin_delete_driver_note(bigint)'::regprocedure)
+    like '%''author'', v_author%', 'a deleted note''s author is in the audit line');
