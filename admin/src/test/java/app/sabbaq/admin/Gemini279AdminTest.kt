@@ -119,8 +119,8 @@ class Gemini279LockTest {
     private val repo = java.io.File("..").canonicalFile
     @Test fun n178_recents_hidden_on_old_android_and_the_lock_settings_offered() {
         val activity = java.io.File(repo, "admin/src/main/java/app/sabbaq/admin/AdminActivity.kt").readText()
-        assertTrue(Regex("override fun onPause\(\)[\s\S]{0,200}SDK_INT < 33\) window.addFlags\(android.view.WindowManager.LayoutParams.FLAG_SECURE\)").containsMatchIn(activity))
-        assertTrue(Regex("override fun onResume\(\)[\s\S]{0,200}SDK_INT < 33\) applySecureScreen\(this\)").containsMatchIn(activity))
+        assertTrue(Regex("""override fun onPause\(\)[\s\S]{0,200}SDK_INT < 33\) window.addFlags\(android.view.WindowManager.LayoutParams.FLAG_SECURE\)""").containsMatchIn(activity))
+        assertTrue(Regex("""override fun onResume\(\)[\s\S]{0,200}SDK_INT < 33\) applySecureScreen\(this\)""").containsMatchIn(activity))
         val panel = java.io.File(repo, "admin/src/main/java/app/sabbaq/ui/admin/AdminPanel.kt").readText()
         assertTrue(panel.contains("Settings.ACTION_SECURITY_SETTINGS") && panel.contains("\"admin-gate-security\""))
     }

@@ -105,7 +105,7 @@ class AuditReport09Test {
             val body = host.substringAfter(hot).substringBefore("\n    }\n")
             assertTrue(hot, "readerPool.execute" in body)
         }
-        assertTrue("readerPool.execute { runBookedRead(frame, abort, cfg, height) }" in host)
+        assertTrue("readerPool.execute { runBookedRead(booked, abort, cfg, height) }" in host)
         // The zone wait's decision goes to the flow with the read it was made for.
         assertTrue("decided = pre?.let { app.sabbaq.core.engine.PreDecision(ride, decideCfg, ride.provider == \"bolt\", it) }" in host)
         assertTrue("decided = decided," in host)

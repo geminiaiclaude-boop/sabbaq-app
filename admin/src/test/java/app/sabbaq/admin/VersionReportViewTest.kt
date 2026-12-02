@@ -27,14 +27,14 @@ class VersionReportViewTest {
         assertEquals(VersionReportView.Tone.GOOD, VersionReportView.verdict(row()).second)
         assertEquals(VersionReportView.Tone.BAD, VersionReportView.verdict(row(crashes = 3)).second)
         assertEquals(VersionReportView.Tone.BAD, VersionReportView.verdict(row(misses = 60)).second)
-        assertEquals(VersionReportView.Tone.BAD, VersionReportView.verdict(row(confirmed = 5)).second)
+        assertEquals(VersionReportView.Tone.BAD, VersionReportView.verdict(row(confirmed = 5, unconfirmed = 15)).second)
         val stopped = VersionReportView.verdict(row(running = false))
         assertTrue(stopped.first, "التحديث الإجباري" in stopped.first)
     }
 
     @Test fun every_number_is_named() {
         val facts = VersionReportView.facts(row()).toMap()
-        assertEquals("90% · 18 من 20 نقرة", facts["القبول المؤكد"])
+        assertEquals("90% · 18 من 20 نقرة لها نتيجة", facts["القبول المؤكد"])
         assertEquals("4 أجهزة · 4 سائقين", facts["الأجهزة والسائقون"])
         assertTrue(facts.getValue("إيقاف أندرويد لسبّاق"), "0.1 لكل جهاز يوميًا" in facts.getValue("إيقاف أندرويد لسبّاق"))
     }

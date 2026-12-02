@@ -240,7 +240,7 @@ class AuditReport03Test {
     @Test fun n04_receipt_photo_on_android_8() {
         val r = src("app/sabbaq/payments/ReceiptImage.kt")
         assertTrue("catch (_: OutOfMemoryError)" in r)
-        assertTrue("/ sample > MAX_SIDE * 2) sample *= 2" in r)
+        assertTrue("/ sample > MAX_SIDE) sample *= 2" in r)  // Gemini 279 #2: decoded at the bound
         assertTrue("TAG_ORIENTATION" in r)
     }
 

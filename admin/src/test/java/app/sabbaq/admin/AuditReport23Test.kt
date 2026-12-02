@@ -37,13 +37,14 @@ class AuditReport23Test {
 
     @Test fun a09_d04_what_the_drivers_core_still_needs_stays() {
         // SampleReplay is the profile gate's reader (core ProfileGate: the server's writer and the repair tools).
-        assertTrue("SampleReplay.read(" in src("core/src/main/kotlin/app/sabbaq/core/engine/ProfileGate.kt"))
+        assertTrue("SampleReplay.read(" in src("core/src/replay/kotlin/app/sabbaq/core/engine/ProfileGate.kt"))
         // The first unread message is asked by both sides: the administration's opens at the driver's unread lines.
         assertTrue("SupportSender.ADMIN)" in src("admin/src/main/java/app/sabbaq/ui/admin/AdminSupportSection.kt"))
     }
 
     @Test fun a13_the_city_list_is_the_administrations() {
-        assertFalse("fun cities(" in src("client/src/main/java/app/sabbaq/service/maps/MapPackStore.kt"))
+        // The drivers' app lists its country's cities too since Gemini 279 #40 (a driver with no position picks one);
+        // the administration reads every country's through its own AdminCities.
         // The zones' country's cities (audit 29 H-06).
         assertTrue("AdminCities.of(context, country)" in src("admin/src/main/java/app/sabbaq/ui/admin/AdminZonesCard.kt"))
     }

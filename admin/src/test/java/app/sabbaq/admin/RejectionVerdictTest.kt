@@ -33,6 +33,7 @@ class RejectionVerdictTest {
 
     /** Gemini 279 #107: most rejections by the payment condition are named. */
     @Test fun payment_most_is_named() {
+        fun t(r: String, n: Long) = RejectionVerdict.Tally(r, n)
         assertEquals(RejectionVerdict.Verdict.PAYMENT_MOST, RejectionVerdict.verdict(listOf(t("payment_not_cash", 12), t("failed_price.p-lo-50-cur", 3))))
         assertEquals(RejectionVerdict.Verdict.NORMAL, RejectionVerdict.verdict(listOf(t("payment_not_cash", 2), t("failed_price.p-lo-50-cur", 40))))
     }

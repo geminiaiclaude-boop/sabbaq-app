@@ -199,15 +199,17 @@ class AuditReport04Test {
             .filter { it.isFile && it.extension == "kt" && "/ui/" !in it.invariantSeparatorsPath }
             .joinToString("\n") { it.readText() }
         val screens = listOf(
-            src("app/sabbaq/ui/LoginScreen.kt").let { s ->
-                listOf("internal fun licenseErrorMessage(", "internal fun activationErrorMessage(", "internal object TrialError").joinToString("\n") { s.substringAfter(it).substringBefore("\n}\n") }
+            // The licence and activation words read the failure's code first since Gemini 279 #18: fewer sentences match.
+            src("app/sabbaq/ui/LoginCards.kt").let { s ->
+                listOf("internal fun licenseErrorMessage(", "internal fun activationErrorMessage(").joinToString("\n") { s.substringAfter(it, "").substringBefore("\n}\n") }
             },
-            src("app/sabbaq/ui/SubscriptionScreen.kt").let { s ->
-                listOf("fun subscriptionRequestError(", "fun directCodeError(").joinToString("\n") { s.substringAfter(it, "").substringBefore("\n}\n") }
+            src("app/sabbaq/ui/LoginScreen.kt").let { s -> s.substringAfter("internal object TrialError", "").substringBefore("\n}\n") },
+            src("app/sabbaq/ui/AccountCards.kt").let { s ->
+                listOf("internal fun subscriptionRequestError(", "internal fun directCodeError(").joinToString("\n") { s.substringAfter(it, "").substringBefore("\n}\n") }
             },
         ).joinToString("\n")
         val matched = Regex("\"([^\"\\n]*[\\u0600-\\u06FF][^\"\\n]*)\"(?=\\s*(,|->|\\)))").findAll(screens).map { it.groupValues[1] }.toSet()
-        assertTrue("found the matched sentences", matched.size >= 8)
+        assertTrue("found the matched sentences", matched.size >= 3)
         val missing = matched.filter { it !in producers }
         assertTrue("sentences no code produces any more: $missing", missing.isEmpty())
     }
@@ -222,7 +224,10 @@ class AuditReport04Test {
 
     /** 5.3: the drawer's subscription loop does not run signed out. */
     @Test fun r5_3_drawer_loop_only_signed_in() {
-        assertTrue("if (!isAuthenticated) { value = null; return@produceState }" in src("app/sabbaq/ui/MainActivity.kt"))
+        // No loop at all since Gemini 279 #73: the licence answer as it arrives, nothing shown signed out.
+        val main = src("app/sabbaq/ui/MainActivity.kt")
+        assertTrue("val snapshot = if (isAuthenticated) live else null" in main)
+        assertTrue("SupabaseClient.subscriptionUpdates.collectAsState()" in main)
     }
 
     /** 5.4: the network probe connects to the backend's own port. */

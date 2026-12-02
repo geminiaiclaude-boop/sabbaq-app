@@ -239,7 +239,7 @@ class UiFullReviewTest {
         assertEquals(TrialError.Kind.RELOGIN, TrialError.kind("انتهت الجلسة؛ سجّل الدخول من جديد"))
         assertEquals("a coded server text is shown as it is", TrialError.Kind.CODED,
             TrialError.kind("الخدمة غير متاحة مؤقتًا. حاول مجددًا بعد قليل. [SRV-503]"))
-        assertEquals(TrialError.Kind.GENERIC, TrialError.kind(null))
+        assertEquals(TrialError.Kind.GENERIC, TrialError.kind(null as String?))
     }
 
     /** #13: the sign-in journey and the device move outlive a recreated screen (one model per activity). */
@@ -424,7 +424,9 @@ class UiFullReviewTest {
     @Test fun n45_platform_presence_reads_again() {
         val platforms = src("ui/SupportedPlatforms.kt")
         assertFalse("remember { runCatching { SupportedPlatforms.presence(context) }" in platforms)
-        assertTrue("LifecycleEvent.ON_RESUME) { presence = read() }" in platforms.replace("Lifecycle.Event", "LifecycleEvent"))
+        // Read on the IO threads at start and on every return since Gemini 279 #78.
+        assertTrue("LifecycleEvent.ON_RESUME) { resumes++ }" in platforms.replace("Lifecycle.Event", "LifecycleEvent"))
+        assertTrue("produceState(emptyMap(), detect, resumes) { value = read() }" in platforms)
         assertEquals(2, Regex("rememberPresence\\(").findAll(platforms).count() - 1)
     }
 }

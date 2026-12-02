@@ -13,7 +13,8 @@ class ForcedUpdateLoginTest {
     private val login = app.sabbaq.SplitSources.read("src/main/java/app/sabbaq/ui/LoginScreen.kt")
 
     @Test fun the_update_message_names_the_installed_version() {
-        assertTrue(login.contains("\"يلزم تحديث التطبيق قبل استخدام الخدمة\" -> updateRequiredMessage(context)"))
+        // By the failure's code since Gemini 279 #18, not by the sentence.
+        assertTrue(login.contains("ClientFailure.UPDATE_REQUIRED -> updateRequiredMessage(context)"))
         assertTrue(login.contains("R.string.login_err_update_required_v,") && login.contains("R.string.login_err_update_required_vv,"))
     }
 

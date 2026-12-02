@@ -18,7 +18,7 @@ class TapWaitsTelemetryTest {
             listOf("frame.afterPriceHold(pricePart, destinationPart)", "frame.afterZoneHold(zoneHold)", "frame.afterReread(delays[frame.rereads])").all { it in host })
         assertTrue("the deciding frame's log goes to the tap", "booked = result, rereads = frame.rereads," in host && "waits = frame.waits.arrived(result.parsed, elapsed)" in host)
         assertTrue("with the read time and the smart delay", "waits.detail(parseMs, action.pending.delayMs)" in host)
-        assertTrue("after the ladder's words", "app.sabbaq.core.engine.WaitLog.join(ladderDetail(), it)" in host)
+        assertTrue("after the ladder's words", "app.sabbaq.core.engine.WaitLog.join(ladderDetail(), app.sabbaq.core.engine.WaitLog.endToEnd(eventLagMs, sinceFrame) + it + aimed)" in host)
     }
 
     @Test fun the_package_s_tap_carries_its_waits() {

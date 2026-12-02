@@ -38,6 +38,8 @@ class ReceiptOnce {
     // Raised by [abandon]: an upload asked for before it (waiting for the lock, or on its way) removes what it stored
     // (audit 03 M-04: it got the lock after the abandon and left the photo in the bucket).
     private val generation = java.util.concurrent.atomic.AtomicInteger()
+    // The abandoning card's own delete, for an upload already on its way that was asked without one.
+    @Volatile private var abandonDelete: (suspend (String) -> Unit)? = null
 
     suspend fun path(bytes: ByteArray, upload: suspend (ByteArray) -> Result<String>): Result<String> = path(bytes, upload, null)
 
@@ -64,7 +66,7 @@ class ReceiptOnce {
         val uploaded = result.getOrNull() ?: return result
         // Abandoned while it uploaded: what it stored is no request's photo, and goes now.
         if (generation.get() != asked) {
-            if (delete != null) runCatching { delete(uploaded) }
+            (delete ?: abandonDelete)?.let { d -> runCatching { d(uploaded) } }
             return Result.failure(IllegalStateException("abandoned"))
         }
         // The replaced photo was never part of a request: nothing would ever remove it otherwise.
@@ -80,6 +82,7 @@ class ReceiptOnce {
     suspend fun abandon(delete: suspend (String) -> Unit) {
         // After an upload still on its way (audit 03 M-04): read before it ended, the path was null, and the photo the
         // upload then stored stayed in the bucket with nothing to remove it.
+        abandonDelete = delete
         generation.incrementAndGet()
         val stored = mutex.withLock { path?.also { photo = null; path = null } } ?: return
         runCatching { delete(stored) }

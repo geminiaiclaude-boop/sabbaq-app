@@ -91,7 +91,8 @@ class DriverWithoutAdminTest {
 
     @Test fun the_panels_helpers_live_in_the_admin_app() {
         val core = kotlin("core/src/main/kotlin") + kotlin("core/src/jvm/kotlin") + kotlin("core/src/js/kotlin")
-        val gone = Regex("""\b(fun summarize\(tallies|enum class Verdict|class Tally\(|fun parseMoney|fun cleanIban|fun cleanCliq|fun ibanChecksumOk|fun normalize\(kind|fun example\(kind|fun numberLink|fun cities\(context|fun writeCategories|fun value\(key: String\): Long|last_signed_in_admin|AUTH-NOT-ADMIN|accountRules = false)""")
+        // MapPackStore.cities is the driver's own since Gemini 279 #40 (a driver with no position picks a city).
+        val gone = Regex("""\b(fun summarize\(tallies|enum class Verdict|class Tally\(|fun parseMoney|fun cleanIban|fun cleanCliq|fun ibanChecksumOk|fun normalize\(kind|fun example\(kind|fun numberLink|fun writeCategories|fun value\(key: String\): Long|last_signed_in_admin|AUTH-NOT-ADMIN|accountRules = false)""")
         val offenders = (shared + core).filter { gone.containsMatchIn(it.readText()) }.map { it.relativeTo(repo).invariantSeparatorsPath }
         assertEquals(emptyList<String>(), offenders)
     }
@@ -108,7 +109,9 @@ class DriverWithoutAdminTest {
         // merged components are removed; no accessibility, overlay, foreground service or installs.
         // Declared ones only: a merged library component removed with tools:node="remove" is not a service of the app.
         val services = Regex("""<service\s+android:name="([^"]+)"([^>]*)>""").findAll(admin).filterNot { "tools:node=\"remove\"" in it.groupValues[2] }.map { it.groupValues[1] }.toList()
-        assertEquals(listOf("app.sabbaq.admin.AdminInboxJob"), services)
+        // And AppCompat's locale holder, declared off so LocaleManager keeps the language (Gemini 279 #23).
+        assertEquals(listOf("app.sabbaq.admin.AdminInboxJob", "androidx.appcompat.app.AppLocalesMetadataHolderService"), services)
+        assertTrue(admin.substringAfter("AppLocalesMetadataHolderService").substringBefore("</service>").contains("android:enabled=\"false\""))
         assertTrue("android.permission.BIND_JOB_SERVICE" in admin)
         // The push library is not merged at all: the drivers' app depends on it, not the shared code (audit 05 I-01).
         assertFalse("com.google.firebase" in admin)

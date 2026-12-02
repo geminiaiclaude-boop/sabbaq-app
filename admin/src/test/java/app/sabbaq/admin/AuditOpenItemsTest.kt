@@ -22,7 +22,8 @@ class AuditOpenItemsTest {
         // Every keyed card but the header is behind a tab: none is missed when a new card is added.
         val keys = Regex("""item\(key = "([a-z_]+)"\)""").findAll(page).map { it.groupValues[1] }.toList() - setOf("loading", "header")
         assertTrue(keys.size >= 14)
-        for (k in keys) assertTrue(k, Regex("""tab\.shows\(DriverPageTab\.[A-Z]+\)\) item\(key = "$k"\)""").containsMatchIn(page))
+        for (k in keys) assertTrue(k, Regex("""tab\.shows\(DriverPageTab\.[A-Z]+\)(?: &&[^
+]*?)?\) item\(key = "$k"\)""").containsMatchIn(page))
     }
 
     /** §7.3أ: a reply shows at once in words of its own state, keeps its id for a retry, and the field is free meanwhile. */

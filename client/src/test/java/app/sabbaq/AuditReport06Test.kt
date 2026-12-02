@@ -22,8 +22,8 @@ class AuditReport06Test {
     /** H-06: dead tokens are deleted in small batches, a 401 is retried with a fresh token, and connections are bounded. */
     @Test fun h06_push_send() {
         val s = fn("push-send")
-        assertTrue("gone.slice(i, i + 25)" in s)
-        assertTrue("if (again.length > 0 && cachedToken === null)" in s)
+        assertTrue("byLength(gone, 6_000)" in s)  // Gemini 279 #142: batched by the address's length
+        assertTrue("if (again.length > 0) {" in s && "if (fresh === bearer) throw" in s)  // #5: every row retries with a fresh token
         assertTrue("4, (item) => (async () => {" in s)
         assertTrue(".gt(\"token\", last)" in s)
         assertFalse(".range(from, from + 999)" in s)

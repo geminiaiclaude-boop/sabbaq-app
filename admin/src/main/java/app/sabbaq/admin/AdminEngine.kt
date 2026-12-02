@@ -377,6 +377,7 @@ object AdminEngine {
         "post_click_suppress_ms" -> t.postClickSuppressMs; "global_click_cooldown_ms" -> t.globalClickCooldownMs
         "late_capture_delay_ms" -> t.lateCaptureDelayMs; "turbo_same_offer_ms" -> t.turboSameOfferMs
         "price_hold_ms" -> t.priceHoldMs
+        "probe_interval_ms" -> t.probeIntervalMs
         "bolt_price_hold_ms" -> t.boltPriceHoldMs
         "click_retry_gap_ms" -> t.clickRetryGapMs
         "click_retry_window_ms" -> t.clickRetryWindowMs

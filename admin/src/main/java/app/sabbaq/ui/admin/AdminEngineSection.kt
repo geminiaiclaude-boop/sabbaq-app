@@ -550,7 +550,7 @@ private fun ShadowComparisonCard() {
     LaunchedEffect(days, reload) { rows = null; rows = AdminEngine.shadowReport(days * 24) }
     Text(stringResource(R.string.ad_engine_shadow_title), style = MaterialTheme.typography.labelLarge)
     Text(stringResource(R.string.ad_engine_shadow_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(1, 7).forEach { d -> SabbaqChip(selected = days == d, onClick = { days = d }, label = { Text(stringResource(if (d == 1) R.string.ad_engine_shadow_day else R.string.ad_engine_shadow_week)) }) }
     }
     val r = rows ?: return Text(stringResource(R.string.ad_engine_shadow_loading), style = MaterialTheme.typography.bodySmall)

@@ -26,7 +26,8 @@ object VersionReportView {
      * With no outcome reported, the older reading: confirmed of taps, or of matched offers before 0093.
      */
     fun acceptRate(v: AdminFleet.VersionRow): Int? =
-        if (v.confirmed + v.unconfirmed > 0) pct(v.confirmed, v.confirmed + v.unconfirmed) else pct(v.confirmed, v.taps ?: v.accepted)
+        // A row from before 0093 has no taps and no unconfirmed count (0 there is «not counted»): of the matched offers.
+        if (v.taps != null && v.confirmed + v.unconfirmed > 0) pct(v.confirmed, v.confirmed + v.unconfirmed) else pct(v.confirmed, v.taps ?: v.accepted)
 
     fun readRate(v: AdminFleet.VersionRow): Int? = pct(offers(v), offers(v) + v.readMisses)
 
@@ -66,7 +67,7 @@ object VersionReportView {
             t("الأجهزة والسائقون", "Devices and drivers") to t("${app.sabbaq.ui.ArabicCount.devices(v.devices)} · ${app.sabbaq.ui.ArabicCount.drivers(v.drivers.toInt())}", "${v.devices} devices · ${v.drivers} drivers"),
             t("قراءة الطلبات", "Offers read") to (readRate(v)?.let { "$it%" } ?: "—") + t(" · فاتت ${v.readMisses}", " · ${v.readMisses} missed"),
             t("القبول المؤكد", "Confirmed accepts") to (acceptRate(v)?.let { "$it%" } ?: "—") +
-                (if (v.confirmed + v.unconfirmed > 0) t(" · ${v.confirmed} من ${v.confirmed + v.unconfirmed} نقرة لها نتيجة", " · ${v.confirmed} of ${v.confirmed + v.unconfirmed} taps with an outcome")
+                (if (v.taps != null && v.confirmed + v.unconfirmed > 0) t(" · ${v.confirmed} من ${v.confirmed + v.unconfirmed} نقرة لها نتيجة", " · ${v.confirmed} of ${v.confirmed + v.unconfirmed} taps with an outcome")
                  else if (v.taps != null) t(" · ${v.confirmed} من $taps نقرة", " · ${v.confirmed} of $taps taps") else t(" · ${v.confirmed} من $taps طلب مطابق", " · ${v.confirmed} of $taps matched")),
             // The taps that ended unconfirmed and the screens that were not offers (DEAD-03: read and never shown).
             t("نقرات لم تتأكد", "Taps not confirmed") to v.unconfirmed.toString(),
