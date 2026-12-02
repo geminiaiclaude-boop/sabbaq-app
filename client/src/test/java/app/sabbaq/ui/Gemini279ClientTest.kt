@@ -174,3 +174,14 @@ class Gemini279ResumeTest {
         org.junit.Assert.assertTrue(java.io.File(repo, "client/src/main/java/app/sabbaq/ui/ResumeTick.kt").readText().contains("Lifecycle.Event.ON_RESUME"))
     }
 }
+
+/** #258 (audit 32-07): a zone list that cannot be read is said in the diagnosis card, not only on the zones page. */
+class Gemini279ZoneListWarningTest {
+    @org.junit.Test fun n258_a_broken_zone_list_is_named() {
+        org.junit.Assert.assertEquals(app.sabbaq.R.string.zp_list_broken, zoneProblem("not json"))
+        org.junit.Assert.assertEquals(app.sabbaq.R.string.zp_list_partly_broken,
+            zoneProblem("""[{"points":[[1,1],[1,2],[2,2]]},{"points":[[1,1]]}]"""))
+        org.junit.Assert.assertNull(zoneProblem("""[{"points":[[1,1],[1,2],[2,2]]}]"""))
+        org.junit.Assert.assertNull(zoneProblem("[]"))
+    }
+}

@@ -37,6 +37,7 @@ internal fun DiagnosisCard(onAction: (DiagnosisAction) -> Unit, modifier: Modifi
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("diagnosis-${verdict.code}"))
             CoexistenceNotice(onOpenA11y = { onAction(DiagnosisAction.ACCESSIBILITY) })
+            ZoneListWarning(onAction)
             NextOfferInspectorRow(onSupport = { onAction(DiagnosisAction.SUPPORT) })
             if (action != DiagnosisAction.NONE) {
                 TextButton(onClick = { onAction(action) }, modifier = Modifier.testTag("diagnosis-action")) {
@@ -52,6 +53,30 @@ internal fun DiagnosisCard(onAction: (DiagnosisAction) -> Unit, modifier: Modifi
             }
         }
     }
+}
+
+/**
+ * A zone list that cannot be read works as if it were off (rule 1.5: never a rejection); said here too, not only on the
+ * zones page, so a driver asking «why» sees it (Gemini 279 #258).
+ */
+@Composable
+private fun ZoneListWarning(onAction: (DiagnosisAction) -> Unit) {
+    val cfg = app.sabbaq.Settings.engineConfig
+    val lists = listOfNotNull(
+        if (cfg.destZonesEnabled) zoneProblem(cfg.destZonesJson)?.let { it to DiagnosisAction.ZONES_GO } else null,
+        if (cfg.destExcludeZonesEnabled) zoneProblem(cfg.destExcludeZonesJson)?.let { it to DiagnosisAction.ZONES_AVOID } else null,
+    )
+    lists.forEach { (text, action) ->
+        Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.testTag("diagnosis-zone-list"))
+        TextButton(onClick = { onAction(action) }) { Text(stringResource(R.string.diag_action_conditions)) }
+    }
+}
+
+internal fun zoneProblem(json: String): Int? = when (app.sabbaq.core.engine.zones.ZoneIntegrity.of(json)) {
+    app.sabbaq.core.engine.zones.ZoneIntegrity.CORRUPT -> R.string.zp_list_broken
+    app.sabbaq.core.engine.zones.ZoneIntegrity.PARTIAL -> R.string.zp_list_partly_broken
+    else -> null
 }
 
 internal fun diagnosisAction(v: FunnelVerdict): DiagnosisAction = when {
