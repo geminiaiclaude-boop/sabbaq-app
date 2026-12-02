@@ -163,3 +163,14 @@ class PolicyTransientTest {
         assert(!repo.transient(IllegalStateException("bad policy value")))
     }
 }
+
+/** #266, #277 (audits 33-06, 33-18): the speed badge and the period's numbers are read again when the driver returns. */
+class Gemini279ResumeTest {
+    private val repo = java.io.File("..").canonicalFile
+    @org.junit.Test fun n266_n277_cards_follow_the_return_to_the_app() {
+        for (f in listOf("client/src/main/java/app/sabbaq/ui/CoexistenceUi.kt", "client/src/main/java/app/sabbaq/ui/ValueBackedRenewalCard.kt")) {
+            org.junit.Assert.assertTrue(f, java.io.File(repo, f).readText().contains("remember(rememberResumeTick())"))
+        }
+        org.junit.Assert.assertTrue(java.io.File(repo, "client/src/main/java/app/sabbaq/ui/ResumeTick.kt").readText().contains("Lifecycle.Event.ON_RESUME"))
+    }
+}

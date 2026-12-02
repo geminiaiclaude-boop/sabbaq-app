@@ -14,7 +14,7 @@ import app.sabbaq.core.RenewalValueSummary
 /** «ما حقّقه لك سبّاق» (audit 33-18): this phone's own numbers, shown only when there is something real to say. */
 @Composable
 internal fun ValueBackedRenewalCard(modifier: Modifier = Modifier) {
-    val s = remember { RenewalValueSummary.of(app.sabbaq.stats.OfferStatsStore.lastDays(30)) } ?: return
+    val s = remember(rememberResumeTick()) { RenewalValueSummary.of(app.sabbaq.stats.OfferStatsStore.lastDays(30)) } ?: return
     val fare = if (s.fares % 1.0 == 0.0) s.fares.toLong().toString() else app.sabbaq.core.Platform.fixed(s.fares, 2)
     SabbaqCard(title = stringResource(R.string.val_title, s.days), modifier = modifier.testTag("value-card")) {
         Column {

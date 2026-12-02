@@ -37,7 +37,7 @@ internal fun CoexistenceNotice(onOpenA11y: () -> Unit) {
 /** «⚡ سرعة سبّاق على جوالك: N م.ث» from the last taps; nothing before three taps. */
 @Composable
 internal fun AcceptSpeedBadge(modifier: Modifier = Modifier) {
-    val median = remember { CoexistenceAdvisor.speed.medianMs() } ?: return
+    val median = remember(rememberResumeTick()) { CoexistenceAdvisor.speed.medianMs() } ?: return
     Text(stringResource(R.string.speed_badge, median.toInt()), style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.primary, modifier = modifier.testTag("speed-badge"))
 }
