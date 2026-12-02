@@ -11,13 +11,15 @@ import java.io.File
  * confirmed of matched offers, raw maker codes and raw exit codes («low_memory»).
  */
 class VersionReportViewTest {
-    private fun row(running: Boolean? = true, taps: Long? = 20, confirmed: Long = 18, crashes: Long = 0, misses: Long = 2) =
-        AdminFleet.VersionRow("2.0.4-20261117.1000", devices = 4, drivers = 4, accepted = 40, confirmed = confirmed, unconfirmed = 2,
+    private fun row(running: Boolean? = true, taps: Long? = 20, confirmed: Long = 18, crashes: Long = 0, misses: Long = 2, unconfirmed: Long = 2) =
+        AdminFleet.VersionRow("2.0.4-20261117.1000", devices = 4, drivers = 4, accepted = 40, confirmed = confirmed, unconfirmed = unconfirmed,
             readMisses = misses, rejected = 100, crashes = crashes, systemKills = 2, tapP50Ms = 110, running = running, offers = 140, taps = taps)
 
     @Test fun the_accept_rate_is_confirmed_of_taps() {
         assertEquals(90, VersionReportView.acceptRate(row()))
-        assertEquals("before 0093, of matched offers", 45, VersionReportView.acceptRate(row(taps = null)))
+        assertEquals("before 0093, of matched offers", 45, VersionReportView.acceptRate(row(taps = null, unconfirmed = 0)))
+        // Gemini 279 #140: of the taps with an outcome, as every admin page; taps with none yet do not count against it.
+        assertEquals(90, VersionReportView.acceptRate(row(taps = 40)))
         assertEquals(99, VersionReportView.readRate(row()))
     }
 

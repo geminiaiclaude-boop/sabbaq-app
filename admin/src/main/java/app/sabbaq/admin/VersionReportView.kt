@@ -20,8 +20,13 @@ object VersionReportView {
     /** Offers this build read: from 0093 its real offers, before it the decisions it reached. */
     private fun offers(v: AdminFleet.VersionRow) = v.offers ?: (v.accepted + v.rejected)
 
-    /** The accept rate: confirmed of taps; before 0093 confirmed of matched offers, the nearest the server gave. */
-    fun acceptRate(v: AdminFleet.VersionRow): Int? = pct(v.confirmed, v.taps ?: v.accepted)
+    /**
+     * The accept rate as every admin page measures it (Gemini 279 #140): confirmed of the taps with an outcome (confirmed
+     * and not confirmed). Taps still waiting or lost before an answer counted against the build here and nowhere else.
+     * With no outcome reported, the older reading: confirmed of taps, or of matched offers before 0093.
+     */
+    fun acceptRate(v: AdminFleet.VersionRow): Int? =
+        if (v.confirmed + v.unconfirmed > 0) pct(v.confirmed, v.confirmed + v.unconfirmed) else pct(v.confirmed, v.taps ?: v.accepted)
 
     fun readRate(v: AdminFleet.VersionRow): Int? = pct(offers(v), offers(v) + v.readMisses)
 
@@ -40,7 +45,7 @@ object VersionReportView {
         if (v.running == false) return t("أوقفها التحديث الإجباري: لا تقبل شيئًا حتى يحدّث سائقوها.",
             "Stopped by the forced update: it accepts nothing until its drivers update.") to Tone.NONE
         val read = readRate(v)
-        val accept = acceptRate(v)?.takeIf { (v.taps ?: v.accepted) >= AdminMath.MIN_TAPS }
+        val accept = acceptRate(v)?.takeIf { maxOf(v.confirmed + v.unconfirmed, v.taps ?: v.accepted) >= AdminMath.MIN_TAPS }
         val kills = killsPerDeviceDay(v)
         return when {
             v.crashes > 0 -> t("فيها ${v.crashes} انهيار: عطل يحتاج إصلاحًا.", "${v.crashes} crashes: a fault to fix.") to Tone.BAD
@@ -61,7 +66,8 @@ object VersionReportView {
             t("الأجهزة والسائقون", "Devices and drivers") to t("${app.sabbaq.ui.ArabicCount.devices(v.devices)} · ${app.sabbaq.ui.ArabicCount.drivers(v.drivers.toInt())}", "${v.devices} devices · ${v.drivers} drivers"),
             t("قراءة الطلبات", "Offers read") to (readRate(v)?.let { "$it%" } ?: "—") + t(" · فاتت ${v.readMisses}", " · ${v.readMisses} missed"),
             t("القبول المؤكد", "Confirmed accepts") to (acceptRate(v)?.let { "$it%" } ?: "—") +
-                (if (v.taps != null) t(" · ${v.confirmed} من $taps نقرة", " · ${v.confirmed} of $taps taps") else t(" · ${v.confirmed} من $taps طلب مطابق", " · ${v.confirmed} of $taps matched")),
+                (if (v.confirmed + v.unconfirmed > 0) t(" · ${v.confirmed} من ${v.confirmed + v.unconfirmed} نقرة لها نتيجة", " · ${v.confirmed} of ${v.confirmed + v.unconfirmed} taps with an outcome")
+                 else if (v.taps != null) t(" · ${v.confirmed} من $taps نقرة", " · ${v.confirmed} of $taps taps") else t(" · ${v.confirmed} من $taps طلب مطابق", " · ${v.confirmed} of $taps matched")),
             // The taps that ended unconfirmed and the screens that were not offers (DEAD-03: read and never shown).
             t("نقرات لم تتأكد", "Taps not confirmed") to v.unconfirmed.toString(),
             t("شاشات ليست عروضًا", "Screens that were not offers") to v.otherScreens.toString(),
