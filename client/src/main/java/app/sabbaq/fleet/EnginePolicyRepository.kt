@@ -91,9 +91,12 @@ object EnginePolicyRepository {
     }
 
     /** The reader threw while reading with a published policy: three times in ten minutes drops it here. */
-    fun readerFailed() {
+    fun readerFailed(error: Throwable? = null) {
         val policy = current
         if (policy.version == 0) return
+        // A node Android recycled or never sealed, or the ride app's process gone, says nothing about the policy (Gemini
+        // 279 #136): three of them dropped a working policy, and its remote fixes, from the phone for a week.
+        if (error != null && transient(error)) return
         if (!failures.record(policy.version, SystemClock.elapsedRealtime())) return
         val now = System.currentTimeMillis()
         // Readers fail on several threads at once: the list is read and replaced under one lock, so no block is lost
@@ -109,6 +112,20 @@ object EnginePolicyRepository {
         }
         announce(EnginePolicy.DEFAULT)
         TelemetryRepository.trace(TelemetryStage.UPDATE_STATE, "policy_dropped_local", detail = "v=${policy.version}")
+    }
+
+    /** Android's own passing failures of a window or a node, not the reader's. */
+    internal fun transient(error: Throwable): Boolean {
+        var e: Throwable? = error
+        var depth = 0
+        while (e != null && depth++ < 4) {
+            val name = e.javaClass.name
+            val message = e.message.orEmpty().lowercase()
+            if (name == "android.os.DeadObjectException" || name == "android.os.TransactionTooLargeException") return true
+            if (e is IllegalStateException && ("recycle" in message || "sealed" in message || "not attached" in message)) return true
+            e = e.cause
+        }
+        return false
     }
 
     /** True when [next] is now the policy; the callers announce it after the lock ([announce]). */

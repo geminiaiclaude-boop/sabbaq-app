@@ -55,13 +55,13 @@ class ServicesReviewTest {
         assertTrue("RemotePlan.reread(" in finish && "RemotePlan.hold(" in finish)
         assertFalse("main.postDelayed({ if (allowed()" in finish)
         assertTrue("postSafe(\"booked\")" in body(host, "private fun runBookedRead("))
-        assertTrue("EnginePolicyRepository.readerFailed()" in body(host, "private fun safe("))
+        assertTrue("EnginePolicyRepository.readerFailed(e)" in body(host, "private fun safe("))
     }
 
     /** #3: every built-in read off the booked path counts a throw against the live policy (readerFailed), with its path. */
     @Test fun s03_every_reader_path_feeds_the_policy_fallback() {
         val safeRead = body(host, "private fun <T> safeRead(")
-        assertTrue("EnginePolicyRepository.readerFailed()" in safeRead && "reader_throw:\$path" in safeRead)
+        assertTrue("EnginePolicyRepository.readerFailed(e)" in safeRead && "reader_throw:\$path" in safeRead)
         assertTrue("return safeRead(path, builtIn)" in body(host, "private fun readScreen("))
         for (path in listOf("subtree", "root", "delay", "retry", "late")) assertTrue(path, "path = \"$path\"" in host)
         assertTrue("safeRead(\"follow_up\")" in host && "safeRead(\"aim\")" in host)

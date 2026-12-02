@@ -152,3 +152,14 @@ class NominatimTurnTest {
         assert(System.nanoTime() - started < 900_000_000L) { "the cancel ends the wait at once (Thread.sleep held it)" }
     }
 }
+
+/** #136: Android's passing node failures never count against the live policy; a reader's own error does. */
+class PolicyTransientTest {
+    @Test fun n136_transient_node_errors_are_not_the_policy() {
+        val repo = app.sabbaq.fleet.EnginePolicyRepository
+        assert(repo.transient(IllegalStateException("Cannot perform this action on a recycled instance")))
+        assert(repo.transient(RuntimeException("wrap", IllegalStateException("Cannot perform this action on a not sealed instance."))))
+        assert(!repo.transient(IndexOutOfBoundsException("profile list")))
+        assert(!repo.transient(IllegalStateException("bad policy value")))
+    }
+}

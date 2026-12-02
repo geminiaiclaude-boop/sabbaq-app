@@ -462,7 +462,7 @@ class EngineHost(
      */
     private fun <T> safeRead(path: String, read: () -> T?): T? = try { read() } catch (e: Throwable) {
         TelemetryRepository.trace(TelemetryStage.TREE_REJECTED, "reader_throw:$path", detail = app.sabbaq.ErrorWhere.of(e))
-        EnginePolicyRepository.readerFailed()
+        EnginePolicyRepository.readerFailed(e)
         null
     }
 
@@ -508,7 +508,7 @@ class EngineHost(
                             idleDeadline = idle, abort = abort, minutesSettled = settled,
                             onMiss = { r, d -> if (!abort.get()) miss = Miss(r, d, LiveNode(root), root.packageName?.toString()) },
                             appVersion = version, onProfile = ::reportProfile)
-                    }.onFailure { EnginePolicyRepository.readerFailed() }.getOrNull()
+                    }.onFailure { EnginePolicyRepository.readerFailed(it) }.getOrNull()
                     // In shadow the remote engine reads the same screen afterwards, off this thread, and only compares.
                     if (parsed?.aborted != true) RemoteEngine.shadow(app, version, height, LiveNode(root), settled, parsed, cfg)
                 }
@@ -539,7 +539,7 @@ class EngineHost(
         if (destroyed) return@Runnable
         try { work() } catch (e: Throwable) {
             TelemetryRepository.trace(TelemetryStage.TREE_REJECTED, "engine_throw:$where".take(48), detail = app.sabbaq.ErrorWhere.of(e))
-            EnginePolicyRepository.readerFailed()
+            EnginePolicyRepository.readerFailed(e)
         }
     }
 
