@@ -210,11 +210,17 @@ fun AdminPanel(
                 else -> {
                     var unavailable by remember { mutableStateOf(false) }
                     val confirm = rememberDeviceConfirm(onUnavailable = { unavailable = true }) { session.unlock(); attempt++ }
+                    val context = androidx.compose.ui.platform.LocalContext.current
                     AdminGate(
                         if (unavailable) stringResource(R.string.adm_lock_unavailable) else session.locked.orEmpty(),
                         retry = { unavailable = false; confirm() },
                         retryText = stringResource(R.string.adm_continue),
                         signOut = onSignOut,
+                        // A phone with no screen lock is sent where one is set (Gemini 279 #178).
+                        settings = if (!unavailable) null else ({
+                            runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        }),
                     )
                 }
             }
@@ -300,11 +306,15 @@ private fun AdminCentered(content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun AdminGate(message: String, retry: () -> Unit, retryText: String = "", signOut: (() -> Unit)? = null) {
+internal fun AdminGate(message: String, retry: () -> Unit, retryText: String = "", signOut: (() -> Unit)? = null,
+                       settings: (() -> Unit)? = null) {
     Column(Modifier.widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         SabbaqCard(title = stringResource(R.string.adm_panel_title)) {
             SabbaqMessage(message, isError = true)
             SabbaqButton(retryText.ifEmpty { stringResource(app.sabbaq.R.string.ss_retry) }, onClick = retry, modifier = Modifier.testTag("admin-retry"))
+            if (settings != null) androidx.compose.material3.OutlinedButton(onClick = settings, modifier = Modifier.testTag("admin-gate-security")) {
+                Text(stringResource(R.string.adm_security_settings))
+            }
             if (signOut != null) androidx.compose.material3.TextButton(onClick = signOut, modifier = Modifier.testTag("admin-gate-sign-out")) {
                 Text(stringResource(R.string.ad_shell_logout_btn))
             }

@@ -23,6 +23,7 @@
     <string name="adm_denied">هذا الحساب غير مخوّل للوصول إلى لوحة الإدارة.</string>
     <string name="adm_failed_offline">لا يوجد اتصال بالشبكة؛ تعذر التحقق من صلاحية الإدارة.</string>
     <string name="adm_failed">تعذر التحقق من صلاحية الإدارة الآن. أعد المحاولة بعد قليل.</string>
+    <string name="adm_security_settings">فتح إعدادات قفل الشاشة</string>
     <string name="adm_continue">متابعة</string>
     <string name="adm_lock_unavailable">تعذّر تأكيد هويتك بقفل الجوال، فتبقى اللوحة مقفلة. إن لم يكن للجوال قفل شاشة فضع له رمزًا أو بصمة من الإعدادات، ثم حاول مجددًا.</string>
     <string name="adm_panel_title">لوحة الإدارة</string>

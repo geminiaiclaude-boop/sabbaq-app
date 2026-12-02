@@ -120,6 +120,19 @@ class AdminActivity : AppCompatActivity() {
     /** Each tap on an inbox notification (AdminInboxJob): the inbox opens, once the session is back. */
     private val inboxRequests = androidx.compose.runtime.mutableIntStateOf(0)
 
+    // Before Android 13 there is no setRecentsScreenshotEnabled: the picture of the recent apps is taken after the panel
+    // leaves the screen, so it is made secure while away and opened again on return (Gemini 279 #178). The owner's own
+    // screenshots of the open panel stay possible.
+    override fun onPause() {
+        super.onPause()
+        if (android.os.Build.VERSION.SDK_INT < 33) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (android.os.Build.VERSION.SDK_INT < 33) applySecureScreen(this)
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
