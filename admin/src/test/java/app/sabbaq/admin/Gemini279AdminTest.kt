@@ -166,3 +166,12 @@ class Gemini279OlderMessagesTest {
         assertTrue(src.contains("if (stillOpen()) { older = (list + older)"))
     }
 }
+
+/** #192 (audit 19 H-04): ending or blocking keeps one id across retries, as extending does. */
+class Gemini279ClientIdTest {
+    @Test fun n192_end_and_block_keep_one_id_across_retries() {
+        val src = java.io.File("../admin/src/main/java/app/sabbaq/ui/admin/AdminDriversSection.kt").readText()
+        assertTrue(src.contains("AdminRepository.endAccess(driverId, note, endId).onSuccess { endId = AdminRepository.newClientId() }"))
+        assertTrue(src.contains("AdminRepository.blockAccount(driverId, note, blockId).onSuccess { blockId = AdminRepository.newClientId() }"))
+    }
+}

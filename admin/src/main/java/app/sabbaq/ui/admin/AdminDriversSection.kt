@@ -873,6 +873,9 @@ private fun AdminDriverAccessCard(
     var note by rememberSaveable(driverId) { androidx.compose.runtime.mutableStateOf("") }
     // One id per extension: sent twice after a lost answer, the days are given once (0138, audit 15 §8.2).
     var extendId by rememberSaveable(driverId) { androidx.compose.runtime.mutableStateOf(AdminRepository.newClientId()) }
+    // One id per action until it succeeds (Gemini 279 #192): a retry after a lost answer is the same action, not a second.
+    var endId by rememberSaveable(driverId) { androidx.compose.runtime.mutableStateOf(AdminRepository.newClientId()) }
+    var blockId by rememberSaveable(driverId) { androidx.compose.runtime.mutableStateOf(AdminRepository.newClientId()) }
     var busy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var confirm by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     // Which action runs now, and the outcome of the last one, shown inside this card right under
@@ -979,9 +982,9 @@ private fun AdminDriverAccessCard(
                 else if (what == "unblock") run("unblock", if (ar) "رُفع الحظر عن $name." else "The block on $name was lifted.", if (ar) "تعذر رفع الحظر." else "Could not lift the block.") {
                     AdminRepository.unblockAccount(driverId) }
                 else if (what == "end") run("end", if (ar) "أُنهي اشتراك $name." else "$name's subscription was ended.", if (ar) "تعذر الإنهاء." else "Could not end it.") {
-                    AdminRepository.endAccess(driverId, note) }
+                    AdminRepository.endAccess(driverId, note, endId).onSuccess { endId = AdminRepository.newClientId() } }
                 else if (what == "block") run("block", if (ar) "حُظر $name وجهازه." else "$name and their device were blocked.", if (ar) "تعذر الحظر." else "Could not block.") {
-                    AdminRepository.blockAccount(driverId, note) }
+                    AdminRepository.blockAccount(driverId, note, blockId).onSuccess { blockId = AdminRepository.newClientId() } }
                 else run("ban", if (ar) "أُوقف حساب $name." else "$name's account was suspended.", if (ar) "تعذر الإيقاف." else "Could not suspend.") {
                     AdminRepository.setStatus(driverId, "banned", note) }
             },
