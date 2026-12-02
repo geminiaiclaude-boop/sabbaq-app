@@ -213,7 +213,7 @@ class AuditReport02Test {
         val first = z.substringAfter("internal suspend fun overpassFirst(").substringBefore("private fun reverseRoads(")
         // Every connection, one opened after the winner too (audit 29 M-10: OpenConnections).
         assertTrue("open.close()" in first)
-        assertTrue("if (closed) runCatching { conn.disconnect() }" in z)
+        assertTrue("if (closed) runCatching { call.cancel() }" in z)
         assertTrue("post(url, body, budgetMs.toInt(), open)" in first)
     }
 

@@ -23,7 +23,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
-import java.net.HttpURLConnection
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.URL
 import java.net.URLEncoder
 
@@ -307,35 +308,36 @@ object ZoneWarmer {
         return listOfNotNull(address["road"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() })
     }
 
-    private fun post(url: String, body: String, readTimeoutMs: Int, open: OpenConnections? = null): String? {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        open?.add(conn)
+    /**
+     * The map services' one client (Gemini 279 #58, #63, audit 02 F-01/I-05): pooled connections, one call timeout per
+     * request, and a call the race lost is cancelled ([OpenConnections]), where HttpURLConnection opened a new socket per
+     * request and could only be disconnected.
+     */
+    private val http: okhttp3.OkHttpClient by lazy {
+        okhttp3.OkHttpClient.Builder().connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+            .retryOnConnectionFailure(false).build()
+    }
+
+    private fun call(request: okhttp3.Request, timeoutMs: Int, maxBytes: Long, open: OpenConnections? = null): String? {
+        val c = http.newBuilder().readTimeout(timeoutMs.toLong(), java.util.concurrent.TimeUnit.MILLISECONDS)
+            .callTimeout(timeoutMs.toLong() + 5_000L, java.util.concurrent.TimeUnit.MILLISECONDS).build().newCall(request)
+        open?.add(c)
         return try {
-            conn.requestMethod = "POST"
-            conn.doOutput = true
-            conn.connectTimeout = 5_000
-            conn.readTimeout = readTimeoutMs
-            conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-            conn.setRequestProperty("User-Agent", USER_AGENT)
-            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            if (conn.responseCode != 200) null else bounded(conn, POST_MAX_BYTES)
+            c.execute().use { r -> if (r.code != 200) null else bounded(r.body ?: return null, maxBytes) }
         } finally {
-            conn.disconnect()
-            open?.remove(conn)
+            open?.remove(c)
         }
     }
 
-    internal fun get(url: String, readTimeoutMs: Int): String? {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        return try {
-            conn.connectTimeout = 5_000
-            conn.readTimeout = readTimeoutMs
-            conn.setRequestProperty("User-Agent", USER_AGENT)
-            if (url.startsWith(NOMINATIM)) nominatimTurn()
-            if (conn.responseCode != 200) null else bounded(conn, GET_MAX_BYTES)
-        } finally {
-            conn.disconnect()
-        }
+    private fun post(url: String, body: String, readTimeoutMs: Int, open: OpenConnections? = null): String? =
+        call(okhttp3.Request.Builder().url(url).header("User-Agent", USER_AGENT)
+            .post(body.toRequestBody("application/x-www-form-urlencoded".toMediaTypeOrNull()))
+            .build(), readTimeoutMs, POST_MAX_BYTES, open)
+
+    /** A GET to a map service; a Nominatim one waits its turn first (one a second from the whole app). */
+    internal fun get(url: String, readTimeoutMs: Int, maxBytes: Long = GET_MAX_BYTES): String? {
+        if (url.startsWith(NOMINATIM)) nominatimTurn()
+        return call(okhttp3.Request.Builder().url(url).header("User-Agent", USER_AGENT).build(), readTimeoutMs, maxBytes)
     }
 
     internal const val NOMINATIM = "https://nominatim.openstreetmap.org/"
@@ -346,10 +348,10 @@ object ZoneWarmer {
      * The body as text, or null past [maxBytes] (audit A2-14: a server could send without end into memory). Read as
      * bytes and decoded once, so a character cut at a buffer edge is never broken.
      */
-    internal fun bounded(conn: HttpURLConnection, maxBytes: Long): String? {
-        if (conn.contentLengthLong > maxBytes) return null
+    internal fun bounded(body: okhttp3.ResponseBody, maxBytes: Long): String? {
+        if (body.contentLength() > maxBytes) return null
         val out = java.io.ByteArrayOutputStream()
-        conn.inputStream.use { input ->
+        body.byteStream().use { input ->
             val buf = ByteArray(32 * 1024)
             var total = 0L
             while (true) {
@@ -384,21 +386,21 @@ object ZoneWarmer {
 
     /** The racing servers' connections; one opened after [close] is disconnected at once (M-10). */
     internal class OpenConnections {
-        private val set = java.util.concurrent.ConcurrentHashMap.newKeySet<HttpURLConnection>()
+        private val set = java.util.concurrent.ConcurrentHashMap.newKeySet<okhttp3.Call>()
         @Volatile private var closed = false
 
-        fun add(conn: HttpURLConnection) {
-            set.add(conn)
-            if (closed) runCatching { conn.disconnect() }
+        fun add(call: okhttp3.Call) {
+            set.add(call)
+            if (closed) runCatching { call.cancel() }
         }
 
-        fun remove(conn: HttpURLConnection) {
-            set.remove(conn)
+        fun remove(call: okhttp3.Call) {
+            set.remove(call)
         }
 
         fun close() {
             closed = true
-            set.forEach { runCatching { it.disconnect() } }
+            set.forEach { runCatching { it.cancel() } }
         }
     }
 

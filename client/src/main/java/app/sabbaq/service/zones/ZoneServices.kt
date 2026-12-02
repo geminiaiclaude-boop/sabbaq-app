@@ -39,7 +39,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.File
-import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
@@ -629,22 +628,14 @@ object GeocodeWorker {
         }
 
     private fun nominatimReverse(lat: Double, lng: Double): String? {
-        val conn = URL("https://nominatim.openstreetmap.org/reverse?lat=$lat&lon=$lng&format=jsonv2&zoom=14&accept-language=ar,en")
-            .openConnection() as HttpURLConnection
-        return try {
-            conn.connectTimeout = 8_000
-            conn.readTimeout = 8_000
-            conn.setRequestProperty("User-Agent", "SabbaqDriver/${BuildConfig.VERSION_NAME} (Android)")
-            ZoneWarmer.nominatimTurn()
-            if (conn.responseCode != 200) return null
-            val o = Json.parseToJsonElement(ZoneWarmer.bounded(conn, 2L * 1024 * 1024) ?: return null) as? JsonObject ?: return null
-            val address = o["address"] as? JsonObject
-            listOf("suburb", "neighbourhood", "quarter", "city_district", "town", "city")
-                .firstNotNullOfOrNull { k -> address?.get(k)?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } }
-                ?: o["name"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
-        } finally {
-            conn.disconnect()
-        }
+        // The map services' one client and Nominatim's one-a-second turn (ZoneWarmer.get; audit 02 I-05).
+        val body = ZoneWarmer.get("https://nominatim.openstreetmap.org/reverse?lat=$lat&lon=$lng&format=jsonv2&zoom=14&accept-language=ar,en", 8_000)
+            ?: return null
+        val o = Json.parseToJsonElement(body) as? JsonObject ?: return null
+        val address = o["address"] as? JsonObject
+        return listOf("suburb", "neighbourhood", "quarter", "city_district", "town", "city")
+            .firstNotNullOfOrNull { k -> address?.get(k)?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } }
+            ?: o["name"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
     }
 
     /**
@@ -684,19 +675,9 @@ object GeocodeWorker {
             val d = regionDeg()
             "&viewbox=${lng - d},${lat + d},${lng + d},${lat - d}"
         }.orEmpty()
-        val url = URL("https://nominatim.openstreetmap.org/search?q=$q&format=jsonv2&limit=5&namedetails=1&countrycodes=sa,jo&accept-language=ar,en$box")
-        val conn = url.openConnection() as HttpURLConnection
-        return try {
-            conn.connectTimeout = 8_000
-            conn.readTimeout = 8_000
-            conn.setRequestProperty("User-Agent", "SabbaqDriver/${BuildConfig.VERSION_NAME} (Android)")
-            ZoneWarmer.nominatimTurn()
-            if (conn.responseCode != 200) return emptyList()
-            val body = ZoneWarmer.bounded(conn, 2L * 1024 * 1024) ?: return emptyList()
-            Json.parseToJsonElement(body).jsonArray.mapNotNull { it as? JsonObject }
-        } finally {
-            conn.disconnect()
-        }
+        val body = ZoneWarmer.get("https://nominatim.openstreetmap.org/search?q=$q&format=jsonv2&limit=5&namedetails=1&countrycodes=sa,jo&accept-language=ar,en$box", 8_000)
+            ?: return emptyList()
+        return runCatching { Json.parseToJsonElement(body).jsonArray.mapNotNull { it as? JsonObject } }.getOrDefault(emptyList())
     }
 
     @Suppress("DEPRECATION")
