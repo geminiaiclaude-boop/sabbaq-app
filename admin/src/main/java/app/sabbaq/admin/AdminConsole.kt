@@ -219,15 +219,15 @@ object AdminConsole {
             weekUndecided = undecided(week), weekUnconfirmed = long(week, "unconfirmed"),
             rejectReasons = (activity?.get("reject_reasons") as? JsonArray).orEmpty().mapNotNull { e ->
                 val r = e as? JsonObject ?: return@mapNotNull null
-                AdminReason(r.str("reason") ?: return@mapNotNull null, (r.int("count") ?: 0).toLong())
+                AdminReason(r.str("reason") ?: return@mapNotNull null, (r.long("count") ?: 0L))
             },
             rejectInsight = (activity?.get("reject_insight") as? JsonArray).orEmpty().mapNotNull { e ->
                 val r = e as? JsonObject ?: return@mapNotNull null
-                AdminReason(r.str("reason") ?: return@mapNotNull null, (r.int("count") ?: 0).toLong())
+                AdminReason(r.str("reason") ?: return@mapNotNull null, (r.long("count") ?: 0L))
             },
             rejectReasonsDay = (activity?.get("reject_reasons_day") as? JsonArray).orEmpty().mapNotNull { e ->
                 val r = e as? JsonObject ?: return@mapNotNull null
-                AdminReason(r.str("reason") ?: return@mapNotNull null, (r.int("count") ?: 0).toLong())
+                AdminReason(r.str("reason") ?: return@mapNotNull null, (r.long("count") ?: 0L))
             },
             referredById = referredBy?.str("id"), referredByName = referredBy?.str("full_name"),
             invited = referrals?.int("invited") ?: 0, rewarded = referrals?.int("rewarded") ?: 0,
@@ -268,7 +268,7 @@ object AdminConsole {
         confirmed30d = (o.int("confirmed_30d") ?: 0).toLong(),
         candidates = (o["candidates"] as? JsonArray).orEmpty().mapNotNull { e ->
             val r = e as? JsonObject ?: return@mapNotNull null
-            AdminAcceptCandidate(r.str("view_id") ?: return@mapNotNull null, (r.int("accepts") ?: 0).toLong(), r.int("drivers") ?: 0, r.bool("proven") == true)
+            AdminAcceptCandidate(r.str("view_id") ?: return@mapNotNull null, (r.long("accepts") ?: 0L), r.int("drivers") ?: 0, r.bool("proven") == true)
         },
     )
 
