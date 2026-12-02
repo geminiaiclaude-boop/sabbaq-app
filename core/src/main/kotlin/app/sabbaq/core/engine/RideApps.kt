@@ -98,9 +98,11 @@ object RideApps {
         /** A profile that applied: its id and "live", "block", "agree" or "differ:<fields>" (shadow). */
         onProfile: ((String, String) -> Unit)? = null,
     ): ParsedRide? {
-        // With screen profiles the tree is walked by the profile and by the built-in reader: one snapshot of this frame for
-        // both (FrameSnapshot), and the live node back on the offer for its tap.
-        val frame = if (config.policy.profiles.isEmpty()) root else SnapshotNode.of(root)
+        // One snapshot of this frame (FrameSnapshot), with or without screen profiles: the profile and the built-in reader
+        // walk it once, and a climb from a label to its button reads the parents the walk already holds instead of asking
+        // the system for each (Gemini 279 #41: without profiles every parent() was a call). The live node goes back on
+        // the offer for its tap.
+        val frame = SnapshotNode.of(root)
         val ride = readScreen(app, frame, screenHeight, config, learnedIds, uptimeMs, hardDeadline, idleDeadline, abort, collectAddresses,
             minutesSettled, onMiss, appVersion, onProfile)?.let { r -> if (r.acceptNode is SnapshotNode) r.copy(acceptNode = SnapshotNode.live(r.acceptNode)) else r }
         val accept = ride?.acceptNode ?: return ride

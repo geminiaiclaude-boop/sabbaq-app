@@ -279,4 +279,22 @@ class Gemini279LexiconCacheTest {
         repeat(30) { i -> EngineConfig(acceptKeywordsExtra = "shadow_word_$i").lexicon() }
         assertTrue("the live lexicon is not compiled again", first === live.lexicon())
     }
+
+    /** #41: with no screen profile the climb from the accept label to its button asks the system for no parent. */
+    @Test fun n41_climb_reads_no_parent_from_the_system() {
+        val asked = IntArray(1)
+        class Up(val n: FakeNode) : UiNode by n {
+            override fun child(index: Int): UiNode? = n.child(index)?.let { Up(it as FakeNode) }
+            override fun parent(): UiNode? = n.parent()?.let { asked[0]++; Up(it as FakeNode) }
+        }
+        val card = FakeNode(rect = app.sabbaq.core.Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode(text = "يبعد 4 دقائق", rect = app.sabbaq.core.Bounds(60, 1300, 1020, 1360)),
+            FakeNode(text = "25.50 ر.س", rect = app.sabbaq.core.Bounds(60, 1400, 1020, 1460)),
+            FakeNode(isClickable = true, rect = app.sabbaq.core.Bounds(60, 2136, 1020, 2280), children = listOf(
+                FakeNode(text = "قبول العرض", rect = app.sabbaq.core.Bounds(80, 2150, 1000, 2260))))))
+        val ride = RideApps.read(RideApp.JEENY, Up(card), 2400, EngineConfig(), null, { 0L }, minutesSettled = true, appVersion = "24.1.0")
+        org.junit.Assert.assertNotNull("an offer", ride?.acceptNode)
+        org.junit.Assert.assertTrue("the tap goes to the live node", ride?.acceptNode !is SnapshotNode)
+        org.junit.Assert.assertEquals("parents asked of the system", 0, asked[0])
+    }
 }
