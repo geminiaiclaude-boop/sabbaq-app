@@ -1204,6 +1204,9 @@ object SupabaseClient {
     /** آخر لقطة `license_status` تخص رمز الجلسة الموجود في الذاكرة فقط. */
     fun subscriptionSnapshot(): SubscriptionSnapshot? = sessions.subscriptionSnapshot()
 
+    /** The same snapshot as it changes: every licence answer, sign-in and sign-out (Gemini 279 #73). */
+    val subscriptionUpdates: kotlinx.coroutines.flow.StateFlow<SubscriptionSnapshot?> get() = sessions.subscriptions
+
     /** Told every licence answer (CelebrationCenter.observe). */
     @Volatile var subscriptionListener: ((SubscriptionSnapshot) -> Unit)? = null
 

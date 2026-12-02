@@ -293,4 +293,17 @@ class AuditReport03Test {
         assertTrue("!lineage(archive).containsAll(ours)" in a)
         assertTrue("it.trim().lowercase()" in a)
     }
+
+    /** Gemini 279 #73: the snapshot is followed as it changes; a new sign-in clears it for every screen at once. */
+    @Test fun n73_subscription_is_followed_not_polled() {
+        val store = AuthSessionStore(MonotonicClock { 0L })
+        assertTrue(store.activate(store.beginAuthentication(), "t1", "r1", 1L))
+        assertTrue(store.updateSubscriptionIfMatches("t1", LicenseStatus(state = LicenseState.TRIAL)))
+        assertEquals(LicenseState.TRIAL, store.subscriptions.value?.state)
+        store.beginAuthentication()
+        assertNull(store.subscriptions.value)
+        val drawer = src("app/sabbaq/ui/MainActivity.kt")
+        assertTrue("SupabaseClient.subscriptionUpdates.collectAsState()" in drawer)
+        assertTrue("kotlinx.coroutines.delay(15_000L)" !in drawer)
+    }
 }

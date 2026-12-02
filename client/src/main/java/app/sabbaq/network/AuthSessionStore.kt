@@ -11,7 +11,12 @@ internal class AuthSessionStore(
     private val licenseLease = LicenseLease(clock)
     private var generation = 0L
     private var session: SessionSnapshot? = null
-    private var subscriptionSnapshot: SubscriptionSnapshot? = null
+    /** Every write is under [lock]; the screens follow it without asking (Gemini 279 #73). */
+    private val subscriptionState = kotlinx.coroutines.flow.MutableStateFlow<SubscriptionSnapshot?>(null)
+    private var subscriptionSnapshot: SubscriptionSnapshot?
+        get() = subscriptionState.value
+        set(value) { subscriptionState.value = value }
+    val subscriptions: kotlinx.coroutines.flow.StateFlow<SubscriptionSnapshot?> get() = subscriptionState
 
     fun beginAuthentication(): Long = synchronized(lock) {
         generation += 1

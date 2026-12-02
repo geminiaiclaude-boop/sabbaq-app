@@ -903,14 +903,10 @@ private fun SabbaqDrawerSheet(
     onClose: () -> Unit,
 ) {
     val brand = LocalSabbaqBrand.current
-    val snapshot by androidx.compose.runtime.produceState(if (isAuthenticated) SupabaseClient.subscriptionSnapshot() else null, isAuthenticated) {
-        // Signed out there is nothing to follow (audit 04 5.3: the loop woke every 15 s on the welcome and sign-in pages).
-        if (!isAuthenticated) { value = null; return@produceState }
-        while (true) {
-            value = SupabaseClient.subscriptionSnapshot()
-            kotlinx.coroutines.delay(15_000L)
-        }
-    }
+    // The licence answer as it arrives (Gemini 279 #73): the drawer polled every 15 s while signed in, and showed the
+    // old plan up to 15 s after an extension or a renewal. Signed out there is nothing to show.
+    val live by SupabaseClient.subscriptionUpdates.collectAsState()
+    val snapshot = if (isAuthenticated) live else null
     ModalDrawerSheet(
         modifier = Modifier.widthIn(max = 320.dp),
         drawerContainerColor = MaterialTheme.colorScheme.surface,
