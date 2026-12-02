@@ -367,7 +367,7 @@ object CityIndexStore {
     }
 
     private suspend fun outline(osm: String, lat: Double, lng: Double, withDistrict: Boolean = true): List<DoubleArray> = withContext(Dispatchers.IO) {
-        if (!Regex("^[NWR][0-9]{1,12}$").matches(osm)) return@withContext emptyList()
+        if (!OSM_ID.matches(osm)) return@withContext emptyList()
         // A district searched by name is often only a point (a node has no boundary): the boundary
         // is then the district relation that contains that point.
         val mapped = if (osm.startsWith("N")) emptyList() else runCatching {
@@ -469,3 +469,6 @@ object CityIndexStore {
         } ?: ZoneStore.driverLocation()
     }
 }
+
+/** Compiled once, not on every call (Gemini 279 #68). */
+private val OSM_ID = Regex("^[NWR][0-9]{1,12}$")

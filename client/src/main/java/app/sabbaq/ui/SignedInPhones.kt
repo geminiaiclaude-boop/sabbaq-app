@@ -47,7 +47,7 @@ object SignedInPhones {
     }
 
     private fun instant(raw: String): Instant? {
-        val x = raw.trim().replace(" ", "T").let { t -> Regex("([+-]\\d{2})$").replace(t) { m -> m.value + ":00" } }
+        val x = raw.trim().replace(" ", "T").let { t -> ZONE_HOURS.replace(t) { m -> m.value + ":00" } }
         return runCatching { Instant.parse(x) }.getOrNull() ?: runCatching { java.time.OffsetDateTime.parse(x).toInstant() }.getOrNull()
     }
 
@@ -112,3 +112,6 @@ internal fun SignedInPhonesCard() {
         }
     }
 }
+
+/** Compiled once, not on every call (Gemini 279 #68). */
+private val ZONE_HOURS = Regex("([+-]\\d{2})$")

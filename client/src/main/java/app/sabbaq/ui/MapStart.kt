@@ -21,7 +21,7 @@ internal object MapStart {
         // opened the map on Riyadh).
         when (serverCountry?.uppercase()) { "JO" -> return AMMAN; "SA" -> return RIYADH }
         val digits = accountLabel?.substringBefore('@')?.filter { it.isDigit() }.orEmpty()
-        return if (digits.startsWith("962") || digits.startsWith("00962") || Regex("^07[789][0-9]{7}$").matches(digits)) AMMAN else RIYADH
+        return if (digits.startsWith("962") || digits.startsWith("00962") || JORDAN_LOCAL.matches(digits)) AMMAN else RIYADH
     }
 
     fun pick(fix: GeoPoint?, cityCentre: GeoPoint?, accountLabel: String?, serverCountry: String? = null): GeoPoint =
@@ -36,3 +36,6 @@ internal object MapStart {
         runCatching { app.sabbaq.fleet.ZonePolicyRepository.country() }.getOrNull(),
     )
 }
+
+/** Compiled once, not on every call (Gemini 279 #68). */
+private val JORDAN_LOCAL = Regex("^07[789][0-9]{7}$")

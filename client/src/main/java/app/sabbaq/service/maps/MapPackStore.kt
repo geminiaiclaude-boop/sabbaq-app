@@ -228,9 +228,9 @@ object MapPackStore {
      * in CityIndex.encodeDistricts' format; null when not published yet or unreachable.
      */
     fun districts(packId: String, version: String? = null): String? {
-        if (!Regex("^[a-z0-9_-]{1,40}$").matches(packId)) return null
+        if (!PACK_ID.matches(packId)) return null
         // `?v=` the manifest's SHA: a cached copy of the older file is never served for the new one.
-        val url = base() + "districts/$packId.json" + (version?.takeIf { Regex("^[0-9a-f]{64}$").matches(it) }?.let { "?v=$it" } ?: "")
+        val url = base() + "districts/$packId.json" + (version?.takeIf { PACK_SHA.matches(it) }?.let { "?v=$it" } ?: "")
         return runCatching {
             http.newCall(Request.Builder().url(url).build()).execute().use { r -> FileWrites.boundedText(r, 4L * 1024 * 1024) }
         }.getOrNull()
@@ -241,8 +241,8 @@ object MapPackStore {
      * the manifest's SHA of the file: asked as `?v=` so a cached copy of the older file is never served for the new one.
      */
     fun names(packId: String, version: String? = null): String? {
-        if (!Regex("^[a-z0-9_-]{1,40}$").matches(packId)) return null
-        val query = version?.takeIf { Regex("^[0-9a-f]{64}$").matches(it) }?.let { "?v=$it" }.orEmpty()
+        if (!PACK_ID.matches(packId)) return null
+        val query = version?.takeIf { PACK_SHA.matches(it) }?.let { "?v=$it" }.orEmpty()
         return runCatching {
             // Bounded while it streams (audit A2-10: the whole body was read before its size was looked at).
             http.newCall(Request.Builder().url(base() + "names/$packId.json$query").build()).execute().use { r -> FileWrites.boundedText(r, 24L * 1024 * 1024) }
@@ -350,3 +350,7 @@ object MapPackStore {
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 }
+
+/** Compiled once, not on every call (Gemini 279 #68). */
+private val PACK_ID = Regex("^[a-z0-9_-]{1,40}$")
+private val PACK_SHA = Regex("^[0-9a-f]{64}$")

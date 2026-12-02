@@ -249,7 +249,7 @@ internal fun AccountPage(
 internal fun parsePreviewDecimal(raw: String): BigDecimal? {
     if (raw.isBlank() || raw.length > 32) return null
     val normalized = app.sabbaq.core.Text.normalize(raw)
-    if (!Regex("(?:${app.sabbaq.core.Text.NUMBER})").matches(normalized)) return null
+    if (!WHOLE_NUMBER.matches(normalized)) return null
     val parsed = app.sabbaq.core.Text.parseNumber(normalized) ?: return null
     return parsed.takeIf { it.signum() >= 0 }
 }
@@ -257,6 +257,10 @@ internal fun parsePreviewDecimal(raw: String): BigDecimal? {
 internal fun parsePreviewMinutes(raw: String): Int? {
     if (raw.isBlank() || raw.length > 10) return null
     val normalized = app.sabbaq.core.Text.normalize(raw)
-    if (!Regex("\\d+").matches(normalized)) return null
+    if (!DIGITS_ONLY.matches(normalized)) return null
     return normalized.toIntOrNull()?.takeIf { it >= 0 }
 }
+
+/** Compiled once, not on every call (Gemini 279 #68). */
+private val WHOLE_NUMBER = Regex("(?:${app.sabbaq.core.Text.NUMBER})")
+private val DIGITS_ONLY = Regex("\\d+")

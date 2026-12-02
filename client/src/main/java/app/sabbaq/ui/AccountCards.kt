@@ -303,7 +303,7 @@ internal fun SubscriptionHistoryCard() {
             // One reading of the server's time for the date shown and the order (audit A5-20: the order read it raw, so a
             // «2026-11-20 14:30:00+00» row sorted first or last at random).
             fun instantOf(v: String?): Instant? = v?.let { raw ->
-                val x = raw.trim().replace(" ", "T").let { t -> Regex("([+-]\\d{2})$").replace(t) { m -> m.value + ":00" } }
+                val x = raw.trim().replace(" ", "T").let { t -> ZONE_HOURS.replace(t) { m -> m.value + ":00" } }
                 runCatching { Instant.parse(x) }.getOrNull()
                     ?: runCatching { java.time.OffsetDateTime.parse(x).toInstant() }.getOrNull()
                     ?: runCatching { Instant.parse(x + "Z") }.getOrNull()
@@ -497,3 +497,6 @@ internal fun directCodeError(error: Throwable?): String {
         else -> if (ar) "تعذر إرسال رمز التفعيل. تحقق من الرمز والاتصال ثم أعد المحاولة." else "Could not send the activation code. Check the code and the connection, then try again."
     }
 }
+
+/** Compiled once, not on every call (Gemini 279 #68). */
+private val ZONE_HOURS = Regex("([+-]\\d{2})$")

@@ -737,13 +737,13 @@ fun LoginScreen(
 internal object SaudiLoginInput {
     fun isSaudiMobile(value: String): Boolean {
         val compact = normalizeDigits(value).filterNot { it.isWhitespace() || it == '-' || it == '(' || it == ')' }
-        return Regex("^(?:\\+9665|009665|9665|05|5)\\d{8}$").matches(compact)
+        return SAUDI_MOBILE.matches(compact)
     }
 
     /** A Saudi 05… or a Jordanian 07[789]… mobile, as the phone sign-in accepts (0060). */
     fun isSupportedMobile(value: String): Boolean {
         val compact = normalizeDigits(value).filterNot { it.isWhitespace() || it == '-' || it == '(' || it == ')' }
-        return isSaudiMobile(value) || Regex("^(?:\\+9627|009627|9627|07)[789]\\d{7}$").matches(compact)
+        return isSaudiMobile(value) || JORDAN_MOBILE.matches(compact)
     }
 
     /** 6 to 72 characters, no space at either end: the server's rule for a phone sign-in password (0060). */
@@ -803,7 +803,7 @@ internal object TrialError {
 
     fun kind(message: String?): Kind {
         val m = message?.trim().orEmpty()
-        val code = Regex("""\[([A-Z0-9-]{3,24})]""").find(m)?.groupValues?.get(1)
+        val code = SUPPORT_CODE_TAG.find(m)?.groupValues?.get(1)
         return when {
             m == "تعذر بدء التجربة" -> Kind.CANNOT
             m in SESSION -> Kind.RELOGIN
@@ -816,3 +816,8 @@ internal object TrialError {
 
 /** A sign-in only the accounts [check] accepts pass (the administration app's), with its own [title] and words. */
 class RestrictedSignIn(val title: String, val refused: String, val notKept: String, val check: suspend (token: String) -> Result<Boolean>)
+
+/** Compiled once, not on every call (Gemini 279 #68). */
+private val SAUDI_MOBILE = Regex("^(?:\\+9665|009665|9665|05|5)\\d{8}$")
+private val JORDAN_MOBILE = Regex("^(?:\\+9627|009627|9627|07)[789]\\d{7}$")
+private val SUPPORT_CODE_TAG = Regex("""\[([A-Z0-9-]{3,24})]""")

@@ -774,8 +774,8 @@ object SupabaseClient {
         exactCount: Boolean = false,
         maxBytes: Int = LARGE_RESPONSE_BYTES,
     ): Result<TablePage> {
-        if (!RPC_NAME.matches(table) || !Regex("^[a-z_,]{2,200}$").matches(select) || !Regex("^[a-z_]+\\.(asc|desc)$").matches(order) ||
-            filters.any { (column, condition) -> !RPC_NAME.matches(column) || !Regex("^(eq|is)\\.[a-z0-9_]{1,40}$").matches(condition) }) {
+        if (!RPC_NAME.matches(table) || !READ_SELECT.matches(select) || !READ_ORDER.matches(order) ||
+            filters.any { (column, condition) -> !RPC_NAME.matches(column) || !READ_FILTER.matches(condition) }) {
             return Result.failure(FeatureException(FeatureFailure.REJECTED))
         }
         return featureCall({ token ->
@@ -1950,3 +1950,8 @@ internal fun LicenseStatus.toSubscriptionSnapshot(): SubscriptionSnapshot = Subs
     planKind = planKind,
     planMonths = planMonths,
 )
+
+/** Compiled once, not on every call (Gemini 279 #68). */
+private val READ_SELECT = Regex("^[a-z_,]{2,200}$")
+private val READ_ORDER = Regex("^[a-z_]+\\.(asc|desc)$")
+private val READ_FILTER = Regex("^(eq|is)\\.[a-z0-9_]{1,40}$")

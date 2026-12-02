@@ -127,10 +127,13 @@ internal object ReminderWords {
         if (label.isBlank()) return false
         val l = label.lowercase()
         if (builtIn.any { it in l }) return true
-        val spaced = " " + l.map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").replace(Regex(" +"), " ").trim() + " "
+        val spaced = " " + l.map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").replace(SPACES, " ").trim() + " "
         return policy.any { w ->
-            val word = w.lowercase().map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").replace(Regex(" +"), " ").trim()
+            val word = w.lowercase().map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").replace(SPACES, " ").trim()
             word.isNotEmpty() && " $word " in spaced
         }
     }
 }
+
+/** Compiled once, not on every call (Gemini 279 #68). */
+private val SPACES = Regex(" +")
