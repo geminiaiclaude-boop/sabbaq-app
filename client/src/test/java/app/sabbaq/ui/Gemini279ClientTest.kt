@@ -7,6 +7,8 @@ import app.sabbaq.network.SupabaseWire.ClientRequestException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 
 /** Gemini's unified review (279 items), the drivers' shared code. */
 class Gemini279ClientTest {
@@ -93,5 +95,23 @@ class BootAlertStartTest {
         assert(app.sabbaq.service.BootStartAlert.needsTheApp("no_disclosure"))
         assert(!app.sabbaq.service.BootStartAlert.needsTheApp("start_failed"))
         assert(!app.sabbaq.service.BootStartAlert.needsTheApp(null))
+    }
+}
+
+/** #65 (audit 03 M-04): an upload abandoned while on its way removes what it stored. */
+class ReceiptAbandonTest {
+    @Test fun n65_an_upload_on_its_way_when_abandoned_is_deleted() = kotlinx.coroutines.runBlocking {
+        val once = app.sabbaq.payments.ReceiptOnce()
+        val deleted = mutableListOf<String>()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val upload = async { once.path(byteArrayOf(1), { gate.await(); Result.success("d/p1.jpg") }, { deleted += it }) }
+        kotlinx.coroutines.yield()
+        val abandon = launch { once.abandon { deleted += it } }
+        gate.complete(Unit)
+        assert(upload.await().isFailure)
+        abandon.join()
+        assertEquals(listOf("d/p1.jpg"), deleted)
+        // A new photo after it uploads as usual.
+        assertEquals("d/p2.jpg", once.path(byteArrayOf(2), { Result.success("d/p2.jpg") }, { deleted += it }).getOrNull())
     }
 }
