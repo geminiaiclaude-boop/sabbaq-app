@@ -141,13 +141,13 @@ select set_config('request.jwt.claim.sub', '18100000-0000-0000-0000-000000000001
 -- 40 tap results of 10 each (400) and 10 decisions of 1: 300 tap results kept, the 31st row trimmed to what is left.
 create temp table g181_a as select public.ingest_offer_telemetry((
     select jsonb_agg(jsonb_build_object('eventId', ('181a0000-0000-0000-0000-' || lpad(i::text, 12, '0'))::text,
-        'occurredAtEpochMs', (extract(epoch from now()) * 1000)::bigint, 'appId', 'app.sabbaq.driver', 'provider', 'jeeny',
+        'occurredAtEpochMs', (extract(epoch from now()) * 1000)::bigint, 'appId', 'app.sabbaq.driver', 'appVersion', '2.0.6-x', 'androidApi', 34, 'correlationId', 'a1b2c3d4e5f6a7b8', 'provider', 'jeeny',
         'stage', case when i <= 40 then 'CLICK_RESULT' else 'REJECTED' end, 'reasonCode', 'semantic',
         'eventCount', case when i <= 40 then 10 else 1 end) order by i)
     from generate_series(1, 50) i)) r;
 create temp table g181_b as select public.ingest_offer_telemetry(jsonb_build_array(jsonb_build_object(
     'eventId', '181b0000-0000-0000-0000-000000000001', 'occurredAtEpochMs', (extract(epoch from now()) * 1000)::bigint,
-    'appId', 'app.sabbaq.driver', 'provider', 'jeeny', 'stage', 'CLICK_RESULT', 'reasonCode', 'semantic', 'eventCount', 5))) r;
+    'appId', 'app.sabbaq.driver', 'appVersion', '2.0.6-x', 'androidApi', 34, 'correlationId', 'a1b2c3d4e5f6a7b8', 'provider', 'jeeny', 'stage', 'CLICK_RESULT', 'reasonCode', 'semantic', 'eventCount', 5))) r;
 reset role;
 select pg_temp.expect_g((select sum(event_count) = 300 from public.offer_telemetry_events
     where ingested_by = '18100000-0000-0000-0000-000000000001' and stage = 'CLICK_RESULT'), 'tap results capped at 300 in one upload');
@@ -161,7 +161,7 @@ set role authenticated;
 select set_config('request.jwt.claim.sub', '18100000-0000-0000-0000-000000000001', false);
 do $$ begin
     perform public.ingest_offer_telemetry(jsonb_build_array(jsonb_build_object('eventId', '181d0000-0000-0000-0000-000000000001',
-        'occurredAtEpochMs', (extract(epoch from now()) * 1000)::bigint, 'appId', 'app.sabbaq.driver', 'provider', 'jeeny',
+        'occurredAtEpochMs', (extract(epoch from now()) * 1000)::bigint, 'appId', 'app.sabbaq.driver', 'appVersion', '2.0.6-x', 'androidApi', 34, 'correlationId', 'a1b2c3d4e5f6a7b8', 'provider', 'jeeny',
         'stage', 'REJECTED', 'reasonCode', 'x', 'eventCount', -1000)));
     raise exception 'a negative count was taken';
 exception when sqlstate '22023' then null;
@@ -288,9 +288,9 @@ delete from auth.users where id = '19000000-0000-0000-0000-0000000000a1';
 reset role;
 select set_config('request.jwt.claim.sub', '', false);
 select pg_temp.expect_g((select private.admin_driver_picked(x, 'a\b', 'all')
-    from (select gen_random_uuid() id, 'Za\bc'::text full_name, null::text phone) x), 'a name with a backslash is found by it');
+    from (select gen_random_uuid() id, 'Za\bc'::text full_name, null::text phone, 'none'::text plan, 'never'::text live, 'active'::text status, null::timestamptz pro_until, null::timestamptz trial_until, now() created_at) x), 'a name with a backslash is found by it');
 select pg_temp.expect_g(not (select private.admin_driver_picked(x, 'a\b', 'all')
-    from (select gen_random_uuid() id, 'Zabc'::text full_name, null::text phone) x), 'a backslash escapes nothing');
+    from (select gen_random_uuid() id, 'Zabc'::text full_name, null::text phone, 'none'::text plan, 'never'::text live, 'active'::text status, null::timestamptz pro_until, null::timestamptz trial_until, now() created_at) x), 'a backslash escapes nothing');
 
 -- 0191 (#172): an announcement stopped with no end date goes 180 days after it was made.
 insert into public.announcements (title, body, icon, audience, active, created_at)
