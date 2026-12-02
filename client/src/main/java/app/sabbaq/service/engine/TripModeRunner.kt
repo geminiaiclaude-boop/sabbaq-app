@@ -161,6 +161,9 @@ internal class TripModeRunner(
     }
 }
 
+/** How long a menu tap may show nothing before it is tried again (Gemini 279 #118). */
+private const val MENU_RETRY_MS = 1_500L
+
 /**
  * Trip mode's packages of a ride app, from [RideApps] (built-in and the policy's «apps.*_packages»): they were hard-coded,
  * so after a package move followed by the policy trip mode could neither open nor recognise the other app.

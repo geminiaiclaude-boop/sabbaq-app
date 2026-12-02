@@ -76,7 +76,12 @@ begin
     return coalesce(v_problem, 'ok');
 end $$;
 revoke all on function public.integrity_record(uuid, text, text[], text, text, boolean) from public, anon, authenticated;
-grant execute on function public.integrity_record(uuid, text, text[], text, text, boolean) to service_role;
+-- Only where the role exists (Supabase), as 0114 grants its service functions.
+do $$ begin
+    if exists (select 1 from pg_roles where rolname = 'service_role') then
+        execute 'grant execute on function public.integrity_record(uuid, text, text[], text, text, boolean) to service_role';
+    end if;
+end $$;
 
 -- The driver's page: the newest verdict and how many of the last ones did not meet the device check.
 create or replace function public.admin_driver_integrity(p_driver uuid) returns jsonb

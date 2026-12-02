@@ -51,7 +51,7 @@ object LoginFailureReport {
         put("p_stage", stage)
         put("p_code", code.take(48))
         put("p_http", http.coerceIn(0, 599))
-        providerCode?.takeIf { PROVIDER_CODE.matches(it) }?.let { put("p_provider_code", it) }
+        providerCode?.takeIf { PROVIDER_CODE_FIELD.matches(it) }?.let { put("p_provider_code", it) }
         detail(detail)?.let { put("p_detail", it) }
         supportId?.takeIf { SUPPORT_ID.matches(it) }?.let { put("p_support_id", it) }
         appVersion?.filter { it.isLetterOrDigit() && it.code < 128 || it in "._-" }?.take(32)?.takeIf { it.isNotEmpty() }?.let { put("p_app_version", it) }
@@ -60,6 +60,6 @@ object LoginFailureReport {
     }
 
     // Built once, not on every report (audit 03 I-01).
-    private val PROVIDER_CODE = Regex("^[a-z0-9_]{1,48}$")
+    private val PROVIDER_CODE_FIELD = Regex("^[a-z0-9_]{1,48}$")
     private val SUPPORT_ID = Regex("^[a-f0-9]{16,64}$")
 }

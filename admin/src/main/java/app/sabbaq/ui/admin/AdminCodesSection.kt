@@ -166,7 +166,7 @@ internal fun AdminCodesSection(session: AdminSession) {
                             onSuccess = { list ->
                                 generationId = AdminRepository.newClientId()
                                 generated = list
-                                kept = success(app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_12, (list.size.takeIf { it > 0).toString()))
+                                kept = success(app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_12, (list.size.takeIf { it > 0 } ?: values.first).toString()))
                                 notice = kept
                                 batch = ""; offset = 0; reload++
                             },

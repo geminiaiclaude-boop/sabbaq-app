@@ -12,6 +12,7 @@ create table if not exists private.ride_profile_history (
     saved_at  timestamptz not null default now(),
     unique (profile, version)
 );
+alter table private.ride_profile_history enable row level security;
 revoke all on private.ride_profile_history from public, anon, authenticated;
 
 create or replace function public.admin_upsert_profile(p_body jsonb, p_enabled boolean default true) returns void
