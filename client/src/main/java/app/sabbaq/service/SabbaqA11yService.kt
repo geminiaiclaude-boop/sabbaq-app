@@ -413,7 +413,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
                 if (p.tapX > 0 && p.tapY > 0) { Settings.lastConfirmedTapX = p.tapX; Settings.lastConfirmedTapY = p.tapY }
                 record(DiagnosticStage.CONFIRMATION_CONFIRMED, now, if (outcome.late) app.sabbaq.core.engine.OfferFlow.LATE_TRIP_CONFIRMED else "post_click_confirmed")
                 runCatching { OfferDecisionLogStore.recordOutcome(provider, DecisionLogOutcome.ACCEPTED_CONFIRMED) }
-                runCatching { app.sabbaq.stats.WinLedger.confirmed(this, p.reportPrice, (p.clickedAtMs - p.detectedAtMs).takeIf { it >= 0 }) }
+                runCatching { app.sabbaq.stats.WinLedger.confirmed(this, p.reportPrice, (p.clickedAtMs - p.detectedAtMs).takeIf { it >= 0 }, provider) }
                 val fare = p.reportPrice?.let { BigDecimal.valueOf(it) }
                 // The distance the card printed is said with the fare (audit 33-12), not left out.
                 val km = p.pickupKm?.let { BigDecimal.valueOf(it) }

@@ -130,7 +130,7 @@ object PendingStart {
         cause.startsWith("bubble_fail.") || cause.startsWith("tile_fail.") || cause == "start_failed" || cause.startsWith("auto_fail.")
 
     fun forgets(cause: String): Boolean =
-        cause in setOf("driver_stop", "bubble_stop", "tile_stop", "notification_stop", "signed_out", "session_refused")
+        cause in setOf("driver_stop", "bubble_stop", "tile_stop", "notification_stop", "signed_out", "session_refused", "goal_reached")
 
     fun due(pendingAtMs: Long, nowMs: Long, wanted: Boolean): Boolean =
         !wanted && pendingAtMs > 0 && nowMs >= pendingAtMs && nowMs - pendingAtMs <= TTL_MS

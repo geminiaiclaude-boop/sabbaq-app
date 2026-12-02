@@ -269,6 +269,7 @@ object AdminDiagnostics {
                 "driver_stop" -> if (ar) "أوقفها السائق" else "the driver stopped it"
                 "bubble_stop" -> if (ar) "أوقفها من الزر العائم" else "stopped from the floating button"
                 "tile_stop" -> if (ar) "أوقفها من مربّع الإعدادات السريعة" else "stopped from the quick-settings tile"
+                "goal_reached" -> if (ar) "توقفت عند بلوغ هدف اليوم كما اختار" else "stopped at the day's goal, as the driver chose"
                 "notification_stop" -> if (ar) "أوقفها من الإشعار" else "stopped from the notification"
                 "session_refused" -> if (ar) "رفض الخادم جلسته" else "the server refused the session"
                 "signed_out" -> if (ar) "خرج من حسابه" else "signed out"

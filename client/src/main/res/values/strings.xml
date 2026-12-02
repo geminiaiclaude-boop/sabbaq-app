@@ -1449,4 +1449,9 @@ Write your problem or question and our team will reply here during working hours
     <string name="pay_pending_lead">Your account is not active yet. It becomes active once the administration approves your transfer, you enter an activation code, or the administration grants you days.</string>
     <string name="afe_high_yield">Rescue at hourly yield</string>
     <string name="afe_high_yield_note">A Bolt trip whose net yield per hour reaches this is accepted even below your fare or over your time limit; exclusions, zones, payment and rating still apply. Empty or 0 is off.</string>
+    <string name="goal_other_currency">Also today: %1$s</string>
+    <string name="goal_pace">At your pace: %1$s an hour.</string>
+    <string name="goal_pace_eta">At your pace, %1$s an hour: the goal in about %2$d minutes.</string>
+    <string name="goal_stop_at_goal">Stop monitoring when the goal is reached</string>
+    <string name="goal_undo_last">Take back the last ride (%1$s): the rider cancelled</string>
 </resources>

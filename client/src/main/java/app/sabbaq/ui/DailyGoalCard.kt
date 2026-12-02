@@ -10,6 +10,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,19 +32,52 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun DailyGoalCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    var goal by remember { mutableStateOf(WinLedger.goal(context)) }
-    val earned = remember(goal) { WinLedger.earned(context) }
-    val today = remember { app.sabbaq.stats.OfferStatsStore.today() }
+    // The day live from the ledger (Gemini 279 #271: read once, it did not move while the card was open).
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { WinLedger.refresh(context) }
+    }
+    val day by WinLedger.day.collectAsState()
+    val now by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
+        while (true) { kotlinx.coroutines.delay(60_000L); value = System.currentTimeMillis() }
+    }
+    val goal = day?.goal ?: 0.0
+    val goalCurrency = day?.goalCurrency ?: app.sabbaq.notifications.FareText.Currency.SAR
+    val earned = day?.goalEarned ?: 0.0
+    val today = remember(day) { app.sabbaq.stats.OfferStatsStore.today() }
     var editing by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val ar = app.sabbaq.LocaleManager.isArabic()
     val n = { v: Double -> if (v % 1.0 == 0.0) v.toLong().toString() else app.sabbaq.core.Platform.fixed(v, 1) }
+    val money = { v: Double, c: app.sabbaq.notifications.FareText.Currency -> n(v) + " " + (if (ar) c.arShort else c.enShort) }
     SabbaqCard(title = stringResource(R.string.goal_title), modifier = modifier.testTag("goal-card")) {
         Column {
             val progress = app.sabbaq.core.ShiftGoal.progress(earned, goal)
             if (progress != null) {
-                Text(stringResource(R.string.goal_progress, n(earned), n(goal), (progress * 100).toInt()), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.goal_progress, money(earned, goalCurrency), money(goal, goalCurrency), (progress * 100).toInt()), style = MaterialTheme.typography.titleSmall)
                 LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-            } else Text(stringResource(R.string.goal_none, n(earned)), style = MaterialTheme.typography.bodyMedium)
+            } else Text(stringResource(R.string.goal_none, money(earned, goalCurrency)), style = MaterialTheme.typography.bodyMedium)
+            // A fare in the other currency is said beside, never added to the goal (Gemini 279 #271).
+            day?.earned?.filterKeys { it != goalCurrency }?.filterValues { it > 0.0 }?.forEach { (c, v) ->
+                Text(stringResource(R.string.goal_other_currency, money(v, c)), style = MaterialTheme.typography.bodySmall)
+            }
+            // The pace after ten minutes of the day, and when the goal comes at it.
+            app.sabbaq.core.DailyEarnings.pace(earned, day?.firstAtMs ?: 0L, now, goal)?.let { pace ->
+                val perHour = money(pace.perHour, goalCurrency)
+                Text(pace.minutesToGoal?.let { stringResource(R.string.goal_pace_eta, perHour, it) } ?: stringResource(R.string.goal_pace, perHour),
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("goal-pace"))
+            }
+            if (goal > 0) androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                modifier = Modifier.heightIn(min = 48.dp)) {
+                androidx.compose.material3.Checkbox(checked = day?.stopAtGoal == true,
+                    onCheckedChange = { on -> scope.launch(kotlinx.coroutines.Dispatchers.IO) { WinLedger.setStopAtGoal(context, on) } },
+                    modifier = Modifier.testTag("goal-stop"))
+                Text(stringResource(R.string.goal_stop_at_goal), style = MaterialTheme.typography.bodySmall)
+            }
+            // A ride the rider cancelled leaves the day's sum (Gemini 279 #271).
+            day?.last?.let { (c, f) ->
+                TextButton(onClick = { scope.launch(kotlinx.coroutines.Dispatchers.IO) { WinLedger.undoLast(context) } },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("goal-undo")) { Text(stringResource(R.string.goal_undo_last, money(f, c))) }
+            }
             today?.let { d ->
                 if (d.lockedAccepts > 0) Text(stringResource(R.string.win_locked, d.lockedAccepts.toInt()), style = MaterialTheme.typography.bodySmall)
                 if (d.fastestTapMs > 0) Text(stringResource(R.string.win_fastest, d.fastestTapMs.toInt()), style = MaterialTheme.typography.bodySmall)
@@ -76,7 +110,11 @@ internal fun DailyGoalCard(modifier: Modifier = Modifier) {
                 label = { Text(stringResource(R.string.goal_amount)) }) },
             confirmButton = { TextButton(onClick = {
                 val v = text.toDoubleOrNull() ?: 0.0
-                WinLedger.setGoal(context, v); goal = v; editing = false
+                // The goal in the currency of the ride app the driver works on.
+                val currency = app.sabbaq.notifications.FareText.currencyOf(
+                    if (app.sabbaq.Settings.engineConfig.targetApp == app.sabbaq.core.engine.TargetApp.PETRA) "petra" else "jeeny")
+                scope.launch(kotlinx.coroutines.Dispatchers.IO) { WinLedger.setGoal(context, v, currency) }
+                editing = false
             }) { Text(stringResource(R.string.shift_save)) } },
             dismissButton = { TextButton(onClick = { editing = false }) { Text(stringResource(R.string.ss_cancel)) } },
         )

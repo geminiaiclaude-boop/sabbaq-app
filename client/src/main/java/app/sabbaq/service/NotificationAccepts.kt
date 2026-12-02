@@ -79,7 +79,7 @@ object NotificationAccepts {
         }
         TelemetryRepository.trace(TelemetryStage.ACCEPT_LEARNED, "notif_confirmed", detail = "by=$how", provider = "jeeny")
         runCatching { DiagnosisRepository.funnel.confirmed() }
-        app.sabbaq.Settings.context?.let { ctx -> runCatching { app.sabbaq.stats.WinLedger.confirmed(ctx, price, null) } }
+        app.sabbaq.Settings.context?.let { ctx -> runCatching { app.sabbaq.stats.WinLedger.confirmed(ctx, price, null, "jeeny") } }
             ?: runCatching { app.sabbaq.stats.OfferStatsStore.recordWin(price, locked = true, tapMs = null) }
         runCatching { app.sabbaq.celebrate.CelebrationCenter.acceptConfirmed() }
         val amount = price?.let { BigDecimal.valueOf(it) }

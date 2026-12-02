@@ -431,6 +431,20 @@ class Gemini279LexiconCacheTest {
         assertEquals("offer_not_read", AcceptanceFunnel.diagnose(base.copy(missesSinceConfirm = 6), 2_000L).code)
     }
 
+    /** #271: each milestone is said once; the pace waits ten minutes and gives the minutes left. */
+    @Test fun n271_daily_milestones_and_pace() {
+        val e = app.sabbaq.core.DailyEarnings
+        assertEquals(listOf(50, 80), e.crossed(40.0, 85.0, 100.0, emptySet()))
+        assertEquals("said already", listOf(80), e.crossed(40.0, 85.0, 100.0, setOf(50)))
+        assertEquals(listOf(100), e.crossed(95.0, 100.0, 100.0, setOf(50, 80)))
+        assertEquals("no goal, nothing said", emptyList<Int>(), e.crossed(0.0, 100.0, 0.0, emptySet()))
+        assertEquals(null, e.pace(30.0, 1_000L, 1_000L + 9 * 60_000L, 100.0))
+        val p = e.pace(30.0, 1_000L, 1_000L + 30 * 60_000L, 120.0)!!
+        assertEquals(60.0, p.perHour, 0.001)
+        assertEquals(90, p.minutesToGoal)
+        assertEquals("reached, no minutes left", null, e.pace(130.0, 1_000L, 1_000L + 60 * 60_000L, 120.0)!!.minutesToGoal)
+    }
+
     /** #270: a run of a shift has its own key; a change waits for a tap's answer 1.5 s at most; limits changed are seen. */
     @Test fun n270_shift_runs_holds_and_edits() {
         val night = Shift("ليل", listOf(5), start = 22 * 60, end = 6 * 60, minPrice = 20.0)
