@@ -508,15 +508,21 @@ internal fun SabbaqHowItWorksScene(modifier: Modifier = Modifier) {
         // a 360 dp phone, and were cut).
         Row(Modifier.matchParentSize().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             stages.forEachIndexed { index, stage ->
-                val focus = clock?.let { (1f - kotlin.math.abs(it.value - (index + 0.5f))).coerceIn(0f, 1f) } ?: if (index == 2) 1f else 0f
+                // The light's position is read in the layer, frame by frame, never in composition (audit 04 5.2: the
+                // three cards were composed again 60 times a second); composition follows only the colour's switch.
+                val focusNow = { clock?.let { (1f - kotlin.math.abs(it.value - (index + 0.5f))).coerceIn(0f, 1f) } ?: if (index == 2) 1f else 0f }
+                val lit by remember(clock, index) { androidx.compose.runtime.derivedStateOf { focusNow() > 0.5f } }
+                val cardShape = RoundedCornerShape(18.dp)
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = if (focus > 0.5f) brand.onHero else brand.onHero.copy(alpha = 0.12f),
-                    contentColor = if (focus > 0.5f) brand.heroStart else brand.onHero,
-                    shadowElevation = (4f + 14f * focus).dp,
+                    shape = cardShape,
+                    color = if (lit) brand.onHero else brand.onHero.copy(alpha = 0.12f),
+                    contentColor = if (lit) brand.heroStart else brand.onHero,
                     modifier = Modifier
                         .weight(1f)
                         .graphicsLayer {
+                            val focus = focusNow()
+                            shadowElevation = (4f + 14f * focus) * density
+                            shape = cardShape
                             // Each card turns slightly toward the middle and rises as the light reaches it.
                             rotationY = (1 - index) * -14f
                             rotationX = 8f

@@ -57,13 +57,13 @@ fun Modifier.tilt3D(
         awaitPointerEventScope {
             while (true) {
                 val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull() ?: continue
-                val follow = spring<Float>(stiffness = Spring.StiffnessMediumLow)
                 val release = spring<Float>(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
                 if (change.pressed && size.width > 0 && size.height > 0) {
                     val nx = (change.position.x / size.width - 0.5f).coerceIn(-0.5f, 0.5f) * 2f
                     val ny = (change.position.y / size.height - 0.5f).coerceIn(-0.5f, 0.5f) * 2f
-                    scope.launch { tiltY.animateTo(nx * maxDegrees, follow) }
-                    scope.launch { tiltX.animateTo(-ny * maxDegrees, follow) }
+                    // Under the finger the tilt follows at once (audit 04 5.2: two animations started on every move);
+                    // the spring is for the release only.
+                    scope.launch { tiltY.snapTo(nx * maxDegrees); tiltX.snapTo(-ny * maxDegrees) }
                 } else {
                     scope.launch { tiltY.animateTo(0f, release) }
                     scope.launch { tiltX.animateTo(0f, release) }
