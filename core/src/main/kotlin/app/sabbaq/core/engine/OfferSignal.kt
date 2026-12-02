@@ -10,5 +10,8 @@ object OfferSignal {
     // «min» without a trailing space: «5 min» at the end of an event's text was not read; «د.ا» is the dinar without
     // its hamza (audit 08 UPG-09). A word more only reads more, it decides nothing.
     val WORDS = listOf("jod", "sar", "$", "د.أ", "د.ا", "﷼", "ريال", "mins", "min", "دقيق", "away",
-        "accept", "reject", "قبول", "رفض", "عرض", "⃁", "ر.س", "دينار", "دقائق", "دقيقه", "يبعد", "يبعُد")
+        "accept", "reject", "قبول", "رفض", "عرض", "⃁", "ر.س", "دينار", "دقائق", "دقيقه", "يبعد", "يبعُد",
+        // Jeeny 24.1 names its offer sheet and accept button in their descriptions (Gemini 279 #105): an event carrying
+        // only those names is the offer appearing.
+        "ride_offer_screen_root", "ride_offer_btn_accept")
 }

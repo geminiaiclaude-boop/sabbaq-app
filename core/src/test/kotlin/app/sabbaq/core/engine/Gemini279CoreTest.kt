@@ -399,4 +399,10 @@ class Gemini279LexiconCacheTest {
         assertTrue("about 2.8 km: $spread", spread in 2_500.0..3_000.0)
         assertEquals(0.0, app.sabbaq.core.engine.zones.PoiIndex.spreadM(listOf(doubleArrayOf(24.7, 46.67))), 0.0)
     }
+
+    /** #105: Jeeny 24.1's named offer sheet is an offer signal by itself. */
+    @Test fun n105_named_offer_sheet_wakes_the_read() {
+        assertTrue(OfferSignal.WORDS.any { it in "ride_offer_screen_root" })
+        assertTrue(EnginePolicy.DEFAULT.list("host.offer_signal").contains("ride_offer_btn_accept"))
+    }
 }
