@@ -245,8 +245,13 @@ object RideApps {
         // The same offer read, but another control to tap (a repair of a tap that took the card): agreement, the target named.
         val a = read.accept?.let { runCatching { it.bounds() }.getOrNull() }
         val b = built?.acceptNode?.let { runCatching { it.bounds() }.getOrNull() }
-        return if (a != null && b != null && a != b) "agree:tap" else "agree"
+        // A box a few pixels off is the same control laid out again (Gemini 279 #130: a one-pixel difference was a tap
+        // fix, and the server never counted it, so a right repair was dropped after its day).
+        return if (a != null && b != null && (kotlin.math.abs(a.centerX - b.centerX) > TAP_MOVED_PX || kotlin.math.abs(a.centerY - b.centerY) > TAP_MOVED_PX)) "agree:tap" else "agree"
     }
+
+    /** How far the profile's control may sit from the built-in reader's and still be the same one. */
+    private const val TAP_MOVED_PX = 24
 
     /** The built-in reader's misses of a screen that is no offer at all (a trip, a cancel or waiting screen). */
     private val NOT_OFFER_MISSES = setOf("trip_screen", "online_screen", "not_offer_screen", "cancel_screen")

@@ -241,3 +241,8 @@ select pg_temp.expect_g(not ('schema_needs_16' = any (private.engine_policy_erro
 select pg_temp.expect_g(cardinality(private.profile_errors(
     '{"id":"p","app":"jeeny","when":[{"word":"sar"}],"accept":{"find":[{"text":"x"}]},"bonus":{"find":[{"contains":"bonus"}],"take":"currency_number"}}'::jsonb)) = 0,
     'a profile with «word» and «bonus» has no errors');
+
+-- 0186 (Gemini 279 #130): a tap repair's agreements count toward its promotion.
+reset role;
+select pg_temp.expect_g((select prosrc from pg_proc where oid = 'private.autoheal_job()'::regprocedure) like '%pf:agree:tap:%',
+    'autoheal_job counts pf:agree:tap as agreement');
