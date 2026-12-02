@@ -68,7 +68,8 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
     var scheduledFailed by remember { mutableStateOf(false) }
     var cancellingId by remember { mutableStateOf<Long?>(null) }
     var sent by remember { mutableStateOf<List<AdminNotification>?>(null) }
-    var listFailed by remember { mutableStateOf(false) }
+    // The server's reason, not only «could not load» (Gemini 279 #82: failureOf's notice was dropped).
+    var listFailure by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var confirmDelete by remember { mutableStateOf<AdminNotification?>(null) }
     var segment by rememberSaveable { mutableStateOf<DriverSegment?>(null) }
@@ -131,10 +132,10 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
         }
     }
     LaunchedEffect(reload) {
-        listFailed = false
+        listFailure = null
         AdminRepository.notifications().fold(
             onSuccess = { sent = it },
-            onFailure = { session.failureOf(it, ""); listFailed = true },
+            onFailure = { listFailure = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_g_notif_12)).text },
         )
     }
 
@@ -279,9 +280,14 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
             }
         }
         val list = sent
-        if (list != null && !listFailed) item(key = "capped") { AdminCapNote(list.size, app.sabbaq.admin.AdminRepository.NOTIFICATIONS_CAP) }
+        if (list != null && listFailure == null) item(key = "capped") { AdminCapNote(list.size, app.sabbaq.admin.AdminRepository.NOTIFICATIONS_CAP) }
         when {
-            listFailed -> item(key = "failed") { Text(stringResource(R.string.adm_g_notif_12), color = MaterialTheme.colorScheme.error) }
+            listFailure != null -> item(key = "failed") {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(listFailure.orEmpty(), color = MaterialTheme.colorScheme.error)
+                    androidx.compose.material3.TextButton(onClick = { reload++ }) { Text(stringResource(app.sabbaq.R.string.ss_retry)) }
+                }
+            }
             list == null -> item(key = "loading") { Text(stringResource(R.string.adm_g_notif_13), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             list.isEmpty() -> item(key = "empty") { Text(stringResource(R.string.adm_g_notif_14), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             else -> items(list, key = { it.id }) { item ->
