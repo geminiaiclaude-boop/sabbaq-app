@@ -115,3 +115,12 @@ class ReceiptAbandonTest {
         assertEquals("d/p2.jpg", once.path(byteArrayOf(2), { Result.success("d/p2.jpg") }, { deleted += it }).getOrNull())
     }
 }
+
+/** #67 (audit 03 N-01): the process tracer is read from /proc/self/status. */
+class TracerPidTest {
+    @Test fun n67_tracer_pid_is_read() {
+        assertEquals(0, app.sabbaq.security.TamperInspector.tracerPid("Name:\tapp\nTracerPid:\t0\nUid: 1"))
+        assertEquals(4321, app.sabbaq.security.TamperInspector.tracerPid("TracerPid:\t4321"))
+        assertNull(app.sabbaq.security.TamperInspector.tracerPid(null))
+    }
+}

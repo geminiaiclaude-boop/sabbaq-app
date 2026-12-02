@@ -49,7 +49,8 @@ object TamperInspector {
             isTampered(BuildConfig.SIGNING_CERT_SHA256, signers, debuggable, debuggerAttached = false, debugBuild = BuildConfig.DEBUG)
                 .also { if (signers != null) staticTamper = it }
         }
-        return fixed || (!BuildConfig.DEBUG && Debug.isDebuggerConnected())
+        // A debugger attached, or one the process waits for (audit 03 N-01: only the first was asked).
+        return fixed || (!BuildConfig.DEBUG && (Debug.isDebuggerConnected() || Debug.waitingForDebugger()))
     }
 
     /** Reads the signature ahead of the first offer, so that offer's tap does not wait for it. */
@@ -57,23 +58,47 @@ object TamperInspector {
         // Once read, nothing is left to warm (audit 03 N-01: every service connection started another thread).
         if (staticTamper != null) return
         val app = context.applicationContext
-        Thread({ runCatching { tampered(app) } }, "sabbaq-integrity").start()
+        Thread({
+            runCatching { tampered(app) }
+            // A process tracer (ptrace) on Sabbaq is told to the administration, never a refusal: a rooted phone is no
+            // tampering, and no tracer's false positives on the fleet's phones are measured yet (audit 03 N-01).
+            tracerPid()?.takeIf { it != 0 }?.let {
+                app.sabbaq.telemetry.TelemetryRepository.trace(app.sabbaq.core.TelemetryStage.DEVICE_INFO, "tracer_attached")
+            }
+        }, "sabbaq-integrity").start()
     }
 
-    // The history is included so that a key rotated by Play keeps matching the certificate listed.
+    /** The TracerPid line of /proc/self/status, or null when it cannot be read. */
+    internal fun tracerPid(status: String? = runCatching { java.io.File("/proc/self/status").readText() }.getOrNull()): Int? =
+        status?.lineSequence()?.firstOrNull { it.startsWith("TracerPid:") }?.substringAfter(':')?.trim()?.toIntOrNull()
+
+    // The history is included so that a key rotated by Play keeps matching the certificate listed. The installed
+    // package's record first, then the APK file itself (audit 03 N-01: one source, and an unreadable one let it pass).
     @Suppress("DEPRECATION")
     private fun ownSigners(context: Context): Set<String>? {
         val pm = context.packageManager
-        return try {
-            val signatures = if (Build.VERSION.SDK_INT >= 28) {
+        fun digests(signatures: List<android.content.pm.Signature>) = signatures.map { sig ->
+            MessageDigest.getInstance("SHA-256").digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
+        }.toSet().takeIf { it.isNotEmpty() }
+        val installed = try {
+            if (Build.VERSION.SDK_INT >= 28) {
                 val si = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo
                 si?.apkContentsSigners.orEmpty().toList() + si?.signingCertificateHistory.orEmpty().toList()
             } else {
                 pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES).signatures.orEmpty().toList()
             }
-            signatures.map { sig ->
-                MessageDigest.getInstance("SHA-256").digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
-            }.toSet().takeIf { it.isNotEmpty() }
+        } catch (_: Exception) {
+            emptyList()
+        }
+        digests(installed)?.let { return it }
+        return try {
+            val apk = context.applicationInfo.sourceDir ?: return null
+            val archive = if (Build.VERSION.SDK_INT >= 28) {
+                pm.getPackageArchiveInfo(apk, PackageManager.GET_SIGNING_CERTIFICATES)?.signingInfo?.apkContentsSigners.orEmpty().toList()
+            } else {
+                pm.getPackageArchiveInfo(apk, PackageManager.GET_SIGNATURES)?.signatures.orEmpty().toList()
+            }
+            digests(archive)
         } catch (_: Exception) {
             null
         }
