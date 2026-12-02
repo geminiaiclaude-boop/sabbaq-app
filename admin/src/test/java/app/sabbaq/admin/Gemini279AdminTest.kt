@@ -138,3 +138,12 @@ class Gemini279InboxJobTest {
         assertTrue(src.contains("IMPORTANCE_NONE"))
     }
 }
+
+/** #186 (audit 18 F2): the home poll stops with no network and starts again the moment it returns. */
+class Gemini279HomePollTest {
+    @Test fun n186_home_poll_follows_the_network() {
+        val panel = java.io.File("../admin/src/main/java/app/sabbaq/ui/admin/AdminPanel.kt").readText()
+        assertTrue(panel.contains("LaunchedEffect(lifecycleOwner, homeReload, session.locked, online)"))
+        assertTrue(panel.contains("if (session.locked != null || !online) return@LaunchedEffect"))
+    }
+}

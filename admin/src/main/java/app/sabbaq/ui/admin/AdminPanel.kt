@@ -390,9 +390,11 @@ private fun AdminWorkspace(session: AdminSession) {
 
     // One poll feeds the home page and every badge, in every section.
     val lifecycleOwner = LocalLifecycleOwner.current
-    // Nothing is fetched while the panel is locked (audit A6-03: the drivers' data kept coming under the lock).
-    LaunchedEffect(lifecycleOwner, homeReload, session.locked) {
-        if (session.locked != null) return@LaunchedEffect
+    // Nothing is fetched while the panel is locked (audit A6-03: the drivers' data kept coming under the lock), nor with
+    // no network; its return starts the poll again at once, not after a backoff of up to five minutes (Gemini 279 #186).
+    val online = app.sabbaq.ui.rememberIsOnline()
+    LaunchedEffect(lifecycleOwner, homeReload, session.locked, online) {
+        if (session.locked != null || !online) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             var failures = 0
             while (true) {

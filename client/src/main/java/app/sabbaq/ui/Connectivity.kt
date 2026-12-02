@@ -57,7 +57,7 @@ internal object ConnectivityState {
  * first frame is already correct, then follows default-network changes until disposed.
  */
 @Composable
-internal fun rememberIsOnline(): Boolean {
+fun rememberIsOnline(): Boolean {
     val context = LocalContext.current
     var online by remember(context) { mutableStateOf(ConnectivityState.isOnline(context)) }
     DisposableEffect(context) {
