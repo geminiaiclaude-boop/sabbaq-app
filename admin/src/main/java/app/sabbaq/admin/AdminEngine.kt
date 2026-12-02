@@ -447,6 +447,48 @@ object AdminEngine {
             }
         }
 
+    /** One policy's shadow comparison (admin_code_shadow_report, 0189): agreements, differences by field, read time. */
+    data class ShadowRow(val tag: String, val agree: Long, val differ: Long, val devices: Long, val msP50: Long?, val fields: Map<String, Long>) {
+        val compared: Long get() = agree + differ
+        /** Agreements of all comparisons, 0–100; null with none. */
+        val agreePct: Int? get() = if (compared > 0) ((agree * 100 + compared / 2) / compared).toInt() else null
+    }
+
+    suspend fun shadowReport(hours: Int = 24): Result<List<ShadowRow>> =
+        AdminNetwork.adminRpc("admin_code_shadow_report", buildJsonObject { put("p_hours", hours) }).mapCatching { body -> shadowRows(body) }
+
+    internal fun shadowRows(body: String): List<ShadowRow> =
+        (json.parseToJsonElement(body) as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.mapNotNull { o ->
+            fun n(k: String) = (o[k] as? JsonPrimitive)?.longOrNull ?: (o[k] as? JsonPrimitive)?.content?.toDoubleOrNull()?.toLong()
+            ShadowRow(o.str("tag") ?: return@mapNotNull null, n("agree") ?: 0, n("differ") ?: 0, n("devices") ?: 0, n("ms_p50"),
+                (o["fields"] as? JsonObject).orEmpty().mapNotNull { (k, v) -> (v as? JsonPrimitive)?.longOrNull?.let { k to it } }.toMap())
+        }
+
+    /** A differing field in words. */
+    fun shadowField(field: String, ar: Boolean): String = when (field) {
+        "offer" -> if (ar) "رأى عرضًا والآخر لا" else "an offer one saw and the other not"
+        "accept_target" -> if (ar) "زر القبول" else "the accept button"
+        "price" -> if (ar) "الأجرة" else "the fare"
+        "minutes" -> if (ar) "الدقائق" else "the minutes"
+        "destination" -> if (ar) "الوجهة" else "the destination"
+        "trip" -> if (ar) "شاشة الرحلة" else "the trip screen"
+        "payment" -> if (ar) "طريقة الدفع" else "the payment"
+        "meta" -> if (ar) "التقييم أو «انتظر ووفّر»" else "the rating or «wait and save»"
+        "decision" -> if (ar) "القرار (قبول أو رفض)" else "the decision (accept or reject)"
+        else -> field
+    }
+
+    /** One policy's two lines: how often they agree, on how many devices and how fast; then what differed, most first. */
+    fun shadowLines(r: ShadowRow, ar: Boolean): Pair<String, String?> {
+        val pct = r.agreePct?.let { "$it%" } ?: "—"
+        val speed = r.msP50?.let { if (ar) " · زمن قراءة الحزمة الوسيط $it م.ث" else " · package read time median $it ms" }.orEmpty()
+        val first = if (ar) "${r.tag}: تتفق في $pct (${r.agree} من ${r.compared} مقارنة) على ${r.devices} جهاز$speed"
+            else "${r.tag}: agrees in $pct (${r.agree} of ${r.compared} comparisons) on ${r.devices} devices$speed"
+        val second = r.fields.entries.sortedByDescending { it.value }.takeIf { it.isNotEmpty() }?.joinToString(" · ") { "${shadowField(it.key, ar)} ${it.value}" }
+            ?.let { if (ar) "اختلفت في: $it" else "Differed in: $it" }
+        return first to second
+    }
+
     /** A ride-app version stopped at once (audit 21 HIGH-02): no tap on any of its screens, by a «block» profile. */
     val BLOCK_APPS = listOf("jeeny", "bolt", "petra")
     private val BLOCK_VERSION = Regex("^[0-9]{1,4}(\\.[0-9]{1,5}){0,3}$")

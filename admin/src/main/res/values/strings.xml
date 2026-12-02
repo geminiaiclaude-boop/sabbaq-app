@@ -1138,6 +1138,13 @@
     <string name="ad_engine_code_json">Code package (the JSON publish_engine.py prints; empty keeps the active one)</string>
     <string name="ad_engine_code_stats">The code engine on the phones (24 hours)</string>
     <string name="ad_engine_code_stats_failed">Could not load the code engine’s numbers.</string>
+    <string name="ad_engine_shadow_title">Shadow comparison: the package against the built-in engine</string>
+    <string name="ad_engine_shadow_hint">In shadow the package reads the same screen after the built-in engine, without tapping. Move it to «live» when it agrees almost always and never differs on the decision or the accept button.</string>
+    <string name="ad_engine_shadow_day">Last 24 hours</string>
+    <string name="ad_engine_shadow_week">Last 7 days</string>
+    <string name="ad_engine_shadow_loading">Loading…</string>
+    <string name="ad_engine_shadow_none">No comparisons in this period: no package in shadow on the phones.</string>
+    <string name="ad_engine_shadow_failed">Could not load the shadow comparison.</string>
     <string name="ad_radar_title">Ride-app versions that need a hand now</string>
     <string name="ad_radar_new"> (new)</string>
     <string name="ad_radar_not_read">Its offers are not read (%1$d drivers).</string>

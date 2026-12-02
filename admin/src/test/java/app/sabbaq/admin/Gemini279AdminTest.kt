@@ -99,3 +99,17 @@ class Gemini279ManifestTest {
         assertTrue(java.io.File(repo, "scripts/check_admin_apk.py").readText().contains("\"android.permission.ACCESS_WIFI_STATE\""))
     }
 }
+
+/** Owner 2026-12-02: the remote engine's shadow comparison is shown in words, per policy, with what differed. */
+class ShadowComparisonTest {
+    @Test fun the_report_reads_and_says_what_differed() {
+        val rows = AdminEngine.shadowRows("""[{"tag":"ep7","agree":240,"differ":10,"devices":5,"ms_p50":18,"fields":{"price":6,"decision":4}}]""")
+        val r = rows.single()
+        org.junit.Assert.assertEquals(96, r.agreePct)
+        val (first, second) = AdminEngine.shadowLines(r, ar = true)
+        assertTrue(first, "96%" in first && "240 من 250" in first && "18 م.ث" in first)
+        assertTrue(second.orEmpty(), second.orEmpty().startsWith("اختلفت في: الأجرة 6") && "القرار" in second.orEmpty())
+        assertTrue(AdminEngine.shadowRows("[]").isEmpty())
+        assertTrue(java.io.File("../supabase/migrations/0189_code_shadow_report.sql").readText().contains("function public.admin_code_shadow_report("))
+    }
+}

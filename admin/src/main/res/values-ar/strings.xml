@@ -1138,6 +1138,13 @@
     <string name="ad_engine_code_json">حزمة الكود (JSON الذي يطبعه publish_engine.py؛ فارغ يبقي المعتمدة)</string>
     <string name="ad_engine_code_stats">محرك الكود على الجوالات (24 ساعة)</string>
     <string name="ad_engine_code_stats_failed">تعذر تحميل أرقام محرك الكود.</string>
+    <string name="ad_engine_shadow_title">مقارنة الظل: الحزمة مقابل المحرك المدمج</string>
+    <string name="ad_engine_shadow_hint">في وضع الظل تقرأ الحزمة الشاشة نفسها بعد المحرك المدمج دون أن تنقر. انقلها إلى «live» حين تتفق تقريبًا دائمًا ولا تختلف في القرار ولا في زر القبول.</string>
+    <string name="ad_engine_shadow_day">آخر 24 ساعة</string>
+    <string name="ad_engine_shadow_week">آخر 7 أيام</string>
+    <string name="ad_engine_shadow_loading">جارٍ التحميل…</string>
+    <string name="ad_engine_shadow_none">لا مقارنات في هذه الفترة: لا حزمة في وضع الظل على الجوالات.</string>
+    <string name="ad_engine_shadow_failed">تعذر تحميل مقارنة الظل.</string>
     <string name="ad_radar_title">نسخ تطبيقات رحلات تحتاج تدخلًا الآن</string>
     <string name="ad_radar_new"> (جديدة)</string>
     <string name="ad_radar_not_read">عروضها لا تُقرأ (%1$d سائق).</string>

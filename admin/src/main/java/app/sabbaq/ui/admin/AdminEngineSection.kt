@@ -291,6 +291,7 @@ internal fun AdminEngineSection(session: AdminSession) {
                 AdminField(stringResource(R.string.ad_engine_code_json), draft.codeJson, { draft = draft.copy(codeJson = it.take(4000)) },
                     maxLength = 4000, ltr = true, singleLine = false, minLines = 3, textStyle = monoStyle)
                 CodeEngineCard()
+                ShadowComparisonCard()
                 // The source policy's code package can be taken back alone (HIGH-02.2): it was put back in every draft.
                 if ("code" in draft.passthrough) Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.ad_engine_drop_code), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
@@ -533,6 +534,39 @@ private fun CodeEngineCard() {
         }
     }
     r.onFailure { Text(stringResource(R.string.ad_engine_code_stats_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+}
+
+/**
+ * The package in shadow against the built-in engine on the same screen (owner 2026-12-02): per policy, how often they
+ * agree, on how many devices, how fast the package reads, and which field differed. The administrator moves a package
+ * to «live» from these numbers; nothing promotes it by itself.
+ */
+@Composable
+private fun ShadowComparisonCard() {
+    val ar = LocaleManager.isArabic()
+    var days by remember { mutableIntStateOf(1) }
+    var reload by remember { mutableIntStateOf(0) }
+    var rows by remember { mutableStateOf<Result<List<AdminEngine.ShadowRow>>?>(null) }
+    LaunchedEffect(days, reload) { rows = null; rows = AdminEngine.shadowReport(days * 24) }
+    Text(stringResource(R.string.ad_engine_shadow_title), style = MaterialTheme.typography.labelLarge)
+    Text(stringResource(R.string.ad_engine_shadow_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(1, 7).forEach { d -> SabbaqChip(selected = days == d, onClick = { days = d }, label = { Text(stringResource(if (d == 1) R.string.ad_engine_shadow_day else R.string.ad_engine_shadow_week)) }) }
+    }
+    val r = rows ?: return Text(stringResource(R.string.ad_engine_shadow_loading), style = MaterialTheme.typography.bodySmall)
+    r.onSuccess { list ->
+        if (list.isEmpty()) Text(stringResource(R.string.ad_engine_shadow_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        list.forEach { row ->
+            val (first, second) = AdminEngine.shadowLines(row, ar)
+            Text(first, style = MaterialTheme.typography.bodySmall)
+            if (second != null) Text(second, style = MaterialTheme.typography.bodySmall,
+                color = if ((row.fields["decision"] ?: 0) > 0 || (row.fields["accept_target"] ?: 0) > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    r.onFailure {
+        Text(stringResource(R.string.ad_engine_shadow_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        TextButton(onClick = { reload++ }) { Text(stringResource(app.sabbaq.R.string.ss_retry)) }
+    }
 }
 
 /** Who gets a draft first: chosen drivers (the administrator's own phone included) and a share of all drivers. */
