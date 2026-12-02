@@ -70,7 +70,7 @@ object DistrictMatch {
 
     // «بلدية العليا», «Al Aziziyah Municipality» (Riyadh's file, 2026-12-01). Not «البلدية» alone: a district of Hafr
     // Al Batin carries that name at level 10.
-    private val MUNICIPALITY = Regex("(?i)^بلدي[ةه]\\s|\\bmunicipality\\b")
+    private val MUNICIPALITY = Regex("^بلدي[ةه]\\s|(^|[^a-z])municipality([^a-z]|$)", RegexOption.IGNORE_CASE)
 
     /** A municipality: an administrative level above the districts, or a boundary named as one. */
     internal fun municipal(d: CityIndex.District): Boolean =

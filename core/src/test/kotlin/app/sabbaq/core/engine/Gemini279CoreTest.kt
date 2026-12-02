@@ -354,7 +354,8 @@ class Gemini279LexiconCacheTest {
             """{"version":5,"body":{"schema":15,"decision":{"three_valued_or":true}}}""") as JsonObject).getOrThrow()
         assertFalse("the read time fails and the unread fare sits out", DecisionEngine.decide(ride, cfg.copy(policy = on)).accept)
         assertTrue("a read fare that passes still accepts", DecisionEngine.decide(ParsedRide(price = 30.0, minutes = 20), cfg.copy(policy = on)).accept)
-        assertTrue("nothing read: the offer passes", DecisionEngine.decide(ParsedRide(price = null, minutes = null), cfg.copy(policy = on)).accept)
+        assertTrue("no read check left: the offer passes (a screen with nothing read is no offer, no_ride_data_detected)",
+            DecisionEngine.decide(ParsedRide(price = null, minutes = 20), cfg.copy(policy = on, timeEnabled = false)).accept)
         val old = EnginePolicy.parse(kotlinx.serialization.json.Json.parseToJsonElement(
             """{"version":5,"body":{"schema":14,"decision":{"three_valued_or":true}}}""") as JsonObject)
         assertTrue("a schema-14 policy may not use it", old.isFailure)

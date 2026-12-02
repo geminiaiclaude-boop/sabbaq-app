@@ -236,7 +236,9 @@ private object LexiconCache {
      */
     fun keep(all: List<Entry>): List<Entry> {
         if (all.size <= SIZE) return all
-        val drop = all.lastOrNull { it.hits == 0 } ?: all.last()
+        // Never the newest, just compiled for the frame in hand: with every other entry used, it was the one dropped.
+        val older = all.drop(1)
+        val drop = older.lastOrNull { it.hits == 0 } ?: older.last()
         return keep(all.filter { it !== drop })
     }
 }
