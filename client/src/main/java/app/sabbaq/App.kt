@@ -27,7 +27,7 @@ class App : Application() {
         app.sabbaq.service.zones.ExcludeZoneAlerts.init(this)
         runCatching { OfferDecisionLogStore.init(this) }
         runCatching { app.sabbaq.stats.OfferStatsStore.init(this) }
-        runCatching { NotificationCenter.init(this) }
+        runCatching { NotificationCenter.init(this); NotificationCenter.useAccountRules() }
         runCatching { SupportRepository.init(this) }
         runCatching { ProfileRepository.init(this) }
         runCatching { TelemetryRepository.init(this) }

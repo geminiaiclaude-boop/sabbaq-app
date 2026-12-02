@@ -35,9 +35,7 @@ object NotificationCenter {
     /** Why the last server sync failed, or null after a successful one. */
     val lastFailure: StateFlow<SupabaseClient.FeatureFailure?> = _lastFailure.asStateFlow()
 
-    /** [accountRules] off for an app whose inbox is the server's notices only (the administration's; audit 23 C-02). */
-    fun init(context: Context, accountRules: Boolean = true) = synchronized(lock) {
-        this.accountRules = accountRules
+    fun init(context: Context) = synchronized(lock) {
         if (prefs != null) return@synchronized
         prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val raw = prefs?.getString(KEY, null)?.takeIf { it.length <= MAX_CHARS }
@@ -81,15 +79,18 @@ object NotificationCenter {
      * never lost.
      */
     /**
-     * The drivers' own account rules (subscription changes, update needed, yesterday's summary). The administration app
-     * turns them off: its inbox is the server's notices only (audit 05 H-07).
+     * The drivers' own account rules (subscription changes, update needed, yesterday's summary), added only once an app
+     * asks for them ([useAccountRules], the drivers' App). The inbox itself knows no app: an app that never asks (the
+     * administration's) shows the server's notices only, with no switch for it here (Gemini 279 #47, audit 23 C-02).
      */
-    @Volatile var accountRules: Boolean = true
-        private set
+    @Volatile private var accountItems: ((String) -> Unit)? = null
+
+    /** The drivers' app's account rules join the inbox. */
+    fun useAccountRules() { accountItems = ::addAccountItems }
 
     suspend fun refresh(): Boolean = syncMutex.withLock {
         val key = SupabaseClient.accountKey() ?: return@withLock false
-        if (accountRules) addAccountItems(key)
+        accountItems?.invoke(key)
         // Nothing unread on the server, nothing unread here and no receipt to send: the list is not fetched again
         // (0138, audit 15 §8.8: the bell's sync downloaded 50 notifications every time). A server before 0138 fetches.
         val serverUnread = SupabaseClient.driverRpc("my_notifications_unread").getOrNull()?.trim()?.toIntOrNull()
@@ -121,7 +122,7 @@ object NotificationCenter {
      */
     suspend fun applyAccountRules(): Boolean = syncMutex.withLock {
         val key = SupabaseClient.accountKey() ?: return@withLock false
-        if (accountRules) addAccountItems(key)
+        accountItems?.invoke(key)
         true
     }
 

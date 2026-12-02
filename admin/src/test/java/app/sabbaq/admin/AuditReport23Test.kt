@@ -29,8 +29,10 @@ class AuditReport23Test {
 
     @Test fun c02_the_account_rules_are_set_once_at_start() {
         val center = src("client/src/main/java/app/sabbaq/notifications/NotificationCenter.kt")
-        assertTrue("@Volatile var accountRules: Boolean = true\n        private set" in center.replace("\r\n", "\n"))
-        assertTrue("NotificationCenter.init(this, accountRules = false)" in src("admin/src/main/java/app/sabbaq/admin/AdminApp.kt"))
+        // Gemini 279 #47: no switch for the administration in the shared inbox; the drivers' app asks for its rules.
+        assertFalse("accountRules" in center)
+        assertTrue("NotificationCenter.useAccountRules()" in src("client/src/main/java/app/sabbaq/App.kt"))
+        assertFalse("useAccountRules" in src("admin/src/main/java/app/sabbaq/admin/AdminApp.kt"))
     }
 
     @Test fun a09_d04_what_the_drivers_core_still_needs_stays() {

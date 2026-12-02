@@ -37,7 +37,8 @@ class AdminApp : Application() {
         // Exports older than an hour do not stay on the phone (audit 20 U-03).
         Thread { runCatching { AdminExports.cleanup(this) } }.start()
         // The inbox is the server's notices only: the drivers' account reminders never run here (audit 05 H-07).
-        runCatching { NotificationCenter.init(this, accountRules = false) }
+        // The server's notices only: the drivers' account rules are never asked for here (Gemini 279 #47).
+        runCatching { NotificationCenter.init(this) }
         // The support composer stages a photo or a recording in the repository's folder (audit 19 C-01: never set up here,
         // every attachment and voice note from the administration failed).
         runCatching { app.sabbaq.support.SupportRepository.init(this) }

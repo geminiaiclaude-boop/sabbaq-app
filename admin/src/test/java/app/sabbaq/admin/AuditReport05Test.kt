@@ -101,7 +101,7 @@ class AuditReport05Test {
         val activity = src("admin/AdminActivity.kt")
         assertTrue("AdminRoute.SIGN_IN -> AdminInboxJob.signedOut(this@AdminActivity)" in activity)
         assertTrue("LaunchedEffect(panelOpen) { if (panelOpen) AdminInboxJob.schedule(this@AdminActivity) }" in activity)
-        assertTrue("NotificationCenter.init(this, accountRules = false)" in src("admin/AdminApp.kt"))
+        assertFalse("useAccountRules" in src("admin/AdminApp.kt"))
     }
 
     /** M-01: the push library's remaining parts and the map library's Vulkan requirement are not shipped in this app. */
