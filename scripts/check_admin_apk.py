@@ -24,7 +24,7 @@ FORBIDDEN_COMPONENT_PREFIXES = (
     "app.sabbaq.service.", "app.sabbaq.fleet.", "app.sabbaq.driver.", "app.sabbaq.notifications.", "app.sabbaq.receiver.",
 )
 FORBIDDEN_PERMISSIONS = {
-    "android.permission.WAKE_LOCK", "com.google.android.c2dm.permission.RECEIVE",
+    "android.permission.WAKE_LOCK", "com.google.android.c2dm.permission.RECEIVE", "android.permission.ACCESS_WIFI_STATE",
     "android.permission.SYSTEM_ALERT_WINDOW", "android.permission.BIND_ACCESSIBILITY_SERVICE",
     "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", "android.permission.REQUEST_INSTALL_PACKAGES",
     "android.permission.FOREGROUND_SERVICE", "android.permission.SCHEDULE_EXACT_ALARM", "android.permission.USE_EXACT_ALARM",

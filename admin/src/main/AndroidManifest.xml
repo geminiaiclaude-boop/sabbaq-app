@@ -19,6 +19,9 @@
     <uses-permission android:name="com.google.android.c2dm.permission.RECEIVE" tools:node="remove" />
     <!-- The push library keeps the phone awake for a push; with no push here it is not asked for (audit 05 M-01). -->
     <uses-permission android:name="android.permission.WAKE_LOCK" tools:node="remove" />
+    <!-- The map library declares the Wi-Fi state; nothing in the app or its libraries reads it (MapLibre 13.0.2: no
+         WifiManager in its classes or native library; Gemini 279 #81), so it is not asked for. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" tools:node="remove" />
     <!-- The map library declares Vulkan required; the map is one optional page here (the zone editor), so a phone
          without it must not be refused the app by a store's filter (audit 05 M-01). -->
     <uses-feature android:name="android.hardware.vulkan.version" android:required="false" tools:replace="android:required" />

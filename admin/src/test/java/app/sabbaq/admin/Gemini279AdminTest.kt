@@ -87,3 +87,15 @@ class Gemini279AdminBehaviourTest {
         assertTrue(app.sabbaq.ui.admin.validate("SA", form + ("promo_days" to "366"), enabled = false, ar = false) != null)
     }
 }
+
+/** #81 (audit 05 M-01): the Wi-Fi state nobody reads is removed from both apps, and the built admin APK is checked for it. */
+class Gemini279ManifestTest {
+    private val repo = java.io.File("..").canonicalFile
+    @Test fun n81_no_wifi_state_and_the_locale_service_is_declared() {
+        for (m in listOf("admin/src/main/AndroidManifest.xml", "app/src/main/AndroidManifest.xml")) {
+            assertTrue(m, java.io.File(repo, m).readText().contains("android.permission.ACCESS_WIFI_STATE\" tools:node=\"remove\""))
+        }
+        assertTrue(java.io.File(repo, "admin/src/main/AndroidManifest.xml").readText().contains("androidx.appcompat.app.AppLocalesMetadataHolderService"))
+        assertTrue(java.io.File(repo, "scripts/check_admin_apk.py").readText().contains("\"android.permission.ACCESS_WIFI_STATE\""))
+    }
+}
