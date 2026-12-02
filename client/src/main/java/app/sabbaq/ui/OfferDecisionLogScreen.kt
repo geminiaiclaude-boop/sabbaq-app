@@ -212,11 +212,15 @@ private fun DecisionRow(entry: OfferDecisionLogEntry) {
         "new_offer_appeared" -> stringResource(R.string.odl_cause_new_offer)
         "gesture_refused" -> stringResource(R.string.odl_cause_gesture_refused)
         "offer_taken_or_expired" -> stringResource(R.string.odl_cause_taken)
+        // Gemini 279 #247: the screen at the end of the wait tells these apart.
+        "window_changed" -> stringResource(R.string.odl_cause_window_changed)
+        "click_no_op" -> stringResource(R.string.odl_cause_click_no_op)
+        "button_missing" -> stringResource(R.string.odl_cause_button_missing)
         else -> null
     }
     DecisionRowContent(outcome, icon, tint, "${platformName(entry.profileId)} · $time",
         entry.reasons.takeIf { it.isNotEmpty() }?.joinToString(if (LocaleManager.isArabic()) "، " else ", ") { reasonLabel(it).removeSuffix(".") },
-        listOfNotNull(cause, entry.note).joinToString("\n").ifEmpty { null })
+        listOfNotNull(entry.destination?.let { stringResource(R.string.odl_destination, it) }, cause, entry.note).joinToString("\n").ifEmpty { null })
 }
 
 @Composable

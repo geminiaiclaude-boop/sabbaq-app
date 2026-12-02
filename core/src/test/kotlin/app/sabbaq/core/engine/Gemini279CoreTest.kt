@@ -431,6 +431,22 @@ class Gemini279LexiconCacheTest {
         assertEquals("offer_not_read", AcceptanceFunnel.diagnose(base.copy(missesSinceConfirm = 6), 2_000L).code)
     }
 
+    /** #247: an unconfirmed tap's cause from the screen, and the destination the log keeps. */
+    @Test fun n247_unconfirmed_causes_and_the_destination_kept() {
+        val p = EnginePolicy.DEFAULT
+        val withButton: UiNode = Btn()
+        assertEquals(UnconfirmedCause.GESTURE_REFUSED, UnconfirmedCause.of(true, true, withButton, true, p))
+        assertEquals(UnconfirmedCause.WINDOW_CHANGED, UnconfirmedCause.of(true, false, withButton, false, p))
+        assertEquals(UnconfirmedCause.CLICK_NO_OP, UnconfirmedCause.of(true, false, withButton, true, p))
+        assertEquals(UnconfirmedCause.BUTTON_MISSING, UnconfirmedCause.of(true, false, null, true, p))
+        assertEquals(UnconfirmedCause.OFFER_DISAPPEARED, UnconfirmedCause.of(false, false, null, true, p))
+
+        assertEquals("السلامة، جدة", DestinationMask.of("Bosna Grill 12345، شارع الأمير ماجد 4521، السلامة، جدة"))
+        assertEquals("the area only, never the exact address", null, DestinationMask.of("  ، "))
+        assertEquals("حي العليا", DestinationMask.of("حي العليا"))
+        assertFalse(DestinationMask.of("8FVC9G8F+6X Riyadh, Al Olaya, Riyadh")!!.contains("+"))
+    }
+
     /** #246: the diagnosis carries the district the engine placed the destination in, for the map to draw it. */
     @Test fun n246_the_diagnosis_carries_the_district() {
         fun square(lat: Double, lng: Double, d: Double) =

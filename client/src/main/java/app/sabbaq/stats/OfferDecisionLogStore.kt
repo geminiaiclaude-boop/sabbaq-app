@@ -17,20 +17,27 @@ data class OfferDecisionLogEntry(
     /** The values read and the limit they missed («الأجرة 6.33 أقل من حدّك 10»); kept on the phone only. */
     val note: String? = null,
     /**
-     * Why a sent tap was not confirmed (audit 31-11): «offer_disappeared» (most likely another driver was faster),
-     * «card_still_visible» (the tap did not reach the button), «new_offer_appeared»; null for every other row.
+     * Why a sent tap was not confirmed (audit 31-11): one of [app.sabbaq.core.engine.UnconfirmedCause]'s, or
+     * «card_still_visible» and «new_offer_appeared» in rows written before Gemini 279 #247; null for every other row.
      */
     val cause: String? = null,
     /** The fare and pickup minutes read, for «تجنّب رحلات مشابهة» (audit 32-06); on the phone only. */
     val price: Double? = null,
     val minutes: Int? = null,
+    /** The area the destination names, never its exact address (DestinationMask; Gemini 279 #247); on the phone only. */
+    val destination: String? = null,
 )
 
 @Serializable
 enum class DecisionLogOutcome { REJECTED, MATCHED, SEMANTIC_CLICK_SENT, GESTURE_CLICK_SENT, ACCEPTED_CONFIRMED, CONFIRMATION_TIMEOUT }
 
-/** Seven-day, bounded, device-private history. It has no network or analytics integration. */
+/**
+ * Seven-day, bounded, device-private history. It has no network or analytics integration. Kept in a file written whole
+ * or not at all ([android.util.AtomicFile], Gemini 279 #247: it was one preferences string of up to 64 KB); a phone
+ * updated from a build that kept it in preferences moves it over once.
+ */
 object OfferDecisionLogStore {
+    private const val FILE = "decision_log.json"
     private const val PREFS = "sabbaq_decision_log"
     private const val KEY = "events_v1"
     private const val MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
@@ -39,7 +46,10 @@ object OfferDecisionLogStore {
     private const val MAX_CHARS = 65_536
     private val lock = Any()
     private val json = Json { ignoreUnknownKeys = true }
-    private var prefs: SharedPreferences? = null
+    private var store: android.util.AtomicFile? = null
+    /** The preferences of a build before the file: read once, emptied once the file holds the log. */
+    private var legacy: SharedPreferences? = null
+    @Volatile private var legacyPending = false
     private var entries = emptyList<OfferDecisionLogEntry>()
     private val _rows = kotlinx.coroutines.flow.MutableStateFlow(emptyList<OfferDecisionLogEntry>())
     /** Newest first; updates on every decision so the log screen stays live. */
@@ -48,15 +58,33 @@ object OfferDecisionLogStore {
     private val loader = BackgroundLoad("sabbaq-decision-log-load")
 
     fun init(context: Context) = synchronized(lock) {
-        if (prefs == null) {
-            prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (store == null) {
+            val app = context.applicationContext
+            store = android.util.AtomicFile(java.io.File(app.filesDir, FILE))
+            legacy = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             loader.start { synchronized(lock) { loadLocked() } }
         }
     }
 
+    /** The file's text, else the preferences' of an older build (then emptied after the first write to the file). */
+    private fun readLocked(): String? {
+        runCatching { store?.readFully()?.toString(Charsets.UTF_8) }.getOrNull()?.let { return it }
+        return legacy?.getString(KEY, null)?.also { legacyPending = true }
+    }
+
+    private fun writeLocked(text: String?) {
+        val f = store ?: return
+        if (text == null) f.delete()
+        else {
+            val out = f.startWrite()
+            try { out.write(text.toByteArray(Charsets.UTF_8)); f.finishWrite(out) } catch (e: java.io.IOException) { f.failWrite(out); throw e }
+        }
+        if (legacyPending) { legacy?.edit()?.remove(KEY)?.apply(); legacyPending = false }
+    }
+
     private fun loadLocked() {
         run {
-            val raw = prefs?.getString(KEY, null)?.takeIf { it.length <= MAX_CHARS }
+            val raw = readLocked()?.takeIf { it.length <= MAX_CHARS }
             entries = runCatching {
                 raw?.let { json.decodeFromString<List<OfferDecisionLogEntry>>(it) }
                     .orEmpty()
@@ -73,7 +101,7 @@ object OfferDecisionLogStore {
 
     /** Dedupe material is transient, process-local only, and never serialized. */
     fun recordDecision(fingerprint: String, profileId: String, rejectedReason: String, note: String? = null,
-                       price: Double? = null, minutes: Int? = null) = loader.locked(lock) {
+                       price: Double? = null, minutes: Int? = null, destination: String? = null) = loader.locked(lock) {
         val rejectedReasons = listOf(rejectedReason).filter { it.isNotBlank() }
         // A 64-bit digest, and the oldest go one by one (audit A4-23: clearing all at 2048 logged the offer on screen
         // again, and 32-bit hashes of two offers could meet).
@@ -87,6 +115,7 @@ object OfferDecisionLogStore {
             reasons = rejectedReasons.distinct().take(16),
             note = note?.take(160),
             price = price?.takeIf { it.isFinite() && it > 0.0 }, minutes = minutes?.takeIf { it >= 0 },
+            destination = app.sabbaq.core.engine.DestinationMask.of(destination),
         ))
     }
 
@@ -102,9 +131,13 @@ object OfferDecisionLogStore {
     }
 
     fun clear(context: Context): Boolean = loader.locked(lock) {
-        val target = prefs ?: context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).also { prefs = it }
+        val app = context.applicationContext
+        val target = store ?: android.util.AtomicFile(java.io.File(app.filesDir, FILE)).also { store = it }
         writer.cancel()
-        val ok = runCatching { target.edit().remove(KEY).commit() }.getOrDefault(false)
+        val ok = runCatching {
+            target.delete()
+            app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY).commit() && !target.baseFile.exists()
+        }.getOrDefault(false)
         if (ok) { entries = emptyList(); observedFingerprintHashes.clear(); publishLocked() }
         ok
     }
@@ -114,7 +147,7 @@ object OfferDecisionLogStore {
     }
 
     private fun appendLocked(entry: OfferDecisionLogEntry) {
-        if (prefs == null) return
+        if (store == null) return
         pruneLocked(entry.timestampEpochMs)
         entries = (entries + entry).takeLast(MAX_ENTRIES)
         persistLocked()
@@ -133,7 +166,7 @@ object OfferDecisionLogStore {
         val snapshot = entries.takeLast(MAX_ENTRIES)
         var fit = snapshot.size
         writer.submit(lock, encode = { fitting(snapshot) { n -> fit = n } }) { text ->
-            runCatching { if (text != null) prefs?.edit()?.putString(KEY, text)?.apply() else prefs?.edit()?.remove(KEY)?.apply() }
+            runCatching { writeLocked(text) }
             // Memory keeps what was stored (audit M-12): the trimmed entries were trimmed again on every decision. Applied
             // only with no newer state since (LatestWrite), so [entries] is still the snapshot's list here.
             if (text != null && fit < entries.size) { entries = entries.takeLast(fit); publishLocked() }

@@ -72,6 +72,23 @@ object TouchAim {
      * The accept words and ids of [policy], made once per policy (Gemini 279 #112: they were built again on every touch,
      * on the tap's own path). A policy object is never changed, so its lists stay right until the next one arrives.
      */
+    /** An accept control anywhere under [root], by [acceptAt]'s rule (Gemini 279 #247: an unconfirmed tap whose button is
+     * still there did nothing; one whose button went met another screen). */
+    fun acceptShown(root: UiNode, policy: EnginePolicy, maxNodes: Int = MAX_NODES): Boolean {
+        val (words, ids) = listsOf(policy)
+        val queue = ArrayDeque<UiNode>()
+        queue.add(root)
+        var seen = 0
+        while (queue.isNotEmpty() && seen < maxNodes) {
+            val n = queue.removeFirst()
+            seen++
+            if (isAccept(n, words, ids)) return true
+            val kids = runCatching { n.childCount }.getOrDefault(0)
+            for (i in 0 until kids) runCatching { n.child(i) }.getOrNull()?.let(queue::add)
+        }
+        return false
+    }
+
     private fun listsOf(policy: EnginePolicy): Pair<List<String>, List<String>> {
         lists?.let { (p, l) -> if (p === policy) return l }
         val words = (policy.list("jeeny.strong_accept") + policy.list("bolt.accept_words") + policy.list("petra.accept_words"))

@@ -170,14 +170,19 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         TelemetryRepository.trace(TelemetryStage.ACCEPT_DISPATCHED, "occluded_by_upper_window", provider = provider)
     }
 
-    /** The cause for an unconfirmed tap: a stroke Android cancelled after the tap went out comes first. */
-    private fun unconfirmedCause(p: PendingRide, otherwise: String): String = when {
-        gestureCancelledAtMs != 0L && gestureCancelledAtMs >= p.clickedAtMs -> "gesture_refused"
-        // The ride app says the offer went (audit 33-22): another driver or its time, not the tap.
-        runCatching {
-            app.sabbaq.core.engine.OfferExpiryDetector.found(sampleRoot()?.let { LiveNode(it) })
-        }.getOrDefault(false) -> app.sabbaq.core.engine.OfferExpiryDetector.CAUSE
-        else -> otherwise
+    /**
+     * The cause for an unconfirmed tap, from the screen now (audit 31-11, Gemini 279 #247): a stroke Android cancelled,
+     * the ride app saying the offer went (audit 33-22), another window over the ride app, the button still there (the
+     * tap did nothing) or gone with the card still up, or the card gone.
+     */
+    private fun unconfirmedCause(p: PendingRide, stillVisible: Boolean): String {
+        val fallback = if (stillVisible) app.sabbaq.core.engine.UnconfirmedCause.CLICK_NO_OP else app.sabbaq.core.engine.UnconfirmedCause.OFFER_DISAPPEARED
+        return runCatching {
+            val root = sampleRoot()
+            val policy = app.sabbaq.fleet.EnginePolicyRepository.policy()
+            app.sabbaq.core.engine.UnconfirmedCause.of(stillVisible, gestureCancelledAtMs != 0L && gestureCancelledAtMs >= p.clickedAtMs,
+                root?.let { LiveNode(it) }, RideApps.isListed(root?.packageName?.toString()), policy)
+        }.getOrDefault(fallback)
     }
 
     override fun onTripModePackages(packages: Set<String>) {
@@ -320,7 +325,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         missedOffers(ride.provider).rejected(now)
         provider = ride.provider
         val note = RejectionInsight.localNote(reason, ride, config, app.sabbaq.LocaleManager.isArabic())
-        runCatching { OfferDecisionLogStore.recordDecision(fingerprint(ride), ride.provider, reason, note, ride.price, ride.minutes) }
+        runCatching { OfferDecisionLogStore.recordDecision(fingerprint(ride), ride.provider, reason, note, ride.price, ride.minutes, ride.destination) }
         if (reason.startsWith("failed_")) {
             val kind = if ("price" in reason) "price" else "time"
             val read = "p=${ride.price?.let { if (it % 1.0 == 0.0) it.toLong().toString() else String.format(java.util.Locale.ROOT, "%.2f", it) } ?: "-"},m=${ride.minutes ?: "-"},s=${ride.priceSource.ifEmpty { "na" }}"
@@ -362,7 +367,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         if (ladder != null && (ladder.startsWith("a=no") || ladder.startsWith("a=late"))) {
             android.os.Handler(mainLooper).post { sampleActiveWindow("tap_refused") }
         }
-        runCatching { OfferDecisionLogStore.recordDecision(fingerprint(ride), provider, "", price = ride.price, minutes = ride.minutes) }
+        runCatching { OfferDecisionLogStore.recordDecision(fingerprint(ride), provider, "", price = ride.price, minutes = ride.minutes, destination = ride.destination) }
         if (!method.startsWith("not_dispatched")) logTapSent(method)
     }
 
@@ -426,13 +431,13 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
                 DiagnosisRepository.funnel.unconfirmed("confirmation_timeout")
                 sampleActiveWindow("confirmation_timeout", confirmation = true)
                 record(DiagnosticStage.CONFIRMATION_TIMEOUT, now, "confirmation_timeout")
-                runCatching { OfferDecisionLogStore.recordOutcome(provider, DecisionLogOutcome.CONFIRMATION_TIMEOUT, unconfirmedCause(p, "card_still_visible")) }
+                runCatching { OfferDecisionLogStore.recordOutcome(provider, DecisionLogOutcome.CONFIRMATION_TIMEOUT, unconfirmedCause(p, stillVisible = true)) }
             }
             is PendingOutcome.Disappeared -> {
                 DiagnosisRepository.funnel.unconfirmed("offer_disappeared")
                 sampleActiveWindow("offer_disappeared", confirmation = true)
                 record(DiagnosticStage.CONFIRMATION_TIMEOUT, now, "offer_disappeared_after_click")
-                runCatching { OfferDecisionLogStore.recordOutcome(provider, DecisionLogOutcome.CONFIRMATION_TIMEOUT, unconfirmedCause(p, "offer_disappeared")) }
+                runCatching { OfferDecisionLogStore.recordOutcome(provider, DecisionLogOutcome.CONFIRMATION_TIMEOUT, unconfirmedCause(p, stillVisible = false)) }
                 // The reference treats a vanished offer like an accept for this check: it was most likely taken.
                 ExcludeZoneAlerts.onAccepted(this, p.reportDestination)
             }

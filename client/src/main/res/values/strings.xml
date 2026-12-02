@@ -1437,4 +1437,8 @@ Write your problem or question and our team will reply here during working hours
     <string name="zone_home_cone_hint">Blue: from where you are now, a destination there counts as on the way home.</string>
     <string name="zone_home_cone_no_location">Your position is not known yet: the blue area shows once Sabbaq has it.</string>
     <string name="zone_home_cone_districts">Blue: the way home from where you are now. %1$d of the %2$d districts in your city lie on it.</string>
+    <string name="odl_cause_window_changed">Another app or screen came over the ride app before the accept was confirmed.</string>
+    <string name="odl_cause_click_no_op">The offer and its accept button stayed on screen: the tap did nothing.</string>
+    <string name="odl_cause_button_missing">The offer stayed on screen without its accept button.</string>
+    <string name="odl_destination">To: %1$s</string>
 </resources>

@@ -184,4 +184,17 @@ class Gemini279ZoneListWarningTest {
         org.junit.Assert.assertNull(zoneProblem("""[{"points":[[1,1],[1,2],[2,2]]}]"""))
         org.junit.Assert.assertNull(zoneProblem("[]"))
     }
+
+    /** #247: the decision log is a file written whole, keeps the destination's area, and names each unconfirmed cause. */
+    @Test fun n247_the_decision_log_file_destination_and_causes() {
+        val store = java.io.File("src/main/java/app/sabbaq/stats/OfferDecisionLogStore.kt").readText()
+        org.junit.Assert.assertTrue("android.util.AtomicFile" in store && "f.finishWrite(out)" in store)
+        org.junit.Assert.assertFalse("no write goes to preferences any more", "putString(KEY" in store)
+        org.junit.Assert.assertTrue("an older build's log moves over once", "legacy?.getString(KEY, null)" in store)
+        org.junit.Assert.assertTrue("destination = app.sabbaq.core.engine.DestinationMask.of(destination)" in store)
+        val screen = java.io.File("src/main/java/app/sabbaq/ui/OfferDecisionLogScreen.kt").readText()
+        for (cause in listOf("window_changed", "click_no_op", "button_missing", "offer_taken_or_expired", "offer_disappeared", "gesture_refused"))
+            org.junit.Assert.assertTrue(cause, "\"$cause\" ->" in screen)
+        org.junit.Assert.assertTrue("R.string.odl_destination" in screen)
+    }
 }
