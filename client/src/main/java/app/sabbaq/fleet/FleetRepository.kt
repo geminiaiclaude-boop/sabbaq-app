@@ -72,14 +72,55 @@ object FleetRepository {
      * The driver's settings with the shared words and the administration's shared exclude zones
      * merged in; recomputed only when one of them changes.
      */
-    /** The driver's shift on at this phone's local time, or null. */
+    /**
+     * The driver's shift on at this phone's local time, or null; null too for the run the driver stepped aside by editing
+     * their own limits during it (Gemini 279 #270: the shift wrote over the edit until it ended).
+     */
     fun activeShift(own: EngineConfig = app.sabbaq.Settings.engineConfig): app.sabbaq.core.engine.Shift? {
+        val (shift, key) = shiftRun(own) ?: return null
+        return shift.takeIf { key != app.sabbaq.Settings.shiftOverrideKey }
+    }
+
+    /** The shift on now and its run's key, whatever the driver's edits. */
+    fun shiftRun(own: EngineConfig = app.sabbaq.Settings.engineConfig): Pair<app.sabbaq.core.engine.Shift, String>? {
         if (own.shiftsJson.isBlank()) return null
         // Parsed once per saved list: this runs for every frame the engine reads.
         val list = shiftsParsed?.takeIf { it.first === own.shiftsJson }?.second
             ?: app.sabbaq.core.engine.ShiftSchedule.parse(own.shiftsJson).also { shiftsParsed = own.shiftsJson to it }
         val now = java.time.LocalDateTime.now()
-        return app.sabbaq.core.engine.ShiftSchedule.active(list, now.dayOfWeek.value, now.hour * 60 + now.minute)
+        val day = now.dayOfWeek.value
+        val minute = now.hour * 60 + now.minute
+        val shift = app.sabbaq.core.engine.ShiftSchedule.active(list, day, minute) ?: return null
+        return shift to app.sabbaq.core.engine.ShiftSchedule.runKey(shift, now.toLocalDate().toEpochDay(), day, minute)
+    }
+
+    /** True while a sent tap waits for its answer; the engine sets it while it runs (Gemini 279 #270). */
+    @Volatile var tapPending: () -> Boolean = { false }
+    @Volatile private var appliedShift: app.sabbaq.core.engine.Shift? = null
+    @Volatile private var shiftChangeSeenAt = 0L
+
+    /** The shift the floating control names: the one applied to the engine now. */
+    fun appliedShiftName(): String? = appliedShift?.name
+
+    /**
+     * [now] once no tap waits for its answer, or 1.5 s after the change was first seen (ShiftSchedule.held); a change is
+     * said on the floating control and, when voice alerts are on, aloud.
+     */
+    private fun heldShift(now: app.sabbaq.core.engine.Shift?): app.sabbaq.core.engine.Shift? {
+        val applied = appliedShift
+        if (now == applied) return now
+        val t = SystemClock.elapsedRealtime()
+        if (shiftChangeSeenAt == 0L) shiftChangeSeenAt = t
+        val shown = app.sabbaq.core.engine.ShiftSchedule.held(applied, now, shiftChangeSeenAt, t, runCatching { tapPending() }.getOrDefault(false))
+        if (shown != now) return shown
+        appliedShift = now
+        shiftChangeSeenAt = 0L
+        runCatching { FloatingBubble.refresh() }
+        val ar = app.sabbaq.LocaleManager.isArabic()
+        val line = if (now != null) (if (ar) "بدأت وردية ${now.name}" else "Shift ${now.name} started")
+            else (if (ar) "انتهت الوردية، وعادت شروطك" else "The shift ended; your own conditions are back")
+        runCatching { app.sabbaq.voice.VoiceAnnouncer.announce(app.sabbaq.voice.VoiceKind.Status, line) }
+        return now
     }
     @Volatile private var shiftsParsed: Pair<String, List<app.sabbaq.core.engine.Shift>>? = null
 
@@ -90,7 +131,7 @@ object FleetRepository {
         val city = ZonePolicyRepository.city()
         val policy = EnginePolicyRepository.policy()
         // The shift on now (audit 33-10): its limits replace the driver's own while it holds, without touching what is saved.
-        val shift = activeShift(own)
+        val shift = heldShift(activeShift(own))
         merged?.let { m -> if (m.own === own && m.lexicon == lex.version && m.zones === zones && m.city == city && m.policy === policy && m.shift == shift) return m.result }
         // The administration's engine policy (0031) rides with the settings; its turbo switch can turn turbo off for all.
         val result = ZonePolicyRepository.applyTo(lex.applyTo(own), city).let { c ->

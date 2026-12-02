@@ -304,7 +304,9 @@ object FloatingBubble {
         val running = Settings.isActive && Settings.monitoringWanted
         dot?.background = shape(true, if (running) 0xFF4CAF50.toInt() else 0xFFE53935.toInt(), strokeDp = 2f, stroke = Color.WHITE, context = ctx)
         engineEmoji?.text = if (running) "⏹️" else "🚀"
-        engineText?.text = if (running) (if (ar) "إيقاف" else "STOP") else (if (ar) "بدء" else "START")
+        // The shift whose limits hold now, under the button (Gemini 279 #270).
+        val shift = runCatching { FleetRepository.appliedShiftName() }.getOrNull()?.take(12)
+        engineText?.text = (if (running) (if (ar) "إيقاف" else "STOP") else (if (ar) "بدء" else "START")) + (shift?.let { "\n$it" } ?: "")
         engineButton?.background = shape(false, if (running) 0xFFEF4444.toInt() else 0xFF10B981.toInt(), radiusDp = 25f,
             strokeDp = 1.5f, stroke = 0xB3FFFFFF.toInt(), context = ctx)
         glow?.visibility = if (running) View.VISIBLE else View.GONE

@@ -431,6 +431,21 @@ class Gemini279LexiconCacheTest {
         assertEquals("offer_not_read", AcceptanceFunnel.diagnose(base.copy(missesSinceConfirm = 6), 2_000L).code)
     }
 
+    /** #270: a run of a shift has its own key; a change waits for a tap's answer 1.5 s at most; limits changed are seen. */
+    @Test fun n270_shift_runs_holds_and_edits() {
+        val night = Shift("ليل", listOf(5), start = 22 * 60, end = 6 * 60, minPrice = 20.0)
+        assertEquals("ليل@100", ShiftSchedule.runKey(night, 100, 5, 23 * 60))
+        assertEquals("past midnight it is the run that started the day before", "ليل@100", ShiftSchedule.runKey(night, 101, 6, 60))
+        assertEquals("ليل@107", ShiftSchedule.runKey(night, 107, 5, 22 * 60 + 5))
+        val day = Shift("نهار", listOf(1, 2, 3, 4, 5, 6, 7), start = 8 * 60, end = 16 * 60)
+        assertEquals(day, ShiftSchedule.held(null, day, 1_000, 1_000 + 2_000, tapPending = true))
+        assertEquals("held under a tap", null, ShiftSchedule.held(null, day, 1_000, 1_500, tapPending = true))
+        assertEquals(day, ShiftSchedule.held(null, day, 1_000, 1_500, tapPending = false))
+        val c = EngineConfig(priceEnabled = true, minPrice = 10.0)
+        assertTrue(ShiftSchedule.limitsChanged(c, c.copy(minPrice = 12.0)))
+        assertFalse(ShiftSchedule.limitsChanged(c, c.copy(turboModeEnabled = true)))
+    }
+
     /** #269: a trip earning past the rescue line passes the fare and time limits, never an exclusion; no trip, no rescue. */
     @Test fun n269_high_yield_rescue() {
         val btn = Btn()

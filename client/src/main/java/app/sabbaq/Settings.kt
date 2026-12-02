@@ -349,7 +349,19 @@ object Settings {
     /** A validated draft is committed as one document, on IO, before the UI reports success. */
     private val saveLock = Any()
 
+    /** The shift run the driver stepped aside by editing their limits during it (Gemini 279 #270); its next run applies. */
+    val shiftOverrideKey: String?
+        get() = runCatching { prefs().getString(KEY_SHIFT_OVERRIDE, null) }.getOrNull()
+
     suspend fun saveEngineConfig(value: EngineConfig): Boolean = withContext(Dispatchers.IO) {
+        // An edit of the fare, time or hourly limits during a shift is the driver's: the shift steps aside until this run
+        // of it ends (Gemini 279 #270: it wrote over the edit at once).
+        val before = engineConfig
+        if (app.sabbaq.core.engine.ShiftSchedule.limitsChanged(before, value)) {
+            app.sabbaq.fleet.FleetRepository.shiftRun(value)?.let { (_, key) ->
+                runCatching { prefs().edit().putString(KEY_SHIFT_OVERRIDE, key).apply() }
+            }
+        }
         // The disk write under its own lock: readers take the cached settings without waiting for it (audit A3-12).
         synchronized(saveLock) {
             val encoded = app.sabbaq.core.engine.EngineConfigStore.encode(value)
@@ -482,6 +494,7 @@ object Settings {
 
     private const val PREFERENCES_NAME = "sabbaq_prefs"
     private const val KEY_ENGINE_CONFIG = "engine_config"
+    private const val KEY_SHIFT_OVERRIDE = "shift_override_run"
     private const val KEY_OLD_FILTERS = "filters"
     private const val KEY_IS_ACTIVE = "is_active"
     private const val KEY_A11Y_DISCLOSURE_VERSION = "a11y_disclosure_version"

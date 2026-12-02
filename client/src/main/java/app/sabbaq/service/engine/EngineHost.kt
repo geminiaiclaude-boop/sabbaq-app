@@ -233,6 +233,8 @@ class EngineHost(
         locationCheck.run()
         corridorJob?.cancel()
         corridorJob = app.sabbaq.service.zones.ZoneWarmer.corridorLoop(config, allowed)
+        // A shift's change waits for a sent tap's answer (Gemini 279 #270).
+        app.sabbaq.fleet.FleetRepository.tapPending = { flow.pending != null }
         app.sabbaq.service.AcceptFeedback.attach(service)
         app.sabbaq.service.AcceptFeedback.warmUp()
         warmUpGesture()
@@ -245,6 +247,7 @@ class EngineHost(
 
     fun onDestroy() {
         destroyed = true
+        app.sabbaq.fleet.FleetRepository.tapPending = { false }
         app.sabbaq.service.zones.ZoneStore.onSettled = null
         locationTracker.stop()
         corridorJob?.cancel()

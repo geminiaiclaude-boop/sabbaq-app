@@ -42,6 +42,32 @@ object ShiftSchedule {
         else (day in s.days && minute >= s.start) || ((if (day == 1) 7 else day - 1) in s.days && minute < s.end)
     }
 
+    /**
+     * The run of [s] holding at ([epochDay], [day] 1–7, [minute]): its name and the day it started, a night shift past
+     * midnight having started the day before (Gemini 279 #270). Two runs of one shift never share it, so a driver's own
+     * edit during one run steps that run aside and not the next.
+     */
+    fun runKey(s: Shift, epochDay: Long, day: Int, minute: Int): String {
+        val startedYesterday = s.start >= s.end && minute < s.end && !(day in s.days && minute >= s.start)
+        return s.name + "@" + (if (startedYesterday) epochDay - 1 else epochDay)
+    }
+
+    /** How long a shift's change waits for a tap's answer (Gemini 279 #270). */
+    const val HOLD_MS = 1_500L
+
+    /**
+     * The shift to apply: [applied] kept while a tap waits for its answer ([tapPending]) and the change [now] was first
+     * seen less than [HOLD_MS] ago, so a sent tap is never judged by limits that changed under it; else [now].
+     */
+    fun held(applied: Shift?, now: Shift?, changeSeenAtMs: Long, nowMs: Long, tapPending: Boolean): Shift? =
+        if (now != applied && tapPending && nowMs - changeSeenAtMs in 0 until HOLD_MS) applied else now
+
+    /** True when [after] changes a limit a shift sets (fare, pickup time, hourly return) against [before]. */
+    fun limitsChanged(before: EngineConfig, after: EngineConfig): Boolean =
+        before.priceEnabled != after.priceEnabled || before.minPrice != after.minPrice ||
+            before.timeEnabled != after.timeEnabled || before.maxTime != after.maxTime ||
+            before.profitOn != after.profitOn || before.minHourlyRate != after.minHourlyRate
+
     /** [c] with the shift's limits in place of the driver's own, each turning its condition on. */
     fun apply(c: EngineConfig, s: Shift?): EngineConfig {
         if (s == null) return c
