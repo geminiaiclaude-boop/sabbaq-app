@@ -126,15 +126,16 @@ internal fun AdminCodesSection(session: AdminSession, onOpenDriver: (String) -> 
     // A count the server could not confirm, or past the limit, makes no file and says why (count -1: already said).
     val export = rememberAdminExport(session)
     val exporting = export.progress != null
-    fun exportCodes(batchName: String?, file: String) = export.start(file) { progress ->
-        AdminRepository.exportAvailableCodes(batchName, progress).map { result ->
-            when (result) {
-                is ExportResult.Ready -> result.csv to result.count
-                ExportResult.Empty -> "" to 0
-                ExportResult.TooMany -> { AdminToast.show(failure(app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_4, (AdminRepository.MAX_EXPORT_ROWS).toString()))); "" to -1 }
-                ExportResult.Incomplete -> { AdminToast.show(failure(app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_5))); "" to -1 }
-            }
+    fun exportCodes(batchName: String?, file: String) = export.start(file) { out, progress ->
+        val result = AdminRepository.exportAvailableCodes(out, batchName, progress)
+        // The read runs off the main thread; what it says goes to the panel's toast on it.
+        val why = when (result.getOrNull()) {
+            ExportResult.TooMany -> app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_4, (AdminRepository.MAX_EXPORT_ROWS).toString())
+            ExportResult.Incomplete -> app.sabbaq.admin.AdminText.get(R.string.adm_t_codes_5)
+            else -> null
         }
+        if (why != null) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { AdminToast.show(failure(why)) }
+        result.map { r -> when (r) { is ExportResult.Ready -> r.count; ExportResult.Empty -> 0; else -> -1 } }
     }
 
     LazyColumn(Modifier.fillMaxSize().testTag("admin-codes"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

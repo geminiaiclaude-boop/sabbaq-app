@@ -366,7 +366,7 @@ internal fun AdminAuditSection(session: AdminSession) {
                 SabbaqButton(stringResource(R.string.ad_audit_export), style = SabbaqButtonStyle.Secondary, busy = exporting,
                     enabled = !exporting, modifier = Modifier.testTag("admin-audit-export"), onClick = {
                         val d = exportDays; val a = action; val by = actor
-                        export.start("sabbaq_audit_${d}d.csv") { progress -> AdminRepository.exportAudit(d, a, by, progress) }
+                        export.start("sabbaq_audit_${d}d.csv") { out, progress -> AdminRepository.exportAudit(out, d, a, by, progress) }
                     })
                 AdminNoticeLine(notice)
             }

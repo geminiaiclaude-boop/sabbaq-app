@@ -450,26 +450,29 @@ object AdminRepository {
         }
     }
 
-    /** The drivers file as CSV, and how many rows it holds: read a thousand at a time (0139, audit 16 8.2: one answer of
-     * 20 000 rows passed the panel's 2 MB limit), 20 000 at most as before. */
-    suspend fun exportDrivers(search: String = "", filter: DriverFilter = DriverFilter.ALL, onProgress: (Int) -> Unit = {}): Result<Pair<String, Int>> = runCatching {
+    /** The drivers file as CSV into [out], and how many rows it holds: read a thousand at a time (0139, audit 16 8.2: one
+     * answer of 20 000 rows passed the panel's 2 MB limit), 20 000 at most as before. Each page goes to [out] as it comes
+     * and is dropped (Gemini 279 #194: every row was held, then the whole text beside it). */
+    suspend fun exportDrivers(out: Appendable, search: String = "", filter: DriverFilter = DriverFilter.ALL, onProgress: (Int) -> Unit = {}): Result<Int> = runCatching {
         // What the table shows (audit 19 §8.9): its search and filter go with every page; the whole fleet without them
         // asks the server as before, so a server before 0142 still exports.
         val narrowed = search.isNotBlank() || filter != DriverFilter.ALL
-        val all = ArrayList<kotlinx.serialization.json.JsonElement>()
+        out.append(AdminControl.driversCsvHead())
+        var count = 0
         var afterCreated: String? = null; var afterId: String? = null
-        while (all.size < 20_000) {
+        while (count < EXPORT_DRIVERS_CAP) {
             val body = AdminNetwork.adminRpc("admin_export_drivers_page", buildJsonObject {
                 put("p_after_created", afterCreated); put("p_after_id", afterId); put("p_limit", 1000)
                 if (narrowed) { put("p_search", AdminInputs.normalizeDigits(search).trim().take(40)); put("p_filter", filter.wire) }
             }).getOrThrow()
             val o = json.parseToJsonElement(body) as JsonObject
-            all += (o["rows"] as? JsonArray).orEmpty()
-            onProgress(all.size)
+            val rows = JsonArray((o["rows"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().take(EXPORT_DRIVERS_CAP - count))
+            out.append(AdminControl.driversCsvLines(rows))
+            count += rows.size
+            onProgress(count)
             afterCreated = o.str("next_created") ?: break; afterId = o.str("next_id") ?: break
         }
-        val rows = JsonArray(all.take(20_000))
-        AdminControl.driversCsv(rows) to rows.size
+        count
     }
 
     private fun okOrError(body: String): String? {
@@ -917,19 +920,21 @@ object AdminRepository {
     }
 
     sealed interface ExportResult {
-        data class Ready(val csv: String, val count: Int) : ExportResult
+        data class Ready(val count: Int) : ExportResult
         data object Empty : ExportResult
         data object TooMany : ExportResult
         data object Incomplete : ExportResult
     }
 
     /**
-     * Every available code, or nothing: the server's exact count must match the rows received,
-     * so a capped or truncated response never becomes a partial file.
+     * Every available code into [out], or nothing: the server's exact count must match the rows received, once each, so a
+     * capped or truncated response never becomes a partial file (anything but [ExportResult.Ready] leaves no file). Each
+     * page goes to [out] as it comes; only the codes are remembered, to find a repeated one (Gemini 279 #197).
      */
-    suspend fun exportAvailableCodes(batch: String? = null, onProgress: (Int) -> Unit = {}): Result<ExportResult> {
+    suspend fun exportAvailableCodes(out: Appendable, batch: String? = null, onProgress: (Int) -> Unit = {}): Result<ExportResult> {
         // Audited on the server, read in keyset pages so a large batch is whole (review admin #9).
-        val list = mutableListOf<AdminExportCode>()
+        val seen = HashSet<String>()
+        var count = 0
         var after: String? = null
         var total: Long? = null
         repeat(MAX_EXPORT_ROWS / EXPORT_PAGE + 2) {
@@ -937,11 +942,16 @@ object AdminRepository {
             val page = (if (batch == null) AdminNetwork.adminRpc("admin_export_codes", buildJsonObject { put("p_after", after); put("p_limit", EXPORT_PAGE) })
                 else AdminNetwork.adminRpc("admin_export_batch", buildJsonObject { put("p_batch", batch); put("p_after", after); put("p_limit", EXPORT_PAGE) }))
                 .mapCatching { exportPage(it) }.getOrElse { return Result.failure(it) }
-            if (total == null) total = page.total ?: return Result.success(ExportResult.Incomplete)
-            if ((total ?: 0) > MAX_EXPORT_ROWS) return Result.success(ExportResult.TooMany)
-            list += page.codes
-            onProgress(list.size)
-            after = page.next ?: return Result.success(exportResult(list, total))
+            if (total == null) {
+                total = page.total ?: return Result.success(ExportResult.Incomplete)
+                if ((total ?: 0) > MAX_EXPORT_ROWS) return Result.success(ExportResult.TooMany)
+                runCatching { out.append(AdminInputs.codesCsvHead()) }.onFailure { return Result.failure(it) }
+            }
+            runCatching { out.append(AdminInputs.codesCsvLines(page.codes)) }.onFailure { return Result.failure(it) }
+            count += page.codes.size
+            page.codes.forEach { seen += it.code }
+            onProgress(count)
+            after = page.next ?: return Result.success(exportResult(count, seen.size == count, total))
         }
         return Result.success(ExportResult.Incomplete)
     }
@@ -959,11 +969,11 @@ object AdminRepository {
         return ExportPage((o["total"] as? JsonPrimitive)?.longOrNull, codes, o.str("next"))
     }
 
-    /** The file only when every row the server counted arrived, once. */
-    internal fun exportResult(list: List<AdminExportCode>, total: Long?): ExportResult = when {
-        total == null || list.size.toLong() != total || list.distinctBy { it.code }.size != list.size -> ExportResult.Incomplete
-        list.isEmpty() -> ExportResult.Empty
-        else -> ExportResult.Ready(AdminInputs.codesCsv(list), list.size)
+    /** The file only when every row the server counted arrived ([count] of them), once each ([unique]). */
+    internal fun exportResult(count: Int, unique: Boolean, total: Long?): ExportResult = when {
+        total == null || count.toLong() != total || !unique -> ExportResult.Incomplete
+        count == 0 -> ExportResult.Empty
+        else -> ExportResult.Ready(count)
     }
 
     // ---- Commercial policy
@@ -1250,24 +1260,27 @@ object AdminRepository {
             o.instant("send_at"), o.str("status") ?: "pending", o.str("error"), o.str("by"))
     }
 
-    /** The audit log as CSV over [days] with the screen's filters (0123), and how many rows it holds. */
-    suspend fun exportAudit(days: Int, action: String?, actor: String?, onProgress: (Int) -> Unit = {}): Result<Pair<String, Int>> {
+    /** The audit log as CSV into [out] over [days] with the screen's filters (0123), and how many rows it holds; each
+     * page goes to [out] as it comes (Gemini 279 #197). */
+    suspend fun exportAudit(out: Appendable, days: Int, action: String?, actor: String?, onProgress: (Int) -> Unit = {}): Result<Int> {
         if (days !in 1..365) return rejected()
         // A thousand rows at a time by id (0139, audit 16 8.2), 20 000 at most as before.
         return runCatching {
-            val all = ArrayList<kotlinx.serialization.json.JsonElement>()
+            out.append(AdminControl.auditCsvHead())
+            var count = 0
             var before: Long? = null
-            while (all.size < 20_000) {
+            while (count < EXPORT_DRIVERS_CAP) {
                 val body = AdminNetwork.adminRpc("admin_export_audit_page", buildJsonObject {
                     put("p_days", days); put("p_action", action); put("p_actor", actor); put("p_before", before); put("p_limit", 1000)
                 }).getOrThrow()
                 val o = json.parseToJsonElement(body) as JsonObject
-                all += (o["rows"] as? JsonArray).orEmpty()
-                onProgress(all.size)
+                val rows = JsonArray((o["rows"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().take(EXPORT_DRIVERS_CAP - count))
+                out.append(AdminControl.auditCsvLines(rows))
+                count += rows.size
+                onProgress(count)
                 before = (o["next"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: break
             }
-            val rows = JsonArray(all.take(20_000))
-            AdminControl.auditCsv(rows) to rows.size
+            count
         }
     }
 

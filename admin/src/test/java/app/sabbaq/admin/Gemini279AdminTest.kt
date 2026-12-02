@@ -210,4 +210,39 @@ class Gemini279SendPickerTest {
         assertEquals(21 to 30, app.sabbaq.ui.admin.SendTime.parts("21:30"))
         assertNull(app.sabbaq.ui.admin.SendTime.parts("9pm"))
     }
+
+    /** #194, #197, #206: an export writes each page to its file as it comes; nothing is held whole, and only a whole read
+     * with rows leaves a file. */
+    @Test fun n194_exports_stream_their_pages_to_the_file() = kotlinx.coroutines.runBlocking {
+        fun arr(s: String) = kotlinx.serialization.json.Json.parseToJsonElement(s) as kotlinx.serialization.json.JsonArray
+        val p1 = arr("""[{"name":"=x","phone":"+966500000001"},{"name":"أحمد"}]""")
+        val p2 = arr("""[{"name":"ب","status":"active"}]""")
+        assertEquals(AdminControl.driversCsv(kotlinx.serialization.json.JsonArray(p1 + p2)),
+            AdminControl.driversCsvHead() + AdminControl.driversCsvLines(p1) + AdminControl.driversCsvLines(p2))
+        val a1 = arr("""[{"at":"2026-12-01T10:00:00Z","action":"grant_days","detail":{"days":3}}]""")
+        val a2 = arr("""[{"at":"2026-12-01T11:00:00Z","action":"remove_admin","actor":"a@b.c"}]""")
+        assertEquals(AdminControl.auditCsv(kotlinx.serialization.json.JsonArray(a1 + a2)),
+            AdminControl.auditCsvHead() + AdminControl.auditCsvLines(a1) + AdminControl.auditCsvLines(a2))
+        val c = listOf(AdminExportCode("A", 30, null), AdminExportCode("B", 7, "x"))
+        assertEquals(AdminInputs.codesCsv(c), AdminInputs.codesCsvHead() + AdminInputs.codesCsvLines(c.take(1)) + AdminInputs.codesCsvLines(c.drop(1)))
+
+        val dir = kotlin.io.path.createTempDirectory("exports").toFile()
+        try {
+            val kept = AdminExports.stream(dir, "ok.csv") { out -> out.append("h"); out.append("\r\nrow"); Result.success(1) }.getOrThrow()
+            assertEquals(1, kept.second)
+            assertEquals("h\r\nrow", kept.first!!.readText())
+            val failed = AdminExports.stream(dir, "bad.csv") { out -> out.append("half"); Result.failure(IllegalStateException("network")) }
+            assertTrue(failed.isFailure)
+            assertEquals(null to 0, AdminExports.stream(dir, "empty.csv") { out -> out.append("h"); Result.success(0) }.getOrThrow())
+            assertEquals("a failed or empty read leaves no file, nor its part", listOf("ok.csv"), dir.list()!!.sorted())
+            assertTrue(AdminExports.stream(dir, "../x.csv") { Result.success(1) }.exceptionOrNull() is AdminExports.WriteFailed)
+        } finally { dir.deleteRecursively() }
+
+        val repository = src("admin/src/main/java/app/sabbaq/admin/AdminRepository.kt").replace("\r\n", "\n")
+        for (fn in listOf("fun exportDrivers", "fun exportAudit", "fun exportAvailableCodes")) {
+            val body = repository.substringAfter(fn).substringBefore("\n    }\n")
+            assertTrue(fn, "out.append(" in body)
+            assertFalse(fn, "ArrayList" in body || "mutableListOf" in body || "Csv(" in body)
+        }
+    }
 }

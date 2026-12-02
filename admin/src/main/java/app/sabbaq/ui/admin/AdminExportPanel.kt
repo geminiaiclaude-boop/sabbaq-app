@@ -22,15 +22,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The shared export of every admin screen (audit 20 U-03). [start] reads the rows (telling how many so far), and the
- * panel writes them to a cache file whose path survives a rebuilt screen, then offers «حفظ في الجهاز» and «مشاركة الملف».
+ * The shared export of every admin screen (audit 20 U-03). [start] reads the rows page by page into a cache file as they
+ * come (telling how many so far), whose path survives a rebuilt screen, then offers «حفظ في الجهاز» and «مشاركة الملف».
  */
 internal class AdminExport(
-    private val run: (name: String, read: suspend ((Int) -> Unit) -> Result<Pair<String, Int>>) -> Unit,
+    private val run: (name: String, read: suspend (Appendable, (Int) -> Unit) -> Result<Int>) -> Unit,
     private val progressState: () -> Int?,
 ) {
-    /** Starts reading; [read] answers the file's text and its row count, a count of 0 meaning nothing to export. */
-    fun start(name: String, read: suspend ((Int) -> Unit) -> Result<Pair<String, Int>>) = run(name, read)
+    /** Starts reading; [read] writes the file's text to its first argument, off the main thread, and answers the row count:
+     * 0 = nothing to export, below 0 = it already said why no file is made. */
+    fun start(name: String, read: suspend (out: Appendable, progress: (Int) -> Unit) -> Result<Int>) = run(name, read)
     /** Rows read so far while an export runs, else null. */
     val progress: Int? get() = progressState()
 }
@@ -57,16 +58,21 @@ internal fun rememberAdminExport(session: AdminSession, mime: String = "text/csv
         AdminExport({ name, read ->
             if (progress == null) scope.launch {
                 progress = 0
-                val result = read { n -> progress = n }
+                // Read and written off the main thread, one page at a time; nothing of it is kept in memory.
+                val result = withContext(Dispatchers.IO) {
+                    AdminExports.cleanup(context)
+                    AdminExports.stream(AdminExports.dir(context), name) { out -> read(out) { n -> progress = n } }
+                }
                 progress = null
-                result.fold({ (text, count) ->
+                result.fold({ (file, count) ->
                     // Below zero: the reader already said why no file is made.
                     if (count < 0) return@fold
-                    if (count == 0) { AdminToast.show(info(if (ar) "لا سطور تطابق؛ لم يُنشأ ملف." else "No rows match; no file was made.")); return@fold }
-                    val file = withContext(Dispatchers.IO) { AdminExports.cleanup(context); AdminExports.write(context, name, text) }
-                    if (file == null) AdminToast.show(failure(if (ar) "تعذر كتابة الملف المؤقت." else "Could not write the temporary file."))
-                    else { rows = count; path = file.path }
-                }, { AdminToast.show(session.failureOf(it, if (ar) "تعذر التصدير." else "Could not export.")) })
+                    if (count == 0 || file == null) { AdminToast.show(info(if (ar) "لا سطور تطابق؛ لم يُنشأ ملف." else "No rows match; no file was made.")); return@fold }
+                    rows = count; path = file.path
+                }, {
+                    AdminToast.show(if (it is AdminExports.WriteFailed) failure(if (ar) "تعذر كتابة الملف المؤقت." else "Could not write the temporary file.")
+                        else session.failureOf(it, if (ar) "تعذر التصدير." else "Could not export."))
+                })
             }
         }, { progress })
     }

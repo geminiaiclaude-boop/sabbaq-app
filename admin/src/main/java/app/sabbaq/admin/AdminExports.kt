@@ -19,11 +19,41 @@ object AdminExports {
 
     fun dir(context: Context): File = File(context.cacheDir, DIR).apply { mkdirs() }
 
-    /** Writes [text] as UTF-8 to a fresh file named [name] in the export folder; null when the name or the write fails. */
-    fun write(context: Context, name: String, text: String): File? {
-        if (!NAME.matches(name)) return null
-        val file = File(dir(context), name)
-        return runCatching { file.writeText(text, Charsets.UTF_8); file }.getOrNull()
+    /** The phone could not write the cache file (full storage, a refused name): not the server's failure. */
+    class WriteFailed(cause: Throwable) : RuntimeException(cause)
+
+    /** Writes to the file and turns its write errors into [WriteFailed]. */
+    private class FileOut(private val out: java.io.Writer) : Appendable {
+        override fun append(csq: CharSequence?): Appendable = apply { guard { out.append(csq) } }
+        override fun append(csq: CharSequence?, start: Int, end: Int): Appendable = apply { guard { out.append(csq, start, end) } }
+        override fun append(c: Char): Appendable = apply { guard { out.append(c) } }
+        private inline fun guard(write: () -> Unit) { try { write() } catch (e: java.io.IOException) { throw WriteFailed(e) } }
+    }
+
+    /**
+     * Writes the file named [name] in [dir] (the export folder, [dir] of the context) as [fill] reads its pages (Gemini 279 #194, #197, #206: every row and then the whole text
+     * were held in memory, 20 000 rows at most). [fill] answers how many rows it wrote; the file is kept under its name only
+     * for one row or more, and a failure, an empty answer or a cancelled read leaves nothing behind. Answers the file (null
+     * when none is kept) and the count, or the failure ([WriteFailed] when the phone could not write).
+     */
+    suspend fun stream(dir: File, name: String, fill: suspend (Appendable) -> Result<Int>): Result<Pair<File?, Int>> {
+        if (!NAME.matches(name)) return Result.failure(WriteFailed(IllegalArgumentException("name")))
+        val file = File(dir, name)
+        val part = File(file.path + ".part")
+        val out = runCatching { part.bufferedWriter(Charsets.UTF_8) }.getOrElse { return Result.failure(WriteFailed(it)) }
+        var kept = false
+        try {
+            val count = fill(FileOut(out)).getOrElse { return Result.failure(it) }
+            runCatching { out.close() }.onFailure { return Result.failure(WriteFailed(it)) }
+            if (count <= 0) return Result.success(null to count)
+            file.delete()
+            if (!part.renameTo(file)) return Result.failure(WriteFailed(java.io.IOException("rename")))
+            kept = true
+            return Result.success(file to count)
+        } finally {
+            runCatching { out.close() }
+            if (!kept) part.delete()
+        }
     }
 
     /** A file this folder holds, by its path as kept on screen; anything else is refused. */

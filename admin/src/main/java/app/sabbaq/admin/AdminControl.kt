@@ -171,24 +171,33 @@ object AdminControl {
         o.entries.joinToString(" · ") { (k, v) -> "$k: " + ((v as? JsonPrimitive)?.content ?: v.toString()) }.take(160)
 
     /** The drivers file: UTF-8 with a byte-order mark, every cell guarded against spreadsheet formulas. */
-    fun driversCsv(rows: JsonArray): String {
-        val head = if (ar) listOf("الاسم", "الجوال", "حالة الحساب", "الاشتراك", "نهاية التجربة", "نهاية الاشتراك", "التسجيل", "آخر ظهور", "التطبيق", "الإصدار")
-            else listOf("Name", "Phone", "Account", "Plan", "Trial ends", "Subscription ends", "Registered", "Last seen", "App", "Version")
+    fun driversCsv(rows: JsonArray): String = driversCsvHead() + driversCsvLines(rows)
+
+    /** The drivers file's first line, the byte-order mark with it; [driversCsvLines] follows it page by page, so the export
+     * writes each page to the file and keeps none (Gemini 279 #194). */
+    fun driversCsvHead(): String = "\uFEFF" + AdminInputs.csvLine(
+        if (ar) listOf("الاسم", "الجوال", "حالة الحساب", "الاشتراك", "نهاية التجربة", "نهاية الاشتراك", "التسجيل", "آخر ظهور", "التطبيق", "الإصدار")
+        else listOf("Name", "Phone", "Account", "Plan", "Trial ends", "Subscription ends", "Registered", "Last seen", "App", "Version"))
+
+    /** Each driver as a line break and its line. */
+    fun driversCsvLines(rows: JsonArray): String {
         val keys = listOf("name", "phone", "status", "plan", "trial_until", "pro_until", "created_at", "last_seen", "live", "version")
-        val body = rows.mapNotNull { it as? JsonObject }.map { r -> keys.map { k -> r.str(k) } }
-        return "\uFEFF" + (listOf(head) + body).joinToString("\r\n") { row -> row.joinToString(",", transform = AdminInputs::csvField) }
+        return rows.mapNotNull { it as? JsonObject }.joinToString("") { r -> "\r\n" + AdminInputs.csvLine(keys.map { k -> r.str(k) }) }
     }
 
     /** The audit log file (0123): each action in words, the server named when no administrator acted. */
-    fun auditCsv(rows: JsonArray): String {
-        val head = if (ar) listOf("الوقت", "العمل", "المنفّذ", "الهدف", "اسم السائق", "التفاصيل")
-            else listOf("Time", "Action", "By", "Target", "Driver name", "Details")
+    fun auditCsv(rows: JsonArray): String = auditCsvHead() + auditCsvLines(rows)
+
+    fun auditCsvHead(): String = "\uFEFF" + AdminInputs.csvLine(
+        if (ar) listOf("الوقت", "العمل", "المنفّذ", "الهدف", "اسم السائق", "التفاصيل")
+        else listOf("Time", "Action", "By", "Target", "Driver name", "Details"))
+
+    fun auditCsvLines(rows: JsonArray): String {
         val server = if (ar) "الخادم (تلقائي)" else "Server (automatic)"
-        val body = rows.mapNotNull { it as? JsonObject }.map { r ->
-            listOf(r.str("at"), r.str("action")?.let(::actionLabel), r.str("actor") ?: server, r.str("target"), r.str("target_name"),
-                r["detail"]?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.toString())
+        return rows.mapNotNull { it as? JsonObject }.joinToString("") { r ->
+            "\r\n" + AdminInputs.csvLine(listOf(r.str("at"), r.str("action")?.let(::actionLabel), r.str("actor") ?: server, r.str("target"),
+                r.str("target_name"), r["detail"]?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.toString()))
         }
-        return "\uFEFF" + (listOf(head) + body).joinToString("\r\n") { row -> row.joinToString(",", transform = AdminInputs::csvField) }
     }
 
     fun segmentLabel(s: DriverSegment): String = when (s) {

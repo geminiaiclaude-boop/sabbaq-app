@@ -113,10 +113,17 @@ object AdminInputs {
         return "\"" + safe.replace("\"", "\"\"") + "\""
     }
 
+    /** One CSV line of [csvField]s. */
+    fun csvLine(row: List<Any?>): String = row.joinToString(",", transform = ::csvField)
+
     /** UTF-8 with a byte-order mark so spreadsheet apps read the Arabic header correctly. */
-    fun codesCsv(rows: List<AdminExportCode>): String =
-        "\uFEFF" + (listOf(if (ar) listOf<Any?>("الكود", "المدة (أيام)", "الدفعة") else listOf<Any?>("Code", "Duration (days)", "Batch")) + rows.map { listOf(it.code, it.days, it.batch) })
-            .joinToString("\r\n") { row -> row.joinToString(",", transform = ::csvField) }
+    fun codesCsv(rows: List<AdminExportCode>): String = codesCsvHead() + codesCsvLines(rows)
+
+    fun codesCsvHead(): String =
+        "\uFEFF" + csvLine(if (ar) listOf("الكود", "المدة (أيام)", "الدفعة") else listOf("Code", "Duration (days)", "Batch"))
+
+    /** Each code as a line break and its line, so pages append into one file (Gemini 279 #197). */
+    fun codesCsvLines(rows: List<AdminExportCode>): String = rows.joinToString("") { "\r\n" + csvLine(listOf(it.code, it.days, it.batch)) }
 
     fun androidRelease(api: Int?): String? {
         api ?: return null

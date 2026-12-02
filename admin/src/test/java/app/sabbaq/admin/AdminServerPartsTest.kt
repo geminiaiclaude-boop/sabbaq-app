@@ -17,9 +17,9 @@ class AdminServerPartsTest {
         val second = AdminRepository.exportPage("""{"total":null,"codes":[{"code":"C","days":7,"batch":"x"}],"next":null}""")
         assertEquals("B", first.next)
         val all = first.codes + second.codes
-        assertTrue(AdminRepository.exportResult(all, first.total) is AdminRepository.ExportResult.Ready)
-        assertEquals(AdminRepository.ExportResult.Incomplete, AdminRepository.exportResult(first.codes, first.total))
-        assertEquals("a repeated row is not a whole file", AdminRepository.ExportResult.Incomplete, AdminRepository.exportResult(first.codes + first.codes.take(1), 3))
+        assertEquals(AdminRepository.ExportResult.Ready(3), AdminRepository.exportResult(all.size, true, first.total))
+        assertEquals(AdminRepository.ExportResult.Incomplete, AdminRepository.exportResult(first.codes.size, true, first.total))
+        assertEquals("a repeated row is not a whole file", AdminRepository.ExportResult.Incomplete, AdminRepository.exportResult(3, false, 3))
         val repo = src("admin/AdminRepository.kt")
         assertTrue("admin_export_codes" in repo)
         val export = repo.substringAfter("fun exportAvailableCodes", "").substringBefore("\n    suspend fun ")

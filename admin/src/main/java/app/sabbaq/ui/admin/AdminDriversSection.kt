@@ -256,9 +256,11 @@ private fun DriversTable(session: AdminSession, state: DriversTableState, flash:
                 AdminNoticeLine(message)
                 if (AdminRoles.can(session.role, AdminRoles.Ability.EXPORT_DRIVERS)) OutlinedButton(enabled = !exporting, modifier = Modifier.testTag("admin-drivers-export"), onClick = {
                     val q = query; val f = filter
-                    export.start(if (q.isBlank() && f == DriverFilter.ALL) "sabbaq_drivers.csv" else "sabbaq_drivers_${f.wire}.csv") { progress ->
-                        AdminRepository.exportDrivers(q, f, progress).onSuccess { (_, n) ->
-                            if (n >= AdminRepository.EXPORT_DRIVERS_CAP) AdminToast.show(info(context.getString(R.string.ad_export_capped, AdminRepository.EXPORT_DRIVERS_CAP)))
+                    export.start(if (q.isBlank() && f == DriverFilter.ALL) "sabbaq_drivers.csv" else "sabbaq_drivers_${f.wire}.csv") { out, progress ->
+                        AdminRepository.exportDrivers(out, q, f, progress).also { r ->
+                            if ((r.getOrNull() ?: 0) >= AdminRepository.EXPORT_DRIVERS_CAP) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                AdminToast.show(info(context.getString(R.string.ad_export_capped, AdminRepository.EXPORT_DRIVERS_CAP)))
+                            }
                         }
                     }
                 }) {
