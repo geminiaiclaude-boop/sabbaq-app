@@ -337,8 +337,12 @@ object RemoteEngine {
     }
 
     @Volatile private var lastShadowMs = 0L
-    /** Shadow comparisons are a sample: one screen in [SHADOW_GAP_MS] is enough to judge a package before it goes live. */
-    private const val SHADOW_GAP_MS = 1500L
+    /**
+     * Shadow comparisons are a sample (Gemini 279 #126): offers, which the package is judged on, one in [SHADOW_GAP_OFFER_MS];
+     * the other screens (the map, the home screen), most of the frames, one in [SHADOW_GAP_OTHER_MS].
+     */
+    private const val SHADOW_GAP_OFFER_MS = 500L
+    private const val SHADOW_GAP_OTHER_MS = 10_000L
 
     /**
      * In shadow ("shadow" mode, or a phone too slow for live), the remote engine reads the screen the built-in engine
@@ -350,9 +354,9 @@ object RemoteEngine {
         val a = active ?: return
         val now = SystemClock.elapsedRealtime()
         // Offers and other screens are sampled apart (audit 10 UPG-12): the screens with no offer (the map, the home
-        // screen) are most of the frames, and took the one sample in [SHADOW_GAP_MS] from the offers the package is judged on.
+        // screen) are most of the frames, and took the one sample from the offers the package is judged on.
         val offer = built?.acceptNode != null
-        if (now - (if (offer) lastShadowOfferMs else lastShadowMs) < SHADOW_GAP_MS) return
+        if (now - (if (offer) lastShadowOfferMs else lastShadowMs) < (if (offer) SHADOW_GAP_OFFER_MS else SHADOW_GAP_OTHER_MS)) return
         if (offer) lastShadowOfferMs = now else lastShadowMs = now
         // The tree is copied here, on the read thread, before the screen moves on.
         val tree = runCatching { EngineCode.encodeTree(root, 2000) }.getOrNull() ?: return
@@ -360,9 +364,13 @@ object RemoteEngine {
         // configuration and a package's load behind it.
         shadowRunner.execute {
             if (state != State.READY || a.closed || !configure(a, cfg, wait = true)) return@execute
+            val started = SystemClock.elapsedRealtime()
             val answer = readEncoded(a, app, appVersion, screenHeight, tree, minutesSettled, false, 500) ?: return@execute
-            val field = differs(built, answer.ride)
-            report(if (field == null) "rc_agree" else "rc_differ:$field", "v=${loaded?.version}")
+            val readMs = SystemClock.elapsedRealtime() - started
+            // The same reading may still be decided another way (Gemini 279 #126): the decision on the driver's own
+            // conditions is compared too, the field a package is promoted on.
+            val field = differs(built, answer.ride) ?: decisionDiffers(built, answer.ride, cfg)
+            report(if (field == null) "rc_agree" else "rc_differ:$field", "v=${loaded?.version},ms=$readMs")
         }
     }
 
@@ -384,6 +392,14 @@ object RemoteEngine {
         a.payment != b.payment || a.paymentSeen != b.paymentSeen -> "payment"
         a.rating != b.rating || a.waitAndSave != b.waitAndSave -> "meta"
         else -> null
+    }
+
+    /** "decision" when the driver's conditions accept one reading of an offer and not the other; null otherwise. */
+    internal fun decisionDiffers(a: ParsedRide?, b: ParsedRide?, cfg: EngineConfig): String? {
+        if (a?.acceptNode == null || b?.acceptNode == null) return null
+        val one = runCatching { app.sabbaq.core.engine.DecisionEngine.decide(a, cfg).accept }.getOrNull() ?: return null
+        val two = runCatching { app.sabbaq.core.engine.DecisionEngine.decide(b, cfg).accept }.getOrNull() ?: return null
+        return if (one != two) "decision" else null
     }
 
     /** The two readings name the same control: the same place on the screen (the nodes are each side's own copies). */
