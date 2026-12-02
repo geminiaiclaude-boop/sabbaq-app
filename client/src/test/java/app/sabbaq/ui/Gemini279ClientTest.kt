@@ -124,3 +124,15 @@ class TracerPidTest {
         assertNull(app.sabbaq.security.TamperInspector.tracerPid(null))
     }
 }
+
+/** #60 (audit 02 F-09): a maker's service name with «-» or a space no longer blocks the restore; quotes still do. */
+class A11yRestoreShellTest {
+    @Test fun n60_dash_and_space_pass_quotes_do_not() {
+        val list = app.sabbaq.service.A11yRestore.withSabbaq("com.oem.voice/com.oem.voice-assist.Svc:com.x/.My Service",
+            "app.sabbaq.driver/app.sabbaq.service.SabbaqA11yService")
+        assert(app.sabbaq.service.A11yRestore.shellSafe(list)) { list }
+        assert(list.startsWith("com.oem.voice/com.oem.voice-assist.Svc:com.x/.My Service:")) { "no other service is dropped" }
+        assert(!app.sabbaq.service.A11yRestore.shellSafe("a/b'; reboot; '"))
+        assert(!app.sabbaq.service.A11yRestore.shellSafe("a/b\nreboot"))
+    }
+}

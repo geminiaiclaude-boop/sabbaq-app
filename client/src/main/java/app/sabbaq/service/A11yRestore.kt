@@ -30,10 +30,13 @@ object A11yRestore {
 
     /**
      * A setting value is passed to the shell inside single quotes: only the characters of component names joined by «:»
-     * (letters, digits, «.», «_», «$», «/»), so no quote, control character or shell syntax can reach root (audit A3-01).
+     * (letters, digits, «.», «_», «$», «/»), and «-» and a space, which another maker's service name may carry and which
+     * are plain text inside single quotes (Gemini 279 #60: one such name refused the whole list, so the restore never
+     * ran). No quote, control character or other shell syntax can reach root (audit A3-01); no entry is ever dropped,
+     * since rewriting the list without another app's service would turn that service off.
      */
     internal fun shellSafe(value: String): Boolean = value.isNotEmpty() && value.length <= 4000 && SAFE.matches(value)
-    private val SAFE = Regex("^[A-Za-z0-9._\\$/:]+$")
+    private val SAFE = Regex("^[A-Za-z0-9._\\$/: -]+$")
 
     fun tryRestore(context: Context) {
         if (!Settings.rootGranted) return
