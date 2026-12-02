@@ -30,4 +30,10 @@ class RejectionVerdictTest {
     @Test fun e20_a_long_reason_still_counts_its_time_band() {
         assertNotNull(RejectionVerdict.summarize(listOf(RejectionVerdict.Tally("failed_price_time_dest.p-hi-99-near.t-hi-99", 1))).timeAbove.takeIf { it == 1L })
     }
+
+    /** Gemini 279 #107: most rejections by the payment condition are named. */
+    @Test fun payment_most_is_named() {
+        assertEquals(RejectionVerdict.Verdict.PAYMENT_MOST, RejectionVerdict.verdict(listOf(t("payment_not_cash", 12), t("failed_price.p-lo-50-cur", 3))))
+        assertEquals(RejectionVerdict.Verdict.NORMAL, RejectionVerdict.verdict(listOf(t("payment_not_cash", 2), t("failed_price.p-lo-50-cur", 40))))
+    }
 }

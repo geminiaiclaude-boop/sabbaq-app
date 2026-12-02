@@ -38,6 +38,10 @@ object RejectionExplain {
                 t("تحليل الرفض: سبّاق يعمل صحيحًا، وشروط السائق ضيقة قليلًا", "Rejection analysis: Sabbaq works correctly; the driver's conditions are a little tight"), lines,
                 t("أغلب الطلبات المرفوضة قريبة جدًا من حدّه. لو خفّض الحد الأدنى للأجرة أو رفع وقت الوصول قليلًا لقبل سبّاق طلبات أكثر. هذا قرار السائق.",
                     "Most rejected offers were very close to the limit. Lowering the minimum fare or raising the pickup time a little would accept more. That is the driver's choice."))
+            RejectionVerdict.Verdict.PAYMENT_MOST -> Text(
+                t("تحليل الرفض: أغلب الرفض بسبب شرط طريقة الدفع", "Rejection analysis: most rejections are by the payment condition"), lines,
+                t("60% أو أكثر من الطلبات المرفوضة رفضها شرط الدفع (نقدًا أو بطاقة). تأكد مع السائق أنه اختاره قاصدًا؛ وإن كانت بطاقات تطبيقه تذكر الطريقتين معًا فالعرض يُعدّ «غير معروف» ولا يُرفض إلا إن فعّل «ارفض إن لم يُعرف».",
+                    "60% or more of the rejected offers were turned down by the payment condition (cash or card). Check with the driver that they chose it on purpose; a card that names both methods counts as unknown and is rejected only with «reject if unknown» on."))
             RejectionVerdict.Verdict.NORMAL -> Text(
                 t("تحليل الرفض: طبيعي، سبّاق يعمل صحيحًا", "Rejection analysis: normal, Sabbaq works correctly"), lines,
                 t("الطلبات المرفوضة كانت فعلًا خارج شروط السائق وبعيدة عنها. إن اشتكى من قلة الطلبات فشروطه هي السبب، لا سبّاق.",

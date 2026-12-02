@@ -9,7 +9,7 @@ object RejectionVerdict {
     /** One row of the administration's 7-day tally of rejection reasons (server `reject_insight`). */
     data class Tally(val reason: String, val count: Long)
 
-    enum class Verdict { NORMAL, NEAR_LIMIT, READING_SUSPECT, NOT_ENOUGH }
+    enum class Verdict { NORMAL, NEAR_LIMIT, READING_SUSPECT, NOT_ENOUGH, PAYMENT_MOST }
 
     /**
      * The same tallies as plain counts, so the administration reads sentences instead of codes: how many offers
@@ -48,6 +48,10 @@ object RejectionVerdict {
      * are within 10 %; normal otherwise. Fewer than 5 explained rejections say nothing yet.
      */
     fun verdict(tallies: List<Tally>): Verdict {
+        // Most rejections by the payment condition (Gemini 279 #107): 60 % or more of them, 5 at least.
+        val payment = tallies.filter { it.reason.startsWith("payment_not_") || it.reason == "payment_unknown_reject" }.sumOf { it.count }
+        val every = tallies.sumOf { it.count }
+        if (payment >= 5 && payment * 10 >= every * 6) return Verdict.PAYMENT_MOST
         val price = tallies.flatMap { t -> t.reason.split('.').filter { it.startsWith("p-") }.map { it to t.count } }
         val time = tallies.flatMap { t -> t.reason.split('.').filter { it.startsWith("t-") }.map { it to t.count } }
         val all = price + time

@@ -17,7 +17,9 @@ class Rx(pattern: String, ignoreCase: Boolean = false) {
     fun matches(text: CharSequence): Boolean = regex.matches(text)
 
     /** Whether a match starts at the beginning of [text] (`Matcher.lookingAt()`): the leftmost match, at 0. */
-    fun startsWith(text: CharSequence): Boolean = regex.find(text)?.range?.first == 0
+    fun startsWith(text: CharSequence): Boolean = anchored.containsMatchIn(text)
+    // Anchored once (Gemini 279 #107): find() walked the whole text when the first match was not at its start.
+    private val anchored: Regex by lazy { Regex("^(?:" + regex.pattern + ")", regex.options) }
 
     /** The first match in [text], whole (`Matcher.group()`), or null. */
     fun first(text: CharSequence): String? = regex.find(text)?.value
