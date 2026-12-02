@@ -1182,7 +1182,7 @@
     <string name="zp_diag_unplaced">تعذّر تحديد موقع الوجهة للتحقق من مناطقك.</string>
     <string name="zp_diag_engine_rejects">سلوك المحرّك الفعلي الآن: يرفض هذه الوجهة (%1$s).</string>
     <string name="zp_diag_engine_accepts">سلوك المحرّك الفعلي الآن: لا ترفضها المناطق.</string>
-    <string name="zp_diag_map_legend">النقطة: الأخضر يمر والأحمر يُرفض. المناطق: الأخضر أذهب إليها، والأحمر أتجنبها، والبنفسجي الأماكن الجاهزة.</string>
+    <string name="zp_diag_map_legend">النقطة: الأخضر يمر والأحمر يُرفض. المناطق: الأخضر أذهب إليها، والأحمر أتجنبها، والبنفسجي الأماكن الجاهزة، والأزرق الحي الذي وُجدت فيه الوجهة.</string>
     <string name="zp_diag_engine_unplaced">سلوك المحرّك الفعلي الآن: يقبل دون التحقق من المنطقة لأن موقعها غير معروف وقت الطلب.</string>
     <string name="zp_diag_no_point_reason">هذا أرجح سبب رفض عروض تقع فعلًا داخل المنطقة: لم يُحلّ عنوانها وقت ظهورها.</string>
     <string name="zp_diag_warm_all">تجهيز كل المناطق المفعّلة</string>

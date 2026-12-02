@@ -349,10 +349,14 @@ object ZoneCacheWarm {
      * `ZH.parser`'s cell: the destination zones and the driver's 2 km square. The road is warmed
      * again only when either changes (`corridor_warm_signature`).
      */
+    /** The name of the square [corridorZones] puts on the home point: its way is warmed from the phone's own files only. */
+    const val HOME_WAY = "sabbaq:home_way"
+
     /**
      * The zones whose way from the driver is warmed (Gemini 279 #245): the destination zones when «on the way» is on, and
      * the smart destination's home point as a square of about a kilometre when it is on, so the streets on the way home
-     * are named before an offer asks; "[]" when neither.
+     * are named before an offer asks; "[]" when neither. The home square is named [HOME_WAY]: squares on the way home are
+     * never asked of a map server, which would learn where the driver lives (security review of #245).
      */
     fun corridorZones(config: app.sabbaq.core.engine.EngineConfig): String {
         val parts = ArrayList<String>()
@@ -363,7 +367,7 @@ object ZoneCacheWarm {
         val lo = config.smartDestLng
         if (config.smartDestActive && !(la == 0.0 && lo == 0.0) && la in -90.0..90.0 && lo in -180.0..180.0) {
             val d = 0.005
-            parts += "{\"name\":\"home\",\"points\":[[${la - d},${lo - d}],[${la - d},${lo + d}],[${la + d},${lo + d}],[${la + d},${lo - d}]]}"
+            parts += "{\"name\":\"$HOME_WAY\",\"points\":[[${la - d},${lo - d}],[${la - d},${lo + d}],[${la + d},${lo + d}],[${la + d},${lo - d}]]}"
         }
         return "[" + parts.joinToString(",") + "]"
     }

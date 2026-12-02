@@ -33,6 +33,9 @@ object ZoneDiagnosis {
         val engineReject: String?,
         /** The zone stage let it through without placing it ("…_fail_open" or the include default). */
         val engineUnplaced: Boolean,
+        /** The district the engine placed the destination in, its corners [lat, lng]; null when placed by a point (Gemini
+         * 279 #246: the map showed the point alone, never the area the engine judged). */
+        val area: List<DoubleArray>? = null,
     ) {
         /** It should pass, yet the engine rejects it now: its address is not in the cache when the offer appears. */
         val rejectedForNoPoint: Boolean get() = engineReject != null && !fromCache && (where == Where.INSIDE_INCLUDE || where == Where.CLEAR)
@@ -105,7 +108,7 @@ object ZoneDiagnosis {
                 includeOn -> Where.OUTSIDE_INCLUDE
                 else -> Where.CLEAR
             }
-            return Report(where, null, true, point, outcome.rejectReason, unplaced)
+            return Report(where, null, true, point, outcome.rejectReason, unplaced, area = ring)
         }
         val excludeZone = (ZoneGeo.polygons(config.destExcludeZonesJson).takeIf { config.destExcludeZonesEnabled }.orEmpty() + ZoneGeo.polygons(globalJson))
             .firstOrNull { ZoneGeo.contains(point[0], point[1], it.lats, it.lngs) }

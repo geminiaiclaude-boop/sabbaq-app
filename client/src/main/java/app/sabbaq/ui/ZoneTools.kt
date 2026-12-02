@@ -303,12 +303,15 @@ private fun DiagnosisMap(draft: FilterDraft, config: app.sabbaq.core.engine.Engi
     val context = LocalContext.current
     val map = app.sabbaq.ui.map.rememberSabbaqMap()
     val packStatus by app.sabbaq.service.maps.MapPackStore.status.collectAsState()
-    LaunchedEffect(point[0], point[1], r.engineReject) {
+    LaunchedEffect(point[0], point[1], r.engineReject, r.area) {
         fun areas(json: String, colour: String) = app.sabbaq.core.engine.zones.ZoneGeo.polygons(json)
             .map { z -> app.sabbaq.ui.map.MapArea(z.lats.indices.map { app.sabbaq.ui.map.GeoPoint(z.lats[it], z.lngs[it]) }, colour, colour) }
         map.setAreas((if (draft.zonesEnabled) areas(draft.zonesJson, "#1B8354") else emptyList()) +
             (if (draft.excludeZonesEnabled) areas(draft.excludeZonesJson, "#D92D20") else emptyList()) +
-            (if (config.sharedZonesOn) areas(config.globalDestExcludeZonesJson, "#7A5AF8") else emptyList()))
+            (if (config.sharedZonesOn) areas(config.globalDestExcludeZonesJson, "#7A5AF8") else emptyList()) +
+            // The district the engine placed the destination in, blue (Gemini 279 #246): the area it judged, not a point.
+            listOfNotNull(r.area?.takeIf { it.size >= 3 }?.let { ring ->
+                app.sabbaq.ui.map.MapArea(ring.map { app.sabbaq.ui.map.GeoPoint(it[0], it[1]) }, "#2F6FED", "#2F6FED", opacity = 0.2) }))
         val here = app.sabbaq.ui.map.GeoPoint(point[0], point[1])
         map.setPins(listOf(here to if (r.engineReject != null) "#D92D20" else "#1B8354"))
         map.offlineFor(context, listOf(here))

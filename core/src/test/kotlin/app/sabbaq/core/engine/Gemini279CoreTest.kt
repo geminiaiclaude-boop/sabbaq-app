@@ -431,6 +431,19 @@ class Gemini279LexiconCacheTest {
         assertEquals("offer_not_read", AcceptanceFunnel.diagnose(base.copy(missesSinceConfirm = 6), 2_000L).code)
     }
 
+    /** #246: the diagnosis carries the district the engine placed the destination in, for the map to draw it. */
+    @Test fun n246_the_diagnosis_carries_the_district() {
+        fun square(lat: Double, lng: Double, d: Double) =
+            listOf(doubleArrayOf(lat, lng), doubleArrayOf(lat, lng + d), doubleArrayOf(lat + d, lng + d), doubleArrayOf(lat + d, lng))
+        val salamah = app.sabbaq.core.engine.zones.CityIndex.District("السلامة", 10, square(21.58, 39.14, 0.02), listOf("As Salamah"))
+        val cfg = EngineConfig(destExcludeZonesEnabled = true,
+            destExcludeZonesJson = "[{\"name\":\"far\",\"points\":[[21.80,39.40],[21.80,39.42],[21.82,39.42]]}]")
+        val report = app.sabbaq.core.engine.zones.ZoneDiagnosis.diagnose(cfg, "Bosna Grill, As Salamah", null, null,
+            doubleArrayOf(21.59, 39.15), listOf(salamah))
+        assertTrue("the district's corners come with the report", report.area?.size == 4)
+        assertEquals(app.sabbaq.core.engine.zones.ZoneDiagnosis.Where.CLEAR, report.where)
+    }
+
     /** #245: the way home is drawn and counted by the engine's own rule, and warmed. */
     @Test fun n245_the_way_home_cone_and_its_warming() {
         val g = app.sabbaq.core.engine.zones.ZoneGeo
@@ -451,6 +464,7 @@ class Gemini279LexiconCacheTest {
         assertEquals("[]", w.corridorZones(EngineConfig()))
         val smart = EngineConfig(smartDestActive = true, smartDestLat = home[0], smartDestLng = home[1])
         assertEquals("the way home is warmed", 1, g.polygons(w.corridorZones(smart)).size)
+        assertEquals("named for the phone's own files only", w.HOME_WAY, g.polygons(w.corridorZones(smart)).single().name)
         assertEquals("[]", w.corridorZones(smart.copy(smartDestActive = false)))
     }
 }

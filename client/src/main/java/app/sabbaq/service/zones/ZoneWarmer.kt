@@ -208,6 +208,8 @@ object ZoneWarmer {
             val found = LinkedHashMap<String, ZoneName>()
             try {
             for (z in zones) {
+                // The way home: the city's names file on the phone only, never a map server (it would learn the home).
+                val homeWay = z.name == ZoneCacheWarm.HOME_WAY
                 val corners = List(z.lats.size) { doubleArrayOf(z.lats[it], z.lngs[it]) }
                 val c = ZoneCacheWarm.centroid(corners)
                 for (p in ZoneCacheWarm.corridorPoints(driver[0], driver[1], c[0], c[1], zonesJson, step)) {
@@ -217,13 +219,14 @@ object ZoneWarmer {
                     // The city names file on the phone first, as a zone's warm-up does: no map server for a square it
                     // covers, and no pause after it (audit A2-18).
                     val local = runCatching { CityIndexStore.localNames(square) }.getOrNull()
-                    val asked = if (local == null) runCatching { overpass(square) }.getOrNull() else null
-                    // A square no server answered leaves the road unfinished (audit 28 H-11: it was marked done anyway).
-                    if (local == null && asked == null) unanswered = true
+                    val asked = if (local == null && !homeWay) runCatching { overpass(square) }.getOrNull() else null
+                    // A square no server answered leaves the road unfinished (audit 28 H-11: it was marked done anyway); a
+                    // square on the way home the phone's file does not cover is left, not asked.
+                    if (local == null && asked == null && !homeWay) unanswered = true
                     val entries = ZoneCacheWarm.newEntries(local ?: asked.orEmpty(), ZoneStore.cache().keys).filterKeys { it !in found }
                     found.putAll(entries)
                     added += entries.size
-                    if (local == null) delay(1_200L)
+                    if (local == null && !homeWay) delay(1_200L)
                 }
                 if (calls >= ZoneCacheWarm.MAX_CALLS || zonesWaiting.get() > 0) break
             }
