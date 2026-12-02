@@ -166,7 +166,7 @@ begin
     -- Phones of schema 15 and below refuse a profile's «bonus» and a selector's «word» (Gemini 279 #103): schema 16.
     if v_schema between 1 and 15 and jsonb_typeof(p_body -> 'profiles') = 'array' and exists (
         select 1 from jsonb_array_elements(p_body -> 'profiles') pr
-        where jsonb_typeof(pr) = 'object' and (pr ? 'bonus' or jsonb_path_exists(pr, 'strict $.**.word')))
+        where jsonb_typeof(pr) = 'object' and (pr ? 'bonus' or jsonb_path_exists(pr, '$.**.word')))
     then e := e || 'schema_needs_16'::text; end if;
     -- Phones of schema 13 and below refuse how a rooted phone writes its touch (audit 09 P0-3): a policy using it is schema 14.
     if v_schema between 1 and 13 and jsonb_typeof(p_body -> 'tap') = 'object'
