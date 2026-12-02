@@ -28,10 +28,10 @@ class AuditReport05Test {
         assertFalse(".onFailure { latest.value() }" in panel)
     }
 
-    /** H-04: a role that could not be read is a failed check, never «full». */
+    /** H-04: a role that could not be read is a failed check, never «full» (its behaviour: Gemini279AdminBehaviourTest). */
     @Test fun h04_unread_role_is_not_full() {
         val panel = src("ui/admin/AdminPanel.kt")
-        assertTrue("role?.isFailure == true -> if (accessFailure == FeatureFailure.SESSION) Access.DENIED else Access.FAILED" in panel)
+        assertTrue("app.sabbaq.admin.AdminAccess.resolve(result.getOrNull(), role?.isSuccess, accessFailure)" in panel)
         assertFalse("AdminRoles.of(app.sabbaq.admin.AdminRepository.myRole().getOrNull())" in panel)
     }
 
@@ -93,8 +93,8 @@ class AuditReport05Test {
     @Test fun h07_inbox_job_lifecycle() {
         val job = src("admin/AdminInboxJob.kt")
         assertTrue("areNotificationsEnabled()) return" in job)
-        assertTrue("if (!SupabaseClient.hasSavedSession()) { cancel(context); return Outcome.SIGNED_OUT }" in job)
-        assertTrue("false -> { cancel(context); return Outcome.SIGNED_OUT }" in job)
+        // The steps themselves run in Gemini279AdminBehaviourTest (no session, not an administrator, a network failure).
+        assertTrue("override fun hasSavedSession() = SupabaseClient.hasSavedSession()" in job)
         assertTrue("override fun onDestroy() {\n        scope.cancel()" in job)
         assertTrue("manager.notify(tag, BASE_ID, n)" in job)
         assertFalse("0xFFF" in job)

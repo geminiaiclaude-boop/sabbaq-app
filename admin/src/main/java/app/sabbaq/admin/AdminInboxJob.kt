@@ -94,22 +94,40 @@ class AdminInboxJob : JobService() {
             runCatching { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply() }
         }
 
-        suspend fun sync(context: Context): Outcome {
+        /** What one run needs from the session, the server and the phone (a seam, so a test runs the steps; Gemini 279 #43). */
+        internal interface Steps {
+            fun hasSavedSession(): Boolean
+            suspend fun resume(): Boolean?
+            suspend fun isAdmin(): Boolean?
+            suspend fun refreshInbox(): Boolean
+            fun cancel()
+            fun raiseNew()
+        }
+
+        suspend fun sync(context: Context): Outcome = runSteps(object : Steps {
+            override fun hasSavedSession() = SupabaseClient.hasSavedSession()
+            override suspend fun resume() = SupabaseClient.resumeWithoutLicence().getOrNull()
+            override suspend fun isAdmin() = AdminNetwork.access().getOrNull()
+            override suspend fun refreshInbox() = NotificationCenter.refresh()
+            override fun cancel() = cancel(context)
+            override fun raiseNew() = raiseNew(context)
+        })
+
+        internal suspend fun runSteps(s: Steps): Outcome {
             // No session left (refused, or signed out): the job stops waking the phone (audit 05 H-07: it ran forever).
-            if (!SupabaseClient.hasSavedSession()) { cancel(context); return Outcome.SIGNED_OUT }
-            val restored = SupabaseClient.resumeWithoutLicence()
-            if (restored.getOrNull() != true) {
-                if (!SupabaseClient.hasSavedSession()) { cancel(context); return Outcome.SIGNED_OUT }
+            if (!s.hasSavedSession()) { s.cancel(); return Outcome.SIGNED_OUT }
+            if (s.resume() != true) {
+                if (!s.hasSavedSession()) { s.cancel(); return Outcome.SIGNED_OUT }
                 return Outcome.RETRY
             }
             // No longer an administrator: nothing of the inbox is raised, and the job ends.
-            when (AdminNetwork.access().getOrNull()) {
-                false -> { cancel(context); return Outcome.SIGNED_OUT }
+            when (s.isAdmin()) {
+                false -> { s.cancel(); return Outcome.SIGNED_OUT }
                 null -> return Outcome.RETRY
                 true -> Unit
             }
-            if (!NotificationCenter.refresh()) return Outcome.RETRY
-            raiseNew(context)
+            if (!s.refreshInbox()) return Outcome.RETRY
+            s.raiseNew()
             return Outcome.DONE
         }
 

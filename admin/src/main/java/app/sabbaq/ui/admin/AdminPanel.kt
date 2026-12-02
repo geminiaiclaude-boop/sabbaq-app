@@ -96,7 +96,7 @@ sealed interface AdminRequest {
     data class OpenJourney(val scope: String) : AdminRequest
 }
 
-private enum class Access { CHECKING, GRANTED, DENIED, FAILED }
+private typealias Access = app.sabbaq.admin.AdminAccess.Access
 
 private const val HOME_POLL_MILLIS = 30_000L
 
@@ -135,17 +135,13 @@ fun AdminPanel(
         // section, and the first refusal then locked the panel as a lost session).
         val role = if (result.getOrNull() == true) app.sabbaq.admin.AdminRepository.myRole() else null
         if (role?.isFailure == true) accessFailure = SupabaseClient.featureFailureOf(role.exceptionOrNull())
-        access = when {
-            role?.isFailure == true -> if (accessFailure == FeatureFailure.SESSION) Access.DENIED else Access.FAILED
+        access = app.sabbaq.admin.AdminAccess.resolve(result.getOrNull(), role?.isSuccess, accessFailure)
+        when (access) {
             // A grant never lifts the lock: only the phone's confirmation does (audit 18 C1: a check made again after a
             // rotation opened a locked panel).
-            result.getOrNull() == true -> Access.GRANTED.also {
-                session.role = AdminRoles.of(role?.getOrNull())
-                session.lockIfIdle(); everGranted = true
-            }
-            result.getOrNull() == false -> Access.DENIED.also { everGranted = false }
-            // SESSION is now only a refusal (a renewal lost to the network is OFFLINE, audit 05 H-05).
-            else -> if (accessFailure == FeatureFailure.SESSION) Access.DENIED else Access.FAILED
+            Access.GRANTED -> { session.role = AdminRoles.of(role?.getOrNull()); session.lockIfIdle(); everGranted = true }
+            Access.DENIED -> if (result.getOrNull() == false) everGranted = false
+            else -> Unit
         }
         if (access == Access.DENIED) onDenied?.invoke(accessFailure == FeatureFailure.SESSION)
     }

@@ -45,3 +45,45 @@ class Gemini279TimingE2eTest {
         assertEquals(TimingReport.rows(without).size + 1, TimingReport.rows(with).size)
     }
 }
+
+/** #43 (audit 05 I-04): the panel's access, the inbox job's steps and the payment form run, not read as text. */
+class Gemini279AdminBehaviourTest {
+    private val S = app.sabbaq.network.SupabaseClient.FeatureFailure.SESSION
+    private val O = app.sabbaq.network.SupabaseClient.FeatureFailure.OFFLINE
+
+    @Test fun n43_access_is_decided_by_answers() {
+        assertEquals(AdminAccess.Access.GRANTED, AdminAccess.resolve(true, true, null))
+        assertEquals("an unread role is no grant", AdminAccess.Access.FAILED, AdminAccess.resolve(true, false, O))
+        assertEquals("a refused session is a denial", AdminAccess.Access.DENIED, AdminAccess.resolve(true, false, S))
+        assertEquals(AdminAccess.Access.DENIED, AdminAccess.resolve(false, null, null))
+        assertEquals("the network lost is a retry, not a sign-out", AdminAccess.Access.FAILED, AdminAccess.resolve(null, null, O))
+        assertEquals(AdminAccess.Access.DENIED, AdminAccess.resolve(null, null, S))
+    }
+
+    private class Fake(var saved: Boolean = true, val resumed: Boolean? = true, val admin: Boolean? = true, val refreshed: Boolean = true) :
+        AdminInboxJob.Companion.Steps {
+        var cancelled = 0; var raised = 0
+        override fun hasSavedSession() = saved
+        override suspend fun resume() = resumed
+        override suspend fun isAdmin() = admin
+        override suspend fun refreshInbox() = refreshed
+        override fun cancel() { cancelled++ }
+        override fun raiseNew() { raised++ }
+    }
+
+    @Test fun n43_the_inbox_job_runs_its_steps() = kotlinx.coroutines.runBlocking {
+        Fake().let { assertEquals(AdminInboxJob.Outcome.DONE, AdminInboxJob.runSteps(it)); assertEquals(1, it.raised); assertEquals(0, it.cancelled) }
+        Fake(saved = false).let { assertEquals(AdminInboxJob.Outcome.SIGNED_OUT, AdminInboxJob.runSteps(it)); assertEquals(1, it.cancelled); assertEquals(0, it.raised) }
+        Fake(resumed = null).let { assertEquals("a network failure retries", AdminInboxJob.Outcome.RETRY, AdminInboxJob.runSteps(it)); assertEquals(0, it.cancelled) }
+        Fake(admin = false).let { assertEquals("no longer an administrator", AdminInboxJob.Outcome.SIGNED_OUT, AdminInboxJob.runSteps(it)); assertEquals(1, it.cancelled); assertEquals(0, it.raised) }
+        Fake(admin = null).let { assertEquals(AdminInboxJob.Outcome.RETRY, AdminInboxJob.runSteps(it)) }
+        Fake(refreshed = false).let { assertEquals(AdminInboxJob.Outcome.RETRY, AdminInboxJob.runSteps(it)); assertEquals(0, it.raised) }
+    }
+
+    @Test fun n43_zero_promotion_days_end_it_and_366_is_refused() {
+        val form = mapOf("price_month" to "20", "promo_days" to "0", "account_name" to "x", "iban" to "")
+        assertNull(app.sabbaq.ui.admin.validate("SA", form, enabled = false, ar = false))
+        assertNull("Arabic-Indic digits too", app.sabbaq.ui.admin.validate("SA", form + ("promo_days" to "٣٠"), enabled = false, ar = false))
+        assertTrue(app.sabbaq.ui.admin.validate("SA", form + ("promo_days" to "366"), enabled = false, ar = false) != null)
+    }
+}
