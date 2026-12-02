@@ -56,6 +56,11 @@ data class EngineConfig(
     val profitCommissionPercent: Double = 0.0,
     /** The driver's time counts the way to the rider too (the trip alone when false). */
     val profitCountsPickup: Boolean = true,
+    /**
+     * «إنقاذ الرحلات عالية العائد» (audit 33-09, Gemini 279 #269): a trip whose net hourly yield reaches this passes the
+     * fare and time limits it would miss; 0 = off. Only a card that prints the trip's minutes is judged (Bolt).
+     */
+    val highYieldRescueHourly: Double = 0.0,
     /** Decline a turned-down offer on its own decline button (SafeAutoDecline, audit 33-23); off by default. */
     val autoDeclineRejected: Boolean = false,
     /** The driver's shifts (ShiftSchedule, audit 33-10), as JSON; "" = none. */

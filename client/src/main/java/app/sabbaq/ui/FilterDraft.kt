@@ -42,6 +42,8 @@ data class FilterDraft(
     val minFarePerMinute: String = "",
     val minHourlyRate: String = "",
     val profitCommissionPercent: String = "",
+    /** «إنقاذ الرحلات عالية العائد» (Gemini 279 #269): the net hourly yield past which fare and time step aside. */
+    val highYieldHourly: String = "",
     val targetApp: TargetApp = TargetApp.JEENY,
     val turboEnabled: Boolean = false,
     val stealthGestures: Boolean = false,
@@ -120,6 +122,7 @@ data class FilterDraft(
         val perKm = decimal("minFarePerKm", minFarePerKm, errors)
         val perMin = decimal("minFarePerMinute", minFarePerMinute, errors)
         val hourly = decimal("minHourlyRate", minHourlyRate, errors)
+        val rescue = decimal("highYieldHourly", highYieldHourly, errors)
         val commission = decimal("profitCommissionPercent", profitCommissionPercent, errors)
         if (commission != null && commission > 50.0) errors["profitCommissionPercent"] = invalid()
         val dMin = whole("smartDelayMin", smartDelayMin, errors)
@@ -159,7 +162,7 @@ data class FilterDraft(
             bypassTimeMaxMinutes = bypassMax ?: 0, maxPickupKm = pickupKm ?: 0.0,
             autoDeclineRejected = autoDecline,
             profitOn = profitOn, minFarePerKm = perKm ?: 0.0, minFarePerMinute = perMin ?: 0.0, minHourlyRate = hourly ?: 0.0,
-            profitCommissionPercent = commission ?: 0.0,
+            profitCommissionPercent = commission ?: 0.0, highYieldRescueHourly = rescue ?: 0.0,
             paymentFilterMode = if (boltWatched) paymentMode else PaymentMode.ALL,
             paymentRejectOnUnknown = boltWatched && paymentRejectOnUnknown,
             ratingFilterEnabled = boltWatched && ratingEnabled, minRating = if (boltWatched) rating ?: 0.0 else 0.0,
@@ -240,6 +243,7 @@ data class FilterDraft(
             autoDecline = c.autoDeclineRejected,
             profitOn = c.profitOn, minFarePerKm = number(c.minFarePerKm), minFarePerMinute = number(c.minFarePerMinute),
             minHourlyRate = number(c.minHourlyRate), profitCommissionPercent = number(c.profitCommissionPercent),
+            highYieldHourly = number(c.highYieldRescueHourly),
             paymentMode = c.paymentFilterMode, paymentRejectOnUnknown = c.paymentRejectOnUnknown,
             targetApp = c.targetApp, turboEnabled = c.turboModeEnabled, stealthGestures = c.stealthGesturesEnabled, autoOpenMaps = c.autoOpenMaps, bringRideAppToFront = c.bringRideAppToFront, tripMode = c.tripModeEnabled,
             clickX = c.clickX?.toString().orEmpty(), clickY = c.clickY?.toString().orEmpty(),

@@ -67,8 +67,10 @@ object DecisionEngine {
         val waitSaveOn = isBolt && config.waitSaveFilterMode == WaitSaveMode.EXCLUDE
         if (!config.includeOn && !config.excludeOn && !config.zoneStageOn && config.paymentFilterMode == PaymentMode.ALL && !ratingOn && !waitSaveOn) {
             if (ambiguous && !config.snipingNoDest && price == null) return reject("no_dest_sniping_disabled")
-            val priceOk = priceMatches(price, ambiguous, config)
-            val timeOk = timeMatches(price, minutes, config)
+            // A trip that earns past the rescue line passes the fare and time limits (Gemini 279 #269).
+            val rescued = ProfitabilityEngine.highYield(ride, config)
+            val priceOk = rescued || priceMatches(price, ambiguous, config)
+            val timeOk = rescued || timeMatches(price, minutes, config)
             val checks = buildList {
                 if (config.priceFilterOn) add("price" to priceOk)
                 if (timeChecked(minutes, config)) add("time" to timeOk)
@@ -118,8 +120,9 @@ object DecisionEngine {
             }
         }
 
-        val priceOk = priceMatches(price, ambiguous, config)
-        val timeOk = timeMatches(price, minutes, config)
+        val rescued = ProfitabilityEngine.highYield(ride, config)
+        val priceOk = rescued || priceMatches(price, ambiguous, config)
+        val timeOk = rescued || timeMatches(price, minutes, config)
         val destinationOk = if (!config.includeOn || ambiguous) {
             true
         } else {

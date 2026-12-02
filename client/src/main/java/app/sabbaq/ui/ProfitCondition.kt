@@ -21,6 +21,8 @@ internal fun ProfitCondition(draft: FilterDraft, errors: Map<String, String>, on
         enabled = draft.profitOn,
         testKey = "profit",
         onEnabledChange = { onDraftChange(draft.copy(profitOn = it)) },
+        // A limit typed switches the profit check on, as fare and time do (Gemini 279 #259).
+        editPolicy = OptionEditPolicy.EDIT_TURNS_ON,
     ) { dimmed ->
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -39,6 +41,11 @@ internal fun ProfitCondition(draft: FilterDraft, errors: Map<String, String>, on
                     onValueChange = { onDraftChange(draft.copy(profitCommissionPercent = it)) },
                     testKey = "profit-commission", modifier = Modifier.weight(1f), error = errors["profitCommissionPercent"], dimmed = dimmed)
             }
+            // The rescue line works on its own, the profit check on or off (Gemini 279 #269).
+            CompactStepperValue(stringResource(R.string.afe_high_yield), draft.highYieldHourly, "", "5", KeyboardType.Decimal,
+                onValueChange = { onDraftChange(draft.copy(highYieldHourly = it)) },
+                testKey = "high-yield", error = errors["highYieldHourly"])
+            Text(stringResource(R.string.afe_high_yield_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(stringResource(R.string.afe_profit_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

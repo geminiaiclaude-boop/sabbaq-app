@@ -13,6 +13,20 @@ object ProfitabilityEngine {
         data class Rejected(val reason: String) : Verdict()
     }
 
+    /**
+     * «إنقاذ الرحلات عالية العائد» (audit 33-09, Gemini 279 #269): the trip's net hourly yield reaches
+     * [EngineConfig.highYieldRescueHourly], so the fare and time limits step aside for it. Never an exclusion, a zone,
+     * the payment or the rating. A missing fare or trip minutes never rescues (and never rejects: rule 1.5).
+     */
+    fun highYield(ride: ParsedRide, c: EngineConfig): Boolean {
+        if (c.highYieldRescueHourly <= 0.0) return false
+        val price = ride.price ?: return false
+        val tripMin = ride.tripMinutes?.takeIf { it > 0 } ?: return false
+        val minutes = if (c.profitCountsPickup) ride.minutes?.let { tripMin + it } ?: tripMin else tripMin
+        val net = price * (1.0 - c.profitCommissionPercent.coerceIn(0.0, 50.0) / 100.0)
+        return net / minutes * 60.0 >= c.highYieldRescueHourly
+    }
+
     fun evaluate(ride: ParsedRide, c: EngineConfig): Verdict {
         if (!c.profitOn) return Verdict.Skipped
         val price = ride.price ?: return Verdict.Skipped

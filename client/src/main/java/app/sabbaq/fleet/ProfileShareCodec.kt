@@ -23,7 +23,7 @@ object ProfileShareCodec {
     private val FIELDS = listOf("priceEnabled", "minPrice", "maxPrice", "timeEnabled", "minTime", "maxTime", "logicOr",
         "destExcludeEnabled", "destExcludeKeywords", "destCheckEnabled", "destKeywords", "snipingNoDest",
         "bypassTimeEnabled", "bypassTimePrice", "bypassTimeMaxMinutes", "maxPickupKm",
-        "profitOn", "minFarePerKm", "minFarePerMinute", "minHourlyRate", "profitCommissionPercent", "shiftsJson")
+        "profitOn", "minFarePerKm", "minFarePerMinute", "minHourlyRate", "profitCommissionPercent", "highYieldRescueHourly", "shiftsJson")
 
     fun encode(c: EngineConfig, withZones: Boolean): String {
         val obj = buildJsonObject {
@@ -35,6 +35,7 @@ object ProfileShareCodec {
             put("maxPickupKm", c.maxPickupKm)
             put("profitOn", c.profitOn); put("minFarePerKm", c.minFarePerKm); put("minFarePerMinute", c.minFarePerMinute)
             put("minHourlyRate", c.minHourlyRate); put("profitCommissionPercent", c.profitCommissionPercent)
+            put("highYieldRescueHourly", c.highYieldRescueHourly)
             put("shiftsJson", c.shiftsJson)
             if (withZones) { put("destZonesJson", c.destZonesJson); put("destExcludeZonesJson", c.destExcludeZonesJson) }
         }
@@ -85,6 +86,7 @@ object ProfileShareCodec {
             profitOn = b("profitOn") ?: base.profitOn, minFarePerKm = d("minFarePerKm") ?: base.minFarePerKm,
             minFarePerMinute = d("minFarePerMinute") ?: base.minFarePerMinute, minHourlyRate = d("minHourlyRate") ?: base.minHourlyRate,
             profitCommissionPercent = d("profitCommissionPercent")?.takeIf { it <= 50.0 } ?: base.profitCommissionPercent,
+            highYieldRescueHourly = d("highYieldRescueHourly")?.takeIf { it in 0.0..100_000.0 } ?: base.highYieldRescueHourly,
             shiftsJson = s("shiftsJson", 8000)?.takeIf { it.isEmpty() || app.sabbaq.core.engine.ShiftSchedule.parse(it).isNotEmpty() } ?: base.shiftsJson,
         )
         if (withZones) {

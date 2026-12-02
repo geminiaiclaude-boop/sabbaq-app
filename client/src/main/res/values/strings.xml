@@ -1447,4 +1447,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="privacy_close">Close</string>
     <string name="pay_pending_title">Your account is waiting to be activated</string>
     <string name="pay_pending_lead">Your account is not active yet. It becomes active once the administration approves your transfer, you enter an activation code, or the administration grants you days.</string>
+    <string name="afe_high_yield">Rescue at hourly yield</string>
+    <string name="afe_high_yield_note">A Bolt trip whose net yield per hour reaches this is accepted even below your fare or over your time limit; exclusions, zones, payment and rating still apply. Empty or 0 is off.</string>
 </resources>

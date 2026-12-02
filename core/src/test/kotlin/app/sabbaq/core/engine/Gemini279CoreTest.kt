@@ -431,6 +431,21 @@ class Gemini279LexiconCacheTest {
         assertEquals("offer_not_read", AcceptanceFunnel.diagnose(base.copy(missesSinceConfirm = 6), 2_000L).code)
     }
 
+    /** #269: a trip earning past the rescue line passes the fare and time limits, never an exclusion; no trip, no rescue. */
+    @Test fun n269_high_yield_rescue() {
+        val btn = Btn()
+        val strict = EngineConfig(priceEnabled = true, minPrice = 30.0, timeEnabled = true, maxTime = 5, highYieldRescueHourly = 80.0)
+        // 20 SAR for a 10-minute trip and a 6-minute way: 75/hour - below the line; 12 minutes in all: 100/hour.
+        val below = ParsedRide(price = 20.0, minutes = 6, tripMinutes = 10, acceptNode = btn)
+        val above = ParsedRide(price = 20.0, minutes = 2, tripMinutes = 10, acceptNode = btn)
+        assertFalse(DecisionEngine.decide(below, strict).accept)
+        assertTrue("rescued past the fare limit", DecisionEngine.decide(above, strict).accept)
+        assertFalse("off at 0", DecisionEngine.decide(above, strict.copy(highYieldRescueHourly = 0.0)).accept)
+        assertFalse("no trip minutes, no rescue", DecisionEngine.decide(above.copy(tripMinutes = null), strict).accept)
+        val excluded = strict.copy(destExcludeEnabled = true, destExcludeKeywords = "المطار")
+        assertFalse("never past an exclusion", DecisionEngine.decide(above.copy(destination = "مطار الملك خالد", addresses = listOf("حي النخيل", "المطار")), excluded).accept)
+    }
+
     /** #262: a list prepared once and the same decisions; folding gives the very text back when nothing changes. */
     @Test fun n262_prepared_lists_and_fast_folding() {
         val set = CompiledKeywordSet.of("المطار، Al-Olaya; مستشفى")
