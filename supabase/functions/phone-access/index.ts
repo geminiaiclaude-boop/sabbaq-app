@@ -53,7 +53,8 @@ async function cappedText(req: Request, limit: number): Promise<string | null> {
 
 async function session(email: string) {
   const { data, error } = await supabase.auth.admin.generateLink({ type: "magiclink", email });
-  if (error || !data?.properties?.hashed_token) return json({ error: "session_failed" }, 500);
+  // Said in the function's log (Gemini 279 #149): a driver who cannot sign in is the case to find.
+  if (error || !data?.properties?.hashed_token) { logFailure("phone-access", "session", error?.code ?? error?.status ?? null); return json({ error: "session_failed" }, 500); }
   return json({ ok: true, token_hash: data.properties.hashed_token });
 }
 
@@ -92,7 +93,7 @@ Deno.serve(async (req: Request) => {
     p_phone: phone, p_device: device, p_fingerprint: fingerprint, p_password: password, p_reset: reset, p_action: action,
     p_sender: await sender(req),
   });
-  if (error || !decided) return json({ error: "server" }, 500);
+  if (error || !decided) { logFailure("phone-access", "decide", error?.code ?? null); return json({ error: "server" }, 500); }
   const decision = decided.decision as string;
 
   if (decision === "check") return json({ ok: true, registered: decided.registered === true });
