@@ -344,4 +344,19 @@ class Gemini279LexiconCacheTest {
         assertTrue(BoltScreenReader.PRICE.found("3 د.أ"))
         assertFalse(BoltScreenReader.PRICE.found("Jodhpur 5"))
     }
+
+    /** #101: with «three_valued_or» an unread fare no longer accepts under «or» an offer whose read time fails. */
+    @Test fun n101_three_valued_or_is_a_switch_off_by_default() {
+        val ride = ParsedRide(price = null, minutes = 20)
+        val cfg = EngineConfig(priceEnabled = true, minPrice = 25.0, timeEnabled = true, maxTime = 6, logicMode = LogicMode.OR)
+        assertTrue("rule 1.5 as set on 2026-11-13: the unread fare passes", DecisionEngine.decide(ride, cfg).accept)
+        val on = EnginePolicy.parse(kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"version":5,"body":{"schema":15,"decision":{"three_valued_or":true}}}""") as JsonObject).getOrThrow()
+        assertFalse("the read time fails and the unread fare sits out", DecisionEngine.decide(ride, cfg.copy(policy = on)).accept)
+        assertTrue("a read fare that passes still accepts", DecisionEngine.decide(ParsedRide(price = 30.0, minutes = 20), cfg.copy(policy = on)).accept)
+        assertTrue("nothing read: the offer passes", DecisionEngine.decide(ParsedRide(price = null, minutes = null), cfg.copy(policy = on)).accept)
+        val old = EnginePolicy.parse(kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"version":5,"body":{"schema":14,"decision":{"three_valued_or":true}}}""") as JsonObject)
+        assertTrue("a schema-14 policy may not use it", old.isFailure)
+    }
 }

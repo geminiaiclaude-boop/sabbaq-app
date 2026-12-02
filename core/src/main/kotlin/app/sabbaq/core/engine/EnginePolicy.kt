@@ -81,6 +81,12 @@ data class EnginePolicy(
         val turboWaitsForEveryCondition: Boolean = true,
         /** Schema 12: a fare or destination wait that cannot change the decision is skipped (NeedlessHold); false waits as before. */
         val skipNeedlessHolds: Boolean = true,
+        /**
+         * Schema 15 (Gemini 279 #101): under «or», a fare or destination Sabbaq could not read no longer satisfies the
+         * rule by itself; a condition it did read must pass. Off by default: rule 1.5 as the owner set it on 2026-11-13.
+         * Under «and» nothing changes (the unread one still never rejects).
+         */
+        val threeValuedOr: Boolean = false,
     ) {
         /** The built-in groups and [placeTerms]. */
         val terms: BilingualTerms.Dictionary by lazy { BilingualTerms.withExtra(placeTerms) }
@@ -93,6 +99,7 @@ data class EnginePolicy(
                 "unread_price_passes" to true, "weak_accept_not_offer" to true,
                 "turbo_waits_for_every_condition" to true,
                 "skip_needless_holds" to true,
+                "three_valued_or" to false,
             )
             /** Flags phones of schema 7 and below refuse as unknown. */
             val SCHEMA8_FLAGS = setOf("unread_price_passes", "weak_accept_not_offer")
@@ -100,6 +107,8 @@ data class EnginePolicy(
             val SCHEMA9_FLAGS = setOf("turbo_waits_for_every_condition")
             /** Flags phones of schema 11 and below refuse as unknown. */
             val SCHEMA12_FLAGS = setOf("skip_needless_holds")
+            /** Flags phones of schema 14 and below refuse as unknown. */
+            val SCHEMA15_FLAGS = setOf("three_valued_or")
         }
     }
 
@@ -389,7 +398,8 @@ data class EnginePolicy(
         val SCHEMA14_KEYS = setOf("root_write", "cycle")
 
         /** The phone's learned tap order (schema 15, Gemini 279 #25): older phones refuse the switch. */
-        val SCHEMA15_KEYS = setOf("adaptive_tap_order", "probe_interval_ms")
+        // An older package without «three_valued_or» decides as before it (off), like schema 12's flag.
+        val SCHEMA15_KEYS = setOf("adaptive_tap_order", "probe_interval_ms") + DecisionRules.SCHEMA15_FLAGS
 
         /** The notification path's switch and wait (schema 11): a policy using one is never served to older phones. */
         val SCHEMA11_KEYS = setOf("notification_accept", "notif_grace_ms")
@@ -580,7 +590,7 @@ data class EnginePolicy(
             if (usesSchema13(body) && schema != null && schema < 13) errors += "schema_needs_13"
             val usesSchema14 = (body["tap"] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA14_KEYS }
             if (usesSchema14 && schema != null && schema < 14) errors += "schema_needs_14"
-            val usesSchema15 = listOf("switches", "timing").any { part -> (body[part] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA15_KEYS } }
+            val usesSchema15 = listOf("switches", "timing", "decision").any { part -> (body[part] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA15_KEYS } }
             if (usesSchema15 && schema != null && schema < 15) errors += "schema_needs_15"
             val code = body["code"]?.let { el -> parseCode(el, errors) }
 
@@ -779,7 +789,7 @@ data class EnginePolicy(
                     zoneHoldMs = zoneHold ?: d.zoneHoldMs, zoneHolds = int("zone_holds", ZONE_HOLDS_RANGE, d.zoneHolds),
                     unreadPricePasses = flag("unread_price_passes"), weakAcceptNotOffer = flag("weak_accept_not_offer"),
                     turboWaitsForEveryCondition = flag("turbo_waits_for_every_condition"),
-                    skipNeedlessHolds = flag("skip_needless_holds"))
+                    skipNeedlessHolds = flag("skip_needless_holds"), threeValuedOr = flag("three_valued_or"))
             }
 
             return if (errors.isEmpty()) Result.success(EnginePolicy(version!!, lists, timing, switches, reading, tap, profiles, zones, decision, code))

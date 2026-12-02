@@ -775,6 +775,7 @@ object AdminEngine {
         "weak_accept_not_offer" -> "كلمة قبول ضعيفة بجانب مبلغ ليست عرضًا فائتًا (الرئيسية والأرباح)"
         "turbo_waits_for_every_condition" -> "نقرة التيربو الفورية تنتظر كل شرط مفعّل (الإطفاء = قائمة المرجع)"
         "skip_needless_holds" -> "لا انتظار للأجرة أو الوجهة إن لم تغيّر القرار (الإطفاء = الانتظار كما كان)"
+        "three_valued_or" -> "في «أو»: ما لم يُقرأ (الأجرة، الوجهة) لا يكفي وحده للقبول؛ يجب أن ينجح شرط مقروء (الإطفاء = قاعدة 1.5 كما هي)"
         else -> key
     } else when (key) {
         "keep_condition_reason" -> "A price or time rejection keeps its reason (not blamed on a zone)"
@@ -786,6 +787,7 @@ object AdminEngine {
         "weak_accept_not_offer" -> "A weak accept word beside an amount is no missed offer (home, earnings)"
         "turbo_waits_for_every_condition" -> "Turbo's instant tap waits for every condition that is on (off = the reference list)"
         "skip_needless_holds" -> "No wait for a fare or destination that cannot change the decision (off = wait as before)"
+        "three_valued_or" -> "Under «or», what was not read (fare, destination) never accepts alone; a read condition must pass (off = rule 1.5 as it is)"
         else -> key
     }
 

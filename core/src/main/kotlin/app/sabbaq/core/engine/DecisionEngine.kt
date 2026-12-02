@@ -73,7 +73,7 @@ object DecisionEngine {
                 if (config.priceFilterOn) add("price" to priceOk)
                 if (timeChecked(minutes, config)) add("time" to timeOk)
             }
-            return combine(checks, config.logicMode, priceOk, timeOk, true, null)
+            return combine(checks, config.logicMode, priceOk, timeOk, true, null, unread(config, price, null), config.policy.decision.threeValuedOr)
         }
 
         // Only an include rule with a word turns an unknown destination down (audit A1-09): include mode with no word
@@ -136,7 +136,8 @@ object DecisionEngine {
             if (timeChecked(minutes, config)) add("time" to timeOk)
             if (config.includeActive) add("destination" to destinationOk)
         }
-        return combine(checks, config.logicMode, priceOk, timeOk, destinationOk, diagnostic).copy(zoneStage = true)
+        return combine(checks, config.logicMode, priceOk, timeOk, destinationOk, diagnostic,
+            unread(config, price, if (config.includeActive) ride.destination.orEmpty() else null), config.policy.decision.threeValuedOr).copy(zoneStage = true)
     }
 
     /**
@@ -158,6 +159,12 @@ object DecisionEngine {
         }
     }
 
+    /** The checks whose value Sabbaq did not read: the fare, and the destination when [destination] is given and blank. */
+    private fun unread(config: EngineConfig, price: Double?, destination: String?): Set<String> = buildSet {
+        if (config.priceFilterOn && price == null) add("price")
+        if (destination != null && destination.isBlank()) add("destination")
+    }
+
     private fun combine(
         checks: List<Pair<String, Boolean>>,
         mode: LogicMode,
@@ -165,11 +172,15 @@ object DecisionEngine {
         timeOk: Boolean,
         destinationOk: Boolean,
         diagnostic: String?,
+        unread: Set<String> = emptySet(),
+        threeValuedOr: Boolean = false,
     ): Decision {
         // What Sabbaq could not read (a fare, a destination) comes here as a check that passed, under OR as under AND
-        // (owner 2026-11-13: a gap in Sabbaq never turns an offer down; the gap is fixed instead).
+        // (owner 2026-11-13: a gap in Sabbaq never turns an offer down; the gap is fixed instead). With the policy's
+        // «three_valued_or» an unread check sits out of OR: a read one must pass, and with none read the offer passes.
         val accept = when {
             checks.isEmpty() -> true
+            mode == LogicMode.OR && threeValuedOr -> checks.filter { it.first !in unread }.let { read -> read.isEmpty() || read.any { it.second } }
             mode == LogicMode.OR -> checks.any { it.second }
             else -> checks.all { it.second }
         }
