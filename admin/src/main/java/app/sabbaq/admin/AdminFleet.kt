@@ -57,7 +57,7 @@ object AdminFleet {
         (json.parseToJsonElement(body) as? JsonArray ?: throw FeatureException(FeatureFailure.UNAVAILABLE)).mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
             Proposal(o.l("id"), o.s("category"), o.s("word"), o.s("status"), o.l("drivers"), o.l("samples"), o.l("shadow_hits"), o.l("shadow_drivers"),
-                (o["confirmed_by_manual"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true", o.l("shadow_fp"))
+                (o["confirmed_by_manual"] as? JsonPrimitive)?.booleanOrNull == true, o.l("shadow_fp"))
         }
     }
 
@@ -185,7 +185,7 @@ object AdminFleet {
                 VersionRow(it.s("app_version"), it.l("devices"), it.l("drivers"), it.l("accepted"), it.l("confirmed"),
                     it.l("unconfirmed"), it.l("read_misses"), it.l("rejected_by_conditions"), it.l("crashes"), it.l("system_kills"),
                     it.lOrNull("tap_p50_ms"), it.lOrNull("other_screens") ?: 0L,
-                    running = (it["running"] as? JsonPrimitive)?.contentOrNull?.let { r -> r != "false" },
+                    running = (it["running"] as? JsonPrimitive)?.booleanOrNull,
                     offers = it.lOrNull("offers"), taps = it.lOrNull("taps"),
                     lastSeen = it.s("last_seen").takeIf { s -> s.isNotEmpty() }?.let { s -> runCatching { java.time.OffsetDateTime.parse(s).toInstant() }.getOrNull() },
                     firstSeen = it.s("first_seen").takeIf { s -> s.isNotEmpty() }?.let { s -> runCatching { java.time.OffsetDateTime.parse(s).toInstant() }.getOrNull() })

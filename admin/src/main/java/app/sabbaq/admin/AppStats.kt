@@ -193,7 +193,7 @@ object AppStats {
         fun period(p: JsonObject?) = StatsPeriod(
             p.l("devices"), p.l("monitoring"), p.l("offers"), p.l("matched"), p.l("rejected"), p.l("taps"), p.l("confirmed"),
             p.l("unconfirmed"), p.l("read_misses"), p.l("crashes"), p.l("kills"), p.l("freezes"),
-            p?.int("tap_p50")?.toLong(), p?.int("tap_p90")?.toLong())
+            p?.long("tap_p50"), p?.long("tap_p90"))
         val m = o["members"] as? JsonObject
         val lf = o["login_failures"] as? JsonObject
         return AdminAppStats(
@@ -214,7 +214,7 @@ object AppStats {
             byVersion = (o["by_version"] as? JsonArray).orEmpty().mapNotNull { e ->
                 val r = e as? JsonObject ?: return@mapNotNull null
                 VersionEfficiency(r.str("app_version") ?: return@mapNotNull null, r.bool("running") != false, r.l("devices"),
-                    r.l("offers"), r.l("read_misses"), r.l("taps"), r.l("confirmed"), r.int("tap_p50")?.toLong())
+                    r.l("offers"), r.l("read_misses"), r.l("taps"), r.l("confirmed"), r.long("tap_p50"))
             },
             version = o.str("version"),
             builds = builds(o["builds"] as? JsonArray),

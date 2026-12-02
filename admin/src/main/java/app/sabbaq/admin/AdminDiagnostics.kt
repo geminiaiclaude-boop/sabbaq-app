@@ -324,7 +324,7 @@ object AdminDiagnostics {
                 count = e.int("event_count") ?: 1,
                 appVersion = e.str("app_version"),
                 targetVersion = e.str("target_app_version"),
-                latencyMs = e.int("latency_ms")?.toLong(),
+                latencyMs = e.long("latency_ms"),
                 provider = e.str("provider")?.takeIf { it.matches(Regex("^[a-z]{2,16}$")) },
             )
         }
