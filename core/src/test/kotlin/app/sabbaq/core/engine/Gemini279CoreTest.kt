@@ -326,12 +326,14 @@ class Gemini279LexiconCacheTest {
     /** #99: the button beside «رفض» is sized against it, never a whole row and never another reject. */
     @Test fun n99_beside_reject_is_a_button_not_a_row() {
         val reject = FakeNode(text = "رفض", isClickable = true, rect = app.sabbaq.core.Bounds(560, 2136, 1020, 2280))
-        val rowCard = FakeNode(isClickable = true, rect = app.sabbaq.core.Bounds(0, 1200, 540, 2400))
+        // Tall and right beside «رفض» (gap 20 px against the button's 40): the old fixed 50×30 px rule took it.
+        val rowCard = FakeNode(isClickable = true, rect = app.sabbaq.core.Bounds(0, 1990, 540, 2430))
         val accept = FakeNode(isClickable = true, rect = app.sabbaq.core.Bounds(60, 2136, 520, 2280))
         val root = FakeNode(rect = app.sabbaq.core.Bounds(0, 0, 1080, 2400), children = listOf(
             FakeNode(text = "يبعد 4 دقائق", rect = app.sabbaq.core.Bounds(60, 1300, 1020, 1360)),
-            FakeNode(text = "⃁ 25.50", rect = app.sabbaq.core.Bounds(60, 1400, 1020, 1460)), rowCard, accept, reject))
+            FakeNode(text = "⃁ 25.50", rect = app.sabbaq.core.Bounds(60, 1400, 1020, 1460)),
+            FakeNode(text = "حي النرجس", rect = app.sabbaq.core.Bounds(60, 1500, 1020, 1560)), rowCard, accept, reject))
         val ride = JeenyScreenReader(EngineConfig()) { 0L }.read(root, 2400)
-        if (ride?.acceptNode != null) org.junit.Assert.assertSame("the button, not the tall card", accept, ride.acceptNode)
+        org.junit.Assert.assertSame("the button, not the tall card", accept, ride?.acceptNode)
     }
 }
