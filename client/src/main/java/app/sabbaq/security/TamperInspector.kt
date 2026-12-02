@@ -57,9 +57,9 @@ object TamperInspector {
     fun warmUp(context: Context) {
         // Once read, nothing is left to warm (audit 03 N-01: every service connection started another thread).
         if (staticTamper != null) return
-        val app = context.applicationContext
+        val appContext = context.applicationContext
         Thread({
-            runCatching { tampered(app) }
+            runCatching { tampered(appContext) }
             // A process tracer (ptrace) on Sabbaq is told to the administration, never a refusal: a rooted phone is no
             // tampering, and no tracer's false positives on the fleet's phones are measured yet (audit 03 N-01).
             tracerPid()?.takeIf { it != 0 }?.let {
