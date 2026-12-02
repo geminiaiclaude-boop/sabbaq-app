@@ -228,3 +228,26 @@ class Gemini279ProfileDraftTest {
         assertFalse("a clickable button of its own is tapped as itself", (draft["accept"] as JsonObject).containsKey("point"))
     }
 }
+
+/** #48 (audit 01 H-6): «in: accept» is the accept label node itself, never another node with the same words. */
+class Gemini279InAcceptIdentityTest {
+    private fun policy(profile: String) = EnginePolicy.parse(kotlinx.serialization.json.Json.parseToJsonElement(
+        """{"version":1,"body":{"schema":5,"profiles":[$profile]}}""") as JsonObject).getOrThrow()
+
+    @Test fun n48_a_copy_of_the_label_elsewhere_is_not_the_label() {
+        val screen = FakeNode(rect = app.sabbaq.core.Bounds(0, 0, 1080, 2400), children = listOf(
+            // A banner high on the screen with the very words of the button.
+            FakeNode(text = "قبول 25 ر.س", rect = app.sabbaq.core.Bounds(60, 200, 1020, 260)),
+            FakeNode(text = "يبعُد 4 دقائق", rect = app.sabbaq.core.Bounds(60, 1300, 1020, 1360)),
+            FakeNode(text = "قبول 25 ر.س", isClickable = true, rect = app.sabbaq.core.Bounds(60, 2136, 1020, 2280))))
+        val profile = """{"id":"h6_probe","app":"jeeny","versions":{"from":"30.0.0","to":"30.0.0"},"mode":"live","kind":"offer",
+            "when":[{"contains":"يبعد"}],"accept":{"find":[{"starts":"قبول","region":[0.8,1.0]}]},
+            "price":{"find":[{"in":"accept","region":[0.0,0.3]}],"take":"currency_number","range":[1,800]},
+            "minutes":{"find":[{"contains":"دقائق"}],"take":"number","range":[0,120]}}"""
+        val read = RideApps.read(RideApp.JEENY, screen, 2400, EngineConfig(policy = policy(profile)), null, { 0L },
+            minutesSettled = true, appVersion = "30.0.0")
+        // The rule asks for the accept label high on the screen: the label is low, so no fare from the profile; the
+        // banner's copy of its words was taken for it before.
+        assertTrue("fare ${read?.price}", read?.price == null || read.priceSource != "profile")
+    }
+}
