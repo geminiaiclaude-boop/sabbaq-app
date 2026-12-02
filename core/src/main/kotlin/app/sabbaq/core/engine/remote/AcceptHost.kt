@@ -61,7 +61,8 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
 
     /** What each read in flight is for. */
     private enum class Purpose { FRAME, CONFIRM, WATCHDOG, RETRY, AFTER, DELAY, FOLLOW, LATE }
-    private class Read(val purpose: Purpose, val frame: Frame?)
+    /** [owner]: the planned tap a delay, retry or watchdog read was asked for (Gemini 279 #121). */
+    private class Read(val purpose: Purpose, val frame: Frame?, val owner: Planned? = null)
     private class Frame(val detectedAtMs: Long, var rereads: Int = 0, var priceHolds: Int = 0, var waits: WaitLog = WaitLog())
     private val reads = HashMap<String, Read>()
     // When the frame read (or its hold or reread wait) began: a read or a timer the phone never answered (a gate that
@@ -165,9 +166,9 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
 
     private fun JsonArrayBuilder.cmd(c: String, body: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit) = addJsonObject { put("c", c); body() }
 
-    private fun JsonArrayBuilder.read(purpose: Purpose, window: String, frame: Frame? = null): String {
+    private fun JsonArrayBuilder.read(purpose: Purpose, window: String, frame: Frame? = null, owner: Planned? = null): String {
         val id = nextId("r")
-        reads[id] = Read(purpose, frame)
+        reads[id] = Read(purpose, frame, owner)
         cmd("read") { put("id", id); put("window", window); put("max", 2000) }
         return id
     }
@@ -226,6 +227,9 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         val root = nodes.firstOrNull()
         if (read.purpose == Purpose.FRAME) frameReading = false
         if (read.purpose == Purpose.CONFIRM) confirmReading = false
+        // An answer for a tap that is over or replaced since it was asked (Gemini 279 #121): it says nothing about the tap
+        // planned now, which a delay or retry would have tapped with this older read, or a watchdog judged by it.
+        if (read.owner != null && read.owner !== planned) { cmd("forget") { put("read", id) }; againIfDirty(); return }
         if (read.purpose == Purpose.AFTER) { afterRead(id, r.s("pkg"), r.s("front"), nodes, cfg); return }
         if (read.purpose == Purpose.FOLLOW) { followRead(id, app, nodes, cfg); return }
         if (read.purpose == Purpose.LATE) { lateRead(id, app, nodes, cfg); return }
@@ -387,16 +391,16 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
             id.startsWith("delay") -> planned?.takeIf { it.delayId == id }?.let { p ->
                 p.delayId = null
                 if (PostClickRetry.afterDelay(p.pending, flow.pending, null, p.node >= 0) == PostClickRetry.AfterDelay.TAP_AS_READ) sendTapNow(p)
-                else read(Purpose.DELAY, "active")
+                else read(Purpose.DELAY, "active", owner = p)
             }
             id.startsWith("zh") -> planned?.takeIf { it.zoneHoldId == id }?.let { p -> if (flow.pending === p.pending) askZones(p) }
             id.startsWith("wd") -> planned?.takeIf { it.watchdogId == id && flow.pending === it.pending }?.let { p ->
                 // A tap none of whose taps was sent is only given up, never judged (EngineHost.watchdog).
-                if (p.session.unsentNotHeld(p.pending)) giveUp(p) else read(Purpose.WATCHDOG, "ride")
+                if (p.session.unsentNotHeld(p.pending)) giveUp(p) else read(Purpose.WATCHDOG, "ride", owner = p)
             }
             id.startsWith("look") -> if (flow.pending != null && planned?.lookId == id && !frameReading) { frameReading = true; read(Purpose.FRAME, "active", Frame(now())) }
             id.startsWith("retry") -> planned?.takeIf { it.retryId == id }?.let { p ->
-                if (flow.pending !== p.pending) giveUp(p, retriesOnly = true) else read(Purpose.RETRY, "active")
+                if (flow.pending !== p.pending) giveUp(p, retriesOnly = true) else read(Purpose.RETRY, "active", owner = p)
             }
             id.startsWith("late") -> planned?.takeIf { it.lateId == id }?.let { read(Purpose.LATE, "active") }
             id.startsWith("after") -> after?.takeIf { it.timerId == id }?.let { read(Purpose.AFTER, "active") }
