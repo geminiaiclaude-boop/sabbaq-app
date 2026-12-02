@@ -152,7 +152,9 @@ internal fun EngineHost.hostCommand(c: kotlinx.serialization.json.JsonObject, cf
     }
     when (c.s("c")) {
         "read" -> {
-            val max = (c.i("max") ?: 2000).coerceIn(50, 4000)
+            // A read the package wants answered at once (async false) runs on the main thread: 200 nodes at most there
+            // (audit 02 M-04: up to 4000 were walked on it); on the reader thread up to 4000.
+            val max = (c.i("max") ?: 2000).coerceIn(50, if (c.s("async") == "false") 200 else 4000)
             val window = c.s("window")
             // Taken on the main thread when the command arrives: the reader thread never reads the field the next
             // event replaces (audit M-03).

@@ -103,13 +103,16 @@ object PausedOfferReminder {
     }.getOrDefault(emptyList())
 
     /** An accept control within depth 4, 8 children per node: an offer card, not a map or menu. */
-    private fun hasAcceptWord(node: AccessibilityNodeInfo, depth: Int, extra: List<String>): Boolean {
-        if (depth > 4) return false
-        val label = (node.text?.toString() ?: node.contentDescription?.toString() ?: "").lowercase()
+    private fun hasAcceptWord(node: AccessibilityNodeInfo, depth: Int, extra: List<String>,
+                              budget: IntArray = intArrayOf(app.sabbaq.service.engine.EngineHost.QUICK_SCAN_NODES)): Boolean {
+        // A node budget beside the depth (audit 02 M-04): 4 levels of 8 children were up to 4,681 nodes.
+        if (depth > 4 || budget[0]-- <= 0) return false
+        val label = runCatching { (node.text?.toString() ?: node.contentDescription?.toString() ?: "").lowercase() }.getOrDefault("")
         if (ReminderWords.isAccept(label, ACCEPT_WORDS, extra)) return true
-        for (i in 0 until minOf(node.childCount, 8)) {
+        for (i in 0 until minOf(runCatching { node.childCount }.getOrDefault(0), 8)) {
+            if (budget[0] <= 0) return false
             val child = runCatching { node.getChild(i) }.getOrNull() ?: continue
-            if (hasAcceptWord(child, depth + 1, extra)) return true
+            if (hasAcceptWord(child, depth + 1, extra, budget)) return true
         }
         return false
     }

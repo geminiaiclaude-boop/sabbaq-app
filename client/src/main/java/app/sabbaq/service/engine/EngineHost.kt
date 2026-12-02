@@ -1329,13 +1329,15 @@ class EngineHost(
     }.getOrDefault(true)
 
     /** `quickScanForOfferSignal`: an offer word within depth 4, 8 children per node, no time budget. */
-    internal fun quickScan(node: AccessibilityNodeInfo, depth: Int): Boolean {
-        if (depth > 4) return false
-        val label = (node.text?.toString() ?: node.contentDescription?.toString() ?: "").lowercase()
+    internal fun quickScan(node: AccessibilityNodeInfo, depth: Int, budget: IntArray = intArrayOf(QUICK_SCAN_NODES)): Boolean {
+        // On the main thread: depth 4 and 8 children allowed 4,681 nodes; a node budget bounds it (audit 02 M-04).
+        if (depth > 4 || budget[0]-- <= 0) return false
+        val label = runCatching { (node.text?.toString() ?: node.contentDescription?.toString() ?: "").lowercase() }.getOrDefault("")
         if (label.isNotBlank() && probeWords().any { it in label }) return true
-        for (i in 0 until minOf(node.childCount, 8)) {
+        for (i in 0 until minOf(runCatching { node.childCount }.getOrDefault(0), 8)) {
+            if (budget[0] <= 0) return false
             val child = runCatching { node.getChild(i) }.getOrNull() ?: continue
-            if (quickScan(child, depth + 1)) return true
+            if (quickScan(child, depth + 1, budget)) return true
         }
         return false
     }
@@ -1493,6 +1495,8 @@ class EngineHost(
     internal companion object {
         /** A decision this recent is the offer still on screen; an older one is checked by a full read (TouchAim). */
         const val FRESH_DECISION_MS = 1_500L
+        /** The most nodes a main-thread offer probe walks (quickScan, the paused reminder's check). */
+        const val QUICK_SCAN_NODES = 80
         const val PROFILE_REPORT_GAP_MS = 5_000L
         const val FOLLOW_UP_POLL_MS = 120L
         /** The longest a confirmation read looks through the screen's windows for the ride app's. */
