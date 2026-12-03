@@ -517,6 +517,28 @@ internal fun AdminSamplesCard(session: AdminSession) {
                             ?.joinToString("، ") { e -> AdminEngine.errorLabel(e) } ?: it.message.orEmpty()) })
                     }) { Text(stringResource(R.string.ad_sample_try)) }
                     trialResult?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+                    // Kept as a golden sample (Gemini 279 #141): the built-in reading, once the administrator says it is right,
+                    // or «no offer»; no later draft that reads it otherwise is saved.
+                    val reading = androidx.compose.runtime.remember(smp.id) {
+                        AdminEngine.sampleTree(smp.nodes)?.let { app.sabbaq.core.engine.SampleReplay.read(it, smp.provider, app.sabbaq.core.engine.EngineConfig(), smp.targetVersion) }
+                    }
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    reading?.let { o ->
+                        fun golden(offer: Boolean, trip: Boolean) {
+                            if (marking != null) return
+                            marking = smp.id
+                            scope.launch {
+                                AdminFleet.goldenAdd(smp.id, offer, if (offer) o.price else null, if (offer) o.minutes else null, trip).fold(
+                                    { ok -> AdminToast.show(if (ok) success(context.getString(R.string.ad_golden_saved)) else failure(context.getString(R.string.ad_golden_failed))) },
+                                    { message = session.failureOf(it, context.getString(R.string.ad_golden_failed)) })
+                                marking = null
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TextButton(enabled = marking == null, onClick = { golden(o.offer && !o.trip, o.trip) }) { Text(stringResource(R.string.ad_golden_right)) }
+                            TextButton(enabled = marking == null, onClick = { golden(false, false) }) { Text(stringResource(R.string.ad_golden_no_offer)) }
+                        }
+                    }
                 }
             }
         }

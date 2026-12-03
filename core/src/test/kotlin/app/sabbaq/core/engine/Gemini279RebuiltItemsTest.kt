@@ -120,6 +120,25 @@ class Gemini279RebuiltItemsTest {
         assertNull(CityStarterPacks.forCity(null))
     }
 
+    /** #141: a golden sample read as confirmed passes; read otherwise, the gate names it. */
+    @Test fun n141_golden_gate() {
+        val nodes = Json.parseToJsonElement("""[
+            {"c":"View","v":"","b":[0,0,1080,2400],"k":false,"e":true,"d":0,"p":-1},
+            {"c":"TextView","v":"","b":[60,1000,1020,1060],"k":false,"e":true,"t":"يبعد 4 دقائق","d":1,"p":0},
+            {"c":"TextView","v":"","b":[60,1070,1020,1130],"k":false,"e":true,"t":"25.50 ر.س","d":1,"p":0},
+            {"c":"Button","v":"","b":[60,2136,1020,2280],"k":true,"e":true,"t":"قبول العرض","d":1,"p":0}]""") as kotlinx.serialization.json.JsonArray
+        val root = SampleReplay.tree(SampleReplay.nodesOf(nodes))!!
+        val right = GoldenGate.Golden(1, "jeeny", null, root, offer = true, price = 25.5, minutes = 4, trip = false)
+        var t = 0L
+        val ok = GoldenGate.evaluate(listOf(right), EngineConfig()) { t += 1_000_000; t }
+        assertTrue(ok.passes)
+        assertEquals(1.0, ok.recall, 1e-9)
+        val wrong = GoldenGate.Golden(2, "jeeny", null, root, offer = true, price = 30.0, minutes = 4, trip = false)
+        val bad = GoldenGate.evaluate(listOf(wrong), EngineConfig()) { 0L }
+        assertFalse(bad.passes)
+        assertEquals("price", bad.misses.single().what)
+    }
+
     /** #41: a fare written with its earnings label and no currency is read; the coin marks are noise. */
     @Test fun n41_labelled_fare_and_coin_marks() {
         var top = 1000

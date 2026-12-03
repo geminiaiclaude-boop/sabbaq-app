@@ -5,6 +5,8 @@ import app.sabbaq.core.Bounds
 import app.sabbaq.core.engine.EngineConfig
 import app.sabbaq.core.engine.EnginePolicy
 import app.sabbaq.core.engine.SampleReplay
+import app.sabbaq.core.engine.GoldenGate
+import kotlinx.serialization.json.doubleOrNull
 import app.sabbaq.network.SupabaseClient.FeatureException
 import app.sabbaq.network.SupabaseClient.FeatureFailure
 import java.time.Instant
@@ -533,9 +535,33 @@ object AdminEngine {
         }
     }
 
+    /** The golden samples (Gemini 279 #141, 0203): screens whose right reading an administrator confirmed. */
+    suspend fun goldens(): Result<List<GoldenGate.Golden>> = AdminNetwork.adminRpc("admin_golden_list", buildJsonObject { }).mapCatching { body ->
+        (json.parseToJsonElement(body) as? JsonArray).orEmpty().mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val root = sampleTree(o["nodes"] as? JsonArray) ?: return@mapNotNull null
+            GoldenGate.Golden((o["id"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null, o.str("provider") ?: "jeeny",
+                o.str("target_app_version"), root, o.bool("offer") == true, (o["price"] as? JsonPrimitive)?.doubleOrNull,
+                o.int("minutes"), o.bool("trip") == true)
+        }
+    }
+
+    /** A draft read over every golden sample; null when there are none to read. */
+    suspend fun goldenCheck(policy: EnginePolicy): Result<GoldenGate.Report?> = goldens().map { list ->
+        if (list.isEmpty()) null else GoldenGate.evaluate(list, EngineConfig(policy = policy)) { System.nanoTime() }
+    }
+
     /** [save] with the server's «dropped» list read too (audit 21 HIGH-03: it warned before the rollout, and was ignored). */
     suspend fun saveWithDrops(draft: EngineDraft): Result<Saved> {
         draft.check().exceptionOrNull()?.let { return Result.success(Saved(null, (it as? EnginePolicy.Invalid)?.errors ?: listOf("body"))) }
+        // No draft that reads a golden sample otherwise is saved (Gemini 279 #141); a list that cannot be read is said.
+        val parsed = draft.check().getOrNull()
+        if (parsed != null) {
+            val report = goldenCheck(parsed).getOrElse { return Result.failure(it) }
+            if (report != null && !report.passes) {
+                return Result.success(Saved(null, report.misses.take(3).map { "golden:${it.what}:${it.id}" }))
+            }
+        }
         return AdminNetwork.adminRpc("admin_save_engine_policy", buildJsonObject {
             put("p_body", draft.body()); put("p_note", draft.note.trim().take(300).ifBlank { null })
         }).mapCatching { body ->
@@ -607,7 +633,7 @@ object AdminEngine {
         if (o.str("c") == "SabbaqRead") return@mapNotNull null
         val b = (o["b"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }?.takeIf { it.size == 4 } ?: return@mapNotNull null
         SampleReplay.Node(o.str("t"), o.str("c"), o.str("v"), o.bool("k") == true, o.bool("e") != false, Bounds(b[0], b[1], b[2], b[3]), o.int("d") ?: return@mapNotNull null,
-            parentIndex = o.int("p") ?: -1)
+            description = o.str("cd"), parentIndex = o.int("p") ?: -1)
     })
 
     private fun okOrError(body: String): String? {
@@ -692,6 +718,19 @@ object AdminEngine {
     /** One refusal reason in words. */
     fun errorLabel(code: String): String {
         if (code == "code" || code.startsWith("code:")) return codeLabel(code)
+        // A golden sample this draft reads otherwise (Gemini 279 #141): which one and how.
+        Regex("^golden:([a-z_]+):(\\d+)$").matchEntire(code)?.let { m ->
+            val id = m.groupValues[2]
+            val what = when (m.groupValues[1]) {
+                "offer" -> if (ar) "لم تعد عرضًا" else "is no longer an offer"
+                "false_offer" -> if (ar) "صارت عرضًا وهي ليست عرضًا" else "became an offer, and it is none"
+                "price" -> if (ar) "تغيّرت أجرتها" else "its fare changed"
+                "minutes" -> if (ar) "تغيّرت دقائقها" else "its minutes changed"
+                "trip" -> if (ar) "لم تعد شاشة رحلة" else "is no longer a trip screen"
+                else -> if (ar) "صارت شاشة رحلة" else "became a trip screen"
+            }
+            return if (ar) "العيّنة الذهبية $id $what بهذه المسودة، فلم تُحفظ." else "Golden sample $id $what with this draft, so it was not saved."
+        }
         // Every «the policy needs a newer schema», by number (audit 21 HIGH-03.3: 3, 4 and 10 were unnamed).
         Regex("^schema_needs_(\\d+)$").matchEntire(code)?.let { m ->
             val n = m.groupValues[1]

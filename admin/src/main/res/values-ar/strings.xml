@@ -1418,4 +1418,8 @@
     <string name="adm_t_tel_18">" · بلا نقرات"</string>
     <string name="ad_contact_not_recorded">فُتح التواصل لكن لم يُسجَّل في صفحته.</string>
     <string name="ad_clear_field">مسح</string>
+    <string name="ad_golden_right">القراءة صحيحة: عيّنة ذهبية</string>
+    <string name="ad_golden_no_offer">ليست عرضًا: عيّنة ذهبية</string>
+    <string name="ad_golden_saved">حُفظت عيّنة ذهبية: لا تُحفظ مسودة تقرؤها بغير ذلك.</string>
+    <string name="ad_golden_failed">تعذّر حفظ العيّنة الذهبية.</string>
 </resources>

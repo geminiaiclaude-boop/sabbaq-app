@@ -1418,4 +1418,8 @@
     <string name="adm_t_tel_18">" · no taps"</string>
     <string name="ad_contact_not_recorded">The contact opened but was not recorded on the page.</string>
     <string name="ad_clear_field">Clear</string>
+    <string name="ad_golden_right">Reading is right: golden sample</string>
+    <string name="ad_golden_no_offer">Not an offer: golden sample</string>
+    <string name="ad_golden_saved">Golden sample saved: no draft that reads it otherwise is saved.</string>
+    <string name="ad_golden_failed">Could not save the golden sample.</string>
 </resources>

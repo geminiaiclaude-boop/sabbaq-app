@@ -98,6 +98,12 @@ object AdminFleet {
      */
     const val SAMPLES_CAP = 40
 
+    /** This sample kept as a golden one (Gemini 279 #141): what it must read as, confirmed by the administrator. */
+    suspend fun goldenAdd(id: Long, offer: Boolean, price: Double?, minutes: Int?, trip: Boolean): Result<Boolean> =
+        AdminNetwork.adminRpc("admin_golden_add", kotlinx.serialization.json.buildJsonObject {
+            put("p_sample_id", id); put("p_offer", offer); put("p_price", price); put("p_minutes", minutes); put("p_trip", trip)
+        }).mapCatching { body -> ((json.parseToJsonElement(body) as? JsonObject)?.get("ok") as? kotlinx.serialization.json.JsonPrimitive)?.content == "true" }
+
     suspend fun samples(status: String?): Result<List<ScreenSample>> = AdminNetwork.adminRpc("admin_screen_samples", buildJsonObject {
         put("p_status", status)
         put("p_limit", SAMPLES_CAP)
