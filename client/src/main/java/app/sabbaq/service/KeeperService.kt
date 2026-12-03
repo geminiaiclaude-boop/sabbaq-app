@@ -575,6 +575,8 @@ class KeeperService : Service() {
         if (screenReceiver != null) return
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
+                // An accept taken while the phone was locked, said the moment it is unlocked (Gemini 279 #274).
+                if (intent.action == Intent.ACTION_USER_PRESENT) runCatching { app.sabbaq.fleet.WinCapsule.showPending(context) }
                 // The device may have slept through the periodic check: refresh at once.
                 // Not while the saved session is still being restored: that is not a lost license.
                 // Unlocking sends SCREEN_ON and then USER_PRESENT: one check, not two racing ones.

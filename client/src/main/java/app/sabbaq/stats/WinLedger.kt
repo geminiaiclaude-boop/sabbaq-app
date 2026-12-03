@@ -68,12 +68,15 @@ object WinLedger {
     }
 
     fun confirmed(context: Context, fare: Double?, tapMs: Long?, provider: String? = null) {
-        val app = context.applicationContext
-        val power = app.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
-        val keyguard = app.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+        // Not «app»: that name would hide the app.sabbaq package in the paths below.
+        val appContext = context.applicationContext
+        val power = appContext.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+        val keyguard = appContext.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
         val locked = power?.isInteractive == false || keyguard?.isKeyguardLocked == true
         runCatching { OfferStatsStore.recordWin(fare, locked, tapMs) }
-        runCatching { addEarned(app, fare, app.sabbaq.notifications.FareText.currencyOf(provider)) }
+        // The win said on the screen now, or at the unlock when the screen was locked (Gemini 279 #274).
+        runCatching { app.sabbaq.fleet.WinCapsule.onWin(appContext, fare, provider, tapMs, locked) }
+        runCatching { addEarned(appContext, fare, app.sabbaq.notifications.FareText.currencyOf(provider)) }
     }
 
     @Synchronized private fun addEarned(context: Context, fare: Double?, currency: Currency) {

@@ -185,6 +185,15 @@ class Gemini279ZoneListWarningTest {
         org.junit.Assert.assertNull(zoneProblem("[]"))
     }
 
+    /** #274: the win line, and a capsule that takes no touch; a locked accept is kept for the unlock. */
+    @Test fun n274_win_capsule() {
+        org.junit.Assert.assertEquals("✓ قُبل · 25 ر.س · 180 م.ث", app.sabbaq.fleet.WinCapsule.line(25.0, "jeeny", 180L, ar = true))
+        org.junit.Assert.assertEquals("✓ Accepted · 2.75 JOD", app.sabbaq.fleet.WinCapsule.line(2.75, "petra", null, ar = false))
+        val capsule = java.io.File("src/main/java/app/sabbaq/fleet/WinCapsule.kt").readText()
+        org.junit.Assert.assertTrue("FLAG_NOT_TOUCHABLE" in capsule && "FLAG_NOT_FOCUSABLE" in capsule)
+        org.junit.Assert.assertTrue("WinCapsule.showPending(context)" in java.io.File("src/main/java/app/sabbaq/service/KeeperService.kt").readText())
+    }
+
     /** #273: a code names its currency, and each part is taken on its own. */
     @Test fun n273_import_parts_and_currency() {
         val mine = app.sabbaq.core.engine.EngineConfig(priceEnabled = true, minPrice = 15.0, shiftsJson = "", targetApp = app.sabbaq.core.engine.TargetApp.PETRA)
