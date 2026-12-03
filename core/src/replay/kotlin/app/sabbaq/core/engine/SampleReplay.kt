@@ -19,8 +19,8 @@ object SampleReplay {
         val depth: Int,
         override val description: String? = null,
         /** The parent's index in the sample (audit A1-22), -1 when the sample does not say (samples before it). */
-        // Its own name in JavaScript: «parent» is the node's parent() there too.
-        @kotlin.js.JsName("parentIndex") val parent: Int = -1,
+        // Not «parent»: in the engine package (JavaScript) it would clash with parent().
+        val parentIndex: Int = -1,
     ) : UiNode {
         internal var parentNode: Node? = null
         internal val kids = ArrayList<Node>()
@@ -81,10 +81,10 @@ object SampleReplay {
         val root = nodes.firstOrNull()?.takeIf { it.depth == 0 } ?: return null
         // The sample names each node's parent (audit A1-22): the tree as the phone walked it, not guessed from the bounds,
         // which a card sliding off the screen or a container of no size made wrong.
-        if (nodes.size > 1 && nodes.drop(1).withIndex().all { (i, n) -> n.parent in 0..i }) {
+        if (nodes.size > 1 && nodes.drop(1).withIndex().all { (i, n) -> n.parentIndex in 0..i }) {
             for (i in 1 until nodes.size) {
                 val n = nodes[i]
-                val p = nodes[n.parent]
+                val p = nodes[n.parentIndex]
                 p.kids += n
                 n.parentNode = p
             }

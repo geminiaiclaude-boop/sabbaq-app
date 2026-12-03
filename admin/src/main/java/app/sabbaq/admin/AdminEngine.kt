@@ -604,7 +604,7 @@ object AdminEngine {
         if (o.str("c") == "SabbaqRead") return@mapNotNull null
         val b = (o["b"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }?.takeIf { it.size == 4 } ?: return@mapNotNull null
         SampleReplay.Node(o.str("t"), o.str("c"), o.str("v"), o.bool("k") == true, o.bool("e") != false, Bounds(b[0], b[1], b[2], b[3]), o.int("d") ?: return@mapNotNull null,
-            parent = o.int("p") ?: -1)
+            parentIndex = o.int("p") ?: -1)
     })
 
     private fun okOrError(body: String): String? {
