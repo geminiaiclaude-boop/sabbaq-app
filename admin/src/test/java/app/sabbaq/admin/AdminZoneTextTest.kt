@@ -64,7 +64,11 @@ class AdminZoneTextTest {
                 else -> o
             }
         })
-        assertEquals(Json.parseToJsonElement(File("../docs/default-zones-sa.json").readText()), corrected)
+        // Each place carries a fixed id since Gemini 279 #240 (sha1 of country, city and name; the seeds have none).
+        val docs = Json.parseToJsonElement(File("../docs/default-zones-sa.json").readText()) as JsonArray
+        val ids = docs.map { ((it as JsonObject)["id"] as JsonPrimitive).content }
+        assertTrue("every place has its own 16-character id", ids.all { Regex("^[0-9a-f]{16}$").matches(it) } && ids.toSet().size == ids.size)
+        assertEquals(JsonArray(docs.map { JsonObject((it as JsonObject) - "id") }), corrected)
         (DROPPED + COUNTRY_WIDE).forEach { assertTrue("0147 corrects «$it»", "'$it'" in fix) }
     }
 

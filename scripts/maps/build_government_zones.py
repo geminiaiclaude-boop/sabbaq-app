@@ -208,6 +208,12 @@ def center(e):
     return c.get("lat"), c.get("lon")
 
 
+def zone_id(z):
+    """The place's fixed id: sha1 of country, city and name, 16 hex characters (SharedZones.ZONE_ID)."""
+    import hashlib
+    return hashlib.sha1(f"{COUNTRY}|{z.get('city') or ''}|{z['name']}".encode("utf-8")).hexdigest()[:16]
+
+
 def main():
     with open(DOCS, encoding="utf-8") as f:
         zones = json.load(f)
@@ -269,6 +275,9 @@ def main():
 
     if not added:
         print("nothing new (or the map servers did not answer)"); return
+    # A fixed id per place (Gemini 279 #240): the country, city and name hashed, so the driver's per-place switch
+    # (SharedZones.keyFor «#id») follows the place across rebuilds of the list.
+    zones = [z if z.get("id") else {"id": zone_id(z), **z} for z in zones]
     # The files' own layout (1-space indent, LF as stored in git, no final newline): a run shows only the added zones.
     text = json.dumps(zones, ensure_ascii=False, indent=1)
     for path in (DOCS, ASSET):
