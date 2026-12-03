@@ -31,7 +31,7 @@ internal object SendTime {
 
     /** [dayOffset] days from [today] at [time] «HH:MM» (24 hours) in [zone]; null for a malformed time. */
     fun at(dayOffset: Int, time: String, zone: ZoneId = ZoneId.systemDefault(), today: LocalDate = LocalDate.now(zone)): Instant? {
-        val m = TIME.matchEntire(time.trim()) ?: return null
+        val m = TIME.matchEntire(app.sabbaq.admin.AdminInputs.normalizeDigits(time).trim()) ?: return null
         return today.plusDays(dayOffset.toLong()).atTime(m.groupValues[1].toInt(), m.groupValues[2].toInt()).atZone(zone).toInstant()
     }
 
@@ -40,7 +40,7 @@ internal object SendTime {
         java.time.temporal.ChronoUnit.DAYS.between(today, picked).toInt().takeIf { it in 0..MAX_DAY }
 
     /** «HH:MM» as hours and minutes, or null. */
-    fun parts(time: String): Pair<Int, Int>? = TIME.matchEntire(time.trim())?.let { it.groupValues[1].toInt() to it.groupValues[2].toInt() }
+    fun parts(time: String): Pair<Int, Int>? = TIME.matchEntire(app.sabbaq.admin.AdminInputs.normalizeDigits(time).trim())?.let { it.groupValues[1].toInt() to it.groupValues[2].toInt() }
 
     /** Null when [at] is a time the server takes (a minute to 90 days ahead), else why not. */
     fun problem(at: Instant?, now: Instant = Instant.now(), ar: Boolean = LocaleManager.isArabic()): String? = when {
