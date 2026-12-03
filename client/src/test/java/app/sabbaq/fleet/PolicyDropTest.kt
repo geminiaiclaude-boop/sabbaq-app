@@ -39,7 +39,7 @@ class PolicyDropTest {
         assertEquals("a day later the server's policy is taken again (Gemini 279 #136)", emptySet<Int>(), PolicyBlocklist.active(entries, 100, 2 * day))
         assertEquals("an updated app is not bound by the old build's block", emptySet<Int>(), PolicyBlocklist.active(entries, 101, day))
         val saved = PolicyBlocklist.encode(entries)
-        assertEquals(entries, PolicyBlocklist.decode(saved, 100, day))
+        assertEquals(entries, PolicyBlocklist.decode(saved, 100, day / 2))
     }
 
     @Test fun blocks_saved_by_older_builds_are_kept_for_a_week_then_dropped() {

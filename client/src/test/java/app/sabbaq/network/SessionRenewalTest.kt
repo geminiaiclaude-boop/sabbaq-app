@@ -57,7 +57,7 @@ class SessionRenewalTest {
         assertEquals("only the vault writer saves the session", 1, Regex("""SessionVault\.save\(""").findAll(source).count())
         assertTrue("vault.save({ refreshToken }, deviceId)" in body("private fun persistSession("))
         // The exchange runs under the renewal lock in renewLocked (audit A4-01: waiting callers rotated the token again).
-        assertTrue("renewLocked(current)" in body("private suspend fun renewAccessToken()"))
+        assertTrue("renewLocked(current)" in body("internal suspend fun renewAccessToken()"))
         assertTrue("vault.save({ refreshToken }, device)" in body("private suspend fun renewLocked("))
     }
 }
