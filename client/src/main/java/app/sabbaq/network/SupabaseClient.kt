@@ -1717,7 +1717,6 @@ object SupabaseClient {
     private fun <T> staleSessionFailure(): Result<T> =
         Result.failure(ClientRequestException("أعد تسجيل الدخول لإكمال هذه الخطوة."))
 
-    internal class SessionExpiredException : Exception("انتهت الجلسة؛ جارٍ تجديدها")
     private class RefreshRefusedException : Exception("رفض الخادم تجديد الجلسة")
     private class ResponseTooLargeException : IOException()
 }
@@ -1768,3 +1767,6 @@ internal fun LicenseStatus.toSubscriptionSnapshot(): SubscriptionSnapshot = Subs
 private val READ_SELECT = Regex("^[a-z_,]{2,200}$")
 private val READ_ORDER = Regex("^[a-z_]+\\.(asc|desc)$")
 private val READ_FILTER = Regex("^(eq|is)\\.[a-z0-9_]{1,40}$")
+
+/** A 401 the session's renewal may answer; shared by the client and its storage calls (SupabaseStorage). */
+internal class SessionExpiredException : Exception("انتهت الجلسة؛ جارٍ تجديدها")

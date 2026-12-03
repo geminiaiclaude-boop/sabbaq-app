@@ -2,7 +2,6 @@ package app.sabbaq.network
 
 import app.sabbaq.network.SupabaseClient.FeatureException
 import app.sabbaq.network.SupabaseClient.FeatureFailure
-import app.sabbaq.network.SessionExpiredException
 import app.sabbaq.support.SupportConversation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
