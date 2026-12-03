@@ -455,14 +455,32 @@ object RemoteEngine {
         // The main thread never queues behind another call on the isolate (audit 10 UPG-08: the hooks of one frame each
         // waited their whole timeout behind a read, up to 60 ms held); the phone's own decision stands for this one.
         if (onMain && a.inFlight.get() > 0) return null
+        // One budget for every hook of a frame on the main thread (Gemini 279 #124): four hooks in a row each waited up
+        // to their own timeout; together they now wait no longer than one, and past it the phone's own decision stands.
+        val now = android.os.SystemClock.uptimeMillis()
+        val budget = if (!onMain) timeoutMs else synchronized(frameLock) {
+            if (now - frameStartMs > FRAME_WINDOW_MS) { frameStartMs = now; frameSpentMs = 0L }
+            minOf(timeoutMs, FRAME_HOOK_BUDGET_MS - frameSpentMs)
+        }
+        if (budget <= 0L) return null
         return try {
-            val answer = eval(a, "$ENGINE.engineHook(${quote(point)}, ${quote(input.toString())})", timeoutMs.coerceIn(1L, READ_TIMEOUT_MS))
+            val answer = eval(a, "$ENGINE.engineHook(${quote(point)}, ${quote(input.toString())})", budget.coerceIn(1L, READ_TIMEOUT_MS))
             if (answer == null || answer == "null") null else json.parseToJsonElement(answer) as? kotlinx.serialization.json.JsonObject
         } catch (e: Exception) {
             if (e !is QueuedTimeout) failed("hook_${point}_${e.javaClass.simpleName}".take(24), a)
             null
+        } finally {
+            if (onMain) synchronized(frameLock) { frameSpentMs += android.os.SystemClock.uptimeMillis() - now }
         }
     }
+
+    /** All of one frame's hooks on the main thread together: one hook's timeout. */
+    const val FRAME_HOOK_BUDGET_MS = HOOK_TIMEOUT_MS
+    /** Hooks this close together belong to one frame. */
+    const val FRAME_WINDOW_MS = 100L
+    private val frameLock = Any()
+    private var frameStartMs = 0L
+    private var frameSpentMs = 0L
 
     /** What one call to the package's accept cycle gave (EngineHooks.HOST). */
     sealed class HostCall {
