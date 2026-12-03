@@ -16,6 +16,14 @@ object DailyEarnings {
     /** What the day earns an hour, and the minutes left to the goal at that pace (null without a goal or once reached). */
     data class Pace(val perHour: Double, val minutesToGoal: Int?)
 
+    /** The day is worth sharing after this long and this many accepts (audit 33-15, Gemini 279 #275). */
+    const val SHARE_AFTER_MS = 30 * 60 * 1000L
+    const val SHARE_AFTER_ACCEPTS = 2L
+
+    /** The gentle «share your day» suggestion is due: 30 minutes and 2 accepts into the day, once a work day. */
+    fun shareDue(firstAtMs: Long, nowMs: Long, accepts: Long, suggestedOn: String?, today: String): Boolean =
+        firstAtMs > 0L && nowMs - firstAtMs >= SHARE_AFTER_MS && accepts >= SHARE_AFTER_ACCEPTS && suggestedOn != today
+
     fun pace(earned: Double, firstAtMs: Long, nowMs: Long, goal: Double): Pace? {
         val elapsed = nowMs - firstAtMs
         if (firstAtMs <= 0L || elapsed < PACE_AFTER_MS || earned <= 0.0) return null

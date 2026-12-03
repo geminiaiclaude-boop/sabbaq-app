@@ -13,7 +13,8 @@ import android.graphics.Typeface
  * thread, written to the share folder (files older than a day are removed), and shared through its own provider.
  */
 object ShiftProofCard {
-    fun render(context: Context, day: app.sabbaq.core.OfferStatsDay, ar: Boolean): Bitmap {
+    /** [inviteCode] is written at the foot when the driver chose to add it (Gemini 279 #275), never otherwise. */
+    fun render(context: Context, day: app.sabbaq.core.OfferStatsDay, ar: Boolean, inviteCode: String? = null): Bitmap {
         val w = 1080; val h = 1350
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -31,6 +32,9 @@ object ShiftProofCard {
         if (day.acceptedFare > 0) { c.drawText((if (ar) "مجموع الأجرة: " else "Fares: ") + fare, w / 2f, y, line); y += 90f }
         if (day.lockedAccepts > 0) { c.drawText((if (ar) "والشاشة مقفلة: " else "With the screen locked: ") + day.lockedAccepts, w / 2f, y, line); y += 90f }
         if (day.fastestTapMs > 0) { c.drawText((if (ar) "أسرع نقرة: " else "Fastest tap: ") + day.fastestTapMs + (if (ar) " م.ث" else " ms"), w / 2f, y, line) }
+        inviteCode?.takeIf { it.isNotBlank() && it.length <= 16 }?.let { code ->
+            c.drawText((if (ar) "رمز دعوتي في سبّاق: " else "My Sabbaq invite code: ") + code, w / 2f, h - 200f, line)
+        }
         c.drawText(if (ar) "سبّاق — قبول الطلبات تلقائيًا" else "Sabbaq — accepts offers for you", w / 2f, h - 120f, small)
         return bmp
     }

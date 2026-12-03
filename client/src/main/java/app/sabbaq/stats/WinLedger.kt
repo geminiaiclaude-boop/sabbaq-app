@@ -25,6 +25,8 @@ object WinLedger {
     private const val KEY_LAST = "last_win"
     private const val KEY_SAID = "milestones_said"
     private const val KEY_STOP_AT_GOAL = "stop_at_goal"
+    private const val KEY_SHARE_SUGGESTED = "share_suggested_on"
+    private const val KEY_SHARE_CODE = "share_with_code"
 
     data class Day(
         val earned: Map<Currency, Double>,
@@ -116,6 +118,19 @@ object WinLedger {
         prefs(context).edit().putFloat(KEY_GOAL, goal.coerceIn(0.0, 100_000.0).toFloat()).putString(KEY_GOAL_CURRENCY, currency.name).apply()
         refresh(context)
     }
+
+    /** The work day whose «share your day» suggestion was shown or answered (Gemini 279 #275). */
+    fun shareSuggestedOn(context: Context): String? = prefs(context).getString(KEY_SHARE_SUGGESTED, null)
+
+    fun markShareSuggested(context: Context) { prefs(context).edit().putString(KEY_SHARE_SUGGESTED, today()).apply() }
+
+    /** The work day as the ledger counts it. */
+    fun today(): String = workDate()
+
+    /** The driver's choice to put their invite code on the day's image. */
+    fun shareWithCode(context: Context): Boolean = prefs(context).getBoolean(KEY_SHARE_CODE, false)
+
+    fun setShareWithCode(context: Context, on: Boolean) { prefs(context).edit().putBoolean(KEY_SHARE_CODE, on).apply() }
 
     fun setStopAtGoal(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(KEY_STOP_AT_GOAL, on).apply()

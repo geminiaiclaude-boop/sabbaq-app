@@ -431,6 +431,16 @@ class Gemini279LexiconCacheTest {
         assertEquals("offer_not_read", AcceptanceFunnel.diagnose(base.copy(missesSinceConfirm = 6), 2_000L).code)
     }
 
+    /** #275: the share suggestion waits 30 minutes and 2 accepts, once a day. */
+    @Test fun n275_share_suggestion() {
+        val e = app.sabbaq.core.DailyEarnings
+        val start = 1_000L
+        assertFalse(e.shareDue(start, start + 29 * 60_000L, 3, null, "2026-12-02"))
+        assertFalse(e.shareDue(start, start + 31 * 60_000L, 1, null, "2026-12-02"))
+        assertTrue(e.shareDue(start, start + 31 * 60_000L, 2, "2026-12-01", "2026-12-02"))
+        assertFalse("once a day", e.shareDue(start, start + 31 * 60_000L, 2, "2026-12-02", "2026-12-02"))
+    }
+
     /** #271: each milestone is said once; the pace waits ten minutes and gives the minutes left. */
     @Test fun n271_daily_milestones_and_pace() {
         val e = app.sabbaq.core.DailyEarnings

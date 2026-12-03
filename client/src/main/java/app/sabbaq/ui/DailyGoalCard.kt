@@ -85,12 +85,15 @@ internal fun DailyGoalCard(modifier: Modifier = Modifier) {
             TextButton(onClick = { editing = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("goal-set")) {
                 Text(stringResource(if (goal > 0) R.string.goal_change else R.string.goal_set))
             }
-            // The day as an image for the drivers' groups (audit 33-15), once there is something real on it.
-            if ((today?.acceptedOffers ?: 0L) > 0L) TextButton(onClick = {
-                val d = today ?: return@TextButton
+            // The day as an image for the drivers' groups (audit 33-15), once there is something real on it; with the
+            // driver's invite code when they chose it (Gemini 279 #275).
+            var withCode by remember { mutableStateOf(WinLedger.shareWithCode(context)) }
+            fun shareDay() {
+                val d = today ?: return
                 scope.launch {
+                    val code = if (withCode) app.sabbaq.network.SupabaseClient.myReferrals().getOrNull()?.takeIf { it.enabled }?.myCode else null
                     val uri = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                        val bmp = app.sabbaq.stats.ShiftProofCard.render(context, d, app.sabbaq.LocaleManager.isArabic())
+                        val bmp = app.sabbaq.stats.ShiftProofCard.render(context, d, app.sabbaq.LocaleManager.isArabic(), code)
                         app.sabbaq.stats.ShiftProofCard.write(context, bmp).also { bmp.recycle() }
                     }
                     if (uri == null) return@launch
@@ -98,7 +101,25 @@ internal fun DailyGoalCard(modifier: Modifier = Modifier) {
                         .setType("image/png").putExtra(android.content.Intent.EXTRA_STREAM, uri)
                         .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }
-            }, modifier = Modifier.heightIn(min = 48.dp).testTag("goal-share")) { Text(stringResource(R.string.goal_share_day)) }
+            }
+            // A gentle suggestion once a day, 30 minutes and 2 accepts in (Gemini 279 #275).
+            var suggestedOn by remember { mutableStateOf(WinLedger.shareSuggestedOn(context)) }
+            if (app.sabbaq.core.DailyEarnings.shareDue(day?.firstAtMs ?: 0L, now, today?.acceptedOffers ?: 0L, suggestedOn, WinLedger.today())) {
+                Text(stringResource(R.string.goal_share_suggest), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("goal-share-suggest"))
+                androidx.compose.foundation.layout.Row {
+                    TextButton(onClick = { WinLedger.markShareSuggested(context); suggestedOn = WinLedger.today(); shareDay() },
+                        modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.goal_share_day)) }
+                    TextButton(onClick = { WinLedger.markShareSuggested(context); suggestedOn = WinLedger.today() },
+                        modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.goal_share_later)) }
+                }
+            }
+            if ((today?.acceptedOffers ?: 0L) > 0L) {
+                TextButton(onClick = { shareDay() }, modifier = Modifier.heightIn(min = 48.dp).testTag("goal-share")) { Text(stringResource(R.string.goal_share_day)) }
+                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(withCode, { withCode = it; WinLedger.setShareWithCode(context, it) }, modifier = Modifier.testTag("goal-share-code"))
+                    Text(stringResource(R.string.goal_share_with_code), style = MaterialTheme.typography.bodySmall)
+                }
+            }
         }
     }
     if (editing) {
