@@ -5,7 +5,7 @@
 create table if not exists private.golden_samples (
     id bigint generated always as identity primary key,
     sample_id bigint,
-    provider text not null check (provider in ('jeeny', 'bolt', 'petra')),
+    provider text not null check (provider ~ '^[a-z0-9_]{1,32}$'),
     target_app_version text,
     nodes jsonb not null,
     expect_offer boolean not null,
@@ -31,7 +31,7 @@ begin
     end if;
     insert into private.golden_samples (sample_id, provider, target_app_version, nodes, expect_offer, expect_price, expect_minutes, expect_trip, added_by)
     select s.id, s.provider, s.target_app_version, s.nodes, p_offer, case when p_offer then p_price end, case when p_offer then p_minutes end, p_trip, auth.uid()
-    from public.screen_samples s where s.id = p_sample_id and s.provider in ('jeeny', 'bolt', 'petra')
+    from public.screen_samples s where s.id = p_sample_id and s.provider = any (private.ride_apps())
     on conflict (sample_id) do update set expect_offer = excluded.expect_offer, expect_price = excluded.expect_price,
         expect_minutes = excluded.expect_minutes, expect_trip = excluded.expect_trip, added_by = excluded.added_by, created_at = now()
     returning id into v_id;
