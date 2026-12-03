@@ -47,7 +47,7 @@ begin
       into v_ok
       from jsonb_array_elements(case when jsonb_typeof(v_nodes) = 'array' then v_nodes else '[]'::jsonb end) n;
     if not coalesce(v_ok, false) then raise exception 'invalid_sample' using errcode = '22023'; end if;
-    if p_sample ? 'meta' and not (jsonb_typeof(p_sample -> 'meta') = 'object'
+    if (p_sample -> 'meta') is not null and not (jsonb_typeof(p_sample -> 'meta') = 'object'
             and (p_sample -> 'meta' - array['sw', 'sh', 'loc']) = '{}'::jsonb
             and coalesce(jsonb_typeof(p_sample -> 'meta' -> 'sw'), 'number') = 'number' and coalesce((p_sample -> 'meta' ->> 'sw')::numeric, 0) between 0 and 10000
             and coalesce(jsonb_typeof(p_sample -> 'meta' -> 'sh'), 'number') = 'number' and coalesce((p_sample -> 'meta' ->> 'sh')::numeric, 0) between 0 and 10000
