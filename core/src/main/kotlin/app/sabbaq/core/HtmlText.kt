@@ -5,8 +5,9 @@ package app.sabbaq.core
  * out, a block's end a line break, the tags out, the common entities read, blank runs folded.
  */
 object HtmlText {
-    private val DROP = Regex("(?is)<(script|style|head)[^>]*>.*?</\\1>")
-    private val BREAK = Regex("(?i)<br\\s*/?>|</(p|div|li|h[1-6]|tr|section|ul|ol)>")
+    // Flags as options, never inline: the remote engine's JavaScript refuses «(?is)»; «[\\s\\S]» spans lines.
+    private val DROP = Regex("<(script|style|head)[^>]*>[\\s\\S]*?</\\1>", RegexOption.IGNORE_CASE)
+    private val BREAK = Regex("<br\\s*/?>|</(p|div|li|h[1-6]|tr|section|ul|ol)>", RegexOption.IGNORE_CASE)
     private val TAG = Regex("<[^>]*>")
     private val NUMERIC = Regex("&#(x[0-9a-fA-F]{1,6}|[0-9]{1,7});")
 

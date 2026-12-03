@@ -175,7 +175,7 @@ class AuditReport05Test {
         assertTrue("AdminCapNote(it.size, AdminFleet.SAMPLES_CAP)" in src("ui/admin/AdminFleetCards.kt"))
         // Paged on the server since 0138 (audit 15): every request is reachable, so no cap is said.
         assertTrue("page(f.status, f.search, f.rows.size, f.country)" in src("admin/AdminActionGate.kt"))
-        assertTrue("n >= AdminRepository.EXPORT_DRIVERS_CAP" in src("ui/admin/AdminDriversSection.kt"))
+        assertTrue("(r.getOrNull() ?: 0) >= AdminRepository.EXPORT_DRIVERS_CAP" in src("ui/admin/AdminDriversSection.kt"))
         val sql = File("../supabase/migrations").listFiles()!!.filter { it.name.endsWith(".sql") }.joinToString("\n") { it.readText() }
         assertTrue("limit 20000" in sql)
     }

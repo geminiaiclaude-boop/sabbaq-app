@@ -506,7 +506,7 @@ class Gemini279LexiconCacheTest {
         assertTrue("rescued past the fare limit", DecisionEngine.decide(above, strict).accept)
         assertFalse("off at 0", DecisionEngine.decide(above, strict.copy(highYieldRescueHourly = 0.0)).accept)
         assertFalse("no trip minutes, no rescue", DecisionEngine.decide(above.copy(tripMinutes = null), strict).accept)
-        val excluded = strict.copy(destExcludeEnabled = true, destExcludeKeywords = "المطار")
+        val excluded = strict.copy(destHomeMode = DestinationMode.EXCLUDE, destExcludeEnabled = true, destExcludeKeywords = "المطار")
         assertFalse("never past an exclusion", DecisionEngine.decide(above.copy(destination = "مطار الملك خالد", addresses = listOf("حي النخيل", "المطار")), excluded).accept)
     }
 
