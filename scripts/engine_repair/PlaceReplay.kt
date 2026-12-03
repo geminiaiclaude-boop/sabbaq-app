@@ -32,18 +32,23 @@ import kotlinx.serialization.json.jsonPrimitive
  * every one not found exactly so each can be traced to its cause. Each city is asked through ZoneEngine.locate itself
  * with that city's place cache and districts alone, as a phone in that city holds them (audit 29 M-05: the tool walked
  * its own order over all cities at once, without the national-address district, and a name in another city counted).
- * Usage: PlaceReplay <samples.json> <policy.json> <names dir> <cities_sa.json>
+ * Usage: PlaceReplay <samples.json> <policy.json> <names dir> <cities_sa.json> [--city <id>] [--zones <default_zones.json>]
+ * --city keeps one city (Gemini 279 #239: every run looked each destination up in all 22); --zones reports how every
+ * district of the cities kept lies against the ready places (DistrictMatch.relation: inside, across, or none).
  */
 val NAMED = Regex("^[a-z]+(_[a-z0-9]+)+$")
 
 class City(val id: String, val lat: Double, val lng: Double, val index: PoiIndex, val size: Int, val districts: List<CityIndex.District>)
 
 fun main(args: Array<String>) {
+    fun option(name: String): String? = args.indexOf(name).takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
+    val onlyCity = option("--city")
     val policy = EnginePolicy.parse(Json.parseToJsonElement(File(args[1]).readText(Charsets.UTF_8)) as JsonObject).getOrThrow()
     val cfg = EngineConfig(policy = policy)
     val cities = Json.parseToJsonElement(File(args[3]).readText(Charsets.UTF_8)).jsonObject["cities"]!!.jsonArray.mapNotNull { c ->
         val o = c.jsonObject
         val id = o["id"]!!.jsonPrimitive.content
+        if (onlyCity != null && id != onlyCity) return@mapNotNull null
         val f = File(args[2], "$id.json").takeIf { it.isFile } ?: return@mapNotNull null
         val b = o["bbox"]!!.jsonArray.map { it.jsonPrimitive.double }
         val box = listOf(doubleArrayOf(b[1], b[0]), doubleArrayOf(b[1], b[2]), doubleArrayOf(b[3], b[2]), doubleArrayOf(b[3], b[0]))
@@ -135,4 +140,13 @@ fun main(args: Array<String>) {
         println("district search on ${c.id} (${c.districts.size} districts): ${(System.nanoTime() - t0) / 10000 / 1000.0} us per offer")
     }
     notExact.sorted().forEach { println("   $it") }
+    // The ready places against each city's districts, as the zone editor's «use the district's outline» meets them.
+    option("--zones")?.let { path ->
+        val all = Json.parseToJsonElement(File(path).readText(Charsets.UTF_8)).jsonArray
+        for (c in cities) {
+            val mine = JsonArray(all.filter { z -> (z.jsonObject["city"]?.jsonPrimitive?.contentOrNull ?: c.id) == c.id }).toString()
+            val counts = c.districts.groupingBy { d -> DistrictMatch.relation(d.ring, mine) }.eachCount()
+            println("ZONES ${c.id}: inside=${counts[1] ?: 0} across=${counts[-1] ?: 0} none=${counts[0] ?: 0}")
+        }
+    }
 }
