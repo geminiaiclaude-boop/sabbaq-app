@@ -367,6 +367,8 @@ data class EnginePolicy(
             "trip.jeeny_end" to ListSpec(Kind.WORD, TripMode.JEENY_END),
             "trip.jeeny_offline" to ListSpec(Kind.WORD, TripMode.JEENY_OFFLINE),
             "trip.jeeny_menu" to ListSpec(Kind.WORD, TripMode.JEENY_MENU),
+            "trip.petra_go_online" to ListSpec(Kind.WORD, TripMode.PETRA_GO_ONLINE),
+            "trip.jeeny_go_online" to ListSpec(Kind.WORD, emptyList()),
             "maps.jeeny" to ListSpec(Kind.WORD, DirectionsButton.JEENY),
             "maps.petra" to ListSpec(Kind.WORD, DirectionsButton.PETRA),
             "maps.google" to ListSpec(Kind.WORD, DirectionsButton.GOOGLE),
@@ -419,7 +421,7 @@ data class EnginePolicy(
         val SCHEMA15_KEYS = setOf("adaptive_tap_order", "probe_interval_ms") + DecisionRules.SCHEMA15_FLAGS
 
         /** The re-warm, the aim memo and the id path (schema 17, Gemini 279 #35 #39): an older package goes without them as before. */
-        val SCHEMA17_KEYS = setOf("rewarm_idle_ms", "aim_memo_ms", "direct_id_path")
+        val SCHEMA17_KEYS = setOf("rewarm_idle_ms", "aim_memo_ms", "direct_id_path", "trip.petra_go_online", "trip.jeeny_go_online")
         /** The built-in aim memo (TouchAim.Memo): the click retries' spacing, so a retry of the same offer reads nothing again. */
         const val AIM_MEMO_MS = 300L
 
@@ -620,7 +622,7 @@ data class EnginePolicy(
             val usesSchema15 = listOf("switches", "timing", "decision").any { part -> (body[part] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA15_KEYS } }
             if (usesSchema15 && schema != null && schema < 15) errors += "schema_needs_15"
             if (usesSchema16(body) && schema != null && schema < 16) errors += "schema_needs_16"
-            val usesSchema17 = listOf("switches", "timing").any { part -> (body[part] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA17_KEYS } }
+            val usesSchema17 = listOf("switches", "timing", "lists").any { part -> (body[part] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA17_KEYS } }
             if (usesSchema17 && schema != null && schema < 17) errors += "schema_needs_17"
             val code = body["code"]?.let { el -> parseCode(el, errors) }
 

@@ -71,6 +71,8 @@ class EngineHost(
         /** Windows trip mode reads while it runs, empty when it ends. */
         fun onTripModePackages(packages: Set<String>)
         fun onTripModeFinished(other: RideApp, offline: Boolean, stuck: UiNode?)
+        /** The other app turned back on after the trip, or not (TripModeRunner.rearm). */
+        fun onTripRearmed(other: RideApp, online: Boolean) {}
         /** The confirmed trip's screen showed no known directions control: what to add to the policy. */
         fun onDirectionsMissing(app: RideApp, screen: UiNode)
         /** An event waited [lagMs] for the main thread; [spans] is what held it (BusyRing.summary). */
@@ -175,7 +177,15 @@ class EngineHost(
 
     private val tripMode = TripModeRunner(service, main,
         onPackages = { listener.onTripModePackages(it) }, onFinished = { other, offline, stuck -> listener.onTripModeFinished(other, offline, stuck) },
-        allowed = { allowed() })
+        allowed = { allowed() }, onRearmed = { other, online -> listener.onTripRearmed(other, online) })
+
+    /** The trip ended: the other app back online when the driver chose it and its «go online» is known (Gemini 279 #272). */
+    fun rearmTripApp(other: RideApp): Boolean {
+        val cfg = config()
+        if (!cfg.tripRearm || !allowed() || !app.sabbaq.core.engine.TripMode.canRearm(other, cfg.policy)) return false
+        tripMode.rearm(other, cfg.policy)
+        return true
+    }
 
     private class Miss(val reason: String, val detail: String?, val screen: UiNode, val packageName: String?)
     private class BookedResult(

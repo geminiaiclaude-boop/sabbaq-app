@@ -108,6 +108,7 @@ internal fun AdvancedFiltersEditor(
             }
             RuleLogicBanner(draft)
         }
+        CityStarterCard(draft, onDraftChange)
         AvoidBandsCard()
         AutoDeclineCondition(draft, onDraftChange)
         ShiftScheduleCard()
@@ -435,6 +436,30 @@ internal fun StealthGesturesCondition(draft: FilterDraft, onDraftChange: (Filter
     ) { }
 }
 
+/**
+ * A start measured from the driver's city (Gemini 279 #273, CityStarterPacks): offered only while no fare or time
+ * condition is set, applied only by the driver's tap, and changed like any condition afterwards.
+ */
+@Composable
+internal fun CityStarterCard(draft: FilterDraft, onDraftChange: (FilterDraft) -> Unit) {
+    if (draft.priceEnabled || draft.timeEnabled) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val pack = androidx.compose.runtime.remember {
+        app.sabbaq.core.engine.CityStarterPacks.forCity(runCatching { app.sabbaq.service.maps.MapPackStore.currentCity(context)?.id }.getOrNull())
+    } ?: return
+    val fare = "%.2f".format(java.util.Locale.ROOT, pack.minFare)
+    ProConditionCard(
+        title = stringResource(R.string.afe_city_start_title),
+        subtitle = stringResource(R.string.afe_city_start_sub, fare, pack.maxPickupMinutes, pack.samples),
+        enabled = false,
+        testKey = "city_start",
+        onEnabledChange = { on ->
+            if (on) onDraftChange(draft.copy(priceEnabled = true, minPrice = pack.minFare.toString(),
+                timeEnabled = true, maxTime = pack.maxPickupMinutes.toString()))
+        },
+    ) { }
+}
+
 /** After a confirmed ride, stops offers in the other ride app; the driver decides, and turns it back on. */
 @Composable
 internal fun TripModeCondition(draft: FilterDraft, onDraftChange: (FilterDraft) -> Unit) {
@@ -445,7 +470,14 @@ internal fun TripModeCondition(draft: FilterDraft, onDraftChange: (FilterDraft) 
         testKey = "trip_mode",
         onEnabledChange = { onDraftChange(draft.copy(tripMode = it)) },
         risk = Risk.TRIP_MODE,
-    ) { }
+    ) {
+        // Back online after the trip (Gemini 279 #272): the driver's choice, off by default.
+        if (draft.tripMode) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.afe_trip_rearm), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            RiskySwitch(checked = draft.tripRearm, onCheckedChange = { onDraftChange(draft.copy(tripRearm = it)) },
+                risk = Risk.TRIP_REARM, label = stringResource(R.string.afe_trip_rearm), modifier = Modifier.testTag("trip-rearm"))
+        }
+    }
 }
 
 /** Opens Jeeny's offer screen from its notification while another app is in front (audit 31-05); off by default. */

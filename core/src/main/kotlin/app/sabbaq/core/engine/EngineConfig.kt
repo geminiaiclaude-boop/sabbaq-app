@@ -97,6 +97,8 @@ data class EngineConfig(
     val bringRideAppToFront: Boolean = false,
     /** Trip mode: after a confirmed accept, stop taking offers in the other ride app (off by default; TripMode). */
     val tripModeEnabled: Boolean = false,
+    /** With trip mode: the other app turned back on by itself once the trip ended (Gemini 279 #272; off by default). */
+    val tripRearm: Boolean = false,
     val clickX: Int? = null,
     val clickY: Int? = null,
     /**

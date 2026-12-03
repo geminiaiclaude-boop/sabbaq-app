@@ -220,7 +220,16 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         TelemetryRepository.trace(TelemetryStage.PAUSED, "trip_ended")
         val (other, at) = tripOffline ?: return
         tripOffline = null
-        if (now - at <= 4 * 60 * 60_000L) runCatching { TripModeNotice.showEnded(this, other) }
+        if (now - at > 4 * 60 * 60_000L) return
+        // The driver's option: back online by Sabbaq itself; otherwise, or when that app's «go online» is unknown, told.
+        if (::host.isInitialized && runCatching { host.rearmTripApp(other) }.getOrDefault(false)) return
+        runCatching { TripModeNotice.showEnded(this, other) }
+    }
+
+    override fun onTripRearmed(other: app.sabbaq.core.engine.RideApp, online: Boolean) {
+        val name = other.name.lowercase()
+        TelemetryRepository.trace(TelemetryStage.PAUSED, if (online) "trip_rearm:${name}_on" else "trip_rearm:${name}_failed", provider = name)
+        if (!online) runCatching { TripModeNotice.showEnded(this, other) }
     }
 
     override fun onTripModeFinished(other: app.sabbaq.core.engine.RideApp, offline: Boolean, stuck: app.sabbaq.core.engine.UiNode?) {

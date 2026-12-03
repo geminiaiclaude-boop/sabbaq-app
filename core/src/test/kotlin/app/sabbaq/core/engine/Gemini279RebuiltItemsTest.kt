@@ -97,6 +97,29 @@ class Gemini279RebuiltItemsTest {
         assertFalse(OfferRootLocator.underJeenyOffer(alone))
     }
 
+    /** #272: Petra back online by its own «go online»; Jeeny only once the policy names its word. */
+    @Test fun n272_back_online_after_the_trip() {
+        val goOnline = FakeNode(text = "انتقل إلى وضع الإتاحة", isClickable = true)
+        val offline = FakeNode(children = listOf(FakeNode(text = "أنا غير متاح"), goOnline))
+        val tap = TripMode.petraOnlineStep(offline)
+        assertTrue(tap is TripStep.Tap && tap.node === goOnline)
+        val online = FakeNode(children = listOf(FakeNode(text = "انتقل إلى وضع عدم الإتاحة", isClickable = true)))
+        assertTrue("the online screen is done", TripMode.petraOnlineStep(online) is TripStep.Done)
+        assertTrue(TripMode.canRearm(RideApp.PETRA))
+        assertFalse("no built-in word for Jeeny", TripMode.canRearm(RideApp.JEENY))
+        assertFalse(TripMode.canRearm(RideApp.BOLT))
+        val named = policy("""{"schema":17,"lists":{"trip.jeeny_go_online":{"add":["متاح"]}}}""").getOrThrow()
+        assertTrue(TripMode.canRearm(RideApp.JEENY, named))
+    }
+
+    /** #273: a city start only where the fleet's cards measured it. */
+    @Test fun n273_city_start_from_measured_cards() {
+        val jeddah = CityStarterPacks.forCity("jeddah")!!
+        assertTrue(jeddah.samples >= CityStarterPacks.MIN_SAMPLES && jeddah.minFare > 0.0 && jeddah.maxPickupMinutes > 0)
+        assertNull("no Amman cards yet", CityStarterPacks.forCity("amman"))
+        assertNull(CityStarterPacks.forCity(null))
+    }
+
     /** #41: a fare written with its earnings label and no currency is read; the coin marks are noise. */
     @Test fun n41_labelled_fare_and_coin_marks() {
         var top = 1000

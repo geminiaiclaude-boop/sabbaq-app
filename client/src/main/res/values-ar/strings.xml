@@ -1275,6 +1275,11 @@
     <string name="pay_gap_checking">نتحقق من اشتراكك تلقائيًا كل دقيقة؛ لا تحتاج إعادة فتح التطبيق.</string>
     <string name="cel_subscribe">اشترك الآن</string>
     <string name="network_weak">الإنترنت ضعيف: قد تتأخر الطلبات</string>
+    <string name="afe_city_start_title">بداية من مدينتك</string>
+    <string name="afe_city_start_sub">من %3$d بطاقة عرض حقيقية في مدينتك: أجرة %1$s على الأقل (تترك أرخص ربع فقط) ووصول إلى الراكب خلال %2$d دقيقة على الأكثر. شغّلها لتستعملها، وغيّرها متى شئت.</string>
+    <string name="afe_trip_rearm">إعادة تشغيل التطبيق الآخر بعد الرحلة</string>
+    <string name="risk_rearm_on">عند انتهاء الرحلة يفتح سبّاق التطبيق الآخر ويجعلك متاحًا فيه من جديد، فتعود طلباته. شغّله فقط إن كنت تريد ذلك دائمًا.</string>
+    <string name="risk_rearm_off">بعد الرحلة تعيد تشغيل التطبيق الآخر بنفسك، ويذكّرك إشعار بذلك.</string>
     <string name="afe_trip_mode_title">وضع الرحلة: إيقاف الطلبات بعد القبول</string>
     <string name="afe_trip_mode_sub">لمن يعمل على جيني وبترا معًا. بعد تأكيد رحلة في أحدهما يفتح سبّاق الآخر ويجعلك غير متاح فيه ثم يعود. تعيد تشغيله بنفسك بعد الرحلة، ويصلك إشعار بما حدث.</string>
     <string name="zp_aliases">أسماء أخرى لهذا المكان (اختياري)</string>

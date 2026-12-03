@@ -1268,6 +1268,11 @@ Write your problem or question and our team will reply here during working hours
     <string name="pay_gap_checking">We check your subscription automatically every minute; no need to reopen the app.</string>
     <string name="cel_subscribe">Subscribe now</string>
     <string name="network_weak">The internet is weak: offers may be slow to arrive</string>
+    <string name="afe_city_start_title">A start from your city</string>
+    <string name="afe_city_start_sub">From %3$d real offer cards in your city: a fare of at least %1$s (leaves only the cheapest quarter) and a pickup of at most %2$d minutes. Switch it on to use it, and change it any time.</string>
+    <string name="afe_trip_rearm">Turn the other app back on after the ride</string>
+    <string name="risk_rearm_on">When the ride ends, Sabbaq opens the other app and makes you available there again, so its offers come back. Turn it on only if you always want that.</string>
+    <string name="risk_rearm_off">After the ride you turn the other app back on yourself; a notification reminds you.</string>
     <string name="afe_trip_mode_title">Trip mode: stop offers after accepting</string>
     <string name="afe_trip_mode_sub">For drivers on both Jeeny and Petra. After a ride is confirmed in one, Sabbaq opens the other, sets you unavailable there and comes back. You turn it back on yourself after the ride; a notification tells you what happened.</string>
     <string name="zp_aliases">Other names for this place (optional)</string>

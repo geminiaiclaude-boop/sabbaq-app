@@ -24,6 +24,8 @@ internal class TripModeRunner(
     // The tap gate, asked again before each act (audit H-08): monitoring stopped or the licence refused after the accept
     // opens no app and taps nothing more; the back keys that leave the other app it opened still run.
     private val allowed: () -> Boolean = { true },
+    /** A run back online after the trip ended (Gemini 279 #272): the app, and whether it shows available. */
+    private val onRearmed: (RideApp, Boolean) -> Unit = { _, _ -> },
 ) {
     @Volatile var busy = false
         private set
@@ -40,6 +42,32 @@ internal class TripModeRunner(
     @Volatile private var stuck: UiNode? = null
 
     @Volatile private var policy = app.sabbaq.core.engine.EnginePolicy.DEFAULT
+    /** This run turns the other app back on (TripMode.petraOnlineStep, jeenyOnlineStep) rather than off. */
+    @Volatile private var rearming = false
+
+    /** Back online in [other] once the trip ended, by its own «go online» only; the back keys return as after a stop. */
+    fun rearm(other: RideApp, policy: app.sabbaq.core.engine.EnginePolicy) {
+        this.policy = policy
+        if (busy) return
+        val launch = launchIntent(other) ?: run { onRearmed(other, false); return }
+        busy = true
+        rearming = true
+        val run = ++generation
+        startedAt = SystemClock.uptimeMillis()
+        lastActionAt = 0L
+        menuOpened = false
+        savedMap = null
+        stuck = null
+        onPackages(packagesOf(other))
+        worker.post {
+            if (run != generation) return@post
+            if (!allowed() || runCatching { service.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)) }.isFailure) {
+                finish(run, other, false)
+                return@post
+            }
+            worker.postDelayed({ scan(run, other) }, TripMode.SCAN_MS)
+        }
+    }
 
     fun start(accepted: RideApp, policy: app.sabbaq.core.engine.EnginePolicy) {
         this.policy = policy
@@ -47,6 +75,7 @@ internal class TripModeRunner(
         val other = TripMode.otherApp(accepted) ?: return
         val launch = launchIntent(other) ?: return
         busy = true
+        rearming = false
         val run = ++generation
         startedAt = SystemClock.uptimeMillis()
         lastActionAt = 0L
@@ -105,7 +134,14 @@ internal class TripModeRunner(
         // Only the other app's own window: whatever else came to the front is left alone.
         if (root != null && here != null && TripModePackages.owns(other, here)) {
             val node: UiNode = LiveNode(root)
-            val step = runCatching { if (other == RideApp.PETRA) TripMode.petraStep(node, policy) else TripMode.jeenyStep(node, menuOpened, policy) }.getOrDefault(TripStep.Wait)
+            val step = runCatching {
+                when {
+                    rearming && other == RideApp.PETRA -> TripMode.petraOnlineStep(node, policy)
+                    rearming -> TripMode.jeenyOnlineStep(node, policy)
+                    other == RideApp.PETRA -> TripMode.petraStep(node, policy)
+                    else -> TripMode.jeenyStep(node, menuOpened, policy)
+                }
+            }.getOrDefault(TripStep.Wait)
             when (step) {
                 is TripStep.Done -> { comeBack(run, other, true, 0); return }
                 is TripStep.Tap -> if (now - lastActionAt >= TripMode.ACT_GAP_MS && step.node.click()) {
@@ -147,7 +183,9 @@ internal class TripModeRunner(
             if (run != generation) return@post
             busy = false
             onPackages(emptySet())
-            onFinished(other, offline, held)
+            val wasRearm = rearming
+            rearming = false
+            if (wasRearm) onRearmed(other, offline) else onFinished(other, offline, held)
         }
     }
 

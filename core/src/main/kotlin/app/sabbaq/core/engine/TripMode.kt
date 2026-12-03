@@ -33,6 +33,37 @@ object TripMode {
     val JEENY_END = listOf("إنهاء الاتصال", "انهاء الاتصال", "end connection")
     val JEENY_OFFLINE = listOf("أنت غير متاح الآن", "انت غير متاح الآن", "you are unavailable")
     val JEENY_MENU = listOf("arrow icon")
+    /** Petra's own button back to available, as its offline screen shows it (PETRA_OFFLINE reads that screen by it). */
+    val PETRA_GO_ONLINE = listOf("انتقل إلى وضع الإتاحة", "الانتقال إلى وضع الإتاحة", "go online")
+
+    /**
+     * Back online in the other app once the trip ended (Gemini 279 #272), the driver's own option (off by default): only
+     * a button the policy names as that app's «go online» is tapped. Jeeny's has no built-in word (no field sample shows
+     * it): until the policy names one, Jeeny is never turned back on by Sabbaq and the driver is told instead.
+     */
+    fun canRearm(app: RideApp, policy: EnginePolicy = EnginePolicy.DEFAULT): Boolean = when (app) {
+        RideApp.PETRA -> policy.words("trip.petra_go_online").isNotEmpty()
+        RideApp.JEENY -> policy.words("trip.jeeny_go_online").isNotEmpty()
+        RideApp.BOLT -> false
+    }
+
+    /** Petra back online: done once its «go offline» shows (the online screen), else its «go online» is tapped. */
+    fun petraOnlineStep(root: UiNode, policy: EnginePolicy = EnginePolicy.DEFAULT): TripStep {
+        val nodes = flatten(root)
+        if (nodes.any { has(it, policy.words("trip.petra_go_offline")) }) return TripStep.Done
+        nodes.firstOrNull { exact(it, policy.words("trip.petra_go_online")) }?.let { n -> clickable(n)?.let { return TripStep.Tap(it) } }
+        return TripStep.Wait
+    }
+
+    /** Jeeny back online: done once «you are available now» shows, else the policy's «go online» word is tapped. */
+    fun jeenyOnlineStep(root: UiNode, policy: EnginePolicy = EnginePolicy.DEFAULT): TripStep {
+        val nodes = flatten(root)
+        if (nodes.any { has(it, policy.words("trip.jeeny_available")) }) return TripStep.Done
+        val go = policy.words("trip.jeeny_go_online")
+        if (go.isEmpty()) return TripStep.Wait
+        nodes.firstOrNull { exact(it, go) }?.let { n -> clickable(n)?.let { return TripStep.Tap(it) } }
+        return TripStep.Wait
+    }
 
     fun otherApp(accepted: RideApp): RideApp? = when (accepted) {
         RideApp.JEENY -> RideApp.PETRA
