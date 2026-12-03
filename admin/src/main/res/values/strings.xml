@@ -1422,4 +1422,5 @@
     <string name="ad_golden_no_offer">Not an offer: golden sample</string>
     <string name="ad_golden_saved">Golden sample saved: no draft that reads it otherwise is saved.</string>
     <string name="ad_golden_failed">Could not save the golden sample.</string>
+    <string name="ad_replay_false_offers">%1$d screens that are no offer would be read as offers (a tap where there is no offer).</string>
 </resources>

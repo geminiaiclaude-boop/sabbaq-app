@@ -15,10 +15,19 @@ import kotlinx.serialization.json.put
  */
 object ProfileGate {
     class Row(val id: String?, val reason: String?, val before: SampleReplay.Outcome, val after: SampleReplay.Outcome, val harm: String?)
-    class Result(val refused: List<String>?, val rows: List<Row>, val applied: Int, val offers: Int) {
+    /**
+     * [broken]: samples the profile applied to that were no offer before it (the screens it is written to repair), and
+     * [recovered] those it reads as an offer (Gemini 279 #138): a profile that matches broken screens and repairs fewer
+     * than [MIN_RECOVERY_PCT] of them is not the repair, whatever else it does.
+     */
+    class Result(val refused: List<String>?, val rows: List<Row>, val applied: Int, val offers: Int, val broken: Int = 0, val recovered: Int = 0) {
         val harms: List<String> get() = rows.mapNotNull { r -> r.harm?.let { "${r.id}:$it" } }
-        val passes: Boolean get() = refused == null && harms.isEmpty() && applied > 0
+        val recovers: Boolean get() = broken == 0 || recovered * 100 >= MIN_RECOVERY_PCT * broken
+        val passes: Boolean get() = refused == null && harms.isEmpty() && applied > 0 && recovers
     }
+
+    /** The share of the broken screens a repair must read as offers. */
+    const val MIN_RECOVERY_PCT = 80
 
     fun check(samples: JsonArray, profile: JsonObject, active: JsonObject?, negatives: JsonArray = JsonArray(emptyList())): Result {
         val live = JsonObject(profile + ("mode" to JsonPrimitive("live")))
@@ -33,7 +42,7 @@ object ProfileGate {
         // profile bound to one version never applied to them and the guard passed everything.
         val target = ((profile["versions"] as? JsonObject)?.get("from") as? JsonPrimitive)?.takeIf { it.isString }?.content
         val rows = ArrayList<Row>()
-        var applied = 0; var offers = 0
+        var applied = 0; var offers = 0; var broken = 0; var recovered = 0
         for (row in samples + negatives) {
             val o = row as? JsonObject ?: continue
             fun s(k: String) = (o[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -49,8 +58,13 @@ object ProfileGate {
             if (negative) continue
             if (after.profile != null) applied++
             if (after.offer) offers++
+            // A screen the profile matched that the reader before it took for no offer and no trip: one it should repair.
+            if (after.profile != null && !before.offer && !before.trip && !after.trip) {
+                broken++
+                if (after.offer) recovered++
+            }
         }
-        return Result(null, rows, applied, offers)
+        return Result(null, rows, applied, offers, broken, recovered)
     }
 
     /** The result as the server's writer reads it. */
@@ -58,6 +72,8 @@ object ProfileGate {
         put("passes", r.passes)
         put("applied", r.applied)
         put("offers", r.offers)
+        put("broken", r.broken)
+        put("recovered", r.recovered)
         r.refused?.let { e -> put("refused", buildJsonArray { e.take(20).forEach { add(JsonPrimitive(it)) } }) }
         put("harms", buildJsonArray { r.harms.take(50).forEach { add(JsonPrimitive(it)) } })
     }

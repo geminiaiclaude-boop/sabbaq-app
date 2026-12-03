@@ -18,9 +18,9 @@ Reference for every key: `docs/REMOTE_ENGINE_V5.md`. Phone parser: `core/.../eng
 
 ## 1. Read the request and the evidence
 
-Supabase project `rxioktlmecdpuyokyatl`. Open the dashboard in Chrome (claude-in-chrome) and run read-only SQL through
-the Management API from the page (the dashboard token is in `localStorage['supabase.dashboard.auth.token']`; never
-print it). Wait ~4 s after navigation before reading the token.
+Supabase project `rxioktlmecdpuyokyatl`. Run SQL with the Supabase connector (`execute_sql`); no dashboard token,
+page script or clipboard is needed any more (Gemini 279 #138). Only if the connector is unavailable, fall back to the
+dashboard in Chrome as before (the token in `localStorage['supabase.dashboard.auth.token']`, never printed).
 
 ```sql
 select at, provider, version, stage, detail from private.autoheal_log order by at desc limit 10;
@@ -35,21 +35,24 @@ Decide whether the problem is the **tap** (taps not confirmed: target or method)
 
 ## 2. Get the samples to this machine
 
+One call returns the broken version's 40 latest screen samples, the previous working version's 10 (the profile must
+not apply to them) and the active policy's body (0204):
+
 ```sql
-select id, received_at::text received_at, provider, target_app_version, reason, nodes from public.screen_samples
-where provider = '<app>' and target_app_version in ('<version>', '<previous working version>')
-  and reason not like 'notif\_%' order by received_at desc limit 40;
+select private.autoheal_bundle('<app>', '<version>', '<previous working version>');
 ```
 
-`notif_*` samples are Jeeny's offer *notification* lines (no node tree, no bounds; handbook item 32): a screen profile
-never applies to them. A notification problem is fixed with words in the policy's lists (`jeeny.time_words`,
-`jeeny.currency`, `jeeny.strong_accept`, `jeeny.reject`, which the notification reader shares), or turned off with the
-schema-11 switch `notification_accept`; check them in the admin panel's «جرّب على عيّنات الشاشات», which reads
-`notif_*` samples with the notification reader.
+Save the returned value as `<scratchpad>/samples/bundle.json` (the Write tool; the value as it came back). Then:
 
-Results can be large: keep them in a page variable, then add a button that copies it to the clipboard and click it
-(clipboard writes need a user gesture), read it with `Get-Clipboard -Raw` into
-`<scratchpad>/samples/<app>_<version>.json`, and **restore the owner's clipboard** (save it first). Remove the button.
+```bash
+python -I scripts/engine_repair/repair_tool.py <scratchpad>/samples/bundle.json --draft          # a first draft
+python -I scripts/engine_repair/repair_tool.py <scratchpad>/samples/bundle.json <profile.json>   # replay a profile
+```
+
+`notif_*` samples are Jeeny's offer *notification* lines (no node tree, no bounds; handbook item 32): the bundle leaves
+them out, and a screen profile never applies to them. A notification problem is fixed with words in the policy's lists
+(`jeeny.time_words`, `jeeny.currency`, `jeeny.strong_accept`, `jeeny.reject`, which the notification reader shares), or
+turned off with the schema-11 switch `notification_accept`; check them in the admin panel's «جرّب على عيّنات الشاشات».
 
 ## 3. Write the profile
 
@@ -73,7 +76,8 @@ The third file is the active policy's `body` (`select body from engine_policies 
 is tried on top of it, as the phones run it. The first run compiles; later runs reuse it until the sources change.
 Exit codes: 2 the phones' parser refuses it; 3 it harms a sample (`HARM:` names each: a trip or chat screen made an
 offer, an offer lost or its fare changed, a tap target off the screen or taller than the tap rule); 4 it applies to no
-sample. Only exit 0 may be published. Every run also replays the fixed negative set
+sample, or it repairs fewer than 80% of the broken screens it applies to (`ProfileGate.MIN_RECOVERY_PCT`). Only exit 0
+may be published. Every run also replays the fixed negative set
 (`scripts/engine_repair/negatives/*.json`: chat, trip, cancel dialog, wallet, home, Bolt trip and earnings); a profile
 that makes one of them an offer is `negative_made_offer`. A field screen that a profile once wrongly read as an offer
 is added there (same format, `"negative": true`) so it is guarded for good.

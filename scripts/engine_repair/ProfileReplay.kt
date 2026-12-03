@@ -36,6 +36,8 @@ fun main(args: Array<String>) {
     println("SUMMARY samples=${samples.size} negatives=${negatives.size} profile_applied=${result.applied} offers_with_profile=${result.offers} harms=${result.harms.size}")
     if (result.harms.isNotEmpty()) { println("HARM: " + result.harms.joinToString(" ")); kotlin.system.exitProcess(3) }
     if (result.applied == 0) { println("NOT APPLIED: the profile matches no sample"); kotlin.system.exitProcess(4) }
+    // Gemini 279 #138: a repair must read most of the broken screens it matches as offers.
+    if (!result.recovers) { println("NOT A REPAIR: ${result.recovered} of ${result.broken} broken screens read as offers (at least ${ProfileGate.MIN_RECOVERY_PCT}%)"); kotlin.system.exitProcess(3) }
 }
 
 /** The fixed negative set: screens that are never offers, replayed with every profile whatever samples were given. */

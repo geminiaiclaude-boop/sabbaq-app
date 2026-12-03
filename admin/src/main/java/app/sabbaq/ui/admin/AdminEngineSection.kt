@@ -492,6 +492,11 @@ private fun ReplaySummary(all: List<ReplayDiff>, ar: Boolean) {
     val changed = list.count { it.changed }
     Text(stringResource(R.string.ad_samples_became_a_read_offer, list.size, gained, lost, changed),
         style = MaterialTheme.typography.titleSmall, color = if (lost > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+    // Screens that are no offer (a trip, or nothing the reader took for one) that the draft reads as offers (Gemini 279
+    // #138): the false positives, apart from the offers gained, since each is a tap where there is no offer.
+    val falseOffers = list.count { app.sabbaq.core.engine.SampleReplay.harm(it.before, it.after) == "not_an_offer_made_offer" }
+    if (falseOffers > 0) Text(stringResource(R.string.ad_replay_false_offers, falseOffers),
+        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
     list.filter { it.changed }.sortedByDescending { it.before.offer && !it.after.offer }.take(15).forEach { d ->
         fun o(x: app.sabbaq.core.engine.SampleReplay.Outcome) = when {
             x.trip -> if (ar) "رحلة جارية" else "trip"

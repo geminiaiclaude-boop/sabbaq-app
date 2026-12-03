@@ -1422,4 +1422,5 @@
     <string name="ad_golden_no_offer">ليست عرضًا: عيّنة ذهبية</string>
     <string name="ad_golden_saved">حُفظت عيّنة ذهبية: لا تُحفظ مسودة تقرؤها بغير ذلك.</string>
     <string name="ad_golden_failed">تعذّر حفظ العيّنة الذهبية.</string>
+    <string name="ad_replay_false_offers">%1$d شاشة ليست عرضًا ستُقرأ عرضًا (نقرة حيث لا عرض).</string>
 </resources>
