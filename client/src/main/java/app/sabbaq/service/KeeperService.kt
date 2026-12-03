@@ -226,6 +226,8 @@ class KeeperService : Service() {
                 if (NotificationAccess.needed(Settings.engineConfig.targetApp)) SabbaqNotificationService.rebindIfLost(this@KeeperService)
                 true
             }
+            // «لم يأتِك قبول بعد؟» once a day when Sabbaq is not on the screen (Gemini 279 #276).
+            KeeperLoop.step(::loopError) { FirstWinRescueCheck.notifyIfDue(this@KeeperService); true }
         }
     }
 

@@ -1460,4 +1460,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="goal_share_suggest">A good day so far. Share it with your drivers\u2019 group?</string>
     <string name="goal_share_later">Not now</string>
     <string name="goal_share_with_code">Put my invite code on the image</string>
+    <string name="rescue_relax">Loosen my conditions a step</string>
+    <string name="rescue_undo">Put my conditions back as they were</string>
+    <string name="rescue_hide">Hide for six hours</string>
 </resources>

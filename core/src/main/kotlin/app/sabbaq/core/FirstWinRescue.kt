@@ -8,6 +8,21 @@ package app.sabbaq.core
  */
 object FirstWinRescue {
     const val MIN_MONITORING_MS = 20 * 60_000L
+    /** A card the driver dismissed stays away this long (Gemini 279 #276). */
+    const val COOLDOWN_MS = 6 * 60 * 60_000L
+
+    /** True while a dismissal made at [dismissedAtMs] still holds. */
+    fun cooling(dismissedAtMs: Long, nowMs: Long): Boolean = dismissedAtMs > 0L && nowMs - dismissedAtMs in 0 until COOLDOWN_MS
+
+    /**
+     * The driver's conditions loosened one step when they turned down every offer today (Gemini 279 #276): the lowest fare
+     * down a fifth and the longest pickup up three minutes (60 at most); each only when it is on. The driver takes it
+     * with one tap and can put the old back.
+     */
+    fun relaxed(c: app.sabbaq.core.engine.EngineConfig): app.sabbaq.core.engine.EngineConfig = c.copy(
+        minPrice = if (c.priceEnabled && c.minPrice > 0.0) kotlin.math.floor(c.minPrice * 0.8) else c.minPrice,
+        maxTime = if (c.timeEnabled && c.maxTime > 0) minOf(c.maxTime + 3, 60) else c.maxTime,
+    )
 
     enum class Cause { NO_RIDE_APP, OTHER_TAPPER, CONDITIONS_TOO_STRICT, TAPS_UNCONFIRMED, NOTIFICATION_ACCESS }
 

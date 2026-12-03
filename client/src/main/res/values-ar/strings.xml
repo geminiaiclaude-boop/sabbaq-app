@@ -1467,4 +1467,7 @@
     <string name="goal_share_suggest">يومك جيد حتى الآن. تشاركه مع مجموعة السائقين؟</string>
     <string name="goal_share_later">ليس الآن</string>
     <string name="goal_share_with_code">أضف رمز دعوتي على الصورة</string>
+    <string name="rescue_relax">خفّف شروطي خطوة</string>
+    <string name="rescue_undo">أعد شروطي كما كانت</string>
+    <string name="rescue_hide">إخفاء ست ساعات</string>
 </resources>

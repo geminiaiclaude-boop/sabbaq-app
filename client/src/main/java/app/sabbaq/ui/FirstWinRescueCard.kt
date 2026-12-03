@@ -7,6 +7,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -21,27 +24,20 @@ internal fun FirstWinRescueCard(isActive: Boolean, onOpenFilters: () -> Unit, on
                                 onOpenSupport: () -> Unit, modifier: Modifier = Modifier) {
     if (!isActive) return
     val context = LocalContext.current
-    val cause = remember {
-        val started = app.sabbaq.Settings.lastMonitoringStartedAtMs
-        val today = app.sabbaq.stats.OfferStatsStore.today()
-        val unconfirmed = runCatching {
-            val since = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-            app.sabbaq.stats.OfferDecisionLogStore.snapshot().count {
-                it.timestampEpochMs >= since && it.outcome == app.sabbaq.stats.DecisionLogOutcome.CONFIRMATION_TIMEOUT
-            }
-        }.getOrDefault(0)
-        val presence = runCatching { SupportedPlatforms.presence(context) }.getOrDefault(emptyMap())
-        val target = app.sabbaq.Settings.engineConfig.targetApp
-        FirstWinRescue.cause(FirstWinRescue.Inputs(
-            monitoringMs = if (started > 0) System.currentTimeMillis() - started else 0L,
-            acceptedToday = today?.acceptedOffers ?: 0L, seenToday = today?.visibleOffers ?: 0L,
-            matchedToday = today?.matchedOffers ?: 0L, rejectedToday = today?.rejectedOffers ?: 0L,
-            unconfirmedToday = unconfirmed,
-            rideAppInstalled = presence.values.any { it == SupportedPlatforms.Presence.READABLE },
-            otherTappers = app.sabbaq.service.CoexistenceAdvisor.contending(context),
-            notificationAccessMissing = app.sabbaq.service.NotificationAccess.needed(target) && !app.sabbaq.service.NotificationAccess.isGranted(context),
-        ))
-    } ?: return
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // Read again every minute (Gemini 279 #276: read once, the card never came at the 20th minute with the page open).
+    val tick by androidx.compose.runtime.produceState(0) { while (true) { kotlinx.coroutines.delay(60_000L); value++ } }
+    var hiddenAt by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var undo by remember { androidx.compose.runtime.mutableStateOf<app.sabbaq.core.engine.EngineConfig?>(null) }
+    val cause = androidx.compose.runtime.produceState<FirstWinRescue.Cause?>(null, tick, hiddenAt) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.sabbaq.service.FirstWinRescueCheck.cause(context) }
+    }.value
+    undo?.let { before ->
+        // The conditions loosened by the card, and the way back to the driver's own.
+        TextButton(onClick = { scope.launch { if (app.sabbaq.Settings.saveEngineConfig(before)) undo = null } },
+            modifier = modifier.heightIn(min = 48.dp).testTag("rescue-undo")) { Text(stringResource(R.string.rescue_undo)) }
+    }
+    if (cause == null) return
     val (body, action, open) = when (cause) {
         FirstWinRescue.Cause.NO_RIDE_APP -> Triple(R.string.rescue_no_app, R.string.platform_get_app, {
             // The first supported ride app's store page, as the «المنصات المدعومة» tile opens it (32-09).
@@ -60,6 +56,14 @@ internal fun FirstWinRescueCard(isActive: Boolean, onOpenFilters: () -> Unit, on
         Column {
             Text(stringResource(body), style = MaterialTheme.typography.bodyMedium)
             TextButton(onClick = open, modifier = Modifier.heightIn(min = 48.dp).testTag("rescue-fix")) { Text(stringResource(action)) }
+            // One tap loosens the conditions a step, with the way back (Gemini 279 #276).
+            if (cause == FirstWinRescue.Cause.CONDITIONS_TOO_STRICT) TextButton(onClick = {
+                val before = app.sabbaq.Settings.engineConfig
+                scope.launch { if (app.sabbaq.Settings.saveEngineConfig(FirstWinRescue.relaxed(before))) undo = before }
+            }, modifier = Modifier.heightIn(min = 48.dp).testTag("rescue-relax")) { Text(stringResource(R.string.rescue_relax)) }
+            // Closed by the driver: away six hours, the notification too.
+            TextButton(onClick = { app.sabbaq.service.FirstWinRescueCheck.dismiss(context); hiddenAt = System.currentTimeMillis() },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("rescue-hide")) { Text(stringResource(R.string.rescue_hide)) }
         }
     }
 }

@@ -431,6 +431,19 @@ class Gemini279LexiconCacheTest {
         assertEquals("offer_not_read", AcceptanceFunnel.diagnose(base.copy(missesSinceConfirm = 6), 2_000L).code)
     }
 
+    /** #276: a dismissal holds six hours; one step loosens only the limits that are on. */
+    @Test fun n276_rescue_cooldown_and_relax() {
+        val r = app.sabbaq.core.FirstWinRescue
+        assertTrue(r.cooling(1_000L, 1_000L + 5 * 3_600_000L))
+        assertFalse(r.cooling(1_000L, 1_000L + 6 * 3_600_000L))
+        assertFalse(r.cooling(0L, 5L))
+        val c = EngineConfig(priceEnabled = true, minPrice = 20.0, timeEnabled = true, maxTime = 59)
+        val loose = r.relaxed(c)
+        assertEquals(16.0, loose.minPrice, 0.0)
+        assertEquals(60, loose.maxTime)
+        assertEquals("a limit that is off is left", 20.0, r.relaxed(c.copy(priceEnabled = false)).minPrice, 0.0)
+    }
+
     /** #275: the share suggestion waits 30 minutes and 2 accepts, once a day. */
     @Test fun n275_share_suggestion() {
         val e = app.sabbaq.core.DailyEarnings

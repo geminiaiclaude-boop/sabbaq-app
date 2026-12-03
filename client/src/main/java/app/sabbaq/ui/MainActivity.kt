@@ -254,6 +254,8 @@ class MainActivity : AppCompatActivity() {
     private val notificationRequests = androidx.compose.runtime.mutableIntStateOf(0)
 
     companion object {
+        /** Sabbaq is on the screen: what the card says needs no notification (Gemini 279 #276). */
+        @Volatile var visible = false
         const val ROUTE_A11Y_GUIDE = "a11y_guide"
         const val ROUTE_NOTIFICATIONS = "notifications"
     }
@@ -312,6 +314,7 @@ class MainActivity : AppCompatActivity() {
     /** On screen: a celebration that waited (a gain that came in the background) plays now. */
     override fun onStart() {
         super.onStart()
+        visible = true
         app.sabbaq.celebrate.CelebrationCenter.onForeground()
         app.sabbaq.service.MonitoringStarter.tryPending(this, "app")
         // A keeper started from the background (boot) runs without the location type; from the foreground Android
@@ -322,6 +325,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        visible = false
         app.sabbaq.celebrate.CelebrationCenter.onBackground()
         super.onStop()
     }
