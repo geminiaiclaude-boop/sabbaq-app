@@ -1,6 +1,7 @@
 package app.sabbaq.core.engine
 
 import app.sabbaq.core.Bounds
+import app.sabbaq.core.Platform
 import kotlinx.serialization.Serializable
 
 /** The reference engine `targetApp`: which ride apps are watched; BOTH means all of them. */
@@ -97,7 +98,14 @@ object RideApps {
         appVersion: String? = null,
         /** A profile that applied: its id and "live", "block", "agree" or "differ:<fields>" (shadow). */
         onProfile: ((String, String) -> Unit)? = null,
+        /** The window's package, for the id path's full view ids (DirectIdRead); without it the screen is walked. */
+        packageName: String? = null,
     ): ParsedRide? {
+        // Bolt and Petra by their ids first when the policy turned it on (Gemini 279 #39), on the live window: an offer it
+        // cannot read whole for the driver's conditions goes to the walk as before.
+        if (packageName != null && DirectIdRead.on(app, config, Platform.nowMs())) {
+            DirectIdRead.read(app, root, packageName, screenHeight, config)?.let { return it }
+        }
         // One snapshot of this frame (FrameSnapshot), with or without screen profiles: the profile and the built-in reader
         // walk it once, and a climb from a label to its button reads the parents the walk already holds instead of asking
         // the system for each (Gemini 279 #41: without profiles every parent() was a call). The live node goes back on

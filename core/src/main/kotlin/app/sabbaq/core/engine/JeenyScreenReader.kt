@@ -122,7 +122,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         }
         accept ?: return null
         // On a trip screen only an explicit accept word makes an offer (as the full read); the full read decides it.
-        if (!strong && activeRideShown(root)) return null
+        // Under Jeeny's offer screen tag the button is an offer's whatever its word (Gemini 279 #39): no walk of the screen.
+        if (!strong && !OfferRootLocator.underJeenyOffer(accept) && activeRideShown(root)) return null
         val minutes = runCatching { root.findByViewId(ids.timeId) }.getOrDefault(emptyList()).firstNotNullOfOrNull { node ->
             lex.time.group(JeenyLexicon.latinDigits(labelOf(node).trim()), 1)?.toIntOrNull()
         } ?: return null
@@ -178,6 +179,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         var fallbackDecimals = -1
         var currencyLessPrice: Double? = null
         var currencyLessDecimals = -1
+        // A fare written with its earnings label in one text and no currency («ستربح 25.50», Gemini 279 #41).
+        var labelledPrice: Double? = null
         var minutes: Int? = null
         var minutesSource = ""
         var minutesAnchored = false
@@ -342,6 +345,11 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
             if (price == null && !isTimeNode && !disabled && !isBonus && !badge && norm.length < 24) {
                     val hasDigit = norm.any { it in '0'..'9' }
                     val earning = SplitFare.isEarning(lower, earnWords)
+                    if (labelledPrice == null && hasDigit && earning && !lex.currency.found(norm) && !lex.unit.found(norm) &&
+                        !JeenyLexicon.LEADING_DISTANCE.found(lower) && !lex.time.found(norm)) {
+                        JeenyLexicon.amount(JeenyLexicon.firstNumber(norm))?.takeIf { it in 0.5..500.0 && node.bounds().top > priceFloor }
+                            ?.let { labelledPrice = it }
+                    }
                     if (hasDigit && norm.length < 10 && !lex.currency.found(norm) && !earning && !lex.unit.found(norm) &&
                         !JeenyLexicon.LEADING_DISTANCE.found(lower) && !lex.time.found(norm)) {
                         val value = JeenyLexicon.amount(JeenyLexicon.firstNumber(norm))
@@ -490,7 +498,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         if (online && !offerScreen && accept == null) { lastMiss = "online_screen"; lastMissDetail = "n=$visited"; return null }
 
         // As the final fare reads it: a currency-less number counts once a currency was seen (audit M-3).
-        val hasAnyPrice = price != null || fallbackPrice != null || (currencySeen && currencyLessPrice != null)
+        val hasAnyPrice = price != null || fallbackPrice != null || labelledPrice != null || (currencySeen && currencyLessPrice != null)
         if (accept == null && hasAnyPrice && minutes != null) learnedAccept?.let { node ->
             val b = node.bounds()
             accept = node; clickX = b.centerX; clickY = b.centerY
@@ -505,7 +513,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         if (activeRide && (accept == null || !acceptStrong)) return ParsedRide(isActiveRide = true, nodesVisited = visited)
 
         val splitPrice = if (price != null || !switches.splitFare) null else SplitFare.nearest(fareNumbers.filter { it.value != minutes?.toDouble() }, fareUnits, fareEarnings, screenHeight)
-        val finalPrice = (price ?: splitPrice ?: fallbackPrice ?: if (currencySeen) currencyLessPrice else null)?.let { it + (bonus ?: 0.0) }
+        val finalPrice = (price ?: splitPrice ?: fallbackPrice ?: labelledPrice ?: if (currencySeen) currencyLessPrice else null)?.let { it + (bonus ?: 0.0) }
         val collectMode = collect || (addressWhenNoPrice && finalPrice == null)
         // Each icon to the address on its line (within that line's height); an icon with none keeps the walk's order.
         fun lineOf(label: Int): String? = iconMarks.filter { it.first == label }.firstNotNullOfOrNull { (_, iconY) ->
@@ -553,7 +561,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                 nodesVisited = visited,
                 markers = markers.map { intArrayOf((it shr 32).toInt(), it.toInt()) },
                 acceptWord = acceptWord,
-                priceSource = when { price != null -> "cur"; splitPrice != null || fallbackPrice != null -> "near"; finalPrice != null -> "bare"; else -> "" },
+                priceSource = when { price != null -> "cur"; splitPrice != null || fallbackPrice != null || labelledPrice != null -> "near"; finalPrice != null -> "bare"; else -> "" },
                 pickupKm = pickupKm, explicitNoDestination = noDestinationSaid && destination == null,
             )
         }

@@ -237,9 +237,64 @@ class EngineHost(
         app.sabbaq.fleet.FleetRepository.tapPending = { flow.pending != null }
         app.sabbaq.service.AcceptFeedback.attach(service)
         app.sabbaq.service.AcceptFeedback.warmUp()
-        warmUpGesture()
         RootShell.checkAsync()
+        rewarm(gesture = true)
+        main.removeCallbacks(rewarmTick)
+        main.postDelayed(rewarmTick, app.sabbaq.core.engine.ReWarm.CHECK_MS)
+        if (!unlockWatched) unlockWatched = runCatching {
+            val filter = android.content.IntentFilter(android.content.Intent.ACTION_USER_PRESENT)
+            if (android.os.Build.VERSION.SDK_INT >= 33) service.registerReceiver(unlockReceiver, filter, android.content.Context.RECEIVER_NOT_EXPORTED)
+            else service.registerReceiver(unlockReceiver, filter)
+        }.isSuccess
+    }
+
+    // The first accept after a quiet spell pays the cold paths again (Gemini 279 #35): the readers' code and the gesture
+    // path are warmed again after the policy's idle time with no ride-app event, and when the phone is unlocked. The
+    // warm-up touch goes only where the corner is the system's status bar, so it never lands on an app.
+    @Volatile private var lastWarmMs = 0L
+    private var unlockWatched = false
+    private val rewarmTick = object : Runnable {
+        override fun run() {
+            if (destroyed) return
+            val idle = config().policy.timing.rewarmIdleMs
+            if (allowed() && app.sabbaq.core.engine.ReWarm.idleDue(SystemClock.elapsedRealtime(), lastRideEventMs, lastWarmMs, idle) && screenInUse()) rewarm(gesture = cornerIsStatusBar())
+            main.postDelayed(this, app.sabbaq.core.engine.ReWarm.CHECK_MS)
+        }
+    }
+    private val unlockReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: android.content.Intent) {
+            if (destroyed || intent.action != android.content.Intent.ACTION_USER_PRESENT || !allowed()) return
+            if (app.sabbaq.core.engine.ReWarm.unlockDue(SystemClock.elapsedRealtime(), lastWarmMs, config().policy.timing.rewarmIdleMs)) rewarm(gesture = cornerIsStatusBar())
+        }
+    }
+
+    private fun rewarm(gesture: Boolean) {
+        lastWarmMs = SystemClock.elapsedRealtime()
+        if (gesture) warmUpGesture()
         runCatching { auxPool.execute { runCatching { app.sabbaq.core.engine.ReaderWarmup.run(config()) } } }
+    }
+
+    /** The screen's top-left corner is the status bar's (a system window), not an app's in full screen. */
+    private fun cornerIsStatusBar(): Boolean = runCatching {
+        val r = android.graphics.Rect()
+        service.windows.any { w -> w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM && run { w.getBoundsInScreen(r); r.contains(1, 1) } }
+    }.getOrDefault(false)
+
+    // Until the policy turns the id path on (Gemini 279 #39), each Bolt or Petra offer is read by its ids as well, off
+    // this thread and once per offer, and the agreement reported (DEVICE_INFO dip.*): the field samples that decide it.
+    @Volatile private var directIdShadowed = 0
+    private fun directIdShadow(rideApp: RideApp, root: AccessibilityNodeInfo, parsed: ParsedRide?, cfg: EngineConfig, height: Int) {
+        if (parsed == null || parsed.isActiveRide || parsed.acceptNode == null || cfg.policy.switches.directIdPath) return
+        if (rideApp != RideApp.BOLT && rideApp != RideApp.PETRA) return
+        val identity = parsed.identity
+        if (identity == directIdShadowed) return
+        directIdShadowed = identity
+        val pkg = root.packageName?.toString() ?: return
+        runCatching { auxPool.execute {
+            val fast = runCatching { app.sabbaq.core.engine.DirectIdRead.read(rideApp, LiveNode(root), pkg, height, cfg, decide = false) }.getOrNull()
+            TelemetryRepository.trace(TelemetryStage.DEVICE_INFO, "dip." + app.sabbaq.core.engine.DirectIdRead.compare(parsed, fast),
+                provider = rideApp.name.lowercase())
+        } }
     }
 
     /** Set first thing in [onDestroy]: a read or root answer that lands after it does nothing (audit A3-07). */
@@ -247,6 +302,8 @@ class EngineHost(
 
     fun onDestroy() {
         destroyed = true
+        if (unlockWatched) runCatching { service.unregisterReceiver(unlockReceiver) }
+        unlockWatched = false
         app.sabbaq.fleet.FleetRepository.tapPending = { false }
         app.sabbaq.service.zones.ZoneStore.onSettled = null
         locationTracker.stop()
@@ -510,10 +567,11 @@ class EngineHost(
                         RideApps.read(app, LiveNode(root), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() },
                             idleDeadline = idle, abort = abort, minutesSettled = settled,
                             onMiss = { r, d -> if (!abort.get()) miss = Miss(r, d, LiveNode(root), root.packageName?.toString()) },
-                            appVersion = version, onProfile = ::reportProfile)
+                            appVersion = version, onProfile = ::reportProfile, packageName = root.packageName?.toString())
                     }.onFailure { EnginePolicyRepository.readerFailed(it) }.getOrNull()
                     // In shadow the remote engine reads the same screen afterwards, off this thread, and only compares.
                     if (parsed?.aborted != true) RemoteEngine.shadow(app, version, height, LiveNode(root), settled, parsed, cfg)
+                    directIdShadow(app, root, parsed, cfg, height)
                 }
                 // A window behind another app's only confirms a trip: no offer read there is decided, sampled or tapped.
                 if (!RideWindow.usable(fromBackground, parsed?.isActiveRide == true)) { parsed = null; miss = null }
@@ -1322,6 +1380,8 @@ class EngineHost(
         val decidedMsAgo = pending?.let { SystemClock.elapsedRealtime() - it.detectedAtMs }
             ?: offer?.let { SystemClock.elapsedRealtime() - it.decidedAtMs } ?: Long.MAX_VALUE
         if (decidedMsAgo < FRESH_DECISION_MS && TouchAim.acceptAt(LiveNode(root), x, y, cfg.policy)) return x to y
+        val decided = pending?.identity ?: offer?.identity ?: 0
+        aimMemo.get(x, y, decided, SystemClock.elapsedRealtime(), cfg.policy.timing.aimMemoMs)?.let { return it }
         val height = service.resources.displayMetrics.heightPixels
         val readStarted = SystemClock.elapsedRealtimeNanos()
         val read = safeRead("aim") {
@@ -1333,9 +1393,11 @@ class EngineHost(
         val readMs = (SystemClock.elapsedRealtimeNanos() - readStarted) / 1_000_000L
         TelemetryRepository.trace(TelemetryStage.DEVICE_INFO, TouchAim.readReason(readMs), detail = "ms=$readMs", provider = app.name.lowercase())
         val accept = read?.acceptNode?.let { runCatching { it.bounds() }.getOrNull() }
-        return TouchAim.aim(x, y, accept, read?.isActiveRide == true, pending?.identity ?: offer?.identity ?: 0,
-            read?.identity ?: 0, screenBounds())
+        return TouchAim.aim(x, y, accept, read?.isActiveRide == true, decided, read?.identity ?: 0, screenBounds())
+            .also { aimMemo.put(x, y, decided, SystemClock.elapsedRealtime(), it) }
     }
+
+    private val aimMemo = TouchAim.Memo()
 
     internal fun screenInUse(): Boolean = runCatching {
         (service.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).isInteractive &&

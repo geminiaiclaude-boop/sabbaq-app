@@ -251,7 +251,8 @@ data class EngineDraft(
                 split(rereads).forEach { v -> val n = v.toLongOrNull(); add(if (n != null) JsonPrimitive(n) else JsonPrimitive(v)) }
             })
         })
-        put("switches", buildJsonObject { switches.forEach { (k, v) -> if (!v) put(k, false) } })
+        // Only what differs from the phone's own default (a switch off by default is written when on).
+        put("switches", buildJsonObject { switches.forEach { (k, v) -> if (v != EnginePolicy.switchDefault(k)) put(k, v) } })
         reading?.let { put("reading", it) }
         tap?.let { put("tap", it) }
         profilesJson?.let { put("profiles", it) }
@@ -266,7 +267,7 @@ data class EngineDraft(
         private val prettyJson = Json { prettyPrint = true }
 
         /** «Start empty»: every list and timing built-in, every switch on. */
-        fun blank(): EngineDraft = EngineDraft(switches = EnginePolicy.SWITCHES.associateWith { true })
+        fun blank(): EngineDraft = EngineDraft(switches = EnginePolicy.SWITCHES.associateWith(EnginePolicy::switchDefault))
 
         private val saveJson = Json { ignoreUnknownKeys = true }
 
@@ -355,7 +356,7 @@ data class EngineDraft(
                 removes = EnginePolicy.LISTS.keys.associateWith { words(it, "remove") }.filterValues { it.isNotEmpty() },
                 timing = EnginePolicy.TIMING_BOUNDS.keys.mapNotNull { k -> (timing?.get(k) as? JsonPrimitive)?.content?.let { k to it } }.toMap(),
                 rereads = (timing?.get("reread_delays_ms") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }.joinToString(", "),
-                switches = EnginePolicy.SWITCHES.associateWith { (switches?.get(it) as? JsonPrimitive)?.booleanOrNull ?: true },
+                switches = EnginePolicy.SWITCHES.associateWith { (switches?.get(it) as? JsonPrimitive)?.booleanOrNull ?: EnginePolicy.switchDefault(it) },
             )
         }
     }
@@ -391,6 +392,8 @@ object AdminEngine {
         "notif_grace_ms" -> t.notifGraceMs
         "retake_after_ms" -> t.retakeAfterMs
         "retakes" -> t.retakes
+        "rewarm_idle_ms" -> t.rewarmIdleMs
+        "aim_memo_ms" -> t.aimMemoMs
         // Every TIMING_BOUNDS key has its field (AuditReport23Test): a key without one is a code error, not 0 ms.
         else -> error("unknown timing $key")
     }
@@ -804,6 +807,8 @@ object AdminEngine {
         "notif_grace_ms" -> "انتظار نافذة جيني قبل القبول من الإشعار"
         "retake_after_ms" -> "إعادة النقر إن بقيت بطاقة العرض ظاهرة بعد (0 = لا إعادة)"
         "retakes" -> "أقصى مرات إعادة النقر على العرض نفسه"
+        "rewarm_idle_ms" -> "إعادة تسخين النقر والقراءة بعد خمول (0 = عند الاتصال فقط)"
+        "aim_memo_ms" -> "مدة صلاحية تصويب اللمسة للعرض نفسه (0 = قراءة كل مرة)"
         else -> key
     } else key.removeSuffix("_ms").replace('_', ' ')
 
@@ -844,6 +849,7 @@ object AdminEngine {
         "setup_moves" -> "التنقل في إعدادات الجوال"
         "notification_accept" -> "القبول من إشعار العرض (الشاشة مطفأة أو مقفلة)"
         "adaptive_tap_order" -> "ترتيب طرق النقر يتعلّمه الجوال من تأكيداته"
+        "direct_id_path" -> "قراءة عرض بولت وبترا بمعرّفاته قبل الشاشة كاملة (مطفأ حتى تثبته العيّنات)"
         else -> key
     } else key.replace('_', ' ')
 

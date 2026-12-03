@@ -203,13 +203,7 @@ class BoltScreenReader(private val config: EngineConfig) {
         return out
     }
 
-    private fun fare(text: String): Double? {
-        // A rate per kilometre is never the fare, wherever it is read from (audit 01 M-11).
-        if (PER_KM.found(text)) return null
-        if (PRICE.found(text)) return JeenyLexicon.amount(PRICE.groupNotBlank(text, 1, 2))
-        if (NET_FARE.found(text)) return JeenyLexicon.amount(NET_FARE.group(text, 1, 2))
-        return null
-    }
+    private fun fare(text: String): Double? = fareOf(text)
 
     /** A fare whose number and currency are separate nodes: on one line, or the nearest number within [NEAR_GAP]. */
     private fun splitFare(records: List<Rec>, rows: List<Row>): Pair<Double, Int>? {
@@ -288,6 +282,15 @@ class BoltScreenReader(private val config: EngineConfig) {
     }
 
     companion object {
+        /** The fare in one text, as the full read takes it (DirectIdRead reads the same way). */
+        fun fareOf(text: String): Double? {
+            // A rate per kilometre is never the fare, wherever it is read from (audit 01 M-11).
+            if (PER_KM.found(text)) return null
+            if (PRICE.found(text)) return JeenyLexicon.amount(PRICE.groupNotBlank(text, 1, 2))
+            if (NET_FARE.found(text)) return JeenyLexicon.amount(NET_FARE.group(text, 1, 2))
+            return null
+        }
+
         /** Patterns the reference engine builds with `Xw(pattern, flags)` compile CASE_INSENSITIVE | UNICODE_CASE (0x42). */
         private val BIDI: Rx = Rx("[\\u200E\\u200F\\u061C\\u202A-\\u202E\\u2066-\\u2069]")
         // «min»/«mins» as a whole word: «20 Mina Street» is an address, not 20 minutes (audit H-4; as JeenyLexicon A1-07).

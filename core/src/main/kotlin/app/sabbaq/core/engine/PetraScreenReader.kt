@@ -188,6 +188,11 @@ class PetraScreenReader(policy: EnginePolicy = EnginePolicy.DEFAULT) {
             "chat_with_rider_button", "request_live_location_card", "cancel_trip_card")
         val CANCEL_IDS = setOf("cancel_trip_button", "keep_button", "item_reason_layout")
         val TRIP_WORDS = listOf("نقطة الإنطلاق", "إلغاء الرحلة")
+        /** The fare in the fare view's text: with its currency, or the number alone (DirectIdRead). */
+        fun fareOf(text: String): Double? =
+            if (PRICE.found(text)) PRICE.groupNotBlank(text, 1, 2)?.replace(',', '.')?.toDoubleOrNull()
+            else if (LONE_NUMBER.matches(text)) text.trim().replace(',', '.').toDoubleOrNull() else null
+
         private val LONE_NUMBER: Rx = Rx("\\s*\\d{1,5}(?:[.,]\\d{1,3})?\\s*")
         private const val NEAR_GAP = 42
         val CARD_IDS = listOf("accept_reject_layout")

@@ -237,12 +237,17 @@ class JeenyLexicon(
             }, true)
         }
 
+        private const val COIN = "\uD83E\uDE99"
+        private const val MONEY_BAG = "\uD83D\uDCB0"
+        private const val BANKNOTE = "\uD83D\uDCB5"
         private const val AR_PREFIX = "(?:[وف]?(?:[بكل]?ال|لل|[بكل])?)"
         private const val AR_ENDING = "(?:اً|ًا|ا|ية|يه|ي|ات)?"
 
         /** Arabic-Indic digits to Latin, the only digit folding the reference engine applies. */
-        fun latinDigits(s: String): String {
-            if (s.isEmpty()) return s
+        fun latinDigits(raw: String): String {
+            if (raw.isEmpty()) return raw
+            // The coin and money-bag marks some cards put on a fare (Gemini 279 #41): noise, not part of its number.
+            val s = if ('\uD83D' in raw || '\uD83E' in raw) raw.replace(COIN, "").replace(MONEY_BAG, "").replace(BANKNOTE, "") else raw
             val sb = StringBuilder(s.length)
             for (ch in s) when {
                 ch in '٠'..'٩' -> sb.append('0' + (ch - '٠'))

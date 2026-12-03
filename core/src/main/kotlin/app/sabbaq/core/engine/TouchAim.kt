@@ -15,6 +15,26 @@ import app.sabbaq.core.Bounds
  */
 object TouchAim {
     /**
+     * The last aim a full read made (Gemini 279 #35): a retry or the ladder's next touch of the same decided offer at the
+     * same point within the policy's `aim_memo_ms` takes it instead of reading the screen again. Another point or offer, an
+     * older answer, or no decided offer (identity 0) reads afresh; no touch is ever remembered.
+     */
+    class Memo {
+        private class Entry(val x: Int, val y: Int, val identity: Int, val atMs: Long, val point: Pair<Int, Int>)
+        @app.sabbaq.core.Shared private var last: Entry? = null
+
+        fun get(x: Int, y: Int, identity: Int, nowMs: Long, ttlMs: Long): Pair<Int, Int>? {
+            val e = last ?: return null
+            if (ttlMs <= 0L || identity == 0 || e.identity != identity || e.x != x || e.y != y) return null
+            return if (nowMs - e.atMs in 0 until ttlMs) e.point else null
+        }
+
+        fun put(x: Int, y: Int, identity: Int, nowMs: Long, point: Pair<Int, Int>?) {
+            last = if (identity != 0 && point != null) Entry(x, y, identity, nowMs, point) else null
+        }
+    }
+
+    /**
      * The telemetry reason of one full aim read on the main thread (audit 09 P0-5): its time in four bands, so the
      * fleet shows whether it ever costs a touch, before any budget is set on it (a budget nobody measured dropped
      * right touches).

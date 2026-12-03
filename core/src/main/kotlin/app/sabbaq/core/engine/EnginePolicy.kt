@@ -198,6 +198,10 @@ data class EnginePolicy(
          */
         val retakeAfterMs: Long = EnginePolicy.RETAKE_AFTER_MS,
         val retakes: Long = EnginePolicy.RETAKES,
+        /** Schema 17 (Gemini 279 #35): the ride app's quiet time after which the touch and read paths are warmed again (ReWarm), 0 = only at connect. */
+        val rewarmIdleMs: Long = ReWarm.IDLE_MS,
+        /** Schema 17: how long a full aim read's answer serves the same offer at the same point (TouchAim.Memo), 0 = never. */
+        val aimMemoMs: Long = EnginePolicy.AIM_MEMO_MS,
     ) {
         /** The flow's own watchdog stays 250 ms after the confirmation window, as in the reference. */
         val watchdogMs: Long get() = postAcceptTimeoutMs + 250L
@@ -219,6 +223,8 @@ data class EnginePolicy(
         val notificationAccept: Boolean = true,
         /** The built-in tap order learned on the phone from its own confirmations (schema 15, AdaptiveTapOrder). */
         val adaptiveTapOrder: Boolean = true,
+        /** Bolt and Petra offers read by their ids before the tree walk (schema 17, DirectIdRead); off until field samples prove it. */
+        val directIdPath: Boolean = false,
     )
 
     /** The list [key] as this policy makes it from its built-in [LISTS] entry. */
@@ -387,7 +393,7 @@ data class EnginePolicy(
         /** Lists older phones (schema 1) do not know: a policy using them, or "reading", is schema 2. */
         val SCHEMA2_LISTS = setOf("verify.still_offer", "verify.active_ride", "host.offer_signal")
         /** The newest policy schema this build reads; sent with every policy request. */
-        const val SCHEMA = 16
+        const val SCHEMA = 17
 
         /** A screen profile field's «exclude» guards (schema 13, audit 08 UPG-07): older phones refuse the key. */
         fun usesSchema13(body: JsonObject): Boolean = (body["profiles"] as? kotlinx.serialization.json.JsonArray).orEmpty().any { p ->
@@ -412,6 +418,11 @@ data class EnginePolicy(
         // An older package without «three_valued_or» decides as before it (off), like schema 12's flag.
         val SCHEMA15_KEYS = setOf("adaptive_tap_order", "probe_interval_ms") + DecisionRules.SCHEMA15_FLAGS
 
+        /** The re-warm, the aim memo and the id path (schema 17, Gemini 279 #35 #39): an older package goes without them as before. */
+        val SCHEMA17_KEYS = setOf("rewarm_idle_ms", "aim_memo_ms", "direct_id_path")
+        /** The built-in aim memo (TouchAim.Memo): the click retries' spacing, so a retry of the same offer reads nothing again. */
+        const val AIM_MEMO_MS = 300L
+
         /** The notification path's switch and wait (schema 11): a policy using one is never served to older phones. */
         val SCHEMA11_KEYS = setOf("notification_accept", "notif_grace_ms")
         /** The built-in wait of an offer read from Jeeny's notification for its floating window. */
@@ -433,7 +444,7 @@ data class EnginePolicy(
          * Only these may be left out of a policy for an older package ([forPackage]).
          */
         private val PHONE_ONLY_KEYS: Map<Int, Set<String>> = mapOf(11 to SCHEMA11_KEYS, 12 to SCHEMA12_KEYS, 13 to emptySet(), 14 to SCHEMA14_KEYS,
-            15 to SCHEMA15_KEYS)
+            15 to SCHEMA15_KEYS, 17 to SCHEMA17_KEYS)
 
         /**
          * The raw policy [raw] for an engine package that reads [packageSchema] and below. The package parses the policy
@@ -523,6 +534,8 @@ data class EnginePolicy(
             "retake_after_ms" to 0L..6000L,
             "retakes" to 0L..3L,
             "probe_interval_ms" to 0L..1000L,
+            "rewarm_idle_ms" to 0L..3_600_000L,
+            "aim_memo_ms" to 0L..1000L,
         )
         val REREAD_BOUNDS = 50L..2000L
         const val MAX_REREADS = 3
@@ -532,7 +545,10 @@ data class EnginePolicy(
 
         val SWITCHES = listOf("root_tap", "turbo", "partial_reread", "learned_id_fallback", "beside_reject_fallback",
             "missed_offer_watch", "paused_reminder", "post_click_retry", "split_fare", "trip_mode", "setup_moves", "notification_accept",
-            "adaptive_tap_order")
+            "adaptive_tap_order", "direct_id_path")
+        /** The switches a policy that does not name them leaves off (every other one is on unless named off). */
+        val SWITCHES_OFF_BY_DEFAULT = setOf("direct_id_path")
+        fun switchDefault(key: String): Boolean = key !in SWITCHES_OFF_BY_DEFAULT
         /** Switches older phones (schema 2 and below) refuse as unknown: a policy using one is schema 3. */
         val SCHEMA3_SWITCHES = setOf("post_click_retry")
         /** Lists, timings and switches older phones (schema 3 and below) refuse: a policy using one is schema 4. */
@@ -604,6 +620,8 @@ data class EnginePolicy(
             val usesSchema15 = listOf("switches", "timing", "decision").any { part -> (body[part] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA15_KEYS } }
             if (usesSchema15 && schema != null && schema < 15) errors += "schema_needs_15"
             if (usesSchema16(body) && schema != null && schema < 16) errors += "schema_needs_16"
+            val usesSchema17 = listOf("switches", "timing").any { part -> (body[part] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA17_KEYS } }
+            if (usesSchema17 && schema != null && schema < 17) errors += "schema_needs_17"
             val code = body["code"]?.let { el -> parseCode(el, errors) }
 
             val lists = LinkedHashMap<String, Delta>()
@@ -670,6 +688,8 @@ data class EnginePolicy(
                     retakeAfterMs = num("retake_after_ms", d.retakeAfterMs),
                     retakes = num("retakes", d.retakes),
                     probeIntervalMs = num("probe_interval_ms", d.probeIntervalMs),
+                    rewarmIdleMs = num("rewarm_idle_ms", d.rewarmIdleMs),
+                    aimMemoMs = num("aim_memo_ms", d.aimMemoMs),
                 )
             }
 
@@ -679,12 +699,12 @@ data class EnginePolicy(
                 if (obj == null) { errors += "switches"; return@let }
                 for (k in obj.keys) if (k !in SWITCHES) errors += "unknown_switch:$k"
                 fun flag(key: String): Boolean {
-                    val v = obj[key] ?: return true
+                    val v = obj[key] ?: return switchDefault(key)
                     return (v as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: run { errors += "switch:$key"; true }
                 }
                 switches = Switches(flag("root_tap"), flag("turbo"), flag("partial_reread"), flag("learned_id_fallback"),
                     flag("beside_reject_fallback"), flag("missed_offer_watch"), flag("paused_reminder"), flag("post_click_retry"), flag("split_fare"), flag("trip_mode"), flag("setup_moves"),
-                    flag("notification_accept"), flag("adaptive_tap_order"))
+                    flag("notification_accept"), flag("adaptive_tap_order"), flag("direct_id_path"))
             }
 
             var reading = Reading()
