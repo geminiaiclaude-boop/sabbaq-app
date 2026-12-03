@@ -261,7 +261,7 @@ object EngineCode {
     fun read(app: String, appVersion: String?, screenHeight: Int, treeJson: String, minutesSettled: Boolean, collectAddresses: Boolean,
              elapsedMs: Long = 0L, priceHolds: Int = 0, rereads: Int = 0, waiting: Boolean = false): String {
         val nodes = decodeTree(treeJson)
-        val index = HashMap<UiNode, Int>(nodes.size * 2).also { m -> nodes.forEachIndexed { i, n -> m[n] = i } }
+        val index = NodeIndex(nodes)
         var missReason: String? = null
         var missDetail: String? = null
         val profiles = ArrayList<Pair<String, String>>()
@@ -312,6 +312,20 @@ object EngineCode {
 
     // The caller's own conditions and, when it already decided, its decision (Gemini 279 #13: the package's host read the
     // global config and decided every offer again for each report).
+    /**
+     * A node's place in the screen it was read from, without a table built for every frame (Gemini 279 #123): a node
+     * decoded from the wire carries its own index; any other node is looked up only when asked.
+     */
+    class NodeIndex(private val nodes: List<UiNode>) : AbstractMap<UiNode, Int>() {
+        override fun get(key: UiNode): Int? =
+            (key as? WireNode)?.wireIndex?.takeIf { it in nodes.indices && nodes[it] === key }
+                ?: nodes.indexOfFirst { it === key }.takeIf { it >= 0 }
+        override fun containsKey(key: UiNode): Boolean = get(key) != null
+        override val entries: Set<Map.Entry<UiNode, Int>> by lazy {
+            nodes.mapIndexed { i, n -> object : Map.Entry<UiNode, Int> { override val key = n; override val value = i } }.toSet()
+        }
+    }
+
     internal fun encodeRide(r: ParsedRide, index: Map<UiNode, Int>, cfg: EngineConfig = config, known: Decision? = null): JsonObject = buildJsonObject {
         r.price?.let { put("price", it) }
         r.minutes?.let { put("minutes", it) }

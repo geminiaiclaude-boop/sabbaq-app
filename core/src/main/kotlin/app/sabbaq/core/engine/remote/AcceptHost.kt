@@ -284,7 +284,7 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         minutesMissingSinceMs = if (ride != null) 0L else PartialFrame.minutesMissingSince(minutesMissingSinceMs, missReason, missDetail, now(),
             sameApp = app == minutesMissingApp)
         minutesMissingApp = app
-        val index = HashMap<UiNode, Int>(nodes.size * 2).also { m -> nodes.forEachIndexed { i, n -> m[n] = i } }
+        val index = EngineCode.NodeIndex(nodes)
         val waiting = flow.pending != null
         if (read.purpose == Purpose.FRAME && !waiting) {
             val (priceHold, destinationHold) = FramePlan.holdParts(ride, cfg, now() - frame.detectedAtMs, frame.priceHolds, false)
