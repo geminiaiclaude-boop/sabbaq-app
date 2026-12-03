@@ -1454,4 +1454,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="goal_pace_eta">At your pace, %1$s an hour: the goal in about %2$d minutes.</string>
     <string name="goal_stop_at_goal">Stop monitoring when the goal is reached</string>
     <string name="goal_undo_last">Take back the last ride (%1$s): the rider cancelled</string>
+    <string name="psh_take_conditions">The fare, time, words and profit conditions</string>
+    <string name="psh_take_shifts">The shifts</string>
+    <string name="psh_other_currency">This code\u2019s fares are in %1$s and yours in %2$s: its numbers do not fit your fares as they are.</string>
 </resources>

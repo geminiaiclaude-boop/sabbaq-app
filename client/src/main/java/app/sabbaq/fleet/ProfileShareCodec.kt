@@ -38,6 +38,8 @@ object ProfileShareCodec {
             put("highYieldRescueHourly", c.highYieldRescueHourly)
             put("shiftsJson", c.shiftsJson)
             if (withZones) { put("destZonesJson", c.destZonesJson); put("destExcludeZonesJson", c.destExcludeZonesJson) }
+            // The fares' currency, so a code from the other country is said before its numbers are taken (Gemini 279 #273).
+            put("currency", currencyOf(c).name)
         }
         val bytes = obj.toString().toByteArray(Charsets.UTF_8)
         val out = java.io.ByteArrayOutputStream()
@@ -69,12 +71,27 @@ object ProfileShareCodec {
     }.getOrNull()
 
     /** [base] with the code's fields in place; anything not on the list is ignored, a bad value keeps the driver's own. */
-    fun applyTo(base: EngineConfig, o: JsonObject, withZones: Boolean): EngineConfig {
+    /** The parts of a code a driver takes, each on its own (Gemini 279 #273). */
+    enum class Part { CONDITIONS, ZONES, SHIFTS }
+
+    /** The currency of the fares in [c]: the ride app's, as the accepted fares are counted. */
+    fun currencyOf(c: EngineConfig): app.sabbaq.notifications.FareText.Currency =
+        app.sabbaq.notifications.FareText.currencyOf(if (c.targetApp == app.sabbaq.core.engine.TargetApp.PETRA) "petra" else "jeeny")
+
+    /** The code's currency when it names one. */
+    fun currencyIn(o: JsonObject): app.sabbaq.notifications.FareText.Currency? =
+        (o["currency"] as? JsonPrimitive)?.content?.let { c -> app.sabbaq.notifications.FareText.Currency.values().firstOrNull { it.name == c } }
+
+    fun applyTo(base: EngineConfig, o: JsonObject, withZones: Boolean): EngineConfig =
+        applyTo(base, o, setOf(Part.CONDITIONS, Part.SHIFTS) + (if (withZones) setOf(Part.ZONES) else emptySet()))
+
+    fun applyTo(base: EngineConfig, o: JsonObject, parts: Set<Part>): EngineConfig {
         fun b(k: String) = (o[k] as? JsonPrimitive)?.booleanOrNull
         fun d(k: String) = (o[k] as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() && it in 0.0..100_000.0 }
         fun i(k: String) = (o[k] as? JsonPrimitive)?.intOrNull?.takeIf { it in 0..1000 }
         fun s(k: String, max: Int) = (o[k] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.length <= max }
-        var c = base.copy(
+        var c = base
+        if (Part.CONDITIONS in parts) c = base.copy(
             priceEnabled = b("priceEnabled") ?: base.priceEnabled, minPrice = d("minPrice") ?: base.minPrice, maxPrice = d("maxPrice") ?: base.maxPrice,
             timeEnabled = b("timeEnabled") ?: base.timeEnabled, minTime = i("minTime") ?: base.minTime, maxTime = i("maxTime") ?: base.maxTime,
             logicMode = b("logicOr")?.let { if (it) LogicMode.OR else LogicMode.AND } ?: base.logicMode,
@@ -87,9 +104,10 @@ object ProfileShareCodec {
             minFarePerMinute = d("minFarePerMinute") ?: base.minFarePerMinute, minHourlyRate = d("minHourlyRate") ?: base.minHourlyRate,
             profitCommissionPercent = d("profitCommissionPercent")?.takeIf { it <= 50.0 } ?: base.profitCommissionPercent,
             highYieldRescueHourly = d("highYieldRescueHourly")?.takeIf { it in 0.0..100_000.0 } ?: base.highYieldRescueHourly,
-            shiftsJson = s("shiftsJson", 8000)?.takeIf { it.isEmpty() || app.sabbaq.core.engine.ShiftSchedule.parse(it).isNotEmpty() } ?: base.shiftsJson,
         )
-        if (withZones) {
+        if (Part.SHIFTS in parts) s("shiftsJson", 8000)?.takeIf { it.isEmpty() || app.sabbaq.core.engine.ShiftSchedule.parse(it).isNotEmpty() }
+            ?.let { c = c.copy(shiftsJson = it) }
+        if (Part.ZONES in parts) {
             s("destZonesJson", 60_000)?.takeIf { it.isEmpty() || app.sabbaq.core.engine.zones.ZoneIntegrity.of(it) == app.sabbaq.core.engine.zones.ZoneIntegrity.VALID }
                 ?.let { c = c.copy(destZonesJson = it) }
             s("destExcludeZonesJson", 60_000)?.takeIf { it.isEmpty() || app.sabbaq.core.engine.zones.ZoneIntegrity.of(it) == app.sabbaq.core.engine.zones.ZoneIntegrity.VALID }

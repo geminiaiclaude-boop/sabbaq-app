@@ -70,9 +70,19 @@ internal fun ProfileShareRow(onImported: () -> Unit = {}) {
     }
     if (importing) {
         var code by remember { mutableStateOf("") }
+        // Each part taken on its own (Gemini 279 #273): the fare and time conditions, the zones, the shifts.
+        var conditions by remember { mutableStateOf(true) }
         var zones by remember { mutableStateOf(false) }
+        var shifts by remember { mutableStateOf(true) }
         val decoded = remember(code) { ProfileShareCodec.decode(code) }
-        val preview = decoded?.let { ProfileShareCodec.applyTo(Settings.engineConfig, it, zones) }
+        val parts = buildSet {
+            if (conditions) add(ProfileShareCodec.Part.CONDITIONS)
+            if (zones) add(ProfileShareCodec.Part.ZONES)
+            if (shifts) add(ProfileShareCodec.Part.SHIFTS)
+        }
+        val preview = decoded?.takeIf { parts.isNotEmpty() }?.let { ProfileShareCodec.applyTo(Settings.engineConfig, it, parts) }
+        val theirs = decoded?.let { ProfileShareCodec.currencyIn(it) }
+        val mine = ProfileShareCodec.currencyOf(Settings.engineConfig)
         AlertDialog(
             onDismissRequest = { importing = false },
             title = { Text(stringResource(R.string.psh_import)) },
@@ -80,11 +90,24 @@ internal fun ProfileShareRow(onImported: () -> Unit = {}) {
                 Column {
                     OutlinedTextField(code, { code = it.trim().take(ProfileShareCodec.MAX_JSON_BYTES) }, label = { Text(stringResource(R.string.psh_code)) })
                     if (code.isNotBlank() && decoded == null) Text(stringResource(R.string.psh_bad_code), color = MaterialTheme.colorScheme.error)
-                    preview?.let { p ->
-                        Text(stringResource(R.string.psh_preview, p.minPrice.toString(), p.maxTime), style = MaterialTheme.typography.bodySmall)
+                    if (decoded != null) {
+                        // A code from the other country's fares: its numbers are in another currency (Gemini 279 #273).
+                        if (theirs != null && theirs != mine) Text(stringResource(R.string.psh_other_currency,
+                            if (app.sabbaq.LocaleManager.isArabic()) theirs.arSpoken else theirs.enSpoken,
+                            if (app.sabbaq.LocaleManager.isArabic()) mine.arSpoken else mine.enSpoken),
+                            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("import-currency"))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(conditions, { conditions = it }, modifier = Modifier.testTag("import-conditions")); Text(stringResource(R.string.psh_take_conditions))
+                        }
                         if (decoded.containsKey("destZonesJson")) Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(zones, { zones = it }); Text(stringResource(R.string.psh_with_zones))
                         }
+                        if (decoded.containsKey("shiftsJson")) Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(shifts, { shifts = it }, modifier = Modifier.testTag("import-shifts")); Text(stringResource(R.string.psh_take_shifts))
+                        }
+                    }
+                    preview?.let { p ->
+                        if (conditions) Text(stringResource(R.string.psh_preview, p.minPrice.toString(), p.maxTime), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             },

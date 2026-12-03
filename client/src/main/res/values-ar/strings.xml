@@ -1461,4 +1461,7 @@
     <string name="goal_pace_eta">بمعدلك الحالي %1$s في الساعة: تبلغ الهدف بعد نحو %2$d دقيقة.</string>
     <string name="goal_stop_at_goal">أوقف المتابعة عند بلوغ الهدف</string>
     <string name="goal_undo_last">تراجع عن آخر رحلة (%1$s): ألغاها الراكب</string>
+    <string name="psh_take_conditions">شروط الأجرة والوقت والكلمات والربحية</string>
+    <string name="psh_take_shifts">جدول الورديات</string>
+    <string name="psh_other_currency">أجور هذا الكود بال%1$s وأجورك بال%2$s: أرقامه لا تناسب أجورك كما هي.</string>
 </resources>

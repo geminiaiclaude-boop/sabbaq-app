@@ -185,6 +185,17 @@ class Gemini279ZoneListWarningTest {
         org.junit.Assert.assertNull(zoneProblem("[]"))
     }
 
+    /** #273: a code names its currency, and each part is taken on its own. */
+    @Test fun n273_import_parts_and_currency() {
+        val mine = app.sabbaq.core.engine.EngineConfig(priceEnabled = true, minPrice = 15.0, shiftsJson = "", targetApp = app.sabbaq.core.engine.TargetApp.PETRA)
+        val o = app.sabbaq.fleet.ProfileShareCodec.decode(app.sabbaq.fleet.ProfileShareCodec.encode(mine, withZones = false))!!
+        org.junit.Assert.assertEquals(app.sabbaq.notifications.FareText.Currency.JOD, app.sabbaq.fleet.ProfileShareCodec.currencyIn(o))
+        val base = app.sabbaq.core.engine.EngineConfig(minPrice = 30.0)
+        val shiftsOnly = app.sabbaq.fleet.ProfileShareCodec.applyTo(base, o, setOf(app.sabbaq.fleet.ProfileShareCodec.Part.SHIFTS))
+        org.junit.Assert.assertEquals("the conditions stay when only the shifts are taken", 30.0, shiftsOnly.minPrice, 0.0)
+        org.junit.Assert.assertEquals(15.0, app.sabbaq.fleet.ProfileShareCodec.applyTo(base, o, setOf(app.sabbaq.fleet.ProfileShareCodec.Part.CONDITIONS)).minPrice, 0.0)
+    }
+
     /** #263: a node's bounds are read once into one Rect per thread and kept until refresh(); recycling only where owned. */
     @Test fun n263_bounds_without_a_rect_per_call() {
         val node = java.io.File("src/main/java/app/sabbaq/service/engine/LiveNode.kt").readText()
