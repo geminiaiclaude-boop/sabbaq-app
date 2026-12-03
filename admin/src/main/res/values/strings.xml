@@ -446,6 +446,9 @@
     <string name="ad_rejected_2">rejected</string>
     <string name="ad_reverted">reverted</string>
     <string name="ad_expired_3">expired</string>
+    <string name="ad_accept_button_id">accept button id</string>
+    <string name="ad_learning_queued">waiting for its policy</string>
+    <string name="ad_learning_adopting">served, the guard is watching it</string>
     <string name="ad_drivers">drivers</string>
     <string name="ad_successful_reads">successful reads</string>
     <string name="ad_shadow_false_offers">read a screen that is no offer as one on %1$d drivers’ phones: decide yourself</string>

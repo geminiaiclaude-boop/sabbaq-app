@@ -113,6 +113,8 @@ object RideApps {
         val frame = SnapshotNode.of(root)
         val ride = readScreen(app, frame, screenHeight, config, learnedIds, uptimeMs, hardDeadline, idleDeadline, abort, collectAddresses,
             minutesSettled, onMiss, appVersion, onProfile)?.let { r -> if (r.acceptNode is SnapshotNode) r.copy(acceptNode = SnapshotNode.live(r.acceptNode)) else r }
+            // Jeeny's and Petra's trip length for the profit condition, from the frame the reader walked (Gemini 279 #269).
+            ?.let { r -> if (app != RideApp.BOLT && TripLength.needed(config)) TripLength.fill(r, frame, config) else r }
         val accept = ride?.acceptNode ?: return ride
         if (ride.isActiveRide) return ride
         // Jeeny writes the minutes from its route to the rider: the card is drawn first with «يبعُد  دقائق» and the

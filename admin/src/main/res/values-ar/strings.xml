@@ -446,6 +446,9 @@
     <string name="ad_rejected_2">مرفوضة</string>
     <string name="ad_reverted">سُحبت</string>
     <string name="ad_expired_3">انتهت</string>
+    <string name="ad_accept_button_id">معرّف زر القبول</string>
+    <string name="ad_learning_queued">تنتظر سياستها</string>
+    <string name="ad_learning_adopting">منشورة والحارس يراقبها</string>
     <string name="ad_drivers">سائقون</string>
     <string name="ad_successful_reads">قراءات ناجحة</string>
     <string name="ad_shadow_false_offers">قرأت شاشة ليست عرضًا عرضًا عند %1$d سائق: القرار لك</string>

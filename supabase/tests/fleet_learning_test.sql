@@ -225,7 +225,18 @@ select gen_random_uuid(), now(), 'c0ffee00c0ffee00c0ffee00c0ffee03', 'app.sabbaq
        'lv=' || (private.shadow_lexicon_row() ->> 'version') || ',c=' || c || ',i=0', 'f1ee0000-0000-0000-0000-000000000013'
 from unnest(array['t', 'a']) c;
 select pg_temp.expect((private.learn_from_fleet() ->> 'adopted')::int = 1, 'proven time word adopted automatically');
-select pg_temp.expect((private.shared_lexicon_row() -> 'time') @> '["دقايق"]', 'adopted word is live for every phone');
+-- 0206 (Gemini 279 #133): adopted through a policy the guard watches, not written into the shared lexicon.
+select pg_temp.expect((select status from public.lexicon_proposals where word = 'دقايق') = 'adopting', 'the proven word is served in a policy');
+select pg_temp.expect((select body -> 'lists' -> 'jeeny.time_words' -> 'add' from public.engine_policies
+                       where version = (select policy_version from public.lexicon_proposals where word = 'دقايق') and status = 'rollout') @> '["دقايق"]',
+    'the candidate policy carries the word in its list, at 100%');
+select pg_temp.expect(not ((private.shared_lexicon_row() -> 'time') @> '["دقايق"]'), 'the shared lexicon is not written');
+-- The guard promotes it (here by hand, as after its soak): the word is then adopted.
+update public.engine_policies set status = 'retired', ended_at = now(), end_reason = 'replaced:' || (select policy_version from public.lexicon_proposals where word = 'دقايق')
+where status = 'active';
+update public.engine_policies set status = 'active', promoted_at = now() where version = (select policy_version from public.lexicon_proposals where word = 'دقايق');
+select private.learning_publish();
+select pg_temp.expect((select status from public.lexicon_proposals where word = 'دقايق') = 'adopted', 'promoted policy: the word is adopted');
 select pg_temp.expect((select status from public.lexicon_proposals where word = 'خذ الرحلة') = 'awaiting_approval', 'proven accept word waits for the administration');
 select pg_temp.expect(not ((private.shared_lexicon_row() -> 'accept') @> '["خذ الرحلة"]'), 'accept word not live before approval');
 select pg_temp.expect(not ((private.shadow_lexicon_row() -> 'time') @> '["دقايق"]'), 'adopted word leaves the shadow list');
@@ -244,17 +255,23 @@ create temp table time_proposal as select id from public.lexicon_proposals where
 grant select on accept_proposal, time_proposal to authenticated;
 set role authenticated;
 select set_config('request.jwt.claim.sub', 'f1ee0000-0000-0000-0000-000000000001', false);
-select pg_temp.expect(public.admin_decide_proposal((select id from accept_proposal), 'approve') ->> 'status' = 'approved', 'accept word approved');
-select pg_temp.expect((public.shared_lexicon() -> 'accept') @> '["خذ الرحلة"]', 'approved accept word is live');
-select pg_temp.expect(public.admin_decide_proposal((select id from time_proposal), 'revert') ->> 'status' = 'reverted', 'adopted word reverted');
-select pg_temp.expect(not ((public.shared_lexicon() -> 'time') @> '["دقايق"]'), 'reverted word withdrawn');
-do $$ begin
-    perform public.admin_decide_proposal((select id from time_proposal), 'reject');
-    raise exception 'EXPECTATION FAILED: rejecting a reverted word';
-exception when invalid_parameter_value then null;
-end $$;
+select pg_temp.expect(public.admin_decide_proposal((select id from accept_proposal), 'approve') ->> 'status' = 'adopting', 'accept word approved into a policy');
 reset role;
-select pg_temp.expect(exists (select 1 from public.audit_log where action = 'lexicon_add') and exists (select 1 from public.audit_log where action = 'lexicon_remove'), 'lexicon changes audited');
+select pg_temp.expect((select body -> 'lists' -> 'jeeny.accept' -> 'add' from public.engine_policies where status = 'rollout') @> '["خذ الرحلة"]',
+    'the approved accept word is in the served policy');
+update public.engine_policies set status = 'retired', ended_at = now(), end_reason = 'guard:read' where status = 'rollout';
+select private.learning_publish();
+select pg_temp.expect((select status from public.lexicon_proposals where word = 'خذ الرحلة') = 'rejected', 'a word whose policy the guard pulled is not live');
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'f1ee0000-0000-0000-0000-000000000001', false);
+select pg_temp.expect(public.admin_decide_proposal((select id from time_proposal), 'revert') ->> 'status' = 'adopting', 'adopted word reverted through a policy');
+reset role;
+select pg_temp.expect((select body -> 'lists' -> 'jeeny.time_words' -> 'remove' from public.engine_policies where status = 'rollout') @> '["دقايق"]'
+                      and not ((select body -> 'lists' -> 'jeeny.time_words' -> 'add' from public.engine_policies where status = 'rollout') @> '["دقايق"]'),
+    'the revert removes the word explicitly, so the guard reads no dropped word');
+select pg_temp.expect(exists (select 1 from public.audit_log where action = 'learning_publish'), 'policy publishes audited');
+update public.engine_policies set status = 'retired', ended_at = now(), end_reason = 'test' where status = 'rollout';
+select private.learning_publish();
 
 -- 0161 (audit 11 UPG-04): a proven time word one driver saw read a non-offer screen as an offer waits for the administration.
 insert into public.screen_samples (ingested_by, provider, app_version, reason, signature, nodes)

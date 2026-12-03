@@ -205,7 +205,12 @@ internal fun AdminLearningCard(session: AdminSession) {
         else if (proposals.isEmpty()) Text(stringResource(R.string.ad_learning_no_proposals),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         proposals.forEach { p ->
-            val category = when (p.category) { "accept" -> stringResource(R.string.ad_accept); "time" -> stringResource(R.string.ad_time); else -> stringResource(R.string.ad_fare) }
+            // Bolt's and Petra's lists are named by their policy list («bolt.accept_ids» …, Gemini 279 #133).
+            val category = when (p.category) {
+                "accept" -> stringResource(R.string.ad_accept); "time" -> stringResource(R.string.ad_time); "currency" -> stringResource(R.string.ad_fare)
+                else -> app.sabbaq.admin.AdminFleet.appName(p.category.substringBefore('.'), ar) + " · " +
+                    stringResource(if (p.category.endsWith("_ids")) R.string.ad_accept_button_id else R.string.ad_accept)
+            }
             val status = when (p.status) {
                 "shadow" -> stringResource(R.string.ad_testing)
                 "awaiting_approval" -> stringResource(R.string.ad_awaiting_your_approval)
@@ -213,6 +218,8 @@ internal fun AdminLearningCard(session: AdminSession) {
                 "approved" -> stringResource(R.string.ad_approved)
                 "rejected" -> stringResource(R.string.ad_rejected_2)
                 "reverted" -> stringResource(R.string.ad_reverted)
+                "queued" -> stringResource(R.string.ad_learning_queued)
+                "adopting" -> stringResource(R.string.ad_learning_adopting)
                 else -> stringResource(R.string.ad_expired_3)
             }
             Text("«${p.word}» · $category · $status · ${stringResource(R.string.ad_drivers)} ${p.drivers} · ${stringResource(R.string.ad_successful_reads)} ${p.shadowHits}/${p.shadowDrivers}" +
@@ -232,7 +239,7 @@ internal fun AdminLearningCard(session: AdminSession) {
                 }
                 if (p.status in setOf("shadow", "awaiting_approval", "rejected", "expired", "reverted"))
                     AssistChip(onClick = { decide("approve") }, enabled = !busy, label = { Text(stringResource(R.string.ad_approve)) })
-                if (p.status in setOf("shadow", "awaiting_approval"))
+                if (p.status in setOf("shadow", "awaiting_approval", "queued"))
                     AssistChip(onClick = { decide("reject") }, enabled = !busy, label = { Text(stringResource(R.string.ad_reject)) })
                 if (p.status in setOf("adopted", "approved"))
                     AssistChip(onClick = { decide("revert") }, enabled = !busy, label = { Text(stringResource(R.string.ad_revert)) })

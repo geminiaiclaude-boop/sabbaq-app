@@ -15,6 +15,12 @@ data class SharedLexicon(
     val noise: List<String> = emptyList(),
     /** Accept-button ids the fleet confirmed (learn_accept_ids); the reader's fallback when no accept word is on screen. */
     val acceptIds: List<String> = emptyList(),
+    /**
+     * Bolt's and Petra's shadow entries by their policy list («bolt.accept_words», «petra.accept_ids» …; Gemini 279 #133):
+     * their readers read the policy's lists, so these are tried there (ShadowCheck.rideAppHits), never merged into the
+     * driver's words.
+     */
+    val rideApp: Map<String, List<String>> = emptyMap(),
 ) {
     val words: List<String> get() = accept + time + currency + noise
 

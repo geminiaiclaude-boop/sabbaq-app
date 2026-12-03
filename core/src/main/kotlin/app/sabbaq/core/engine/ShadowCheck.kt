@@ -42,6 +42,43 @@ object ShadowCheck {
         return hits
     }
 
+    /** Bolt's and Petra's learned lists and the letter each is reported by (Gemini 279 #133; the server's learning_letter_category). */
+    val RIDE_APP_LISTS: Map<String, Char> = linkedMapOf(
+        "bolt.accept_words" to 'b', "bolt.accept_ids" to 'x', "petra.accept_words" to 'p', "petra.accept_ids" to 'y')
+
+    private fun listsOf(app: RideApp): List<String> = when (app) {
+        RideApp.BOLT -> listOf("bolt.accept_words", "bolt.accept_ids")
+        RideApp.PETRA -> listOf("petra.accept_words", "petra.accept_ids")
+        RideApp.JEENY -> emptyList()
+    }
+
+    /** [config] with one more entry in a policy list, as the adopted word would be: among the policy's own additions. */
+    fun withListEntry(config: EngineConfig, key: String, entry: String): EngineConfig {
+        val policy = config.policy
+        val delta = policy.lists[key] ?: EnginePolicy.Delta()
+        return config.copy(policy = policy.copy(lists = policy.lists + (key to delta.copy(add = delta.add + entry))))
+    }
+
+    /**
+     * Every Bolt or Petra shadow entry that makes the screen a complete offer (Gemini 279 #133): a missed offer's accept
+     * word or button id ([notOffer] false), or a screen known not to be an offer that it turns into one ([notOffer] true).
+     * Their misses are an accept control not found (no_accept); their fare and minutes need no learned word.
+     */
+    fun rideAppHits(app: RideApp, base: EngineConfig, shadow: SharedLexicon, notOffer: Boolean, read: (EngineConfig) -> ParsedRide?): List<Hit> {
+        if (shadow.version <= 0) return emptyList()
+        val hits = ArrayList<Hit>()
+        for (key in listsOf(app)) {
+            val letter = RIDE_APP_LISTS.getValue(key)
+            shadow.rideApp[key].orEmpty().take(10).forEachIndexed { i, entry ->
+                val ride = runCatching { read(withListEntry(base, key, entry)) }.getOrNull()
+                if (ride != null && ride.acceptNode != null && ride.price != null && ride.minutes != null && !ride.isActiveRide) {
+                    hits += Hit(shadow.version, letter, i, falseOffer = notOffer)
+                }
+            }
+        }
+        return hits
+    }
+
     fun find(base: EngineConfig, shadow: SharedLexicon, missReason: String, read: (EngineConfig) -> ParsedRide?): Hit? =
         findAll(base, shadow, missReason, read).firstOrNull()
 

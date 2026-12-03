@@ -583,3 +583,49 @@ class Gemini279LexiconCacheTest {
         assertEquals("[]", w.corridorZones(smart.copy(smartDestActive = false)))
     }
 }
+
+/** Gemini 279 #133 and #269: Bolt's and Petra's shadow entries go into their policy lists; the trip length off Jeeny's card. */
+class Gemini279LearningAndTripTest {
+    @Test fun n133_ride_app_entry_lands_in_its_policy_list() {
+        val base = EngineConfig()
+        val withWord = ShadowCheck.withListEntry(base, "bolt.accept_words", "Take ride")
+        assertTrue(withWord.policy.list("bolt.accept_words").contains("Take ride"))
+        assertFalse("the built-in list is untouched", base.policy.list("bolt.accept_words").contains("Take ride"))
+        val withId = ShadowCheck.withListEntry(withWord, "petra.accept_ids", "btn_take")
+        assertTrue("entries add up", withId.policy.list("bolt.accept_words").contains("Take ride") && withId.policy.list("petra.accept_ids").contains("btn_take"))
+        assertEquals(listOf('b', 'x', 'p', 'y'), ShadowCheck.RIDE_APP_LISTS.values.toList())
+    }
+
+    @Test fun n133_no_entries_no_hits() {
+        val shadow = app.sabbaq.core.SharedLexicon(version = 3)
+        assertTrue(ShadowCheck.rideAppHits(RideApp.BOLT, EngineConfig(), shadow, notOffer = false) { error("never read") }.isEmpty())
+        assertTrue("Jeeny has no ride-app lists", ShadowCheck.rideAppHits(RideApp.JEENY,
+            EngineConfig(), shadow.copy(rideApp = mapOf("bolt.accept_words" to listOf("x"))), notOffer = false) { error("never read") }.isEmpty())
+    }
+
+    @Test fun n133_a_hit_reports_its_letter_and_index() {
+        val shadow = app.sabbaq.core.SharedLexicon(version = 4, rideApp = mapOf("petra.accept_words" to listOf("nope", "خذها")))
+        val btn = Gemini279CoreTest.Btn()
+        val hits = ShadowCheck.rideAppHits(RideApp.PETRA, EngineConfig(), shadow, notOffer = false) { cfg ->
+            if (cfg.policy.list("petra.accept_words").contains("خذها")) ParsedRide(price = 9.0, minutes = 4, acceptNode = btn) else null
+        }
+        assertEquals(listOf("shadow_hit:4:p1"), hits.map { it.reason })
+        assertEquals("lv=4,c=p,i=1", hits.single().detail)
+    }
+
+    @Test fun n269_trip_length_off_a_jeeny_card() {
+        fun row(top: Int) = app.sabbaq.core.Bounds(0, top, 1080, top + 60)
+        val card = FakeNode(rect = app.sabbaq.core.Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode(text = "مدة الرحلة", rect = app.sabbaq.core.Bounds(0, 1500, 500, 1560)),
+            FakeNode(text = "18 دقيقة · 9.5 كم", rect = app.sabbaq.core.Bounds(540, 1505, 1080, 1555)),
+            FakeNode(text = "يبعُد 4 دقائق", rect = row(1300))))
+        val ride = ParsedRide(price = 30.0, minutes = 4, acceptNode = Gemini279CoreTest.Btn())
+        val on = EngineConfig(profitOn = true, minHourlyRate = 40.0)
+        val read = TripLength.fill(ride, card, on)
+        assertEquals(18, read.tripMinutes)
+        assertEquals(9.5, read.tripKm!!, 0.001)
+        assertTrue("no condition needs it: nothing walked", TripLength.fill(ride, card, EngineConfig()) === ride)
+        val noRow = FakeNode(rect = app.sabbaq.core.Bounds(0, 0, 1080, 2400), children = listOf(FakeNode(text = "يبعُد 4 دقائق", rect = row(1300))))
+        assertEquals("a card without the row leaves the trip unknown", null, TripLength.fill(ride, noRow, on).tripMinutes)
+    }
+}

@@ -36,7 +36,13 @@ object FleetParser {
             .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim() }
             .filter(SharedLexicon::validId)
             .take(10)
-        return SharedLexicon(version, words("accept"), words("time"), words("currency"), words("noise"), ids)
+        val rideApp = app.sabbaq.core.engine.ShadowCheck.RIDE_APP_LISTS.keys.associateWith { key ->
+            (o[key] as? JsonArray).orEmpty()
+                .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim() }
+                .filter { if (key.endsWith("_ids")) SharedLexicon.validId(it) else SharedLexicon.valid(it) }
+                .take(10)
+        }.filterValues { it.isNotEmpty() }
+        return SharedLexicon(version, words("accept"), words("time"), words("currency"), words("noise"), ids, rideApp)
     }
 
     /** The shadow words to test (the "shadow" object of `shared_lexicon`); empty when none. */
