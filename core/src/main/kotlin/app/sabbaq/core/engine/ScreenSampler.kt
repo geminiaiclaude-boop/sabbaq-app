@@ -40,6 +40,11 @@ object ScreenSampler {
         val depth: Int,
         /** The index of the parent node in the sample, -1 for the root or a notification line; never sent. */
         val parent: Int = -1,
+        /**
+         * The node's description when it also shows a text and the two differ (Gemini 279 #135: «cd»), redacted as the
+         * text is; Jeeny's Compose tags (ride_offer_btn_accept) sit there under a visible label.
+         */
+        val description: String? = null,
     )
 
     /** [capped]: the screen had more nodes than were captured, so a replay of it may miss the decisive one. */
@@ -124,7 +129,10 @@ object ScreenSampler {
             val item = queue.removeFirst()
             val node = item.node; val depth = item.depth; val onButton = item.onButton
             // A live node may be recycled under the walk: each read on its own, a failed one read as absent (audit A1-02).
-            val raw = runCatching { node.text?.takeIf { it.isNotBlank() } ?: node.description }.getOrNull()
+            val rawText = runCatching { node.text?.takeIf { it.isNotBlank() } }.getOrNull()
+            val rawDesc = runCatching { node.description?.takeIf { it.isNotBlank() } }.getOrNull()
+            val raw = rawText ?: rawDesc
+            val extraDesc = rawDesc?.takeIf { rawText != null && it != rawText }
             val b = runCatching { node.bounds() }.getOrNull()
             val button = area != null && b != null && runCatching { isComposeButton(node, b, area) }.getOrDefault(false)
             val className = runCatching { node.className }.getOrNull()
@@ -144,6 +152,13 @@ object ScreenSampler {
                 },
                 depth = depth,
                 parent = item.parent,
+                description = extraDesc?.let { d ->
+                    when {
+                        isPersonId(viewId) -> personText(d)
+                        verbatim -> verbatim(d)
+                        else -> redact(d, (clickable && isButtonClass(className)) || onButton || button, known, besideNumber)
+                    }
+                },
             )
             val self = nodes.lastIndex
             val children = runCatching { node.childCount }.getOrDefault(0)

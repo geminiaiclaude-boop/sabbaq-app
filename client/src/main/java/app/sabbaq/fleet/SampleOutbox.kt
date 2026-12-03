@@ -8,6 +8,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.util.UUID
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Screen samples that could not be uploaded (no network, server busy, signed out for a moment), kept on disk so a
@@ -27,7 +28,7 @@ internal class SampleOutbox(
         KEEP,
     }
 
-    private class Entry(val id: String, val at: Long, val body: JsonObject)
+    private class Entry(val id: String, val at: Long, val body: JsonObject, val tries: Int = 0)
 
     private val lock = Any()
     private var entries: MutableList<Entry>? = null
@@ -38,7 +39,7 @@ internal class SampleOutbox(
             val id = (o["id"] as? JsonPrimitive)?.content ?: return@mapNotNull null
             val at = (o["at"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null
             val body = o["body"] as? JsonObject ?: return@mapNotNull null
-            Entry(id, at, body)
+            Entry(id, at, body, (o["tries"] as? JsonPrimitive)?.longOrNull?.toInt() ?: 0)
         }.toMutableList()
         entries = parsed
         parsed
@@ -46,7 +47,7 @@ internal class SampleOutbox(
 
     private fun persist(list: List<Entry>) {
         runCatching {
-            write(JsonArray(list.map { buildJsonObject { put("id", it.id); put("at", it.at); put("body", it.body) } }).toString())
+            write(JsonArray(list.map { buildJsonObject { put("id", it.id); put("at", it.at); put("body", it.body); put("tries", it.tries) } }).toString())
         }
     }
 
@@ -60,21 +61,43 @@ internal class SampleOutbox(
 
     fun size(): Int = synchronized(lock) { loaded().size }
 
-    /** Sends what waits, oldest first; true when the box is empty afterwards (nothing left to retry). */
-    suspend fun drain(nowMs: Long, send: suspend (JsonObject) -> Sent): Boolean {
+    /** One drain at a time (Gemini 279 #135): two together sent the same sample twice. */
+    private val draining = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * Sends what waits: a missed offer's sample first (what the learning and the self-repair need most), then oldest
+     * first; true when the box is empty afterwards. A sample kept [MAX_TRIES] times is given up, so one the server
+     * cannot take never holds the others back for days.
+     */
+    suspend fun drain(nowMs: Long, send: suspend (JsonObject) -> Sent): Boolean = draining.withLock {
         val pending = synchronized(lock) {
             val list = loaded()
-            if (list.removeAll { nowMs - it.at > maxAgeMs || it.at - nowMs > maxAgeMs }) persist(list)
-            list.toList()
+            if (list.removeAll { nowMs - it.at > maxAgeMs || it.at - nowMs > maxAgeMs || it.tries >= MAX_TRIES }) persist(list)
+            list.sortedWith(compareBy<Entry> { if (urgent(it.body)) 0 else 1 }.thenBy { it.at })
         }
         for (entry in pending) {
-            if (send(entry.body) == Sent.KEEP) return false
+            if (send(entry.body) == Sent.KEEP) {
+                synchronized(lock) {
+                    val list = loaded()
+                    val i = list.indexOfFirst { it.id == entry.id }
+                    if (i >= 0) list[i] = Entry(entry.id, entry.at, entry.body, entry.tries + 1)
+                    persist(list)
+                }
+                return@withLock false
+            }
             synchronized(lock) {
                 val list = loaded()
                 list.removeAll { it.id == entry.id }
                 persist(list)
             }
         }
-        return synchronized(lock) { loaded().isEmpty() }
+        synchronized(lock) { loaded().isEmpty() }
+    }
+
+    private fun urgent(body: JsonObject): Boolean =
+        (body["reason"] as? JsonPrimitive)?.content?.let { it.startsWith("manual_") || it == "confirm_timeout" } == true
+
+    companion object {
+        const val MAX_TRIES = 5
     }
 }

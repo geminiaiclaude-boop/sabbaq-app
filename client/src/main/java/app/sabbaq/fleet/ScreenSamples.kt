@@ -291,6 +291,7 @@ object ScreenSamples {
                 put("k", n.clickable)
                 put("e", n.enabled)
                 n.text?.let { put("t", it) }
+                n.description?.let { put("cd", it) }
                 put("d", n.depth)
                 // The parent's index, so a replay builds the tree the phone walked (audit A1-22).
                 put("p", n.parent)

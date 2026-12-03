@@ -124,7 +124,8 @@ object SampleReplay {
         val named = t != null && Regex("^[a-z]+(_[a-z0-9]+)+$").matches(t)
         Node(if (named) null else t, s("c"), s("v")?.ifEmpty { null }, prim("k")?.content == "true", prim("e")?.content != "false",
             Bounds(b[0], b[1], b[2], b[3]), prim("d")?.content?.toIntOrNull() ?: return@mapNotNull null,
-            if (named) t else null, prim("p")?.content?.toIntOrNull() ?: -1)
+            // The description apart since Gemini 279 #135 («cd»); before it, a tag in «t» was the description.
+            s("cd") ?: if (named) t else null, prim("p")?.content?.toIntOrNull() ?: -1)
     }
 
     fun read(root: Node, provider: String, config: EngineConfig, appVersion: String? = null): Outcome {
