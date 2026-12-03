@@ -44,6 +44,8 @@ class FleetOverviewTest {
         assertEquals("متصل، المتابعة متوقفة · خدمة الوصول مطفأة",
             FleetOverview.deviceState(watching.copy(lastHeartbeat = "a11y=0,svc=0,act=0"), now))
         assertEquals("غير متصل", FleetOverview.deviceState(watching.copy(lastSeen = Instant.parse("2026-11-17T08:00:00Z")), now))
+        // 0207: the switch on with the licence ended (abdo hamid, 2026-12-03) is not monitoring, from an older server too.
+        assertEquals("متصل، المتابعة متوقفة", FleetOverview.deviceState(watching.copy(lastHeartbeat = "a11y=1,svc=1,act=1,lic=0"), now))
         assertEquals("منذ 3 د", FleetOverview.ago(watching.lastSeen, now))
         assertEquals("منذ 2 س", FleetOverview.ago(Instant.parse("2026-11-17T08:00:00Z"), now))
     }

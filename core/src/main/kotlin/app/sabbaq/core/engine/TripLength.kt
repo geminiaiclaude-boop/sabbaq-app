@@ -1,5 +1,7 @@
 package app.sabbaq.core.engine
 
+import app.sabbaq.core.Bounds
+
 /**
  * The trip's own length on a Jeeny or Petra card (Gemini 279 #269). Bolt's reader takes its minutes and km from its
  * «مدة الرحلة» row; the other two readers took none, so a card that prints the row is read here, after the reader, with

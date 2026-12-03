@@ -152,6 +152,12 @@ class EngineHost(
     }
     private val bookingLock = Any()
     private var bookedFrame: ReadFrame? = null
+
+    /**
+     * The window cycle is on an offer right now: a tap waiting its delay, a frame booked or a read in flight (Gemini 279
+     * #109). The notification path leaves the offer to it then, as it does when the ride window is in front.
+     */
+    fun windowPipelineBusy(): Boolean = flow.pending != null || synchronized(bookingLock) { bookedFrame != null || inFlight.isNotEmpty() }
     private val inFlight = ArrayList<AbortFlag>()
     private var newestDecidedReadStart = 0L
     /** Since when the card on screen shows its accept and fare but no minutes number (PartialFrame.minutesSettled). */

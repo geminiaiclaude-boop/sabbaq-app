@@ -272,6 +272,9 @@ select pg_temp.expect((select body -> 'lists' -> 'jeeny.time_words' -> 'remove' 
 select pg_temp.expect(exists (select 1 from public.audit_log where action = 'learning_publish'), 'policy publishes audited');
 update public.engine_policies set status = 'retired', ended_at = now(), end_reason = 'test' where status = 'rollout';
 select private.learning_publish();
+-- The files after this one start with no engine policy.
+update public.lexicon_proposals set policy_version = null where policy_version is not null;
+delete from public.engine_policies where note like 'learning:%';
 
 -- 0161 (audit 11 UPG-04): a proven time word one driver saw read a non-offer screen as an offer waits for the administration.
 insert into public.screen_samples (ingested_by, provider, app_version, reason, signature, nodes)

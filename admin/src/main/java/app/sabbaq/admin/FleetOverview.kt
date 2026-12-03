@@ -121,7 +121,9 @@ object FleetOverview {
         } ?: when {
             d.lastHeartbeat == null -> t("بلا نبضة", "no heartbeat")
             !fresh -> t("غير متصل", "offline")
-            Regex("(^|,)act=1(,|$)").containsMatchIn(hb) -> t("يراقب الآن", "monitoring now")
+            // private.live_state's rule (0117, 0207): the switch on, the accessibility service bound and the licence valid.
+            Regex("(^|,)act=1(,|$)").containsMatchIn(hb) && !Regex("(^|,)(a11y|svc|lic)=0(,|$)").containsMatchIn(hb) ->
+                t("يراقب الآن", "monitoring now")
             else -> t("متصل، المتابعة متوقفة", "connected, monitoring off")
         }
         val a11y = if (Regex("(^|,)a11y=0(,|$)").containsMatchIn(hb)) t(" · خدمة الوصول مطفأة", " · accessibility off") else ""

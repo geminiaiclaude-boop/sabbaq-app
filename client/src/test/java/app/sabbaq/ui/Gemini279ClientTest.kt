@@ -241,3 +241,20 @@ class Gemini279ZoneListWarningTest {
         org.junit.Assert.assertTrue("R.string.odl_destination" in screen)
     }
 }
+
+/** Gemini 279 #109: the notification path waits for a busy window cycle, and counts «matched» only when its accept goes out. */
+class Gemini279NotificationOrderTest {
+    private fun src(path: String) = java.io.File(System.getProperty("user.dir")).let { d ->
+        listOf(d, d.parentFile).map { java.io.File(it, path) }.first { it.exists() }.readText()
+    }
+
+    @org.junit.Test fun waits_for_the_window_cycle_and_counts_after_the_hold() {
+        val s = src("client/src/main/java/app/sabbaq/service/SabbaqNotificationService.kt")
+        org.junit.Assert.assertTrue(s.contains("SabbaqA11yService.windowPipelineBusy()"))
+        val hold = s.indexOf("if (heldByPackage(ride, decision.reason, cfg))")
+        val matched = s.indexOf("OfferStatsStore.recordMatchedCounted()")
+        org.junit.Assert.assertTrue("matched is counted after the package hold", hold in 0 until matched)
+        val host = src("client/src/main/java/app/sabbaq/service/engine/EngineHost.kt")
+        org.junit.Assert.assertTrue(host.contains("fun windowPipelineBusy(): Boolean = flow.pending != null"))
+    }
+}

@@ -513,6 +513,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     @Volatile private var lastA11yTapAt = 0L
 
     private fun rideWindowShowing(): Boolean = ::host.isInitialized && host.rideWindowInFront()
+    private fun windowBusy(): Boolean = ::host.isInitialized && host.windowPipelineBusy()
 
     private fun sampleRoot(confirmation: Boolean = false): android.view.accessibility.AccessibilityNodeInfo? =
         if (::host.isInitialized) host.sampleRoot(confirmation) else runCatching { rootInActiveWindow }.getOrNull()
@@ -764,6 +765,9 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
 
         /** A ride-app window this pipeline can read is on screen: the notification path leaves the offer to it. */
         fun rideWindowInFront(): Boolean = runCatching { instance?.rideWindowShowing() == true }.getOrDefault(false)
+
+        /** The window cycle holds an offer now (EngineHost.windowPipelineBusy): the notification path does not accept beside it. */
+        fun windowPipelineBusy(): Boolean = runCatching { instance?.windowBusy() == true }.getOrDefault(false)
 
         /** A Jeeny trip screen was read in the last 30 s: a trip already on (NotificationAccepts.sent). */
         fun tripScreenRecently(nowMs: Long): Boolean = instance?.lastTripScreenAt?.let { it > 0L && nowMs - it in 0..TRIP_RECENT_MS } == true

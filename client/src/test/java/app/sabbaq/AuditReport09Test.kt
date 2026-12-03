@@ -13,10 +13,12 @@ class AuditReport09Test {
         val s = src("service/SabbaqNotificationService.kt")
         val decide = s.indexOf("val decision = DecisionEngine.decide(ride, cfg, false, zones)")
         assertTrue(decide > 0)
-        val after = s.substring(decide, s.indexOf("heldByPackage(ride", decide))
+        val hold = s.indexOf("heldByPackage(ride", decide)
+        val after = s.substring(decide, hold)
         assertTrue("OfferStatsStore.recordVisibleCounted()" in after)
         assertTrue("OfferStatsStore.recordRejectedCounted(reason)" in after)
-        assertTrue("OfferStatsStore.recordMatchedCounted()" in after)
+        // Matched when the accept goes out, after the package's hold, as the window path counts it (Gemini 279 #109).
+        assertTrue(s.indexOf("OfferStatsStore.recordMatchedCounted()", hold) in hold until s.indexOf("send(accept)", hold))
     }
 
     /** P1-4: the hold after a notification accept stops Jeeny's window only, never a Bolt or Petra offer. */

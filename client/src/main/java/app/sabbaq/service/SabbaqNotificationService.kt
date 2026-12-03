@@ -174,7 +174,7 @@ class SabbaqNotificationService : NotificationListenerService() {
         val cfg = FleetRepository.effectiveConfig(Settings.engineConfig)
         if (!cfg.policy.switches.notificationAccept) return
         val now = SystemClock.elapsedRealtime()
-        if (SabbaqA11yService.rideWindowInFront() || SabbaqA11yService.tappedRecently(now)) {
+        if (SabbaqA11yService.rideWindowInFront() || SabbaqA11yService.tappedRecently(now) || SabbaqA11yService.windowPipelineBusy()) {
             TelemetryRepository.trace(TelemetryStage.ACCEPT_LEARNED, "notif_window", provider = "jeeny")
             return
         }
@@ -200,12 +200,14 @@ class SabbaqNotificationService : NotificationListenerService() {
             TelemetryRepository.trace(TelemetryStage.REJECTED, ("notif_$reason").take(48), provider = "jeeny")
             return
         }
-        runCatching { app.sabbaq.stats.OfferStatsStore.recordMatchedCounted() }
         // The remote engine package holds this accept at the same hook that holds a window tap (EngineHooks.ACTION).
         if (heldByPackage(ride, decision.reason, cfg)) {
             TelemetryRepository.trace(TelemetryStage.ACCEPT_LEARNED, "notif_hook_hold", provider = "jeeny")
             return
         }
+        // Matched when the accept goes out, as the window path counts it at its tap (Gemini 279 #109): a held offer is
+        // neither matched nor rejected, so the driver's numbers of the two paths agree.
+        runCatching { app.sabbaq.stats.OfferStatsStore.recordMatchedCounted() }
         // A trip already on (its notification or screen) cannot prove this accept: only a new one can.
         val tripShowing = SabbaqA11yService.tripScreenRecently(now) || runCatching {
             activeNotifications?.any { RideApps.of(it.packageName, cfg.targetApp) == RideApp.JEENY &&
