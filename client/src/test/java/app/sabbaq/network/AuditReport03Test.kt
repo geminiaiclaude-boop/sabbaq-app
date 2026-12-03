@@ -115,7 +115,7 @@ class AuditReport03Test {
         assertEquals("t2", store.liveToken("t2"))
         assertNull(store.liveToken("someone-else"))
         val s = src("app/sabbaq/network/SupabaseClient.kt")
-        val dl = s.substringAfter("private suspend fun downloadObject(").substringBefore("/** The signed-in driver's own RPCs")
+        val dl = s.substringAfter("internal suspend fun downloadObject(").substringBefore("/** The signed-in driver's own RPCs")
         assertTrue("response.code == 401 -> Result.failure(SessionExpiredException())" in dl)
         assertTrue("if (out.size() + n > maxBytes) { tooLarge = true; break }" in dl)
         val lic = s.substringAfter("suspend fun checkLicenseAndBindDevice(").substringBefore("suspend fun transferDevice(")

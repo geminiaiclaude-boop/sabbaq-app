@@ -74,7 +74,7 @@ object SupabaseClient {
     internal const val MIN_PRICE_MINOR = 1
     internal const val MAX_PRICE_MINOR = 100_000_000
 
-    private val client = OkHttpClient.Builder()
+    internal val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS)
@@ -86,15 +86,15 @@ object SupabaseClient {
         .followSslRedirects(false)
         .build()
 
-    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
-    private val json get() = SupabaseWire.json
-    private val sessions = AuthSessionStore(MonotonicClock { SystemClock.elapsedRealtime() })
+    internal val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+    internal val json get() = SupabaseWire.json
+    internal val sessions = AuthSessionStore(MonotonicClock { SystemClock.elapsedRealtime() })
 
     // Session renewal. Supabase access tokens live about an hour; without renewal monitoring
     // stopped itself an hour after sign-in. The refresh token rotates on every renewal.
     // Both live in the session itself, set and cleared with its token under one lock (audit 03 H-01, H-02): a sign-in,
     // a sign-out or a renewal on another thread never pairs one account's token with another's refresh token.
-    private val refreshToken: String? get() = sessions.snapshot()?.refresh
+    internal val refreshToken: String? get() = sessions.snapshot()?.refresh
     private val accessIssuedAt: Long get() = sessions.snapshot()?.issuedAt ?: 0L
     @Volatile private var appContext: Context? = null
     private val renewLock = kotlinx.coroutines.sync.Mutex()
@@ -111,7 +111,7 @@ object SupabaseClient {
      * Before any authenticated call: retries a vault write that failed, then renews an access token that is about to
      * age out. Every RPC passes here, so a session is never left to expire into a 401 by a screen nobody renews for.
      */
-    private suspend fun renewIfDue() {
+    internal suspend fun renewIfDue() {
         if (vault.dirty) withContext(Dispatchers.IO) { vault.retry { refreshToken } }
         if (refreshToken != null && SystemClock.elapsedRealtime() - accessIssuedAt > RENEW_AFTER_MILLIS) renewAccessToken()
     }
@@ -423,7 +423,7 @@ object SupabaseClient {
     private suspend fun <T> supportCall(path: String, body: JsonObject, handle: (HttpResponse) -> Result<T>): Result<T> =
         featureCall({ token -> authenticatedRequest(endpoint("rest/v1/$path"), token, body.toString().toRequestBody(jsonMediaType)) }, handle = handle)
 
-    private suspend fun <T> featureCall(build: (String) -> Request, maxBytes: Int = MAX_RESPONSE_BYTES, handle: (HttpResponse) -> Result<T>): Result<T> {
+    internal suspend fun <T> featureCall(build: (String) -> Request, maxBytes: Int = MAX_RESPONSE_BYTES, handle: (HttpResponse) -> Result<T>): Result<T> {
         renewIfDue()
         repeat(2) { attempt ->
             val session = sessions.snapshot() ?: return Result.failure(FeatureException(FeatureFailure.SESSION))
@@ -509,211 +509,24 @@ object SupabaseClient {
         return phone ?: claims["email"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
     }
 
-    private val RECEIPT_FOLDER = Regex("^[0-9a-f-]{36}$")
-    private val RECEIPT_PATH = Regex("^[0-9a-f-]{36}/[0-9a-f-]{36}\\.jpg$")
-    private const val MAX_RECEIPT_BYTES = 2 * 1024 * 1024
+    internal val RECEIPT_FOLDER = Regex("^[0-9a-f-]{36}$")
+    internal val RECEIPT_PATH = Regex("^[0-9a-f-]{36}/[0-9a-f-]{36}\\.jpg$")
+    internal const val MAX_RECEIPT_BYTES = 2 * 1024 * 1024
 
-    /**
-     * Uploads a receipt photo (JPEG, at most 2 MB) into the driver's own folder of the private
-     * «receipts» bucket (0029) and returns its path for the payment request.
-     */
-    suspend fun uploadReceipt(jpeg: ByteArray): Result<String> {
-        if (jpeg.isEmpty() || jpeg.size > MAX_RECEIPT_BYTES) return Result.failure(FeatureException(FeatureFailure.REJECTED))
-        val folder = accountId() ?: return Result.failure(FeatureException(FeatureFailure.SESSION))
-        val path = "$folder/${java.util.UUID.randomUUID()}.jpg"
-        val body = jpeg.toRequestBody("image/jpeg".toMediaType())
-        return featureCall({ token ->
-            requestBuilder(endpoint("storage/v1/object/receipts/$path"))
-                .header("Authorization", "Bearer $token").header("x-upsert", "false").post(body).build()
-        }) { response -> if (response.isSuccessful) Result.success(path) else Result.failure(FeatureException.fromStatus(response.code)) }
-    }
-
-    /**
-     * Deletes every receipt photo in the driver's own folder; called before the account is deleted,
-     * since deleting database rows does not remove stored files. Success when there is none.
-     */
-    suspend fun deleteMyReceipts(): Result<Unit> = deleteMyFiles("receipts", RECEIPT_PATH)
-
-    /**
-     * Deletes one receipt photo of the driver's own folder that no payment request uses (a photo replaced or removed
-     * before sending, ReceiptOnce). A path outside the signed-in account's folder is refused here.
-     */
-    suspend fun deleteReceipt(path: String): Result<Unit> {
-        val folder = accountId() ?: return Result.failure(FeatureException(FeatureFailure.SESSION))
-        if (!RECEIPT_PATH.matches(path) || !path.startsWith("$folder/")) return Result.failure(FeatureException(FeatureFailure.REJECTED))
-        return featureCall({ token ->
-            requestBuilder(endpoint("storage/v1/object/receipts/$path")).header("Authorization", "Bearer $token").delete().build()
-        }) { response ->
-            // Already gone is the outcome asked for.
-            if (response.isSuccessful || response.code == 404) Result.success(Unit) else Result.failure(FeatureException.fromStatus(response.code))
-        }
-    }
-
+    /** The storage calls (Gemini 279 #68): receipts, support files and folder cleanup live in SupabaseStorage. */
+    suspend fun uploadReceipt(jpeg: ByteArray): Result<String> = SupabaseStorage.uploadReceipt(jpeg)
+    suspend fun deleteMyReceipts(): Result<Unit> = SupabaseStorage.deleteMyReceipts()
+    suspend fun deleteReceipt(path: String): Result<Unit> = SupabaseStorage.deleteReceipt(path)
     const val MAX_SUPPORT_BYTES = 2 * 1024 * 1024
-
-    /**
-     * Uploads the driver's support photo (JPEG) or voice note (AAC in MP4) into their own folder of the private «support»
-     * bucket (0033) and returns its path for the message (audit 23 C-03: the folder was the caller's to choose).
-     */
-    suspend fun uploadSupportFile(bytes: ByteArray, audio: Boolean): Result<String> {
-        val folder = accountId() ?: return Result.failure(FeatureException(FeatureFailure.SESSION))
-        return uploadSupportObject(folder, bytes, audio)
-    }
-
-    /**
-     * The same upload into [folder], which the bucket's policy decides the account may write (0033, 0124): the
-     * administration app's into a driver's folder goes through here, the drivers' app never names one.
-     */
-    suspend fun uploadSupportObject(folder: String, bytes: ByteArray, audio: Boolean): Result<String> {
-        if (bytes.isEmpty() || bytes.size > MAX_SUPPORT_BYTES || !RECEIPT_FOLDER.matches(folder)) {
-            return Result.failure(FeatureException(FeatureFailure.REJECTED))
-        }
-        val path = "$folder/${java.util.UUID.randomUUID()}.${if (audio) "m4a" else "jpg"}"
-        val body = bytes.toRequestBody((if (audio) "audio/mp4" else "image/jpeg").toMediaType())
-        return featureCall({ token ->
-            requestBuilder(endpoint("storage/v1/object/support/$path"))
-                .header("Authorization", "Bearer $token").header("x-upsert", "false").post(body).build()
-        }) { response -> if (response.isSuccessful) Result.success(path) else Result.failure(FeatureException.fromStatus(response.code)) }
-    }
-
-    /** A photo or voice note of a support conversation: the driver's own, or any for the administration. */
-    suspend fun downloadSupportFile(path: String): Result<ByteArray> {
-        if (!SupportConversation.FILE_PATH.matches(path)) return Result.failure(FeatureException(FeatureFailure.REJECTED))
-        return downloadObject("support", path, if (path.endsWith(".m4a")) "audio/mp4" else "image/jpeg", MAX_SUPPORT_BYTES)
-    }
-
-    /** Deletes some of the driver's own support files (a message dropped after its file was uploaded). */
-    suspend fun deleteSupportFiles(paths: List<String>): Result<Unit> {
-        val folder = accountId() ?: return Result.failure(FeatureException(FeatureFailure.SESSION))
-        val own = paths.filter { SupportConversation.FILE_PATH.matches(it) && it.startsWith("$folder/") }
-        if (own.isEmpty()) return Result.success(Unit)
-        val deleteBody = buildJsonObject { put("prefixes", JsonArray(own.map { JsonPrimitive(it) })) }.toString().toRequestBody(jsonMediaType)
-        return featureCall({ token ->
-            requestBuilder(endpoint("storage/v1/object/support")).header("Authorization", "Bearer $token").delete(deleteBody).build()
-        }) { response -> if (response.isSuccessful) Result.success(Unit) else Result.failure(FeatureException.fromStatus(response.code)) }
-    }
-
-    /** Deletes the driver's support photos and voice notes; called before the account is deleted. */
-    suspend fun deleteMySupportFiles(): Result<Unit> = deleteMyFiles("support", SupportConversation.FILE_PATH)
-
-    /**
-     * Deletes every file in the driver's own folder of [bucket] whose path matches [pattern]; stored
-     * files do not go with the account's rows. Lists in pages of 100 until the folder is empty.
-     */
-    private suspend fun deleteMyFiles(bucket: String, pattern: Regex): Result<Unit> {
-        val folder = accountId() ?: return Result.failure(FeatureException(FeatureFailure.SESSION))
-        return deleteFolderFiles(bucket, folder, pattern)
-    }
-
-    /**
-     * Deletes [paths] from [bucket], a hundred per request; the server's storage policies decide what this account may
-     * delete. The administration app's file cleanup uses it (audit 18 H3: its functions left the shared code).
-     */
-    suspend fun deleteStorageObjects(bucket: String, paths: List<String>): Result<Unit> {
-        if (!BUCKET.matches(bucket)) return Result.failure(FeatureException(FeatureFailure.REJECTED))
-        for (chunk in paths.chunked(100)) {
-            val deleteBody = buildJsonObject { put("prefixes", JsonArray(chunk.map { JsonPrimitive(it) })) }.toString().toRequestBody(jsonMediaType)
-            featureCall({ token ->
-                requestBuilder(endpoint("storage/v1/object/$bucket")).header("Authorization", "Bearer $token").delete(deleteBody).build()
-            }) { response -> if (response.isSuccessful) Result.success(Unit) else Result.failure(FeatureException.fromStatus(response.code)) }
-                .onFailure { return Result.failure(it) }
-        }
-        return Result.success(Unit)
-    }
-
-    /** Every file of [folder] in [bucket] whose path matches [pattern], deleted page by page (the storage policies decide). */
-    suspend fun deleteStorageFolder(bucket: String, folder: String, pattern: Regex): Result<Unit> = deleteFolderFiles(bucket, folder, pattern)
-
+    suspend fun uploadSupportFile(bytes: ByteArray, audio: Boolean): Result<String> = SupabaseStorage.uploadSupportFile(bytes, audio)
+    suspend fun uploadSupportObject(folder: String, bytes: ByteArray, audio: Boolean): Result<String> = SupabaseStorage.uploadSupportObject(folder, bytes, audio)
+    suspend fun downloadSupportFile(path: String): Result<ByteArray> = SupabaseStorage.downloadSupportFile(path)
+    suspend fun deleteSupportFiles(paths: List<String>): Result<Unit> = SupabaseStorage.deleteSupportFiles(paths)
+    suspend fun deleteMySupportFiles(): Result<Unit> = SupabaseStorage.deleteMySupportFiles()
+    suspend fun deleteStorageObjects(bucket: String, paths: List<String>): Result<Unit> = SupabaseStorage.deleteStorageObjects(bucket, paths)
+    suspend fun deleteStorageFolder(bucket: String, folder: String, pattern: Regex): Result<Unit> = SupabaseStorage.deleteStorageFolder(bucket, folder, pattern)
     /** A receipt photo's path: the owner's folder and one uuid name. */
     val receiptPath: Regex get() = RECEIPT_PATH
-
-    private suspend fun deleteFolderFiles(bucket: String, folder: String, pattern: Regex): Result<Unit> {
-        // Entries kept (not ours to delete) stay at the head of the listing: the next page starts past them, and the
-        // listing ends on its own count, not on how many matched (audit A4-04).
-        // Pages of 100 (audit 03 H-04): a page of 1000 entries passed the 256 KB answer bound past ~450 files and the
-        // deletion failed whole; each page is deleted in one request of at most 100 paths, as the orphan sweep does.
-        var offset = 0
-        repeat(FOLDER_PAGES) {
-            val listBody = buildJsonObject { put("prefix", folder); put("limit", FOLDER_PAGE); put("offset", offset) }.toString().toRequestBody(jsonMediaType)
-            val page = featureCall({ token -> authenticatedRequest(endpoint("storage/v1/object/list/$bucket"), token, listBody) }) { response ->
-                when {
-                    response.code == 400 || response.code == 404 -> Result.success(0 to emptyList<String>())
-                    !response.isSuccessful -> Result.failure(FeatureException.fromStatus(response.code))
-                    else -> runCatching {
-                        val raw = (json.parseToJsonElement(response.body) as? JsonArray).orEmpty()
-                        raw.size to raw.mapNotNull { (it as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull }
-                            .map { "$folder/$it" }.filter { pattern.matches(it) }
-                    }
-                }
-            }.getOrElse { return Result.failure(it) }
-            val (rawCount, names) = page
-            offset += rawCount - names.size
-            if (names.isEmpty()) {
-                if (rawCount < FOLDER_PAGE) return Result.success(Unit)
-                return@repeat
-            }
-            val deleteBody = buildJsonObject { put("prefixes", JsonArray(names.map { JsonPrimitive(it) })) }.toString().toRequestBody(jsonMediaType)
-            featureCall({ token ->
-                requestBuilder(endpoint("storage/v1/object/$bucket")).header("Authorization", "Bearer $token").delete(deleteBody).build()
-            }) { response -> if (response.isSuccessful) Result.success(Unit) else Result.failure(FeatureException.fromStatus(response.code)) }
-                .onFailure { return Result.failure(it) }
-            if (rawCount < FOLDER_PAGE) return Result.success(Unit)
-        }
-        return Result.failure(FeatureException(FeatureFailure.UNAVAILABLE))
-    }
-
-    private const val FOLDER_PAGE = 100
-    private const val FOLDER_PAGES = 500
-
-    /** One private object, read in chunks and refused past [maxBytes]. */
-    private suspend fun downloadObject(bucket: String, path: String, accept: String, maxBytes: Int): Result<ByteArray> {
-        renewIfDue()
-        // A 401 renews the token once and asks again, as every other call does (audit 03 M-01: a receipt or a voice note
-        // failed an hour after sign-in while the refresh token was good).
-        repeat(2) { attempt ->
-            val session = sessions.snapshot() ?: return Result.failure(FeatureException(FeatureFailure.SESSION))
-            val result = withContext(Dispatchers.IO) {
-                try {
-                    // Built here: a bad address fails this call, it never throws out of it.
-                    val request = requestBuilder(endpoint("storage/v1/object/authenticated/$bucket/$path"))
-                        .header("Authorization", "Bearer ${session.token}").header("Accept", accept).get().build()
-                    client.newCall(request).execute().use { response ->
-                        val body = response.body
-                        when {
-                            response.code == 401 -> Result.failure(SessionExpiredException())
-                            !response.isSuccessful -> Result.failure(FeatureException.fromStatus(response.code))
-                            body == null || body.contentLength() > maxBytes -> Result.failure(FeatureException(FeatureFailure.REJECTED))
-                            else -> {
-                                // InputStream.readNBytes needs Android 13; read in chunks, never a byte past the limit.
-                                var tooLarge = false
-                                val bytes = body.byteStream().use { input ->
-                                    val out = ByteArrayOutputStream()
-                                    val buffer = ByteArray(16 * 1024)
-                                    while (true) {
-                                        val n = input.read(buffer)
-                                        if (n < 0) break
-                                        if (out.size() + n > maxBytes) { tooLarge = true; break }
-                                        out.write(buffer, 0, n)
-                                    }
-                                    out.toByteArray()
-                                }
-                                if (tooLarge) Result.failure(FeatureException(FeatureFailure.REJECTED)) else Result.success(bytes)
-                            }
-                        }
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: IOException) {
-                    Result.failure(FeatureException(FeatureFailure.OFFLINE))
-                } catch (_: Exception) {
-                    Result.failure(FeatureException(FeatureFailure.UNAVAILABLE))
-                }
-            }
-            if (result.exceptionOrNull() !is SessionExpiredException) return result
-            if (attempt > 0 || refreshToken == null || !renewAccessToken()) return Result.failure(FeatureException(FeatureFailure.SESSION))
-        }
-        return Result.failure(FeatureException(FeatureFailure.SESSION))
-    }
 
     /** The signed-in driver's own RPCs the payment page uses (0029); anything else is refused here. */
     private val DRIVER_RPCS = setOf("payment_offer", "submit_payment_request", "my_phone", "set_my_phone", "set_my_name", "change_my_password", "my_subscription_history",
@@ -755,7 +568,7 @@ object SupabaseClient {
 
     private val INTEGRITY_NONCE = Regex("^[A-Za-z0-9_-]{32,64}$")
     // Built once, not on every call (audit 03 I-01).
-    private val BUCKET = Regex("^[a-z_]{3,32}$")
+    internal val BUCKET = Regex("^[a-z_]{3,32}$")
 
     /** Rows of one table read plus, when asked for, the exact number of matching rows on the server. */
     data class TablePage(val body: String, val total: Long?)
@@ -803,7 +616,7 @@ object SupabaseClient {
     /** A private file of [bucket] the account's storage policy lets it read, up to [maxBytes]. */
     suspend fun downloadPrivateObject(bucket: String, path: String, accept: String, maxBytes: Int): Result<ByteArray> {
         if (!RPC_NAME.matches(bucket) || path.isBlank() || path.contains("..")) return Result.failure(FeatureException(FeatureFailure.REJECTED))
-        return downloadObject(bucket, path, accept, maxBytes)
+        return SupabaseStorage.downloadObject(bucket, path, accept, maxBytes)
     }
 
     /** يمكّن مسار تسجيل خروج مستقبلي من إبطال الجلسة الذاكرية صراحةً. */
@@ -911,7 +724,7 @@ object SupabaseClient {
     }
 
     /** Renews the in-memory access token; the device binding and license lease are kept. */
-    private suspend fun renewAccessToken(): Boolean {
+    internal suspend fun renewAccessToken(): Boolean {
         // What this caller saw: renewed by another while it waited for the lock, it has nothing to exchange (audit A4-01:
         // every waiting call rotated the token again, one after the other).
         val seenToken = sessions.snapshot()?.token
@@ -1719,19 +1532,19 @@ object SupabaseClient {
         return Result.success(Unit)
     }
 
-    private fun requestBuilder(url: HttpUrl): Request.Builder = Request.Builder()
+    internal fun requestBuilder(url: HttpUrl): Request.Builder = Request.Builder()
         .url(url)
         .header("apikey", apiKey())
         .header("Accept", "application/json")
         .header("Cache-Control", "no-store")
 
-    private fun authenticatedRequest(url: HttpUrl, token: String, body: okhttp3.RequestBody): Request =
+    internal fun authenticatedRequest(url: HttpUrl, token: String, body: okhttp3.RequestBody): Request =
         requestBuilder(url)
             .header("Authorization", "Bearer $token")
             .post(body)
             .build()
 
-    private fun endpoint(path: String): HttpUrl {
+    internal fun endpoint(path: String): HttpUrl {
         val base = NetworkInputValidator.baseUrl(BuildConfig.SUPABASE_URL)
             ?: throw ClientRequestException("إعداد عنوان الخدمة غير صالح")
         return base.newBuilder().addPathSegments(path).build()
@@ -1904,7 +1717,7 @@ object SupabaseClient {
     private fun <T> staleSessionFailure(): Result<T> =
         Result.failure(ClientRequestException("أعد تسجيل الدخول لإكمال هذه الخطوة."))
 
-    private class SessionExpiredException : Exception("انتهت الجلسة؛ جارٍ تجديدها")
+    internal class SessionExpiredException : Exception("انتهت الجلسة؛ جارٍ تجديدها")
     private class RefreshRefusedException : Exception("رفض الخادم تجديد الجلسة")
     private class ResponseTooLargeException : IOException()
 }

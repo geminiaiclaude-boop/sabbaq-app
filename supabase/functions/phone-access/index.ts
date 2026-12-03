@@ -76,6 +76,9 @@ Deno.serve(async (req: Request) => {
   if (!ACTIONS.has(action) || phone.replace(/\D/g, "").length < 8) return json({ error: "bad_request" }, 400);
   // deno-lint-ignore no-control-regex -- control characters are what this pattern refuses
   if (password !== null && /[\u0000-\u001F\u007F]/.test(password)) return json({ error: "weak_password" }, 400);
+  // Gemini 279 #91: bcrypt reads 72 bytes, and 40 Arabic letters are 80: refused here by bytes, with the app's own words
+  // for it (its text names the 72-byte limit), before the database is asked.
+  if (password !== null && new TextEncoder().encode(password).length > 72) return json({ error: "weak_password" }, 400);
   // A code in Arabic-Indic or Persian digits is the same code; a malformed one is a wrong code, never «no code» (audit 13
   // EF-06: it became a password sign-in that compared the new password with the forgotten one).
   const rawReset = typeof body?.reset === "string" ? body.reset.trim() : "";

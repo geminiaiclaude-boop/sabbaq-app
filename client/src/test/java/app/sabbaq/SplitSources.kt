@@ -11,9 +11,9 @@ object SplitSources {
         "SettingsScreen.kt" to listOf("DashboardPage.kt", "SettingsPages.kt"),
         "LoginScreen.kt" to listOf("LoginCards.kt"),
         "SubscriptionScreen.kt" to listOf("AccountCards.kt", "SignedInPhones.kt"),
-        "SupabaseClient.kt" to listOf("SupabaseWire.kt", "AuthSessionStore.kt", "NetworkInputs.kt", "SupabaseModels.kt"),
-        "EngineHost.kt" to listOf("EngineHostRemote.kt", "HostOrder.kt"),
-        "KeeperService.kt" to listOf("KeeperNotifications.kt"),
+        "SupabaseClient.kt" to listOf("SupabaseWire.kt", "AuthSessionStore.kt", "NetworkInputs.kt", "SupabaseModels.kt", "SupabaseStorage.kt"),
+        "EngineHost.kt" to listOf("EngineHostRemote.kt", "HostOrder.kt", "EngineHostAim.kt"),
+        "KeeperService.kt" to listOf("KeeperNotifications.kt", "KeeperHealthMonitor.kt"),
     )
 
     fun read(path: String): String = read(File(path))
