@@ -65,7 +65,7 @@ begin
       from people p join public.drivers d on d.id = p.driver_id;
     -- Free trial accounts alone are the cheap way to plant an address (Gemini 279 #163): with no subscriber among them
     -- one more person must agree; a subscriber among them keeps the quorum as set.
-    if v_people < v_quorum + case when v_paid = 0 then 1 else 0 end then return jsonb_build_object('ok', true, 'shared', false); end if;
+    if v_people < v_quorum + (case when v_paid = 0 then 1 else 0 end) then return jsonb_build_object('ok', true, 'shared', false); end if;
     select * into v_existing from public.geocode_cache where key = v_cell for update;
     if not found then
         insert into public.geocode_cache (key, points, source)
