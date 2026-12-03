@@ -37,7 +37,7 @@ class AuditReport05Test {
 
     /** H-05: a renewal lost to the network is OFFLINE; SESSION means the server refused, so the panel no longer guesses. */
     @Test fun h05_session_means_refused() {
-        val call = client("network/SupabaseClient.kt").substringAfter("private suspend fun <T> featureCall(").substringBefore("\n    }\n")
+        val call = client("network/SupabaseClient.kt").substringAfter("internal suspend fun <T> featureCall(").substringBefore("\n    }\n")
         assertTrue("if (sessions.snapshot() != null) return Result.failure(FeatureException(FeatureFailure.OFFLINE))" in call)
         assertFalse("SupabaseClient.hasSavedSession()) access = Access.FAILED" in src("ui/admin/AdminPanel.kt"))
     }

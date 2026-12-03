@@ -35,8 +35,8 @@ class PolicyDropTest {
     @Test fun a_local_block_expires_and_belongs_to_the_build_that_set_it() {
         val day = 24 * 60 * 60_000L
         val entries = PolicyBlocklist.add(emptyList(), version = 5, versionCode = 100, nowMs = 0)
-        assertEquals(setOf(5), PolicyBlocklist.active(entries, 100, 6 * day))
-        assertEquals("a week later the server's policy is taken again", emptySet<Int>(), PolicyBlocklist.active(entries, 100, 8 * day))
+        assertEquals(setOf(5), PolicyBlocklist.active(entries, 100, day / 2))
+        assertEquals("a day later the server's policy is taken again (Gemini 279 #136)", emptySet<Int>(), PolicyBlocklist.active(entries, 100, 2 * day))
         assertEquals("an updated app is not bound by the old build's block", emptySet<Int>(), PolicyBlocklist.active(entries, 101, day))
         val saved = PolicyBlocklist.encode(entries)
         assertEquals(entries, PolicyBlocklist.decode(saved, 100, day))

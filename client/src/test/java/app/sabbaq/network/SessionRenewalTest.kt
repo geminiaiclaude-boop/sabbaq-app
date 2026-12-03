@@ -52,7 +52,7 @@ class SessionRenewalTest {
 
     @Test fun every_proactive_renewal_goes_through_one_place_that_also_retries_a_failed_vault_write() {
         assertEquals(1, Regex("""RENEW_AFTER_MILLIS\) renewAccessToken\(\)""").findAll(source).count())
-        val tick = body("private suspend fun renewIfDue()")
+        val tick = body("internal suspend fun renewIfDue()")
         assertTrue("vault.retry" in tick)
         assertEquals("only the vault writer saves the session", 1, Regex("""SessionVault\.save\(""").findAll(source).count())
         assertTrue("vault.save({ refreshToken }, deviceId)" in body("private fun persistSession("))

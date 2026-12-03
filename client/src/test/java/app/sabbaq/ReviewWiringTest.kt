@@ -94,8 +94,8 @@ class ReviewWiringTest {
         assertTrue("the output drains apart", restore.contains("sabbaq-a11y-restore-out") && restore.contains("destroyForcibly"))
         assertTrue("only after root was granted", restore.contains("if (!Settings.rootGranted) return"))
         assertTrue(src("service/engine/RootShell.kt").contains("if (ok) app.sabbaq.Settings.rootGranted = true"))
-        val keeper = (src("service/KeeperService.kt") + "\n" + src("service/KeeperNotifications.kt"))
-        assertTrue(keeper.contains("A11yRestore.tryRestore(this)"))
+        val keeper = (src("service/KeeperService.kt") + "\n" + src("service/KeeperNotifications.kt") + "\n" + src("service/KeeperHealthMonitor.kt"))
+        assertTrue(keeper.contains("A11yRestore.tryRestore(k)"))
         assertTrue("the ongoing notification tells the truth", keeper.contains("a11yOff -> (if (LocaleManager.isArabic()) \"سبّاق متوقف: إمكانية الوصول مطفأة\""))
         assertTrue(keeper.contains("\"a11y_off\"") && keeper.contains("\"a11y_back\""))
     }

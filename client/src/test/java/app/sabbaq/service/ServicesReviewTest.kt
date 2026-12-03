@@ -60,7 +60,7 @@ class ServicesReviewTest {
 
     /** #3: every built-in read off the booked path counts a throw against the live policy (readerFailed), with its path. */
     @Test fun s03_every_reader_path_feeds_the_policy_fallback() {
-        val safeRead = body(host, "private fun <T> safeRead(")
+        val safeRead = body(host, "internal fun <T> safeRead(")
         assertTrue("EnginePolicyRepository.readerFailed(e)" in safeRead && "reader_throw:\$path" in safeRead)
         assertTrue("return safeRead(path, builtIn)" in body(host, "private fun readScreen("))
         for (path in listOf("subtree", "root", "delay", "retry", "late")) assertTrue(path, "path = \"$path\"" in host)

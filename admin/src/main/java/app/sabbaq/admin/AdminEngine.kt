@@ -936,6 +936,8 @@ object AdminEngine {
         "trip.jeeny_end" to "وضع الرحلة: جيني «إنهاء الاتصال»",
         "trip.jeeny_offline" to "وضع الرحلة: جيني أصبح غير متاح",
         "trip.jeeny_menu" to "وضع الرحلة: جيني زر القائمة",
+        "trip.petra_go_online" to "بعد الرحلة: بترا زر العودة متاحًا",
+        "trip.jeeny_go_online" to "بعد الرحلة: جيني زر العودة متاحًا",
         "maps.jeeny" to "الخريطة: زر الاتجاهات في جيني",
         "maps.petra" to "الخريطة: زر التنقل في بترا",
         "maps.google" to "الخريطة: كلمة «جوجل» في بترا",

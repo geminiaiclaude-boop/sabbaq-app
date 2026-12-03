@@ -62,7 +62,7 @@ class AuditReport02Test {
         assertTrue("if (!allowed()) { finish(run, other, false); return }" in t)
         assertTrue("if (!allowed()) { comeBack(run, other, false, 0); return }" in t)
         val h = (src("app/sabbaq/service/engine/EngineHost.kt") + "\n" + src("app/sabbaq/service/engine/EngineHostRemote.kt"))
-        assertTrue("allowed = { allowed() })" in h)
+        assertTrue("allowed = { allowed() }, onRearmed" in h)
         assertTrue("!allowed() -> Unit" in h)
         assertTrue("accepted != null && allowed() && config().tripModeEnabled" in h)
         val watched = h.substringAfter("fun onWatchedEvent(").substringBefore("\n    }")
@@ -195,7 +195,7 @@ class AuditReport02Test {
         assertTrue("getEnabledAccessibilityServiceList" in p)
         assertTrue("AndroidSettings.Secure.ACCESSIBILITY_ENABLED" in p)
         assertTrue("DeviceHealthProbe.accessibilityEnabled(context)" in src("app/sabbaq/service/A11yLostAlert.kt"))
-        assertTrue("DeviceHealthProbe.accessibilityEnabled(this)" in (src("app/sabbaq/service/KeeperService.kt") + "\n" + src("app/sabbaq/service/KeeperNotifications.kt")))
+        assertTrue("DeviceHealthProbe.accessibilityEnabled(k)" in src("app/sabbaq/service/KeeperHealthMonitor.kt"))
     }
 
     /** M-14: a sentence's cut-off counts from its start, and a missing voice binds no engine with every sentence. */
