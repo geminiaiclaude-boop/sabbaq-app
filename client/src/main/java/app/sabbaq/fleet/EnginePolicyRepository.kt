@@ -98,6 +98,18 @@ object EnginePolicyRepository {
         // 279 #136): three of them dropped a working policy, and its remote fixes, from the phone for a week.
         if (error != null && transient(error)) return
         if (!failures.record(policy.version, SystemClock.elapsedRealtime())) return
+        // The part published from afar goes first (Gemini 279 #136): with screen profiles, those alone are left out and the
+        // rest of the policy (its words, waits and switches) stays; a policy that still fails after that goes whole.
+        if (policy.profiles.isNotEmpty()) {
+            val stripped = withoutProfiles(currentRaw)
+            synchronized(this) {
+                if (current.version != policy.version) return
+                switchTo(policy.copy(profiles = emptyList()), stripped)
+            }
+            announce(current)
+            TelemetryRepository.trace(TelemetryStage.UPDATE_STATE, "policy_profiles_dropped", detail = "v=${policy.version}")
+            return
+        }
         val now = System.currentTimeMillis()
         // Readers fail on several threads at once: the list is read and replaced under one lock, so no block is lost
         // to another thread's write (audit A2-19), and a refresh cannot apply the version between (audit A4-18).
@@ -113,6 +125,13 @@ object EnginePolicyRepository {
         announce(EnginePolicy.DEFAULT)
         TelemetryRepository.trace(TelemetryStage.UPDATE_STATE, "policy_dropped_local", detail = "v=${policy.version}")
     }
+
+    /** The served policy without its screen profiles, for the remote engine to parse as the phone reads it. */
+    internal fun withoutProfiles(raw: String): String = runCatching {
+        val o = kotlinx.serialization.json.Json.parseToJsonElement(raw) as kotlinx.serialization.json.JsonObject
+        val body = o["body"] as kotlinx.serialization.json.JsonObject
+        kotlinx.serialization.json.JsonObject(o + ("body" to kotlinx.serialization.json.JsonObject(body - "profiles"))).toString()
+    }.getOrDefault(raw)
 
     /** Android's own passing failures of a window or a node, not the reader's. */
     internal fun transient(error: Throwable): Boolean {
@@ -185,7 +204,9 @@ internal class ReaderFailures(private val windowMs: Long, private val limit: Int
  * blocked for this build for a week from now.
  */
 internal object PolicyBlocklist {
-    const val TTL_MS = 7L * 24 * 60 * 60_000L
+    // A day, not a week (Gemini 279 #136): the server's fixed version comes as a new number anyway, and a policy
+    // dropped by a fault of the phone's own comes back the next day.
+    const val TTL_MS = 24L * 60 * 60_000L
 
     data class Entry(val version: Int, val versionCode: Int, val untilMs: Long)
 

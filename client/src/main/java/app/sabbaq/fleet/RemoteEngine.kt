@@ -224,7 +224,8 @@ object RemoteEngine {
                 val ride = readNow(a, app, null, 2400, screen, minutesSettled = true, collectAddresses = false, timeoutMs = 2000)?.ride
                 if (ride?.acceptNode == null || ride.price == null) return fail("selftest_${app.name.lowercase()}")
             }
-            // Warm, then measured for the report only: speed never keeps a live package from reading.
+            // Warm, then measured: a live package slower than MAX_MEDIAN_MS on the made-up screens reads in shadow
+            // instead (Gemini 279 #139), so a slow package never holds the phone's taps; the built-in reader decides.
             repeat(3) { for ((app, screen) in ReaderWarmup.screens) readNow(a, app, null, 2400, screen, true, false, 2000) }
             val times = ArrayList<Long>()
             repeat(3) { for ((app, screen) in ReaderWarmup.screens) {
@@ -237,7 +238,9 @@ object RemoteEngine {
             // package the policy went back to can still load.
             if (wanted != ref) { close("withdrawn"); return }
             a.testing = false
-            liveHere = ref.live
+            val tooSlow = ref.live && median > MAX_MEDIAN_MS
+            if (tooSlow) report("rc_too_slow", "v=${ref.version},ms=$median")
+            liveHere = ref.live && !tooSlow
             reloadGapMs = RELOAD_FIRST_MS
             selfTests.reset()
             loadedAtMs = SystemClock.elapsedRealtime()
@@ -602,6 +605,9 @@ object RemoteEngine {
     private fun onMainThread(): Boolean = android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
 
     private fun quote(s: String): String = json.encodeToString(JsonPrimitive.serializer(), JsonPrimitive(s))
+
+    /** The slowest median read a live package may have on the made-up screens before it reads in shadow only. */
+    const val MAX_MEDIAN_MS = 25L
 
     private fun report(reason: String, detail: String) {
         runCatching { TelemetryRepository.trace(TelemetryStage.UPDATE_STATE, reason, detail = detail.take(96)) }
