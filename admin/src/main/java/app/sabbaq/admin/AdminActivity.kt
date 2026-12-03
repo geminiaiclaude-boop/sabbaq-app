@@ -143,12 +143,12 @@ class AdminActivity : AppCompatActivity() {
     private fun openInboxIfAsked(intent: android.content.Intent?) {
         if (intent?.getBooleanExtra(AdminInboxJob.EXTRA_OPEN_INBOX, false) != true) return
         intent.removeExtra(AdminInboxJob.EXTRA_OPEN_INBOX)
-        // A notice naming a page opens that page instead of the inbox (audit 18 M4).
-        intent.getStringExtra(AdminDeepLink.EXTRA_TARGET)?.let { target ->
-            intent.removeExtra(AdminDeepLink.EXTRA_TARGET)
-            AdminDeepLink.open(target)
-            if (AdminDeepLink.pending != null) return
-        }
+        // The notice is read on the server once the panel is open, and opens its place, or the notices page (0208).
+        intent.getStringExtra(AdminDeepLink.EXTRA_NOTICE_ID)?.let { AdminDeepLink.pendingRead = it }
+        intent.removeExtra(AdminDeepLink.EXTRA_NOTICE_ID)
+        val target = intent.getStringExtra(AdminDeepLink.EXTRA_TARGET)
+        intent.removeExtra(AdminDeepLink.EXTRA_TARGET)
+        AdminDeepLink.open(target)
         inboxRequests.intValue += 1
     }
 
@@ -227,7 +227,9 @@ class AdminActivity : AppCompatActivity() {
                     isAuthenticated = session.route == AdminRoute.PANEL && panelOpen,
                     panel = app.sabbaq.ui.ShellPanel(stringResource(R.string.ad_shell_badge), stringResource(R.string.ad_shell_title),
                         stringResource(R.string.ad_shell_section), stringResource(R.string.ad_shell_logout_text), stringResource(R.string.ad_shell_logout_btn)),
-                    notificationRequests = inboxRequests.intValue,
+                    // The administration's own notices page and count, not the drivers' inbox (0208).
+                    inboxUnread = AdminDeepLink.unread,
+                    onOpenInbox = { AdminDeepLink.alertsOpen = true },
                 ) {
                     when (session.route) {
                         AdminRoute.RESUMING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

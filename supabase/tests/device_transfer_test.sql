@@ -456,3 +456,7 @@ reset role; select set_config('request.jwt.claim.sub', '', false); select set_co
 \ir maps_upload_key_test.sql
 reset role; select set_config('request.jwt.claim.sub', '', false); select set_config('request.path', '', false);
 \ir gemini279_server_test.sql
+reset role; select set_config('request.jwt.claim.sub', '', false); select set_config('request.path', '', false);
+\ir admin_notices_test.sql
+reset role; select set_config('request.jwt.claim.sub', '', false); select set_config('request.path', '', false);
+\ir autoheal_handoff_test.sql

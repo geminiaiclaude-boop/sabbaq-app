@@ -13,7 +13,6 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import app.sabbaq.LocaleManager
 import app.sabbaq.network.SupabaseClient
-import app.sabbaq.notifications.NotificationCenter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -108,7 +107,7 @@ class AdminInboxJob : JobService() {
             override fun hasSavedSession() = SupabaseClient.hasSavedSession()
             override suspend fun resume() = SupabaseClient.resumeWithoutLicence().getOrNull()
             override suspend fun isAdmin() = AdminNetwork.access().getOrNull()
-            override suspend fun refreshInbox() = NotificationCenter.refresh()
+            override suspend fun refreshInbox() = AdminAlerts.load(unreadOnly = true).onSuccess { latest = it.items }.isSuccess
             // Ended in the background (refused session, no longer an administrator): the shown notices, which can name a
             // driver or an amount, go with it, as at a sign-out (Gemini 279 #180).
             override fun cancel() = signedOut(context)
@@ -143,25 +142,29 @@ class AdminInboxJob : JobService() {
             val alerted = prefs.getString(KEY_ALERTED, null)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty()
             val seen = alerted.toHashSet()
             val recent = System.currentTimeMillis() - MAX_AGE_MS
-            val fresh = NotificationCenter.state.value.items
-                .filter { !it.read && it.fromServer && it.id !in seen && it.createdAtEpochMs >= recent }
+            val fresh = latest
+                .filter { !it.read && it.id !in seen && (it.createdAt?.toEpochMilli() ?: 0L) >= recent }
                 .take(MAX_PER_RUN)
             if (fresh.isEmpty()) return
             // Tagged by the notice's own id: two notices never replace each other (a 12-bit hash of the id could).
-            fresh.forEach { post(context, it.id, it.title, it.body) }
+            fresh.forEach { post(context, it.id, it.title, it.body, AdminAlerts.destination(it)) }
             prefs.edit().putString(KEY_ALERTED, (alerted + fresh.map { it.id }).distinct().takeLast(200).joinToString("\n")).apply()
         }
 
+        /** The unread notices the last run read (0208), raised by [raiseNew]. */
+        @Volatile private var latest: List<AdminAlert> = emptyList()
+
         internal fun requestCode(tag: String): Int = BASE_ID + (tag.hashCode() and 0x3FFF_FFFF) % 1_000_000
 
-        private fun post(context: Context, tag: String, title: String, body: String) {
+        private fun post(context: Context, tag: String, title: String, body: String, destination: String?) {
             val ctx = context.applicationContext
             val manager = ctx.getSystemService(NotificationManager::class.java) ?: return
             val ar = LocaleManager.isArabic()
             manager.createNotificationChannel(NotificationChannel(CHANNEL_ID,
                 if (ar) "رسائل الإدارة" else "Administration messages", NotificationManager.IMPORTANCE_HIGH))
             val intent = Intent(ctx, AdminActivity::class.java).putExtra(EXTRA_OPEN_INBOX, true)
-                .putExtra(AdminDeepLink.EXTRA_TARGET, AdminDeepLink.targetOf(title))
+                .putExtra(AdminDeepLink.EXTRA_TARGET, destination)
+                .putExtra(AdminDeepLink.EXTRA_NOTICE_ID, tag)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             // One request code per notice (Gemini 279 #180): with one code for all, FLAG_UPDATE_CURRENT gave every shown
             // notice the last one's target.

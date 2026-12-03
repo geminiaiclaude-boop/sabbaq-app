@@ -657,6 +657,9 @@ fun SabbaqShell(
     onOpenLogin: () -> Unit = {},
     logoutRequests: Int = 0,
     notificationRequests: Int = 0,
+    /** An app's own inbox: the bell shows [inboxUnread] and opens it, and the drivers' sheet is not used. */
+    inboxUnread: Int? = null,
+    onOpenInbox: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
@@ -767,8 +770,8 @@ fun SabbaqShell(
                     showBell = isAuthenticated,
                     unreadSupport = support.unread,
                     onOpenSupport = { onOpenDriverDestination(DriverDestination.Support) },
-                    unreadNotifications = if (NotificationCenter.belongsToCurrentAccount(inbox)) NotificationInbox.unread(inbox) else 0,
-                    onOpenNotifications = { showNotifications = true },
+                    unreadNotifications = inboxUnread ?: if (NotificationCenter.belongsToCurrentAccount(inbox)) NotificationInbox.unread(inbox) else 0,
+                    onOpenNotifications = { onOpenInbox?.invoke() ?: run { showNotifications = true } },
                 )
             }
         ) { insets ->

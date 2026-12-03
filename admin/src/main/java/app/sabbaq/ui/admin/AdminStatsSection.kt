@@ -48,7 +48,7 @@ import app.sabbaq.ui.SabbaqTone
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) {
+internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit, focus: String? = null, onFocused: () -> Unit = {}) {
     val ar = LocaleManager.isArabic()
     var days by rememberSaveable { mutableIntStateOf(7) }
     // "" until the period's builds are known, then a build's name or StatsTabs.FLEET.
@@ -100,7 +100,21 @@ internal fun AdminStatsSection(session: AdminSession, go: (HomeTarget) -> Unit) 
     // The measures once per answer, not on every redraw (MED-02).
     val shown = stats?.takeIf { it.version == asked }
     val measures = remember(shown) { shown?.let { AppStats.measures(it) }.orEmpty() }
-    LazyColumn(Modifier.fillMaxSize().testTag("admin-stats"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // A notice that opens a card (0208): the fleet's tab, which holds the server's and the self-repair's cards, then the
+    // list walked to the card by its key once it is drawn (its data comes after the tab).
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(focus) { if (focus != null && tab != app.sabbaq.admin.StatsTabs.FLEET) tab = app.sabbaq.admin.StatsTabs.FLEET }
+    LaunchedEffect(focus, autoheal, server, shown) {
+        val key = focus ?: return@LaunchedEffect
+        val total = listState.layoutInfo.totalItemsCount
+        for (i in 0 until total) {
+            listState.scrollToItem(i)
+            if (listState.layoutInfo.visibleItemsInfo.firstOrNull()?.key == key) { onFocused(); return@LaunchedEffect }
+        }
+        // Not drawn yet (its load is pending): the next load runs this again; the top meanwhile.
+        listState.scrollToItem(0)
+    }
+    LazyColumn(Modifier.fillMaxSize().testTag("admin-stats"), state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "period") {
             androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {

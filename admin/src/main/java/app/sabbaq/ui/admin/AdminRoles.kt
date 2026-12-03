@@ -90,6 +90,8 @@ object AdminRoles {
             HomeTarget.LoginProblems -> AdminSection.DIAGNOSIS in sections
             HomeTarget.Journey -> AdminSection.STATS in sections || AdminSection.DRIVERS in sections && can(role, Ability.JOURNEY)
             is HomeTarget.SupportId -> AdminSection.DIAGNOSIS in sections
+            is HomeTarget.StatsCard -> AdminSection.STATS in sections
+            HomeTarget.StuckDrivers -> AdminSection.DRIVERS in sections && can(role, Ability.JOURNEY)
         }
     }
 

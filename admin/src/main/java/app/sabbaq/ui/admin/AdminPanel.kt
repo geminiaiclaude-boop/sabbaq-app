@@ -339,6 +339,8 @@ private fun AdminWorkspace(session: AdminSession) {
     var homeLoading by remember { mutableStateOf(false) }
     var homeReload by remember { mutableIntStateOf(0) }
     var supportUnread by remember { mutableStateOf<Int?>(null) }
+    // The statistics card a notice opened (AdminDeepLink.STATS_*), scrolled to once its section shows it.
+    var statsFocus by rememberSaveable { mutableStateOf<String?>(null) }
     val open: (AdminRequest) -> Unit = { next ->
         request = next
         AdminRequestTick.n++
@@ -363,6 +365,8 @@ private fun AdminWorkspace(session: AdminSession) {
             HomeTarget.LoginProblems -> open(AdminRequest.LoginHealth)
             HomeTarget.Journey -> open(AdminRequest.OpenJourney(app.sabbaq.admin.DriverJourneys.NEW))
             is HomeTarget.SupportId -> open(AdminRequest.DiagnoseSupportId(target.id))
+            is HomeTarget.StatsCard -> { section = AdminSection.STATS; statsFocus = target.key }
+            HomeTarget.StuckDrivers -> open(AdminRequest.OpenJourney(app.sabbaq.admin.DriverJourneys.ACTIVE))
         }
     }
     // Only what the role can use (0124); a section asked for outside it shows the home page.
@@ -385,7 +389,20 @@ private fun AdminWorkspace(session: AdminSession) {
     // A tapped notice that names a place opens it once the panel is open (audit 18 M4, §8.5).
     val deepLink = app.sabbaq.admin.AdminDeepLink.pending
     LaunchedEffect(deepLink, session.locked) {
-        if (deepLink != null && session.locked == null) { app.sabbaq.admin.AdminDeepLink.pending = null; if (AdminRoles.reaches(session.role, deepLink)) go(deepLink) }
+        if (deepLink != null && session.locked == null) {
+            app.sabbaq.admin.AdminDeepLink.pending = null
+            app.sabbaq.admin.AdminDeepLink.alertsOpen = false
+            // A place this role cannot open shows the notices page instead, never nothing.
+            if (AdminRoles.reaches(session.role, deepLink)) go(deepLink) else app.sabbaq.admin.AdminDeepLink.alertsOpen = true
+        }
+    }
+    // A tapped phone notice is read on the server once the panel is open (0208).
+    val pendingRead = app.sabbaq.admin.AdminDeepLink.pendingRead
+    LaunchedEffect(pendingRead, session.locked) {
+        if (pendingRead != null && session.locked == null) {
+            app.sabbaq.admin.AdminDeepLink.pendingRead = null
+            app.sabbaq.admin.AdminAlerts.markRead(listOf(pendingRead))
+        }
     }
 
     // One poll feeds the home page and every badge, in every section.
@@ -408,6 +425,10 @@ private fun AdminWorkspace(session: AdminSession) {
                 // A role changed by a full administrator reaches this panel within the poll (audit 20 §8.15): its sections
                 // follow it without signing out; a removed administrator is refused by the next call and leaves.
                 if (failures == 0) AdminRepository.myRole().getOrNull()?.let { AdminRoles.of(it) }?.takeIf { it != session.role }?.let { session.role = it }
+                // The bell's count from the same poll (0208): the server's unread, whatever was dismissed on the phone.
+                if (failures == 0) app.sabbaq.admin.AdminAlerts.load(limit = 1, unreadOnly = true).getOrNull()?.let {
+                    app.sabbaq.admin.AdminDeepLink.unread = it.unread["all"] ?: 0
+                }
                 // Failing (offline, a server down): asked again less often, up to five minutes; back to every 30 s once it answers.
                 delay((HOME_POLL_MILLIS shl failures.coerceAtMost(4)).coerceAtMost(300_000L))
             }
@@ -463,13 +484,23 @@ private fun AdminWorkspace(session: AdminSession) {
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
+            // The notices page over the section (the shell's bell or a tapped notice of no place); back closes it.
+            if (app.sabbaq.admin.AdminDeepLink.alertsOpen) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    AdminAlertsPage(session, onOpen = { target ->
+                        app.sabbaq.admin.AdminDeepLink.alertsOpen = false
+                        go(target)
+                    }, onClose = { app.sabbaq.admin.AdminDeepLink.alertsOpen = false })
+                }
+                return@Box
+            }
             val consume: () -> AdminRequest? = { request.also { request = null } }
             // Each section and part keeps its saved drafts while another one is open (review admin #14, #19).
             val pages = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
             pages.SaveableStateProvider(shownSection.name) { when (shownSection) {
                 AdminSection.HOME -> AdminHomeSection(h, homeFailure, homeLoading, onRefresh = { homeReload++ }, go = go, role = session.role,
                     onLockNow = { session.lock(if (ar) "أُقفلت اللوحة." else "The panel is locked.") })
-                AdminSection.STATS -> AdminStatsSection(session, go)
+                AdminSection.STATS -> AdminStatsSection(session, go, focus = statsFocus, onFocused = { statsFocus = null })
                 AdminSection.DRIVERS -> AdminDriversSection(session, consume, open)
                 AdminSection.PAYMENTS -> Column(Modifier.fillMaxSize()) {
                     val payParts = AdminRoles.paymentsParts(session.role)

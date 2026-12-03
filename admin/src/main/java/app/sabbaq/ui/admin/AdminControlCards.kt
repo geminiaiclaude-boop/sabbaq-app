@@ -101,6 +101,10 @@ internal sealed interface HomeTarget {
     data object LoginProblems : HomeTarget
     data object Journey : HomeTarget
     data class SupportId(val id: String) : HomeTarget
+    /** A card of «الإحصائيات», by its key (a notice of the self-repair or the server opens it; 0208). */
+    data class StatsCard(val key: String) : HomeTarget
+    /** The subscribers and trials who stopped, on the drivers' journey page. */
+    data object StuckDrivers : HomeTarget
 }
 
 /**

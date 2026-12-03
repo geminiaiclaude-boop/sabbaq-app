@@ -1426,4 +1426,27 @@
     <string name="ad_golden_saved">Golden sample saved: no draft that reads it otherwise is saved.</string>
     <string name="ad_golden_failed">Could not save the golden sample.</string>
     <string name="ad_replay_false_offers">%1$d screens that are no offer would be read as offers (a tap where there is no offer).</string>
+    <string name="an_title">Administration notices</string>
+    <string name="an_subtitle">Everything the server told you, kept 90 days even when cleared from the phone. A tap opens its place.</string>
+    <string name="an_tab_all">All</string>
+    <string name="an_tab_unread">Unread</string>
+    <string name="an_cat_autoheal">Engine repair</string>
+    <string name="an_cat_engine">Remote engine</string>
+    <string name="an_cat_payments">Payments</string>
+    <string name="an_cat_support">Support</string>
+    <string name="an_cat_drivers">Drivers</string>
+    <string name="an_cat_system">Server</string>
+    <string name="an_cat_other">Other</string>
+    <string name="an_mark_all">Mark all read</string>
+    <string name="an_older">Older notices</string>
+    <string name="an_empty">No notices here.</string>
+    <string name="an_empty_unread">Nothing unread.</string>
+    <string name="an_load_failed">Could not load the notices. Check the connection.</string>
+    <string name="an_open_place">open its place</string>
+    <string name="an_mark_read">mark read</string>
+    <string name="an_opens_place">opens its place</string>
+    <string name="an_ago_now">now</string>
+    <string name="an_ago_min">%1$d min ago</string>
+    <string name="an_ago_hour">%1$d h ago</string>
+    <string name="an_ago_day">%1$d d ago</string>
 </resources>
