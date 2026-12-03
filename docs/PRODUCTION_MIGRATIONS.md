@@ -203,3 +203,10 @@ with the header `x-ops-token` (a free cron service, or a GitHub Actions schedule
 - 0208_admin_notices (SHA-256 بنهايات LF يبدأ fae2e4cc94f9): وجهة لكل إشعار مدير (`admin_target`) بمحفّز على كل إدراج، فكل مُرسِل مربوط بلا تعديله؛ `my_admin_notices` و`my_admin_notices_read`. تحقق بعده: الإشعارات الـ66 المحفوظة للمدراء كلها بوجهة (system 24، drivers 16، engine 14، autoheal 12)، ولا واحد بلا وجهة.
 - 0209_autoheal_handoff (يبدأ 9be1fd332ba2): انتهاء الكاتب الآلي بلا ملف شاشة، أو عدم إجابته 20 دقيقة، يصير طلب إصلاح «waiting» مع إشعار يفتح بطاقته؛ مهمة `autoheal_unanswered` كل 10 دقائق. الكاتب على الإنتاج ما زال `claude_code`، فلا يتغير شيء حتى يُحوَّل.
 - لا يمسّان النسخ المنشورة: عمود جديد لا تقرؤه، والدوال الجديدة لتطبيق الإدارة الجديد.
+
+## 2026-12-03 — دالة `engine-autoheal` v2 مع `engine_bundle.js`، والكاتب الآلي (إذن المالك: «إصلاح آلي بلا مفتاح»)
+
+- الملفات (SHA-256 بنهايات LF): index.ts 3c29304150d2da1f، negatives.json 1c3f8ebb8d58ced2، engine_bundle.js 057a54fa55b73ecb (2,041,083 بايت، `scripts/engine_js/autoheal_bundle.sh` من الإيداع ab7c9413)، _shared/http.ts 12927e63d216df04. قبله: اختبارات دوال Edge 43 خضراء.
+- النقل: الملف أكبر من أداة MCP، وكروم على جهاز المالك لا يصل الخادم؛ فنُقلت عبر ثلاثة gists سرّية مؤقتة (أقل من 1 م.ب لكل منها لأن واجهة GitHub تقطع ما فوقه)، وطابقت بصماتها الأربع داخل صفحة لوحة Supabase، ثم حُذفت الـgists قبل النشر، ونُشرت بواجهة `v1/projects/…/functions/deploy` بجلسة اللوحة (verify_jwt مطفأ كما كان، `static_patterns` للملفين).
+- تحقق حي: GET = 405، وبلا سر = 401. لم تُشغَّل الدالة على نسخة حقيقية بعد: أول طلب إصلاح يثبت تحميل `engine_bundle.js` داخل الدالة؛ إن فشل لأي سبب تُحال النسخة إلى Claude Code (0209) ولا تضيع.
+- الكاتب: `private.autoheal_settings.writer = 'edge'` (كان `claude_code`)، مسجّل في التدقيق `set_feature_switch autoheal_edge_writer`. يُرجع من «الإعدادات ← المفاتيح».
