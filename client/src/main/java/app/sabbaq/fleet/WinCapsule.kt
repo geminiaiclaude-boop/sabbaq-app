@@ -24,7 +24,7 @@ object WinCapsule {
     private const val KEY_PENDING_AT = "pending_at"
     /** A locked accept older than this is not shown at the unlock: it is no news any more. */
     private const val PENDING_MAX_MS = 12 * 60 * 60_000L
-    private val main = Handler(Looper.getMainLooper())
+    private val main by lazy { Handler(Looper.getMainLooper()) }
     private var shown: View? = null
 
     /** The line for an accept: the fare in its currency and the tap's time, each when known. */

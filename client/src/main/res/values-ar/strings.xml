@@ -1452,8 +1452,8 @@
     <string name="privacy_none_saved">لا توجد نسخة محفوظة على الجوال بعد: اتصل بالإنترنت مرة وافتحها ثانية، أو افتحها في المتصفح.</string>
     <string name="privacy_open_browser">فتح في المتصفح</string>
     <string name="privacy_close">إغلاق</string>
-    <string name="pay_pending_title">حسابك بانتظار التفعيل</string>
-    <string name="pay_pending_lead">لم يُفعَّل حسابك بعد. يُفعَّل حين تقبل الإدارة تحويلك، أو تُدخل كود تفعيل، أو تمنحك الإدارة أيامًا.</string>
+    <string name="pay_account_pending_title">حسابك بانتظار التفعيل</string>
+    <string name="pay_account_pending_lead">لم يُفعَّل حسابك بعد. يُفعَّل حين تقبل الإدارة تحويلك، أو تُدخل كود تفعيل، أو تمنحك الإدارة أيامًا.</string>
     <string name="afe_high_yield">إنقاذ عند عائد ساعي</string>
     <string name="afe_high_yield_note">رحلة بولت يبلغ صافي عائدها في الساعة هذا الرقم تُقبل ولو كانت أجرتها دون حدّك أو وقتها فوقه؛ وتبقى الاستثناءات والمناطق والدفع والتقييم. الفارغ أو الصفر يطفئه.</string>
     <string name="goal_other_currency">وأيضًا اليوم: %1$s</string>

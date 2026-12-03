@@ -10,7 +10,7 @@ import app.sabbaq.core.engine.EngineConfig
  */
 data class SharedPlacesBox(val minLat: Double, val minLng: Double, val maxLat: Double, val maxLng: Double) {
     /** The same box over and over keeps its «since»; coordinates to 0.01° (about 1 km). */
-    val key: String get() = listOf(minLat, minLng, maxLat, maxLng).joinToString(",") { (Math.round(it * 100) / 100.0).toString() }
+    val key: String get() = listOf(minLat, minLng, maxLat, maxLng).joinToString(",") { (kotlin.math.round(it * 100) / 100.0).toString() }
 
     companion object {
         const val MARGIN_DEG = 0.05

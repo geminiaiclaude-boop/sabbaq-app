@@ -16,7 +16,7 @@ class TapSession {
         data class Unsent(val pending: PendingRide, val methods: List<String>?, val profileId: String?, val held: Boolean) : State()
     }
 
-    @Volatile var state: State = State.Idle
+    @app.sabbaq.core.Shared var state: State = State.Idle
         private set
 
     /** A tap starts: its own methods, nothing of the previous tap. */

@@ -349,7 +349,7 @@ private fun DriverTableRow(row: AdminDriverRow, onClick: () -> Unit) {
 
 /** The driver page's reads started with its detail, for its cards to take. */
 internal class DriverPrefetch(
-    val journey: kotlinx.coroutines.Deferred<Result<app.sabbaq.admin.DriverJourney>>?,
+    val journey: kotlinx.coroutines.Deferred<Result<app.sabbaq.admin.DriverJourney?>>?,
     val notes: kotlinx.coroutines.Deferred<Result<List<AdminRepository.DriverNote>>>,
 )
 

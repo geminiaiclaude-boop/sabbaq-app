@@ -202,6 +202,7 @@ class Gemini279ProfileHistoryTest {
 
 /** #195 (audit 19 N-07): a date picked on the calendar becomes the day offset the server takes; a time reads back. */
 class Gemini279SendPickerTest {
+    private fun src(path: String) = File(File("..").canonicalFile, path).readText()
     @Test fun n195_picked_date_and_time() {
         val today = java.time.LocalDate.of(2026, 12, 2)
         assertEquals(0, app.sabbaq.ui.admin.SendTime.dayOffset(today, today))

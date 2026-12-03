@@ -11,7 +11,7 @@ import org.junit.Test
 
 /** Gemini's unified review (279 items), the shared engine. */
 class Gemini279CoreTest {
-    private class Btn : UiNode {
+    internal class Btn : UiNode {
         override val text: String = "قبول"
         override val description: String? = null
         override val viewId: String? = null
@@ -497,7 +497,7 @@ class Gemini279LexiconCacheTest {
 
     /** #269: a trip earning past the rescue line passes the fare and time limits, never an exclusion; no trip, no rescue. */
     @Test fun n269_high_yield_rescue() {
-        val btn = Btn()
+        val btn = Gemini279CoreTest.Btn()
         val strict = EngineConfig(priceEnabled = true, minPrice = 30.0, timeEnabled = true, maxTime = 5, highYieldRescueHourly = 80.0)
         // 20 SAR for a 10-minute trip and a 6-minute way: 75/hour - below the line; 12 minutes in all: 100/hour.
         val below = ParsedRide(price = 20.0, minutes = 6, tripMinutes = 10, acceptNode = btn)
@@ -533,7 +533,7 @@ class Gemini279LexiconCacheTest {
     /** #247: an unconfirmed tap's cause from the screen, and the destination the log keeps. */
     @Test fun n247_unconfirmed_causes_and_the_destination_kept() {
         val p = EnginePolicy.DEFAULT
-        val withButton: UiNode = Btn()
+        val withButton: UiNode = Gemini279CoreTest.Btn()
         assertEquals(UnconfirmedCause.GESTURE_REFUSED, UnconfirmedCause.of(true, true, withButton, true, p))
         assertEquals(UnconfirmedCause.WINDOW_CHANGED, UnconfirmedCause.of(true, false, withButton, false, p))
         assertEquals(UnconfirmedCause.CLICK_NO_OP, UnconfirmedCause.of(true, false, withButton, true, p))

@@ -15,7 +15,7 @@ class ReviewWiringTest {
 
     @Test fun accepted_texts_know_the_ride_app() {
         assertTrue(src("service/SabbaqA11yService.kt").contains("postAcceptedRide(fare, km, provider)"))
-        assertTrue(src("service/SabbaqA11yService.kt").contains("OfferEvents.accepted(fare, km, provider)"))
+        assertTrue(src("service/SabbaqA11yService.kt").contains("OfferEvents.accepted(fare, km, provider, p.reportDestination)"))
         assertTrue(src("service/NotificationAccepts.kt").contains("postAcceptedRide(amount, null, \"jeeny\")"))
     }
 

@@ -19,7 +19,8 @@ object SampleReplay {
         val depth: Int,
         override val description: String? = null,
         /** The parent's index in the sample (audit A1-22), -1 when the sample does not say (samples before it). */
-        val parent: Int = -1,
+        // Its own name in JavaScript: «parent» is the node's parent() there too.
+        @kotlin.js.JsName("parentIndex") val parent: Int = -1,
     ) : UiNode {
         internal var parentNode: Node? = null
         internal val kids = ArrayList<Node>()

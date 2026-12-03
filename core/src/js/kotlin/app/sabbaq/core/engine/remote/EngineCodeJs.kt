@@ -48,13 +48,13 @@ fun engineRead(app: String, appVersion: String?, screenHeight: Int, treeJson: St
  * The server's writer tries it, through [engineProfileGate], before it asks a model.
  */
 @JsExport
-fun engineProfileDraft(app: String, version: String, samplesJson: String): String = runCatching {
+fun engineProfileDraft(rideApp: String, version: String, samplesJson: String): String = runCatching {
     val rows = kotlinx.serialization.json.Json.parseToJsonElement(samplesJson) as kotlinx.serialization.json.JsonArray
     val trees = rows.mapNotNull { r ->
         ((r as? kotlinx.serialization.json.JsonObject)?.get("nodes") as? kotlinx.serialization.json.JsonArray)
             ?.let { app.sabbaq.core.engine.SampleReplay.tree(app.sabbaq.core.engine.SampleReplay.nodesOf(it)) }
     }
-    app.sabbaq.core.engine.ProfileDraft.draft(app, version, trees, emptyList())?.toString().orEmpty()
+    app.sabbaq.core.engine.ProfileDraft.draft(rideApp, version, trees, emptyList())?.toString().orEmpty()
 }.getOrElse { "" }
 
 /**

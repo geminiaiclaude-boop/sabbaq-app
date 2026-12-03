@@ -63,7 +63,7 @@ Deno.test("a wrong secret is 401", async () => {
   assert((await handler(post({}, { "x-sabbaq-push": SECRET }))).status === 401, "401");
 });
 
-Deno.test("a broadcast reaches every token, forgets the dead ones 25 at a time, and records ok/total", async () => {
+Deno.test("a broadcast reaches every token, forgets the dead ones in batches under the URL limit, and records ok/total", async () => {
   fake.reset();
   Deno.env.set("FCM_SERVICE_ACCOUNT", await serviceAccount());
   // 1,030 tokens: two pages by key; 60 of them unknown to FCM.
@@ -84,7 +84,8 @@ Deno.test("a broadcast reaches every token, forgets the dead ones 25 at a time, 
     assert((await res.json()).sent === 970, "970 sent");
     assert(pushes === 1030, "every token, both pages");
     const deletes = fake.log.filter((l) => l.op === "in" && l.name === "push_tokens").map((l) => (l.args as unknown[]).length);
-    assert(deletes.length === 3 && deletes.every((n) => n <= 25), "dead tokens in chunks of 25: " + deletes);
+    // Batches by the addresses' length (Gemini 279 #142), not by a count: 60 short test tokens are one delete.
+    assert(deletes.reduce((a, n) => a + n, 0) === 60 && deletes.length >= 1, "every dead token deleted: " + deletes);
     assert(fake.tables.push_tokens.every((t) => String(t.token).startsWith("live")), "dead tokens gone");
     assert(String(fake.tables.push_queue[0].result) === "ok=970/1030", "result recorded");
   } finally { globalThis.fetch = realFetch; }
@@ -208,6 +209,7 @@ Deno.test("dead tokens go in batches under the URL limit", async () => {
   const { byLength } = await import("../push-send/index.ts");
   const long = "t".repeat(4096);
   const batches = byLength([long, long, "a", "b"], 6_000);
-  assert(batches.length === 3, JSON.stringify(batches.map((x: string[]) => x.length)));
+  // The second long address starts a batch, the two short ones fit beside it: [long], [long, a, b].
+  assert(batches.length === 2, JSON.stringify(batches.map((x: string[]) => x.length)));
   assert(batches.every((x: string[]) => x.join(",").length <= 6_000 || x.length === 1));
 });

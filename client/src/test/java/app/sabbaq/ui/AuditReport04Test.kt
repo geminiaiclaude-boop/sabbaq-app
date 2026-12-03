@@ -324,7 +324,7 @@ class AuditReport04Test {
     /** 7.8: touch targets of 48dp, the floating card's state is read, and a row with no action is not a button. */
     @Test fun r7_8_accessibility() {
         assertFalse("Modifier.size(28.dp)) {" in src("app/sabbaq/ui/AdvancedFiltersEditor.kt"))
-        assertTrue("IconButton(onClick = onClick, modifier = Modifier.size(48.dp)" in src("app/sabbaq/ui/ProStepper.kt"))
+        assertTrue("IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp)" in src("app/sabbaq/ui/ProStepper.kt"))
         assertFalse("semantics { contentDescription = name }" in src("app/sabbaq/ui/FleetBanners.kt"))
         assertTrue("if (item.actionLabel.isEmpty()) Modifier" in src("app/sabbaq/ui/SettingsScreen.kt"))
     }

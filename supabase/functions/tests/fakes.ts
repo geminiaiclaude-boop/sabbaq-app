@@ -1,7 +1,10 @@
 // Stand-ins for the Edge functions' imports (import_map.json): the Supabase client and the Anthropic SDK answer from
 // `fake`, which each test fills, and every call is written to `fake.log`. No network, no database.
 type Row = Record<string, unknown>;
-type Answer = { data: unknown; error: unknown };
+// As loose as the real client's answers for an untyped database (supabase-js types them any): the functions read
+// fields of them, and «unknown» refused every read under the type check.
+// deno-lint-ignore no-explicit-any
+type Answer = { data: any; error: any };
 
 export const fake = {
   rpc: (_name: string, _args: Row): Answer => ({ data: null, error: null }),
@@ -87,6 +90,6 @@ export async function load(path: string): Promise<(req: Request) => Promise<Resp
 export const post = (body: unknown, headers: Record<string, string> = {}) =>
   new Request("http://edge.test/", { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
 
-export function assert(cond: unknown, what: string): asserts cond {
+export function assert(cond: unknown, what = ""): asserts cond {
   if (!cond) throw new Error("failed: " + what);
 }

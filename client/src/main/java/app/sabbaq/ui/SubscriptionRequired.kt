@@ -177,7 +177,7 @@ internal fun SubscriptionRequiredPage(snapshot: SubscriptionSnapshot?, onOpenAcc
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(stringResource(when (gap) { AccessGap.CLOSED -> R.string.pay_closed_title; AccessGap.ENDED -> R.string.pay_expired_title; AccessGap.NEVER -> R.string.pay_required_title
-                        AccessGap.PENDING -> R.string.pay_pending_title }),
+                        AccessGap.PENDING -> R.string.pay_account_pending_title }),
                         style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                     val ended = AccessGap.endedAt(snapshot)
                     // Formatted once per date and language, not on every composition (audit 04 7.4).
@@ -193,7 +193,7 @@ internal fun SubscriptionRequiredPage(snapshot: SubscriptionSnapshot?, onOpenAcc
             Text(stringResource(when (gap) {
                 AccessGap.CLOSED -> R.string.pay_closed_body
                 AccessGap.ENDED -> R.string.pay_gap_lead
-                AccessGap.PENDING -> R.string.pay_pending_lead
+                AccessGap.PENDING -> R.string.pay_account_pending_lead
                 AccessGap.NEVER -> when (AccessGap.neverReason(snapshot?.trialEligible, snapshot?.trialEnabled)) {
                     NeverReason.TRIAL_USED -> R.string.pay_never_trial_used
                     NeverReason.TRIAL_OFF -> R.string.pay_never_trial_off

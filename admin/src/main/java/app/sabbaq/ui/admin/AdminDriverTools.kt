@@ -46,7 +46,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 internal fun DriverJourneyCard(session: AdminSession, driverId: String, name: String, phone: String, reload: Int,
-                                prefetched: kotlinx.coroutines.Deferred<Result<DriverJourney>>? = null) {
+                                prefetched: kotlinx.coroutines.Deferred<Result<DriverJourney?>>? = null) {
     val context = LocalContext.current
     var journey by remember(driverId) { mutableStateOf<DriverJourney?>(null) }
     var failed by remember(driverId) { mutableStateOf(false) }

@@ -4,8 +4,9 @@ import { assert, fake, load, post } from "./fakes.ts";
 
 Deno.env.set("SUPABASE_URL", "http://db.test");
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "service");
-const mod = await import("../verify-integrity/index.ts").catch(() => null);
+// Loaded with Deno.serve captured first; the second import is the same module, its server never started.
 const handler = await load("../verify-integrity/index.ts");
+const mod = await import("../verify-integrity/index.ts").catch(() => null);
 const realFetch = globalThis.fetch;
 const TOKEN = "a".repeat(64);
 

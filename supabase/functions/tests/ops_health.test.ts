@@ -8,10 +8,16 @@ const TOKEN = "t".repeat(40);
 const realFetch = globalThis.fetch;
 const call = (token: string) => new Request("http://edge.test/", { method: "POST", headers: { "x-ops-token": token } });
 
-Deno.test("a wrong token is refused before the database is asked", async () => {
+// Since 0164 the database keeps the token's digest alone: a token of the right shape is checked there, and a wrong one
+// never reaches the probe; a token too short to be one is refused before the database.
+Deno.test("a wrong token is refused before the probe", async () => {
   fake.reset(); Deno.env.set("OPS_HEALTH_TOKEN", TOKEN);
+  fake.rpc = (name: string) => ({ data: name === "ops_health_authorized" ? false : {}, error: null });
   assert((await handler(call("x".repeat(40)))).status === 401, "401");
-  assert(fake.log.length === 0, "nothing asked");
+  assert(!fake.log.some((l) => l.name === "ops_health_probe"), "the probe was not asked");
+  fake.reset();
+  assert((await handler(call("short"))).status === 401, "401 short");
+  assert(fake.log.length === 0, "nothing asked for a short token");
 });
 
 Deno.test("a healthy server is 200 and posts nothing", async () => {

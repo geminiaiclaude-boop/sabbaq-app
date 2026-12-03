@@ -22,7 +22,7 @@ class LiveNode(val info: AccessibilityNodeInfo) : UiNode {
 
     override fun bounds(): Bounds {
         cachedBounds?.let { return it }
-        val r = RECT.get() ?: Rect()
+        val r: Rect = RECT.get()
         r.setEmpty()
         runCatching { info.getBoundsInScreen(r) }
         return Bounds(r.left, r.top, r.right, r.bottom).also { cachedBounds = it }
