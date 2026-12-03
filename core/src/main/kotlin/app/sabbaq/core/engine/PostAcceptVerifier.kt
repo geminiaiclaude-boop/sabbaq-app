@@ -76,7 +76,12 @@ object PostAcceptVerifier {
         "i arrived", "start journey", "charge ride", "yes, boarded",
     )
 
-    fun verify(root: UiNode, policy: EnginePolicy = EnginePolicy.DEFAULT, app: RideApp? = null, appVersion: String? = null): PostAcceptOutcome {
+    /**
+     * [profilesOnly]: the frame was read already (Gemini 279 #108), so Bolt's and Petra's reader is not run again on the
+     * same root; only a screen profile's after-tap signals answer, else Inconclusive and the frame's own reading decides.
+     */
+    fun verify(root: UiNode, policy: EnginePolicy = EnginePolicy.DEFAULT, app: RideApp? = null, appVersion: String? = null,
+               profilesOnly: Boolean = false): PostAcceptOutcome {
         // A live screen profile's own after-tap signals decide first (schema 5); the words below stay the floor.
         if (policy.profiles.isNotEmpty()) {
             val height = runCatching { root.bounds().bottom }.getOrDefault(0).takeIf { it > 0 } ?: 2400
@@ -89,6 +94,7 @@ object PostAcceptVerifier {
         // The trip words below are Jeeny's: «نقطة الانطلاق» is on Petra's offer card, so a Bolt or Petra tap is
         // confirmed only by that app's own reader seeing its trip screen.
         if (app == RideApp.BOLT || app == RideApp.PETRA) {
+            if (profilesOnly) return PostAcceptOutcome.Inconclusive
             val height = runCatching { root.bounds().bottom }.getOrDefault(0).takeIf { it > 0 } ?: 2400
             val read = runCatching {
                 if (app == RideApp.BOLT) BoltScreenReader(EngineConfig(policy = policy)).read(root, height)

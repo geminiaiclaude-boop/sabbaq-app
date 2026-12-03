@@ -106,6 +106,8 @@ class OfferFlow(
         isBolt: Boolean = false,
         // Before the outcome callback, which callers pass as a trailing lambda.
         decided: PreDecision? = null,
+        /** The screen profile's after-tap signals alone, for a frame already read (PostAcceptVerifier profilesOnly); null = [verify]. */
+        verifyProfiles: (() -> PostAcceptOutcome)? = null,
         onPendingOutcome: (PendingOutcome) -> Unit,
     ): FlowAction {
         if (isJeeny) learnOfferIds(parsed)
@@ -156,7 +158,12 @@ class OfferFlow(
                     !isJeeny -> {
                         // The frame's own reading of this root is the reader verify() would run again; the walk is
                         // repeated only for a screen profile's after-tap signals (audit 09 P0-1).
-                        val v = if (fromRoot && (parsed == null || config.policy.profiles.isNotEmpty())) verify() else PostAcceptOutcome.Inconclusive
+                        val v = when {
+                            !fromRoot -> PostAcceptOutcome.Inconclusive
+                            parsed == null -> verify()
+                            config.policy.profiles.isNotEmpty() -> (verifyProfiles ?: verify)()
+                            else -> PostAcceptOutcome.Inconclusive
+                        }
                         when {
                             v is PostAcceptOutcome.Confirmed || parsed?.isActiveRide == true ->
                                 PostAcceptOutcome.Confirmed(parsed?.destination?.takeIf { parsed.isActiveRide })

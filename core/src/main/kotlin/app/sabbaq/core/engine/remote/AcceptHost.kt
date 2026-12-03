@@ -72,6 +72,7 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         set(value) { field = value; if (value) frameReadingAt = now() }
     private var frameDirty = false
     private var minutesMissingSinceMs = 0L
+    private var minutesMissingApp: RideApp? = null
     // One confirmation read at a time while a tap waits, as the phone books one read (audit 10 UPG-02): every content
     // event of a card being drawn asked for a whole window read of its own on the phone's two reader threads.
     private var confirmReading = false
@@ -280,7 +281,9 @@ class AcceptHost(private val config: () -> EngineConfig, wallNow: () -> Long = {
         // A window behind another app's only confirms a trip: no offer read there is decided or tapped (audit 10 UPG-05,
         // RideWindow.usable, as on the phone).
         if (!RideWindow.usable(r.s("bg") == "true", ride?.isActiveRide == true)) { ride = null; missReason = null; missDetail = null }
-        minutesMissingSinceMs = if (ride != null) 0L else PartialFrame.minutesMissingSince(minutesMissingSinceMs, missReason, missDetail, now())
+        minutesMissingSinceMs = if (ride != null) 0L else PartialFrame.minutesMissingSince(minutesMissingSinceMs, missReason, missDetail, now(),
+            sameApp = app == minutesMissingApp)
+        minutesMissingApp = app
         val index = HashMap<UiNode, Int>(nodes.size * 2).also { m -> nodes.forEachIndexed { i, n -> m[n] = i } }
         val waiting = flow.pending != null
         if (read.purpose == Purpose.FRAME && !waiting) {

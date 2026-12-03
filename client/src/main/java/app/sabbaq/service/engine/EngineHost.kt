@@ -156,6 +156,8 @@ class EngineHost(
     private var newestDecidedReadStart = 0L
     /** Since when the card on screen shows its accept and fare but no minutes number (PartialFrame.minutesSettled). */
     @Volatile private var minutesMissingSinceMs = 0L
+    /** The ride app whose card [minutesMissingSinceMs] times (Gemini 279 #117). */
+    @Volatile private var minutesMissingPackage: String? = null
     private var lastEventProcessedMs = 0L
     private val busy = app.sabbaq.core.engine.BusyRing()
     private var lastBusyReportMs = 0L
@@ -625,7 +627,9 @@ class EngineHost(
             val miss = result.miss
             // A new frame per redraw must not restart the wait for a minutes number that the card never draws.
             minutesMissingSinceMs = if (result.parsed != null) 0L
-                else PartialFrame.minutesMissingSince(minutesMissingSinceMs, miss?.reason, miss?.detail, SystemClock.elapsedRealtime())
+                else PartialFrame.minutesMissingSince(minutesMissingSinceMs, miss?.reason, miss?.detail, SystemClock.elapsedRealtime(),
+                    sameApp = miss?.packageName == minutesMissingPackage)
+            minutesMissingPackage = miss?.packageName
             val delays = config().policy.timing.rereadDelaysMs
             // A read while a tap waits only confirms it: no pause or extra read, which wait for no pending tap.
             val waiting = flow.pending != null
@@ -745,6 +749,7 @@ class EngineHost(
             parsed = parsed, config = cfg, fromRoot = verifyRoot != null, isJeeny = app == RideApp.JEENY, parseMs = parseMs,
             frameDetectedMs = detectedAtMs,
             verify = { verifyRoot?.let { verifyOn(it, verifyApp) } ?: PostAcceptOutcome.Inconclusive },
+            verifyProfiles = { verifyRoot?.let { verifyOn(it, verifyApp, profilesOnly = true) } ?: PostAcceptOutcome.Inconclusive },
             isBolt = app == RideApp.BOLT,
             onPendingOutcome = ::handleOutcome,
             decided = decided,
@@ -1457,10 +1462,10 @@ class EngineHost(
     }
 
     /** A screen profile's after-tap signals apply only to its own ride app and versions, so both are passed (schema 5). */
-    private fun verifyOn(root: AccessibilityNodeInfo, app: RideApp?): PostAcceptOutcome = runCatching {
+    private fun verifyOn(root: AccessibilityNodeInfo, app: RideApp?, profilesOnly: Boolean = false): PostAcceptOutcome = runCatching {
         val cfg = config()
         app?.let { RemoteEngine.verify(it, profileVersion(it, cfg, root), LiveNode(root), cfg) }
-            ?: PostAcceptVerifier.verify(LiveNode(root), cfg.policy, app, app?.let { profileVersion(it, cfg, root) })
+            ?: PostAcceptVerifier.verify(LiveNode(root), cfg.policy, app, app?.let { profileVersion(it, cfg, root) }, profilesOnly)
     }.getOrDefault(PostAcceptOutcome.Inconclusive)
 
     /** The driver's option: taps the confirmed trip's directions once; stops if the ride app is left. */

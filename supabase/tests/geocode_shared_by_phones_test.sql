@@ -23,6 +23,8 @@ insert into public.drivers (id, full_name, status, trial_until) values
     ('12000000-0000-0000-0000-000000000004', 'Driver Expired', 'active', now() - interval '3 days');
 -- Only accounts two days old or more share addresses (0139, audit 16).
 update public.drivers set created_at = now() - interval '3 days' where id::text like '12000000-0000-0000-0000-00000000000%';
+-- Gemini 279 #163 (0197): a subscriber among the people who agree, or one person more.
+update public.drivers set pro_until = now() + interval '30 days' where id = '12000000-0000-0000-0000-000000000001';
 insert into public.geocode_cache (key, points, source) values
     (private.geocode_fold('Paid Place') || '@24.5,46.5', '[{"lat":24.6,"lng":46.6}]'::jsonb, 'google');
 
@@ -88,6 +90,15 @@ select pg_temp.expect_gs((select (r ->> 'shared')::boolean from gq_c), 'quorum t
 select pg_temp.expect_gs((select abs((points -> 0 ->> 'lat')::double precision - 24.6002) < 0.0001 from public.geocode_cache
     where key = private.geocode_fold('Quorum Street') || '@24.5,46.5'), 'the shared point is the centre of the three');
 delete from public.app_config where key = 'geocode_share_quorum';
+
+-- Gemini 279 #163: two trial accounts alone share nothing; a third person shares it.
+set role authenticated;
+select set_config('request.jwt.claim.sub', '12000000-0000-0000-0000-000000000002', false);
+create temp table gt_a as select public.geocode_contribute('Trial Only Road', 24.6101, 46.6101, 24.7, 46.6) r;
+select set_config('request.jwt.claim.sub', '12000000-0000-0000-0000-000000000003', false);
+create temp table gt_b as select public.geocode_contribute('Trial Only Road', 24.6102, 46.6102, 24.7, 46.6) r;
+reset role;
+select pg_temp.expect_gs((select not (r ->> 'shared')::boolean from gt_b), 'two trial accounts alone share nothing');
 
 -- Blocked: refused. Deleted account: its votes go with it.
 reset role;

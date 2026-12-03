@@ -44,7 +44,9 @@ object PostClickRetry {
     const val NOT_DISPATCHED = "not_dispatched"
     // A card sliding in shows its button off the screen a moment (TapLadder.OFF_SCREEN): it is read and tapped again at
     // once, as a moved button is, not given up for the same-ride cool-down (audit H-2, 2026-11-24).
-    private val MOVED = setOf(TapLadder.STALE, TapLadder.OFF_SCREEN, "not_dispatched:empty_bounds", "not_dispatched:gesture_refused")
+    // A touch the aim found off the button (TouchAim, Gemini 279 #111) too: the same offer is read again and tapped where it is.
+    private val MOVED = setOf(TapLadder.STALE, TapLadder.OFF_SCREEN, "not_dispatched:empty_bounds", "not_dispatched:gesture_refused",
+        "not_dispatched:off_target")
 
     /** What the decided tap does once the smart delay passed: the offer read again, the one read before, or nothing. */
     enum class AfterDelay { TAP_READ_AGAIN, TAP_AS_READ, LEAVE }

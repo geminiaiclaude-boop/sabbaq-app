@@ -31,15 +31,19 @@ object PartialFrame {
     fun minutesSettled(rereads: Int, maxRereads: Int, missingSinceMs: Long, nowMs: Long, waitMs: Long): Boolean =
         rereads >= maxRereads || (missingSinceMs > 0L && nowMs - missingSinceMs >= waitMs)
 
-    /** When a card with its accept and fare first showed no minutes: kept while it still does, cleared otherwise. */
-    fun minutesMissingSince(previousMs: Long, missReason: String?, missDetail: String?, nowMs: Long): Long {
+    /**
+     * When a card with its accept and fare first showed no minutes: kept while it still does, cleared otherwise.
+     * [sameApp] false (another ride app's card, Gemini 279 #117) starts the wait again: one app's card never lends its
+     * waited time to another's.
+     */
+    fun minutesMissingSince(previousMs: Long, missReason: String?, missDetail: String?, nowMs: Long, sameApp: Boolean = true): Long {
         val seen = flags(missDetail)
         // A strong accept word only (the unknown-minutes read needs one too): a screen with a weak word («عرض») left the
         // clock running, and the real card after it was taken at once with unknown minutes (audit A1-17).
         val stillMissing = missReason == "no_minutes" && seen["a"] == 1 && seen["as"] == 1 && seen["t"] != 1
         return when {
             !stillMissing -> 0L
-            previousMs > 0L -> previousMs
+            previousMs > 0L && sameApp -> previousMs
             else -> nowMs
         }
     }

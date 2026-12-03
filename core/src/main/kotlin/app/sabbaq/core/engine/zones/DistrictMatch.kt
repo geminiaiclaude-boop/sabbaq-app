@@ -123,8 +123,12 @@ object DistrictMatch {
         // The district's centre of area and the middles of its edges: points a ring with every corner on the zone's edge
         // must also hold for it to lie inside (a corner-only test passes a ring that runs outside between two corners).
         val (cLat, cLng) = ZoneGeo.areaCentre(lats, lngs)
-        val probes = List(ring.size) { i -> val j = (i + 1) % ring.size; doubleArrayOf((lats[i] + lats[j]) / 2, (lngs[i] + lngs[j]) / 2) } +
-            listOf(doubleArrayOf(cLat, cLng))
+        // Three points along each edge (Gemini 279 #227): an edge that leaves the zone between two corners on its edge
+        // shows outside at one of them, and a ring wedged in with its corners on the zone's edge is held by none.
+        val probes = (0 until ring.size).flatMap { i ->
+            val j = (i + 1) % ring.size
+            listOf(0.25, 0.5, 0.75).map { t -> doubleArrayOf(lats[i] + (lats[j] - lats[i]) * t, lngs[i] + (lngs[j] - lngs[i]) * t) }
+        } + listOf(doubleArrayOf(cLat, cLng))
         var result = 0
         for (z in zones) {
             // The zone's box kept on it, not four scans of its corners per district (audit 08 UPG-11).
@@ -133,7 +137,9 @@ object DistrictMatch {
             val corners = ring.map { side(it[0], it[1], z.lats, z.lngs) }
             val zoneInRing = z.lats.indices.any { side(z.lats[it], z.lngs[it], lats, lngs) == INSIDE }
             val crosses = edgesCross(lats, lngs, z.lats, z.lngs)
-            if (corners.none { it == OUTSIDE } && !zoneInRing && !crosses && probes.all { side(it[0], it[1], z.lats, z.lngs) != OUTSIDE }) return 1
+            val held = corners.none { it == OUTSIDE } && !zoneInRing && probes.all { side(it[0], it[1], z.lats, z.lngs) != OUTSIDE }
+            // Edges that only run along the zone's own edge are no crossing: every probe inside or on it settles it.
+            if (held && (!crosses || corners.all { it == ON_EDGE })) return 1
             if (corners.any { it == INSIDE } || zoneInRing || crosses) result = -1
         }
         return result

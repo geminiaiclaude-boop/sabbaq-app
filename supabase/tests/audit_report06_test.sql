@@ -58,6 +58,9 @@ select pg_temp.expect_r6((select r ->> 'code' = 'self_referral' from r6_loop), '
 -- H-05: a shared point moves to the place more people agree on.
 -- Only accounts two days old or more share addresses (0139, audit 16).
 update public.drivers set created_at = now() - interval '3 days' where id::text like '12900000-0000-0000-0000-00000000000%';
+-- A subscriber in each group that agrees (Gemini 279 #163, 0197).
+update public.drivers set pro_until = now() + interval '30 days'
+where id in ('12900000-0000-0000-0000-000000000001', '12900000-0000-0000-0000-000000000003');
 set role authenticated;
 select set_config('request.jwt.claim.sub', '12900000-0000-0000-0000-000000000001', false);
 select public.geocode_contribute('R6 Moving Place', 24.6000, 46.6000, 24.7, 46.6);
