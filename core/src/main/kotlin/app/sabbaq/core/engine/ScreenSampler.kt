@@ -340,6 +340,8 @@ object ScreenSampler {
     fun signature(nodes: List<Node>): String {
         var h = -0x340d631b7bdddcdbL // FNV-1a 64 offset basis
         for (n in nodes) {
+            // A plain text leaf (no id, not clickable) is the screen's content, not its layout: left out.
+            if (!n.clickable && n.viewId.isEmpty() && n.text != null) continue
             for (c in "${n.depth}|${n.className}|${n.viewId}|${if (n.clickable) 1 else 0};") {
                 h = h xor c.code.toLong()
                 h *= 0x100000001b3L

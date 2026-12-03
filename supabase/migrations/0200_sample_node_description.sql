@@ -1,5 +1,7 @@
 -- Gemini 279 #135: a sample node may carry its description apart from its text («cd»), with the text's own checks and
--- the same 40-character bound on a trip screen. Older phones send none and are read as before.
+-- the same 40-character bound on a trip screen. Older phones send none and are read as before. A sample may also
+-- carry «meta»: the screen's width and height in pixels and the phone's language (two to eight letters), nothing else.
+alter table public.screen_samples add column if not exists meta jsonb;
 create or replace function public.ingest_screen_sample(p_sample jsonb) returns jsonb
 language plpgsql security definer set search_path = pg_catalog, public as $$
 declare
@@ -45,13 +47,20 @@ begin
       into v_ok
       from jsonb_array_elements(case when jsonb_typeof(v_nodes) = 'array' then v_nodes else '[]'::jsonb end) n;
     if not coalesce(v_ok, false) then raise exception 'invalid_sample' using errcode = '22023'; end if;
+    if p_sample ? 'meta' and not (jsonb_typeof(p_sample -> 'meta') = 'object'
+            and (p_sample -> 'meta' - array['sw', 'sh', 'loc']) = '{}'::jsonb
+            and coalesce(jsonb_typeof(p_sample -> 'meta' -> 'sw'), 'number') = 'number' and coalesce((p_sample -> 'meta' ->> 'sw')::numeric, 0) between 0 and 10000
+            and coalesce(jsonb_typeof(p_sample -> 'meta' -> 'sh'), 'number') = 'number' and coalesce((p_sample -> 'meta' ->> 'sh')::numeric, 0) between 0 and 10000
+            and coalesce(p_sample -> 'meta' ->> 'loc', '') ~ '^[a-z]{0,8}$') then
+        raise exception 'invalid_sample' using errcode = '22023';
+    end if;
     if p_sample ->> 'reason' in ('no_directions', 'trip_mode_stuck')
        and exists (select 1 from jsonb_array_elements(v_nodes) n where length(n ->> 't') > 40 or length(n ->> 'cd') > 40) then
         raise exception 'invalid_sample' using errcode = '22023';
     end if;
-    insert into public.screen_samples (ingested_by, provider, target_app_version, app_version, reason, signature, nodes, capped)
+    insert into public.screen_samples (ingested_by, provider, target_app_version, app_version, reason, signature, nodes, capped, meta)
     values (v_uid, p_sample ->> 'provider', nullif(p_sample ->> 'target_app_version', ''), p_sample ->> 'app_version',
-            p_sample ->> 'reason', p_sample ->> 'signature', v_nodes, coalesce((p_sample ->> 'capped')::boolean, false))
+            p_sample ->> 'reason', p_sample ->> 'signature', v_nodes, coalesce((p_sample ->> 'capped')::boolean, false), p_sample -> 'meta')
     on conflict do nothing
     returning id into v_id;
     return jsonb_build_object('stored', v_id is not null, 'reason', case when v_id is null then 'duplicate' end);

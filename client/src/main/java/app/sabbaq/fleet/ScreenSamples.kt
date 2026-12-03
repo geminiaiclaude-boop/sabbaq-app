@@ -17,6 +17,7 @@ import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.concurrent.Executors
@@ -283,6 +284,16 @@ object ScreenSamples {
         put("reason", reason)
         put("signature", sample.signature)
         if (sample.capped) put("capped", true)
+        // The screen the sample came from (Gemini 279 #135): its size in pixels and the phone's language, so a replay
+        // reads it at the real height and an Arabic or English layout is told apart. No other device data.
+        runCatching {
+            val m = android.content.res.Resources.getSystem().displayMetrics
+            putJsonObject("meta") {
+                put("sw", m.widthPixels)
+                put("sh", m.heightPixels)
+                put("loc", java.util.Locale.getDefault().language.filter { it in 'a'..'z' }.take(8))
+            }
+        }
         putJsonArray("nodes") {
             for (n in sample.nodes) addJsonObject {
                 put("c", n.className)

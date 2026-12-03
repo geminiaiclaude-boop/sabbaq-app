@@ -39,7 +39,10 @@ insert into public.engine_policies (version, body, status, rollout_pct, promoted
     (901, '{"schema":1,"lists":{"jeeny.accept":{"add":["خذ"]}}}', 'active', 100, now() - interval '3 days');
 insert into public.engine_policies (version, body, status, rollout_pct, rollout_at) values
     (902, '{"schema":1,"lists":{"jeeny.accept":{"add":["خذ"]},"jeeny.rule":{"add":["رسالة قبول"]}}}', 'rollout', 100, now() - interval '10 minutes');
-select pg_temp.expect_ap(private.engine_policy_guard() = 'promoted:902', 'an upgrade out to every phone is promoted at once');
+-- Gemini 279 #132 (0202): not on no data; once it read the guard's minimum (30 offers on two phones) under its rollout.
+select pg_temp.expect_ap(private.engine_policy_guard() = 'healthy:soaking', 'an upgrade with no reading yet waits');
+select pg_temp.traffic('ep902', now() - interval '5 minutes', 15, 0, 0);
+select pg_temp.expect_ap(private.engine_policy_guard() = 'promoted:902', 'an upgrade out to every phone is promoted once it read 30 offers on two phones');
 select pg_temp.expect_ap((select status from public.engine_policies where version = 902) = 'active', 'it is the active policy');
 select pg_temp.expect_ap((select end_reason from public.engine_policies where version = 901) = 'replaced:902', 'the old one is retired, replaced by it');
 select pg_temp.expect_ap(exists (select 1 from public.audit_log where action = 'engine_policy_promote' and target = '902' and detail ->> 'base' = 'upgrade'),

@@ -49,6 +49,12 @@ select pg_temp.expect_ta((select (body #>> '{timing,price_hold_ms}')::int = 80 a
     from public.engine_policies where note like 'autotune:%'), 'the new policy has the tuned fare wait');
 select pg_temp.expect_ta((select cardinality(private.engine_policy_errors(body)) = 0 from public.engine_policies where note like 'autotune:%'), 'and passes the server check');
 select pg_temp.expect_ta(private.timing_autotune() = 'candidate_out', 'never while a candidate is out');
+-- It reads the guard's minimum first (Gemini 279 #132, 0202): 30 offers on two phones under its tag.
+insert into public.offer_telemetry_events (event_id, occurred_at, correlation_id, app_id, app_version, android_api, provider, stage,
+    event_count, config_version, ingested_by, received_at)
+select gen_random_uuid(), now(), 'a17817817817817a', 'sabbaq', '2.1', 33, 'jeeny', 'OFFER_DETECTED', 15,
+       'ep' || (select version from public.engine_policies where note like 'autotune:%'), d.id, now()
+from public.drivers d where d.status = 'active' order by d.created_at limit 2;
 select pg_temp.expect_ta(private.engine_policy_guard() like 'promoted:%', 'the guard promotes it (it drops nothing) and watches it');
 select pg_temp.expect_ta(private.timing_autotune() in ('recent', 'unchanged'), 'not again within a day');
 
