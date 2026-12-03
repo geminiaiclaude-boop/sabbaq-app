@@ -236,7 +236,8 @@ select pg_temp.expect_g((select prosrc from pg_proc where oid = 'public.phone_ac
 reset role;
 select pg_temp.expect_g(not ('schema' = any (private.engine_policy_errors('{"schema":15,"switches":{"adaptive_tap_order":false}}'::jsonb))),
     'a schema-15 policy is not refused for its schema');
-select pg_temp.expect_g('schema' = any (private.engine_policy_errors('{"schema":17}'::jsonb)), 'a schema above the spec is refused');
+select pg_temp.expect_g('schema' = any (private.engine_policy_errors(jsonb_build_object('schema', (private.engine_policy_spec() ->> 'schema')::int + 1))),
+    'a schema above the spec is refused');
 select pg_temp.expect_g('schema_needs_16' = any (private.engine_policy_errors(
     '{"schema":15,"profiles":[{"id":"p","app":"jeeny","when":[{"word":"sar"}],"accept":{"find":[{"text":"x"}]}}]}'::jsonb)),
     'a selector «word» needs schema 16');
