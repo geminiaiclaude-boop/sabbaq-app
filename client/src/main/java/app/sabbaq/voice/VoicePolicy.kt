@@ -29,6 +29,8 @@ data class VoicePreferences(
     val offers: Boolean = true,
     val evenWhenSilent: Boolean = false,
     val volume: Float = 1f,
+    /** The accepted trip's destination area said with the accept (Gemini 279 #272); off by default. */
+    val tripBrief: Boolean = false,
 ) {
     fun allows(kind: VoiceKind): Boolean = enabled && when (kind) {
         VoiceKind.Status -> status
@@ -145,15 +147,17 @@ object VoiceLines {
      * It reports the tap, not a promise the platform kept the trip. Numbers are read as words
      * by the voice.
      */
-    fun offerAccepted(fare: BigDecimal?, pickupKm: BigDecimal?, provider: String? = null): String = if (ar) buildString {
+    fun offerAccepted(fare: BigDecimal?, pickupKm: BigDecimal?, provider: String? = null, destination: String? = null): String = if (ar) buildString {
         append("ضغطتُ قبول طلب")
         fare?.let { append(" بأجرة ${app.sabbaq.notifications.FareText.spoken(it, provider, true)}") }
         pickupKm?.let { append("، الوصول ${amount(it)} كيلومتر") }
+        destination?.let { append("، إلى $it") }
         append(".")
     } else buildString {
         append("I tapped accept on an order")
         fare?.let { append(" with a fare of ${app.sabbaq.notifications.FareText.spoken(it, provider, false)}") }
         pickupKm?.let { append(", pickup ${amount(it)} km") }
+        destination?.let { append(", to $it") }
         append(".")
     }
 

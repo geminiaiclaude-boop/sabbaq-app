@@ -1463,4 +1463,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="rescue_relax">Loosen my conditions a step</string>
     <string name="rescue_undo">Put my conditions back as they were</string>
     <string name="rescue_hide">Hide for six hours</string>
+    <string name="vac_trip_brief_title">Say where the accepted trip goes</string>
+    <string name="vac_trip_brief_detail">The destination\u2019s area after the fare, never the full address.</string>
 </resources>

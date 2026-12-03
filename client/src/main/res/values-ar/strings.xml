@@ -1470,4 +1470,6 @@
     <string name="rescue_relax">خفّف شروطي خطوة</string>
     <string name="rescue_undo">أعد شروطي كما كانت</string>
     <string name="rescue_hide">إخفاء ست ساعات</string>
+    <string name="vac_trip_brief_title">قل إلى أين الرحلة المقبولة</string>
+    <string name="vac_trip_brief_detail">منطقة الوجهة بعد الأجرة، لا العنوان كاملًا.</string>
 </resources>

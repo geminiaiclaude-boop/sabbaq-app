@@ -194,9 +194,37 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         val name = app.name.lowercase()
         TelemetryRepository.trace(TelemetryStage.ACCEPT_LEARNED, "no_directions", provider = name)
         ScreenSamples.capture(name, (screen as? LiveNode)?.packageName, "no_directions", screen)
+        // No «directions» button to tap: the maps app opened on the accepted destination by its text (geo:), once a ride,
+        // when the driver chose «open the map after the accept» (Gemini 279 #272).
+        val dest = lastAcceptedDestination
+        if (Settings.engineConfig.autoOpenMaps && !dest.isNullOrBlank() && geoOpenedFor != dest) {
+            geoOpenedFor = dest
+            runCatching {
+                startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q=" + android.net.Uri.encode(dest)))
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.onSuccess { TelemetryRepository.trace(TelemetryStage.ACCEPT_LEARNED, "directions_geo", provider = name) }
+        }
+    }
+
+    /** The last accepted ride's destination as the card showed it, and the one the maps app was opened on. */
+    @Volatile private var lastAcceptedDestination: String? = null
+    @Volatile private var geoOpenedFor: String? = null
+    /** Trip screens over time, for when a trip ends (Gemini 279 #272); the app whose offers trip mode stopped. */
+    private val tripLife = app.sabbaq.core.engine.TripLifecycle()
+    @Volatile private var tripOffline: Pair<app.sabbaq.core.engine.RideApp, Long>? = null
+
+    /** A ride-app screen that is no trip: a trip that just ended tells the driver to turn the other app back on. */
+    private fun notTripScreen() {
+        val now = SystemClock.elapsedRealtime()
+        if (!synchronized(tripLife) { tripLife.otherScreen(now) }) return
+        TelemetryRepository.trace(TelemetryStage.PAUSED, "trip_ended")
+        val (other, at) = tripOffline ?: return
+        tripOffline = null
+        if (now - at <= 4 * 60 * 60_000L) runCatching { TripModeNotice.showEnded(this, other) }
     }
 
     override fun onTripModeFinished(other: app.sabbaq.core.engine.RideApp, offline: Boolean, stuck: app.sabbaq.core.engine.UiNode?) {
+        if (offline) tripOffline = other to SystemClock.elapsedRealtime()
         val name = other.name.lowercase()
         if (stuck != null) ScreenSamples.capture(name, (stuck as? LiveNode)?.packageName, "trip_mode_stuck", stuck)
         TelemetryRepository.trace(TelemetryStage.PAUSED, if (offline) "trip_mode:${name}_off" else "trip_mode:${name}_failed", provider = name)
@@ -418,7 +446,8 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
                 // The distance the card printed is said with the fare (audit 33-12), not left out.
                 val km = p.pickupKm?.let { BigDecimal.valueOf(it) }
                 runCatching { NotificationCenter.postAcceptedRide(fare, km, provider) }
-                OfferEvents.accepted(fare, km, provider)
+                lastAcceptedDestination = p.reportDestination
+                OfferEvents.accepted(fare, km, provider, p.reportDestination)
                 // A late confirmation already had its zone check when the tap was declared disappeared.
                 if (!outcome.late) ExcludeZoneAlerts.onAccepted(this, p.reportDestination)
             }
@@ -447,7 +476,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     override fun onIdle(reason: String) {
         // A trip means the offer card is gone: every open offer closes now; otherwise the ones past their window.
         offerLedger.flush(SystemClock.elapsedRealtime(), all = reason == "active_ride", closed = ::offerClosed)
-        if (reason == "no_offer") return
+        if (reason == "no_offer") { notTripScreen(); return }
         if (reason == "active_ride") {
             DiagnosisRepository.funnel.activeRide()
             val tripApp = lastRideApp?.name?.lowercase() ?: provider
@@ -465,6 +494,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
     @Volatile private var lastTripScreenAt = 0L
 
     override fun onTripScreen(app: RideApp?) {
+        synchronized(tripLife) { tripLife.tripScreen(SystemClock.elapsedRealtime()) }
         if (app == RideApp.JEENY) lastTripScreenAt = SystemClock.elapsedRealtime()
         // The trip that proves an accept sent from the offer's notification: Jeeny's, and new (NotificationAccepts).
         NotificationAccepts.tripScreen(app)

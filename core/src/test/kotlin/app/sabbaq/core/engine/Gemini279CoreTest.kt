@@ -431,6 +431,18 @@ class Gemini279LexiconCacheTest {
         assertEquals("offer_not_read", AcceptanceFunnel.diagnose(base.copy(missesSinceConfirm = 6), 2_000L).code)
     }
 
+    /** #272: a trip ends after 90 seconds of trip screens and a screen that is no trip; a glance is no trip. */
+    @Test fun n272_trip_end() {
+        val t = TripLifecycle()
+        t.tripScreen(0L); t.tripScreen(60_000L)
+        assertFalse("a minute is a glance", t.otherScreen(61_000L))
+        t.tripScreen(100_000L); t.tripScreen(200_000L)
+        assertTrue(t.otherScreen(205_000L))
+        assertFalse("said once", t.otherScreen(206_000L))
+        t.tripScreen(300_000L); t.tripScreen(400_000L)
+        assertFalse("ended long ago", t.otherScreen(400_000L + TripLifecycle.STALE_MS + 1))
+    }
+
     /** #276: a dismissal holds six hours; one step loosens only the limits that are on. */
     @Test fun n276_rescue_cooldown_and_relax() {
         val r = app.sabbaq.core.FirstWinRescue

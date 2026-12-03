@@ -11,6 +11,35 @@ import app.sabbaq.core.engine.RideApp
 internal object TripModeNotice {
     private const val NOTIFICATION_ID = 1091
 
+    /**
+     * The trip ended (TripLifecycle) and trip mode had stopped [other]'s offers: the driver is told to take offers there
+     * again, and the tap opens it (Gemini 279 #272). Turning it back on stays the driver's: the handbook (4, item 13)
+     * keeps it in their hands, and Sabbaq taps no «available» in another app by itself.
+     */
+    fun showEnded(context: Context, other: RideApp) {
+        val ctx = context.applicationContext
+        val ar = LocaleManager.isArabic()
+        val name = nameOf(other, ar)
+        val text = if (ar) "انتهت رحلتك. شغّل استقبال الطلبات في $name من جديد." else "Your ride ended. Turn on offers in $name again."
+        val launch = app.sabbaq.core.engine.RideApps.packagesOf(other).firstNotNullOfOrNull { ctx.packageManager.getLaunchIntentForPackage(it) }
+        val tap = launch?.let {
+            android.app.PendingIntent.getActivity(ctx, 1091, it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+        }
+        KeeperService.createChannels(ctx)
+        val notification = NotificationCompat.Builder(ctx, KeeperService.ALERT_CHANNEL_ID)
+            .setContentTitle(if (ar) "وضع الرحلة" else "Trip mode").setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setSmallIcon(app.sabbaq.R.drawable.ic_stat_sabbaq).setColor(NotificationAccent.NAVY)
+            .setAutoCancel(true).apply { tap?.let { setContentIntent(it) } }.build()
+        ctx.getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification)
+    }
+
+    private fun nameOf(other: RideApp, ar: Boolean) = when (other) {
+        RideApp.JEENY -> if (ar) "جيني" else "Jeeny"
+        RideApp.PETRA -> if (ar) "بترا" else "Petra"
+        RideApp.BOLT -> if (ar) "بولت" else "Bolt"
+    }
+
     fun show(context: Context, other: RideApp, offline: Boolean) {
         val ctx = context.applicationContext
         val ar = LocaleManager.isArabic()

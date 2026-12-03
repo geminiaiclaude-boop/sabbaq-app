@@ -449,6 +449,7 @@ object Settings {
                 offers = p.getBoolean("voice_offers", true),
                 evenWhenSilent = p.getBoolean("voice_even_silent", false),
                 volume = VoiceRules.clampVolume(p.getFloat("voice_volume", 1f)),
+                tripBrief = p.getBoolean("voice_trip_brief", false),
             )
         }.getOrDefault(VoicePreferences())
         set(value) {
@@ -462,6 +463,7 @@ object Settings {
                     .putBoolean("voice_offers", value.offers)
                     .putBoolean("voice_even_silent", value.evenWhenSilent)
                     .putFloat("voice_volume", VoiceRules.clampVolume(value.volume))
+                    .putBoolean("voice_trip_brief", value.tripBrief)
                     .apply()
             }
         }

@@ -103,6 +103,9 @@ internal fun VoiceAlertsCard(modifier: Modifier = Modifier) {
                 }
                 if (OfferEvents.ENGINE_REPORTS_ACCEPTS) {
                     VoiceToggle(stringResource(R.string.vac_offers_title), stringResource(R.string.vac_offers_detail), prefs.offers) { update(prefs.copy(offers = it)) }
+                    if (prefs.offers) VoiceToggle(stringResource(R.string.vac_trip_brief_title), stringResource(R.string.vac_trip_brief_detail), prefs.tripBrief) {
+                        update(prefs.copy(tripBrief = it))
+                    }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 VoiceToggle(stringResource(R.string.vac_silent_title), stringResource(R.string.vac_silent_detail), prefs.evenWhenSilent) {
