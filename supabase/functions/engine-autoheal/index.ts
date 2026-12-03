@@ -193,43 +193,54 @@ async function repair(given: string, provider: string, version: string,
     "Write the profile for version " + version + ".",
   ];
 
+  // The model writes a profile; the publishing gate replays it; one refused draft is sent back once with the gate's
+  // own reasons (Gemini 279 #131: the self-correcting round), while the function's time allows a second call.
+  const started = Date.now();
+  const client = new Anthropic({ apiKey, timeout: 65_000, maxRetries: 0 });
+  const messages: Array<{ role: "user" | "assistant"; content: string }> = [{ role: "user", content: parts.join("\n\n") }];
   let profile: Record<string, unknown> | null = null;
-  try {
-    // A bounded call: one retry, two minutes at most (audit A8-02).
-    // One try and one retry inside the function's 150 s (audit 13 EF-16: 2 × 120 s outlived it, so model_failed was never noted).
-    const client = new Anthropic({ apiKey, timeout: 65_000, maxRetries: 1 });
-    const response = await client.beta.messages.create({
-      model: MODEL,
-      max_tokens: 16000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      output_config: { effort: "high" },
-      system: SYSTEM,
-      messages: [{ role: "user", content: parts.join("\n\n") }],
-    } as never) as unknown as { stop_reason: string; content: Array<{ type: string; text?: string }> };
-    if (response.stop_reason === "refusal") { await note("model_failed", "refusal"); return { ok: false, reason: "refusal" }; }
-    const text = response.content.filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
+  let gate: Gate = { passes: false };
+  for (let round = 0; round < 2; round++) {
+    let text = "";
+    try {
+      // One call per round inside the function's 150 s (audit 13 EF-16), no hidden retry.
+      const response = await client.beta.messages.create({
+        model: MODEL,
+        max_tokens: 16000,
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+        output_config: { effort: "high" },
+        system: SYSTEM,
+        messages,
+      } as never) as unknown as { stop_reason: string; content: Array<{ type: string; text?: string }> };
+      if (response.stop_reason === "refusal") { await note("model_failed", "refusal"); return { ok: false, reason: "refusal" }; }
+      text = response.content.filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
+    } catch (e) {
+      await note("model_failed", String(e).slice(0, 400));
+      return { ok: false, reason: "model_error" };
+    }
     profile = firstJsonObject(text);
     if (!profile) { await note("model_failed", "no_json"); return { ok: false, reason: "no_json" }; }
     // Taps after the accept are a person's to write, never the model's (audit A8-02).
     delete profile.after_accept;
-  } catch (e) {
-    await note("model_failed", String(e).slice(0, 400));
-    return { ok: false, reason: "model_error" };
-  }
 
-  // The publishing gate before anything is submitted (audit 11 UPG-02): the phones' own reader, from the active
-  // policy's signed engine package (the same engine compiled to JavaScript), on these samples and on the active policy.
-  // No package, or one without the gate: nothing is submitted (a profile nobody replayed never reaches a phone).
-  // Checked as autoheal_submit publishes it (0129): its own app, shadow, this one version (the id is the server's; the
-  // gate replaces a profile of the same id, so a draft id stands in for it).
-  const published = { ...profile, id: "autoheal_draft", app: provider, mode: "shadow", versions: { from: version, to: version } };
-  const gate = await replayGate(broken.map((s: Record<string, unknown>, i: number) =>
-    ({ ...s, id: `s${i + 1}`, provider, target_app_version: version })), published);
-  if (!gate.passes) {
+    // The publishing gate before anything is submitted (audit 11 UPG-02): the phones' own reader, from the active
+    // policy's signed engine package (the same engine compiled to JavaScript), on these samples and on the active policy.
+    // No package, or one without the gate: nothing is submitted (a profile nobody replayed never reaches a phone).
+    // Checked as autoheal_submit publishes it (0129): its own app, shadow, this one version (the id is the server's; the
+    // gate replaces a profile of the same id, so a draft id stands in for it).
+    const published = { ...profile, id: "autoheal_draft", app: provider, mode: "shadow", versions: { from: version, to: version } };
+    gate = await replayGate(broken.map((s: Record<string, unknown>, i: number) =>
+      ({ ...s, id: `s${i + 1}`, provider, target_app_version: version })), published);
+    if (gate.passes) break;
     await note("replay_failed", JSON.stringify(gate).slice(0, 400));
-    return { ok: false, reason: gate.reason ?? "replay_harm", gate };
+    // No package to replay with, or no time left for a second call: given up as before.
+    if (gate.reason === "no_gate" || Date.now() - started > 70_000) break;
+    messages.push({ role: "assistant", content: text });
+    messages.push({ role: "user", content: "The publishing gate refused this profile: " + JSON.stringify(gate).slice(0, 2000) +
+      ". Write the corrected profile only (the same JSON object), fixing exactly what the gate names." });
   }
+  if (!gate.passes || !profile) return { ok: false, reason: gate.reason ?? "replay_harm", gate };
 
   const { data: result, error } = await supabase.rpc("autoheal_submit",
     { p_secret: given, p_provider: provider, p_version: version, p_profile: profile, p_model: MODEL });
