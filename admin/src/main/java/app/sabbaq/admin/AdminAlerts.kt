@@ -35,7 +35,7 @@ data class AdminAlertPage(val items: List<AdminAlert>, val unread: Map<String, I
  */
 object AdminAlerts {
     /** The page's tabs after «all» and «unread», in the server's order (private.admin_notice_categories). */
-    val CATEGORIES = listOf("autoheal", "engine", "payments", "support", "drivers", "system", "other")
+    val CATEGORIES = listOf("autoheal", "engine", "payments", "support", "drivers", "system", "agents", "other")
     const val PAGE = 50
 
     private val json = Json { ignoreUnknownKeys = true }

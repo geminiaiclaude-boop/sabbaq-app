@@ -422,6 +422,7 @@ class MainActivity : AppCompatActivity() {
                 runCatching { app.sabbaq.fleet.FloatingBubble.refresh() }
                 NotificationCenter.clear()
                 SupportRepository.clear()
+                app.sabbaq.agents.AgentRepository.clear()
                 StagedSupportAttachment.clear()
                 loginFlow.reset()
                 filterSavePending = false
@@ -682,6 +683,8 @@ fun SabbaqShell(
             if (isAuthenticated && event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) scope.launch {
                 NotificationCenter.refresh()
                 if (isDriver) SupportRepository.refreshUnread()
+                // The marketing agency (0210): the install tied if it waits, and whether this account is an agent.
+                if (isDriver) runCatching { app.sabbaq.agents.AgentRepository.refresh() }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -977,6 +980,16 @@ private fun SabbaqDrawerSheet(
                             onClick = { onOpenDriverDestination(item.destination) },
                         )
                     }
+                }
+                // «بوابة الوكيل»: shown only to an account the server says is an agent (0210), hidden from every other driver.
+                val agency by app.sabbaq.agents.AgentRepository.summary.collectAsState()
+                if (agency != null) {
+                    DrawerEntry(
+                        label = stringResource(R.string.ag_nav),
+                        icon = Icons.Outlined.CardGiftcard,
+                        selected = activeDestination == DriverDestination.Agent,
+                        onClick = { onOpenDriverDestination(DriverDestination.Agent) },
+                    )
                 }
             }
             if (panel != null) {

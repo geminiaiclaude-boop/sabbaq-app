@@ -175,6 +175,23 @@ object Settings {
         get() = runCatching { prefs().getInt("last_confirmed_tap_y", -1) }.getOrDefault(-1)
         set(value) { runCatching { prefs().edit().putInt("last_confirmed_tap_y", value).apply() } }
 
+    /** The marketing agent of this install (0210, AgentLink): none, found, reported, done. */
+    var agentState: String?
+        get() = runCatching { prefs().getString("agent_state", null) }.getOrNull()
+        set(value) { runCatching { prefs().edit().apply { if (value.isNullOrBlank()) remove("agent_state") else putString("agent_state", value) }.apply() } }
+    /** The agent's link slug read at the first launch. */
+    var agentSlug: String?
+        get() = runCatching { prefs().getString("agent_slug", null) }.getOrNull()
+        set(value) { runCatching { prefs().edit().apply { if (value.isNullOrBlank()) remove("agent_slug") else putString("agent_slug", value) }.apply() } }
+    /** apk or play: where the slug was read. */
+    var agentChannel: String?
+        get() = runCatching { prefs().getString("agent_channel", null) }.getOrNull()
+        set(value) { runCatching { prefs().edit().apply { if (value.isNullOrBlank()) remove("agent_channel") else putString("agent_channel", value) }.apply() } }
+    /** The random id this install was reported with, before any account. */
+    var agentInstallId: String?
+        get() = runCatching { prefs().getString("agent_install_id", null) }.getOrNull()
+        set(value) { runCatching { prefs().edit().apply { if (value.isNullOrBlank()) remove("agent_install_id") else putString("agent_install_id", value) }.apply() } }
+
     /** An invite code waiting to be claimed once the account exists (none is typed at sign-in any more). */
     var pendingReferralCode: String?
         get() = runCatching { prefs().getString("pending_referral_code", null) }.getOrNull()

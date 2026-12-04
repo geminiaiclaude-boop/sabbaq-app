@@ -57,6 +57,31 @@ class AdminErrorsTest {
         assertNotNull(AdminErrors.text("admin_account"))
     }
 
+    /**
+     * Every code the server refuses with 403 that has words here is a refusal of the request: a limited administrator
+     * pressing a full administrator's button sees «full_admin_only» and the panel stays open (it locked as a lost session).
+     */
+    @Test fun a_named_403_refusal_never_locks_the_panel() {
+        val raised403 = Regex("""raise\s+exception\s+'([a-z_]+)'\s+using\s+errcode\s*=\s*'42501'""")
+        val codes = File("../supabase/migrations").listFiles()!!.filter { it.name.endsWith(".sql") }
+            .flatMap { f -> raised403.findAll(f.readText()).map { it.groupValues[1] }.toList() }.toSet()
+        assertTrue("the scan finds the codes", "full_admin_only" in codes && "not_admin" in codes)
+        val worded = codes.filter { it in AdminErrors.WORDS }
+        val before = app.sabbaq.network.SupabaseClient.FeatureException.moreRequestRefusals
+        try {
+            app.sabbaq.network.SupabaseClient.FeatureException.moreRequestRefusals = AdminErrors.REQUEST_REFUSALS
+            worded.forEach {
+                assertEquals(it, app.sabbaq.network.SupabaseClient.FeatureFailure.REJECTED,
+                    app.sabbaq.network.SupabaseClient.FeatureException.fromStatus(403, it).kind)
+            }
+            assertEquals(app.sabbaq.network.SupabaseClient.FeatureFailure.SESSION,
+                app.sabbaq.network.SupabaseClient.FeatureException.fromStatus(403, "not_admin").kind)
+        } finally {
+            app.sabbaq.network.SupabaseClient.FeatureException.moreRequestRefusals = before
+        }
+        assertTrue("the app hands the set over", "moreRequestRefusals = AdminErrors.REQUEST_REFUSALS" in File("src/main/java/app/sabbaq/admin/AdminApp.kt").readText())
+    }
+
     @Test fun the_admin_call_hands_the_servers_code_on() {
         val client = File("../client/src/main/java/app/sabbaq/network/SupabaseClient.kt").readText()
         val adminRpc = client.substring(client.indexOf("suspend fun rpcRaw("), client.indexOf("data class TablePage("))

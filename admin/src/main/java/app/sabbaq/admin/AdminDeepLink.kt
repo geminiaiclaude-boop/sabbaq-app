@@ -30,6 +30,7 @@ internal object AdminDeepLink {
 
     /** The page a notice's title names, for a server before 0208 (no target): the server's own rule, the same words. */
     fun targetOf(title: String): String? = when {
+        title.contains("وكيل") -> "agents"
         title.contains("تحويل") -> "payments"
         title.contains("رسالة دعم") -> "support"
         title.contains("سائق سبّاق عنده متوقف") -> "drivers"
@@ -46,6 +47,7 @@ internal object AdminDeepLink {
         "system" -> HomeTarget.StatsCard(STATS_SERVER)
         "engine" -> HomeTarget.Engine
         "payments" -> HomeTarget.PaymentRequests
+        "agents" -> HomeTarget.Agents
         "support" -> HomeTarget.Support
         "drivers" -> HomeTarget.StuckDrivers
         // The words of builds before 0208, kept for a notice raised by one.

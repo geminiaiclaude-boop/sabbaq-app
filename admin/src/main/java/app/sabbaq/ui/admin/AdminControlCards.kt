@@ -92,6 +92,7 @@ internal sealed interface HomeTarget {
     data class Drivers(val filter: DriverFilter, val query: String = "") : HomeTarget
     data object PaymentRequests : HomeTarget
     data object Revenue : HomeTarget
+    data object Agents : HomeTarget
     data object Codes : HomeTarget
     data object Support : HomeTarget
     data object Learning : HomeTarget

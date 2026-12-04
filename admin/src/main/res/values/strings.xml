@@ -1436,6 +1436,7 @@
     <string name="an_cat_support">Support</string>
     <string name="an_cat_drivers">Drivers</string>
     <string name="an_cat_system">Server</string>
+    <string name="an_cat_agents">Agents</string>
     <string name="an_cat_other">Other</string>
     <string name="an_mark_all">Mark all read</string>
     <string name="an_older">Older notices</string>

@@ -33,6 +33,8 @@ class App : Application() {
         runCatching { TelemetryRepository.init(this) }
         runCatching { app.sabbaq.fleet.FleetRepository.init(this) }
         runCatching { app.sabbaq.celebrate.CelebrationCenter.init(this) }
+        // Which marketing agent's link this install came from (0210): read once, reported in the background.
+        runCatching { app.sabbaq.agents.AgentLink.onLaunch(this) }
         // Another account's licence answer wipes the device-only history of the previous one before it is shown.
         SupabaseClient.subscriptionListener = {
             runCatching { app.sabbaq.stats.AccountScope.onAccount(this, SupabaseClient.accountKey()) }

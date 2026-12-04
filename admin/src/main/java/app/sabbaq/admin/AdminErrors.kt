@@ -23,6 +23,8 @@ object AdminErrors {
         "blocked_phone" to ("الرقم في قائمة الحظر." to "The number is on the block list."),
         "still_blocked_by_other" to ("رُفع حظره، لكنه ما زال مرفوضًا: جواله أو رقمه أو بصمته مشتركة مع حساب محظور آخر. ارفع حظر ذلك الحساب." to "The block was lifted, but the account is still refused: its phone, number or fingerprint is shared with another blocked account. Lift that account's block."),
         "full_admin_only" to ("هذا الإجراء لمدير كامل الصلاحيات فقط." to "Only a full administrator does this."),
+        // 0210: an administrator never acts on an agency or an agent's driver that is their own account.
+        "own_account" to ("لا تتصرف في وكالة أو سائق هو حسابك أو من سائقي وكالتك؛ يفعله مدير آخر." to "You do not act on an agency or a driver that is your own account or your agency's; another administrator does."),
         // «المدراء» (Gemini 279 #184: these were written in the card itself).
         "no_account" to ("لا يوجد حساب بهذا البريد أو الجوال. يجب أن يسجّل الدخول في سبّاق مرة أولًا." to "No account with this e-mail or phone. They must sign in to Sabbaq once first."),
         "already_admin" to ("هذا الحساب مدير بالفعل." to "This account is already an administrator."),
@@ -138,6 +140,13 @@ object AdminErrors {
         "invalid_categories" to ("التبويبات غير صالحة؛ راجع المعرّف والاسمين." to "The tabs are not valid; check the id and both names."),
         "category_in_use" to ("في هذا التبويب أماكن؛ انقلها إلى نوع آخر وانشر المناطق قبل حذفه." to "This tab still holds places; move them to another type and publish the zones before removing it."),
     )
+
+    /**
+     * Refusals the server sends with 403 (errcode 42501) that are about the request, not the session: the panel says
+     * them and stays open. Any other 403 is a lost administrator session and locks the panel. «full_admin_only» locked
+     * the panel of a payments or support administrator who pressed a full administrator's button.
+     */
+    val REQUEST_REFUSALS: Set<String> = setOf("role_scope", "full_admin_only", "own_account")
 
     /** The words for [code] in the panel's language, or null for a code with none. */
     fun text(code: String?): String? {

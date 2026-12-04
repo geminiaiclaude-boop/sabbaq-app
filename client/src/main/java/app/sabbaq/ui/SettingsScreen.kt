@@ -100,7 +100,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.saveable.listSaver
 
 /** وجهات لوحة السائق؛ يمكن استدعاء الشاشة مباشرة إلى أي منها في معاينات/اختبارات الواجهة. */
-enum class DriverDestination { Dashboard, Filters, Simulator, Account, History, Setup, Settings, Support, Referrals, Zones, ZonesAvoid, ZonesReady }
+enum class DriverDestination { Dashboard, Filters, Simulator, Account, History, Setup, Settings, Support, Referrals, Zones, ZonesAvoid, ZonesReady, Agent }
 
 internal data class DriverStatus(val message: String, val isError: Boolean = false, val success: Boolean = false) {
     val tone: SabbaqTone get() = when {
@@ -916,6 +916,9 @@ fun SettingsScreen(
             DriverDestination.Support -> SupportPage()
 
             DriverDestination.Referrals -> DriverPage { ReferralsPage() }
+
+            // «بوابة الوكيل» (0210): only an account the server says is an agent reaches it (the menu shows it then).
+            DriverDestination.Agent -> DriverPage { AgentPortalPage() }
 
             DriverDestination.Account -> AccountPage(
                 licenseInMemory = licenseInMemory,

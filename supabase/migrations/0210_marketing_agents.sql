@@ -708,7 +708,8 @@ begin
     update private.agent_commissions set status = 'paid', payout_id = v_id where agent_id = a.id and currency = p_currency and status = 'payable';
     insert into public.driver_notifications (driver_id, title, body, kind)
     values (a.driver_id, 'صُرفت مستحقاتك', format('صُرف لك %s %s من عمولات الوكالة. التفاصيل في «بوابة الوكيل».',
-            to_char(v_total / case p_currency when 'JOD' then 1000.0 else 100.0 end, 'FM999999990.00'), p_currency), 'success');
+            case p_currency when 'JOD' then to_char(v_total / 1000.0, 'FM999999990.000') else to_char(v_total / 100.0, 'FM999999990.00') end,
+            p_currency), 'success');
     insert into public.audit_log (actor, action, target, detail)
     values (auth.uid(), 'agent_payout', a.driver_id::text, jsonb_build_object('payout', v_id, 'amount_minor', v_total, 'currency', p_currency));
     return jsonb_build_object('ok', true, 'payout', v_id, 'amount_minor', v_total);

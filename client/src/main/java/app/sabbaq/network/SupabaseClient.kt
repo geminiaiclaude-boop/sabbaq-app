@@ -908,6 +908,7 @@ object SupabaseClient {
                     return@networkCall Result.failure(profile.exceptionOrNull()!!)
                 }
                 claimPendingReferral(token)
+                claimAgentInstall(token)
             }
             if (!sessions.activate(attempt, token, tokenPairFrom(response.body)?.second, SystemClock.elapsedRealtime())) return@networkCall staleSessionFailure()
             Result.success(token)
@@ -968,6 +969,7 @@ object SupabaseClient {
                 val profile = ensureDriverProfile(token, fullName)
                 if (profile.isFailure) return@networkCall Result.failure(profile.exceptionOrNull()!!)
                 claimPendingReferral(token)
+                claimAgentInstall(token)
             }
             if (!sessions.activate(attempt, token, tokenPairFrom(verify.body)?.second, SystemClock.elapsedRealtime())) return@networkCall staleSessionFailure()
             Result.success(token)
@@ -1401,6 +1403,43 @@ object SupabaseClient {
      * network failure keeps it for the next sign-in or the referral page; any server answer
      * (accepted or refused) clears it and is remembered for the page to show once.
      */
+    /**
+     * The install's marketing agent (0210): reported before any account (anonymous, bounded by the server). True when the
+     * server kept it, false when it refused it for good (an unknown or inactive link), null when it could not be asked.
+     */
+    fun agentInstall(slug: String, installId: String, channel: String): Boolean? = runCatching {
+        val body = buildJsonObject { put("p_slug", slug); put("p_install_id", installId); put("p_channel", channel) }
+        val response = execute(requestBuilder(endpoint("rest/v1/rpc/agent_install")).post(body.toString().toRequestBody(jsonMediaType)).build())
+        if (!response.isSuccessful) return@runCatching null
+        (json.parseToJsonElement(response.body) as? JsonObject)?.get("ok")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content == "true" }
+    }.getOrNull()
+
+    /** The install tied to the account once it exists (agent_attach); a network failure keeps it for the next try. */
+    internal fun claimAgentInstall(token: String) {
+        val id = app.sabbaq.agents.AgentLink.pendingInstallId() ?: return
+        if (app.sabbaq.Settings.agentState == app.sabbaq.agents.AgentLink.FOUND && !app.sabbaq.agents.AgentLink.report()) return
+        runCatching {
+            val response = execute(authenticatedRequest(endpoint("rest/v1/rpc/agent_attach"), token,
+                buildJsonObject { put("p_install_id", id) }.toString().toRequestBody(jsonMediaType)))
+            if (!response.isSuccessful) return
+            val o = json.parseToJsonElement(response.body) as? JsonObject ?: return
+            fun flag(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true"
+            app.sabbaq.agents.AgentLink.attached(flag("ok"), flag("final"))
+        }
+    }
+
+    /** The tie retried with the current session (the first sign-in was offline). */
+    suspend fun retryAgentInstall() {
+        val id = app.sabbaq.agents.AgentLink.pendingInstallId() ?: return
+        if (app.sabbaq.Settings.agentState == app.sabbaq.agents.AgentLink.FOUND &&
+            !kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.sabbaq.agents.AgentLink.report() }) return
+        rpcRaw("agent_attach", buildJsonObject { put("p_install_id", id) }).onSuccess { text ->
+            val o = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return@onSuccess
+            fun flag(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true"
+            app.sabbaq.agents.AgentLink.attached(flag("ok"), flag("final"))
+        }
+    }
+
     private fun claimPendingReferral(token: String) {
         val code = app.sabbaq.Settings.pendingReferralCode ?: return
         runCatching {

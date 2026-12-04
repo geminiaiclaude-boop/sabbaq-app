@@ -49,6 +49,9 @@ object AdminRoles {
             "admin_refund_payment", "admin_revoke_batch", "admin_payment_requests_page", "admin_fraud_signals",
             "admin_driver_timeline", "admin_set_note_pin",
             "admin_payments_reconcile", "admin_code_batches", "admin_export_batch",
+            // The marketing agents (0210); their settings and a payment recorded by hand stay a full administrator's.
+            "admin_agents", "admin_agent_grant", "admin_agent_set_status", "admin_agent_set_pct", "admin_agent_detail",
+            "admin_agent_driver_paid", "admin_agent_attach", "admin_agent_payout", "admin_agent_payout_void",
         ),
     )
 
@@ -83,6 +86,7 @@ object AdminRoles {
             is HomeTarget.Drivers -> AdminSection.DRIVERS in sections
             HomeTarget.PaymentRequests -> AdminSection.PAYMENTS in sections && PaymentsPart.REQUESTS in paymentsParts(role)
             HomeTarget.Revenue -> AdminSection.PAYMENTS in sections && PaymentsPart.REVENUE in paymentsParts(role)
+            HomeTarget.Agents -> AdminSection.PAYMENTS in sections && PaymentsPart.AGENTS in paymentsParts(role)
             HomeTarget.Codes -> AdminSection.PAYMENTS in sections && PaymentsPart.CODES in paymentsParts(role)
             HomeTarget.Support -> AdminSection.COMMS in sections && CommsPart.SUPPORT in commsParts(role)
             HomeTarget.GroupMessage -> AdminSection.COMMS in sections && CommsPart.NOTIFICATIONS in commsParts(role)
@@ -113,7 +117,7 @@ object AdminRoles {
 
     /** The bank details stay with a full administrator. */
     fun paymentsParts(role: String): List<PaymentsPart> =
-        if (role == PAYMENTS) listOf(PaymentsPart.REQUESTS, PaymentsPart.REVENUE, PaymentsPart.CODES) else PaymentsPart.entries
+        if (role == PAYMENTS) listOf(PaymentsPart.REQUESTS, PaymentsPart.REVENUE, PaymentsPart.CODES, PaymentsPart.AGENTS) else PaymentsPart.entries
 
     fun label(role: String): String {
         val ar = LocaleManager.isArabic()

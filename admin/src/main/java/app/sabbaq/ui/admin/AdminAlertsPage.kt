@@ -186,5 +186,6 @@ private fun tabLabel(key: String): Int = when (key) {
     "support" -> R.string.an_cat_support
     "drivers" -> R.string.an_cat_drivers
     "system" -> R.string.an_cat_system
+    "agents" -> R.string.an_cat_agents
     else -> R.string.an_cat_other
 }

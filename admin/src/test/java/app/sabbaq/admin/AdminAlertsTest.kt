@@ -47,10 +47,13 @@ class AdminAlertsTest {
 
     @Test fun the_page_follows_the_server_kinds() {
         // The server's private.admin_notice_categories() and «other», in order.
-        assertEquals(listOf("autoheal", "engine", "payments", "support", "drivers", "system", "other"), AdminAlerts.CATEGORIES)
-        val migration = listOf(java.io.File("supabase/migrations/0208_admin_notices.sql"), java.io.File("../supabase/migrations/0208_admin_notices.sql"))
+        assertEquals(listOf("autoheal", "engine", "payments", "support", "drivers", "system", "agents", "other"), AdminAlerts.CATEGORIES)
+        // The latest server list (0210 added the agents' notices).
+        val migration = listOf(java.io.File("supabase/migrations/0210_marketing_agents.sql"), java.io.File("../supabase/migrations/0210_marketing_agents.sql"))
             .first { it.exists() }.readText()
-        assertTrue(migration.contains("array['autoheal', 'engine', 'payments', 'support', 'drivers', 'system']"))
+        assertTrue(migration.contains("array['autoheal', 'engine', 'payments', 'support', 'drivers', 'system', 'agents']"))
+        assertEquals("agents", AdminDeepLink.targetOf("عمولة وكيل جديدة"))
+        assertEquals(HomeTarget.Agents, AdminDeepLink.targetFor("agents"))
     }
 
     @Test fun ago_in_whole_units() {

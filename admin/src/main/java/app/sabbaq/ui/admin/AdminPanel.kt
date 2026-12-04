@@ -75,7 +75,7 @@ enum class AdminSection(val labelRes: Int) {
 }
 
 /** The sub-pages of «المدفوعات». */
-enum class PaymentsPart { REQUESTS, REVENUE, CODES, BANK }
+enum class PaymentsPart { REQUESTS, REVENUE, CODES, BANK, AGENTS }
 
 /** The sub-pages of «التواصل». */
 enum class CommsPart { SUPPORT, NOTIFICATIONS, ANNOUNCEMENTS, SOCIAL, ROAD_ALERTS }
@@ -357,6 +357,7 @@ private fun AdminWorkspace(session: AdminSession) {
             HomeTarget.PaymentRequests -> { section = AdminSection.PAYMENTS; paymentsPart = PaymentsPart.REQUESTS }
             HomeTarget.Codes -> { section = AdminSection.PAYMENTS; paymentsPart = PaymentsPart.CODES }
             HomeTarget.Revenue -> { section = AdminSection.PAYMENTS; paymentsPart = PaymentsPart.REVENUE }
+            HomeTarget.Agents -> { section = AdminSection.PAYMENTS; paymentsPart = PaymentsPart.AGENTS }
             HomeTarget.Support -> { section = AdminSection.COMMS; commsPart = CommsPart.SUPPORT }
             HomeTarget.Learning -> { section = AdminSection.SETTINGS; settingsPart = SettingsPart.LEARNING }
             HomeTarget.GroupMessage -> open(AdminRequest.NotifyGroup)
@@ -508,7 +509,8 @@ private fun AdminWorkspace(session: AdminSession) {
                     val shownPay = paymentsPart.takeIf { it in payParts } ?: payParts.first()
                     AdminSubTabs(listOf(PaymentsPart.REQUESTS to (stringResource(R.string.ad_transfer_requests)),
                         PaymentsPart.REVENUE to (stringResource(R.string.ad_revenue)), PaymentsPart.CODES to stringResource(R.string.adm_sec_codes),
-                        PaymentsPart.BANK to (stringResource(R.string.ad_bank_transfer))).filter { it.first in payParts },
+                        PaymentsPart.BANK to (stringResource(R.string.ad_bank_transfer)),
+                        PaymentsPart.AGENTS to stringResource(R.string.an_cat_agents)).filter { it.first in payParts },
                         shownPay, { paymentsPart = it }, tag = { "admin-payments-${it.name.lowercase()}" },
                         badge = { if (it == PaymentsPart.REQUESTS) h?.pendingPayments ?: 0 else 0 })
                     Box(Modifier.weight(1f)) {
@@ -517,6 +519,7 @@ private fun AdminWorkspace(session: AdminSession) {
                             PaymentsPart.REVENUE -> pages.SaveableStateProvider("payments-revenue") { AdminScrollPage { AdminRevenueCard(session) } }
                             PaymentsPart.CODES -> pages.SaveableStateProvider("payments-codes") { AdminCodesSection(session) { open(AdminRequest.OpenDriver(it)) } }
                             PaymentsPart.BANK -> pages.SaveableStateProvider("payments-bank") { AdminScrollPage { AdminPaymentSettingsCard(session) } }
+                            PaymentsPart.AGENTS -> pages.SaveableStateProvider("payments-agents") { AdminAgentsSection(session) { open(AdminRequest.OpenDriver(it)) } }
                         }
                     }
                 }

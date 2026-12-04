@@ -28,7 +28,7 @@ class AdminApp : Application() {
         // An administrator signing in here is no driver (audit 18 M2).
         app.sabbaq.network.SupabaseClient.createsDriverProfile = false
         // A role's refusal is about the request, never the session (audit 23 A-01: the code lived in the shared client).
-        app.sabbaq.network.SupabaseClient.FeatureException.moreRequestRefusals = setOf("role_scope")
+        app.sabbaq.network.SupabaseClient.FeatureException.moreRequestRefusals = AdminErrors.REQUEST_REFUSALS
         LocaleManager.restore(this)
         Settings.init(this)
         runCatching { Settings.applyNightMode() }
