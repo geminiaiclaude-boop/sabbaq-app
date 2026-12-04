@@ -27,7 +27,10 @@ async function keyHash(req: Request): Promise<string> {
 Deno.serve(async (req: Request) => {
   if (req.method !== "GET" && req.method !== "HEAD") return new Response(null, { status: 405 });
   const slug = (new URL(req.url).searchParams.get("a") ?? "").toLowerCase().trim();
-  const { data: release } = await supabase.rpc("app_update_info");
+  // The published release as admin_publish_app_update stores it: app_update_info answers signed-in drivers only
+  // (not_authenticated for this service call), so the row itself is read.
+  const { data: rows } = await supabase.from("app_config").select("value").eq("key", "app_update").limit(1);
+  const release = (rows?.[0] as { value?: Record<string, unknown> } | undefined)?.value;
   const apkUrl = typeof release?.apk_url === "string" ? release.apk_url : "";
   const size = Number(release?.apk_size ?? 0);
   // Only the project's own releases bucket: never a URL from elsewhere.

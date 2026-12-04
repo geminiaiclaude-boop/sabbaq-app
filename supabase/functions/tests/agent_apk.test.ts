@@ -108,8 +108,9 @@ const handler = await load("../agent-apk/index.ts");
 function serve(active: boolean, apkUrl = RELEASE) {
   fake.reset();
   rangeStatus = 206;
+  // The release row as admin_publish_app_update writes it (the function reads the row, not app_update_info).
+  fake.tables["app_config"] = [{ key: "app_update", value: { apk_url: apkUrl, apk_size: FILE.byteLength, latest_name: "2.1.0" } }];
   fake.rpc = (name) => {
-    if (name === "app_update_info") return { data: { apk_url: apkUrl, apk_size: FILE.byteLength, latest_name: "2.1.0" }, error: null };
     if (name === "agent_link_status") return { data: { active }, error: null };
     return { data: null, error: null };
   };
@@ -132,6 +133,12 @@ Deno.test("an unknown, inactive or malformed link gets the plain release, uncoun
     assert(res.status === 302 && res.headers.get("Location") === RELEASE, `${active}/${slug}`);
     assert(!fake.log.some((l) => l.name === "agent_count_download"), "not counted");
   }
+});
+
+Deno.test("the release is read from its row, never from app_update_info (signed-in drivers only)", async () => {
+  serve(true);
+  await handler(new Request("http://fn.test/agent-apk?a=abc23456"));
+  assert(!fake.log.some((l) => l.name === "app_update_info"), "no app_update_info");
 });
 
 Deno.test("a release outside the project's bucket is never fetched", async () => {
