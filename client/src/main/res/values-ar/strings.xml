@@ -1514,4 +1514,15 @@
     <string name="ag_payouts_title">الصرف</string>
     <string name="ag_no_payouts">لا صرف بعد.</string>
     <string name="ag_voided">أُلغي</string>
+    <string name="odl_on_map">عرضها على الخريطة</string>
+    <string name="odl_pickup">من: %1$s</string>
+    <string name="odl_fare">الأجرة %1$s</string>
+    <string name="odl_minutes">يبعد %1$d د</string>
+    <string name="dest_km_title">أقصى بُعد للوجهة</string>
+    <string name="dest_km_sub">يرفض سبّاق المشوار إذا كانت وجهته أبعد من هذا عنك بالطريق، قبل أن يقبله. اترك الأجرة فارغة بلا استثناء.</string>
+    <string name="dest_km_limit">أبعد مسافة</string>
+    <string name="dest_km_fare">إلا إذا كانت الأجرة من</string>
+    <string name="dest_km_fare_unit">أجرة</string>
+    <string name="dest_km_needs_location">يحتاج إذن الموقع ليحسب المسافة.</string>
+    <string name="dest_km_allow">السماح</string>
 </resources>

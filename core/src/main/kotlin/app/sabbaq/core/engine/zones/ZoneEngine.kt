@@ -14,6 +14,8 @@ interface ZoneEnvironment {
     fun nowMs(): Long
     /** The city's district outlines on the phone, already in memory (never read from disk while an offer waits). */
     fun districts(): List<CityIndex.District> = emptyList()
+    /** How much longer the road is than the straight line in the driver's city ([RoadCircuity]); 1 = the line. */
+    fun roadFactor(): Double = 1.0
 }
 
 /** `aI`: where the destination was placed and why it was excluded. */
@@ -69,11 +71,12 @@ class ZoneEngine(
         val globalOn = ZoneGeo.hasZones(globalJson)
         val includeOn = config.destZonesEnabled && ZoneGeo.hasZones(config.destZonesJson)
         val smartOn = config.smartDestActive && driverKnown && !(config.smartDestLat == 0.0 && config.smartDestLng == 0.0)
-        val needCoords = smartOn || includeOn || userExclude || globalOn
+        val distanceOn = config.destDistanceOn && driverKnown
+        val needCoords = smartOn || includeOn || userExclude || globalOn || distanceOn
 
         // With only exclude zones in play, a verdict remembered for this destination, place and lists answers before any
         // place lookup (audit I-3): the lookup's answer could not change it.
-        if (hasDest && !smartOn && !includeOn && (userExclude || globalOn)) {
+        if (hasDest && !smartOn && !includeOn && !distanceOn && (userExclude || globalOn)) {
             val early = rememberedVerdict(dest!!, dLat, dLng, userExclude, config, globalJson)
             if (early != null && early.excluded) return ZoneOutcome(early.reason, diagnostic, early.evidence)
             if (early != null && early.cleared) return ZoneOutcome(null, diagnostic)
@@ -115,6 +118,23 @@ class ZoneEngine(
                     return ZoneOutcome("wrong_direction", diagnostic)
                 }
             } else queueOnce(dest!!)
+        }
+
+        // «أقصى بُعد للوجهة»: only a place found (a firm point, or a district every corner of which lies beyond the limit)
+        // refuses; a guess or no place lets the offer through and is looked up for the next one (rule 1.5). It never waits:
+        // the offer is decided now, as fast as without it. A tempting fare takes the ride however far.
+        if (distanceOn && hasDest && !fareTakesAnyDistance(ride, config)) {
+            val area = located?.area
+            val c = firm
+            // The driver writes road km; the straight line times the city's measured road factor is that road.
+            val road = env.roadFactor().takeIf { it.isFinite() }?.coerceIn(1.0, 3.0) ?: 1.0
+            val far = when {
+                area != null -> area.isNotEmpty() && area.all { p -> ZoneGeo.haversineKm(dLat, dLng, p[0], p[1]) * road > config.destMaxKm }
+                c != null -> ZoneGeo.haversineKm(dLat, dLng, c[0], c[1]) * road > config.destMaxKm
+                else -> false
+            }
+            if (far) return ZoneOutcome("dest_too_far", diagnostic)
+            if (c == null) queueOnce(dest!!)
         }
 
         var diag = diagnostic
@@ -224,6 +244,9 @@ class ZoneEngine(
         }
         return ZoneOutcome(null, "exclude_zone_unknown_fail_open")
     }
+
+    private fun fareTakesAnyDistance(ride: ParsedRide, config: EngineConfig): Boolean =
+        config.destMaxKmFareOverride > 0.0 && (ride.price ?: -1.0) >= config.destMaxKmFareOverride
 
     private fun verdictKey(dest: String, dLat: Double, dLng: Double) = "${DecisionEngine.fold(dest)}@${(dLat * 10).toLong()},${(dLng * 10).toLong()}"
 

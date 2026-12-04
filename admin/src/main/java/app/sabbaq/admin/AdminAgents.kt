@@ -141,6 +141,11 @@ object AdminAgents {
         "same_person" -> if (ar) "هذا السائق والوكيل الشخص نفسه (الجوال أو البصمة)." else "This driver and the agent are the same person (phone or fingerprint)."
         "already_attributed" -> if (ar) "السائق مرتبط بوكيل من قبل؛ الربط دائم." else "The driver is already tied to an agent; the tie is for good."
         "already_paid" -> if (ar) "السائق دفع قبل الربط؛ لا يُحسب لوكيل." else "The driver paid before the tie; they count for no agent."
+        "bad_state", "bad_status" -> if (ar) "قيمة غير معروفة؛ حدّث تطبيق الإدارة." else "An unknown value; update the administration app."
+        "limited" -> if (ar) "بلغ هذا المرسل حدّه اليومي؛ يُحاول لاحقًا." else "This sender reached its daily limit; it is tried later."
+        "disabled" -> if (ar) "الوكلاء متوقفون من الإعدادات." else "Agents are switched off in the settings."
+        "unknown_install" -> if (ar) "التثبيت غير معروف للخادم." else "The server does not know this install."
+        "install_used" -> if (ar) "هذا التثبيت مربوط بحساب آخر." else "This install is tied to another account."
         "account_older_than_install" -> if (ar) "الحساب أقدم من التثبيت من الرابط." else "The account is older than the install from the link."
         else -> AdminErrors.text(code) ?: code
     }

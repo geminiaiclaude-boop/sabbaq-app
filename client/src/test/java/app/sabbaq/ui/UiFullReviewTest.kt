@@ -344,7 +344,8 @@ class UiFullReviewTest {
     @Test fun n28_km_unit_is_a_string_resource() {
         val conditions = src("ui/ZoneConditions.kt")
         assertFalse("\"km\", " in conditions)
-        assertEquals(3, Regex("stringResource\\(R\\.string\\.unit_km\\)").findAll(conditions).count())
+        // The corridor, the overshoot, the proximity, and «أقصى بُعد للوجهة» (2026-12-04).
+        assertEquals(4, Regex("stringResource\\(R\\.string\\.unit_km\\)").findAll(conditions).count())
     }
 
     /** #33: «إذن الميكروفون مطلوب» goes once the microphone is granted (on return, or when recording starts). */

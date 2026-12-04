@@ -13,6 +13,13 @@ const secret = { "x-sabbaq-autoheal": SECRET };
 // sets (globalThis.__gateAnswer) and keeps what it was given (globalThis.__gateArgs).
 const bundle = new URL("../engine-autoheal/engine_bundle.js", import.meta.url);
 const deployed = await Deno.stat(bundle).then(() => true, () => false);
+// A package built for deployment is put back as it was when the tests end: the stub never stays behind it (a stub left
+// from one run passed for a deployed package in the next and turned the gate tests over).
+const original = deployed ? await Deno.readFile(bundle) : null;
+globalThis.addEventListener("unload", () => {
+  if (original) Deno.writeFileSync(bundle, original);
+  else { try { Deno.removeSync(bundle); } catch { /* none written */ } }
+});
 function packageWith(answer: Record<string, unknown>) {
   // deno-lint-ignore no-explicit-any
   (globalThis as any).__gateAnswer = answer;

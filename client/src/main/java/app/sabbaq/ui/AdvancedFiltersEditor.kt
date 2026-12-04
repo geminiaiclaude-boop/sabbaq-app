@@ -76,6 +76,7 @@ internal fun AdvancedFiltersEditor(
         ConditionGroupHeader(stringResource(R.string.afe_group_destination))
         DestinationCondition(draft, onDraftChange)
         NoDestinationCondition(draft, onDraftChange)
+        DestinationDistanceCondition(draft, errors, onDraftChange)
 
         // The ride-app tab above decides the conditions under it (owner 2026-11-24): payment, rating and «wait and
         // save» are on Bolt's card only, so the Jeeny and Petra tabs never offer them; «All» shows them named «(بولت)».

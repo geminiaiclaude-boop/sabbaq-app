@@ -36,6 +36,9 @@ data class FilterDraft(
     val bypassTimePrice: String = "",
     val bypassTimeMaxMinutes: String = "",
     val maxPickupKm: String = "",
+    val destMaxKmEnabled: Boolean = false,
+    val destMaxKm: String = "",
+    val destMaxKmFare: String = "",
     val profitOn: Boolean = false,
     val autoDecline: Boolean = false,
     val minFarePerKm: String = "",
@@ -120,6 +123,9 @@ data class FilterDraft(
         val bypassMax = whole("bypassTimeMaxMinutes", bypassTimeMaxMinutes, errors)
         val pickupKm = decimal("maxPickupKm", maxPickupKm, errors)
         if (pickupKm != null && pickupKm > 500.0) errors["maxPickupKm"] = invalid()
+        val destKm = decimal("destMaxKm", destMaxKm, errors)
+        if (destMaxKmEnabled && (destKm == null || destKm <= 0.0 || destKm > 100.0)) errors["destMaxKm"] = invalid()
+        val destKmFare = decimal("destMaxKmFare", destMaxKmFare, errors)
         val perKm = decimal("minFarePerKm", minFarePerKm, errors)
         val perMin = decimal("minFarePerMinute", minFarePerMinute, errors)
         val hourly = decimal("minHourlyRate", minHourlyRate, errors)
@@ -161,6 +167,7 @@ data class FilterDraft(
             snipingNoDest = snipingNoDest,
             bypassTimeEnabled = bypassTimeEnabled, bypassTimePrice = bypass ?: 0.0,
             bypassTimeMaxMinutes = bypassMax ?: 0, maxPickupKm = pickupKm ?: 0.0,
+            destMaxKmEnabled = destMaxKmEnabled, destMaxKm = destKm ?: 0.0, destMaxKmFareOverride = destKmFare ?: 0.0,
             autoDeclineRejected = autoDecline,
             profitOn = profitOn, minFarePerKm = perKm ?: 0.0, minFarePerMinute = perMin ?: 0.0, minHourlyRate = hourly ?: 0.0,
             profitCommissionPercent = commission ?: 0.0, highYieldRescueHourly = rescue ?: 0.0,
@@ -211,6 +218,7 @@ data class FilterDraft(
         zonesEnabled,
         excludeZonesEnabled,
         smartDestActive,
+        destMaxKmEnabled && positive(destMaxKm),
         // A ready place switched on is a condition too: a driver with only those could not start (audit A5-08).
         app.sabbaq.core.engine.zones.SharedZones.parseOff(globalZonesOnJson).isNotEmpty(),
     ).count { it }
@@ -241,6 +249,7 @@ data class FilterDraft(
             excludeMode = c.destHomeMode == DestinationMode.EXCLUDE, snipingNoDest = c.snipingNoDest,
             bypassTimeEnabled = c.bypassTimeEnabled, bypassTimePrice = number(c.bypassTimePrice),
             bypassTimeMaxMinutes = whole(c.bypassTimeMaxMinutes), maxPickupKm = number(c.maxPickupKm),
+            destMaxKmEnabled = c.destMaxKmEnabled, destMaxKm = number(c.destMaxKm), destMaxKmFare = number(c.destMaxKmFareOverride),
             autoDecline = c.autoDeclineRejected,
             profitOn = c.profitOn, minFarePerKm = number(c.minFarePerKm), minFarePerMinute = number(c.minFarePerMinute),
             minHourlyRate = number(c.minHourlyRate), profitCommissionPercent = number(c.profitCommissionPercent),

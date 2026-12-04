@@ -66,7 +66,10 @@ class AdminErrorsTest {
         val codes = File("../supabase/migrations").listFiles()!!.filter { it.name.endsWith(".sql") }
             .flatMap { f -> raised403.findAll(f.readText()).map { it.groupValues[1] }.toList() }.toSet()
         assertTrue("the scan finds the codes", "full_admin_only" in codes && "not_admin" in codes)
-        val worded = codes.filter { it in AdminErrors.WORDS }
+        // These are a lost administrator session (or no driver at all), as fromStatus means them; never the request.
+        val session = setOf("not_admin", "not_authenticated", "unauthorized", "unregistered", "not_eligible", "account_blocked",
+            "unsupported_or_unverified_identity", "auth_user_missing")
+        val worded = codes.filter { it in AdminErrors.WORDS && it !in session }
         val before = app.sabbaq.network.SupabaseClient.FeatureException.moreRequestRefusals
         try {
             app.sabbaq.network.SupabaseClient.FeatureException.moreRequestRefusals = AdminErrors.REQUEST_REFUSALS

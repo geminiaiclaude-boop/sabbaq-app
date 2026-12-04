@@ -22,7 +22,7 @@ object ProfileShareCodec {
 
     private val FIELDS = listOf("priceEnabled", "minPrice", "maxPrice", "timeEnabled", "minTime", "maxTime", "logicOr",
         "destExcludeEnabled", "destExcludeKeywords", "destCheckEnabled", "destKeywords", "snipingNoDest",
-        "bypassTimeEnabled", "bypassTimePrice", "bypassTimeMaxMinutes", "maxPickupKm",
+        "bypassTimeEnabled", "bypassTimePrice", "bypassTimeMaxMinutes", "maxPickupKm", "destMaxKmEnabled", "destMaxKm", "destMaxKmFareOverride",
         "profitOn", "minFarePerKm", "minFarePerMinute", "minHourlyRate", "profitCommissionPercent", "highYieldRescueHourly", "shiftsJson")
 
     fun encode(c: EngineConfig, withZones: Boolean): String {
@@ -33,6 +33,7 @@ object ProfileShareCodec {
             put("destCheckEnabled", c.destCheckEnabled); put("destKeywords", c.destKeywords); put("snipingNoDest", c.snipingNoDest)
             put("bypassTimeEnabled", c.bypassTimeEnabled); put("bypassTimePrice", c.bypassTimePrice); put("bypassTimeMaxMinutes", c.bypassTimeMaxMinutes)
             put("maxPickupKm", c.maxPickupKm)
+            put("destMaxKmEnabled", c.destMaxKmEnabled); put("destMaxKm", c.destMaxKm); put("destMaxKmFareOverride", c.destMaxKmFareOverride)
             put("profitOn", c.profitOn); put("minFarePerKm", c.minFarePerKm); put("minFarePerMinute", c.minFarePerMinute)
             put("minHourlyRate", c.minHourlyRate); put("profitCommissionPercent", c.profitCommissionPercent)
             put("highYieldRescueHourly", c.highYieldRescueHourly)
@@ -100,6 +101,9 @@ object ProfileShareCodec {
             snipingNoDest = b("snipingNoDest") ?: base.snipingNoDest,
             bypassTimeEnabled = b("bypassTimeEnabled") ?: base.bypassTimeEnabled, bypassTimePrice = d("bypassTimePrice") ?: base.bypassTimePrice,
             bypassTimeMaxMinutes = i("bypassTimeMaxMinutes") ?: base.bypassTimeMaxMinutes, maxPickupKm = d("maxPickupKm") ?: base.maxPickupKm,
+            destMaxKmEnabled = b("destMaxKmEnabled") ?: base.destMaxKmEnabled,
+            destMaxKm = d("destMaxKm")?.takeIf { it in 0.0..100.0 } ?: base.destMaxKm,
+            destMaxKmFareOverride = d("destMaxKmFareOverride")?.takeIf { it in 0.0..100_000.0 } ?: base.destMaxKmFareOverride,
             profitOn = b("profitOn") ?: base.profitOn, minFarePerKm = d("minFarePerKm") ?: base.minFarePerKm,
             minFarePerMinute = d("minFarePerMinute") ?: base.minFarePerMinute, minHourlyRate = d("minHourlyRate") ?: base.minHourlyRate,
             profitCommissionPercent = d("profitCommissionPercent")?.takeIf { it <= 50.0 } ?: base.profitCommissionPercent,

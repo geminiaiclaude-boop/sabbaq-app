@@ -1507,4 +1507,15 @@ Write your problem or question and our team will reply here during working hours
     <string name="ag_payouts_title">Payouts</string>
     <string name="ag_no_payouts">No payout yet.</string>
     <string name="ag_voided">cancelled</string>
+    <string name="odl_on_map">Show it on the map</string>
+    <string name="odl_pickup">From: %1$s</string>
+    <string name="odl_fare">Fare %1$s</string>
+    <string name="odl_minutes">%1$d min away</string>
+    <string name="dest_km_title">Farthest destination</string>
+    <string name="dest_km_sub">Refuse a ride whose destination is farther than this from you by road, before it is accepted. Leave the fare empty for no exception.</string>
+    <string name="dest_km_limit">Farthest</string>
+    <string name="dest_km_fare">Unless fare from</string>
+    <string name="dest_km_fare_unit">fare</string>
+    <string name="dest_km_needs_location">Needs the location permission to measure the distance.</string>
+    <string name="dest_km_allow">Allow</string>
 </resources>

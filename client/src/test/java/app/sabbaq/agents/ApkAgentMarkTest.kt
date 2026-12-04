@@ -1,4 +1,4 @@
-package app.sabbaq.core.agents
+package app.sabbaq.agents
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

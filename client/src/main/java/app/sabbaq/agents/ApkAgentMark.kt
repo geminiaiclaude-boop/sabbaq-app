@@ -1,4 +1,4 @@
-package app.sabbaq.core.agents
+package app.sabbaq.agents
 
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer

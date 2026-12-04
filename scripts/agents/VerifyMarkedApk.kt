@@ -1,7 +1,7 @@
 // Proves an agent-marked APK is still the same signed app (0210): Google's own verifier (apksig, what Android's
 // installer runs) accepts both files with the same signer, and the app's own reader finds the slug in the marked one
 // and none in the original. Usage: VerifyMarkedApk <original.apk> <marked.apk> <slug>
-import app.sabbaq.core.agents.ApkAgentMark
+import app.sabbaq.agents.ApkAgentMark
 import com.android.apksig.ApkVerifier
 import java.io.File
 import kotlin.system.exitProcess

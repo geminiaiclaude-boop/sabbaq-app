@@ -1450,4 +1450,5 @@
     <string name="an_ago_min">%1$d min ago</string>
     <string name="an_ago_hour">%1$d h ago</string>
     <string name="an_ago_day">%1$d d ago</string>
+    <string name="ad_dest_km_condition">Farthest destination in km (a fare can be an exception)</string>
 </resources>

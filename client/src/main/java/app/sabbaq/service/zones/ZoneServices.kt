@@ -181,6 +181,10 @@ object ZoneStore : ZoneEnvironment {
 
     override fun districts(): List<app.sabbaq.core.engine.zones.CityIndex.District> = CityIndexStore.loadedDistricts()
 
+    // The driver's city from the position (memoised to about 100 m in MapPackStore), never a file read per offer.
+    override fun roadFactor(): Double =
+        app.sabbaq.core.engine.zones.RoadCircuity.of(appContext?.let { runCatching { app.sabbaq.service.maps.MapPackStore.currentCity(it)?.id }.getOrNull() })
+
     override fun nowMs(): Long = System.currentTimeMillis()
 
     /** `b9.callback`: queue once, drop the oldest beyond 150, wake the worker. */

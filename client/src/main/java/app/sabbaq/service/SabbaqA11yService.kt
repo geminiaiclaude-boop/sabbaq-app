@@ -362,7 +362,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         missedOffers(ride.provider).rejected(now)
         provider = ride.provider
         val note = RejectionInsight.localNote(reason, ride, config, app.sabbaq.LocaleManager.isArabic())
-        runCatching { OfferDecisionLogStore.recordDecision(fingerprint(ride), ride.provider, reason, note, ride.price, ride.minutes, ride.destination) }
+        runCatching { OfferDecisionLogStore.recordDecision(fingerprint(ride), ride.provider, reason, note, ride.price, ride.minutes, ride.destination, ride.pickup) }
         if (reason.startsWith("failed_")) {
             val kind = if ("price" in reason) "price" else "time"
             val read = "p=${ride.price?.let { if (it % 1.0 == 0.0) it.toLong().toString() else String.format(java.util.Locale.ROOT, "%.2f", it) } ?: "-"},m=${ride.minutes ?: "-"},s=${ride.priceSource.ifEmpty { "na" }}"
@@ -404,7 +404,7 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
         if (ladder != null && (ladder.startsWith("a=no") || ladder.startsWith("a=late"))) {
             android.os.Handler(mainLooper).post { sampleActiveWindow("tap_refused") }
         }
-        runCatching { OfferDecisionLogStore.recordDecision(fingerprint(ride), provider, "", price = ride.price, minutes = ride.minutes, destination = ride.destination) }
+        runCatching { OfferDecisionLogStore.recordDecision(fingerprint(ride), provider, "", price = ride.price, minutes = ride.minutes, destination = ride.destination, pickup = ride.pickup) }
         if (!method.startsWith("not_dispatched")) logTapSent(method)
     }
 

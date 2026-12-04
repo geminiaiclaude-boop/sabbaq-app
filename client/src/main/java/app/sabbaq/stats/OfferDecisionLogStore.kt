@@ -26,6 +26,8 @@ data class OfferDecisionLogEntry(
     val minutes: Int? = null,
     /** The area the destination names, never its exact address (DestinationMask; Gemini 279 #247); on the phone only. */
     val destination: String? = null,
+    /** The area the pickup names, the same way (a driver asked «from where to where» for an accepted ride); phone only. */
+    val pickup: String? = null,
 )
 
 @Serializable
@@ -101,7 +103,7 @@ object OfferDecisionLogStore {
 
     /** Dedupe material is transient, process-local only, and never serialized. */
     fun recordDecision(fingerprint: String, profileId: String, rejectedReason: String, note: String? = null,
-                       price: Double? = null, minutes: Int? = null, destination: String? = null) = loader.locked(lock) {
+                       price: Double? = null, minutes: Int? = null, destination: String? = null, pickup: String? = null) = loader.locked(lock) {
         val rejectedReasons = listOf(rejectedReason).filter { it.isNotBlank() }
         // A 64-bit digest, and the oldest go one by one (audit A4-23: clearing all at 2048 logged the offer on screen
         // again, and 32-bit hashes of two offers could meet).
@@ -116,14 +118,27 @@ object OfferDecisionLogStore {
             note = note?.take(160),
             price = price?.takeIf { it.isFinite() && it > 0.0 }, minutes = minutes?.takeIf { it >= 0 },
             destination = app.sabbaq.core.engine.DestinationMask.of(destination),
+            pickup = app.sabbaq.core.engine.DestinationMask.of(pickup),
         ))
     }
 
     fun recordOutcome(profileId: String, outcome: DecisionLogOutcome, cause: String? = null) = loader.locked(lock) {
         if (outcome == DecisionLogOutcome.REJECTED || outcome == DecisionLogOutcome.MATCHED) return@locked
-        appendLocked(OfferDecisionLogEntry(System.currentTimeMillis(), safeProfile(profileId), outcome,
-            cause = cause?.filter { it in 'a'..'z' || it == '_' }?.take(32)))
+        val now = System.currentTimeMillis()
+        val profile = safeProfile(profileId)
+        // The offer this outcome belongs to: «قُبل» carries where the ride goes, its fare and minutes (a driver asked
+        // where an accepted ride was going; the row said only «قُبل»).
+        val offer = offerOf(entries, profile, now)
+        appendLocked(OfferDecisionLogEntry(now, profile, outcome,
+            cause = cause?.filter { it in 'a'..'z' || it == '_' }?.take(32),
+            price = offer?.price, minutes = offer?.minutes, destination = offer?.destination, pickup = offer?.pickup))
     }
+
+    /** The newest offer that matched on [profile] in the last two minutes: the one a tap or its outcome is about. */
+    internal fun offerOf(rows: List<OfferDecisionLogEntry>, profile: String, now: Long): OfferDecisionLogEntry? =
+        rows.lastOrNull { it.outcome == DecisionLogOutcome.MATCHED && it.profileId == profile && now - it.timestampEpochMs in 0..OFFER_WINDOW_MS }
+
+    private const val OFFER_WINDOW_MS = 120_000L
 
     fun snapshot(): List<OfferDecisionLogEntry> = loader.locked(lock) {
         pruneLocked(System.currentTimeMillis())

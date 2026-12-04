@@ -1450,4 +1450,5 @@
     <string name="an_ago_min">قبل %1$d د</string>
     <string name="an_ago_hour">قبل %1$d س</string>
     <string name="an_ago_day">قبل %1$d يوم</string>
+    <string name="ad_dest_km_condition">أقصى بُعد للوجهة بالكيلو (والأجرة قد تكون استثناء)</string>
 </resources>

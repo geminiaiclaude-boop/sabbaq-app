@@ -111,6 +111,8 @@ object ConditionFlags {
         // The pickup distance limit and the time bypass's ceiling (audit 32-04).
         "km" to { c -> c.pickupKmOn },
         "bm" to { c -> c.bypassTimeEnabled && c.bypassTimeMaxMinutes > 0 },
+        // «أقصى بُعد للوجهة» (2026-12-04).
+        "dk" to { c -> c.destDistanceOn },
     )
 
     /** The «x» digits of [flags] as their keys (pu, rt, ru, ws, km, bm) that are on. */

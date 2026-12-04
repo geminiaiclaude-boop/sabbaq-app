@@ -48,6 +48,14 @@ data class EngineConfig(
     val bypassTimeMaxMinutes: Int = 0,
     /** The farthest pickup in km, beside the pickup minutes (audit 32-04); 0 = none. Unread = never a rejection. */
     val maxPickupKm: Double = 0.0,
+    /**
+     * «أقصى بُعد للوجهة» (a driver taken 40 km north and back empty, 2026-12-04): refuse a destination farther than this
+     * from the driver, straight-line km; 0 = none. A destination whose place is not known is never refused by it (rule 1.5),
+     * and a fare at or above [destMaxKmFareOverride] (0 = no exception) takes it however far.
+     */
+    val destMaxKmEnabled: Boolean = false,
+    val destMaxKm: Double = 0.0,
+    val destMaxKmFareOverride: Double = 0.0,
     /** «ربحية الرحلة» (ProfitabilityEngine, audit 33-09): off by default; each limit at 0 is none. */
     val profitOn: Boolean = false,
     val minFarePerKm: Double = 0.0,
@@ -171,6 +179,8 @@ data class EngineConfig(
 
     /** The pickup distance condition (audit 32-04): on with the time card's switch and a limit. */
     val pickupKmOn: Boolean get() = timeEnabled && maxPickupKm > 0.0
+    /** The destination distance limit in force: switched on with a limit. */
+    val destDistanceOn: Boolean get() = destMaxKmEnabled && destMaxKm > 0.0
 
     val anyFilterActive: Boolean get() {
         // The include rule when it checks something (includeActive): a hidden or wordless switch turned turbo's instant
@@ -202,7 +212,7 @@ data class EngineConfig(
     val destinationMatters: Boolean get() = includeActive || excludeOn || zoneStageOn
 
     /** Any geographic rule is switched on, so the decision takes the full path (b9 fast-path guard). */
-    val zoneStageOn: Boolean get() = smartDestActive || destZonesEnabled || destExcludeZonesEnabled || sharedZonesOn
+    val zoneStageOn: Boolean get() = smartDestActive || destZonesEnabled || destExcludeZonesEnabled || sharedZonesOn || destDistanceOn
 
     /** The administration's shared zones apply: the driver's government switch is on and not opted out. */
     val sharedZonesOn: Boolean get() = governmentZonesEnabled && !globalDestExcludeOptOut

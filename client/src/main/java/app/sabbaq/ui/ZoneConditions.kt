@@ -290,6 +290,50 @@ internal fun ZoneConditions(
 }
 
 /**
+ * «أقصى بُعد للوجهة»: a destination farther than the limit is refused before the tap, unless the fare reaches the
+ * driver's exception. Its place comes from the same lookup as the zones; an unknown place never refuses (rule 1.5).
+ */
+@Composable
+internal fun DestinationDistanceCondition(
+    draft: FilterDraft,
+    errors: Map<String, String>,
+    onDraftChange: (FilterDraft) -> Unit,
+    keyPrefix: String = "",
+    framed: Boolean = true,
+) {
+    val access = rememberLocationAccess()
+    ProConditionCard(
+        title = stringResource(R.string.dest_km_title),
+        subtitle = stringResource(R.string.dest_km_sub),
+        enabled = draft.destMaxKmEnabled,
+        testKey = keyPrefix + "dest-max-km",
+        framed = framed,
+        onEnabledChange = { onDraftChange(draft.copy(destMaxKmEnabled = it)); if (it) access.request() },
+        // Without the location it measures nothing (no distance from an unknown place): said, with the way to allow it.
+        footer = if (draft.destMaxKmEnabled && !access.granted) ({
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.dest_km_needs_location), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+                TextButton(onClick = access.request, modifier = Modifier.testTag(keyPrefix + "dest-max-km-allow")) {
+                    Text(stringResource(R.string.dest_km_allow))
+                }
+            }
+        }) else null,
+    ) { dimmed ->
+        CompactStepperValue(
+            stringResource(R.string.dest_km_limit), draft.destMaxKm, stringResource(R.string.unit_km), "1", KeyboardType.Decimal,
+            onValueChange = { onDraftChange(draft.copy(destMaxKm = it, destMaxKmEnabled = draft.destMaxKmEnabled || it.isNotBlank())) },
+            testKey = keyPrefix + "dest-max-km-value", modifier = Modifier.weight(1f), error = errors["destMaxKm"], dimmed = dimmed,
+        )
+        CompactStepperValue(
+            stringResource(R.string.dest_km_fare), draft.destMaxKmFare, stringResource(R.string.dest_km_fare_unit), "1", KeyboardType.Decimal,
+            onValueChange = { onDraftChange(draft.copy(destMaxKmFare = it)) },
+            testKey = keyPrefix + "dest-max-km-fare", modifier = Modifier.weight(1f), error = errors["destMaxKmFare"], dimmed = dimmed,
+        )
+    }
+}
+
+/**
  * «الوجهة الذكية» (orders heading towards home): on «مناطق أذهب إليها» since the UX review (owner, 2026-11-09), the
  * same idea as the places the driver wants to end in.
  */

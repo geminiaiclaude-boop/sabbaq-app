@@ -28,6 +28,9 @@ internal fun QuickConditionsPanel(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         NoDestinationCondition(draft, onDraftChange, keyPrefix = QUICK_PREFIX, framed = false)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        // With the written conditions, above the places (owner 2026-12-04).
+        DestinationDistanceCondition(draft, errors, onDraftChange, keyPrefix = QUICK_PREFIX, framed = false)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         // Turbo with the conditions it changes most (owner 2026-11-16): the same row and warning as «طلبات تناسبك».
         TurboCondition(draft, errors, onDraftChange, keyPrefix = QUICK_PREFIX, framed = false)
     }

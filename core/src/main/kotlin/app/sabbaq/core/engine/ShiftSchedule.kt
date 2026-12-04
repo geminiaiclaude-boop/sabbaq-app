@@ -68,12 +68,16 @@ object ShiftSchedule {
             before.timeEnabled != after.timeEnabled || before.maxTime != after.maxTime ||
             before.profitOn != after.profitOn || before.minHourlyRate != after.minHourlyRate
 
-    /** [c] with the shift's limits in place of the driver's own, each turning its condition on. */
+    /**
+     * [c] with the shift's limits in place of the driver's own, each turning its condition on. A limit of the driver's
+     * that the shift's contradicts steps aside for the shift (the driver's ceiling 20 under a shift's floor 25 refused
+     * every offer of the shift, silently); only the applied settings change, the saved ones stay.
+     */
     fun apply(c: EngineConfig, s: Shift?): EngineConfig {
         if (s == null) return c
         var r = c
-        s.minPrice?.let { r = r.copy(priceEnabled = true, minPrice = it) }
-        s.maxTime?.let { r = r.copy(timeEnabled = true, maxTime = it) }
+        s.minPrice?.let { r = r.copy(priceEnabled = true, minPrice = it, maxPrice = if (r.maxPrice > 0.0 && r.maxPrice < it) 0.0 else r.maxPrice) }
+        s.maxTime?.let { r = r.copy(timeEnabled = true, maxTime = it, minTime = if (it > 0 && r.minTime > it) 0 else r.minTime) }
         s.minHourlyRate?.let { r = r.copy(profitOn = true, minHourlyRate = it) }
         return r
     }

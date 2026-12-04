@@ -46,6 +46,7 @@ internal fun reasonLabel(key: String): String {
         "dest_zone_unknown_reject" -> if (ar) "لم يُعرف موقع الوجهة، وطلبت رفض هذه الحالة في المناطق التي تذهب إليها." else "The destination's location is unknown, and you chose to reject that case for the zones you go to."
         "outside_dest_zone" -> if (ar) "الوجهة خارج المناطق التي تذهب إليها." else "The destination is outside the zones you go to."
         "outside_dest_zone_bearing" -> if (ar) "الوجهة ليست في طريق المناطق التي تذهب إليها." else "The destination is not on the way to the zones you go to."
+        "dest_too_far" -> if (ar) "الوجهة أبعد من حدّك بالكيلو." else "The destination is farther than your km limit."
         "wrong_direction" -> if (ar) "الوجهة ليست في اتجاه وجهتك الذكية." else "The destination is not in the direction of your smart destination."
         else -> genericReasonLabel(ar)
     }

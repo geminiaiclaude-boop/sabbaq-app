@@ -119,6 +119,16 @@ internal fun OfferDecisionLogScreen(onDiagnosisAction: (DiagnosisAction) -> Unit
                             }
                         }, modifier = Modifier.heightIn(min = 48.dp).testTag("odl-avoid")) { Text(stringResource(R.string.odl_avoid_similar)) }
                     }
+                    // Where an accepted ride goes, from where, on the phone's map (areas only: DestinationMask).
+                    val place = row.destination
+                    if (place != null && row.outcome != DecisionLogOutcome.REJECTED) {
+                        TextButton(onClick = {
+                            val opened = runCatching {
+                                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, DecisionLogMap.uri(row.pickup, place)))
+                            }.isSuccess
+                            if (!opened) PublicLinks.cannotOpen(context)
+                        }, modifier = Modifier.heightIn(min = 48.dp).testTag("odl-map")) { Text(stringResource(R.string.odl_on_map)) }
+                    }
                     if (row.outcome == DecisionLogOutcome.CONFIRMATION_TIMEOUT) {
                         TextButton(onClick = { onDiagnosisAction(DiagnosisAction.SUPPORT) },
                             modifier = Modifier.heightIn(min = 48.dp).testTag("odl-support")) { Text(stringResource(R.string.odl_report_support)) }
@@ -220,7 +230,13 @@ private fun DecisionRow(entry: OfferDecisionLogEntry) {
     }
     DecisionRowContent(outcome, icon, tint, "${platformName(entry.profileId)} · $time",
         entry.reasons.takeIf { it.isNotEmpty() }?.joinToString(if (LocaleManager.isArabic()) "، " else ", ") { reasonLabel(it).removeSuffix(".") },
-        listOfNotNull(entry.destination?.let { stringResource(R.string.odl_destination, it) }, cause, entry.note).joinToString("\n").ifEmpty { null })
+        listOfNotNull(entry.pickup?.takeIf { entry.outcome != DecisionLogOutcome.REJECTED }?.let { stringResource(R.string.odl_pickup, it) },
+            entry.destination?.let { stringResource(R.string.odl_destination, it) },
+            // The fare and minutes read, on the accepted row too (it carries its offer's).
+            listOfNotNull(entry.price?.let { stringResource(R.string.odl_fare, String.format(java.util.Locale.ROOT, "%.2f", it)) },
+                entry.minutes?.let { stringResource(R.string.odl_minutes, it) }).joinToString(" · ").ifEmpty { null }
+                ?.takeIf { entry.outcome != DecisionLogOutcome.REJECTED },
+            cause, entry.note).joinToString("\n").ifEmpty { null })
 }
 
 @Composable

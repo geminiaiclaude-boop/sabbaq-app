@@ -10,7 +10,9 @@ object SafeAutoDecline {
     /** Reasons from a value read on the card against a limit the driver set. */
     private val VERIFIED = setOf("failed_price", "failed_time", "failed_price_time", "failed_pickup_km", "failed_profit_km",
         "failed_profit_min", "failed_profit_hour", "dest_excluded", "dest_excluded_zone", "dest_global_excluded_zone",
-        "avoid_band_price", "avoid_band_time")
+        "avoid_band_price", "avoid_band_time",
+        // A destination placed firmly (never a guess) beyond the driver's km limit (2026-12-04).
+        "dest_too_far")
 
     val DECLINE_LABELS = setOf("رفض", "رفض العرض", "تجاهل", "decline", "reject", "ignore", "skip")
 
