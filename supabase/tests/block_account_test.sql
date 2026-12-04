@@ -204,7 +204,9 @@ from (select string_agg(p.proname, ', ') missing
                               'support_my_older', 'support_file_in_use',
                               'social_links', 'support_my_thread', 'support_react', 'support_send', 'support_unread',
                               -- 0151, 0152, 0153: the phone setup wording, the maintenance notice, the account's own renewals.
-                              'oem_setup_guides', 'maintenance_notice', 'my_referral_renewals')
+                              'oem_setup_guides', 'maintenance_notice', 'my_referral_renewals',
+                              -- 0210: before any account (the download page, the first launch): they name no one.
+                              'agent_link_status', 'agent_install')
         -- 0149: the road-alert functions check the block in their one caller check (private.road_alerts_caller).
         and pg_get_functiondef(p.oid) !~ 'account_blocked|account_refused|road_alerts_caller') s;
 select pg_temp.expect_blk(pg_get_functiondef('private.road_alerts_caller()'::regprocedure) ~ 'account_blocked',

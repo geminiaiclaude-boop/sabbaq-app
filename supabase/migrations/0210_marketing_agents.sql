@@ -66,9 +66,12 @@ create table if not exists private.agent_installs (
     seen_at     timestamptz not null default now(),
     driver_id   uuid references public.drivers (id) on delete set null,
     attached_at timestamptz,
-    refusal     text check (refusal is null or refusal ~ '^[a-z_]{2,40}$')
+    refusal     text check (refusal is null or refusal ~ '^[a-z_]{2,40}$'),
+    source      text
 );
 create index if not exists agent_installs_agent on private.agent_installs (agent_id, seen_at);
+alter table private.agent_installs add column if not exists source text;
+create index if not exists agent_installs_source on private.agent_installs (source, seen_at);
 alter table private.agent_installs enable row level security;
 revoke all on private.agent_installs from public, anon, authenticated;
 
@@ -188,7 +191,9 @@ begin
                                        and c.source in ('transfer', 'manual') and c.status <> 'void') then
         return null;
     end if;
-    v_pct := private.agent_pct(a.id);
+    -- A payment that comes back (the administration's «not paid» undone) keeps the rate it had when it was paid.
+    v_pct := coalesce((select c.pct from private.agent_commissions c where c.source = p_source and c.source_ref = p_ref
+                       order by c.id desc limit 1), private.agent_pct(a.id));
     insert into private.agent_commissions (agent_id, driver_id, source, source_ref, base_minor, currency, pct, amount_minor, status, available_at)
     values (a.id, p_driver, p_source, p_ref, p_base, p_currency, v_pct, floor(p_base * v_pct / 100)::bigint,
             case when a.status = 'suspended' then 'held' when s.hold_days = 0 then 'payable' else 'pending' end,
@@ -285,23 +290,37 @@ begin
     return true;
 end $$;
 revoke all on function public.agent_count_download(text, text) from public, anon, authenticated;
-grant execute on function public.agent_count_download(text, text) to service_role;
+do $$ begin
+    if exists (select 1 from pg_roles where rolname = 'service_role') then
+        execute 'grant execute on function public.agent_count_download(text, text) to service_role';
+    end if;
+end $$;
 
 -- First launch: the app tells which agent's link it came from (before any account). Anonymous, so bounded: an install
 -- is kept once, and an agent's installs of one hour are capped.
 create or replace function public.agent_install(p_slug text, p_install_id uuid, p_channel text) returns jsonb
 language plpgsql security definer set search_path = pg_catalog, public as $$
-declare a private.agents;
+declare a private.agents; v_headers json; v_ip text; v_source text;
 begin
     a := private.agent_by_slug(p_slug);
     if a.id is null or a.status <> 'active' or p_install_id is null or p_channel not in ('apk', 'play')
        or not (select enabled from private.agent_settings) then
         return jsonb_build_object('ok', false);
     end if;
-    if (select count(*) from private.agent_installs i where i.agent_id = a.id and i.seen_at > now() - interval '1 hour') >= 300 then
+    -- Bounded per sender (a daily hash of the address, never the address): one source cannot fill an agent's numbers, and
+    -- no cap per agent lets anyone block an agent's real installs.
+    begin
+        v_headers := nullif(current_setting('request.headers', true), '')::json;
+    exception when others then v_headers := null;
+    end;
+    v_ip := coalesce(nullif(trim(v_headers ->> 'cf-connecting-ip'), ''),
+        (regexp_split_to_array(coalesce(v_headers ->> 'x-forwarded-for', ''), '\s*,\s*'))[
+            array_length(regexp_split_to_array(coalesce(v_headers ->> 'x-forwarded-for', ''), '\s*,\s*'), 1)], '');
+    v_source := left(md5('agent-install|' || trim(v_ip) || '|' || current_date::text), 16);
+    if (select count(*) from private.agent_installs i where i.source = v_source and i.seen_at > now() - interval '1 day') >= 10 then
         return jsonb_build_object('ok', false, 'error', 'limited');
     end if;
-    insert into private.agent_installs (install_id, agent_id, channel) values (p_install_id, a.id, p_channel) on conflict do nothing;
+    insert into private.agent_installs (install_id, agent_id, channel, source) values (p_install_id, a.id, p_channel, v_source) on conflict do nothing;
     return jsonb_build_object('ok', true);
 end $$;
 revoke all on function public.agent_install(text, uuid, text) from public;
@@ -341,6 +360,7 @@ language plpgsql security definer set search_path = pg_catalog, public as $$
 declare v_uid uuid := auth.uid(); i private.agent_installs; a private.agents; v_why text; s private.agent_settings;
 begin
     if v_uid is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
+    if private.account_blocked(v_uid) then return jsonb_build_object('ok', false, 'error', 'blocked', 'final', true); end if;
     select * into s from private.agent_settings;
     select * into i from private.agent_installs where install_id = p_install_id for update;
     if i.install_id is null then return jsonb_build_object('ok', false, 'error', 'unknown_install'); end if;
@@ -417,6 +437,7 @@ language plpgsql stable security definer set search_path = pg_catalog, public as
 declare a private.agents; s private.agent_settings;
 begin
     if auth.uid() is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
+    if private.account_blocked(auth.uid()) then return null; end if;
     a := private.my_agent_row();
     if a.id is null then return null; end if;
     select * into s from private.agent_settings;
@@ -436,6 +457,7 @@ language plpgsql stable security definer set search_path = pg_catalog, public as
 declare a private.agents;
 begin
     if auth.uid() is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
+    if private.account_blocked(auth.uid()) then return '[]'::jsonb; end if;
     a := private.my_agent_row();
     if a.id is null then return '[]'::jsonb; end if;
     return coalesce((select jsonb_agg(jsonb_build_object(
@@ -458,6 +480,7 @@ language plpgsql stable security definer set search_path = pg_catalog, public as
 declare a private.agents;
 begin
     if auth.uid() is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
+    if private.account_blocked(auth.uid()) then return '[]'::jsonb; end if;
     a := private.my_agent_row();
     if a.id is null then return '[]'::jsonb; end if;
     return coalesce((select jsonb_agg(jsonb_build_object('currency', currency, 'amount_minor', amount_minor, 'method', method,
@@ -475,6 +498,18 @@ language plpgsql security definer set search_path = pg_catalog, public as $$
 begin
     perform public.require_admin();
     if coalesce(public.admin_role(), 'full') not in ('full', 'payments') then raise exception 'not_admin' using errcode = '42501'; end if;
+end $$;
+
+-- An administrator never acts on an agency or a driver that is their own account (a payments administrator could
+-- otherwise pay themselves); an administrator's account is never an agent.
+create or replace function private.agent_not_self(p_agent_driver uuid, p_driver uuid default null) returns void
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+begin
+    if p_agent_driver = auth.uid() or p_driver = auth.uid() then raise exception 'own_account' using errcode = '42501'; end if;
+    if p_driver is not null and exists (select 1 from private.agent_attributions t join private.agents a on a.id = t.agent_id
+                                        where t.driver_id = p_driver and a.driver_id = auth.uid()) then
+        raise exception 'own_account' using errcode = '42501';
+    end if;
 end $$;
 
 create or replace function public.admin_agents() returns jsonb
@@ -500,8 +535,10 @@ declare a private.agents;
 begin
     perform private.agent_admin();
     if p_pct is not null and (p_pct < 0 or p_pct > 100) then return jsonb_build_object('ok', false, 'error', 'bad_pct'); end if;
+    if exists (select 1 from public.admins where user_id = p_driver) then return jsonb_build_object('ok', false, 'error', 'admin_account'); end if;
     if not exists (select 1 from public.drivers where id = p_driver) then return jsonb_build_object('ok', false, 'error', 'no_driver'); end if;
     if private.account_blocked(p_driver) then return jsonb_build_object('ok', false, 'error', 'blocked'); end if;
+    perform private.agent_not_self(p_driver);
     select * into a from private.agents where driver_id = p_driver for update;
     if a.id is not null and a.status <> 'revoked' then return jsonb_build_object('ok', false, 'error', 'already_agent'); end if;
     if a.id is not null then
@@ -525,6 +562,7 @@ begin
     if char_length(btrim(coalesce(p_reason, ''))) < 2 then return jsonb_build_object('ok', false, 'error', 'reason_required'); end if;
     select * into a from private.agents where id = p_agent for update;
     if a.id is null then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
+    perform private.agent_not_self(a.driver_id);
     if a.status = 'revoked' then return jsonb_build_object('ok', false, 'error', 'revoked_grant_again'); end if;
     update private.agents set status = p_status, status_changed_at = now(), status_reason = left(btrim(p_reason), 200) where id = a.id;
     if p_status = 'revoked' then insert into private.agent_retired_slugs (slug) values (a.slug) on conflict do nothing; end if;
@@ -540,6 +578,7 @@ declare a private.agents;
 begin
     perform private.agent_admin();
     if p_pct is not null and (p_pct < 0 or p_pct > 100) then return jsonb_build_object('ok', false, 'error', 'bad_pct'); end if;
+    perform private.agent_not_self((select driver_id from private.agents where id = p_agent));
     update private.agents set commission_pct = p_pct where id = p_agent returning * into a;
     if a.id is null then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
     insert into public.audit_log (actor, action, target, detail) values (auth.uid(), 'agent_pct', a.driver_id::text, jsonb_build_object('pct', p_pct));
@@ -602,6 +641,9 @@ begin
     perform private.agent_admin();
     if not exists (select 1 from private.agent_attributions where driver_id = p_driver) then return jsonb_build_object('ok', false, 'error', 'not_attributed'); end if;
     if p_state not in ('paid', 'not_paid', 'auto') then return jsonb_build_object('ok', false, 'error', 'bad_state'); end if;
+    perform private.agent_not_self(null, p_driver);
+    -- A payment recorded by hand creates money: the full administration's alone.
+    if p_state = 'paid' and coalesce(public.admin_role(), 'full') <> 'full' then raise exception 'full_admin_only' using errcode = '42501'; end if;
     if char_length(btrim(coalesce(p_reason, ''))) < 2 then return jsonb_build_object('ok', false, 'error', 'reason_required'); end if;
     if p_state = 'not_paid' then
         insert into private.agent_payment_state (driver_id, state, reason, decided_by) values (p_driver, 'not_paid', left(p_reason, 200), auth.uid())
@@ -636,6 +678,7 @@ begin
     perform private.agent_admin();
     if char_length(btrim(coalesce(p_reason, ''))) < 2 then return jsonb_build_object('ok', false, 'error', 'reason_required'); end if;
     select * into a from private.agents where id = p_agent;
+    perform private.agent_not_self(a.driver_id, p_driver);
     v_why := private.agent_attach_check(p_driver, a, null);
     if v_why is not null then return jsonb_build_object('ok', false, 'error', v_why); end if;
     perform private.agent_attribute(p_driver, a, 'manual', null, auth.uid(), left(btrim(p_reason), 200));
@@ -653,6 +696,7 @@ begin
     perform private.agent_admin();
     select * into a from private.agents where id = p_agent for update;
     if a.id is null then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
+    perform private.agent_not_self(a.driver_id);
     if p_currency not in ('SAR', 'JOD') or char_length(btrim(coalesce(p_method, ''))) < 2 then return jsonb_build_object('ok', false, 'error', 'invalid'); end if;
     perform private.agent_mature();
     select coalesce(sum(amount_minor), 0) into v_total from private.agent_commissions
@@ -679,6 +723,7 @@ begin
     if char_length(btrim(coalesce(p_reason, ''))) < 2 then return jsonb_build_object('ok', false, 'error', 'reason_required'); end if;
     select * into p from private.agent_payouts where id = p_payout for update;
     if p.id is null or p.voided_at is not null then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
+    perform private.agent_not_self((select driver_id from private.agents where id = p.agent_id));
     update private.agent_payouts set voided_at = now(), voided_by = auth.uid(), void_reason = left(btrim(p_reason), 200) where id = p.id;
     update private.agent_commissions set status = 'payable', payout_id = null where payout_id = p.id;
     insert into public.audit_log (actor, action, target, detail)
