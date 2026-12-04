@@ -32,7 +32,7 @@ object AgentLink {
     private const val REFERRER_ACTION = "com.google.android.finsky.BIND_GET_INSTALL_REFERRER_SERVICE"
     private const val REFERRER_DESCRIPTOR = "com.google.android.finsky.externalreferrer.IGetInstallReferrerService"
 
-    /** First launch (and every launch until the install is reported): read the source, keep it, report it. */
+    /** First launch (and every launch until the install is reported): read the source once, keep it, report it. */
     fun onLaunch(context: Context) {
         val app = context.applicationContext
         Thread({
@@ -58,7 +58,8 @@ object AgentLink {
         val id = Settings.agentInstallId ?: return false
         val ok = app.sabbaq.network.SupabaseClient.agentInstall(slug, id, Settings.agentChannel ?: "apk")
         if (ok == true) Settings.agentState = REPORTED
-        // The server answered «no» (the link off, unknown): nothing to tie, ever.
+        // The server answered «no» (an unknown or inactive link): nothing to tie, ever. A busy network («limited»)
+        // answers null and is asked again at the next launch or sign-in.
         if (ok == false) Settings.agentState = DONE
         return ok == true
     }

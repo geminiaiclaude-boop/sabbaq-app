@@ -65,6 +65,8 @@ select pg_temp.expect_ma((public.agent_attach('21000000-0000-0000-0000-000000000
 select pg_temp.expect_ma((public.agent_attach('21000000-0000-0000-0000-0000000000a1') ->> 'ok')::boolean, 'asking again is the same answer');
 select set_config('request.jwt.claim.sub', '21000000-0000-0000-0000-000000000006', false);
 select pg_temp.expect_ma((public.agent_attach('21000000-0000-0000-0000-0000000000a1') ->> 'error') = 'install_used', 'one account per install');
+select pg_temp.expect_ma((public.agent_attach('21000000-0000-0000-0000-0000000000a1') ->> 'final')::boolean, 'a taken install is settled: the phone stops asking');
+select pg_temp.expect_ma((public.agent_attach('21000000-0000-0000-0000-00000000ffff') ->> 'final')::boolean, 'an install the server does not know is settled');
 select set_config('request.jwt.claim.sub', '21000000-0000-0000-0000-000000000002', false);
 select pg_temp.expect_ma((public.agent_attach('21000000-0000-0000-0000-0000000000a2') ->> 'error') = 'self', 'never the agent');
 select set_config('request.jwt.claim.sub', '21000000-0000-0000-0000-000000000004', false);

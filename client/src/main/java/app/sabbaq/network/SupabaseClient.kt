@@ -1411,7 +1411,14 @@ object SupabaseClient {
         val body = buildJsonObject { put("p_slug", slug); put("p_install_id", installId); put("p_channel", channel) }
         val response = execute(requestBuilder(endpoint("rest/v1/rpc/agent_install")).post(body.toString().toRequestBody(jsonMediaType)).build())
         if (!response.isSuccessful) return@runCatching null
-        (json.parseToJsonElement(response.body) as? JsonObject)?.get("ok")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content == "true" }
+        val o = json.parseToJsonElement(response.body) as? JsonObject ?: return@runCatching null
+        fun text(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content
+        when {
+            text("ok") == "true" -> true
+            // The sender's daily cap (a shared network): asked again later, never dropped.
+            text("error") == "limited" -> null
+            else -> false
+        }
     }.getOrNull()
 
     /** The install tied to the account once it exists (agent_attach); a network failure keeps it for the next try. */

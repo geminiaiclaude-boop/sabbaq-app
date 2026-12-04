@@ -363,9 +363,9 @@ begin
     if private.account_blocked(v_uid) then return jsonb_build_object('ok', false, 'error', 'blocked', 'final', true); end if;
     select * into s from private.agent_settings;
     select * into i from private.agent_installs where install_id = p_install_id for update;
-    if i.install_id is null then return jsonb_build_object('ok', false, 'error', 'unknown_install'); end if;
+    if i.install_id is null then return jsonb_build_object('ok', false, 'error', 'unknown_install', 'final', true); end if;
     if i.driver_id is not null then
-        return jsonb_build_object('ok', i.driver_id = v_uid, 'error', case when i.driver_id <> v_uid then 'install_used' end);
+        return jsonb_build_object('ok', i.driver_id = v_uid, 'error', case when i.driver_id <> v_uid then 'install_used' end, 'final', true);
     end if;
     if not s.enabled then return jsonb_build_object('ok', false, 'error', 'disabled'); end if;
     if i.seen_at < now() - make_interval(days => s.window_days) then v_why := 'window_passed'; end if;
