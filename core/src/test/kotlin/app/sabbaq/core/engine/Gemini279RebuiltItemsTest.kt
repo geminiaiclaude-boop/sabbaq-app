@@ -112,13 +112,6 @@ class Gemini279RebuiltItemsTest {
         assertTrue(TripMode.canRearm(RideApp.JEENY, named))
     }
 
-    /** #273: a city start only where the fleet's cards measured it. */
-    @Test fun n273_city_start_from_measured_cards() {
-        val jeddah = CityStarterPacks.forCity("jeddah")!!
-        assertTrue(jeddah.samples >= CityStarterPacks.MIN_SAMPLES && jeddah.minFare > 0.0 && jeddah.maxPickupMinutes > 0)
-        assertNull("no Amman cards yet", CityStarterPacks.forCity("amman"))
-        assertNull(CityStarterPacks.forCity(null))
-    }
 
     /** #141: a golden sample read as confirmed passes; read otherwise, the gate names it. */
     @Test fun n141_golden_gate() {

@@ -46,4 +46,26 @@ class SignedInPhonesTest {
         // This phone is never idle, however old its last refresh.
         assertTrue(!SignedInPhones.idle(SignedInPhone("me", now.minusSeconds(90L * 86_400), null, true), now))
     }
+
+    /** 2026-12-05 (owner: «عشرين جهاز»): one row per phone, its sign-ins together; this phone alone; idle phones said. */
+    @Test fun twenty_sign_ins_are_one_row_per_phone() {
+        val now = java.time.Instant.parse("2026-12-05T12:00:00Z")
+        val a = "Sabbaq/2.0.4 (Android 14; Samsung SM-A525F)"
+        val list = buildList {
+            add(SignedInPhone("me", now, a, true))
+            // The same model signed in five times on another phone, and old sign-ins that named no phone.
+            repeat(5) { add(SignedInPhone("s$it", now.minusSeconds(3_600L * (it + 1)), a, false)) }
+            repeat(14) { add(SignedInPhone("o$it", now.minusSeconds(40L * 86_400 + it), "okhttp/4.12.0", false)) }
+        }
+        val g = SignedInPhones.grouped(list)
+        assertEquals(3, g.size)
+        assertTrue("this phone first and alone", g[0].current && g[0].sessions.size == 1)
+        assertEquals(5, g[1].sessions.size)
+        assertEquals("Samsung SM-A525F", g[1].name)
+        assertEquals(14, g[2].endable.size)
+        assertNull(g[2].name)
+        assertTrue(SignedInPhones.idle(g[2], now))
+        assertTrue(!SignedInPhones.idle(g[1], now))
+        assertTrue("this phone's own sign-in is never ended from its row", g[0].endable.isEmpty())
+    }
 }

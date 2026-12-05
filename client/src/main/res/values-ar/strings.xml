@@ -1284,8 +1284,6 @@
     <string name="pay_gap_checking">نتحقق من اشتراكك تلقائيًا كل دقيقة؛ لا تحتاج إعادة فتح التطبيق.</string>
     <string name="cel_subscribe">اشترك الآن</string>
     <string name="network_weak">الإنترنت ضعيف: قد تتأخر الطلبات</string>
-    <string name="afe_city_start_title">بداية من مدينتك</string>
-    <string name="afe_city_start_sub">من %3$d بطاقة عرض حقيقية في مدينتك: أجرة %1$s على الأقل (تترك أرخص ربع فقط) ووصول إلى الراكب خلال %2$d دقيقة على الأكثر. شغّلها لتستعملها، وغيّرها متى شئت.</string>
     <string name="afe_trip_rearm">إعادة تشغيل التطبيق الآخر بعد الرحلة</string>
     <string name="risk_rearm_on">عند انتهاء الرحلة يفتح سبّاق التطبيق الآخر ويجعلك متاحًا فيه من جديد، فتعود طلباته. شغّله فقط إن كنت تريد ذلك دائمًا.</string>
     <string name="risk_rearm_off">بعد الرحلة تعيد تشغيل التطبيق الآخر بنفسك، ويذكّرك إشعار بذلك.</string>
@@ -1442,10 +1440,17 @@
     <string name="acc_sessions_end_others">إنهاء الدخول على كل الجوالات الأخرى (%1$d)</string>
     <string name="acc_sessions_ended">انتهى الدخول على الجوالات الأخرى.</string>
     <string name="acc_sessions_end_failed">تعذر إنهاء الدخول. أعد المحاولة.</string>
+    <string name="acc_sessions_ended_idle">انتهى الدخول على %1$s.</string>
+    <string name="acc_sessions_end_idle_title">إنهاء الدخول على %1$s لم تُستعمل منذ 30 يومًا؟</string>
+    <string name="acc_sessions_end_idle">إنهاء الدخول على الجوالات غير المستعملة (%1$d)</string>
+    <string name="acc_sessions_fewer">عرض أقل</string>
+    <string name="acc_sessions_all">عرض كل الجوالات (%1$d)</string>
+    <string name="acc_sessions_times">دخل %1$s</string>
+    <string name="acc_sessions_count">حسابك داخل على %1$s.</string>
     <string name="acc_sessions_only_this">حسابك داخل على هذا الجوال فقط.</string>
     <string name="acc_sessions_gone">هذا الدخول انتهى من قبل.</string>
     <string name="acc_sessions_ended_one">انتهى الدخول على %1$s.</string>
-    <string name="acc_sessions_end_others_text">يخرج حسابك من %1$d جوال غير هذا فورًا، ويبقى هذا الجوال داخلًا.</string>
+    <string name="acc_sessions_end_others_text">يخرج حسابك من %1$s غير هذا فورًا، ويبقى هذا الجوال داخلًا.</string>
     <string name="acc_sessions_end_others_title">إنهاء الدخول على كل الجوالات الأخرى؟</string>
     <string name="acc_sessions_end_one_text">يخرج حسابك من ذلك الجوال فورًا، ولا يعود إلا بتسجيل الدخول من جديد. هذا الجوال لا يتأثر.</string>
     <string name="acc_sessions_end_one_title">إنهاء الدخول على %1$s؟</string>

@@ -1277,8 +1277,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="pay_gap_checking">We check your subscription automatically every minute; no need to reopen the app.</string>
     <string name="cel_subscribe">Subscribe now</string>
     <string name="network_weak">The internet is weak: offers may be slow to arrive</string>
-    <string name="afe_city_start_title">A start from your city</string>
-    <string name="afe_city_start_sub">From %3$d real offer cards in your city: a fare of at least %1$s (leaves only the cheapest quarter) and a pickup of at most %2$d minutes. Switch it on to use it, and change it any time.</string>
     <string name="afe_trip_rearm">Turn the other app back on after the ride</string>
     <string name="risk_rearm_on">When the ride ends, Sabbaq opens the other app and makes you available there again, so its offers come back. Turn it on only if you always want that.</string>
     <string name="risk_rearm_off">After the ride you turn the other app back on yourself; a notification reminds you.</string>
@@ -1435,10 +1433,17 @@ Write your problem or question and our team will reply here during working hours
     <string name="acc_sessions_end_others">End the sign-in on all other phones (%1$d)</string>
     <string name="acc_sessions_ended">The other phones were signed out.</string>
     <string name="acc_sessions_end_failed">Could not sign them out. Try again.</string>
+    <string name="acc_sessions_ended_idle">The sign-in on %1$s ended.</string>
+    <string name="acc_sessions_end_idle_title">End the sign-in on %1$s unused for 30 days?</string>
+    <string name="acc_sessions_end_idle">End the sign-in on unused phones (%1$d)</string>
+    <string name="acc_sessions_fewer">Show fewer</string>
+    <string name="acc_sessions_all">Show all phones (%1$d)</string>
+    <string name="acc_sessions_times">signed in %1$s</string>
+    <string name="acc_sessions_count">Your account is signed in on %1$s.</string>
     <string name="acc_sessions_only_this">Your account is signed in on this phone only.</string>
     <string name="acc_sessions_gone">That sign-in had already ended.</string>
     <string name="acc_sessions_ended_one">The sign-in on %1$s ended.</string>
-    <string name="acc_sessions_end_others_text">Your account leaves %1$d other phones at once; this phone stays signed in.</string>
+    <string name="acc_sessions_end_others_text">Your account leaves %1$s other than this one at once; this phone stays signed in.</string>
     <string name="acc_sessions_end_others_title">End the sign-in on all other phones?</string>
     <string name="acc_sessions_end_one_text">Your account leaves that phone at once and returns only by signing in again. This phone is not affected.</string>
     <string name="acc_sessions_end_one_title">End the sign-in on %1$s?</string>
