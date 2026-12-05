@@ -31,6 +31,9 @@ class AdminLogicTest {
         // A window the engine cannot read is repaired remotely (review admin #33), not by an app update.
         assertEquals(AdminAction.REMOTE, unreadable.action)
         assertTrue(unreadable.cause.contains("غير قابلة للقراءة"))
+        // Another app in front is the phone's state, never an unreadable order window (owner 2026-12-04).
+        val otherApp = diagnose(listOf(row("HEARTBEAT", 1, "healthy"), row("PACKAGE_SEEN", 50), row("ROOT_UNAVAILABLE", 40, "other_app")).joinToString(","), beat("healthy"))
+        assertTrue(otherApp.cause, !otherApp.cause.contains("غير قابلة للقراءة"))
         val rules = diagnose(listOf(row("HEARTBEAT", 1, "healthy"), row("PACKAGE_SEEN", 9), row("OFFER_DETECTED", 3), row("REJECTED", 3, "fare_too_low")).joinToString(","), beat("healthy"))
         assertEquals(AdminAction.USER, rules.action)
         assertTrue(rules.cause.contains("الحد الأدنى"))

@@ -385,7 +385,8 @@ object AdminDiagnostics {
 
     /** The ride app and its version of the newest failure, else of the newest event naming one; Jeeny when none says. */
     internal fun rideApp(events: List<AdminEvent>): Pair<String, String?> {
-        val e = events.firstOrNull { it.stage in FAILURE_STAGES && it.provider != null && it.provider != "sabbaq" }
+        // Another app in front (published builds' «other_app») is the phone's state, no failure of the ride app.
+        val e = events.firstOrNull { it.stage in FAILURE_STAGES && it.reason != "other_app" && it.provider != null && it.provider != "sabbaq" }
             ?: events.firstOrNull { it.provider != null && it.provider != "sabbaq" }
         return (e?.provider ?: "jeeny") to (e?.targetVersion ?: events.firstOrNull { it.targetVersion != null }?.targetVersion)
     }
@@ -506,7 +507,8 @@ object AdminDiagnostics {
         // The newest day before the week's totals (NAIVE-01).
         recentVerdict(events)?.let { return it }
         if (total("OFFER_DETECTED") == 0L) {
-            val root = total("ROOT_UNAVAILABLE"); val tree = total("TREE_REJECTED"); val miss = total("SIGNAL_MISS")
+            // Another app in front is no unreadable order window (the phone's state; published builds still send it).
+            val root = total("ROOT_UNAVAILABLE") - total("ROOT_UNAVAILABLE", "other_app"); val tree = total("TREE_REJECTED"); val miss = total("SIGNAL_MISS")
             return when {
                 total("PACKAGE_SEEN") == 0L && total("EVENT_RECEIVED") == 0L -> Verdict((if (ar) "لم يصل أي حدث من تطبيق $app إلى سبّاق" else "No event reached Sabbaq from the $app app"), AdminAction.USER, (if (ar) "تأكد أن $app مفتوح ومتصل وأن خدمة إمكانية الوصول لسبّاق مفعّلة، ثم انتظر طلبًا." else "Make sure $app is open and connected and Sabbaq's accessibility service is on, then wait for an order."))
                 root > 0 && root >= tree && root >= miss -> remote((if (ar) "نافذة الطلب في $app غير قابلة للقراءة" else "The $app order window is not readable"),

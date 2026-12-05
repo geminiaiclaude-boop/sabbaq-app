@@ -124,7 +124,7 @@ object RideApps {
         // profile too), the card is an offer not drawn whole and is read again. Jeeny only: that is where the field showed
         // it; Bolt and Petra have no field card yet, and a button of theirs that reports itself disabled would never be tapped.
         if (app == RideApp.JEENY && accept.isClickable && runCatching { !accept.isEnabled }.getOrDefault(false)) {
-            onMiss?.invoke("no_accept", MissedOffers.seen(ride.price != null, ride.minutes != null || ride.minutesSource == "unknown", false) + ",nr=1")
+            onMiss?.invoke("no_accept", PartialFrame.seen(ride.price != null, ride.minutes != null || ride.minutesSource == "unknown", false) + ",nr=1")
             return null
         }
         // Jeeny writes the minutes from its route to the rider: the card is drawn first with «يبعُد  دقائق» and the
@@ -134,7 +134,13 @@ object RideApps {
         if (config.timeFilterOn && ride.minutes == null) {
             // Sabbaq's own estimate from the pickup's place when it settles the condition (zones.PickupEstimate); the
             // number Jeeny writes later is read as before when it does not.
-            val settled = ride.pickup?.let { p -> runCatching { pickupMinutes?.invoke(p) }.getOrNull() }
+            // A time condition alone reads no addresses (the walk ends early): for this card only, the same snapshot is
+            // walked again for them, with no wait on the live screen.
+            val pickup = ride.pickup ?: if (pickupMinutes == null || collectAddresses) null else runCatching {
+                readScreen(app, frame, screenHeight, config, learnedIds, uptimeMs, hardDeadline, idleDeadline, abort, true,
+                    minutesSettled, null, appVersion, null)?.pickup
+            }.getOrNull()
+            val settled = pickup?.let { p -> runCatching { pickupMinutes?.invoke(p) }.getOrNull() }
                 ?.let { PickupEstimate.settle(it, config.minTime.toDouble(), config.maxTime.toDouble()) }
             if (settled == null) {
                 onMiss?.invoke("no_minutes", "wait=number")

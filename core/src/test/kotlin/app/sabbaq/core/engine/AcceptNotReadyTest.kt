@@ -31,8 +31,8 @@ class AcceptNotReadyTest {
             assertNull("named=$named", ride)
             assertTrue("named=$named: $miss", miss!!.startsWith("no_accept|") && ",nr=1" in miss!!)
             val detail = miss!!.substringAfter('|')
-            assertTrue("read again at once", MissedOffers.worthRereading("no_accept", detail))
-            assertTrue("not «no offer»", !MissedOffers.notAnOffer("no_accept", detail))
+            assertTrue("read again at once", PartialFrame.worthRereading("no_accept", detail))
+            assertTrue("not «no offer»", !PartialFrame.notAnOffer("no_accept", detail))
         }
     }
 

@@ -17,6 +17,19 @@ class App : Application() {
         LocaleManager.invalidate()
     }
 
+    /**
+     * Android asks every app for memory before it ends any (owner 2026-12-04: «سباق في مشكله جعلت الاندرويد يقتله»; 171
+     * low-memory kills in 14 days, and Sabbaq answered none). With monitoring off, the place index (rebuilt from the cache
+     * on its next use) goes; with monitoring on, nothing the engine reads from is dropped.
+     */
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND && !Settings.monitoringWanted) {
+            runCatching { app.sabbaq.service.zones.ZoneStore.releaseIndex() }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         CrashLog.install(this)

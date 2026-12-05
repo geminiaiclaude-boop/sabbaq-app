@@ -493,6 +493,9 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
                 // A trip the driver began by hand: the offer before it is what the reader must learn.
                 TelemetryRepository.trace(TelemetryStage.OFFER_NOT_PARSED, missed.reason, detail = missed.detail, provider = tripApp)
                 if (!missed.reason.endsWith(":unseen")) ScreenSamples.sendManualAccept(MissedOfferWatch.WINDOW_MS)
+                // An offer no window showed (locked screen, another app in front) is accepted from Jeeny's notification
+                // only with notification access: without it the driver is told at once what takes it next time.
+                if (missed.reason.endsWith(":no_window") || missed.reason.endsWith(":unseen")) NotificationAccess.remindAfterLoss(this)
             }
         }
         if (reason in HELD_REASONS) DiagnosisRepository.funnel.held(reason)
@@ -556,7 +559,15 @@ class SabbaqA11yService : AccessibilityService(), EngineHost.Listener {
             DiagnosisRepository.funnel.readFailed(reason)
             // A trip right after a read that found no window is an offer shown where no read reached it (MissedOfferWatch).
             missedOffers(providerOf(packageName)).failed(now)
-            record(DiagnosticStage.ROOT_UNAVAILABLE, now, reason)
+            // A window not read is a failure only where an offer could be: during a trip or with another app in front it
+            // is the state of the phone, recorded as such (owner 2026-12-04: 4,483 of 4,570 such rows in 14 days were a
+            // trip, a read just after, or no offer around, and every statistic counted them as failures). An offer lost
+            // that way is still reported by the missed-offer watch above (manual_accept:no_window).
+            when {
+                DiagnosisRepository.funnel.onTrip() -> record(DiagnosticStage.STALE, now, "trip_screen.no_window")
+                reason == "other_app" -> record(DiagnosticStage.STALE, now, "other_app_front")
+                else -> record(DiagnosticStage.ROOT_UNAVAILABLE, now, reason)
+            }
         } else {
             val partial = PartialFrame.worthRereading(reason, detail)
             val onTrip = DiagnosisRepository.funnel.readMiss(reason, partialOffer = partial)

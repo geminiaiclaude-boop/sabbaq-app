@@ -22,6 +22,37 @@ object NotificationAccess {
         target == app.sabbaq.core.engine.TargetApp.JEENY || target == app.sabbaq.core.engine.TargetApp.BOTH
 
     /**
+     * An offer Sabbaq could not see (locked screen, another app in front) was just taken by hand: 87 such offers in 14
+     * days (fleet 2026-11-21..12-04). Jeeny's notification is the only way to take them, so a driver on Jeeny without
+     * notification access is told at once, with the switch one tap away; once a day at most, never when granted.
+     */
+    fun remindAfterLoss(context: Context) {
+        if (!needed(app.sabbaq.Settings.engineConfig.targetApp) || isGranted(context)) return
+        val prefs = context.getSharedPreferences("notification_access", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong("loss_reminded_at", 0L) in 0 until 24 * 60 * 60_000L) return
+        prefs.edit().putLong("loss_reminded_at", now).apply()
+        val ar = app.sabbaq.LocaleManager.isArabic()
+        val title = if (ar) "فاتك عرض والشاشة مقفلة أو في تطبيق آخر" else "You missed an offer on a locked screen or another app"
+        val body = if (ar) "فعّل «الوصول إلى الإشعارات» لسبّاق ليقبل عروض جيني من إشعارها ولو كانت الشاشة مطفأة."
+            else "Turn on «notification access» for Sabbaq so it accepts Jeeny's offers from their notification, even with the screen off."
+        val component = android.content.ComponentName(context, SabbaqNotificationService::class.java)
+        val intent = if (android.os.Build.VERSION.SDK_INT >= 30)
+            Intent(AndroidSettings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                .putExtra(AndroidSettings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, component.flattenToString())
+        else Intent(AndroidSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+        val pending = android.app.PendingIntent.getActivity(context, 1012, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+        val n = androidx.core.app.NotificationCompat.Builder(context, "sabbaq_engine_alerts")
+            .setSmallIcon(app.sabbaq.R.drawable.ic_stat_sabbaq)
+            .setContentTitle(title).setContentText(body)
+            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(pending).setAutoCancel(true).build()
+        runCatching { NotificationManagerCompat.from(context).notify(1012, n) }
+        runCatching { app.sabbaq.telemetry.TelemetryRepository.trace(app.sabbaq.core.TelemetryStage.PAUSED, "notif_access_reminded") }
+    }
+
+    /**
      * Opens the system screen where the driver turns notification access on: Sabbaq's own switch on Android 11+, else
      * the list with Sabbaq's row highlighted where the phone supports it. False when no screen could be opened.
      */

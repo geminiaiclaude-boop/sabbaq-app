@@ -179,7 +179,20 @@ object ZoneStore : ZoneEnvironment {
         prefs?.edit()?.putString(KEY_CORRIDOR, signature)?.apply()
     }
 
-    override fun poiIndex(): PoiIndex? = index
+    override fun poiIndex(): PoiIndex? = index ?: rebuildIndex()
+
+    /** Lets the place index go under memory pressure (App.onTrimMemory); the cache it is built from stays. */
+    fun releaseIndex() { synchronized(lock) { index = null } }
+
+    /** The index again after [releaseIndex], built once from the cache in memory; none for an empty cache. */
+    private fun rebuildIndex(): PoiIndex? {
+        val root = synchronized(lock) { if (index != null) return index; cacheRoot }
+        if (root.isEmpty()) return null
+        val built = runCatching { PoiIndex(root) }.getOrNull() ?: return null
+        val kept = synchronized(lock) { index ?: built.also { if (cacheRoot === root) index = it } }
+        if (kept === built) warm(built)
+        return kept
+    }
 
     override fun districts(): List<app.sabbaq.core.engine.zones.CityIndex.District> = CityIndexStore.loadedDistricts()
 

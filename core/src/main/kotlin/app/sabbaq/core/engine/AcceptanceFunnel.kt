@@ -86,6 +86,9 @@ class AcceptanceFunnel(private val nowMs: () -> Long) {
     fun activeRide() = app.sabbaq.core.Platform.locked(lock) { if (tripSinceMs == 0L) tripSinceMs = nowMs(); add("trip_screen") }
     /** The window could not be read at all ("root_unavailable", "other_app", "read_aborted"). */
     fun readFailed(reason: String) = app.sabbaq.core.Platform.locked(lock) { add("miss:$reason") }
+
+    /** Whether a trip screen was the last thing read, within the trip's span (a window not read then is no failure). */
+    fun onTrip(): Boolean = app.sabbaq.core.Platform.locked(lock) { onTripLocked() }
     /** An offer was read; [key] identifies it so its repeated frames count once. True for a new offer. */
     fun offer(key: String? = null): Boolean = app.sabbaq.core.Platform.locked(lock) {
         tripSinceMs = 0L
