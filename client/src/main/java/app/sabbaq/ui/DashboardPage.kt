@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.semantics.Role
@@ -159,6 +161,56 @@ private fun ActiveSubscriptionStatusCard(
 
     val content = colors.onSurface
     val cardStateDescription = stringResource(R.string.ss_sub_state_desc, title, detail)
+    // A paid or trial period is a membership card (owner, 2026-12-05: «يحسّ أنه Pro»): the brand's navy with a gold rim and
+    // glow for Pro, the live green for a trial. The same words, numbers and tap as before; any other state keeps the plain
+    // warning card below.
+    if (isPro || isTrial) {
+        val brand = LocalSabbaqBrand.current
+        val accent = if (isPro) PRO_GOLD else brand.heroAccent
+        val shape = MaterialTheme.shapes.large
+        val openLabel = stringResource(R.string.ss_open_account_label)
+        Box(
+            modifier
+                .fillMaxWidth()
+                .shadow(if (isPro) 10.dp else 4.dp, shape, spotColor = if (isPro) PRO_GOLD_DEEP else Color.Black)
+                .clip(shape)
+                .background(Brush.linearGradient(listOf(brand.heroStart, brand.heroEnd, brand.heroStart)))
+                .drawBehind {
+                    // A soft glow from the top corner, under the content.
+                    val center = androidx.compose.ui.geometry.Offset(size.width * 0.9f, 0f)
+                    drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.22f), Color.Transparent), center, size.height * 1.4f),
+                        radius = size.height * 1.4f, center = center)
+                }
+                .border(1.dp, Brush.linearGradient(listOf(accent.copy(alpha = 0.85f), accent.copy(alpha = 0.12f), accent.copy(alpha = 0.55f))), shape)
+                .semantics(mergeDescendants = true) { stateDescription = cardStateDescription }
+                .clickable(onClickLabel = openLabel, onClick = onOpenAccount)
+                .padding(horizontal = 18.dp, vertical = 16.dp)
+                .testTag("subscription-card-premium"),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    MembershipBadge(isPro = isPro, isTrial = isTrial, onDark = true)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = brand.onHero,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(detail, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
+                            color = if (endingSoon) ENDING_ON_DARK else accent, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = brand.onHeroMuted)
+                }
+                trialProgress?.let { progress ->
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                        color = if (endingSoon) ENDING_ON_DARK else accent,
+                        trackColor = brand.onHero.copy(alpha = 0.14f),
+                        drawStopIndicator = {},
+                    )
+                }
+            }
+        }
+        return
+    }
     SabbaqCard(
         modifier = modifier.semantics(mergeDescendants = true) { stateDescription = cardStateDescription },
         style = SabbaqCardStyle.Plain,
@@ -203,24 +255,27 @@ private const val COUNTDOWN_MS = 48L * 60 * 60_000L
 
 /** «PRO» in gold for members, «تجربة» for trial users, a warning mark otherwise. */
 @Composable
-private fun MembershipBadge(isPro: Boolean, isTrial: Boolean) {
+private fun MembershipBadge(isPro: Boolean, isTrial: Boolean, onDark: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val (label, fill, ink) = when {
         isPro -> Triple("PRO", Brush.linearGradient(listOf(Color(0xFFF7D774), Color(0xFFD9A526))), Color(0xFF3A2A00))
+        // On the navy card the trial badge is the live green, not navy on navy.
+        isTrial && onDark -> Triple(stringResource(R.string.ss_badge_trial), Brush.linearGradient(listOf(Color(0xFF22C55E), Color(0xFF16A34A))), Color(0xFF052E16))
         isTrial -> Triple(stringResource(R.string.ss_badge_trial), Brush.linearGradient(listOf(colors.primary, colors.primary)), colors.onPrimary)
         else -> Triple("!", Brush.linearGradient(listOf(colors.error, colors.error)), colors.onError)
     }
     Box(
         modifier = Modifier
-            .heightIn(min = 36.dp)
-            .widthIn(min = 52.dp)
+            .heightIn(min = if (onDark) 44.dp else 36.dp)
+            .widthIn(min = if (onDark) 64.dp else 52.dp)
             .shadow(if (isPro) 6.dp else 0.dp, RoundedCornerShape(12.dp), spotColor = Color(0xFFD9A526))
             .clip(RoundedCornerShape(12.dp))
             .background(fill)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = ink, fontWeight = FontWeight.Bold)
+        Text(label, style = if (onDark) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge, color = ink,
+            fontWeight = FontWeight.ExtraBold, letterSpacing = if (onDark && isPro) 1.5.sp else 0.sp)
     }
 }
 
@@ -826,3 +881,9 @@ internal fun PermissionAction(icon: ImageVector, title: String, why: String, act
         }
     }
 }
+
+/** The Pro gold of the badge, and its deeper shade for the glow under the card. */
+private val PRO_GOLD = Color(0xFFF7D774)
+private val PRO_GOLD_DEEP = Color(0xFFD9A526)
+/** «Ending soon» on the navy card: the light red that reads on navy (the theme's red is for white cards). */
+private val ENDING_ON_DARK = Color(0xFFFCA5A5)
