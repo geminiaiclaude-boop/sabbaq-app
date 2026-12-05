@@ -13,6 +13,8 @@
 
 ## 1. قبل الدفع (محليًا، نحو 10 دقائق)
 
+أمر واحد يشغّل كل ما يلي حتى نهايته ويطبع كل الأخطاء معًا (لا يتوقف عند أول فشل): `bash scripts/run_all_checks.sh`.
+
 ```bash
 bash scripts/core_engine_test.sh        # يجب: OK (N tests)
 bash scripts/app_compile_check.sh       # يجب: صفر سطور "error:" ورمز الخروج 0 (1 = فشلت ترجمة وحدة)
