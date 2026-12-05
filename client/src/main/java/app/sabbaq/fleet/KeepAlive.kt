@@ -124,8 +124,11 @@ object KeepAlive {
             (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
             ((info.totalMem + 512L * 1024 * 1024) / (1024L * 1024 * 1024)).coerceIn(0, 64)
         }.getOrDefault(0L)
+        // Sabbaq's own memory now, in MB (owner 2026-12-04: «سباق في مشكله جعلت الاندرويد يقتله»): with the kills' own
+        // figure (reportProcessExits) it shows whether Sabbaq holds more than it should when Android ends it.
+        val pss = runCatching { (android.os.Debug.getPss() / 1024L).coerceIn(0L, 9_999L) }.getOrDefault(0L)
         return "mf=$maker,bkt=${StandbyBucket.letter(standbyBucket(context))},hib=${if (hibernationOn(context)) 1 else 0}," +
-            "bat=${if (bat) 1 else 0},ram=$ram,wd=${if (Settings.monitoringWanted) 1 else 0}"
+            "bat=${if (bat) 1 else 0},ram=$ram,wd=${if (Settings.monitoringWanted) 1 else 0},pss=$pss"
     }
 
     /**
@@ -153,7 +156,9 @@ object KeepAlive {
             val reason = ProcessExit.reason(exit.reason)
             val proc = if (exit.processName.orEmpty().contains(':')) "svc" else "main"
             TelemetryRepository.trace(TelemetryStage.PROCESS_EXIT, reason,
-                detail = "imp=${exit.importance},p=$proc,sys=${if (ProcessExit.isSystemKill(reason)) 1 else 0}", provider = "sabbaq")
+                // The process's memory when Android ended it, in MB (pss, rss): a kill of a Sabbaq that held too much shows here.
+                detail = "imp=${exit.importance},p=$proc,sys=${if (ProcessExit.isSystemKill(reason)) 1 else 0}," +
+                    "pss=${(exit.pss / 1024L).coerceIn(0L, 9_999L)},rss=${(exit.rss / 1024L).coerceIn(0L, 9_999L)}", provider = "sabbaq")
         }
         val kills = exits.count { ProcessExit.isSystemKill(ProcessExit.reason(it.reason)) }
         if (kills > 0 && app.sabbaq.Settings.monitoringWanted) runCatching { nudgeAfterKills(ctx, kills) }
