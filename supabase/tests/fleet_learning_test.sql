@@ -294,3 +294,11 @@ select pg_temp.expect((select status from public.lexicon_proposals where word = 
     'a word that read a non-offer screen as an offer is not adopted on its own');
 select pg_temp.expect((select shadow_fp from public.lexicon_proposals where word = 'mintz') = 1, 'the false offers are counted by driver');
 select pg_temp.expect(not ((private.shared_lexicon_row() -> 'time') @> '["mintz"]'), 'and it is not live');
+
+-- 0213: a unit of time or distance after a number is never proposed as a currency, and such a proposal is turned down.
+do $$ begin
+    if not private.learning_unit_word('دقايق') or not private.learning_unit_word('كم') or not private.learning_unit_word('min')
+       or private.learning_unit_word('ر.س') or private.learning_unit_word('ريال') or private.learning_unit_word('jod') then
+        raise exception 'EXPECTATION FAILED: the unit words';
+    end if;
+end $$;
