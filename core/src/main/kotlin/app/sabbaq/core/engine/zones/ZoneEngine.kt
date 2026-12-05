@@ -341,9 +341,12 @@ class ZoneEngine(
         if (age !in 0..PickupEstimate.MAX_FIX_AGE_MS) return null
         val l = locate(pickup, dLat, dLng, config)
         val p = l.point?.takeUnless { l.area != null || (l.kind == "text" && l.matchType != "exact") }
-        // The pickup is the rider's place: never sent to a geocoder (the privacy policy covers the destination's lookup
-        // only); only what the phone already holds places it.
-        if (p == null) return null
+        // Not placed yet: looked up as a destination is (the same geocoder queue; privacy policy «عنوان الالتقاط», owner
+        // 2026-12-04), so the next card from that place is decided at once; this one waits for Jeeny's number.
+        if (p == null) {
+            env.requestGeocode(l.pendingCode?.uppercase() ?: pickup)
+            return null
+        }
         val road = env.roadFactor().takeIf { it.isFinite() }?.coerceIn(1.0, 3.0) ?: 1.0
         val km = ZoneGeo.haversineKm(dLat, dLng, p[0], p[1])
         val spreadKm = l.precisionM.coerceIn(0.0, 5_000.0) / 1000.0
