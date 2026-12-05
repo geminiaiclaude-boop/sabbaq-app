@@ -122,8 +122,34 @@ def lint_rules():
     return found
 
 
+def release_config():
+    """6. release-config: the signed build's own check (gradle/sabbaq-release.gradle.kts), which only runs on main: every
+    ENGINE_CODE_PUBLIC_KEY entry (comma-separated) is an EC public key in X.509 DER (2026-12-05: the second key broke the
+    release build after every PR check had passed)."""
+    import base64
+    found = []
+    props = os.path.join(ROOT, "config", "public-backend.properties")
+    value = next((l.split("=", 1)[1].strip() for l in open(props, encoding="utf-8") if l.startswith("ENGINE_CODE_PUBLIC_KEY=")), "")
+    keys = [k.strip() for k in value.split(",") if k.strip()]
+    if not keys:
+        found.append("release-config: ENGINE_CODE_PUBLIC_KEY is empty")
+    ec_oid = bytes.fromhex("06072a8648ce3d0201")
+    for i, k in enumerate(keys):
+        try:
+            der = base64.b64decode(k, validate=True)
+        except Exception:
+            found.append(f"release-config: ENGINE_CODE_PUBLIC_KEY entry {i + 1} is not base64")
+            continue
+        if not der.startswith(b"\x30") or ec_oid not in der[:32]:
+            found.append(f"release-config: ENGINE_CODE_PUBLIC_KEY entry {i + 1} is no EC public key")
+    gradle = open(os.path.join(ROOT, "gradle", "sabbaq-release.gradle.kts"), encoding="utf-8").read()
+    if len(keys) > 1 and not re.search(r'setting\("ENGINE_CODE_PUBLIC_KEY"\)[^\n]*\n(?:[^\n]*\n){0,3}[^\n]*split\(\',\'\)', gradle):
+        found.append("release-config: several ENGINE_CODE_PUBLIC_KEY entries but the release check reads one key")
+    return found
+
+
 def main():
-    findings = untracked_but_read() + lint_rules()
+    findings = untracked_but_read() + lint_rules() + release_config()
     for x in findings:
         print(x)
     print(f"ci-only checks: {len(findings)} finding(s)")

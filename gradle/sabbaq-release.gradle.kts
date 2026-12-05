@@ -39,10 +39,15 @@ val verifyReleaseConfiguration = tasks.register("verifyReleaseConfiguration") {
             }
             // Without the engine key every remote engine package is refused on the phones (audit A3-17).
             val engineKey = setting("ENGINE_CODE_PUBLIC_KEY").orEmpty()
-            val engineKeyOk = runCatching {
-                java.security.KeyFactory.getInstance("EC").generatePublic(java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(engineKey)))
-            }.isSuccess
-            if (!engineKeyOk) add("ENGINE_CODE_PUBLIC_KEY مطلوب بصيغة مفتاح EC عام (X.509 base64) للإصدار")
+            // One key or several, comma-separated (the phone accepts either: a second signing key since 2026-12-01, report
+            // 10 UPG); every one must be an EC public key, and the list must not be empty.
+            val engineKeys = engineKey.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+            val engineKeyOk = engineKeys.isNotEmpty() && engineKeys.all { k ->
+                runCatching {
+                    java.security.KeyFactory.getInstance("EC").generatePublic(java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(k)))
+                }.isSuccess
+            }
+            if (!engineKeyOk) add("ENGINE_CODE_PUBLIC_KEY مطلوب: مفتاح EC عام واحد أو أكثر (X.509 base64، تفصلها فاصلة) للإصدار")
 
             if (releaseStoreFile == null) {
                 add("SABBAQ_KEYSTORE مطلوب ويجب أن يشير إلى ملف keystore")
