@@ -132,35 +132,45 @@ jobs:
         run: chmod +x gradlew
       # Three Android modules (owner, 2026-11-23): the shared code (:client), the drivers' app (:app) and the
       # administration's app (:admin). Each one's tests run; :app's lint covers the shared code too; both apps are built.
+      # Every module's tests and lints run to the end and every failure is listed at once (owner 2026-12-05: one round
+      # found one failure, the next round the next; --continue reports them all). The job still fails on any.
       - name: Run deterministic Android checks
         run: >-
-          ./gradlew --no-daemon :core:test :client:testDebugUnitTest :admin:testDebugUnitTest
+          ./gradlew --no-daemon --continue :core:test :client:testDebugUnitTest :admin:testDebugUnitTest
           :app:lintDebug :admin:lintDebug
           :app:assembleDebug :app:assembleDebugAndroidTest :admin:assembleDebug :admin:assembleDebugAndroidTest
       # The administration app's R8 full-mode shrink, as its signed release does, before any merge (review 2026-11-24:
       # it ran for the first time on main otherwise). No signing key is needed for it.
       - name: Shrink the administration release (R8)
+        if: ${{ !cancelled() }}
         run: ./gradlew --no-daemon :admin:minifyReleaseWithR8
       # The drivers' app too (audit 07 H-02): its services, remote engine and push are the most sensitive to R8. One app
       # per step: two full-mode shrinks in one daemon is the workflow's memory peak.
       - name: Shrink the drivers' release (R8)
+        if: ${{ !cancelled() }}
         run: ./gradlew --no-daemon :app:minifyReleaseWithR8
       # What R8 kept of the drivers' release, before any merge (audit 25 H-04: only the debug APK was checked in a PR).
       - name: Check the drivers' R8 release carries no administration
+        if: ${{ !cancelled() }}
         run: python3 scripts/check_driver_apk.py --dex app/build/intermediates/dex/release/minifyReleaseWithR8
       - name: Run admin regression tests
+        if: ${{ !cancelled() }}
         run: node --test admin/tests/admin-static.test.mjs
       # Names defined in both modules, Arabic and English keys and placeholders, and aapt2's own compile (audit 07 M-01).
       - name: Check the resources
+        if: ${{ !cancelled() }}
         run: python3 scripts/resource_check.py
       # Imports nothing uses, in every module (Gemini 279 #85: two came back after the cleanup with no check in CI).
       - name: Check for unused imports
+        if: ${{ !cancelled() }}
         run: python3 scripts/unused_imports_check.py
       # The built artefact itself, not only its sources: nothing of the administration app is inside the drivers' APK.
       - name: Check the drivers' APK carries no administration
+        if: ${{ !cancelled() }}
         run: python3 scripts/check_driver_apk.py app/build/outputs/apk/debug/*.apk
       # And the administration APK's merged manifest ships no push, transport or drivers' component (audit 05 I-04).
       - name: Check the administration APK's manifest
+        if: ${{ !cancelled() }}
         run: python3 scripts/check_admin_apk.py admin/build/outputs/apk/debug/*.apk
       - name: Upload debug APK and validation reports
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
