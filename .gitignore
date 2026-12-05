@@ -24,3 +24,5 @@ __pycache__/
 
 # The engine package copied by publish_engine.py for engine-autoheal: a build artefact, deployed, not committed.
 supabase/functions/engine-autoheal/engine_bundle.js
+# The administration APK's recipient: a public certificate CI encrypts to (audit 25 H-06), never a key.
+!config/admin-apk-recipient.pem
