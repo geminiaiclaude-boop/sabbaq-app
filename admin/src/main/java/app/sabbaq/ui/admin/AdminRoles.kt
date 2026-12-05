@@ -52,6 +52,7 @@ object AdminRoles {
             // The marketing agents (0210); their settings and a payment recorded by hand stay a full administrator's.
             "admin_agents", "admin_agent_grant", "admin_agent_set_status", "admin_agent_set_pct", "admin_agent_detail",
             "admin_agent_driver_paid", "admin_agent_attach", "admin_agent_payout", "admin_agent_payout_void",
+            "admin_agent_applications", "admin_agent_application_decide",
         ),
     )
 

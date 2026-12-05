@@ -982,10 +982,11 @@ private fun SabbaqDrawerSheet(
                     }
                 }
                 // «بوابة الوكيل»: shown only to an account the server says is an agent (0210), hidden from every other driver.
+                // Every driver's (0212): an agent's portal, or the page to learn about the agency and apply.
                 val agency by app.sabbaq.agents.AgentRepository.summary.collectAsState()
-                if (agency != null) {
+                run {
                     DrawerEntry(
-                        label = stringResource(R.string.ag_nav),
+                        label = stringResource(if (agency != null) R.string.ag_nav else R.string.ag_join_nav),
                         icon = Icons.Outlined.CardGiftcard,
                         selected = activeDestination == DriverDestination.Agent,
                         onClick = { onOpenDriverDestination(DriverDestination.Agent) },

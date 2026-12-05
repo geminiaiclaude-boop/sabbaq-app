@@ -214,3 +214,61 @@ select pg_temp.expect_ma(exists (select 1 from private.agent_installs where inst
 select pg_temp.expect_ma(exists (select 1 from private.agent_installs where driver_id is not null), 'a tied install stays');
 select pg_temp.expect_ma(not exists (select 1 from private.agent_downloads where key_hash = 'aaaaaaaaaaaaaaaa'), 'a fingerprint past 90 days is deleted');
 select pg_temp.expect_ma(exists (select 1 from private.agent_downloads where key_hash = 'bbbbbbbbbbbbbbbb'), 'a recent fingerprint stays');
+
+-- 0212: a driver who is no agent applies from the agency page; the administration approves or declines.
+select set_config('request.jwt.claim.sub', '21000000-0000-0000-0000-000000000006', false);
+set role authenticated;
+select pg_temp.expect_ma((public.my_agent_application() ->> 'open')::boolean, 'a driver sees the agency open to apply');
+select pg_temp.expect_ma((public.agent_apply('أعرف سائقين كثيرين في جدة') ->> 'ok')::boolean, 'a driver applies');
+select pg_temp.expect_ma((public.agent_apply('مرة ثانية') ->> 'error') = 'already_applied', 'one open application at a time');
+select pg_temp.expect_ma(public.my_agent_application() ->> 'status' = 'pending', 'the driver sees it waiting');
+select pg_temp.expect_ma((public.agent_withdraw_application() ->> 'ok')::boolean, 'the driver withdraws it');
+select pg_temp.expect_ma((public.agent_apply(null) ->> 'ok')::boolean, 'and applies again');
+reset role;
+select pg_temp.expect_ma(exists (select 1 from public.driver_notifications where driver_id = '21000000-0000-0000-0000-000000000001'
+    and title = 'طلب انضمام وكيل'), 'the administration is told');
+select set_config('request.jwt.claim.sub', '21000000-0000-0000-0000-000000000001', false);
+set role authenticated;
+select pg_temp.expect_ma(jsonb_array_length(public.admin_agent_applications('pending')) = 1, 'the administration sees one waiting');
+select pg_temp.expect_ma((public.admin_agent_application_decide(
+    (select (e ->> 'id')::bigint from jsonb_array_elements(public.admin_agent_applications('pending')) e limit 1), false, '') ->> 'error') = 'reason_required',
+    'a decline needs a reason');
+select pg_temp.expect_ma((public.admin_agent_application_decide(
+    (select (e ->> 'id')::bigint from jsonb_array_elements(public.admin_agent_applications('pending')) e limit 1), false, 'ليس الآن') ->> 'ok')::boolean,
+    'the administration declines with a reason');
+reset role;
+select pg_temp.expect_ma(exists (select 1 from public.driver_notifications where driver_id = '21000000-0000-0000-0000-000000000006'
+    and title = 'طلب الوكالة' and body like '%ليس الآن%'), 'the driver is told why');
+select set_config('request.jwt.claim.sub', '21000000-0000-0000-0000-000000000006', false);
+set role authenticated;
+select pg_temp.expect_ma((public.agent_apply('again') ->> 'error') = 'too_soon', 'a declined driver waits 7 days');
+reset role;
+update private.agent_applications set decided_at = now() - interval '8 days' where driver_id = '21000000-0000-0000-0000-000000000006';
+select set_config('request.jwt.claim.sub', '21000000-0000-0000-0000-000000000006', false);
+set role authenticated;
+select pg_temp.expect_ma((public.agent_apply('again') ->> 'ok')::boolean, 'and applies after them');
+select set_config('request.jwt.claim.sub', '21000000-0000-0000-0000-000000000001', false);
+select pg_temp.expect_ma((public.admin_agent_application_decide(
+    (select (e ->> 'id')::bigint from jsonb_array_elements(public.admin_agent_applications('pending')) e limit 1), true, null, 15) ->> 'ok')::boolean,
+    'the administration approves at 15%');
+select set_config('request.jwt.claim.sub', '21000000-0000-0000-0000-000000000006', false);
+select pg_temp.expect_ma(public.my_agent() ->> 'status' = 'active', 'the driver is an agent now');
+select pg_temp.expect_ma(public.my_agent_application() is null, 'and sees the portal, not the application');
+select pg_temp.expect_ma((public.my_agent() ->> 'pct')::numeric = 15, 'at the rate the administration chose');
+select pg_temp.expect_ma((public.agent_apply('x') ->> 'error') = 'already_agent', 'an agent does not apply');
+select set_config('request.jwt.claim.sub', '21000000-0000-0000-0000-000000000001', false);
+select pg_temp.expect_ma((public.agent_apply('x') ->> 'error') = 'admin_account', 'an administrator does not apply');
+do $$ begin
+    perform public.admin_agent_applications('pending');
+exception when others then raise exception 'EXPECTATION FAILED: the administration reads applications';
+end $$;
+reset role;
+select set_config('request.jwt.claim.sub', '21000000-0000-0000-0000-000000000003', false);
+set role authenticated;
+do $$ begin
+    perform public.admin_agent_applications('pending');
+    raise exception 'EXPECTATION FAILED: a driver read the applications';
+exception when insufficient_privilege then null;
+end $$;
+reset role;
+select set_config('request.jwt.claim.sub', '', false);

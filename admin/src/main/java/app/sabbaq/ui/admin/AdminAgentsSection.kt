@@ -60,6 +60,8 @@ private sealed interface AgentForm {
     data class Attach(val agent: AgentRow, val driver: AdminDriverRow) : AgentForm
     data class Payout(val agent: AgentRow, val currency: String, val amountMinor: Long) : AgentForm
     data class VoidPayout(val payoutId: Long, val label: String) : AgentForm
+    data class Approve(val application: app.sabbaq.admin.AgentApplicationRow) : AgentForm
+    data class Decline(val application: app.sabbaq.admin.AgentApplicationRow) : AgentForm
 }
 
 /**
@@ -77,6 +79,7 @@ internal fun AdminAgentsSection(session: AdminSession, openDriver: (String) -> U
     val full = session.role == AdminRoles.FULL
     var reload by remember { mutableIntStateOf(0) }
     var page by remember { mutableStateOf<AgentsPage?>(null) }
+    var applications by remember { mutableStateOf<List<app.sabbaq.admin.AgentApplicationRow>>(emptyList()) }
     var failed by remember { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf<Long?>(null) }
     var detail by remember { mutableStateOf<AgentDetail?>(null) }
@@ -106,6 +109,7 @@ internal fun AdminAgentsSection(session: AdminSession, openDriver: (String) -> U
     }
 
     LaunchedEffect(reload) {
+        applications = AdminAgents.applications().getOrNull().orEmpty()
         AdminAgents.load().fold({ p ->
             page = p; failed = false
             if (settings == null || reload == 0) {
@@ -147,6 +151,10 @@ internal fun AdminAgentsSection(session: AdminSession, openDriver: (String) -> U
             is AgentForm.Payout -> act({ AdminAgents.payout(f.agent.id, f.currency, fields.method, fields.reference) },
                 if (ar) "سُجّل الصرف وأُشعر الوكيل." else "Payout recorded and the agent notified.")
             is AgentForm.VoidPayout -> act({ AdminAgents.voidPayout(f.payoutId, fields.reason) }, if (ar) "أُلغي الصرف وعادت عمولاته مستحقة." else "Payout voided; its commissions are payable again.")
+            is AgentForm.Approve -> act({ AdminAgents.decide(f.application.id, true, null, fields.pct) },
+                if (ar) "قُبل الطلب وصار ${f.application.name} وكيلًا، وأُشعر." else "Approved: ${f.application.name} is an agent and was told.")
+            is AgentForm.Decline -> act({ AdminAgents.decide(f.application.id, false, fields.reason, null) },
+                if (ar) "رُفض الطلب وأُشعر السائق بالسبب." else "Declined; the driver was told why.")
         }
     } }
 
@@ -283,6 +291,22 @@ internal fun AdminAgentsSection(session: AdminSession, openDriver: (String) -> U
                 })
             }
         }
+        // Drivers who applied from the agency page (0212), oldest decision first to the administration's eye.
+        if (applications.isNotEmpty()) item(key = "applications") {
+            SabbaqCard(title = (if (ar) "طلبات الانضمام: " else "Applications: ") + applications.size,
+                subtitle = if (ar) "سائقون طلبوا أن يكونوا وكلاء من صفحة الوكالة." else "Drivers who asked to be agents from the agency page.") {
+                applications.forEach { a ->
+                    Text(a.name.ifBlank { "—" } + (a.phone?.let { " · $it" } ?: "") + " · " + a.createdAt +
+                        if (a.paid) (if (ar) " · مشترك دفع" else " · has paid") else "", style = MaterialTheme.typography.titleSmall)
+                    a.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SabbaqButton(if (ar) "قبول" else "Approve", onClick = { form = AgentForm.Approve(a) }, fillWidth = false)
+                        SabbaqButton(if (ar) "رفض" else "Decline", onClick = { form = AgentForm.Decline(a) }, style = SabbaqButtonStyle.Secondary, fillWidth = false)
+                        SabbaqButton(if (ar) "صفحته" else "Their page", onClick = { openDriver(a.driverId) }, style = SabbaqButtonStyle.Secondary, fillWidth = false)
+                    }
+                }
+            }
+        }
         item(key = "grant") {
             SabbaqCard(title = if (ar) "منح وكالة" else "Grant an agency",
                 subtitle = if (ar) "الوكيل حساب سائق عادي؛ يرى «بوابة الوكيل» برابطه الخاص. لا يكون مديرًا." else "An agent is an ordinary driver account; they see the agent portal with their own link. Never an administrator.") {
@@ -398,14 +422,19 @@ private fun AgentFormDialog(form: AgentForm, ar: Boolean, full: Boolean, busy: B
             (if (ar) "يُربط ${form.driver.name} (${form.driver.phone}) بالوكيل ${form.agent.name} نهائيًا." else "${form.driver.name} (${form.driver.phone}) is tied to ${form.agent.name} for good.")
         is AgentForm.Payout -> (if (ar) "صرف المستحق" else "Pay what is due") to
             (if (ar) "يُسجَّل صرف ${AdminAgents.amount(form.amountMinor, form.currency)} للوكيل ${form.agent.name}، وتُغلق به كل العمولات المستحقة بهذه العملة، ويُشعر الوكيل." else "Records paying ${AdminAgents.amount(form.amountMinor, form.currency)} to ${form.agent.name}; every payable commission in this currency is closed with it and the agent is told.")
+        is AgentForm.Approve -> (if (ar) "قبول طلب الوكالة" else "Approve the application") to
+            (if (ar) "يصير ${form.application.name} وكيلًا برابط خاص ويُشعر. النسبة فارغة = النسبة الافتراضية." else "${form.application.name} becomes an agent with their own link and is told. An empty rate = the default rate.")
+        is AgentForm.Decline -> (if (ar) "رفض طلب الوكالة" else "Decline the application") to
+            (if (ar) "يُشعر ${form.application.name} بالسبب، ويستطيع التقديم مجددًا بعد 7 أيام." else "${form.application.name} is told the reason and can apply again after 7 days.")
         is AgentForm.VoidPayout -> (if (ar) "إلغاء الصرف" else "Void the payout") to
             (if (ar) "يُلغى صرف ${form.label} المسجّل خطأً، وتعود عمولاته مستحقة." else "The ${form.label} payout recorded by mistake is voided; its commissions are payable again.")
     }
-    val needsReason = form is AgentForm.Status || form is AgentForm.DriverPaid || form is AgentForm.Attach || form is AgentForm.VoidPayout
+    val needsReason = form is AgentForm.Status || form is AgentForm.DriverPaid || form is AgentForm.Attach || form is AgentForm.VoidPayout ||
+        form is AgentForm.Decline
     AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(text)
-            if (form is AgentForm.Grant || form is AgentForm.Pct) AdminField(if (ar) "النسبة % (اختياري)" else "Rate % (optional)", pct,
+            if (form is AgentForm.Grant || form is AgentForm.Pct || form is AgentForm.Approve) AdminField(if (ar) "النسبة % (اختياري)" else "Rate % (optional)", pct,
                 { pct = AdminInputs.normalizeDigits(it).take(6) }, keyboard = KeyboardType.Decimal)
             if (form is AgentForm.DriverPaid && form.state == "paid") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

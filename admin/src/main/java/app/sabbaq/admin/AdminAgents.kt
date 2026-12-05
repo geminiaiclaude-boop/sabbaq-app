@@ -26,6 +26,9 @@ data class AgentCommissionRow(val id: Long, val source: String, val baseMinor: L
 data class AgentPayoutRow(val id: Long, val currency: String, val amountMinor: Long, val method: String, val reference: String?, val paidAt: String, val voided: Boolean)
 data class AgentDetail(val agent: AgentRow, val month: AgentNumbersRow, val drivers: List<AgentDriverRow>,
                        val commissions: List<AgentCommissionRow>, val payouts: List<AgentPayoutRow>)
+/** One driver's application to be an agent (0212). */
+data class AgentApplicationRow(val id: Long, val driverId: String, val name: String, val phone: String?, val message: String?,
+                               val status: String, val createdAt: String, val reason: String?, val paid: Boolean)
 data class AgentsPage(val settings: AgentSettingsRow, val agents: List<AgentRow>)
 
 /**
@@ -86,6 +89,20 @@ object AdminAgents {
     class AgentRefused(val code: String) : Exception(code)
 
     suspend fun load(): Result<AgentsPage> = AdminNetwork.adminRpc("admin_agents").mapCatching { page(it) }
+
+    internal fun applications(body: String): List<AgentApplicationRow> = (json.parseToJsonElement(body) as? JsonArray).orEmpty().mapNotNull { e ->
+        val o = e as? JsonObject ?: return@mapNotNull null
+        AgentApplicationRow(o.l("id"), o.s("driver_id").orEmpty(), o.s("name").orEmpty(), o.s("phone"), o.s("message"),
+            o.s("status").orEmpty(), o.s("created_at").orEmpty().take(10), o.s("reason"), o.b("paid"))
+    }
+
+    suspend fun applications(status: String = "pending"): Result<List<AgentApplicationRow>> =
+        AdminNetwork.adminRpc("admin_agent_applications", buildJsonObject { put("p_status", status) }).mapCatching { applications(it) }
+
+    suspend fun decide(id: Long, approve: Boolean, reason: String?, pct: Double?): Result<Unit> =
+        AdminNetwork.adminRpc("admin_agent_application_decide", buildJsonObject {
+            put("p_id", id); put("p_approve", approve); reason?.let { put("p_reason", it) }; pct?.let { put("p_pct", it) }
+        }).mapCatching { answer(it).getOrThrow() }
     suspend fun detail(id: Long): Result<AgentDetail?> =
         AdminNetwork.adminRpc("admin_agent_detail", buildJsonObject { put("p_agent", id) }).mapCatching { detail(it) }
     suspend fun grant(driverId: String, pct: Double?): Result<Unit> =
@@ -141,6 +158,10 @@ object AdminAgents {
         "same_person" -> if (ar) "هذا السائق والوكيل الشخص نفسه (الجوال أو البصمة)." else "This driver and the agent are the same person (phone or fingerprint)."
         "already_attributed" -> if (ar) "السائق مرتبط بوكيل من قبل؛ الربط دائم." else "The driver is already tied to an agent; the tie is for good."
         "already_paid" -> if (ar) "السائق دفع قبل الربط؛ لا يُحسب لوكيل." else "The driver paid before the tie; they count for no agent."
+        "already_decided" -> if (ar) "بُتّ في هذا الطلب من قبل؛ حدّث الصفحة." else "This application was already decided; refresh the page."
+        "closed" -> if (ar) "التقديم متوقف من إعدادات الوكلاء." else "Applications are closed in the agent settings."
+        "already_applied" -> if (ar) "لديه طلب ينتظر." else "They already have an application waiting."
+        "too_soon" -> if (ar) "رُفض طلبه قبل أقل من 7 أيام." else "Their application was declined less than 7 days ago."
         "bad_state", "bad_status" -> if (ar) "قيمة غير معروفة؛ حدّث تطبيق الإدارة." else "An unknown value; update the administration app."
         "limited" -> if (ar) "بلغ هذا المرسل حدّه اليومي؛ يُحاول لاحقًا." else "This sender reached its daily limit; it is tried later."
         "disabled" -> if (ar) "الوكلاء متوقفون من الإعدادات." else "Agents are switched off in the settings."

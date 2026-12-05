@@ -36,6 +36,13 @@ data class AgentSummary(
 /** One of the agent's drivers, in short: never the account, never the full phone. */
 data class AgentDriver(val n: Int, val name: String?, val phone: String?, val month: String, val paid: Boolean, val commission: Map<String, Long>)
 
+/**
+ * The agency page for a driver who is no agent (0212): whether applying is open, the rate an agent earns, and the
+ * driver's latest application ([status] pending, approved, declined, withdrawn or null, with the decline [reason] and
+ * when a declined driver may apply again).
+ */
+data class AgentApplication(val open: Boolean, val pct: Double, val status: String?, val reason: String?, val againAt: String?)
+
 data class AgentPayout(val currency: String, val amountMinor: Long, val method: String, val paidAt: String, val voided: Boolean)
 
 /**
@@ -51,6 +58,27 @@ object AgentRepository {
     suspend fun refresh(): Result<AgentSummary?> {
         runCatching { SupabaseClient.retryAgentInstall() }
         return SupabaseClient.rpcRaw("my_agent").mapCatching { parseSummary(it) }.onSuccess { _summary.value = it }
+    }
+
+    /** The joining side of the page (0212); null for an agent or a blocked account. */
+    suspend fun application(): Result<AgentApplication?> =
+        SupabaseClient.rpcRaw("my_agent_application").mapCatching { parseApplication(it) }
+
+    /** Applies with an optional message; the server's word on refusal (closed, already_applied, too_soon…). */
+    suspend fun apply(message: String): Result<String?> =
+        SupabaseClient.rpcRaw("agent_apply", buildJsonObject { put("p_message", message.take(500)) }).mapCatching { body ->
+            val o = json.parseToJsonElement(body) as? JsonObject
+            if ((o?.get("ok") as? JsonPrimitive)?.booleanOrNull == true) null else o?.s("error") ?: "failed"
+        }
+
+    suspend fun withdraw(): Result<Unit> = SupabaseClient.rpcRaw("agent_withdraw_application").map { }
+
+    internal fun parseApplication(body: String): AgentApplication? {
+        val e = json.parseToJsonElement(body)
+        if (e is JsonNull) return null
+        val o = e as? JsonObject ?: return null
+        return AgentApplication((o["open"] as? JsonPrimitive)?.booleanOrNull == true, (o["pct"] as? JsonPrimitive)?.doubleOrNull ?: 0.0,
+            o.s("status"), o.s("reason"), o.s("again_at")?.take(10))
     }
 
     /** Signed out: nothing of the agency stays on screen. */

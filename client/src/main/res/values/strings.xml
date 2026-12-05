@@ -1518,4 +1518,27 @@ Write your problem or question and our team will reply here during working hours
     <string name="dest_km_fare_unit">fare</string>
     <string name="dest_km_needs_location">Needs the location permission to measure the distance.</string>
     <string name="dest_km_allow">Allow</string>
+    <string name="ag_join_nav">Become a Sabbaq agent</string>
+    <string name="ag_join_title">Become a Sabbaq agent</string>
+    <string name="ag_join_subtitle">Earn a commission from every payment of the drivers you bring.</string>
+    <string name="ag_join_unavailable">The agency is not available for this account.</string>
+    <string name="ag_join_how_title">How it works</string>
+    <string name="ag_join_how_1">You get your own download link to share with drivers.</string>
+    <string name="ag_join_how_2">You earn %1$s%% of every subscription payment a driver who installed from your link makes, as long as they keep paying.</string>
+    <string name="ag_join_how_3">Your drivers are counted automatically: no code to type, and each driver belongs to one agent for good.</string>
+    <string name="ag_join_how_4">You follow downloads, registrations, payments and your earnings here; the administration pays your dues.</string>
+    <string name="ag_join_apply_title">Apply</string>
+    <string name="ag_join_message">A word about yourself (optional): your city, your network…</string>
+    <string name="ag_join_apply">Apply to be an agent</string>
+    <string name="ag_join_pending">Your application is with the administration; you are told as soon as it is decided.</string>
+    <string name="ag_join_withdraw">Withdraw the application</string>
+    <string name="ag_join_declined">Your last application was not accepted: %1$s</string>
+    <string name="ag_join_again">You can apply again from %1$s.</string>
+    <string name="ag_join_err_closed">Applications are closed for now.</string>
+    <string name="ag_join_err_applied">You already have an application waiting.</string>
+    <string name="ag_join_err_soon">You can apply again 7 days after a decline.</string>
+    <string name="ag_join_err_agent">You are already an agent.</string>
+    <string name="ag_join_err_admin">An administration account cannot be an agent.</string>
+    <string name="ag_join_err_blocked">This account cannot apply.</string>
+    <string name="ag_join_err_failed">Could not send the application. Check the connection and try again.</string>
 </resources>

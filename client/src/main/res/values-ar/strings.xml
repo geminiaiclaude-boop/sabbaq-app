@@ -1525,4 +1525,27 @@
     <string name="dest_km_fare_unit">أجرة</string>
     <string name="dest_km_needs_location">يحتاج إذن الموقع ليحسب المسافة.</string>
     <string name="dest_km_allow">السماح</string>
+    <string name="ag_join_nav">كن وكيلًا لسبّاق</string>
+    <string name="ag_join_title">كن وكيلًا لسبّاق</string>
+    <string name="ag_join_subtitle">اربح عمولة من كل دفعة يدفعها السائقون الذين تجلبهم.</string>
+    <string name="ag_join_unavailable">الوكالة غير متاحة لهذا الحساب.</string>
+    <string name="ag_join_how_title">كيف تعمل الوكالة</string>
+    <string name="ag_join_how_1">تحصل على رابط تحميل خاص بك تشاركه مع السائقين.</string>
+    <string name="ag_join_how_2">تربح %1$s%% من كل دفعة اشتراك يدفعها سائق ثبّت سبّاق من رابطك، ما دام يدفع.</string>
+    <string name="ag_join_how_3">يُحسب لك سائقوك تلقائيًا بلا أي كود، وكل سائق لوكيل واحد دائمًا.</string>
+    <string name="ag_join_how_4">تتابع هنا التنزيلات والتسجيلات والدفعات وأرباحك، والإدارة تصرف لك مستحقاتك.</string>
+    <string name="ag_join_apply_title">طلب الانضمام</string>
+    <string name="ag_join_message">كلمة عنك (اختياري): مدينتك، معارفك من السائقين…</string>
+    <string name="ag_join_apply">اطلب أن تكون وكيلًا</string>
+    <string name="ag_join_pending">طلبك عند الإدارة، ويصلك إشعار فور البت فيه.</string>
+    <string name="ag_join_withdraw">سحب الطلب</string>
+    <string name="ag_join_declined">لم يُقبل طلبك السابق: %1$s</string>
+    <string name="ag_join_again">يمكنك التقديم مجددًا من %1$s.</string>
+    <string name="ag_join_err_closed">التقديم متوقف حاليًا.</string>
+    <string name="ag_join_err_applied">لديك طلب ينتظر البت.</string>
+    <string name="ag_join_err_soon">يمكنك التقديم مجددًا بعد 7 أيام من الرفض.</string>
+    <string name="ag_join_err_agent">أنت وكيل بالفعل.</string>
+    <string name="ag_join_err_admin">حساب الإدارة لا يكون وكيلًا.</string>
+    <string name="ag_join_err_blocked">هذا الحساب لا يستطيع التقديم.</string>
+    <string name="ag_join_err_failed">تعذر إرسال الطلب. تحقق من الاتصال وحاول مجددًا.</string>
 </resources>

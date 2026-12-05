@@ -9,7 +9,8 @@ import java.io.File
 
 /** 0210: the agents' page reads the server's shapes, says every refusal in words, and writes amounts and rates right. */
 class AdminAgentsTest {
-    private val migration = File("../supabase/migrations/0210_marketing_agents.sql").readText()
+    private val migration = File("../supabase/migrations/0210_marketing_agents.sql").readText() +
+        File("../supabase/migrations/0212_agent_applications.sql").readText()
 
     @Test fun the_page_and_the_detail_are_the_servers() {
         val p = AdminAgents.page("""{"settings":{"enabled":true,"default_pct":20,"every_payment":true,"hold_days":0,"window_days":30,"link_base":"https://x/?a="},
