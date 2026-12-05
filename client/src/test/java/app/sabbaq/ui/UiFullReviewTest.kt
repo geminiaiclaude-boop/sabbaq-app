@@ -33,9 +33,9 @@ class UiFullReviewTest {
     @Test fun n05_badge_counts_only_what_blocks() {
         val now = 1_000_000L
         assertEquals(0, DashboardBadge.missing(accessibility = true, licenseInMemory = false, subscriptionEndsAtMs = now + 1,
-            nowMs = now, batteryUnrestricted = true, autostartDone = true))
+            nowMs = now, autostartDone = true))
         assertEquals(1, DashboardBadge.missing(accessibility = true, licenseInMemory = false, subscriptionEndsAtMs = now - 1,
-            nowMs = now, batteryUnrestricted = true, autostartDone = true))
+            nowMs = now, autostartDone = true))
         assertFalse("notificationsEnabled, licenseInMemory, batteryUnrestricted" in src("ui/SettingsScreen.kt"))
     }
 

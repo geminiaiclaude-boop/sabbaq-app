@@ -85,7 +85,7 @@ internal fun SettingsHubPage(
     if (current == null) {
         SabbaqPageHeader(stringResource(R.string.settings_title), stringResource(R.string.settings_intro))
         val missingPermissions = permissions.count { !it.ready }
-        val missingPower = power.count { !it.ready }
+        val missingPower = power.count { !it.ready && !it.optional }
         val community by app.sabbaq.fleet.SocialLinks.links.collectAsState()
         SabbaqCard(modifier = Modifier.sabbaqEntrance(0)) {
             // «مجتمع سبّاق» appears once the administration has switched a link on.
@@ -127,8 +127,8 @@ internal fun SettingsHubPage(
         }
 
         SettingsSection.Power -> SabbaqCard(
-            title = if (power.all { it.ready }) stringResource(R.string.power_ready_title) else stringResource(R.string.power_fix_title),
-            subtitle = if (power.all { it.ready }) stringResource(R.string.power_ready_sub)
+            title = if (power.all { it.ready || it.optional }) stringResource(R.string.power_ready_title) else stringResource(R.string.power_fix_title),
+            subtitle = if (power.all { it.ready || it.optional }) stringResource(R.string.power_ready_sub)
                 else stringResource(R.string.power_fix_sub),
             modifier = Modifier.sabbaqEntrance(0),
         ) {

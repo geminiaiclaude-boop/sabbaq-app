@@ -11,6 +11,9 @@
    a @Composable function instead of collectAsState() (a Compose State's own «.value» is fine).
 5. hidden-char (lint ByteOrderMark, BidiSpoofing): a byte-order mark after the file's start, or a direction control
    (U+202A–202E, U+2066–2069), written literally in Kotlin; written as an escape («\uFEFF») it is the same value.
+6. release-config: the signed build's own configuration check, which CI runs on main only (see release_config).
+7. nested-scroll: a vertical scroller with no height bound drawn inside another (the admin app closed on «الإعلانات»).
+8. format-arg: a text or decimal given to a %d placeholder, or a text to %f (IllegalFormatConversionException).
 
 Usage: python scripts/ci_only_checks.py   (exit 1 with every finding listed; 0 when clean)
 """
@@ -148,8 +151,156 @@ def release_config():
     return found
 
 
+SCROLLER = re.compile(r"\.verticalScroll\(|\bLazyColumn\(|\bLazyVerticalGrid\(|\bLazyVerticalStaggeredGrid\(")
+HEIGHT_BOUND = re.compile(r"heightIn\(\s*max|\.height\(|fillMaxHeight|\.weight\(|requiredHeight|sizeIn\(|\.size\(")
+
+
+def _block(t, k):
+    """End of the brace block opening at k."""
+    d, e = 1, k + 1
+    while e < len(t) and d:
+        d += {"{": 1, "}": -1}.get(t[e], 0)
+        e += 1
+    return e
+
+
+def _statement(t, pos):
+    """The call holding pos, from its line back to the line that opens it (a modifier chain may span lines)."""
+    start = t.rfind("\n", 0, pos) + 1
+    for _ in range(3):
+        prev = t.rfind("\n", 0, start - 1) + 1
+        line = t[start:t.find("\n", start)].lstrip()
+        if not line.startswith("."):
+            break
+        start = prev
+    return t[start:t.find("\n", pos)]
+
+
+def nested_scroll():
+    """7. nested-scroll (2026-12-05, the admin app closed on «الإعلانات»): a vertical scroller measured with an unbounded
+    height throws IllegalStateException. A composable that scrolls vertically with no height bound in its own chain
+    (directly, or by calling one that does) must not be called inside a LazyColumn or a verticalScroll column unless
+    the call bounds its height."""
+    texts = {f: open(f, encoding="utf-8", errors="ignore").read() for f in kotlin_files() if "/test/" not in f.replace("\\", "/")}
+    defs = {}
+    for f, t in texts.items():
+        for m in re.finditer(r"@Composable\s+(?:(?:internal|private|public)\s+)?fun\s+(?:[\w.<>]+\.)?(\w+)\s*\(", t):
+            depth, j = 0, m.end() - 1
+            while j < len(t):
+                depth += {"(": 1, ")": -1}.get(t[j], 0)
+                if depth == 0:
+                    break
+                j += 1
+            k = j
+            while k < len(t) and t[k] not in "{=":
+                k += 1
+            if k < len(t) and t[k] == "{":
+                defs.setdefault(m.group(1), []).append((f, k, _block(t, k)))
+    scrollers = {}
+    for n, places in defs.items():
+        for f, a, b in places:
+            t = texts[f]
+            for m in SCROLLER.finditer(t, a, b):
+                if not HEIGHT_BOUND.search(_statement(t, m.start())):
+                    scrollers[n] = f"{rel(f)}:{t.count(chr(10), 0, m.start()) + 1}"
+                    break
+            if n in scrollers:
+                break
+    changed = True
+    while changed:
+        changed = False
+        for n, places in defs.items():
+            if n in scrollers:
+                continue
+            for f, a, b in places:
+                t = texts[f]
+                if SCROLLER.search(t, a, b) and SCROLLER.search(t[a:b]) or re.search(r"\b(Dialog|ModalBottomSheet|Popup)\(", t[a:b]):
+                    continue
+                for c in re.finditer(r"\b([A-Z]\w+)\s*\(", t[a:b]):
+                    if c.group(1) in scrollers and c.group(1) != n and not HEIGHT_BOUND.search(_statement(t, a + c.start())):
+                        scrollers[n] = scrollers[c.group(1)]
+                        changed = True
+                        break
+                if n in scrollers:
+                    break
+    found = set()
+    for f, t in texts.items():
+        for m in SCROLLER.finditer(t):
+            k = t.find("{", m.end())
+            if k < 0:
+                continue
+            e = _block(t, k)
+            region = t[k + 1:e]
+            if re.search(r"\b(Dialog|ModalBottomSheet|Popup)\(", region):
+                continue
+            for c in re.finditer(r"\b([A-Z]\w+)\s*\(", region):
+                n, pos = c.group(1), k + 1 + c.start()
+                inner = SCROLLER.match(t, pos - 1) or SCROLLER.match(t, pos)
+                if (n in scrollers or inner) and not HEIGHT_BOUND.search(_statement(t, pos)):
+                    why = f"scrolls at {scrollers[n]}" if n in scrollers else "scrolls itself"
+                    found.add(f"nested-scroll: {rel(f)}:{t.count(chr(10), 0, pos) + 1} {n} ({why}) inside a vertical scroller without a height bound")
+    return sorted(found)
+
+
+FORMAT_TEXTY = re.compile(r'^"|\.toString\(\)$|formatDateTime\(|formatFull\(|ArabicCount\.|Money\.format|\.joinToString\(|String\.format|\.format\(|stringResource\(')
+FORMAT_DECIMAL = re.compile(r"\.toDouble\(\)|\.toFloat\(\)|\b\d+\.\d+\b")
+
+
+def format_args():
+    """8. format-arg (2026-12-05, with the nested-scroll sweep): a text or decimal given to a %d placeholder, or a text to
+    %f, throws IllegalFormatConversionException when the screen draws; compile and lint do not see it."""
+    spec = {}
+    for mod in ("client", "admin"):
+        for d in ("values", "values-ar"):
+            t = open(os.path.join(ROOT, mod, "src", "main", "res", d, "strings.xml"), encoding="utf-8").read()
+            for m in re.finditer(r'<(string|plurals) name="([a-z0-9_]+)"[^>]*>(.*?)</\1>', t, re.S):
+                auto = 0
+                for c in re.finditer(r"%(?:(\d+)\$)?[-#+ 0,(]*\d*(?:\.\d+)?([a-zA-Z%])", m.group(3)):
+                    if c.group(2) == "%":
+                        continue
+                    auto += 0 if c.group(1) else 1
+                    spec.setdefault(m.group(2), {}).setdefault(int(c.group(1) or auto), set()).add(c.group(2).lower())
+    found = set()
+    for f in kotlin_files():
+        if "/test/" in f.replace("\\", "/"):
+            continue
+        t = open(f, encoding="utf-8", errors="ignore").read()
+        for m in re.finditer(r"\b(stringResource|getString|pluralStringResource|getQuantityString)\(\s*[\w.]*R\.(?:string|plurals)\.(\w+)\s*,", t):
+            i, depth, cur, args = m.end(), 1, m.end(), []
+            while i < len(t) and depth:
+                c = t[i]
+                if c in "([{":
+                    depth += 1
+                elif c in ")]}":
+                    depth -= 1
+                elif c == '"':
+                    j = i + 1
+                    while j < len(t) and t[j] != '"':
+                        j += 2 if t[j] == "\\" else 1
+                    i = j
+                elif c == "," and depth == 1:
+                    args.append(t[cur:i].strip())
+                    cur = i + 1
+                i += 1
+            args.append(t[cur:i - 1].strip())
+            if m.group(1) in ("pluralStringResource", "getQuantityString"):
+                args = args[1:]
+            for n, a in enumerate(args, 1):
+                convs = spec.get(m.group(2), {}).get(n, set())
+                bad = (convs & {"d", "x", "o"} and (FORMAT_TEXTY.search(a) or FORMAT_DECIMAL.search(a))) or \
+                      (convs & {"f", "e", "g"} and FORMAT_TEXTY.search(a))
+                if bad:
+                    found.add(f"format-arg: {rel(f)}:{t.count(chr(10), 0, m.start()) + 1} {m.group(2)} argument {n} "
+                              f"(%{''.join(sorted(convs))}) gets {a[:60]}")
+    for key, convs in spec.items():
+        for n, c in convs.items():
+            if len(c) > 1:
+                found.add(f"format-arg: {key} placeholder {n} differs between languages {sorted(c)}")
+    return sorted(found)
+
+
 def main():
-    findings = untracked_but_read() + lint_rules() + release_config()
+    findings = untracked_but_read() + lint_rules() + release_config() + nested_scroll() + format_args()
     for x in findings:
         print(x)
     print(f"ci-only checks: {len(findings)} finding(s)")

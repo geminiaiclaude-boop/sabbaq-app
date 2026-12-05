@@ -570,7 +570,7 @@ private fun AdminWorkspace(session: AdminSession) {
 
 /** One card or more on a page that scrolls. */
 @Composable
-private fun AdminScrollPage(content: @Composable () -> Unit) {
+internal fun AdminScrollPage(content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
 }
 

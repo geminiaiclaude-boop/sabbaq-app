@@ -266,7 +266,6 @@
     <string name="ss_perm_notif_why">To show you that monitoring is running</string>
     <string name="ss_allow">Allow</string>
     <string name="ss_perm_batt_title">Run without battery restrictions</string>
-    <string name="ss_perm_batt_why">So Android does not stop it when the screen locks (recommended)</string>
     <string name="ss_done">Done</string>
     <string name="ss_allow_notifications">Allow notifications</string>
     <string name="ss_dlg_start_title">Start order monitoring</string>
@@ -283,8 +282,6 @@
     <string name="ss_setup_a11y_action">Enable the permission</string>
     <string name="ss_setup_notif_title">Enable work-status notifications</string>
     <string name="ss_setup_notif_why">A persistent notification shows you that monitoring is running, so you always know when Sabbaq is working and when it stops.</string>
-    <string name="ss_setup_batt_title">Let it run without battery restrictions</string>
-    <string name="ss_setup_batt_why">Without this, Android may stop Sabbaq when the screen locks or after a while. Sabbaq uses little battery because it only waits for orders to appear.</string>
     <string name="ss_setup_batt_done">Power saving will not stop it</string>
     <string name="ss_setup_autostart_title">Enable auto-start on your phone</string>
     <string name="ss_setup_autostart_why">Your phone blocks apps from coming back after a restart unless you enable \"auto-start\" for them. We will open the setting for you directly.</string>
@@ -1403,11 +1400,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="sub_phone_placeholder">05XXXXXXXX or 07XXXXXXXX</string>
     <string name="zp_shared_city_looking">Finding your city… The places for the whole country are listed meanwhile.</string>
     <string name="ss_power_open_failed">This phone did not open the setting. Open Settings, then Apps, then Sabbaq, and change it there.</string>
-    <string name="ss_battery_gate_title">Let Sabbaq run in the background</string>
-    <string name="ss_battery_gate_text">Android limits Sabbaq’s battery use, and may stop it while you drive, so offers are missed. Allow it once; Sabbaq starts by itself when you come back.</string>
-    <string name="ss_battery_gate_allow">Allow now</string>
-    <string name="ss_battery_gate_later">Continue for now</string>
-    <string name="ss_battery_still_limited">The battery limit is still on. Tap Start to continue for now, or allow it from Device readiness.</string>
     <string name="zp_search_unreachable">Could not search: check the connection. Tap to try again.</string>
     <string name="zp_discard_title">Discard this zone?</string>
     <string name="zp_discard_text">The corners and names you added are not saved. Closing now loses them.</string>
@@ -1511,12 +1503,12 @@ Write your problem or question and our team will reply here during working hours
     <string name="odl_pickup">From: %1$s</string>
     <string name="odl_fare">Fare %1$s</string>
     <string name="odl_minutes">%1$d min away</string>
-    <string name="dest_km_title">Farthest destination</string>
-    <string name="dest_km_sub">Refuse a ride whose destination is farther than this from you by road, before it is accepted. Leave the fare empty for no exception.</string>
-    <string name="dest_km_limit">Farthest</string>
-    <string name="dest_km_fare">Unless fare from</string>
-    <string name="dest_km_fare_unit">fare</string>
-    <string name="dest_km_needs_location">Needs the location permission to measure the distance.</string>
+    <string name="dest_km_title">Refuse far rides</string>
+    <string name="dest_km_sub">Sabbaq does not accept a ride that ends far from where you are now. Example: 15 km means no ride ending more than 15 km from you by road. If you enter a fare, a far ride is accepted when its fare is that much or more.</string>
+    <string name="dest_km_limit">No farther than</string>
+    <string name="dest_km_fare">Unless the fare is</string>
+    <string name="dest_km_fare_unit">or more</string>
+    <string name="dest_km_needs_location">Needs the location permission to know where you are and measure the ride.</string>
     <string name="dest_km_allow">Allow</string>
     <string name="ag_join_nav">Become a Sabbaq agent</string>
     <string name="ag_join_title">Become a Sabbaq agent</string>

@@ -274,7 +274,7 @@ internal fun DashboardPage(
     // What keeps it running when the screen locks, the phone sleeps or restarts.
     val power = buildList {
         add(ReadinessItem(Icons.Outlined.BatteryChargingFull, stringResource(R.string.ss_perm_batt_title), batteryUnrestricted,
-            stringResource(R.string.ss_setup_batt_done), stringResource(R.string.ss_ready_batt_why), stringResource(R.string.ss_allow), onOpenBattery))
+            stringResource(R.string.ss_setup_batt_done), stringResource(R.string.ss_ready_batt_why), stringResource(R.string.ss_allow), onOpenBattery, optional = true))
         // Android 11+ pauses apps it considers unused; a row here, not a separate warning card.
         if (android.os.Build.VERSION.SDK_INT >= 30) add(ReadinessItem(Icons.Outlined.BatteryAlert, stringResource(R.string.keep_hib_t), hibernationOff,
             stringResource(R.string.keep_hib_done), stringResource(R.string.keep_hib_b), stringResource(R.string.ss_setup_open_setting), onOpenHibernation))
@@ -284,8 +284,10 @@ internal fun DashboardPage(
             stringResource(R.string.ss_ready_notif_access_done), stringResource(R.string.ss_ready_notif_access_why), stringResource(R.string.ss_setup_open_setting), onOpenNotifAccess))
     }
     val readyCount = readiness.count { it.ready }
-    val allCount = readiness.size + power.size
-    val allReady = readyCount + power.count { it.ready }
+    // A recommendation (the battery exemption) is shown but never counted, so «ابدأ» never reads it as missing.
+    val counted = power.filterNot { it.optional }
+    val allCount = readiness.size + counted.size
+    val allReady = readyCount + counted.count { it.ready }
     if (isRestoringSession || sessionRestoreError) {
         SessionRestoreNotice(isRestoring = isRestoringSession, onRetry = onRetrySessionRestore)
     }
@@ -317,7 +319,7 @@ internal fun DashboardPage(
     )
     SabbaqAnimatedMessage(message?.message, message?.tone ?: SabbaqTone.Info)
     // What stops the work comes right under «ابدأ», not after the conditions (UX review 2026-11-09).
-    val missing = (readiness + power).filterNot { it.ready }
+    val missing = (readiness + counted).filterNot { it.ready }
     if (missing.isNotEmpty()) MissingPermissionsCard(missing, Modifier.sabbaqEntrance(1))
     FirstWinRescueCard(isActive = isActive, onOpenFilters = onOpenFilters, onOpenA11y = onOpenA11y,
         onOpenNotifAccess = onOpenNotifAccess, onOpenSupport = onOpenSupport)
@@ -381,7 +383,7 @@ internal fun DashboardPage(
             )
         }
 
-        val powerReady = power.all { it.ready }
+        val powerReady = power.all { it.ready || it.optional }
         SabbaqCard(
             title = if (powerReady) stringResource(R.string.ss_card_full_power_on) else stringResource(R.string.ss_card_full_power_off),
             subtitle = if (powerReady) stringResource(R.string.ss_card_full_power_on_sub)
