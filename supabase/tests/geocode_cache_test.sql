@@ -12,7 +12,7 @@ $$;
 grant execute on function pg_temp.expect(boolean, text) to authenticated, anon;
 
 create table private.geocode_stub_calls (n serial, text text, bounds text);
-create or replace function private.geocode_fetch(p_text text, p_bounds text, p_key text) returns jsonb
+create or replace function private.geocode_fetch(p_text text, p_bounds text, p_key text, p_country text default null) returns jsonb
 language plpgsql security definer set search_path = pg_catalog, public as $$
 begin
     insert into private.geocode_stub_calls (text, bounds) values (p_text, p_bounds);
@@ -78,7 +78,7 @@ select pg_temp.expect(public.geocode_resolve('anything', 'حيّ العُليا'
 -- A caller-supplied key is never trusted: text decides the cache entry.
 select pg_temp.expect(jsonb_array_length(public.geocode_resolve('حي العليا', 'nowhere') -> 'points') = 0, 'a forged key cannot read or write another address');
 reset role;
-select pg_temp.expect((select points from public.geocode_cache where key = 'حي العليا') = '[{"lat": 24.7, "lng": 46.6}]'::jsonb, 'entry not overwritten');
+select pg_temp.expect((select points from public.geocode_cache where key = 'حي العليا@24.5,46.5') = '[{"lat": 24.7, "lng": 46.6}]'::jsonb, 'entry not overwritten (kept per region, 0112)');
 select pg_temp.expect((select count(*) from private.geocode_stub_calls) = 2, 'Google called once per distinct address');
 select pg_temp.expect((select bounds from private.geocode_stub_calls order by n limit 1) = '23.5,45.5|25.5,47.5',
     'only a coarse region (0.5° grid, ±1°) is sent');

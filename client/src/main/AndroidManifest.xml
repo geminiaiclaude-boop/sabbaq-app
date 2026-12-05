@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The shared code declares nothing: each app's own manifest lists its permissions and components. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" />

@@ -6,23 +6,63 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Production telemetry of build 2.0.3-20261111.1324 (2026-11-11..13): unconfirmed taps that were accepted (C1, C2)
  * and a trip page counted as a missed offer (C3). Each test fails on the code before its fix.
  */
 class ConfirmationFieldFixesTest {
+    /** Audit H-1 (2026-11-24): Bolt's tap is closed by a new offer at once, and turbo's blind tap adopts its card. */
+    @Test fun h1_bolt_and_petra_offers_after_a_tap_are_still_offers() {
+        var now = 1_000_000L
+        val accept = FakeNode(text = "Accept", isClickable = true, rect = Bounds(60, 2150, 1020, 2300))
+        fun offer(price: Double) = ParsedRide(price = price, minutes = 4, acceptNode = accept, addressAmbiguous = true, clickX = 540, clickY = 2200, provider = "bolt")
+        val flow = OfferFlow({ now })
+        val outcomes = ArrayList<PendingOutcome>()
+        assertTrue(flow.onFrame(offer(25.0), EngineConfig(), true, false, 5, now, { PostAcceptOutcome.Inconclusive }, isBolt = true) { outcomes += it } is FlowAction.Tap)
+        now += 1_000
+        // Another offer, refused by the driver's price limit: the first tap is over, not left pending six seconds.
+        flow.onFrame(offer(5.0), EngineConfig(priceEnabled = true, minPrice = 10.0), true, false, 5, now, { PostAcceptOutcome.StillOffer }, isBolt = true) { outcomes += it }
+        assertTrue(outcomes.toString(), outcomes.singleOrNull() is PendingOutcome.NewOfferAppeared)
+
+        val turbo = EngineConfig(turboModeEnabled = true, clickX = 540, clickY = 2200)
+        val flow2 = OfferFlow({ now })
+        val got = ArrayList<PendingOutcome>()
+        val blind = flow2.onTurboSignal(turbo, now, "bolt")!!
+        now += 400
+        val adopted = flow2.onFrame(offer(30.0), turbo, true, false, 5, now, { PostAcceptOutcome.StillOffer }, isBolt = true) { got += it }
+        assertEquals("the blind tap's card is adopted, not tapped again", "turbo_adopted", (adopted as? FlowAction.Idle)?.reason)
+        assertTrue(got.none { it.pending === blind })
+    }
+
     /** C1: the confirmation is read on the ride app's window even when another app's window is the active one. */
     @Test fun c1_the_confirmation_reads_the_ride_app_window() {
         val ride = { p: String? -> p == RideApps.JEENY_PACKAGE }
         assertEquals(RideWindow.ACTIVE, RideWindow.pick(RideApps.JEENY_PACKAGE, emptyList(), ride))
         assertEquals(1, RideWindow.pick("com.whatsapp", listOf("com.android.systemui", RideApps.JEENY_PACKAGE), ride))
         assertNull(RideWindow.pick("com.whatsapp", listOf("com.android.systemui", null, "com.ubercab.driver"), ride))
-        val host = repoFile("app/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText()
+        val host = (repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText() + "\n" + repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHostRemote.kt").readText())
         val verify = host.substringAfter("private fun verifyActiveWindow").substringBefore("\n    }")
         assertTrue("the watchdog's last read looks behind the active window", "rideAppRoot(" in verify)
         assertTrue("so does the read while a tap waits", "if (flow.pending != null) rideAppRoot(cfg)" in host)
+    }
+
+    /**
+     * The lock screen's offer (2026-11-18): Jeeny's floating offer activity above the lock screen or above another app is
+     * in front though not the active window, so it is read and acted on; a ride-app window under another app's is not.
+     */
+    @Test fun the_offer_above_the_lock_screen_is_the_window_in_front() {
+        val ride = { p: String? -> p == RideApps.JEENY_PACKAGE }
+        val self = { p: String? -> p == "app.sabbaq.driver" }
+        val W = RideWindow::Win
+        // Locked: the status bar and the lock screen are system windows; Jeeny's activity is the topmost app.
+        assertEquals(1, RideWindow.front(listOf(W("com.android.systemui", false), W(RideApps.JEENY_PACKAGE, true),
+            W("com.android.systemui", false)), ride, self))
+        // Over WhatsApp, with Sabbaq's floating control above everything.
+        assertEquals(1, RideWindow.front(listOf(W("app.sabbaq.driver", true), W(RideApps.JEENY_PACKAGE, true), W("com.whatsapp", true)), ride, self))
+        assertNull("another app in front", RideWindow.front(listOf(W("com.whatsapp", true), W(RideApps.JEENY_PACKAGE, true)), ride, self))
+        assertNull("an app window that cannot be read may be anyone's", RideWindow.front(listOf(W(null, true), W(RideApps.JEENY_PACKAGE, true)), ride, self))
+        assertNull("no ride app on screen", RideWindow.front(listOf(W("com.android.systemui", false)), ride, self))
     }
 
     /**
@@ -37,7 +77,7 @@ class ConfirmationFieldFixesTest {
         assertTrue(RideWindow.mayTapAt(RideApps.JEENY_PACKAGE, ride))
         assertFalse(RideWindow.mayTapAt("com.whatsapp", ride))
         assertFalse(RideWindow.mayTapAt(null, ride))
-        val host = repoFile("app/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText()
+        val host = (repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText() + "\n" + repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHostRemote.kt").readText())
         assertTrue("the read drops a background offer", "if (!RideWindow.usable(fromBackground, parsed?.isActiveRide == true)) { parsed = null; miss = null }" in host)
         val gesture = host.substringAfter("private fun gestureAt").substringBefore("\n    }")
         assertTrue("every gesture checks the window in front", "if (!rideAppInFront()) return false" in gesture)
@@ -106,7 +146,6 @@ class ConfirmationFieldFixesTest {
             assertEquals("another offer was on screen in between", 0, outcomes.count { it is PendingOutcome.Confirmed })
         }
     }
-
     /** C3: Jeeny's in-trip «تفاصيل الطلب» page (route, «الاتجاهات», no accept) is no missed offer. */
     @Test fun c3_the_trip_details_page_is_not_an_offer() {
         fun row(top: Int) = Bounds(40, top, 1040, top + 90)

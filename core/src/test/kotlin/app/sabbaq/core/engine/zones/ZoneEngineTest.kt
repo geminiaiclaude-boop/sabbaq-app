@@ -98,6 +98,15 @@ class ZoneEngineTest {
             named.copy(destExcludeZonesEnabled = false), true, null).rejectReason)
     }
 
+    /** Audit M-9: a ready place's own name rejects before the position is known, as the driver's own zones do. */
+    @Test fun a_ready_place_name_rejects_without_a_position() {
+        val named = airport.replace("\"active\":true", "\"active\":true,\"aliases\":[\"الصالة الخامسة\"]")
+        val cfg = EngineConfig(governmentZonesEnabled = true, globalDestExcludeZonesJson = named)
+        assertEquals("dest_global_excluded_zone", ZoneEngine(Env(null)).evaluate(ride("الصالة الخامسة"), cfg, true, null).rejectReason)
+        assertNull("the ready places switched off", ZoneEngine(Env(null)).evaluate(ride("الصالة الخامسة"),
+            cfg.copy(governmentZonesEnabled = false), true, null).rejectReason)
+    }
+
     /** «المناطق الجاهزة» (owner, 2026-11-09): the administration's zones reject only with their own switch, off by default. */
     @Test fun ready_zones_apply_only_with_their_own_switch() {
         val decide = { c: EngineConfig -> DecisionEngine.decide(ride("مطار الملك خالد الدولي").copy(acceptNode = FakeAccept), c, false, ZoneEngine(Env())) }
@@ -156,6 +165,9 @@ class ZoneEngineTest {
         assertEquals("jima4657", PlusCodes.nationalCode("Near JIMA4657, عبد الخالق البعلبكي, Madain Al Fahd District"))
         assertEquals("jdbb3498", PlusCodes.nationalCode("JDBB3498 Hussain Al Ashary, Jeddah Saudi"))
         assertNull(PlusCodes.nationalCode("RRRD29290"))
+        // Audit A2-16: a word with a number is no code.
+        assertNull(PlusCodes.nationalCode("Exit2030 King Fahd Rd"))
+        assertNull(PlusCodes.nationalCode("Gate1234"))
     }
 
     @Test
@@ -243,7 +255,7 @@ class ZoneEngineTest {
         assertEquals("dest_excluded_zone", zones.evaluate(ride("مطار الملك خالد الدولي"), excludeCfg, true, null).rejectReason)
         env.index = null
         assertEquals("cached while fresh", "dest_excluded_zone", zones.evaluate(ride("مطار الملك خالد الدولي"), excludeCfg, true, null).rejectReason)
-        env.now += ZoneEngine.VERDICT_TTL_MS
+        env.now += app.sabbaq.core.engine.EnginePolicy.ZoneRules().verdictTtlMs
         assertNull("expired: unknown point fails open", zones.evaluate(ride("مطار الملك خالد الدولي"), excludeCfg, true, null).rejectReason)
     }
 
@@ -306,7 +318,10 @@ class ZoneEngineTest {
         val north = ParsedRide(price = 20.0, minutes = 4, destination = "مكان مجهول", markers = markers)
         val env = Env(doubleArrayOf(24.75, 46.70))
         assertNull("the map points north, the airport zone is north", ZoneEngine(env).evaluate(north, includeCfg.copy(destZonesJson = airport), true, null).rejectReason)
-        assertEquals("outside_dest_zone_bearing", ZoneEngine(env).evaluate(north, includeCfg, true, null).rejectReason)
+        // A way pointing off the zone is a guess, not the destination (Gemini 279 #24): it rejects only by the driver's
+        // «reject when unknown», and never alone.
+        assertNull(ZoneEngine(env).evaluate(north, includeCfg.copy(destZonesRejectOnUnknown = false), true, null).rejectReason)
+        assertEquals("dest_zone_unknown_reject", ZoneEngine(env).evaluate(north, includeCfg.copy(destZonesRejectOnUnknown = true), true, null).rejectReason)
     }
 
     @Test

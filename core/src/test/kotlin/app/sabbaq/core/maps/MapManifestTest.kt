@@ -62,4 +62,25 @@ class MapManifestTest {
         assertFalse(MapPacks.needsDownload(p, "b".repeat(64), now - MapPacks.REFRESH_MS + 1, now))
         assertTrue(MapPacks.needsDownload(p, "b".repeat(64), now - MapPacks.REFRESH_MS, now))
     }
+
+    // Owner, 2026-11-22: a names file widened on the server reaches the phone the day the manifest names it, not a month later.
+    @Test fun the_names_file_follows_the_manifests_sha() {
+        val now = 100L * 24 * 3600 * 1000
+        val a = "a".repeat(64); val b = "b".repeat(64)
+        assertTrue("nothing stored", MapPacks.namesNeedDownload("riyadh", a, null, null, null, null, now))
+        assertTrue("another city", MapPacks.namesNeedDownload("riyadh", a, "jeddah", a, null, now, now))
+        assertFalse("the stored file is the named one", MapPacks.namesNeedDownload("riyadh", a, "riyadh", a, null, now, now))
+        assertTrue("a new file named, an hour after the last download", MapPacks.namesNeedDownload("riyadh", b, "riyadh", a, null, now - 3_600_000, now))
+        assertFalse("already fetched and it did not match: wait for the next manifest", MapPacks.namesNeedDownload("riyadh", b, "riyadh", a, b, now, now))
+        assertTrue("an install from before the SHA was kept fetches once", MapPacks.namesNeedDownload("riyadh", a, "riyadh", null, null, now, now))
+        assertFalse("an older manifest: monthly", MapPacks.namesNeedDownload("riyadh", null, "riyadh", a, null, now - MapPacks.REFRESH_MS + 1, now))
+        assertTrue(MapPacks.namesNeedDownload("riyadh", null, "riyadh", a, null, now - MapPacks.REFRESH_MS, now))
+    }
+
+    @Test fun a_names_sha_is_read_and_a_bad_one_refuses_the_manifest() {
+        val with = pack("riyadh", "46.35,24.40,47.10,25.10").dropLast(1) + ""","names_sha256":"${"c".repeat(64)}"}"""
+        assertEquals("c".repeat(64), MapPacks.parse(manifest(with))!!.packs.single().names_sha256)
+        assertNull("absent: the monthly refresh", MapPacks.parse(manifest(riyadh))!!.packs.single().names_sha256)
+        assertNull(MapPacks.parse(manifest(pack("riyadh", "46.35,24.40,47.10,25.10").dropLast(1) + ""","names_sha256":"x"}""")))
+    }
 }

@@ -1,12 +1,41 @@
 # Startup and first-screen code paths, compiled ahead of time by ART via ProfileInstaller.
-# Compose, Material3 and AndroidX ship their own profiles; these rules cover Sabbaq code.
+# Compose, Material3 and AndroidX ship their own profiles; these rules cover Sabbaq code (audit 24 M-04: the paths a
+# driver's start and first offer run through, not every class of the app, which made the install-time compile and
+# the profile as large as the app). BaselineProfileScopeTest keeps them narrow.
+# The process and its settings.
 HSPLapp/sabbaq/App;->**(**)**
 HSPLapp/sabbaq/Settings;->**(**)**
 HSPLapp/sabbaq/CrashLog;->**(**)**
-HSPLapp/sabbaq/ui/MainActivity;->**(**)**
-HSPLapp/sabbaq/ui/SessionNavigationViewModel;->**(**)**
-HSPLapp/sabbaq/ui/**;->**(**)**
+HSPLapp/sabbaq/LocaleManager;->**(**)**
+# The first screen: the activity, its navigation, the main page and its frame.
+HSPLapp/sabbaq/ui/MainActivity*;->**(**)**
+HSPLapp/sabbaq/ui/SessionNavigationViewModel*;->**(**)**
+HSPLapp/sabbaq/ui/SettingsScreenKt*;->**(**)**
+HSPLapp/sabbaq/ui/DashboardPageKt*;->**(**)**
+HSPLapp/sabbaq/ui/SabbaqBarsKt*;->**(**)**
+HSPLapp/sabbaq/ui/DesignComponentsKt*;->**(**)**
 HSPLapp/sabbaq/ui/theme/**;->**(**)**
-HSPLapp/sabbaq/network/SupabaseClient;->**(**)**
+# The saved session resumed at start (not the whole network client).
+HSPLapp/sabbaq/network/SupabaseClient;->init(**)**
+HSPLapp/sabbaq/network/SupabaseClient;->restoreSession(**)**
+HSPLapp/sabbaq/network/SupabaseClient;->resume*(**)**
+HSPLapp/sabbaq/network/SupabaseClient$resume*;->**(**)**
+HSPLapp/sabbaq/network/AuthSessionStore*;->**(**)**
+HSPLapp/sabbaq/network/SessionVault*;->**(**)**
+HSPLapp/sabbaq/network/LicenseLease*;->**(**)**
+# The accept cycle: the accessibility service, the engine host and gate, and the engine itself.
+HSPLapp/sabbaq/service/SabbaqA11yService*;->**(**)**
+HSPLapp/sabbaq/service/EngineGate*;->**(**)**
+HSPLapp/sabbaq/service/engine/**;->**(**)**
 HSPLapp/sabbaq/core/**;->**(**)**
-Lapp/sabbaq/**;
+# Classes loaded at start.
+Lapp/sabbaq/App;
+Lapp/sabbaq/Settings;
+Lapp/sabbaq/CrashLog;
+Lapp/sabbaq/LocaleManager;
+Lapp/sabbaq/ui/MainActivity;
+Lapp/sabbaq/ui/SessionNavigationViewModel;
+Lapp/sabbaq/network/SupabaseClient;
+Lapp/sabbaq/network/AuthSessionStore;
+Lapp/sabbaq/service/SabbaqA11yService;
+Lapp/sabbaq/service/EngineGate;

@@ -15,8 +15,6 @@ object RegionReport {
     private val COUNTRY = Regex("^[a-z]{2}$")
     /** The server's detail rule (`^[a-z0-9_.:=,-]{1,96}$`). */
     private const val MAX_DETAIL = 96
-    /** cc, city, fix, in, ex, sh, pl: never dropped to make room. */
-    private const val BASE_PARTS = 7
 
     /**
      * What the phone holds of the driver's city: the places in its names file (0 = none for this city), its district
@@ -35,6 +33,9 @@ object RegionReport {
         val sharedOn = config.sharedZonesOn
         parts += "sh=${ZoneGeo.count(config.globalDestExcludeZonesJson)}:${if (sharedOn) 1 else 0}"
         parts += "pl=" + (places?.coerceIn(0, 9_999_999)?.toString() ?: "none")
+        // cc (when known), city, fix, in, ex, sh, pl: never dropped to make room (audit A2-23: counted as seven even
+        // without cc, so «pl» could go).
+        val base = parts.size
         if (files != null) {
             parts += "nm=" + files.names.coerceIn(0, 99_999)
             parts += "ds=" + files.districts.coerceIn(0, 9_999)
@@ -42,7 +43,7 @@ object RegionReport {
             parts += "rz=" + files.ready.coerceIn(0, 999)
         }
         // A long city id leaves no room for every file field: the last ones give way, the zone state never does.
-        while (parts.size > BASE_PARTS && parts.joinToString(",").length > MAX_DETAIL) parts.removeAt(parts.lastIndex)
+        while (parts.size > base && parts.joinToString(",").length > MAX_DETAIL) parts.removeAt(parts.lastIndex)
         return parts.joinToString(",")
     }
 }

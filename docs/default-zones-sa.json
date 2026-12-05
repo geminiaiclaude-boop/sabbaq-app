@@ -1,5 +1,6 @@
 [
  {
+  "id": "0b9944ecbd12197f",
   "name": "مطار الملك خالد الدولي",
   "city": "riyadh",
   "category": "airport",
@@ -48,6 +49,7 @@
   ]
  },
  {
+  "id": "08ae63c195ff9890",
   "name": "مطار الملك عبدالعزيز الدولي",
   "city": "jeddah",
   "category": "airport",
@@ -244,6 +246,7 @@
   ]
  },
  {
+  "id": "6e87eb45e015b759",
   "name": "مطار الملك فهد الدولي",
   "city": "dammam",
   "category": "airport",
@@ -424,6 +427,7 @@
   ]
  },
  {
+  "id": "fe6298ad9e15a4de",
   "name": "مطار الأمير محمد بن عبدالعزيز الدولي",
   "city": "madinah",
   "category": "airport",
@@ -488,6 +492,7 @@
   ]
  },
  {
+  "id": "bdc75aba48ffeabe",
   "name": "مطار الطائف الدولي",
   "city": "taif",
   "category": "airport",
@@ -580,6 +585,7 @@
   ]
  },
  {
+  "id": "0be2bf3c717aab97",
   "name": "مطار أبها الدولي",
   "city": "abha",
   "category": "airport",
@@ -644,6 +650,7 @@
   ]
  },
  {
+  "id": "d98c3d2d1ba4e0f8",
   "name": "مطار الأمير سلطان بن عبدالعزيز (تبوك)",
   "city": "tabuk",
   "category": "airport",
@@ -728,6 +735,7 @@
   ]
  },
  {
+  "id": "d6418306f373ee9d",
   "name": "مطار الأمير نايف بن عبدالعزيز (القصيم)",
   "city": "qassim",
   "category": "airport",
@@ -764,6 +772,7 @@
   ]
  },
  {
+  "id": "a56147855146a8ad",
   "name": "مطار حائل الدولي",
   "city": "hail",
   "category": "airport",
@@ -804,6 +813,7 @@
   ]
  },
  {
+  "id": "ac380fa64c92b730",
   "name": "مطار الملك عبدالله بن عبدالعزيز (جازان)",
   "city": "jazan",
   "category": "airport",
@@ -872,6 +882,7 @@
   ]
  },
  {
+  "id": "dfaa6773e85b4b69",
   "name": "مطار نجران",
   "city": "najran",
   "category": "airport",
@@ -936,6 +947,7 @@
   ]
  },
  {
+  "id": "95b66cc1a4eebf80",
   "name": "مطار الأمير عبدالمحسن بن عبدالعزيز (ينبع)",
   "city": "yanbu",
   "category": "airport",
@@ -960,6 +972,7 @@
   ]
  },
  {
+  "id": "5eb1edb4d08f9825",
   "name": "مطار الأحساء الدولي",
   "city": "ahsa",
   "category": "airport",
@@ -1020,6 +1033,7 @@
   ]
  },
  {
+  "id": "ac82ded634ab2010",
   "name": "مطار الجوف",
   "city": "sakaka",
   "category": "airport",
@@ -1064,6 +1078,7 @@
   ]
  },
  {
+  "id": "b15ea979b43e2f9a",
   "name": "مطار عرعر",
   "city": "arar",
   "category": "airport",
@@ -1108,6 +1123,7 @@
   ]
  },
  {
+  "id": "0f4d1118a7d58d9c",
   "name": "حي السفارات",
   "city": "riyadh",
   "category": "embassy",
@@ -1184,6 +1200,7 @@
   ]
  },
  {
+  "id": "bf61d523519f5057",
   "name": "مطار القيصومة",
   "city": "hafr",
   "category": "airport",
@@ -1208,8 +1225,8 @@
   ]
  },
  {
+  "id": "2ff4c862f9614fcb",
   "name": "مطار الملك سلمان المحلي",
-  "city": "qassim",
   "category": "airport",
   "active": true,
   "points": [
@@ -1232,8 +1249,8 @@
   ]
  },
  {
+  "id": "b96262e2f670a8b6",
   "name": "مطار العلا الدولي",
-  "city": "madinah",
   "category": "airport",
   "active": true,
   "points": [
@@ -1256,8 +1273,8 @@
   ]
  },
  {
+  "id": "e205870f3c8e5948",
   "name": "مطار وادي الدواسر",
-  "city": "najran",
   "category": "airport",
   "active": true,
   "points": [
@@ -1280,8 +1297,8 @@
   ]
  },
  {
+  "id": "6088b7bd48ec00c9",
   "name": "مطار طريف",
-  "city": "sakaka",
   "category": "airport",
   "active": true,
   "points": [
@@ -1304,8 +1321,8 @@
   ]
  },
  {
+  "id": "bb9873cbbd75913a",
   "name": "مطار خليج نيوم",
-  "city": "tabuk",
   "category": "airport",
   "active": true,
   "points": [
@@ -1328,8 +1345,8 @@
   ]
  },
  {
+  "id": "24561c9285980d35",
   "name": "مطار بيشة المحلي",
-  "city": "baha",
   "category": "airport",
   "active": true,
   "points": [
@@ -1352,8 +1369,8 @@
   ]
  },
  {
+  "id": "f0b47a8cb531222f",
   "name": "مطار الوجه المحلي",
-  "city": "tabuk",
   "category": "airport",
   "active": true,
   "points": [
@@ -1376,8 +1393,8 @@
   ]
  },
  {
+  "id": "c80719d68334046f",
   "name": "مطار القريات",
-  "city": "sakaka",
   "category": "airport",
   "active": true,
   "points": [
@@ -1400,8 +1417,8 @@
   ]
  },
  {
+  "id": "508e23a86c90dbc1",
   "name": "مطار البحر الأحمر",
-  "city": "yanbu",
   "category": "airport",
   "active": true,
   "points": [
@@ -1424,8 +1441,8 @@
   ]
  },
  {
+  "id": "841d9025a05990d8",
   "name": "مطار رفحاء",
-  "city": "hafr",
   "category": "airport",
   "active": true,
   "points": [
@@ -1448,8 +1465,8 @@
   ]
  },
  {
+  "id": "784c60019dd86d69",
   "name": "مطار شرورة المحلي",
-  "city": "najran",
   "category": "airport",
   "active": true,
   "points": [
@@ -1472,6 +1489,7 @@
   ]
  },
  {
+  "id": "8353318cec237531",
   "name": "Singapore Embassy",
   "city": "jeddah",
   "category": "embassy",
@@ -1496,6 +1514,7 @@
   ]
  },
  {
+  "id": "93b8bc8b9cb5cb00",
   "name": "القنصلية العامة للهند",
   "city": "jeddah",
   "category": "embassy",
@@ -1520,6 +1539,7 @@
   ]
  },
  {
+  "id": "d226e1d08c7c4248",
   "name": "Embassy of India",
   "city": "dammam",
   "category": "embassy",
@@ -1544,6 +1564,7 @@
   ]
  },
  {
+  "id": "89c0adb3ae002f7e",
   "name": "القنصلية الفلبينية العامة",
   "city": "jeddah",
   "category": "embassy",
@@ -1568,6 +1589,7 @@
   ]
  },
  {
+  "id": "63d51af79582c89b",
   "name": "القنصلية العامة لباكستان",
   "city": "jeddah",
   "category": "embassy",
@@ -1592,6 +1614,7 @@
   ]
  },
  {
+  "id": "256c10be3946a2e0",
   "name": "Consulate General of France",
   "city": "jeddah",
   "category": "embassy",
@@ -1616,6 +1639,7 @@
   ]
  },
  {
+  "id": "052045ea49353218",
   "name": "Consulate General Of Nigeria, Jeddah.",
   "city": "jeddah",
   "category": "embassy",
@@ -1640,6 +1664,7 @@
   ]
  },
  {
+  "id": "f4431a374ac61c69",
   "name": "Thailand consulate jeddah",
   "city": "jeddah",
   "category": "embassy",
@@ -1664,6 +1689,7 @@
   ]
  },
  {
+  "id": "456a5874752dd8d4",
   "name": "قنصلية اليابان في جدة",
   "city": "jeddah",
   "category": "embassy",
@@ -1688,6 +1714,7 @@
   ]
  },
  {
+  "id": "0932ec378fc600eb",
   "name": "سفارة أوكرانيا",
   "city": "riyadh",
   "category": "embassy",
@@ -1712,6 +1739,7 @@
   ]
  },
  {
+  "id": "ca5d68f003120b2c",
   "name": "قنصلية العام الألمانية",
   "city": "jeddah",
   "category": "embassy",
@@ -1736,6 +1764,7 @@
   ]
  },
  {
+  "id": "f46d41540cbde07a",
   "name": "القنصلية الليبية",
   "city": "jeddah",
   "category": "embassy",
@@ -1760,6 +1789,7 @@
   ]
  },
  {
+  "id": "05773de75f5ab624",
   "name": "قنصلية كندا",
   "city": "jeddah",
   "category": "embassy",
@@ -1784,6 +1814,7 @@
   ]
  },
  {
+  "id": "b53912603812a591",
   "name": "سفارة مالطا",
   "city": "riyadh",
   "category": "embassy",
@@ -1808,6 +1839,7 @@
   ]
  },
  {
+  "id": "1f96cffbe184e5ec",
   "name": "سفارة بيرو",
   "city": "riyadh",
   "category": "embassy",
@@ -1832,6 +1864,7 @@
   ]
  },
  {
+  "id": "0e6d3552690e6059",
   "name": "سفارة تنزانيا",
   "city": "riyadh",
   "category": "embassy",
@@ -1856,6 +1889,7 @@
   ]
  },
  {
+  "id": "2656a7f2600b78dd",
   "name": "القنصلية العامة الأمريكية في الظهران",
   "city": "dammam",
   "category": "embassy",
@@ -1880,6 +1914,7 @@
   ]
  },
  {
+  "id": "438dddc8ba5aeb5c",
   "name": "Turkish Consulate",
   "city": "jeddah",
   "category": "embassy",
@@ -1904,6 +1939,7 @@
   ]
  },
  {
+  "id": "181da236623ba878",
   "name": "British Consulate",
   "city": "jeddah",
   "category": "embassy",
@@ -1928,6 +1964,7 @@
   ]
  },
  {
+  "id": "7d53d2d1de73d03f",
   "name": "وفد الاتحاد الأوروبي",
   "city": "riyadh",
   "category": "embassy",
@@ -1952,6 +1989,7 @@
   ]
  },
  {
+  "id": "ffece6558833acd6",
   "name": "القنصلية العامة للجزائر بجدة",
   "city": "jeddah",
   "category": "embassy",
@@ -1976,6 +2014,7 @@
   ]
  },
  {
+  "id": "66e76f03769504e6",
   "name": "القنصلية العامة لجمهورية كينيا",
   "city": "jeddah",
   "category": "embassy",
@@ -2000,6 +2039,7 @@
   ]
  },
  {
+  "id": "9d8fcff6f36b6c43",
   "name": "القنصلية العامة لجمهورية مصر العربية في جدة",
   "city": "jeddah",
   "category": "embassy",
@@ -2024,6 +2064,7 @@
   ]
  },
  {
+  "id": "3f59377e44deb489",
   "name": "U.S. Consulate General Jeddah",
   "city": "jeddah",
   "category": "embassy",
@@ -2048,6 +2089,7 @@
   ]
  },
  {
+  "id": "f6d03d24f6ac4b84",
   "name": "Embassy of Bangladesh",
   "city": "riyadh",
   "category": "embassy",
@@ -2072,6 +2114,7 @@
   ]
  },
  {
+  "id": "72d1475028b48057",
   "name": "سفارة بولندا",
   "city": "riyadh",
   "category": "embassy",
@@ -2096,6 +2139,7 @@
   ]
  },
  {
+  "id": "e62327a0521c834d",
   "name": "السفارة السيرلانكيه",
   "city": "riyadh",
   "category": "embassy",
@@ -2120,6 +2164,7 @@
   ]
  },
  {
+  "id": "5d2ab2f6b06b787d",
   "name": "سفارة جمهورية مالي",
   "city": "riyadh",
   "category": "embassy",
@@ -2144,6 +2189,7 @@
   ]
  },
  {
+  "id": "75b72d1b808c6dd6",
   "name": "سفارة الصومال",
   "city": "riyadh",
   "category": "embassy",
@@ -2168,6 +2214,7 @@
   ]
  },
  {
+  "id": "c4db25e4bc9bc794",
   "name": "سفارة أوغندا",
   "city": "riyadh",
   "category": "embassy",
@@ -2192,6 +2239,7 @@
   ]
  },
  {
+  "id": "ef1b1df0d4862a27",
   "name": "سفارة جمهورية تشاد",
   "city": "riyadh",
   "category": "embassy",
@@ -2216,6 +2264,7 @@
   ]
  },
  {
+  "id": "6632a6d61a17d8ea",
   "name": "سفارة جمهورية الأرجنتين",
   "city": "riyadh",
   "category": "embassy",
@@ -2240,6 +2289,7 @@
   ]
  },
  {
+  "id": "ab247ae8c4c869bc",
   "name": "Embassy of Burundi",
   "city": "riyadh",
   "category": "embassy",
@@ -2264,6 +2314,7 @@
   ]
  },
  {
+  "id": "0df177816e971270",
   "name": "سفارة البرتغال",
   "city": "riyadh",
   "category": "embassy",
@@ -2288,6 +2339,7 @@
   ]
  },
  {
+  "id": "480cf1a7a9b326bc",
   "name": "القنصلية الإماراتية فى جدة",
   "city": "jeddah",
   "category": "embassy",
@@ -2312,6 +2364,7 @@
   ]
  },
  {
+  "id": "85445ae6c666d478",
   "name": "سفارة جنوب أفريقيا",
   "city": "riyadh",
   "category": "embassy",
@@ -2336,30 +2389,7 @@
   ]
  },
  {
-  "name": "القنصلية العامة للولايات المتحدة في الظهران",
-  "city": "dammam",
-  "category": "embassy",
-  "active": true,
-  "points": [
-   [
-    26.304008,
-    50.153734
-   ],
-   [
-    26.304008,
-    50.155134
-   ],
-   [
-    26.302608,
-    50.155134
-   ],
-   [
-    26.302608,
-    50.153734
-   ]
-  ]
- },
- {
+  "id": "2c774caad13327af",
   "name": "القنصلية العامة لروسيا في جدة",
   "city": "jeddah",
   "category": "embassy",
@@ -2384,6 +2414,7 @@
   ]
  },
  {
+  "id": "81b8a104e1e3ce3b",
   "name": "Embassy of Gabon",
   "city": "riyadh",
   "category": "embassy",
@@ -2408,6 +2439,7 @@
   ]
  },
  {
+  "id": "7113b0f325f9ee9f",
   "name": "القنصلية العامة لجمهورية مالي في جدة",
   "city": "jeddah",
   "category": "embassy",
@@ -2432,6 +2464,7 @@
   ]
  },
  {
+  "id": "112e7c87651d7e9f",
   "name": "القنصلية العامة لجمهورية الصين",
   "city": "jeddah",
   "category": "embassy",
@@ -2456,6 +2489,7 @@
   ]
  },
  {
+  "id": "4e1572800c27d62d",
   "name": "سفارة التشيك",
   "city": "riyadh",
   "category": "embassy",
@@ -2480,6 +2514,7 @@
   ]
  },
  {
+  "id": "0070d1aa12402a05",
   "name": "تفتيش الخرج",
   "city": "riyadh",
   "category": "government",
@@ -2504,6 +2539,7 @@
   ]
  },
  {
+  "id": "8d6b265675ebf229",
   "name": "تفتيش صلبوخ",
   "city": "riyadh",
   "category": "government",
@@ -2528,8 +2564,8 @@
   ]
  },
  {
+  "id": "259a151faae996ce",
   "name": "مركز تفتيش عيبان",
-  "city": "jazan",
   "category": "government",
   "active": true,
   "points": [
@@ -2552,6 +2588,7 @@
   ]
  },
  {
+  "id": "04819f621cddc8b1",
   "name": "تفتيش أم سدرة",
   "city": "qassim",
   "category": "government",
@@ -2576,8 +2613,8 @@
   ]
  },
  {
+  "id": "331c3f469bfd6029",
   "name": "نقطة تفتيش ام الجماجم",
-  "city": "majmaah",
   "category": "government",
   "active": true,
   "points": [
@@ -2600,6 +2637,7 @@
   ]
  },
  {
+  "id": "a4634ac547df40b3",
   "name": "نقطة تفتيش ديراب",
   "city": "riyadh",
   "category": "government",
@@ -2624,8 +2662,8 @@
   ]
  },
  {
+  "id": "9dcc317fd9cb850b",
   "name": "تفتيش محافظة المجاردة",
-  "city": "abha",
   "category": "government",
   "active": true,
   "points": [
@@ -2648,8 +2686,8 @@
   ]
  },
  {
+  "id": "0427d8c6c89d7da1",
   "name": "تفتيش محافظة العرضيات",
-  "city": "baha",
   "category": "government",
   "active": true,
   "points": [
@@ -2672,6 +2710,7 @@
   ]
  },
  {
+  "id": "22553669c72db854",
   "name": "مركز تفتيش النوارية",
   "city": "makkah",
   "category": "government",

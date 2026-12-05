@@ -21,7 +21,7 @@
 
 عمودا `public.drivers.full_name` و`public.drivers.phone` أصبحا nullable. لذلك يبقى ملف Google بلا هاتف (`null`) ولا يُنشأ رقم وهمي. ملف الهاتف ينسخ فقط الرقم السعودي المؤكد من `auth.users.phone`. بيانات السائق القديمة لا يعاد تطبيعها أو حذفها.
 
-يحافظ `register_driver(p_full_name, p_phone)` على توقيعه للتوافق، لكنه يستدعي `ensure_driver_profile(p_full_name)` ويتجاهل `p_phone`. لذلك لا يستطيع عميل قديم كتابة هاتف غير مؤكد. أُزيل trigger `0003` الذي كان ينشئ ملفاً من `raw_user_meta_data`.
+`register_driver(p_full_name, p_phone)` كان غلافًا قديمًا لـ`ensure_driver_profile(p_full_name)` يتجاهل `p_phone`؛ حُذف في الترحيل 0130 (2026-11-25) لأن لا نسخة منشورة تستدعيه. أُزيل trigger `0003` الذي كان ينشئ ملفاً من `raw_user_meta_data`.
 
 يوجد trigger على `auth.users` يرفض hash كلمة مرور جديداً برسالة `password_signup_disabled` وSQLSTATE `22023`، سواء كتب عند `INSERT` أو في انتقال hash فارغ إلى غير فارغ. لا يحذف الحسابات القديمة ذات كلمات المرور ولا يغير `pro_until` أو اشتراكات activation codes. يظل تعطيل مزود البريد/كلمة المرور في Auth إعداداً تشغيلياً مطلوباً؛ البريد وكلمة المرور مفعّلان افتراضياً في Supabase [7]. لا يجب تعطيل خيار عام يمنع كل المستخدمين الجدد إذا كان المطلوب استمرار Google/phone؛ يجب ضبط مزودي Auth وتدفقات العميل معاً.
 
@@ -89,7 +89,7 @@
 كل الدوال الجديدة ذات صلاحية عالية هي `SECURITY DEFINER` مع `search_path = pg_catalog, public` ثابت وعلاقات مؤهلة schema. توصي Supabase بتحديد `search_path` لكل SECURITY DEFINER وبسحب EXECUTE الافتراضي ثم منح الدوال المحددة فقط [2]. جرى ذلك هنا:
 
 - `public_offer` فقط: `anon`, `authenticated`.
-- `ensure_driver_profile`, `register_driver`, `start_trial`, `license_status` ودوال الإدارة: `authenticated` فقط؛ دوال الإدارة تستدعي `require_admin()` داخلها.
+- `ensure_driver_profile`, `start_trial`, `license_status` ودوال الإدارة: `authenticated` فقط؛ دوال الإدارة تستدعي `require_admin()` داخلها.
 - جداول policy وclaim لا صلاحية مباشرة لها إلى أدوار العميل، وكلها RLS مفعّل.
 - helper الخاص بالهوية وtrigger كلمة المرور لا EXECUTE لهما إلى العميل. `current_trial_enabled()` هو helper غير حساس متاح لـ`authenticated` كي تعمل سياسة RLS؛ نفس العلم ظاهر أصلاً في `public_offer` و`license_status`.
 

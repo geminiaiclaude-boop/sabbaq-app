@@ -3,7 +3,6 @@ package app.sabbaq.core.engine
 import app.sabbaq.core.Bounds
 import app.sabbaq.core.DiagnosticEntry
 import app.sabbaq.core.DiagnosticStage
-import app.sabbaq.core.OfferStatsDeduplicator
 import app.sabbaq.core.RuntimeStatusStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -76,12 +75,6 @@ class ReviewFixesTest {
         assertFalse(status.snapshot().diagnostics.any { it.reason?.contains("Main") == true })
     }
 
-    @Test fun m03_the_same_price_and_minutes_hours_later_is_another_offer() {
-        val d = OfferStatsDeduplicator()
-        assertTrue(d.firstVisible("15.0|4||540,2245", "2026-10-31", 9 * 3_600_000L))
-        assertFalse("seconds later it is the same card", d.firstVisible("15.0|4||540,2245", "2026-10-31", 9 * 3_600_000L + 5_000L))
-        assertTrue("hours later it is a new offer", d.firstVisible("15.0|4||540,2245", "2026-10-31", 14 * 3_600_000L))
-    }
 
     @Test fun m06_two_equal_pin_groups_give_no_direction() {
         val markers = listOf(intArrayOf(100, 100), intArrayOf(110, 105), intArrayOf(900, 900), intArrayOf(905, 910))

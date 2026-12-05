@@ -5,13 +5,14 @@ package app.sabbaq.core.engine
  * reaches the main thread late, the spans just before tell which work held it up.
  */
 class BusyRing(private val capacity: Int = 128) {
+    init { require(capacity > 0) { "capacity" } }
     private val kinds = CharArray(capacity)
     private val starts = LongArray(capacity)
     private val lengths = LongArray(capacity)
     private var next = 0
     private var count = 0
 
-    @Synchronized
+    @app.sabbaq.core.Synced
     fun record(kind: Char, startMs: Long, lengthMs: Long) {
         kinds[next] = kind; starts[next] = startMs; lengths[next] = lengthMs.coerceAtLeast(0L)
         next = (next + 1) % capacity
@@ -19,7 +20,7 @@ class BusyRing(private val capacity: Int = 128) {
     }
 
     /** Busy time in the [windowMs] before [nowMs] by kind, longest first: "D=18/3,P=5/1" (total ms / spans). */
-    @Synchronized
+    @app.sabbaq.core.Synced
     fun summary(nowMs: Long, windowMs: Long): String {
         val total = LinkedHashMap<Char, Long>()
         val spans = LinkedHashMap<Char, Int>()

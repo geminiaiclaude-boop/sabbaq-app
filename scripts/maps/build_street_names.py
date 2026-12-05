@@ -19,6 +19,7 @@ import glob
 import gzip
 import json
 import math
+import mmap
 import os
 import struct
 import sys
@@ -125,8 +126,12 @@ def directory(raw):
 
 def pmtiles_tiles(path, zoom):
     """(x, y, gunzipped tile) of every tile at [zoom]."""
-    with open(path, "rb") as f:
-        data = f.read()
+    # Mapped, not read whole (M-07: up to 50 MB in memory per city).
+    with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        yield from _tiles(data, path, zoom)
+
+
+def _tiles(data, path, zoom):
     if data[:7] != b"PMTiles" or data[7] != 3:
         raise ValueError(f"{path}: not PMTiles v3")
     root_off, root_len, _, _, leaf_off, _, tile_off = struct.unpack_from("<7Q", data, 8)
@@ -186,6 +191,9 @@ def mvt_names(tile, z, x, y, out):
                     continue
                 for _ in range(count):
                     cx += zigzag(geom[i]); cy += zigzag(geom[i + 1]); i += 2
+                    # A point in the tile's buffer belongs to its neighbour, which holds it too (M-07: kept twice).
+                    if not (0 <= cx < extent and 0 <= cy < extent):
+                        continue
                     lon = (x + cx / extent) / n * 360.0 - 180.0
                     lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * (y + cy / extent) / n))))
                     pts.add((round(lat * GRID), round(lon * GRID)))
@@ -197,7 +205,13 @@ def city_names(pack):
         mvt_names(tile, ZOOM, x, y, out)
     scale = 100000 // GRID
     rows = []
+    # One street under its first name (M-07: a piece without its English name was another entry of the same street).
+    merged = {}
     for labels, pts in out.items():
+        m = merged.setdefault(labels[0], [{}, set()])
+        m[0].update(dict.fromkeys(labels))
+        m[1] |= pts
+    for labels, pts in ((tuple(v[0]), v[1]) for v in merged.values()):
         flat = []
         for la, lo in sorted(pts):
             flat += [la * scale, lo * scale]
@@ -211,10 +225,18 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--upload", action="store_true")
     ap.add_argument("--only", help="comma-separated city ids")
+    ap.add_argument("--country", default="sa", help="sa or jo")
     a = ap.parse_args()
-    cities = json.load(open(os.path.join(HERE, "cities_sa.json"), encoding="utf-8"))["cities"]
+    import build_city_packs
+    build_city_packs.set_country(a.country)
+    cities = json.load(open(build_city_packs.cities_file(), encoding="utf-8"))["cities"]
     if a.only:
-        cities = [c for c in cities if c["id"] in a.only.split(",")]
+        # Each name checked, spaces allowed (audit 07 M-06: «--only ryadh» or «riyadh, jeddah» built nothing and exited 0).
+        wanted = [x.strip() for x in a.only.split(",") if x.strip()]
+        unknown = [x for x in wanted if x not in {c["id"] for c in cities}]
+        if unknown or not wanted:
+            sys.exit(f"--only names no city of cities_{a.country}.json: {', '.join(unknown) or '(empty)'}; nothing built")
+        cities = [c for c in cities if c["id"] in wanted]
     folder = os.path.join(a.out, "names")
     os.makedirs(folder, exist_ok=True)
     done, failed = [], []
@@ -230,13 +252,36 @@ def main():
             json.dump({"v": 1, "n": rows}, f, ensure_ascii=False, separators=(",", ":"))
         print(f"{c['id']}: {len(rows)} names, {os.path.getsize(path) / 1024:.0f} KB")
         done.append((c["id"], path))
+    # The manifest names each city's names file by its SHA-256: a phone fetches the file again as soon as it changes,
+    # within the day it rereads the manifest (owner, 2026-11-22). Files first, the manifest last, as for the packs.
+    from build_city_packs import published_manifest, sha256
+    manifest = published_manifest()
+    if manifest is not None:
+        shas = {city: sha256(path) for city, path in done}
+        for p in manifest.get("packs", []):
+            if p.get("id") in shas:
+                p["names_sha256"] = shas[p["id"]]
+        mpath = os.path.join(a.out, "manifest.json")
+        with open(mpath, "w", encoding="utf-8") as f:
+            json.dump(manifest, f, ensure_ascii=False, indent=1)
+        print(f"manifest with the names' SHA: {mpath}")
+    else:
+        print("the published manifest could not be read (SUPABASE_URL): the phones keep the monthly refresh")
+    # As the districts: no files without the manifest that names them (audit 29 H-04).
+    if a.upload and manifest is None:
+        sys.exit("the published manifest could not be read (SUPABASE_URL); nothing uploaded")
     if a.upload:
         from build_city_packs import upload
         for city, path in done:
-            upload(path, f"sa/names/{city}.json", "application/json", "max-age=86400")
-        print(f"uploaded {len(done)} cities")
+            upload(path, f"{a.country}/names/{city}.json", "application/json", "max-age=86400")
+        # The manifest only when a city's names changed: with none done it would send the phones the same manifest.
+        if manifest is not None and done:
+            upload(os.path.join(a.out, "manifest.json"), f"{a.country}/manifest.json", "application/json", "max-age=300")
+        print(f"uploaded {len(done)} cities" + (" and the manifest" if manifest is not None else ""))
     if failed:
         print("failed: " + ", ".join(failed))
+        # A city that failed fails the run (audit A8-17); the others are already published.
+        sys.exit(1)
 
 
 if __name__ == "__main__":

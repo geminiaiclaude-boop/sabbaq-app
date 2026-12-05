@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The administration app (owner, 2026-11-23): the admin panel and its inbox job only. No accessibility, keeper,
+     floating control, notification listener or update service: those are the drivers' app's, and nothing here reads or
+     taps other apps. The shared code's push library adds its own components; they are removed below, since this app
+     registers no push token. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Voice replies in the support inbox (SupportMediaComposer asks on the first press only). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- The administration's inbox on the phone while the app is closed (AdminInboxJob): its alerts, and the job kept
+         across a restart of the phone. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- The push library's own permission (no push in this app; see the removed components below). -->
+    <uses-permission android:name="com.google.android.c2dm.permission.RECEIVE" tools:node="remove" />
+    <!-- The push library keeps the phone awake for a push; with no push here it is not asked for (audit 05 M-01). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" tools:node="remove" />
+    <!-- The map library declares the Wi-Fi state; nothing in the app or its libraries reads it (MapLibre 13.0.2: no
+         WifiManager in its classes or native library; Gemini 279 #81), so it is not asked for. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" tools:node="remove" />
+    <!-- The map library declares Vulkan required; the map is one optional page here (the zone editor), so a phone
+         without it must not be refused the app by a store's filter (audit 05 M-01). -->
+    <uses-feature android:name="android.hardware.vulkan.version" android:required="false" tools:replace="android:required" />
+    <!-- The zone editor's «حيّي الحالي» and the map's own position, asked when pressed (ZoneConditions); foreground only. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <application
+        android:name="app.sabbaq.admin.AdminApp"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@drawable/ic_launcher"
+        android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:label="@string/admin_app_name"
+        android:supportsRtl="true"
+        android:localeConfig="@xml/locales_config"
+        android:theme="@style/Theme.Sabbaq">
+
+        <!-- Turning the phone, a window resize or a keyboard does not rebuild the panel (audit 19 §7.1): every section keeps
+             what was typed and loaded, and an action under way is not cut. Compose redraws for the new size itself. A
+             language or dark-mode change still rebuilds it, as each reads its strings and colours once. -->
+        <activity
+            android:name="app.sabbaq.admin.AdminActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name="app.sabbaq.admin.AdminInboxJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- An export shared to another app (AdminExports, audit 20 U-03): the cache's exports folder, one file per share. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.exports"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/export_paths" />
+        </provider>
+
+        <!-- No push in this app: the push library is the drivers' app's dependency, not the shared code's (audit 05
+             I-01), so nothing of Firebase or its event transport is merged here; scripts/check_admin_apk.py holds the
+             built APK to that. -->
+        <!-- The language is LocaleManager's, as in the drivers' app (Gemini 279 #23): AppCompat does not store its own. -->
+        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data
+                android:name="autoStoreLocales"
+                android:value="false" />
+        </service>
+    </application>
+</manifest>

@@ -21,28 +21,28 @@ set role authenticated;
 -- A driver publishes nothing.
 select set_config('request.jwt.claim.sub', '68000000-0000-0000-0000-000000000002', false);
 do $$ begin
-    perform public.admin_publish_announcement('x', '', 'campaign', '[]'::jsonb);
+    perform public.admin_publish_announcement('x', '', 'campaign', '[]'::jsonb, 'all', null, null, gen_random_uuid());
     raise exception 'EXPECTATION FAILED: a driver published an announcement';
 exception when insufficient_privilege then null;
 end $$;
 
 select set_config('request.jwt.claim.sub', '68000000-0000-0000-0000-000000000001', false);
-select pg_temp.expect_an(public.admin_publish_announcement('', 'b', 'campaign', '[]'::jsonb) ->> 'error' = 'bad_title', 'an empty title');
-select pg_temp.expect_an(public.admin_publish_announcement('t', 'b', 'skull', '[]'::jsonb) ->> 'error' = 'bad_icon', 'an icon the app cannot draw');
-select pg_temp.expect_an(public.admin_publish_announcement('t', 'b', 'gift', '[{"label":"x","url":"http://a.com"}]'::jsonb) ->> 'error' = 'bad_button_url', 'plain http');
-select pg_temp.expect_an(public.admin_publish_announcement('t', 'b', 'gift', '[{"label":"x","url":"javascript:alert(1)"}]'::jsonb) ->> 'error' = 'bad_button_url', 'a script link');
-select pg_temp.expect_an(public.admin_publish_announcement('t', 'b', 'gift', '[{"label":"x","url":"app:wallet"}]'::jsonb) ->> 'error' = 'bad_button_url', 'an unknown page');
+select pg_temp.expect_an(public.admin_publish_announcement('', 'b', 'campaign', '[]'::jsonb, 'all', null, null, gen_random_uuid()) ->> 'error' = 'bad_title', 'an empty title');
+select pg_temp.expect_an(public.admin_publish_announcement('t', 'b', 'skull', '[]'::jsonb, 'all', null, null, gen_random_uuid()) ->> 'error' = 'bad_icon', 'an icon the app cannot draw');
+select pg_temp.expect_an(public.admin_publish_announcement('t', 'b', 'gift', '[{"label":"x","url":"http://a.com"}]'::jsonb, 'all', null, null, gen_random_uuid()) ->> 'error' = 'bad_button_url', 'plain http');
+select pg_temp.expect_an(public.admin_publish_announcement('t', 'b', 'gift', '[{"label":"x","url":"javascript:alert(1)"}]'::jsonb, 'all', null, null, gen_random_uuid()) ->> 'error' = 'bad_button_url', 'a script link');
+select pg_temp.expect_an(public.admin_publish_announcement('t', 'b', 'gift', '[{"label":"x","url":"app:wallet"}]'::jsonb, 'all', null, null, gen_random_uuid()) ->> 'error' = 'bad_button_url', 'an unknown page');
 select pg_temp.expect_an(public.admin_publish_announcement('t', 'b', 'gift',
-    '[{"label":"a","url":"app:account"},{"label":"b","url":"app:support"},{"label":"c","url":"app:zones"},{"label":"d","url":"app:settings"}]'::jsonb) ->> 'error' = 'bad_buttons', 'four buttons');
-select pg_temp.expect_an(public.admin_publish_announcement('t', 'b', 'gift', '[{"label":"","url":"app:account"}]'::jsonb) ->> 'error' = 'bad_button_label', 'a button without words');
-select pg_temp.expect_an(public.admin_publish_announcement('t', 'b', 'gift', '[]'::jsonb, 'all', 0) ->> 'error' = 'bad_days', 'zero days');
+    '[{"label":"a","url":"app:account"},{"label":"b","url":"app:support"},{"label":"c","url":"app:zones"},{"label":"d","url":"app:settings"}]'::jsonb, 'all', null, null, gen_random_uuid()) ->> 'error' = 'bad_buttons', 'four buttons');
+select pg_temp.expect_an(public.admin_publish_announcement('t', 'b', 'gift', '[{"label":"","url":"app:account"}]'::jsonb, 'all', null, null, gen_random_uuid()) ->> 'error' = 'bad_button_label', 'a button without words');
+select pg_temp.expect_an(public.admin_publish_announcement('t', 'b', 'gift', '[]'::jsonb, 'all', 0, null, gen_random_uuid()) ->> 'error' = 'bad_days', 'zero days');
 
 create temp table an_ids (k text, id bigint);
 grant all on an_ids to authenticated;
 insert into an_ids select 'all', (public.admin_publish_announcement(' عرض الأسبوع ', 'خصم 20٪', 'discount',
-    '[{"label":" اشترك ","url":"app:account"},{"label":"واتساب","url":"https://wa.me/966500000000"}]'::jsonb, 'all', 7) ->> 'id')::bigint;
-insert into an_ids select 'trial', (public.admin_publish_announcement('للتجربة', '', 'gift', '[]'::jsonb, 'trial') ->> 'id')::bigint;
-insert into an_ids select 'stopped', (public.admin_publish_announcement('أُوقف', '', 'info', '[]'::jsonb) ->> 'id')::bigint;
+    '[{"label":" اشترك ","url":"app:account"},{"label":"واتساب","url":"https://wa.me/966500000000"}]'::jsonb, 'all', 7, null, gen_random_uuid()) ->> 'id')::bigint;
+insert into an_ids select 'trial', (public.admin_publish_announcement('للتجربة', '', 'gift', '[]'::jsonb, 'trial', null, null, gen_random_uuid()) ->> 'id')::bigint;
+insert into an_ids select 'stopped', (public.admin_publish_announcement('أُوقف', '', 'info', '[]'::jsonb, 'all', null, null, gen_random_uuid()) ->> 'id')::bigint;
 select pg_temp.expect_an((public.admin_stop_announcement((select id from an_ids where k = 'stopped')) ->> 'ok')::boolean, 'stopping');
 select pg_temp.expect_an(public.admin_stop_announcement((select id from an_ids where k = 'stopped')) ->> 'error' = 'not_found', 'stopping twice');
 

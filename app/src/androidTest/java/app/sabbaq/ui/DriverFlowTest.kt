@@ -19,7 +19,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -223,7 +222,7 @@ class DriverFlowTest {
 
     @Test
     fun sign_in_opens_straight_after_the_welcome() {
-        show { LoginScreen(onLoginSuccess = {}) }
+        show { LoginScreen(onLoginSuccess = {}, flow = remember { LoginFlowModel() }) }
 
         // The owner's sequence (2026-11-03): welcome, then sign-in; no choice page before it.
         waitForText("تسجيل الدخول")

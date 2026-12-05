@@ -171,12 +171,12 @@ update public.payment_settings set enabled = false, iban = null, cliq = null, ac
 set role authenticated;
 select set_config('request.jwt.claim.sub', 'fa400000-0000-0000-0000-000000000002', false);
 do $$ begin
-    perform public.admin_end_access('fa400000-0000-0000-0000-000000000002');
+    perform public.admin_end_access('fa400000-0000-0000-0000-000000000002', 'test reason', gen_random_uuid());
     raise exception 'EXPECTATION FAILED: a driver ended access';
 exception when insufficient_privilege then null;
 end $$;
 select set_config('request.jwt.claim.sub', 'fa400000-0000-0000-0000-000000000001', false);
-select public.admin_end_access('fa400000-0000-0000-0000-000000000002', 'حوالة مستردة');
+select public.admin_end_access('fa400000-0000-0000-0000-000000000002', 'حوالة مستردة', gen_random_uuid());
 reset role;
 select pg_temp.expect_pay((select pro_until <= now() from public.drivers where id = 'fa400000-0000-0000-0000-000000000002'), 'access ended now');
 select pg_temp.expect_pay((select body like 'حوالة مستردة%' from public.driver_notifications

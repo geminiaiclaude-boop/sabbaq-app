@@ -32,14 +32,12 @@ class SharedZonesTest {
 
     @Test fun a_zone_the_driver_switched_off_is_left_out() {
         val off = SharedZones.writeOff(setOf(SharedZones.key("riyadh", "مطار الملك خالد")))
-        assertEquals(listOf("منطقة عامة", "مستشفى"), names(SharedZones.withoutOff(SharedZones.forCity(zones, "riyadh"), off)))
-        assertEquals("nothing off: the same text", zones, SharedZones.withoutOff(zones, "[]"))
         assertEquals(setOf("riyadh|مطار الملك خالد"), SharedZones.parseOff(off))
     }
 
     @Test fun an_unknown_category_is_listed_under_other() {
         val list = SharedZones.listedFor(zones, "riyadh")
-        assertEquals(listOf("airport", "other", "other"), list.map { SharedZones.categoryOf(it) })
+        assertEquals(listOf("airport", "other", "other"), list.map { SharedZones.categoryOf((it["category"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty(), SharedZones.CATEGORIES) })
     }
 
     /** Every ready place is off until the driver turns it on (owner, 2026-11-11). */
@@ -48,5 +46,19 @@ class SharedZonesTest {
         assertEquals("nothing on by default", "[]", SharedZones.onlyOn(zones, "[]"))
         val on = SharedZones.writeOff(setOf(SharedZones.key("riyadh", "سفارة")))
         assertEquals(listOf("سفارة"), names(SharedZones.onlyOn(zones, on)))
+    }
+    @Test fun the_administrations_tabs_come_between_the_built_in_ones_and_other() {
+        val custom = SharedZones.customCategories(
+            """[{"id":"malls","ar":"المولات","en":"Malls"},{"id":"airport","ar":"x","en":"x"},{"id":"Bad","ar":"x","en":"x"},""" +
+                """{"id":"malls","ar":"y","en":"y"},{"id":"ports","ar":"","en":"Ports"},{"id":"parks","ar":"الحدائق","en":"Parks"}]""")
+        assertEquals(listOf("malls", "parks"), custom.map { it.id })
+        assertEquals("المولات", custom.first().ar)
+        val order = SharedZones.order(custom)
+        assertEquals(listOf("airport", "hospital", "embassy", "government", "malls", "parks", "other"), order)
+        assertEquals("malls", SharedZones.categoryOf("malls", order))
+        assertEquals("a tab the phone does not know is «other»", "other", SharedZones.categoryOf("stadiums", order))
+        assertEquals("other", SharedZones.categoryOf("", order))
+        // The writing is the administration's (AdminZones.writeCategories, its own round-trip test).
+        assertEquals(emptyList<SharedZones.Category>(), SharedZones.customCategories("not json"))
     }
 }

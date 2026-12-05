@@ -16,8 +16,13 @@ class PendingStartTest {
         assertTrue(PendingStart.remembers("bubble_fail.no_disclosure"))
         assertTrue(PendingStart.remembers("bubble_fail.refused"))
         assertTrue(PendingStart.remembers("start_failed"))
+        // A restart the server refused for want of access waits for a renewal; a refused session waits for a sign-in.
+        assertTrue(PendingStart.remembers("keeper_refused.no_access"))
+        assertTrue(PendingStart.forgets("session_refused"))
         assertTrue(PendingStart.remembers("auto_fail.refused"))
-        for (stop in listOf("driver_stop", "bubble_stop", "notification_stop", "signed_out", "session_refused")) {
+        // The quick-settings tile (2026-11-18) is a start and stop button like the floating one.
+        assertTrue(PendingStart.remembers("tile_fail.no_a11y"))
+        for (stop in listOf("driver_stop", "bubble_stop", "tile_stop", "notification_stop", "signed_out", "session_refused")) {
             assertFalse(stop, PendingStart.remembers(stop))
             assertTrue(stop, PendingStart.forgets(stop))
         }

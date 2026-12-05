@@ -8,8 +8,8 @@
 
 ```bash
 chmod +x gradlew
-./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:lint
-./gradlew --no-daemon :app:assembleDebug
+./gradlew --no-daemon :core:test :client:testDebugUnitTest :admin:testDebugUnitTest :app:lintDebug :admin:lintDebug
+./gradlew --no-daemon :app:assembleDebug :admin:assembleDebug   # تطبيق السائق، وتطبيق الإدارة المستقل (المالك 2026-11-23)
 ```
 
 ملف `local.properties` محلي فقط. أنشئه بصلاحيات مقيدة عند الحاجة إلى تشغيل التطبيق على خدمة حقيقية، أو مرر القيم نفسها كمتغيرات بيئة؛ لمتغيرات البيئة أسبقية على الملف:
@@ -125,5 +125,7 @@ git add gradle/verification-metadata.xml
 ## ربط الإنتاج الفعلي — 19 أكتوبر 2026
 
 المشروع: `rxioktlmecdpuyokyatl`، والعنوان `https://rxioktlmecdpuyokyatl.supabase.co`. إعدادات العميل العامة في `config/public-backend.properties` ومفاتيح الإدارة غير مضمنة. وجد المخطط الأول موجودًا بلا سجل migrations؛ لذلك طُبقت 0002 و0003 و0004 معًا كترحيل `sabbaq_production_hardening_and_saudi_identity_20261019`، ولم تُعد0001 أوتُحذفبيانات. تحققنا من `public_offer` HTTP200 بسياسة3 أيام/1875هللة/30يومًا ومنحجبdrivers وcommercial_policyعنanonHTTP401. بقيusers2 وadmins1 وdrivers0 وcodes0 قبلوبعد.
+
+**تطبيق الإدارة (2026-11-23):** في مشروع Google نفسه (`kassab-387401`) عميلا Android للدخول بـGoogle: «Sabbaq Admin (release)» لـ`app.sabbaq.admin` بشهادة الإصدار (SHA-1 `28:A9:DD:22:C5:10:BB:7C:BD:07:AD:5D:21:72:F6:AC:43:FC:30:9B`)، و«Sabbaq Admin (debug)» لـ`app.sabbaq.admin.debug` (SHA-1 `16:4C:FD:25:A3:FA:DA:EB:06:1B:59:50:14:10:22:DE:44:FA:1B:14`). تغيير مفتاح التوقيع يتطلب تحديث بصمة العميلين، وإلا فشل الدخول بـGoogle في تطبيق الإدارة.
 
 **تحديث 20 أكتوبر 2026:** Google منشور للإنتاج (عميل Android لـ `app.sabbaq.driver` بشهادة الإصدار)، وPhone مفعّل عبر Twilio Verify، وترحيل `0005` مطبّق. حساب Twilio تجريبي حتى يرقّيه المالك. حالة 19 أكتوبر للسجل: Google وPhone كانا معطّلين فيAuth. يلزم مالك المشروعإعداد OAuth (WebclientID/secretوشهادةAndroid) ومزودSMSحقيقيثم الاختبار. لايكفيpublickeyلتهيئةهذهالمفاتيح، ولايوجدنجاحدخولحيأوإرسالSMSفيهذهالنتيجة.

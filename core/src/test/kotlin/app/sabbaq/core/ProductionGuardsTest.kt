@@ -5,10 +5,6 @@ import org.junit.Test
 
 class ProductionGuardsTest {
     private val profile = Profiles.bundled().first { it.id == "jeeny" }
-    private fun screen(text: String, second: String? = null) = ScreenNode(
-        1, children = listOf(ScreenNode(2, text = text, className = "TextView"),
-            ScreenNode(3, text = second, clickable = true, className = "Button")),
-    )
 
 
 

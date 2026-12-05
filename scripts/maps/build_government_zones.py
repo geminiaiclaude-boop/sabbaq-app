@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Adds Saudi airports, embassies and consulates, and named road checkpoints to the ready zones list.
 
-The list the administration publishes (docs/default-zones-sa.json, copied to app/src/main/assets/zones/ for the admin
+The list the administration publishes (docs/default-zones-sa.json, copied to admin/src/main/assets/zones/ for the admin
 panel's «إضافة القائمة الجاهزة»; AdminZoneTextTest keeps the two equal). Zones already in the list stay as they are;
 new ones are added from OpenStreetMap:
   - airports with an IATA code: the airport area from the city's map pack as a convex hull (100 corners at most),
@@ -26,9 +26,11 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 from build_districts import overpass  # noqa: E402
 
-DOCS = os.path.join(ROOT, "docs", "default-zones-sa.json")
-ASSET = os.path.join(ROOT, "app", "src", "main", "assets", "zones", "default_zones_sa.json")
-SA = 'area["ISO3166-1"="SA"][admin_level=2]->.sa;'
+# The country (owner 2026-12-01: Jordan's ready places as Saudi Arabia's): SABBAQ_COUNTRY=jo builds Jordan's list.
+COUNTRY = os.environ.get("SABBAQ_COUNTRY", "sa")
+DOCS = os.path.join(ROOT, "docs", f"default-zones-{COUNTRY}.json")
+ASSET = os.path.join(ROOT, "admin", "src", "main", "assets", "zones", f"default_zones_{COUNTRY}.json")
+SA = f'area["ISO3166-1"="{COUNTRY.upper()}"][admin_level=2]->.sa;'
 EMBASSY_HALF = 0.0007    # ~150 m square
 CHECKPOINT_HALF = 0.0045  # ~1 km square
 SKIP_EMBASSY = ("residence", "سكن", "passport", "visa", "الجوازات الهندية")
@@ -37,7 +39,7 @@ SKIP_CHECKPOINT = ("aramco", "gate", "hotel", "sheraton", "royal commission", "�
 SAME_PLACE = 0.003  # one place mapped twice (a building and its point) lies within ~300 m
 
 
-RAW = os.path.join(os.environ.get("SABBAQ_MAPS", r"C:\Tools\sabbaq-maps"), "gov_raw.json")
+RAW = os.path.join(os.environ.get("SABBAQ_MAPS", r"C:\Tools\sabbaq-maps"), "gov_raw.json" if COUNTRY == "sa" else f"gov_raw_{COUNTRY}.json")
 PACKS = os.environ.get("SABBAQ_MAPS", r"C:\Tools\sabbaq-maps")
 AIRPORT_HALF = 0.015  # ~1.6 km square for an airport outside every city pack
 QUERIES = {
@@ -56,8 +58,13 @@ def load_raw(fetch):
             if body is None:
                 sys.exit(f"{key}: no map server answered; the previous gov_raw.json stays")
             raw[key] = body["elements"]
-        json.dump(raw, open(RAW, "w", encoding="utf-8"), ensure_ascii=False)
-    return json.load(open(RAW, encoding="utf-8"))
+        # Its folder made and the file closed before it is read back (audit 07 M-06).
+        os.makedirs(os.path.dirname(RAW) or ".", exist_ok=True)
+        with open(RAW, "w", encoding="utf-8") as f:
+            json.dump(raw, f, ensure_ascii=False)
+        return raw
+    with open(RAW, encoding="utf-8") as f:
+        return json.load(f)
 
 
 def airport_outline(lat, lon):
@@ -111,19 +118,42 @@ def airport_outline(lat, lon):
     return None
 
 
+_CITIES = None
+
+
 def cities():
-    return json.load(open(os.path.join(HERE, "cities_sa.json"), encoding="utf-8"))["cities"]
+    # The country's own cities (audit 29 H-06): SABBAQ_COUNTRY=jo for Jordan's. Read once (M-07: read again for every place).
+    global _CITIES
+    if _CITIES is None:
+        country = os.environ.get("SABBAQ_COUNTRY", "sa")
+        with open(os.path.join(HERE, f"cities_{country}.json"), encoding="utf-8") as f:
+            _CITIES = json.load(f)["cities"]
+    return _CITIES
+
+
+# A place farther than this from every city's box belongs to none (M-07): the nearest city was up to 325 km away, so its
+# drivers saw an airport they never reach and the place's own drivers (Al-Ula, NEOM, Qurayyat) saw nothing. Such a place
+# is country-wide, which every phone in the country applies.
+NEAR_KM = 40
 
 
 def city_of(lat, lon):
-    """The city whose box holds the place, else the nearest one: every ready zone belongs to a city, so each driver
-    sees and applies only his own city's places (owner, 2026-11-11), never a country-wide list."""
-    def gap(c):
+    """The city whose box holds the place, else the nearest one within NEAR_KM, else "" (the whole country): each driver
+    sees his own city's places (owner, 2026-11-11), and a place outside every city is everyone's."""
+    def gap_km(c):
         w, s, e, n = c["bbox"]
-        dy = max(s - lat, 0, lat - n)
-        dx = max(w - lon, 0, lon - e) * math.cos(math.radians(lat))
-        return dx * dx + dy * dy
-    return min(cities(), key=gap)["id"]
+        dy = max(s - lat, 0, lat - n) * 110.54
+        dx = max(w - lon, 0, lon - e) * 111.32 * math.cos(math.radians(lat))
+        return math.hypot(dx, dy)
+    best = min(cities(), key=gap_km)
+    return best["id"] if gap_km(best) <= NEAR_KM else ""
+
+
+def placed(zone):
+    """A country-wide place is written without a city (the server refuses an empty one; 0022)."""
+    if not zone.get("city"):
+        zone.pop("city", None)
+    return zone
 
 
 def hull(points):
@@ -143,14 +173,16 @@ def hull(points):
             upper.pop()
         upper.append(p)
     ring = lower[:-1] + upper[:-1]
-    while len(ring) > 100:
-        ring = ring[::2]
-    return ring
+    # The corners that carry the shape, smallest triangle first (M-07: every other corner was dropped at once).
+    from build_districts import simplify
+    return simplify(ring, 100)
 
 
 def square(lat, lon, half):
-    return [[round(lat + half, 6), round(lon - half, 6)], [round(lat + half, 6), round(lon + half, 6)],
-            [round(lat - half, 6), round(lon + half, 6)], [round(lat - half, 6), round(lon - half, 6)]]
+    # A square on the ground: a degree of longitude is shorter than one of latitude by cos(lat) (M-07: 10-15% narrower).
+    hl = half / math.cos(math.radians(lat))
+    return [[round(lat + half, 6), round(lon - hl, 6)], [round(lat + half, 6), round(lon + hl, 6)],
+            [round(lat - half, 6), round(lon + hl, 6)], [round(lat - half, 6), round(lon - hl, 6)]]
 
 
 def inside(lat, lon, ring):
@@ -176,8 +208,15 @@ def center(e):
     return c.get("lat"), c.get("lon")
 
 
+def zone_id(z):
+    """The place's fixed id: sha1 of country, city and name, 16 hex characters (SharedZones.ZONE_ID)."""
+    import hashlib
+    return hashlib.sha1(f"{COUNTRY}|{z.get('city') or ''}|{z['name']}".encode("utf-8")).hexdigest()[:16]
+
+
 def main():
-    zones = json.load(open(DOCS, encoding="utf-8"))
+    with open(DOCS, encoding="utf-8") as f:
+        zones = json.load(f)
     known_names = {z["name"] for z in zones}
     rings = [z["points"] for z in zones]
     added = []
@@ -189,6 +228,7 @@ def main():
         return sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points)
 
     def add(zone):
+        zone = placed(zone)
         if zone["name"] in known_names or len(zone["points"]) < 3:
             return
         la, lo = mid(zone["points"])
@@ -235,6 +275,9 @@ def main():
 
     if not added:
         print("nothing new (or the map servers did not answer)"); return
+    # A fixed id per place (Gemini 279 #240): the country, city and name hashed, so the driver's per-place switch
+    # (SharedZones.keyFor «#id») follows the place across rebuilds of the list.
+    zones = [z if z.get("id") else {"id": zone_id(z), **z} for z in zones]
     # The files' own layout (1-space indent, LF as stored in git, no final newline): a run shows only the added zones.
     text = json.dumps(zones, ensure_ascii=False, indent=1)
     for path in (DOCS, ASSET):

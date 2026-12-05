@@ -36,7 +36,7 @@ do $$ begin
 exception when insufficient_privilege then null;
 end $$;
 do $$ begin
-    perform public.admin_send_notification(null, 'عنوان', 'نص الإشعار');
+    perform public.admin_send_notification(null, 'عنوان', 'نص الإشعار', 'info', null, null, gen_random_uuid());
     raise exception 'EXPECTATION FAILED: driver sent a notification';
 exception when insufficient_privilege then null;
 end $$;
@@ -53,30 +53,30 @@ reset role;
 set role authenticated;
 set request.jwt.claim.sub = '7e2e0000-0000-0000-0000-000000000001';
 create temp table sent as select
-    (public.admin_send_notification(null, 'تحديث متاح', 'نسخة جديدة من سبّاق متاحة الآن.', 'update', 'update_app') ->> 'id')::uuid as broadcast_id,
-    (public.admin_send_notification('7e2e0000-0000-0000-0000-000000000002', 'اشتراكك', 'ينتهي اشتراكك بعد يومين.', 'account', 'open_account') ->> 'id')::uuid as direct_id;
+    (public.admin_send_notification(null, 'تحديث متاح', 'نسخة جديدة من سبّاق متاحة الآن.', 'update', 'update_app', null, gen_random_uuid()) ->> 'id')::uuid as broadcast_id,
+    (public.admin_send_notification('7e2e0000-0000-0000-0000-000000000002', 'اشتراكك', 'ينتهي اشتراكك بعد يومين.', 'account', 'open_account', null, gen_random_uuid()) ->> 'id')::uuid as direct_id;
 do $$ begin
-    perform public.admin_send_notification(null, 'x', 'نص');
+    perform public.admin_send_notification(null, 'x', 'نص', 'info', null, null, gen_random_uuid());
     raise exception 'EXPECTATION FAILED: one-letter title accepted';
 exception when sqlstate '22023' then null;
 end $$;
 do $$ begin
-    perform public.admin_send_notification(null, 'عنوان', 'نص الإشعار', 'shout');
+    perform public.admin_send_notification(null, 'عنوان', 'نص الإشعار', 'shout', null, null, gen_random_uuid());
     raise exception 'EXPECTATION FAILED: unknown kind accepted';
 exception when sqlstate '22023' then null;
 end $$;
 do $$ begin
-    perform public.admin_send_notification(null, 'عنوان', 'نص الإشعار', 'info', 'open_url');
+    perform public.admin_send_notification(null, 'عنوان', 'نص الإشعار', 'info', 'open_url', null, gen_random_uuid());
     raise exception 'EXPECTATION FAILED: unknown action accepted';
 exception when sqlstate '22023' then null;
 end $$;
 do $$ begin
-    perform public.admin_send_notification('7e2e0000-0000-0000-0000-0000000000ff', 'عنوان', 'نص الإشعار');
+    perform public.admin_send_notification('7e2e0000-0000-0000-0000-0000000000ff', 'عنوان', 'نص الإشعار', 'info', null, null, gen_random_uuid());
     raise exception 'EXPECTATION FAILED: unknown driver accepted';
 exception when sqlstate '22023' then null;
 end $$;
 do $$ begin
-    perform public.admin_send_notification(null, 'عنوان', 'نص الإشعار', 'info', null, now() - interval '1 hour');
+    perform public.admin_send_notification(null, 'عنوان', 'نص الإشعار', 'info', null, 0, gen_random_uuid());
     raise exception 'EXPECTATION FAILED: past expiry accepted';
 exception when sqlstate '22023' then null;
 end $$;

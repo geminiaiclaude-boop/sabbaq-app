@@ -31,7 +31,21 @@ data class EnginePolicy(
     val zones: ZoneRules = ZoneRules(),
     /** How offers are decided beyond the driver's conditions (schema 6). */
     val decision: DecisionRules = DecisionRules(),
+    /** The remote engine's code to run (schema 10, docs/REMOTE_ENGINE_CODE.md); null: the built-in engine. */
+    val code: EngineCodeRef? = null,
 ) {
+    /**
+     * A signed engine package (schema 10): the same engine compiled to JavaScript, run in the phone's V8 sandbox in place
+     * of the built-in one ([mode] "live") or beside it to compare ("shadow"). The phone loads it only when the file's
+     * SHA-256 is [sha256] and [sig] is the publisher key's signature of it, and only for the boundary version [api].
+     */
+    data class EngineCodeRef(val version: Int, val api: Int, val url: String, val sha256: String, val sig: String, val mode: String) {
+        val live: Boolean get() = mode == "live"
+    }
+
+    private val resolved = app.sabbaq.core.Platform.concurrentMap<String, List<String>>()
+    private val lowered = app.sabbaq.core.Platform.concurrentMap<String, List<String>>()
+
     /**
      * How offers are decided beyond the driver's own conditions (schema 6, owner 2026-11-11: the decision logic must
      * be fixable remotely once this version is out). Every behaviour of the 2026-11-11 review can be tuned or turned
@@ -63,6 +77,16 @@ data class EnginePolicy(
         val unreadPricePasses: Boolean = true,
         /** Schema 8: a weak accept word beside an amount is no missed offer (PartialFrame.notAnOffer); false is the rule before it. */
         val weakAcceptNotOffer: Boolean = true,
+        /** Schema 9: turbo's instant tap is off while any condition the decision applies is on (EngineConfig.anyFilterActive); false is the reference engine's shorter list. */
+        val turboWaitsForEveryCondition: Boolean = true,
+        /** Schema 12: a fare or destination wait that cannot change the decision is skipped (NeedlessHold); false waits as before. */
+        val skipNeedlessHolds: Boolean = true,
+        /**
+         * Schema 15 (Gemini 279 #101): under «or», a fare or destination Sabbaq could not read no longer satisfies the
+         * rule by itself; a condition it did read must pass. Off by default: rule 1.5 as the owner set it on 2026-11-13.
+         * Under «and» nothing changes (the unread one still never rejects).
+         */
+        val threeValuedOr: Boolean = false,
     ) {
         /** The built-in groups and [placeTerms]. */
         val terms: BilingualTerms.Dictionary by lazy { BilingualTerms.withExtra(placeTerms) }
@@ -73,9 +97,18 @@ data class EnginePolicy(
                 "keep_condition_reason" to true, "other_language" to true, "other_language_whole_word" to true,
                 "alias_without_location" to true, "bypass_needs_price" to true,
                 "unread_price_passes" to true, "weak_accept_not_offer" to true,
+                "turbo_waits_for_every_condition" to true,
+                "skip_needless_holds" to true,
+                "three_valued_or" to false,
             )
             /** Flags phones of schema 7 and below refuse as unknown. */
             val SCHEMA8_FLAGS = setOf("unread_price_passes", "weak_accept_not_offer")
+            /** Flags phones of schema 8 and below refuse as unknown. */
+            val SCHEMA9_FLAGS = setOf("turbo_waits_for_every_condition")
+            /** Flags phones of schema 11 and below refuse as unknown. */
+            val SCHEMA12_FLAGS = setOf("skip_needless_holds")
+            /** Flags phones of schema 14 and below refuse as unknown. */
+            val SCHEMA15_FLAGS = setOf("three_valued_or")
         }
     }
 
@@ -127,8 +160,8 @@ data class EnginePolicy(
         fun over(base: List<String>): List<String> {
             val gone = remove.map { it.lowercase() }.toHashSet()
             val out = LinkedHashMap<String, String>()
-            for (w in base) if (w.lowercase() !in gone) out.putIfAbsent(w.lowercase(), w)
-            for (w in add) out.putIfAbsent(w.lowercase(), w)
+            for (w in base) if (w.lowercase() !in gone) out.getOrPut(w.lowercase()) { w }
+            for (w in add) out.getOrPut(w.lowercase()) { w }
             return out.values.toList()
         }
     }
@@ -154,26 +187,22 @@ data class EnginePolicy(
         val minTapHoldMs: Long = OfferFlow.MIN_TAP_HOLD_MS,
         /** How long the accept tap waits for the accessibility click before it reads the button afresh (TapLadder). */
         val semanticCapMs: Long = TapLadder.SEMANTIC_CAP_MS,
+        /** How long an offer read from Jeeny's notification waits for its floating window before it is decided (schema 11). */
+        val notifGraceMs: Long = EnginePolicy.NOTIF_GRACE_MS,
+        /** Schema 15: the foreground offer probe's period, 0 = off (ForegroundOfferProbe; Gemini 279 #42). */
+        val probeIntervalMs: Long = 0L,
+        /**
+         * Schema 12: the card of the same offer still shown this long after a tap means the tap did not take (the card
+         * was still moving, or its button not ready): it is tapped again, at most [retakes] times; 0 waits for the
+         * confirmation window as before (OfferFlow).
+         */
+        val retakeAfterMs: Long = EnginePolicy.RETAKE_AFTER_MS,
+        val retakes: Long = EnginePolicy.RETAKES,
+        /** Schema 17 (Gemini 279 #35): the ride app's quiet time after which the touch and read paths are warmed again (ReWarm), 0 = only at connect. */
+        val rewarmIdleMs: Long = ReWarm.IDLE_MS,
+        /** Schema 17: how long a full aim read's answer serves the same offer at the same point (TouchAim.Memo), 0 = never. */
+        val aimMemoMs: Long = EnginePolicy.AIM_MEMO_MS,
     ) {
-        /** The value of the timing [key] (TIMING_BOUNDS). */
-        fun value(key: String): Long = when (key) {
-            "post_accept_timeout_ms" -> postAcceptTimeoutMs; "same_ride_cooldown_ms" -> sameRideCooldownMs
-            "post_click_suppress_ms" -> postClickSuppressMs; "global_click_cooldown_ms" -> globalClickCooldownMs
-            "late_capture_delay_ms" -> lateCaptureDelayMs; "turbo_same_offer_ms" -> turboSameOfferMs
-            "price_hold_ms" -> priceHoldMs
-            "bolt_price_hold_ms" -> boltPriceHoldMs
-            "click_retry_gap_ms" -> clickRetryGapMs
-            "click_retry_window_ms" -> clickRetryWindowMs
-            "bolt_click_retry_window_ms" -> boltClickRetryWindowMs
-            "subtree_parse_budget_ms" -> subtreeParseBudgetMs
-            "probe_budget_ms" -> probeBudgetMs
-            "booked_read_idle_budget_ms" -> bookedReadIdleBudgetMs
-            "late_capture_budget_ms" -> lateCaptureBudgetMs
-            "min_tap_hold_ms" -> minTapHoldMs
-            "semantic_cap_ms" -> semanticCapMs
-            else -> 0L
-        }
-
         /** The flow's own watchdog stays 250 ms after the confirmation window, as in the reference. */
         val watchdogMs: Long get() = postAcceptTimeoutMs + 250L
     }
@@ -190,6 +219,12 @@ data class EnginePolicy(
         val splitFare: Boolean = true,
         val tripMode: Boolean = true,
         val setupMoves: Boolean = true,
+        /** Offers accepted from Jeeny's notification when no window can be read (schema 11); off = the window path only. */
+        val notificationAccept: Boolean = true,
+        /** The built-in tap order learned on the phone from its own confirmations (schema 15, AdaptiveTapOrder). */
+        val adaptiveTapOrder: Boolean = true,
+        /** Bolt and Petra offers read by their ids before the tree walk (schema 17, DirectIdRead); off until field samples prove it. */
+        val directIdPath: Boolean = false,
     )
 
     /** The list [key] as this policy makes it from its built-in [LISTS] entry. */
@@ -200,16 +235,28 @@ data class EnginePolicy(
             list("zones.son_words").map { it.lowercase() }.toSet())
     }
 
+    /** The list in force for [key]: the built-in one, or it with this policy's words added and removed (built once, not per screen node). */
     fun list(key: String): List<String> {
         val base = LISTS[key]?.base ?: return emptyList()
-        return lists[key]?.over(base) ?: base
+        val delta = lists[key] ?: return base
+        return resolved.getOrPut(key) { delta.over(base) }
     }
+
+    /**
+     * [list] in lower case, for words looked for in a text that was lower-cased first. A word the administrator
+     * writes with a capital letter stays as written in [list], and compared that way it never matched.
+     */
+    fun words(key: String): List<String> = lowered.getOrPut(key) { list(key).map { it.lowercase() } }
 
     /**
      * Words this policy adds that are screen labels (buttons, statuses, units), kept verbatim in
      * screen samples like the built-in ones. Address-like lists (noise) are left out: their words
      * may be place names, and a sample never carries a place name.
      */
+    /** The Bolt and Petra readers' words and patterns, compiled once per policy, not each frame (audit 33-02). */
+    val boltWords: BoltWords by lazy { BoltWords(this) }
+    val petraWords: PetraWords by lazy { PetraWords(this) }
+
     val samplerWords: List<String> get() = SAMPLER_LISTS.flatMap { lists[it]?.add.orEmpty() } + reading.jeenyTimePhrases.map { it.text }
 
     /** "ep<version>" in each telemetry event, so the fleet's numbers split by policy. */
@@ -244,7 +291,9 @@ data class EnginePolicy(
             if (!PACKAGE_NAME.matches(s)) return false
             val p = s.lowercase()
             if (PACKAGE_DENIED.any { p == it.trimEnd('.') || p.startsWith(it.trimEnd('.') + ".") }) return false
-            return PACKAGE_VENDORS[key].orEmpty().any { it in p }
+            // The vendor begins a part of the name («ee.mtakso.driver», «me.com.easytaxista»): «com.thunderbolt.wallet»
+            // is no Bolt (audit A1-21). The server checks the same (0125).
+            return p.split('.').any { part -> PACKAGE_VENDORS[key].orEmpty().any { part.startsWith(it) } }
         }
 
         /** An Android package name, as the server checks it (0074). */
@@ -318,6 +367,8 @@ data class EnginePolicy(
             "trip.jeeny_end" to ListSpec(Kind.WORD, TripMode.JEENY_END),
             "trip.jeeny_offline" to ListSpec(Kind.WORD, TripMode.JEENY_OFFLINE),
             "trip.jeeny_menu" to ListSpec(Kind.WORD, TripMode.JEENY_MENU),
+            "trip.petra_go_online" to ListSpec(Kind.WORD, TripMode.PETRA_GO_ONLINE),
+            "trip.jeeny_go_online" to ListSpec(Kind.WORD, emptyList()),
             "maps.jeeny" to ListSpec(Kind.WORD, DirectionsButton.JEENY),
             "maps.petra" to ListSpec(Kind.WORD, DirectionsButton.PETRA),
             "maps.google" to ListSpec(Kind.WORD, DirectionsButton.GOOGLE),
@@ -344,7 +395,120 @@ data class EnginePolicy(
         /** Lists older phones (schema 1) do not know: a policy using them, or "reading", is schema 2. */
         val SCHEMA2_LISTS = setOf("verify.still_offer", "verify.active_ride", "host.offer_signal")
         /** The newest policy schema this build reads; sent with every policy request. */
-        const val SCHEMA = 8
+        const val SCHEMA = 17
+
+        /** A screen profile field's «exclude» guards (schema 13, audit 08 UPG-07): older phones refuse the key. */
+        fun usesSchema13(body: JsonObject): Boolean = (body["profiles"] as? kotlinx.serialization.json.JsonArray).orEmpty().any { p ->
+            (p as? JsonObject)?.values.orEmpty().any { field -> (field as? JsonObject)?.containsKey("exclude") == true }
+        }
+
+        /** A profile's «bonus» or a selector's «word» (schema 16, Gemini 279 #103): older phones refuse both keys. */
+        fun usesSchema16(body: JsonObject): Boolean = (body["profiles"] as? kotlinx.serialization.json.JsonArray).orEmpty().any { p ->
+            val o = p as? JsonObject ?: return@any false
+            o.containsKey("bonus") || hasKey(o, "word")
+        }
+        private fun hasKey(e: kotlinx.serialization.json.JsonElement, key: String): Boolean = when (e) {
+            is JsonObject -> e.containsKey(key) || e.values.any { hasKey(it, key) }
+            is kotlinx.serialization.json.JsonArray -> e.any { hasKey(it, key) }
+            else -> false
+        }
+
+        /** How a rooted phone writes its touch (schema 14, audit 09 P0-3): older phones refuse the tap key. */
+        val SCHEMA14_KEYS = setOf("root_write", "cycle")
+
+        /** The phone's learned tap order (schema 15, Gemini 279 #25): older phones refuse the switch. */
+        // An older package without «three_valued_or» decides as before it (off), like schema 12's flag.
+        val SCHEMA15_KEYS = setOf("adaptive_tap_order", "probe_interval_ms") + DecisionRules.SCHEMA15_FLAGS
+
+        /** The re-warm, the aim memo and the id path (schema 17, Gemini 279 #35 #39): an older package goes without them as before. */
+        val SCHEMA17_KEYS = setOf("rewarm_idle_ms", "aim_memo_ms", "direct_id_path", "trip.petra_go_online", "trip.jeeny_go_online")
+        /** The built-in aim memo (TouchAim.Memo): the click retries' spacing, so a retry of the same offer reads nothing again. */
+        const val AIM_MEMO_MS = 300L
+
+        /** The notification path's switch and wait (schema 11): a policy using one is never served to older phones. */
+        val SCHEMA11_KEYS = setOf("notification_accept", "notif_grace_ms")
+        /** The built-in wait of an offer read from Jeeny's notification for its floating window. */
+        const val NOTIF_GRACE_MS = 700L
+        /** Skipping the waits that cannot change a decision (schema 12): a policy using it is never served to older phones. */
+        val SCHEMA12_KEYS: Set<String> = DecisionRules.SCHEMA12_FLAGS + setOf("retake_after_ms", "retakes")
+        /**
+         * The built-in early retake is off (owner 2026-11-19: no tap whose need is not proven): a card may stay in front a
+         * moment after an accept that took, and a second tap on it is not wanted. It is switched on remotely once a real
+         * phone has shown how Jeeny's card looks after a taken accept; until then only a card still in front when the
+         * confirmation window ends is tapped again (OfferFlow.onWatchdog).
+         */
+        const val RETAKE_AFTER_MS = 0L
+        const val RETAKES = 2L
+
+        /**
+         * Keys a schema added that an older engine package may go without: it never reads them (schema 11: the notification
+         * path runs on the phone), or without them it does what it did before (schema 12: it waits as it always did).
+         * Only these may be left out of a policy for an older package ([forPackage]).
+         */
+        private val PHONE_ONLY_KEYS: Map<Int, Set<String>> = mapOf(11 to SCHEMA11_KEYS, 12 to SCHEMA12_KEYS, 13 to emptySet(), 14 to SCHEMA14_KEYS,
+            15 to SCHEMA15_KEYS, 17 to SCHEMA17_KEYS)
+
+        /**
+         * The raw policy [raw] for an engine package that reads [packageSchema] and below. The package parses the policy
+         * with the engine it was built from, and refused a newer schema as a whole («bad_policy»), so one phone-only key
+         * would have shut every older package out. The phone-only keys of the newer schemas are left out and the schema
+         * lowered; a policy with any other newer part is passed as it is, and the package still refuses it.
+         */
+        fun forPackage(raw: String, packageSchema: Int): String = runCatching {
+            // The served policy: {"version", "body": {"schema", …}} as [parse] reads it.
+            val wrapper = kotlinx.serialization.json.Json.parseToJsonElement(raw) as? JsonObject ?: return raw
+            val body = wrapper["body"] as? JsonObject ?: return raw
+            val schema = (body["schema"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: return raw
+            if (schema <= packageSchema) return raw
+            val newer = (packageSchema + 1..schema)
+            if (newer.any { it !in PHONE_ONLY_KEYS }) return raw
+            val drop = newer.flatMap { PHONE_ONLY_KEYS.getValue(it) }.toSet()
+            // A package before schema 13 refuses a profile with «exclude»: it reads that screen with its built-in reader
+            // instead (the profile left out, never changed into another one).
+            val kept = if (packageSchema < 13) (body["profiles"] as? kotlinx.serialization.json.JsonArray)?.let { all ->
+                kotlinx.serialization.json.JsonArray(all.filterNot { p -> (p as? JsonObject)?.values.orEmpty().any { (it as? JsonObject)?.containsKey("exclude") == true } })
+            } else null
+            // Wherever it stands (audit 10 UPG-10): a top-level key, or one inside any section (lists included), so a
+            // phone-only key a later schema puts in another section never shuts the older package out.
+            val out = body.filterKeys { it !in drop }.toMutableMap()
+            for ((part, value) in body) {
+                val section = value as? JsonObject ?: continue
+                if (part !in drop) out[part] = JsonObject(section.filterKeys { it !in drop })
+            }
+            if (kept != null) out["profiles"] = kept
+            out["schema"] = JsonPrimitive(packageSchema)
+            JsonObject(wrapper + ("body" to JsonObject(out))).toString()
+        }.getOrDefault(raw)
+
+        /** The engine package's limits (schema 10), the server's spec "code" word for word. */
+        val CODE_MODES = listOf("shadow", "live")
+        val CODE_API = 1..99
+        val CODE_VERSION = 1..1_000_000
+        const val CODE_MAX_URL = 300
+        const val CODE_MAX_SIG = 200
+        private val HEX64 = Regex("^[0-9a-f]{64}$")
+        private val BASE64 = Regex("^[A-Za-z0-9+/]+={0,2}$")
+
+        /** "code": exactly its six keys, an https link to a .js file, a SHA-256 and a base64 signature. */
+        private fun parseCode(el: kotlinx.serialization.json.JsonElement, errors: MutableList<String>): EngineCodeRef? {
+            val o = el as? JsonObject ?: run { errors += "code"; return null }
+            val keys = setOf("version", "api", "url", "sha256", "sig", "mode")
+            if (o.keys != keys) { errors += "code:keys"; return null }
+            val version = (o["version"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
+            val api = (o["api"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
+            val url = (o["url"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+            val sha = (o["sha256"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+            val sig = (o["sig"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+            val mode = (o["mode"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+            val before = errors.size
+            if (version == null || version !in CODE_VERSION) errors += "code:version"
+            if (api == null || api !in CODE_API) errors += "code:api"
+            if (url == null || url.length > CODE_MAX_URL || !url.startsWith("https://") || !url.endsWith(".js") || url.any { it.isWhitespace() }) errors += "code:url"
+            if (sha == null || !HEX64.matches(sha)) errors += "code:sha256"
+            if (sig == null || sig.length > CODE_MAX_SIG || !BASE64.matches(sig)) errors += "code:sig"
+            if (mode == null || mode !in CODE_MODES) errors += "code:mode"
+            return if (errors.size == before) EngineCodeRef(version!!, api!!, url!!, sha!!, sig!!, mode!!) else null
+        }
         const val MAX_FIXED_MINUTES = 60
         const val MAX_PHRASES = 20
         const val MAX_PHRASE_MINUTES = 120
@@ -368,6 +532,12 @@ data class EnginePolicy(
             "late_capture_budget_ms" to 20L..300L,
             "min_tap_hold_ms" to 20L..200L,
             "semantic_cap_ms" to 50L..1000L,
+            "notif_grace_ms" to 0L..3000L,
+            "retake_after_ms" to 0L..6000L,
+            "retakes" to 0L..3L,
+            "probe_interval_ms" to 0L..1000L,
+            "rewarm_idle_ms" to 0L..3_600_000L,
+            "aim_memo_ms" to 0L..1000L,
         )
         val REREAD_BOUNDS = 50L..2000L
         const val MAX_REREADS = 3
@@ -376,7 +546,11 @@ data class EnginePolicy(
             "jeeny.active_ride", "jeeny.time_words", "jeeny.currency")
 
         val SWITCHES = listOf("root_tap", "turbo", "partial_reread", "learned_id_fallback", "beside_reject_fallback",
-            "missed_offer_watch", "paused_reminder", "post_click_retry", "split_fare", "trip_mode", "setup_moves")
+            "missed_offer_watch", "paused_reminder", "post_click_retry", "split_fare", "trip_mode", "setup_moves", "notification_accept",
+            "adaptive_tap_order", "direct_id_path")
+        /** The switches a policy that does not name them leaves off (every other one is on unless named off). */
+        val SWITCHES_OFF_BY_DEFAULT = setOf("direct_id_path")
+        fun switchDefault(key: String): Boolean = key !in SWITCHES_OFF_BY_DEFAULT
         /** Switches older phones (schema 2 and below) refuse as unknown: a policy using one is schema 3. */
         val SCHEMA3_SWITCHES = setOf("post_click_retry")
         /** Lists, timings and switches older phones (schema 3 and below) refuse: a policy using one is schema 4. */
@@ -389,13 +563,24 @@ data class EnginePolicy(
          * The policy in [o] ({"version", "body": {"lists", "timing", "switches"}}), or [Invalid] with
          * every reason. Unknown keys are refused too: a typo must never silently do nothing.
          */
+        /**
+         * The lowest schema [body] may declare: the highest «schema_needs_N» its own check finds at schema 1 (audit 21
+         * NAIVE-02). One rule for the panel and the phones: the panel kept its own chain of conditions, to forget with
+         * every new schema.
+         */
+        fun requiredSchema(body: JsonObject): Int {
+            val probe = JsonObject(body + ("schema" to JsonPrimitive(1)))
+            val errors = (parse(JsonObject(mapOf("version" to JsonPrimitive(1), "body" to probe))).exceptionOrNull() as? Invalid)?.errors.orEmpty()
+            return errors.mapNotNull { Regex("""^schema_needs_(\d+)$""").matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }.maxOrNull() ?: 1
+        }
+
         fun parse(o: JsonObject): Result<EnginePolicy> {
             val errors = ArrayList<String>()
             val version = (o["version"] as? JsonPrimitive)?.intOrNull
             if (version == null || version < 1) errors += "version"
             val body = o["body"] as? JsonObject
             if (body == null) return Result.failure(Invalid(errors + "body"))
-            for (k in body.keys) if (k !in setOf("schema", "lists", "timing", "switches", "reading", "tap", "profiles", "zones", "decision")) errors += "unknown:$k"
+            for (k in body.keys) if (k !in setOf("schema", "lists", "timing", "switches", "reading", "tap", "profiles", "zones", "decision", "code")) errors += "unknown:$k"
             val schemaEl = body["schema"]
             val schema = if (schemaEl == null) 1 else (schemaEl as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
             if (schema == null || schema !in 1..SCHEMA) errors += "schema"
@@ -420,6 +605,26 @@ data class EnginePolicy(
             val usesSchema8 = (body["decision"] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA8_KEYS } ||
                 (body["lists"] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA8_KEYS }
             if (usesSchema8 && schema != null && schema < 8) errors += "schema_needs_8"
+            // Older phones refuse turbo's condition rule as unknown: a policy using it is schema 9.
+            val usesSchema9 = (body["decision"] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA9_KEYS }
+            if (usesSchema9 && schema != null && schema < 9) errors += "schema_needs_9"
+            // Older phones refuse "code" as unknown: a policy carrying an engine package is schema 10.
+            if (body.containsKey("code") && schema != null && schema < 10) errors += "schema_needs_10"
+            // Phones of schema 10 and below refuse the notification path's switch and wait: a policy using one is schema 11.
+            val usesSchema11 = listOf("timing", "switches").any { part -> (body[part] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA11_KEYS } }
+            if (usesSchema11 && schema != null && schema < 11) errors += "schema_needs_11"
+            // Phones of schema 11 and below refuse the needless-wait rule: a policy using it is schema 12.
+            val usesSchema12 = listOf("decision", "timing").any { part -> (body[part] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA12_KEYS } }
+            if (usesSchema12 && schema != null && schema < 12) errors += "schema_needs_12"
+            if (usesSchema13(body) && schema != null && schema < 13) errors += "schema_needs_13"
+            val usesSchema14 = (body["tap"] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA14_KEYS }
+            if (usesSchema14 && schema != null && schema < 14) errors += "schema_needs_14"
+            val usesSchema15 = listOf("switches", "timing", "decision").any { part -> (body[part] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA15_KEYS } }
+            if (usesSchema15 && schema != null && schema < 15) errors += "schema_needs_15"
+            if (usesSchema16(body) && schema != null && schema < 16) errors += "schema_needs_16"
+            val usesSchema17 = listOf("switches", "timing", "lists").any { part -> (body[part] as? JsonObject)?.keys.orEmpty().any { it in SCHEMA17_KEYS } }
+            if (usesSchema17 && schema != null && schema < 17) errors += "schema_needs_17"
+            val code = body["code"]?.let { el -> parseCode(el, errors) }
 
             val lists = LinkedHashMap<String, Delta>()
             (body["lists"] ?: JsonObject(emptyMap())).let { el ->
@@ -434,7 +639,9 @@ data class EnginePolicy(
                     val ok: (String) -> Boolean = when (spec.kind) { Kind.ID -> { s -> ID.matches(s) }; Kind.PACKAGE -> { s -> packageOk(key, s) }; Kind.WORD -> ::wordOk }
                     if ((add + remove).any { !ok(it) }) { errors += "entry:$key"; continue }
                     // Removing everything would blind a reader: at least one built-in or added entry must stay.
-                    if (Delta(add, remove).over(spec.base).isEmpty()) { errors += "empty:$key"; continue }
+                    // A list with no built-in entries (the extra ride-app packages) is empty by design: nothing is blinded
+                    // there (audit M-12: a removal on it refused the whole policy on every phone).
+                    if (spec.base.isNotEmpty() && Delta(add, remove).over(spec.base).isEmpty()) { errors += "empty:$key"; continue }
                     if (add.isNotEmpty() || remove.isNotEmpty()) lists[key] = Delta(add, remove)
                 }
             }
@@ -458,25 +665,33 @@ data class EnginePolicy(
                         errors += "timing:reread_delays_ms"; null
                     } else values.filterNotNull()
                 } ?: Timing().rereadDelaysMs
+                // One source for every default: the Timing class itself.
+                val d = Timing()
                 timing = Timing(
                     rereadDelaysMs = rereads,
-                    postAcceptTimeoutMs = num("post_accept_timeout_ms", 6000L),
-                    sameRideCooldownMs = num("same_ride_cooldown_ms", 2500L),
-                    postClickSuppressMs = num("post_click_suppress_ms", 4000L),
-                    globalClickCooldownMs = num("global_click_cooldown_ms", 100L),
-                    lateCaptureDelayMs = num("late_capture_delay_ms", 60L),
-                    turboSameOfferMs = num("turbo_same_offer_ms", 350L),
-                    priceHoldMs = num("price_hold_ms", 120L),
-                    boltPriceHoldMs = num("bolt_price_hold_ms", 150L),
-                    clickRetryGapMs = num("click_retry_gap_ms", 70L),
-                    clickRetryWindowMs = num("click_retry_window_ms", 220L),
-                    boltClickRetryWindowMs = num("bolt_click_retry_window_ms", 560L),
-                    subtreeParseBudgetMs = num("subtree_parse_budget_ms", 15L),
-                    probeBudgetMs = num("probe_budget_ms", 10L),
-                    bookedReadIdleBudgetMs = num("booked_read_idle_budget_ms", 30L),
-                    lateCaptureBudgetMs = num("late_capture_budget_ms", 80L),
-                    minTapHoldMs = num("min_tap_hold_ms", 40L),
-                    semanticCapMs = num("semantic_cap_ms", TapLadder.SEMANTIC_CAP_MS),
+                    postAcceptTimeoutMs = num("post_accept_timeout_ms", d.postAcceptTimeoutMs),
+                    sameRideCooldownMs = num("same_ride_cooldown_ms", d.sameRideCooldownMs),
+                    postClickSuppressMs = num("post_click_suppress_ms", d.postClickSuppressMs),
+                    globalClickCooldownMs = num("global_click_cooldown_ms", d.globalClickCooldownMs),
+                    lateCaptureDelayMs = num("late_capture_delay_ms", d.lateCaptureDelayMs),
+                    turboSameOfferMs = num("turbo_same_offer_ms", d.turboSameOfferMs),
+                    priceHoldMs = num("price_hold_ms", d.priceHoldMs),
+                    boltPriceHoldMs = num("bolt_price_hold_ms", d.boltPriceHoldMs),
+                    clickRetryGapMs = num("click_retry_gap_ms", d.clickRetryGapMs),
+                    clickRetryWindowMs = num("click_retry_window_ms", d.clickRetryWindowMs),
+                    boltClickRetryWindowMs = num("bolt_click_retry_window_ms", d.boltClickRetryWindowMs),
+                    subtreeParseBudgetMs = num("subtree_parse_budget_ms", d.subtreeParseBudgetMs),
+                    probeBudgetMs = num("probe_budget_ms", d.probeBudgetMs),
+                    bookedReadIdleBudgetMs = num("booked_read_idle_budget_ms", d.bookedReadIdleBudgetMs),
+                    lateCaptureBudgetMs = num("late_capture_budget_ms", d.lateCaptureBudgetMs),
+                    minTapHoldMs = num("min_tap_hold_ms", d.minTapHoldMs),
+                    semanticCapMs = num("semantic_cap_ms", d.semanticCapMs),
+                    notifGraceMs = num("notif_grace_ms", d.notifGraceMs),
+                    retakeAfterMs = num("retake_after_ms", d.retakeAfterMs),
+                    retakes = num("retakes", d.retakes),
+                    probeIntervalMs = num("probe_interval_ms", d.probeIntervalMs),
+                    rewarmIdleMs = num("rewarm_idle_ms", d.rewarmIdleMs),
+                    aimMemoMs = num("aim_memo_ms", d.aimMemoMs),
                 )
             }
 
@@ -486,11 +701,12 @@ data class EnginePolicy(
                 if (obj == null) { errors += "switches"; return@let }
                 for (k in obj.keys) if (k !in SWITCHES) errors += "unknown_switch:$k"
                 fun flag(key: String): Boolean {
-                    val v = obj[key] ?: return true
+                    val v = obj[key] ?: return switchDefault(key)
                     return (v as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: run { errors += "switch:$key"; true }
                 }
                 switches = Switches(flag("root_tap"), flag("turbo"), flag("partial_reread"), flag("learned_id_fallback"),
-                    flag("beside_reject_fallback"), flag("missed_offer_watch"), flag("paused_reminder"), flag("post_click_retry"), flag("split_fare"), flag("trip_mode"), flag("setup_moves"))
+                    flag("beside_reject_fallback"), flag("missed_offer_watch"), flag("paused_reminder"), flag("post_click_retry"), flag("split_fare"), flag("trip_mode"), flag("setup_moves"),
+                    flag("notification_accept"), flag("adaptive_tap_order"), flag("direct_id_path"))
             }
 
             var reading = Reading()
@@ -547,7 +763,14 @@ data class EnginePolicy(
                     val m = strings(v)
                     if (m == null || m.isEmpty() || m.size > TapRules.METHODS.size || m.any { it !in TapRules.METHODS } || m.toSet().size != m.size) { errors += "tap:methods"; null } else m
                 }
-                tap = TapRules(climb ?: TapRules().climbHops, share ?: TapRules().maxTargetShare, methods ?: TapRules.DEFAULT_METHODS)
+                val rootWrite = obj["root_write"]?.let { v ->
+                    (v as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it in RootTap.WRITES } ?: run { errors += "tap:root_write"; null }
+                }
+                val cycle = obj["cycle"]?.let { v ->
+                    (v as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it in TapRules.CYCLES } ?: run { errors += "tap:cycle"; null }
+                }
+                tap = TapRules(climb ?: TapRules().climbHops, share ?: TapRules().maxTargetShare, methods ?: TapRules.DEFAULT_METHODS,
+                    rootWrite ?: RootTap.WRITE_SENDEVENT, cycle ?: TapRules.CYCLE_PHONE)
             }
             val profiles = if (body.containsKey("profiles")) ScreenProfile.parseAll(body["profiles"], errors) else emptyList()
             var zones = ZoneRules()
@@ -598,15 +821,17 @@ data class EnginePolicy(
                     flag("other_language_whole_word"), flag("alias_without_location"), flag("bypass_needs_price"), terms ?: d.placeTerms,
                     int("max_holds", MAX_HOLDS, d.maxHolds), int("clock_tamper_hours", CLOCK_TAMPER_HOURS, d.clockTamperHours),
                     zoneHoldMs = zoneHold ?: d.zoneHoldMs, zoneHolds = int("zone_holds", ZONE_HOLDS_RANGE, d.zoneHolds),
-                    unreadPricePasses = flag("unread_price_passes"), weakAcceptNotOffer = flag("weak_accept_not_offer"))
+                    unreadPricePasses = flag("unread_price_passes"), weakAcceptNotOffer = flag("weak_accept_not_offer"),
+                    turboWaitsForEveryCondition = flag("turbo_waits_for_every_condition"),
+                    skipNeedlessHolds = flag("skip_needless_holds"), threeValuedOr = flag("three_valued_or"))
             }
 
-            return if (errors.isEmpty()) Result.success(EnginePolicy(version!!, lists, timing, switches, reading, tap, profiles, zones, decision))
+            return if (errors.isEmpty()) Result.success(EnginePolicy(version!!, lists, timing, switches, reading, tap, profiles, zones, decision, code))
             else Result.failure(Invalid(errors))
         }
 
         val READING_KEYS = setOf("jeeny_missing_minutes", "unknown_time", "jeeny_time_phrases")
-        val TAP_KEYS = setOf("climb_hops", "max_target_share", "methods")
+        val TAP_KEYS = setOf("climb_hops", "max_target_share", "methods", "root_write", "cycle")
         val ZONE_KEYS = setOf("unknown_exclude_radius_km", "verdict_ttl_ms", "region_deg", "geocode_order", "corridor_every_ms")
         val ZONE_REGION = 0.2..3.0
         val ZONE_CORRIDOR = 30_000L..600_000L
@@ -621,6 +846,8 @@ data class EnginePolicy(
         val DECISION_KEYS = setOf("destination_hold_ms", "place_terms", "max_holds", "clock_tamper_hours", "zone_hold_ms", "zone_holds") + DecisionRules.FLAGS.keys
         /** Parts phones of schema 7 and below refuse: a policy using one is schema 8. */
         val SCHEMA8_KEYS = setOf("zone_hold_ms", "zone_holds", "zones.street_words", "zones.son_words") + DecisionRules.SCHEMA8_FLAGS
+        /** Parts phones of schema 8 and below refuse: a policy using one is schema 9. */
+        val SCHEMA9_KEYS: Set<String> = DecisionRules.SCHEMA9_FLAGS
         val ZONE_HOLD = 0L..600L
         val ZONE_HOLDS_RANGE = 0..4
         val MAX_HOLDS = 0..4

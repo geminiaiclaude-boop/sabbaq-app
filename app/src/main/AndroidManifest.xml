@@ -3,6 +3,9 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The map library declares the Wi-Fi state; nothing in the app or its libraries reads it (MapLibre 13.0.2: no
+         WifiManager in its classes or native library; Gemini 279 #81), so it is not asked for. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
@@ -27,6 +30,8 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Voice notes in the support conversation only, asked when the driver first taps the microphone. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- A short buzz the moment Sabbaq accepts an order, alongside the accept tone (Settings.vibrateOnAccept). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <!-- Phone makers' auto-start screens that PowerSetup opens (package visibility, Android 11+). -->
@@ -36,8 +41,19 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- The map app and the home app trip mode tells apart from the map (MapApps). -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
         <!-- Supported driver apps: shown as «مثبت» when present (SupportedPlatforms). -->
         <package android:name="ee.mtakso.driver" />
+        <!-- Google Play's install-referrer service: which marketing agent's link an install from Play came from (0210). -->
+        <package android:name="com.android.vending" />
         <package android:name="me.com.easytaxista" />
         <package android:name="com.PetraRide_Captain" />
         <package android:name="com.petraride_captain" />
@@ -59,6 +75,12 @@
         <package android:name="com.coloros.oppoguardelf" />
         <package android:name="com.vivo.abe" />
         <package android:name="com.iqoo.daemon" />
+        <!-- Maker screens DeviceSetupUi opens by launch intent (getLaunchIntentForPackage needs visibility). -->
+        <package android:name="com.oplus.safecenter" />
+        <package android:name="com.oplus.safe" />
+        <package android:name="com.cyin.himgr" />
+        <package android:name="com.transsion.security" />
+        <package android:name="com.transsion.phonemanager" />
         <!-- Spoken alerts (VoiceAnnouncer): Android 11+ hides TTS engines without this. -->
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
@@ -66,23 +88,24 @@
     </queries>
 
     <application
-        android:name=".App"
+        android:name="app.sabbaq.App"
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@drawable/ic_launcher"
         android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:localeConfig="@xml/locales_config"
         android:theme="@style/Theme.Sabbaq">
 
         <activity
-            android:name=".ui.LiveAcceptTestActivity"
+            android:name="app.sabbaq.ui.LiveAcceptTestActivity"
             android:exported="false"
             android:label="@string/live_accept_test_title" />
         <activity
-            android:name=".ui.MainActivity"
+            android:name="app.sabbaq.ui.MainActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -92,7 +115,7 @@
         </activity>
 
         <service
-            android:name=".service.SabbaqA11yService"
+            android:name="app.sabbaq.service.SabbaqA11yService"
             android:exported="true"
             android:label="@string/app_name"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
@@ -105,8 +128,9 @@
         </service>
 
         <service
-            android:name=".service.KeeperService"
+            android:name="app.sabbaq.service.KeeperService"
             android:exported="false"
+            android:stopWithTask="false"
             android:foregroundServiceType="specialUse|location">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
@@ -114,23 +138,48 @@
         </service>
 
         <service
-            android:name=".service.FloatingControlService"
+            android:name="app.sabbaq.service.FloatingControlService"
             android:exported="false"
+            android:stopWithTask="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps the user-enabled floating control over other apps available while monitoring is off, with a persistent notification." />
         </service>
 
+        <!-- Quick-settings tile to start/stop monitoring from the notification shade (MonitoringTileService). -->
+        <service
+            android:name="app.sabbaq.service.MonitoringTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_sabbaq"
+            android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Accepts a Jeeny offer from its notification when no window can be read: screen off or locked, or no
+             overlay permission (SabbaqNotificationService). The driver grants «notification access» in device readiness. -->
+        <service
+            android:name="app.sabbaq.service.SabbaqNotificationService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <!-- New-version check every six hours, monitoring on or off (UpdateNotifier). -->
         <service
-            android:name=".fleet.UpdateCheckJob"
+            android:name="app.sabbaq.fleet.UpdateCheckJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- Instant notifications: a push from Sabbaq's server makes the phone sync at once (PushSetup). -->
         <service
-            android:name=".notifications.SabbaqMessagingService"
+            android:name="app.sabbaq.notifications.SabbaqMessagingService"
             android:exported="false">
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
@@ -139,17 +188,26 @@
 
         <!-- Notifications with the app closed: inbox, account changes, setup reminders (NotificationSyncJob). -->
         <service
-            android:name=".notifications.NotificationSyncJob"
+            android:name="app.sabbaq.notifications.NotificationSyncJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- Keep-alive watchdog (KeepAlive): restarts monitoring the system or a cleaner killed. -->
         <receiver
-            android:name=".receiver.WatchdogReceiver"
+            android:name="app.sabbaq.receiver.WatchdogReceiver"
             android:exported="false" />
 
         <receiver
-            android:name=".receiver.BootReceiver"
+            android:name="app.sabbaq.receiver.StopMonitoringReceiver"
+            android:exported="false" />
+
+        <!-- «Avoid this destination» on the excluded-zone alert (audit 31-08). -->
+        <receiver
+            android:name="app.sabbaq.service.zones.AvoidDestinationReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name="app.sabbaq.receiver.BootReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -178,6 +236,16 @@
             <meta-data
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/update_paths" />
+        </provider>
+        <!-- The day's summary image to share (audit 33-15), its own authority and folder. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.shares"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/share_card_paths" />
         </provider>
     </application>
 </manifest>

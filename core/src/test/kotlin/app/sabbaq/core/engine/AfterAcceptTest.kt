@@ -15,6 +15,12 @@ class AfterAcceptTest {
         assertSame(button, DirectionsButton.find(root(FakeNode(text = "الراكب"), button), RideApp.JEENY))
     }
 
+    @Test fun jeeny_in_english_labels_its_map_control_navigate() {
+        // Field samples (no_directions, Jeeny 24.1.0): «Navigate» on the trip screen was not found.
+        val button = FakeNode(isClickable = true, children = listOf(FakeNode(text = "Navigate")))
+        assertSame(button, DirectionsButton.find(root(FakeNode(text = "Arrived at Pickup Location"), button), RideApp.JEENY))
+    }
+
     @Test fun bolt_uses_its_navigation_id_only() {
         val button = FakeNode(viewId = "ee.mtakso.driver:id/externalNavigationButton", isClickable = true)
         assertSame(button, DirectionsButton.find(root(button), RideApp.BOLT))

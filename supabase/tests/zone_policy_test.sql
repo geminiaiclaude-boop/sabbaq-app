@@ -10,6 +10,17 @@ begin
 end;
 $$;
 grant execute on function pg_temp.expect(boolean, text) to authenticated, anon;
+-- The limits as they are now, as the panel sends them with a save (0115 p_expected).
+create or replace function pg_temp.limits_now() returns jsonb language sql security definer set search_path = pg_catalog, public as $ln$
+    select jsonb_build_object('default_max_zones', r -> 'default_max_zones', 'proximity_km', r -> 'proximity_km') from (select private.zone_policy_row() r) x
+$ln$;
+grant execute on function pg_temp.limits_now() to authenticated, anon;
+-- The country as it is now, as the panel sends it with a save (0115 p_expected; 0137 closed the save without it).
+create or replace function pg_temp.zones_now(p_country text) returns jsonb language sql security definer set search_path = pg_catalog, public as $zn$
+    select jsonb_build_object('enabled', coalesce((c ->> 'enabled')::boolean, false), 'zones', coalesce(c -> 'zones', '[]'::jsonb))
+    from (select coalesce(private.zone_policy_row() -> 'countries' -> p_country, '{}'::jsonb) c) x
+$zn$;
+grant execute on function pg_temp.zones_now(text) to authenticated, anon;
 
 insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data)
 select ('20e00000-0000-0000-0000-00000000000' || n)::uuid, 'zone-' || n || '@example.test',
@@ -34,7 +45,7 @@ select pg_temp.expect(public.zone_policy() ->> 'country' = 'SA' and public.zone_
 
 -- Only an admin may publish.
 do $$ begin
-    perform public.admin_set_global_zones('SA', true, '[]'::jsonb);
+    perform public.admin_set_global_zones('SA', true, '[]'::jsonb, pg_temp.zones_now('SA'));
     raise exception 'EXPECTATION FAILED: a driver cannot publish zones';
 exception when insufficient_privilege then null;
 end $$;
@@ -62,29 +73,29 @@ begin
         '[{"name":"A","active":"yes","points":[[24.6,46.6],[24.6,46.7],[24.7,46.7]]}]']
     loop
         begin
-            perform public.admin_set_global_zones('SA', true, bad);
+            perform public.admin_set_global_zones('SA', true, bad, pg_temp.zones_now('SA'));
             raise exception 'EXPECTATION FAILED: invalid zones accepted (%)', bad;
         exception when invalid_parameter_value then null;
         end;
     end loop;
     begin
-        perform public.admin_set_global_zones('EG', true, '[]'::jsonb);
+        perform public.admin_set_global_zones('EG', true, '[]'::jsonb, pg_temp.zones_now('EG'));
         raise exception 'EXPECTATION FAILED: unknown country accepted';
     exception when invalid_parameter_value then null;
     end;
 end $$;
 
 select pg_temp.expect((public.admin_set_global_zones('SA', true,
-    '[{"name":"المطار","active":true,"points":[[24.95,46.69],[24.95,46.72],[24.97,46.72],[24.97,46.69]]}]') ->> 'version')::int = 1,
+    '[{"name":"المطار","active":true,"points":[[24.95,46.69],[24.95,46.72],[24.97,46.72],[24.97,46.69]]}]', pg_temp.zones_now('SA')) ->> 'version')::int = 1,
     'Saudi zones published, version 1');
 select pg_temp.expect((public.admin_set_global_zones('JO', false,
-    '[{"name":"Airport","points":[[31.71,35.98],[31.71,36.00],[31.73,36.00]]}]') ->> 'version')::int = 2,
+    '[{"name":"Airport","points":[[31.71,35.98],[31.71,36.00],[31.73,36.00]]}]', pg_temp.zones_now('JO')) ->> 'version')::int = 2,
     'Jordan zones saved switched off, version 2');
-select pg_temp.expect((public.admin_set_zone_limits(3, 80) ->> 'default_max_zones')::int = 3, 'default limit set');
+select pg_temp.expect((public.admin_set_zone_limits(3, 80, pg_temp.limits_now()) ->> 'default_max_zones')::int = 3, 'default limit set');
 select pg_temp.expect((public.admin_set_driver_zone_limit('20e00000-0000-0000-0000-000000000003', 10) ->> 'own')::int = 10,
     'one driver gets their own limit');
 do $$ begin
-    perform public.admin_set_zone_limits(101, 10);
+    perform public.admin_set_zone_limits(101, 10, pg_temp.limits_now());
     raise exception 'EXPECTATION FAILED: limit above 100 accepted';
 exception when invalid_parameter_value then null;
 end $$;

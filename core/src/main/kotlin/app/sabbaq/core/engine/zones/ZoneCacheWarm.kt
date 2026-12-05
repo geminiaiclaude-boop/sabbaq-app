@@ -4,15 +4,22 @@ import app.sabbaq.core.engine.DecisionEngine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlin.math.sqrt
 
 /** A street or place name found inside a zone, with its points inside the zone. */
-data class ZoneName(val name: String, val points: List<DoubleArray>)
+/**
+ * A name inside a zone: its points inside, and how many of its other known points lie outside (audit 31-06). A name
+ * with points outside (a road that crosses the zone) is no keyword for it: as a keyword it would match offers to the
+ * parts outside too.
+ */
+data class ZoneName(val name: String, val points: List<DoubleArray>, val outside: Int = 0) {
+    val crossesZone: Boolean get() = outside > 0
+}
 
 /**
  * The reference engine's zone cache warming (`ZH.resolver`, `fragment.factory`): before a zone is
@@ -39,7 +46,7 @@ object ZoneCacheWarm {
 
     /** A zone's corners as a stored key, to retry its warming after the app restarts. */
     fun cornersKey(polygon: List<DoubleArray>): String =
-        polygon.joinToString(";") { String.format(java.util.Locale.ROOT, "%.6f,%.6f", it[0], it[1]) }
+        polygon.joinToString(";") { app.sabbaq.core.Platform.fixed(it[0], 6) + "," + app.sabbaq.core.Platform.fixed(it[1], 6) }
 
     /** The corners back from [cornersKey], or null when the key is not a polygon. */
     fun parseCornersKey(key: String): List<DoubleArray>? {
@@ -50,7 +57,8 @@ object ZoneCacheWarm {
 
     private val json = Json { ignoreUnknownKeys = true }
     private val GENERIC = setOf("unnamed road", "unnamed", "no name", "بدون اسم", "بدون اسم.", "road", "street", "طريق", "شارع")
-    private val PLUS_CODE = Regex("^[0-9a-z]{2,}\\+[0-9a-z]{2,}$")
+    // The Open Location Code alphabet only (audit 27 N-06: «cafe+bar», «gym+spa» are names and were dropped as codes).
+    private val PLUS_CODE = Regex("^[23456789cfghjmpqrvwx]{2,8}\\+[23456789cfghjmpqrvwx]{2,3}$")
     private val NAME_TAGS = listOf("name", "name:en", "name:ar", "int_name")
 
     /** `ZH.observer`: too short, a generic word, a plus code, or only digits: not a usable name. */
@@ -58,7 +66,7 @@ object ZoneCacheWarm {
         val s = name.trim().lowercase()
         if (s.length < 3 || s in GENERIC) return true
         if (PLUS_CODE.matches(s.replace(" ", ""))) return true
-        val solid = s.count { !it.isWhitespace() && !Character.isSpaceChar(it) }
+        val solid = s.count { !it.isWhitespace() }
         return solid > 0 && s.count { it.isDigit() } == solid
     }
 
@@ -88,58 +96,63 @@ object ZoneCacheWarm {
     fun parseOverpass(body: String, polygon: List<DoubleArray>): List<ZoneName> {
         val elements = runCatching { json.parseToJsonElement(body).jsonObject["elements"]?.jsonArray }.getOrNull() ?: return emptyList()
         val byName = LinkedHashMap<String, MutableList<DoubleArray>>()
+        val seen = HashSet<String>()
+        fun seenPoint(name: String, p: DoubleArray) = seen.add(name + "@" + p[0] + "," + p[1])
         for (e in elements) {
             val o = e as? JsonObject ?: continue
             val tags = o["tags"] as? JsonObject ?: continue
-            val lat = o["lat"]?.jsonPrimitive?.doubleOrNull
-            val lon = o["lon"]?.jsonPrimitive?.doubleOrNull
+            // One element of another shape is skipped, never the whole answer (audit M-13).
+            val lat = (o["lat"] as? JsonPrimitive)?.doubleOrNull
+            val lon = (o["lon"] as? JsonPrimitive)?.doubleOrNull
             val pts = if (lat != null && lon != null) {
                 if (inside(lat, lon, polygon)) listOf(doubleArrayOf(lat, lon)) else emptyList()
             } else {
                 (o["geometry"] as? JsonArray).orEmpty().mapNotNull { g ->
                     val p = g as? JsonObject ?: return@mapNotNull null
-                    val a = p["lat"]?.jsonPrimitive?.doubleOrNull
-                    val b = p["lon"]?.jsonPrimitive?.doubleOrNull
+                    val a = p["lat"]?.asPrimitive?.doubleOrNull
+                    val b = p["lon"]?.asPrimitive?.doubleOrNull
                     if (a == null || b == null || !inside(a, b, polygon)) null else doubleArrayOf(a, b)
                 }
             }
             if (pts.isEmpty()) continue
             for (tag in NAME_TAGS) {
-                val name = tags[tag]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                val name = tags[tag]?.asPrimitive?.contentOrNull?.trim().orEmpty()
                 if (name.isEmpty()) continue
                 val list = byName.getOrPut(name) { ArrayList() }
-                for (p in pts) if (list.none { it[0] == p[0] && it[1] == p[1] }) list += p
+                for (p in pts) if (seenPoint(name, p)) list += p
             }
         }
         return byName.map { (name, pts) -> ZoneName(name, pts) }
     }
 
     /**
-     * `ZH.dispatch` / `ZH.execute`: the names worth adding — not junk, not already in the cache
-     * ([cached] keys) and once each — keyed by the cache's folded key.
-     */
-    /**
      * The names inside [polygon] from a city names file (scripts/maps/build_street_names.py:
      * `{"v":1,"n":[[["name","name:ar",…],[lat*1e5,lon*1e5,…]],…]}`), each with its points inside the zone.
      * Read in one pass over the text without building a JSON tree, so a 3 MB city stays light on the phone;
      * null when the text is not such a file.
      */
-    fun parseCityNames(body: String, polygon: List<DoubleArray>): List<ZoneName>? {
+    fun parseCityNames(body: String, polygon: List<DoubleArray>): List<ZoneName>? =
+        // A cut or foreign file is no names file: null, never a throw into the warm-up (audit A2-18).
+        try { readCityNames(body, polygon) } catch (e: RuntimeException) { null }
+
+    private fun readCityNames(body: String, polygon: List<DoubleArray>): List<ZoneName>? {
         if (polygon.size < 3) return emptyList()
         val lats = DoubleArray(polygon.size) { polygon[it][0] }
         val lngs = DoubleArray(polygon.size) { polygon[it][1] }
         val minLat = lats.min(); val maxLat = lats.max(); val minLng = lngs.min(); val maxLng = lngs.max()
         val r = CityNamesReader(body)
-        if (!r.seek("\"n\":[")) return null
+        if (!r.seekList("n")) return null
         val byName = LinkedHashMap<String, MutableList<DoubleArray>>()
+        val seen = HashSet<String>()
+        fun seenPoint(name: String, p: DoubleArray) = seen.add(name + "@" + p[0] + "," + p[1])
         val labels = ArrayList<String>(4)
         val points = ArrayList<DoubleArray>()
         while (r.skipSpace() == '[') {
             r.expect('['); r.expect('[')
             labels.clear(); points.clear()
-            while (r.skipSpace() != ']') { labels += r.string(); r.comma() }
+            while (r.skipSpace().let { it != ']' && it != CityNamesReader.END }) { labels += r.string(); r.comma() }
             r.expect(']'); r.comma(); r.expect('[')
-            while (r.skipSpace() != ']') {
+            while (r.skipSpace().let { it != ']' && it != CityNamesReader.END }) {
                 val lat = r.int() / 1e5; r.comma()
                 val lng = r.int() / 1e5; r.comma()
                 if (lat in minLat..maxLat && lng in minLng..maxLng && ZoneGeo.contains(lat, lng, lats, lngs)) points += doubleArrayOf(lat, lng)
@@ -150,9 +163,12 @@ object ZoneCacheWarm {
                 val name = label.trim()
                 if (name.isEmpty()) continue
                 val list = byName.getOrPut(name) { ArrayList() }
-                for (p in points) if (list.none { it[0] == p[0] && it[1] == p[1] }) list += p
+                for (p in points) if (seenPoint(name, p)) list += p
             }
         }
+        // The list must really close: a file cut off after a comma read as complete, and the warm-up never fetched again
+        // (audit 27 H-08).
+        if (!r.closesList()) return null
         return byName.map { (name, pts) -> ZoneName(name, pts) }
     }
 
@@ -181,10 +197,12 @@ object ZoneCacheWarm {
                 }
                 continue
             }
+            // Groups inside the «n» list only: its own «[» is depth 1, a group depth 2 (audit 27 N-06.2: any array two
+            // deep anywhere counted, and a stray «]» took the depth below zero).
             when (c) {
                 '"' -> inString = true
                 '[' -> { depth++; if (depth == 2) groups++ }
-                ']' -> depth--
+                ']' -> depth = (depth - 1).coerceAtLeast(0)
             }
         }
         return groups
@@ -204,6 +222,10 @@ object ZoneCacheWarm {
         return if (head[0].isNotBlank() && body.trimStart().startsWith("{")) Triple(head[0], at, body) else null
     }
 
+    /**
+     * `ZH.dispatch` / `ZH.execute`: the names worth adding — not junk, not already in the cache
+     * ([cached] keys) and once each — keyed by the cache's folded key.
+     */
     fun newEntries(found: List<ZoneName>, cached: Set<String>): Map<String, ZoneName> {
         val out = LinkedHashMap<String, ZoneName>()
         for (n in found) {
@@ -237,6 +259,15 @@ object ZoneCacheWarm {
         if (out.isEmpty()) {
             val c = doubleArrayOf((minLat + maxLat) / 2, (minLng + maxLng) / 2)
             if (inside(c[0], c[1], polygon)) out += c
+            // An L- or C-shaped zone smaller than a step: the box's middle lies outside it. The middle of a triangle of
+            // its corners that lies inside stands for it (audit A2-18: such a zone had no point at all).
+            // Fanned from the first corner, then every three corners in a row (an ear of a U-shaped zone; audit N-8).
+            else (1 until polygon.size - 1).map { Triple(0, it, it + 1) }.plus(polygon.indices.map { i ->
+                Triple((i - 1 + polygon.size) % polygon.size, i, (i + 1) % polygon.size) }).firstOrNull { (a, b, c) ->
+                val lat = (polygon[a][0] + polygon[b][0] + polygon[c][0]) / 3
+                val lng = (polygon[a][1] + polygon[b][1] + polygon[c][1]) / 3
+                inside(lat, lng, polygon).also { if (it) out += doubleArrayOf(lat, lng) }
+            }
         }
         return out
     }
@@ -257,23 +288,56 @@ object ZoneCacheWarm {
      */
     fun namesInside(cache: JsonObject, polygon: List<DoubleArray>): List<ZoneName> {
         if (polygon.size < 3) return emptyList()
-        val out = ArrayList<ZoneName>()
+        // One row per name (audit 28 H-05: two cached keys with the same display name were two rows with one key, and the
+        // names list crashed); their points together.
+        val byName = LinkedHashMap<String, MutableList<DoubleArray>>()
+        // Every known point of each name, inside or not: a name seen outside too crosses the zone (audit 31-06).
+        val outsideByName = HashMap<String, Int>()
+        val entries = ArrayList<Pair<String, List<DoubleArray>>>()
         for ((key, value) in cache) {
             val o = value as? JsonObject ?: continue
-            val pts = PoiIndex.points(o).filter { inside(it[0], it[1], polygon) }
-            if (pts.isEmpty()) continue
-            val name = o["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: key
-            if (!junk(name)) out += ZoneName(name, pts)
+            val name = o["name"]?.asPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: key
+            if (junk(name)) continue
+            entries += name to PoiIndex.points(o)
         }
-        return out.sortedBy { it.name }
+        for ((name, all) in entries) {
+            val pts = all.filter { inside(it[0], it[1], polygon) }
+            if (pts.isNotEmpty()) byName.getOrPut(name) { ArrayList() } += pts
+            if (pts.size < all.size) outsideByName[name] = (outsideByName[name] ?: 0) + (all.size - pts.size)
+        }
+        return byName.map { (name, pts) -> ZoneName(name, pts, outsideByName[name] ?: 0) }.sortedBy { it.name }
+    }
+
+    /** [a] and [b] as one list with one row per name: their points together, the crossing counts added. */
+    fun mergeNames(a: List<ZoneName>, b: List<ZoneName>): List<ZoneName> =
+        (a + b).groupBy { it.name }.map { (name, rows) -> ZoneName(name, rows.flatMap { it.points }, rows.sumOf { it.outside }) }
+            .sortedBy { it.name }
+
+    /**
+     * The city's districts (its outlines on the phone, offline) that reach into the zone, by each of their names (audit
+     * 31-06: only the address cache was read): a district with corners outside it crosses the zone.
+     */
+    fun districtsInside(districts: List<CityIndex.District>, polygon: List<DoubleArray>): List<ZoneName> {
+        if (polygon.size < 3) return emptyList()
+        return districts.flatMap { d ->
+            val pts = d.ring.filter { inside(it[0], it[1], polygon) }
+            if (pts.isEmpty()) emptyList()
+            else (listOf(d.name) + d.alt).filter { it.isNotBlank() && !junk(it) }.map { ZoneName(it, pts, d.ring.size - pts.size) }
+        }
     }
 
     /**
      * «اقتراح كلمات لهذه المنطقة»: names inside the zone that the keyword list ([keywords],
      * comma or newline separated) does not already hold, compared folded.
      */
+    /** The names among [inside] fit to be chosen at once: every known point of theirs is inside the zone (audit 31-06). */
+    fun safeSuggestions(inside: List<ZoneName>, keywords: String): List<String> {
+        val crossing = inside.filter { it.crossesZone }.map { DecisionEngine.fold(it.name) }.toSet()
+        return suggestions(inside, keywords).filter { DecisionEngine.fold(it) !in crossing }
+    }
+
     fun suggestions(inside: List<ZoneName>, keywords: String): List<String> {
-        val have = keywords.split(',', '،', '\n').map { DecisionEngine.fold(it.trim()) }.filter { it.isNotEmpty() }.toSet()
+        val have = keywords.split(*DecisionEngine.LIST_SEPARATORS).map { DecisionEngine.fold(it.trim()) }.filter { it.isNotEmpty() }.toSet()
         val seen = HashSet<String>()
         return inside.map { it.name }.filter { n ->
             val k = DecisionEngine.fold(n)
@@ -285,18 +349,42 @@ object ZoneCacheWarm {
      * `ZH.parser`'s cell: the destination zones and the driver's 2 km square. The road is warmed
      * again only when either changes (`corridor_warm_signature`).
      */
+    /** The name of the square [corridorZones] puts on the home point: its way is warmed from the phone's own files only. */
+    const val HOME_WAY = "sabbaq:home_way"
+
+    /**
+     * The zones whose way from the driver is warmed (Gemini 279 #245): the destination zones when «on the way» is on, and
+     * the smart destination's home point as a square of about a kilometre when it is on, so the streets on the way home
+     * are named before an offer asks; "[]" when neither. The home square is named [HOME_WAY]: squares on the way home are
+     * never asked of a map server, which would learn where the driver lives (security review of #245).
+     */
+    fun corridorZones(config: app.sabbaq.core.engine.EngineConfig): String {
+        val parts = ArrayList<String>()
+        if (config.destZonesEnabled && config.destZonesOnTheWayEnabled) {
+            runCatching { Json.parseToJsonElement(config.destZonesJson).jsonArray }.getOrNull()?.forEach { parts += it.toString() }
+        }
+        val la = config.smartDestLat
+        val lo = config.smartDestLng
+        if (config.smartDestActive && !(la == 0.0 && lo == 0.0) && la in -90.0..90.0 && lo in -180.0..180.0) {
+            val d = 0.005
+            parts += "{\"name\":\"$HOME_WAY\",\"points\":[[${la - d},${lo - d}],[${la - d},${lo + d}],[${la + d},${lo + d}],[${la + d},${lo - d}]]}"
+        }
+        return "[" + parts.joinToString(",") + "]"
+    }
+
     fun corridorSignature(zonesJson: String, lat: Double, lng: Double): String {
-        val y = Math.round(lat * 110.54 / 2.0)
-        val x = Math.round(lng * 111.32 * kotlin.math.cos(Math.toRadians(lat)) / 2.0)
-        return "${zonesJson.hashCode()}_${y}_$x"
+        val y = app.sabbaq.core.Num.round(lat * 110.54 / 2.0)
+        val x = app.sabbaq.core.Num.round(lng * 111.32 * kotlin.math.cos(app.sabbaq.core.Num.toRadians(lat)) / 2.0)
+        return "${app.sabbaq.core.Num.digest(zonesJson)}_${y}_$x"
     }
 
     /** `ZH.parser`: points [corridorKm] × 2 apart (1 km at least). */
     fun corridorStepKm(corridorKm: Double): Double = (corridorKm * 2.0).coerceAtLeast(1.0)
 
-    /** `ZH.controller`: the mean of the zone's corners. */
+    /** `ZH.controller`: the zone's centre of area (ZoneGeo.areaCentre), not the mean of its corners. */
     fun centroid(polygon: List<DoubleArray>): DoubleArray =
-        doubleArrayOf(polygon.sumOf { it[0] } / polygon.size, polygon.sumOf { it[1] } / polygon.size)
+        ZoneGeo.areaCentre(DoubleArray(polygon.size) { polygon[it][0] }, DoubleArray(polygon.size) { polygon[it][1] })
+            .let { doubleArrayOf(it.first, it.second) }
 
     /**
      * `ZH.listener`: up to 20 points every [stepKm] on the straight line from the driver to the
@@ -307,7 +395,7 @@ object ZoneCacheWarm {
         if (stepKm <= 0.0) return emptyList()
         val dy = cLat - dLat
         val dx = cLng - dLng
-        val km = sqrt((110.54 * dy) * (110.54 * dy) + (kotlin.math.cos(Math.toRadians(dLat)) * 111.32 * dx).let { it * it })
+        val km = sqrt((110.54 * dy) * (110.54 * dy) + (kotlin.math.cos(app.sabbaq.core.Num.toRadians(dLat)) * 111.32 * dx).let { it * it })
         if (km < stepKm) return emptyList()
         val out = ArrayList<DoubleArray>()
         for (i in 1..20) {
@@ -323,7 +411,7 @@ object ZoneCacheWarm {
     /** `ZH.connect`: the square of half side [km] around a point, as polygon corners. */
     fun box(lat: Double, lng: Double, km: Double): List<DoubleArray> {
         val dLat = km / 110.54
-        val dLng = km / (kotlin.math.cos(Math.toRadians(lat)) * 111.32)
+        val dLng = km / (kotlin.math.cos(app.sabbaq.core.Num.toRadians(lat)).coerceAtLeast(0.01) * 111.32)
         return listOf(
             doubleArrayOf(lat - dLat, lng - dLng), doubleArrayOf(lat - dLat, lng + dLng),
             doubleArrayOf(lat + dLat, lng + dLng), doubleArrayOf(lat + dLat, lng - dLng),
@@ -331,14 +419,23 @@ object ZoneCacheWarm {
     }
 
     /** `Zh.observer`: point-in-polygon over `[lat, lng]` corners. */
-    fun inside(lat: Double, lng: Double, polygon: List<DoubleArray>): Boolean =
-        ZoneGeo.contains(lat, lng, DoubleArray(polygon.size) { polygon[it][0] }, DoubleArray(polygon.size) { polygon[it][1] })
+    fun inside(lat: Double, lng: Double, polygon: List<DoubleArray>): Boolean {
+        // Ray casting over the list itself, no two arrays per call (audit 27 N-02.2: districtAround called it per district).
+        var inside = false
+        var j = polygon.size - 1
+        for (i in polygon.indices) {
+            val yi = polygon[i][0]; val xi = polygon[i][1]; val yj = polygon[j][0]; val xj = polygon[j][1]
+            if ((yi > lat) != (yj > lat) && lng < (lat - yi) * (xj - xi) / (yj - yi) + xi) inside = !inside
+            j = i
+        }
+        return inside
+    }
 
     /** The zone's corners from its JSON points (`[[lat, lng], …]`). */
     fun corners(points: JsonArray): List<DoubleArray> = points.mapNotNull { p ->
         val a = p as? JsonArray ?: return@mapNotNull null
-        val lat = a.getOrNull(0)?.jsonPrimitive?.doubleOrNull
-        val lng = a.getOrNull(1)?.jsonPrimitive?.doubleOrNull
+        val lat = a.getOrNull(0)?.asPrimitive?.doubleOrNull
+        val lng = a.getOrNull(1)?.asPrimitive?.doubleOrNull
         if (lat == null || lng == null) null else doubleArrayOf(lat, lng)
     }
 }
@@ -359,37 +456,37 @@ object ZoneLimit {
      */
     fun onSave(activeOthers: Int, max: Int): Boolean = canActivate(activeOthers, max)
 
-    /** The «N on of M» total, as the reference shows it: the limit when one is set, else every zone the driver has; null with none. */
-    fun countOf(max: Int, total: Int): Int? = when {
-        max > 0 -> max
-        total > 0 -> total
-        else -> null
-    }
-
-    fun activeCount(vararg zonesJson: String): Int = zonesJson.sumOf { j ->
-        runCatching {
-            Json.parseToJsonElement(j).jsonArray.count { z ->
-                val o = z as? JsonObject
-                o != null && (o["active"]?.jsonPrimitive?.contentOrNull != "false") && (o["points"] as? JsonArray)?.size?.let { it >= 3 } == true
-            }
-        }.getOrDefault(0)
-    }
+    // The zones the engine applies, by its own reading (audit 27 M-09: a zone with broken points counted against the
+    // driver's limit though the engine ignores it).
+    fun activeCount(vararg zonesJson: String): Int = zonesJson.sumOf { ZoneGeo.count(it) }
 }
 
 /** A forward-only reader for the city names file's few JSON shapes: strings with escapes, integers, brackets, commas. */
 private class CityNamesReader(private val s: String) {
     private var i = 0
 
-    fun seek(token: String): Boolean {
-        val at = s.indexOf(token)
-        if (at < 0) return false
-        i = at + token.length
+    /** To just inside the list under [key], with any spacing JSON allows around the colon. */
+    fun seekList(key: String): Boolean {
+        val m = Regex("\"" + Regex.escape(key) + "\"\\s*:\\s*\\[").find(s) ?: return false
+        i = m.range.last + 1
         return true
     }
 
+    /** The next character, or [END] past the text (it was «]», so a cut file looked closed). */
     fun skipSpace(): Char {
         while (i < s.length && s[i].isWhitespace()) i++
-        return if (i < s.length) s[i] else ']'
+        return if (i < s.length) s[i] else END
+    }
+
+    /** A real «]» here, then the object's end or a next key. */
+    fun closesList(): Boolean {
+        if (skipSpace() != ']') return false
+        i++
+        return skipSpace().let { it == '}' || it == ',' }
+    }
+
+    companion object {
+        const val END = '\u0000'
     }
 
     fun expect(c: Char) {
@@ -411,12 +508,17 @@ private class CityNamesReader(private val s: String) {
         expect('"')
         val out = StringBuilder()
         while (true) {
+            if (i >= s.length) throw IllegalArgumentException("cut string")
             val c = s[i++]
             when {
                 c == '"' -> return out.toString()
                 c != '\\' -> out.append(c)
+                i >= s.length -> throw IllegalArgumentException("cut escape")
                 else -> when (val e = s[i++]) {
-                    'u' -> { out.append(s.substring(i, i + 4).toInt(16).toChar()); i += 4 }
+                    'u' -> {
+                        if (i + 4 > s.length) throw IllegalArgumentException("cut escape")
+                        out.append(s.substring(i, i + 4).toInt(16).toChar()); i += 4
+                    }
                     'n' -> out.append('\n'); 't' -> out.append('\t'); 'r' -> out.append('\r')
                     'b' -> out.append('\b'); 'f' -> out.append('\u000C')
                     else -> out.append(e)

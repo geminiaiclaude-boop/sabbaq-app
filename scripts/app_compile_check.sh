@@ -1,26 +1,34 @@
 #!/usr/bin/env bash
-# Compiles the whole app module (app/src/main/java, app/src/debug/java + core) with the Compose and serialization
-# plugins against the cached libraries, no Gradle. R and BuildConfig are generated from the
-# names the code uses, so a missing resource is NOT caught here (aapt does that in CI).
-# Prints compiler errors, then the number of classes produced. The cache holds appcompat 1.2.0, so
-# LocaleManager.kt (setApplicationLocales, appcompat 1.6+) is the one expected failure here.
+# Compiles the Android modules as Gradle does, each against the one before it, with the Compose and serialization
+# plugins against the cached libraries, no Gradle: core, then the shared code (client/src/main/java and
+# client/src/debug/java), then the administration app (admin/src/main/java), then any Kotlin of the drivers' app
+# (app/src/main/java; today its manifest only). R and BuildConfig are generated from the names the code uses, one R per
+# module as with android.nonTransitiveRClass, so a missing resource is NOT caught here (aapt does that in CI).
+# Prints compiler errors, then the number of classes produced per module; exits 1 if any module failed to compile
+# (audit 07 H-06: it always exited 0).
 set +e
+FAILED=0
 C=~/.gradle/caches/modules-2/files-2.1
-J=$(ls ~/Desktop/apk-analysis/tools/jre/*/bin/java.exe | head -1)
+. "$(dirname "$0")/_env.sh"
+J=$(sabbaq_java)
 jar() { find $C/$1 -name "$2" | grep -v sources | head -1; }
 cd "$(dirname "$0")/.."
 SDK=$(grep sdk.dir local.properties | cut -d= -f2)
+DECLARED=$(sabbaq_declared_versions "$PWD")
 CP_C="$(jar org.jetbrains.kotlin/kotlin-compiler-embeddable/2.1.21 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-stdlib/2.1.21 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-script-runtime/2.1.21 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-reflect/1.6.10 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-daemon-embeddable/2.1.21 '*.jar'):$(jar org.jetbrains.kotlinx 'kotlinx-coroutines-core-jvm-1.10.2.jar'):$(jar org.jetbrains.intellij.deps 'trove4j*.jar'):$(jar org.jetbrains/annotations/13.0 '*.jar')"
 SER="$(jar org.jetbrains.kotlin/kotlin-serialization-compiler-plugin-embeddable/2.1.21 '*.jar')"
 COMPOSE="$(jar org.jetbrains.kotlin/kotlin-compose-compiler-plugin-embeddable/2.1.21 '*.jar')"
 T=$(mktemp -d)
 LIBS=("$(cygpath -u "$SDK")/platforms/android-36/android.jar")
-for dir in $(ls -d $C/androidx.* $C/org.maplibre.gl $C/org.jetbrains.kotlinx $C/org.jetbrains.kotlin $C/com.squareup.okhttp3 $C/com.squareup.okio $C/com.jakewharton.timber $C/com.google.android.libraries.identity.googleid $C/com.google.firebase $C/com.google.android.gms 2>/dev/null); do
+for dir in $(ls -d $C/androidx.* $C/org.maplibre.gl $C/org.jetbrains.kotlinx $C/org.jetbrains.kotlin $C/com.squareup.okhttp3 $C/com.squareup.okio $C/com.jakewharton.timber $C/com.google.android.libraries.identity.googleid $C/com.google.firebase $C/com.google.android.gms $C/com.google.android.play $C/com.google.guava 2>/dev/null); do
   for art in $(ls $dir 2>/dev/null); do
     [ -d "$dir/$art" ] || continue
     case "$art" in *compiler*|*gradle*|*daemon*|*scripting*|*build-tools*|*-test*|*junit*) continue ;; esac
     f=""
-    for v in $(ls $dir/$art | sort -V -r); do
+    # The version gradle/libs.versions.toml pins first, when cached; else the newest there (Gemini 279 #97).
+    want=$(echo "$DECLARED" | awk -v k="$(basename $dir):$art" '$1==k{print $2}')
+    for v in $want $(ls $dir/$art | sort -V -r); do
+      [ -d "$dir/$art/$v" ] || continue
       f=$(find $dir/$art/$v \( -name "*.aar" -o -name "*.jar" \) | grep -v "sources\|javadoc" | head -1)
       [ -n "$f" ] && break
     done
@@ -31,50 +39,57 @@ for dir in $(ls -d $C/androidx.* $C/org.maplibre.gl $C/org.jetbrains.kotlinx $C/
     esac
   done
 done
-mkdir -p "$T/stub"
+mkdir -p "$T/stub" "$T/admin-stub"
+# One R object from "kind name" lines on stdin.
+r_object() {
+  echo 'object R {'
+  sort -u | awk '{ kinds[$1] = kinds[$1] "const val " $2 " = 0\n" } END { for (k in kinds) printf "object %s {\n%s}\n", k, kinds[k] }'
+  echo '}'
+}
+# The shared code's R (app.sabbaq.R): what it uses itself and what the administration app takes from it by full name.
 {
   echo 'package app.sabbaq'
-  echo 'object R {'
-  for kind in $(grep -ho "R\.[a-z]*\.[A-Za-z_0-9]*" -r app/src/main/java app/src/debug/java | cut -d. -f2 | sort -u); do
-    echo "object $kind {"
-    grep -ho "R\.$kind\.[A-Za-z_0-9]*" -r app/src/main/java app/src/debug/java | cut -d. -f3 | sort -u | sed 's/^/const val /; s/$/ = 0/'
-    echo '}'
-  done
-  echo '}'
-  echo 'object BuildConfig { const val APPLICATION_ID = "app.sabbaq.driver"; const val SIGNING_CERT_SHA256 = ""; const val GOOGLE_WEB_CLIENT_ID = ""'
+  { grep -hoE "R\.[a-z]+\.[A-Za-z_0-9]+" -r client/src/main/java client/src/debug/java | grep -v "^R\.attr\." | sed 's/^R\.//; s/\./ /'
+    grep -hoE "app\.sabbaq\.R\.[a-z]+\.[A-Za-z_0-9]+" -r admin/src/main/java app/src/main/java 2>/dev/null | sed 's/^app\.sabbaq\.R\.//; s/\./ /'
+  } | r_object
+  echo 'object BuildConfig { const val SIGNING_CERT_SHA256 = ""; const val ENGINE_CODE_PUBLIC_KEY = ""; const val GOOGLE_WEB_CLIENT_ID = ""'
   echo '  const val SUPABASE_ANON_KEY = ""; const val SUPABASE_URL = ""; const val FIREBASE_APP_ID = ""; const val FIREBASE_API_KEY = ""; const val FIREBASE_PROJECT_ID = ""; const val FIREBASE_SENDER_ID = ""; const val VERSION_CODE = 1; const val VERSION_NAME = "check"; const val DEBUG = true }'
 } > "$T/stub/Generated.kt"
-OUT=$(mktemp -d)
+# The administration app's own R (app.sabbaq.admin.R): every name its code reaches without the shared prefix.
+{
+  echo 'package app.sabbaq.admin'
+  grep -hoE "(^|[^.a-zA-Z_])R\.[a-z]+\.[A-Za-z_0-9]+" -r admin/src/main/java | sed 's/^[^R]*R\.//; s/\./ /' | r_object
+} > "$T/admin-stub/Generated.kt"
 echo "libs: ${#LIBS[@]}" >&2; CPW=""
 for l in "${LIBS[@]}"; do CPW="$CPW;$(cygpath -m "$l")"; done
-# core and app are separate Gradle modules: compile core first, then app against its classes,
-# so cross-module rules (no smart cast on another module's public property) fail here as in CI.
-CORE_OUT=$(mktemp -d)
+CORE_OUT=$(mktemp -d); CLIENT_OUT=$(mktemp -d); ADMIN_OUT=$(mktemp -d); APP_OUT=$(mktemp -d)
 # Temp dirs go away on exit, except when app_unit_test.sh reuses the classes and libraries (EMIT_PATHS).
-[ -n "${EMIT_PATHS:-}" ] || trap 'rm -rf "$T" "$OUT" "$CORE_OUT"' EXIT
-ARGS="$T/core-args.txt"
-{
-  echo "-no-stdlib"; echo "-no-reflect"; echo "-jvm-target"; echo "17"; echo "-module-name"; echo "core"
-  echo "-Xplugin=$(cygpath -m "$SER")"
-  echo "-cp"; echo "${CPW:1}"
-  echo "-d"; echo "$(cygpath -m "$CORE_OUT")"
-  find core/src/main/kotlin -name '*.kt' | while read -r f; do cygpath -m "$f"; done
-} > "$ARGS"
-"$J" -Xmx1200m -cp "$(cygpath -wp "$CP_C")" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler "@$(cygpath -m "$ARGS")" 2>&1 | grep -v "^warning" || true
-ARGS="$T/args.txt"
-{
-  echo "-no-stdlib"; echo "-no-reflect"; echo "-jvm-target"; echo "17"; echo "-module-name"; echo "app"
-  echo "-Xplugin=$(cygpath -m "$SER")"; echo "-Xplugin=$(cygpath -m "$COMPOSE")"
-  echo "-cp"; echo "$(cygpath -m "$CORE_OUT")${CPW}"
-  echo "-d"; echo "$(cygpath -m "$OUT")"
-  # The debug source set compiles into every CI build (assembleDebug), so it is checked here too.
-  find app/src/main/java app/src/debug/java -name '*.kt' | while read -r f; do cygpath -m "$f"; done
-  cygpath -m "$T/stub/Generated.kt"
-} > "$ARGS"
-"$J" -Xmx1200m -cp "$(cygpath -wp "$CP_C")" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler "@$(cygpath -m "$ARGS")" 2>&1 | grep -v "^warning" || true
-find $OUT -name "*.class" | wc -l
+[ -n "${EMIT_PATHS:-}" ] || trap 'rm -rf "$T" "$CORE_OUT" "$CLIENT_OUT" "$ADMIN_OUT" "$APP_OUT"' EXIT
+# compile <module> <out> <classpath> <compose:0|1> <sources...>
+compile() {
+  local module=$1 out=$2 cp=$3 compose=$4; shift 4
+  local args="$T/$module-args.txt"
+  {
+    echo "-no-stdlib"; echo "-no-reflect"; echo "-jvm-target"; echo "17"; echo "-module-name"; echo "$module"
+    echo "-Xplugin=$(cygpath -m "$SER")"
+    [ "$compose" = 1 ] && echo "-Xplugin=$(cygpath -m "$COMPOSE")"
+    echo "-cp"; echo "$cp"
+    echo "-d"; echo "$(cygpath -m "$out")"
+    for f in "$@"; do cygpath -m "$f"; done
+  } > "$args"
+  "$J" -Xmx1200m -cp "$(cygpath -wp "$CP_C")" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler "@$(cygpath -m "$args")" > "$T/$module.log" 2>&1 || FAILED=1
+  grep -v "^warning" "$T/$module.log"
+  echo "$module: $(find "$out" -name '*.class' | wc -l) classes"
+}
+mapfile -t CORE_SRC < <(find core/src/main/kotlin core/src/jvm/kotlin -name '*.kt')
+compile core "$CORE_OUT" "${CPW:1}" 0 "${CORE_SRC[@]}"
+mapfile -t CLIENT_SRC < <(find client/src/main/java client/src/debug/java -name '*.kt'; echo "$T/stub/Generated.kt")
+compile client "$CLIENT_OUT" "$(cygpath -m "$CORE_OUT")${CPW}" 1 "${CLIENT_SRC[@]}"
+mapfile -t ADMIN_SRC < <(find admin/src/main/java core/src/replay/kotlin -name '*.kt'; echo "$T/admin-stub/Generated.kt")
+compile admin "$ADMIN_OUT" "$(cygpath -m "$CLIENT_OUT");$(cygpath -m "$CORE_OUT")${CPW}" 1 "${ADMIN_SRC[@]}"
+mapfile -t APP_SRC < <(find app/src/main/java -name '*.kt' 2>/dev/null)
+[ ${#APP_SRC[@]} -gt 0 ] && compile app "$APP_OUT" "$(cygpath -m "$CLIENT_OUT");$(cygpath -m "$CORE_OUT")${CPW}" 1 "${APP_SRC[@]}"
 # For scripts/app_unit_test.sh: where the classes went and the library classpath.
-[ -n "${EMIT_PATHS:-}" ] && printf "%s
-%s
-%s
-" "$(cygpath -m "$CORE_OUT")" "$(cygpath -m "$OUT")" "${CPW:1}" > "$EMIT_PATHS"
+# Lines 5 and 6 are the work folders it leaves for the caller to delete.
+[ -n "${EMIT_PATHS:-}" ] && printf "%s\n%s\n%s\n%s\n%s\n%s\n" "$(cygpath -m "$CORE_OUT")" "$(cygpath -m "$CLIENT_OUT")" "${CPW:1}" "$(cygpath -m "$ADMIN_OUT")" "$T" "$APP_OUT" > "$EMIT_PATHS"
+exit $FAILED

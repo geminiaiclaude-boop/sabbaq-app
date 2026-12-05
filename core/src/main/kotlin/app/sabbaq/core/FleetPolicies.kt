@@ -15,6 +15,12 @@ data class SharedLexicon(
     val noise: List<String> = emptyList(),
     /** Accept-button ids the fleet confirmed (learn_accept_ids); the reader's fallback when no accept word is on screen. */
     val acceptIds: List<String> = emptyList(),
+    /**
+     * Bolt's and Petra's shadow entries by their policy list («bolt.accept_words», «petra.accept_ids» …; Gemini 279 #133):
+     * their readers read the policy's lists, so these are tried there (ShadowCheck.rideAppHits), never merged into the
+     * driver's words.
+     */
+    val rideApp: Map<String, List<String>> = emptyMap(),
 ) {
     val words: List<String> get() = accept + time + currency + noise
 
@@ -26,8 +32,16 @@ data class SharedLexicon(
             timeKeywordsExtra = merge(config.timeKeywordsExtra, time),
             currencyKeywordsExtra = merge(config.currencyKeywordsExtra, currency),
             noiseKeywordsExtra = merge(config.noiseKeywordsExtra, noise),
-            acceptViewIdsExtra = acceptIds.filter(::validId).distinct().joinToString(","),
+            // Added to the ids already there, as the words are: a config that already carries the fleet's ids (the
+            // shadow check's base is the effective config) keeps them when one more lexicon is applied.
+            acceptViewIdsExtra = mergeIds(config.acceptViewIdsExtra, acceptIds),
         )
+    }
+
+    private fun mergeIds(own: String, shared: List<String>): String {
+        val mine = own.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val seen = mine.map { it.lowercase() }.toHashSet()
+        return (mine + shared.map { it.trim() }.filter { validId(it) && seen.add(it.lowercase()) }).joinToString(",")
     }
 
     private fun merge(own: String, shared: List<String>): String {
@@ -43,7 +57,9 @@ data class SharedLexicon(
             word.length in 1..24 && word == word.trim() && word.none { it.isDigit() || it == ',' || it == '@' }
 
         /** A view id's name after ":id/", as the server stores it. */
-        fun validId(id: String): Boolean = Regex("^[a-z0-9_]{2,32}$").matches(id)
+        // Compiled once: the reader checks every learned id with it on each frame (audit I-2).
+        fun validId(id: String): Boolean = VIEW_ID.matches(id)
+        private val VIEW_ID = Regex("^[a-z0-9_]{2,32}$")
     }
 }
 

@@ -47,7 +47,7 @@ class MissedOffersTest {
         assertFalse(PartialFrame.worthRereading("no_minutes", "p=1,m=0,a=1,t=1,n=40"))
         assertFalse(PartialFrame.worthRereading("not_offer_screen", "p=0,m=0,a=0,t=0,n=12"))
         assertFalse(PartialFrame.worthRereading("no_minutes", null))
-        assertEquals(3, PartialFrame.REREAD_DELAYS_MS.size)
+        assertEquals(3, EnginePolicy.Timing().rereadDelaysMs.size)
     }
 
     @Test fun a_trip_after_a_half_read_offer_and_no_tap_is_a_missed_offer() {
@@ -79,6 +79,27 @@ class MissedOffersTest {
         val w = MissedOfferWatch()
         w.screen(1_000, "not_offer_screen", null)
         assertEquals("manual_accept:unseen", w.tripScreen(30_000)?.reason)
+    }
+
+    @Test fun back_on_the_same_trip_after_another_screen_is_no_new_accept() {
+        // Field data 2026-11-13..16: a trip screen two minutes before each of these «unseen» accepts.
+        val w = MissedOfferWatch()
+        w.screen(1_000, "not_offer_screen", null)
+        w.offerSeen(2_000); w.tapped(2_100)
+        assertNull(w.tripScreen(5_000))
+        w.screen(60_000, "not_offer_screen", null)
+        assertNull("the same trip, 2 minutes later", w.tripScreen(5_000 + 120_000))
+        // Long after the last trip screen, with nothing seen, it is a new trip again.
+        w.screen(400_000, "not_offer_screen", null)
+        assertEquals("manual_accept:unseen", w.tripScreen(400_000 + MissedOfferWatch.TRIP_GAP_MS + 1)?.reason)
+    }
+
+    @Test fun an_accept_after_a_read_found_no_window_names_it() {
+        // The lock screen's offer: the read failed for want of a window a second before the trip.
+        val w = MissedOfferWatch()
+        w.screen(1_000, "not_offer_screen", null)
+        w.failed(29_000)
+        assertEquals("manual_accept:no_window", w.tripScreen(30_000)?.reason)
     }
 
     @Test fun a_trip_already_under_way_at_the_start_or_long_after_the_miss_is_not_counted() {

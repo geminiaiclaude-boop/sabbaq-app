@@ -18,7 +18,7 @@ select pg_temp.expect_v6('decision:keep_condition_reason' = any(private.engine_p
 select pg_temp.expect_v6('decision:place_terms' = any(private.engine_policy_errors('{"schema":6,"decision":{"place_terms":[["x","airport"]]}}'::jsonb)), 'words of 2 characters at least');
 select pg_temp.expect_v6('decision:place_terms' = any(private.engine_policy_errors('{"schema":6,"decision":{"place_terms":[["مطار"]]}}'::jsonb)), 'a group has two words at least');
 select pg_temp.expect_v6('unknown_decision:code' = any(private.engine_policy_errors('{"schema":6,"decision":{"code":"x"}}'::jsonb)), 'unknown decision key');
-select pg_temp.expect_v6('schema' = any(private.engine_policy_errors('{"schema":9}'::jsonb)), 'schema 9 is unknown');
+select pg_temp.expect_v6('schema' = any(private.engine_policy_errors(jsonb_build_object('schema', (private.engine_policy_spec() ->> 'schema')::int + 1))), 'a schema above the newest is unknown');
 select pg_temp.expect_v6(private.engine_policy_errors('{"schema":5,"zones":{"region_deg":0.5}}'::jsonb) = '{}', 'schema 5 unchanged');
 -- The rest of the accept cycle (0074): packages, reading budgets and the tap's hold, holds and the clock limit.
 select pg_temp.expect_v6(private.engine_policy_errors('{"schema":6,"lists":{"apps.jeeny_packages":{"add":["com.jeeny.driver"]}},

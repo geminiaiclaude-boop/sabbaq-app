@@ -25,6 +25,7 @@ insert into auth.users (id, email, phone, phone_confirmed_at, raw_app_meta_data,
     ('7e1e0000-0000-0000-0000-000000000002', null, '+966512399002', now(),
      '{"provider":"phone","providers":["phone"]}'::jsonb, '{}'::jsonb);
 insert into public.admins (user_id) values ('7e1e0000-0000-0000-0000-000000000001');
+insert into public.drivers (id, full_name) values ('7e1e0000-0000-0000-0000-000000000002', 'Telemetry Driver') on conflict (id) do nothing;
 
 -- Anonymous clients cannot write telemetry.
 set role anon;

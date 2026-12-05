@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Every local check once, each to the end, never stopping at the first failure (owner 2026-12-05: «شغّل الاختبارات كلها
+# مرة واحدة ووثّق كل فشل دون توقف، ثم عالج كل الفشل مرة واحدة»). Each check writes its own log; the end prints every
+# failure found, and the exit code is 1 when any check failed.
+#
+# Usage: bash scripts/run_all_checks.sh [logs-dir]
+#   SKIP="deno enginejs db"  leaves those checks out (names as in the summary).
+#   PGBIN=/c/PostgreSQL/16/bin PGPORT=55434  the isolated PostgreSQL for the database chain (skipped when absent).
+cd "$(dirname "$0")/.."
+LOGS=${1:-build/checks}
+mkdir -p "$LOGS"
+: > "$LOGS/summary.txt"
+FAILED=0
+
+skipped() { [[ " ${SKIP:-} " == *" $1 "* ]]; }
+
+run() {
+  local name=$1; shift
+  if skipped "$name"; then echo "$name: skipped" >> "$LOGS/summary.txt"; return; fi
+  echo ">>> $name"
+  "$@" > "$LOGS/$name.log" 2>&1
+  local rc=$?
+  if [ $rc -eq 0 ]; then echo "$name: ok" >> "$LOGS/summary.txt"; else echo "$name: FAILED (exit $rc)" >> "$LOGS/summary.txt"; FAILED=1; fi
+}
+
+run compile bash scripts/app_compile_check.sh
+run core bash scripts/core_engine_test.sh
+run unit bash scripts/app_unit_test.sh
+run resources python -I scripts/resource_check.py
+run unused python -I scripts/unused_imports_check.py
+# What only CI caught before (an ignored file the code reads, lint's permission, Compose and hidden-character errors).
+run cionly python -I scripts/ci_only_checks.py
+run deno bash scripts/edge_function_test.sh
+run enginejs bash scripts/engine_js/smoke.sh
+
+# The database chain on a fresh, isolated database: every migration, then each suite file on its own, so a failing
+# suite does not hide the next one.
+db_chain() {
+  local bin=${PGBIN:-/c/PostgreSQL/16/bin} port=${PGPORT:-55434} db="checks_$$" rc=0
+  [ -x "$bin/psql.exe" ] || [ -x "$bin/psql" ] || { echo "no local PostgreSQL at $bin"; return 2; }
+  local psql="$bin/psql"; [ -x "$bin/psql.exe" ] && psql="$bin/psql.exe"
+  "$psql" -p "$port" -U postgres -d postgres -q -c "create database $db" || return 2
+  local q=("$psql" -p "$port" -U postgres -d "$db" -q -v ON_ERROR_STOP=1)
+  "${q[@]}" -f supabase/tests/bootstrap.sql || rc=1
+  for m in supabase/migrations/*.sql; do
+    "${q[@]}" -f "$m" > /dev/null || { echo "MIGRATION FAILED: $m"; rc=1; break; }
+  done
+  if [ $rc -eq 0 ]; then
+    for t in license_test registration_admin_test saudi_commercial_trial_test account_deletion_test admin_whatsapp_test device_transfer_test; do
+      (cd supabase/tests && "${q[@]}" -f "$t.sql" > /dev/null) || { echo "SUITE FAILED: $t"; rc=1; }
+    done
+  fi
+  "$psql" -p "$port" -U postgres -d postgres -q -c "drop database $db" > /dev/null 2>&1
+  return $rc
+}
+run db db_chain
+
+echo
+echo "=== Summary ==="
+cat "$LOGS/summary.txt"
+echo
+echo "=== Every failure found ==="
+for f in "$LOGS"/*.log; do
+  name=$(basename "$f" .log)
+  grep -q "^$name: FAILED" "$LOGS/summary.txt" || continue
+  echo "--- $name ($f)"
+  grep -E ": error:|^[0-9]+\) |FAILED|EXPECTATION FAILED|untracked:|notify-permission:|produce-state:|state-flow-in-composition:|hidden-char:|ERROR:|problem\(s\)|Tests run:.*Failures|unused import|MIGRATION FAILED|SUITE FAILED" "$f" | head -60
+done
+exit $FAILED

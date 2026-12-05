@@ -13,9 +13,11 @@
 
 ## 1. قبل الدفع (محليًا، نحو 10 دقائق)
 
+أمر واحد يشغّل كل ما يلي حتى نهايته ويطبع كل الأخطاء معًا (لا يتوقف عند أول فشل): `bash scripts/run_all_checks.sh`.
+
 ```bash
 bash scripts/core_engine_test.sh        # يجب: OK (N tests)
-bash scripts/app_compile_check.sh       # يجب: صفر سطور "error:" (رمز الخروج 1 في النهاية طبيعي)
+bash scripts/app_compile_check.sh       # يجب: صفر سطور "error:" ورمز الخروج 0 (1 = فشلت ترجمة وحدة)
 bash scripts/app_unit_test.sh           # يجب: OK (N tests)
 python scripts/resource_check.py        # يجب: 0 problem(s)
 # إن لُمس supabase/: اختبارات قاعدة البيانات (MAINTAINERS_HANDBOOK §6) يجب: DB TESTS OK
@@ -24,7 +26,7 @@ python scripts/resource_check.py        # يجب: 0 problem(s)
 أخطاء lint التي أسقطت CI سابقًا ولا تكشفها الفحوص المحلية — افحصها يدويًا قبل الدفع:
 - `SuspiciousIndentation`: سطر بعد `if (...) عبارة` بمسافة بادئة أعمق.
 - `ByteOrderMark`: حرف `U+FEFF` حرفيًا داخل ملف؛ اكتبه `"\uFEFF"`.
-- ملفات `app/src/androidTest` لا تُترجم محليًا؛ راجعها بعناية.
+- ملفات `app/src/androidTest` لا تُترجم محليًا؛ راجعها بعناية. وهي في وحدة تطبيق السائق، فلا ترى إلا ما هو عام في الكود المشترك (`client`): رمز `internal` تستعمله يُسقط CI.
 
 ## 2. فحص الأسرار ثم جعل المستودع عامًا
 
@@ -69,6 +71,32 @@ D=<scratchpad>/release-<sha7>; gh run download <main-run-id> -R geminiaiclaude-b
 A=$(find $D -name '*.apk'); ls -l "$A"; sha256sum "$A"
 "$(find ~/.gradle -name 'aapt2*.exe' | head -1)" dump badging "$A" | head -1    # versionCode و versionName
 ```
+
+**حفظ كل نسخة مبنية فورًا (المالك 2026-12-01؛ ضاعت 2.0.4-20261114.2044 من مجلد مؤقت بعد أن أُرسلت للتجربة):** لحظة تنزيل أي APK من CI أو إرساله للمالك، يُنسخ إلى المكانين ويُسجَّل سطر في `docs/RELEASES.md`، ولا يبقى في مجلد مؤقت وحده:
+
+```bash
+cp "$A" /c/Tools/sabbaq-<versionName>.apk
+R=/c/GoldSystem/tools/rclone/rclone.exe; C=/c/GoldSystem/secrets/rclone/rclone.conf
+$R --config $C copy /c/Tools/sabbaq-<versionName>.apk gdrive:Recovery-Kit/apk/ && $R --config $C check /c/Tools/sabbaq-<versionName>.apk gdrive:Recovery-Kit/apk/ --one-way
+```
+
+`docs/RELEASES.md` هو المرجع الوحيد لـ«آخر نسخة مبنية»: لكل نسخة اسمها ورقمها وبصمتها وحجمها ومكاناها وحالتها (للتجربة، منشورة، متوقفة). يُقرأ أولًا في أي مهمة إصدار، فلا يُبحث عن نسخة أبدًا.
+
+تطبيق الإدارة (المالك 2026-11-23) يُبنى في الجولة نفسها، ويُنزَّل للمالك وحده؛ **لا يُرفع إلى حاوية `releases` ولا يُنشر من بطاقة الإصدار**. مخرجه يبقى 3 أيام، فيُنزَّل فور نجاح البناء ويُرسل للمالك ملفًا:
+
+```bash
+gh run download <main-run-id> -R geminiaiclaude-boop/sabbaq-app -p 'sabbaq-admin-apk-*' -D $D/admin
+# CI uploads it encrypted (audit 25 H-06: the repository is public while CI runs); the key is outside the repository.
+python scripts/decrypt_admin_apk.py $(find $D/admin -name '*.apk.cms') --key C:/Tools/sabbaq-ops/admin_apk_key.pem
+M=$(find $D/admin -name '*.apk'); ls -l "$M"; sha256sum "$M"
+"$(find ~/.gradle -name 'aapt2*.exe' | head -1)" dump badging "$M" | head -1    # package: name='app.sabbaq.admin'
+```
+
+يُثبَّت على جوال المدير فقط (يقبل التثبيت من مصدر غير معروف)، ويدخل بحساب مدير. حساب غير مدير، أو مدير أُزيل وهو داخل، يُخرج فورًا مع السبب وتنتهي جلسته على الخادم أيضًا. الدخول بـGoogle فيه يحتاج عميلي Android لـ`app.sabbaq.admin` (docs/SETUP.md).
+
+قبل رفع نسخة السائق: `python scripts/check_driver_apk.py "$A"` يجب `CLEAN` (يشغّله CI أيضًا على الحزمة المبنية).
+
+**قبل نشر نسخة السائق:** يثبّت المالك تطبيق الإدارة الموقّع على جواله ويدخل به ويفتح الأقسام (السائقون، المدفوعات، الإحصائيات، المحرك عن بعد). نسخة السائق الجديدة بلا لوحة إدارة، فلا تُنشر حتى يعمل تطبيق الإدارة على جوال حقيقي، ويُبقي المالك على جواله النسخة السابقة من تطبيق السائق حتى ذلك.
 
 ## 5. الرفع إلى مخزن الإصدارات (بلا مفتاح service_role)
 

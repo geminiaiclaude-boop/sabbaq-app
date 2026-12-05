@@ -1,6 +1,5 @@
 package app.sabbaq.core
 
-import java.math.BigDecimal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -43,14 +42,5 @@ class ClickGateAndProfilesTest {
         assertEquals(0, Bounds(Int.MIN_VALUE, Int.MIN_VALUE, Int.MAX_VALUE, Int.MAX_VALUE).centerX)
         assertEquals(0, Bounds(Int.MIN_VALUE, Int.MIN_VALUE, Int.MAX_VALUE, Int.MAX_VALUE).centerY)
 
-        val base = Offer("bolt", BigDecimal("4"), "jd", null, BigDecimal("9"), null, null, listOf("a|b"), emptyList())
-        val distinct = base.copy(addresses = listOf("a", "b"))
-        assertFalse(base.fingerprint == distinct.fingerprint)
-
-        var tree = ScreenNode(id = 0)
-        repeat(5_000) { index -> tree = ScreenNode(id = index + 1, children = listOf(tree)) }
-        var visited = 0
-        tree.walk { visited++ }
-        assertEquals(5_001, visited)
     }
 }

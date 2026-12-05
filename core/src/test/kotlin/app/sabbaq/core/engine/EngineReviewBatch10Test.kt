@@ -143,7 +143,7 @@ class EngineReviewBatch10Test {
         val late = RideApps.read(RideApp.JEENY, jeeny("⃁ 25.50"), 2400, cfg, null, { 10_000L }, hardDeadline = 1L, minutesSettled = true)
         assertNull(late?.profileId)
         val aborted = RideApps.read(RideApp.JEENY, jeeny("⃁ 25.50"), 2400, cfg, null, { 0L },
-            abort = java.util.concurrent.atomic.AtomicBoolean(true), minutesSettled = true)
+            abort = app.sabbaq.core.AbortFlag(true), minutesSettled = true)
         assertNull(aborted?.profileId)
     }
 
@@ -190,7 +190,7 @@ class EngineReviewBatch10Test {
         assertTrue(reason, reason.endsWith(".t-hi-99"))
         assertTrue(reason, ".p-hi-99-near" in reason)
         assertTrue(Regex("^[a-z0-9_.:-]{1,48}$").matches(reason))
-        assertNotNull(RejectionInsight.summarize(listOf(RejectionInsight.Tally(reason, 1))).timeAbove.takeIf { it == 1L })
+        // Its counting by the administration is RejectionVerdictTest's (admin; audit 23 A-10).
     }
 
     private fun bolt(vararg nodes: FakeNode) = FakeNode(rect = Bounds(0, 0, 1080, 2400), children = nodes.toList())
@@ -265,12 +265,18 @@ class EngineReviewBatch10Test {
 
     /** E19: no root read on the main thread while a tap waits; the late capture reads on the reader pool. */
     @Test fun e19_no_root_read_on_the_main_thread_after_a_tap() {
-        val host = repoFile("app/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText().replace("\r\n", "\n")
+        val host = (repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHost.kt").readText() + "\n" + repoFile("client/src/main/java/app/sabbaq/service/engine/EngineHostRemote.kt").readText()).replace("\r\n", "\n")
         val late = host.substringAfter("private fun lateCapture").substringBefore("\n    }\n")
-        assertTrue("the late capture reads on the reader pool", late.indexOf("readerPool.execute") in 0 until late.indexOf("rootInActiveWindow"))
+        // The root read is the active window's or, on the lock screen, the ride app's window in front (activeOrFrontRideRoot).
+        // Off the main thread, on the secondary threads since audit 09 P1-1 (it must not hold an offer's read).
+        assertTrue("the late capture reads off the main thread", late.indexOf("auxPool.execute") in 0 until late.indexOf("activeOrFrontRideRoot("))
         val event = host.substringAfter("fun onEvent(event: AccessibilityEvent)").substringBefore("\n    }\n")
         assertTrue("a waiting tap's frames are booked off the main thread", "allowAsyncBook = (contentChange && flow.pending == null) || flow.pending != null" in event)
         val finish = host.substringAfter("private fun finishBookedRead").substringBefore("\n    }\n")
-        assertTrue("no pause or extra read while a tap waits", "val reread = !waiting &&" in finish && "if (waiting ||" in finish)
+        assertTrue("the frame's plan knows whether a tap waits", "frame.rereads, config(), waiting)" in finish && "frame.priceHolds, waiting)" in finish)
+        // FramePlan (the phone's and the package's): no pause or extra read while a tap waits.
+        val plan = FramePlan
+        assertEquals(0L, plan.holdMs(ParsedRide(acceptNode = null), EngineConfig(priceEnabled = true, minPrice = 10.0), 0L, 0, waiting = true))
+        assertFalse(plan.reread(null, "no_price", "a=1", 0, EngineConfig(), waiting = true))
     }
 }

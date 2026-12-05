@@ -15,6 +15,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Handbook rule 3 for what is not a file (audit 07 N-03, owner 2026-12-01): every commit message of the pull request
+  # and its title, by the same hook a clone runs (scripts/hooks/commit-msg).
+  commit-messages:
+    name: Commit messages
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: No message or title names the reference app
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          for c in $(git rev-list "$BASE..$HEAD"); do
+            git log -1 --format=%B "$c" > "$RUNNER_TEMP/msg"
+            bash scripts/hooks/commit-msg "$RUNNER_TEMP/msg" || { echo "commit $c"; exit 1; }
+          done
+          echo "$PR_TITLE" > "$RUNNER_TEMP/msg"
+          bash scripts/hooks/commit-msg "$RUNNER_TEMP/msg"
   dependency-review:
     name: Dependency review
     # للمستودعات الخاصة: فعّل هذا المتغير فقط عند توفر GitHub Code Security.
@@ -88,7 +112,8 @@ jobs:
     needs: tested-tree
     if: always() && needs.tested-tree.outputs.verified != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Two apps now: the shared code's and the admin tests, two lints, two debug builds and the admin R8 build.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -105,10 +130,48 @@ jobs:
           node-version: '22'
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
+      # Three Android modules (owner, 2026-11-23): the shared code (:client), the drivers' app (:app) and the
+      # administration's app (:admin). Each one's tests run; :app's lint covers the shared code too; both apps are built.
+      # Every module's tests and lints run to the end and every failure is listed at once (owner 2026-12-05: one round
+      # found one failure, the next round the next; --continue reports them all). The job still fails on any.
       - name: Run deterministic Android checks
-        run: ./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+        run: >-
+          ./gradlew --no-daemon --continue :core:test :client:testDebugUnitTest :admin:testDebugUnitTest
+          :app:lintDebug :admin:lintDebug
+          :app:assembleDebug :app:assembleDebugAndroidTest :admin:assembleDebug :admin:assembleDebugAndroidTest
+      # The administration app's R8 full-mode shrink, as its signed release does, before any merge (review 2026-11-24:
+      # it ran for the first time on main otherwise). No signing key is needed for it.
+      - name: Shrink the administration release (R8)
+        if: ${{ !cancelled() }}
+        run: ./gradlew --no-daemon :admin:minifyReleaseWithR8
+      # The drivers' app too (audit 07 H-02): its services, remote engine and push are the most sensitive to R8. One app
+      # per step: two full-mode shrinks in one daemon is the workflow's memory peak.
+      - name: Shrink the drivers' release (R8)
+        if: ${{ !cancelled() }}
+        run: ./gradlew --no-daemon :app:minifyReleaseWithR8
+      # What R8 kept of the drivers' release, before any merge (audit 25 H-04: only the debug APK was checked in a PR).
+      - name: Check the drivers' R8 release carries no administration
+        if: ${{ !cancelled() }}
+        run: python3 scripts/check_driver_apk.py --dex app/build/intermediates/dex/release/minifyReleaseWithR8
       - name: Run admin regression tests
+        if: ${{ !cancelled() }}
         run: node --test admin/tests/admin-static.test.mjs
+      # Names defined in both modules, Arabic and English keys and placeholders, and aapt2's own compile (audit 07 M-01).
+      - name: Check the resources
+        if: ${{ !cancelled() }}
+        run: python3 scripts/resource_check.py
+      # Imports nothing uses, in every module (Gemini 279 #85: two came back after the cleanup with no check in CI).
+      - name: Check for unused imports
+        if: ${{ !cancelled() }}
+        run: python3 scripts/unused_imports_check.py
+      # The built artefact itself, not only its sources: nothing of the administration app is inside the drivers' APK.
+      - name: Check the drivers' APK carries no administration
+        if: ${{ !cancelled() }}
+        run: python3 scripts/check_driver_apk.py app/build/outputs/apk/debug/*.apk
+      # And the administration APK's merged manifest ships no push, transport or drivers' component (audit 05 I-04).
+      - name: Check the administration APK's manifest
+        if: ${{ !cancelled() }}
+        run: python3 scripts/check_admin_apk.py admin/build/outputs/apk/debug/*.apk
       - name: Upload debug APK and validation reports
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
@@ -118,15 +181,33 @@ jobs:
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/androidTest/debug/*.apk
             app/build/reports/lint-results-*.txt
-            app/build/reports/tests/*/index.html
+            client/build/reports/tests/*/index.html
+            admin/build/reports/lint-results-*.txt
+            admin/build/reports/tests/*/index.html
             core/build/reports/tests/*/index.html
           if-no-files-found: warn
           retention-days: 14
+          compression-level: 0
+      # The administration's debug APK only for its emulator run, kept one day (audit 07 C-02): it names every admin
+      # function and screen, and the repository is public while CI runs.
+      - name: Upload the administration debug APK for its screen test
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sabbaq-admin-debug-${{ github.sha }}
+          path: |
+            admin/build/outputs/apk/debug/*.apk
+            admin/build/outputs/apk/androidTest/debug/*.apk
+          if-no-files-found: error
+          retention-days: 1
           compression-level: 0
 
   ui-smoke:
     name: Native Android screens (${{ matrix.suite }})
     needs: [tested-tree, verify]
+    # Deleting this run's administration debug APK once its screens ran (audit 25 C-04, owner 2026-12-01).
+    permissions:
+      contents: read
+      actions: write
     if: >-
       always() && needs.tested-tree.outputs.verified != 'true' &&
       needs.verify.result == 'success'
@@ -139,6 +220,14 @@ jobs:
         include:
           - suite: screens
             command: python3 scripts/android_ui_smoke.py --apk ci-input/app/build/outputs/apk/debug/app-debug.apk --package app.sabbaq.driver.debug --out ui-screenshots/screens
+          # The administration app starts and draws its sign-in page (review 2026-11-24: launched nowhere before).
+          - suite: admin
+            # Then its own screens driven on the same emulator (Gemini 279 #95: AdminFlowTest).
+            command: >-
+              python3 scripts/admin_ui_smoke.py --apk ci-input/admin/build/outputs/apk/debug/admin-debug.apk --package app.sabbaq.admin.debug --out ui-screenshots/admin &&
+              python3 scripts/android_flow_tests.py --apk ci-input/admin/build/outputs/apk/debug/admin-debug.apk
+              --test-apk ci-input/admin/build/outputs/apk/androidTest/debug/admin-debug-androidTest.apk --package app.sabbaq.admin.debug
+              --out ui-screenshots/admin-flows
           - suite: flows
             command: python3 scripts/android_flow_tests.py --apk ci-input/app/build/outputs/apk/debug/app-debug.apk --test-apk ci-input/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk --out ui-screenshots/flow-tests
     steps:
@@ -154,6 +243,12 @@ jobs:
         with:
           name: sabbaq-validation-${{ github.sha }}
           path: ci-input
+      - name: Download the administration debug APK
+        if: matrix.suite == 'admin'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: sabbaq-admin-debug-${{ github.sha }}
+          path: ci-input/admin/build/outputs/apk
       - name: Configure emulator acceleration when KVM is available
         run: |
           if [[ -e /dev/kvm ]]; then
@@ -177,7 +272,7 @@ jobs:
           key: avd-35-google_apis-x86_64-pixel_6-2048M-v1
       - name: Create emulator snapshot
         if: steps.avd-cache.outputs.cache-hit != 'true'
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d0 # v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 35
           target: google_apis
@@ -202,6 +297,18 @@ jobs:
           disable-animations: true
           emulator-options: ${{ runner.environment == 'self-hosted' && '-accel off ' || '' }}-no-window -gpu swiftshader_indirect -no-snapshot-save -noaudio -no-boot-anim -camera-back none -camera-front none
           script: ${{ matrix.command }}
+      # The administration app is the owner's alone: its debug APK leaves the artifacts once its screens passed (audit 25
+      # C-04: it stayed a day). Kept on a failure, so the admin suite can be re-run alone.
+      - name: Delete the administration debug APK
+        if: matrix.suite == 'admin' && success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          NAME: sabbaq-admin-debug-${{ github.sha }}
+        run: |
+          ids=$(gh api "repos/$REPO/actions/runs/$RUN_ID/artifacts" --paginate --jq ".artifacts[] | select(.name == \"$NAME\") | .id")
+          for id in $ids; do gh api -X DELETE "repos/$REPO/actions/artifacts/$id"; done
       - name: Preserve native screenshots and launch evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -249,7 +356,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:16
+        image: postgres:16@sha256:07abc3f43c9395b0bdbbab36bc25ddb0e8d83cd4fcafb5fb7d6abe14ff156dd8
         env:
           POSTGRES_DB: postgres
           POSTGRES_PASSWORD: postgres
@@ -269,6 +376,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: v2.1.4
+      - name: Edge function tests
+        run: bash scripts/edge_function_test.sh
       - name: Run bootstrap
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/bootstrap.sql
       - name: Run migrations
@@ -296,7 +408,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/device_transfer_test.sql
 
   build-release:
-    name: Build signed release APK and AAB
+    name: Build signed release APKs
     needs: [tested-tree, verify, database-tests, ui-smoke]
     # لا تُتاح الأسرار في PR؛ كما يلزم أن يكون المصدر فرعاً مسمّى صراحةً.
     # Builds only when this exact tree passed every check: here, or in its pull request.
@@ -304,9 +416,8 @@ jobs:
       always() && !cancelled() &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') &&
-      needs.tested-tree.result == 'success' &&
       needs.database-tests.result == 'success' &&
-        (needs.tested-tree.outputs.verified == 'true' ||
+        ((needs.tested-tree.result == 'success' && needs.tested-tree.outputs.verified == 'true') ||
         (needs.verify.result == 'success' && needs.ui-smoke.result == 'success'))
     environment: production
     runs-on: ubuntu-latest
@@ -337,9 +448,6 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
-          if [[ -z "${GOOGLE_WEB_CLIENT_ID:-}" ]]; then
-            GOOGLE_WEB_CLIENT_ID="1020844982029-08j86skm4iroolntbu3guhda1m9km4lt.apps.googleusercontent.com"
-          fi
           for required in KEYSTORE_BASE64 SUPABASE_URL SUPABASE_ANON_KEY GOOGLE_WEB_CLIENT_ID SABBAQ_KEYSTORE_PASSWORD SABBAQ_KEY_ALIAS SABBAQ_KEY_PASSWORD; do
             if [[ -z "${!required:-}" ]]; then
               echo "::error title=Missing release configuration::${required} is required for a signed release."
@@ -352,10 +460,17 @@ jobs:
           test -s "$keystore_path"
           keytool -list -keystore "$keystore_path" -storepass "$SABBAQ_KEYSTORE_PASSWORD" -alias "$SABBAQ_KEY_ALIAS" >/dev/null
           printf 'SABBAQ_KEYSTORE=%s\n' "$keystore_path" >> "$GITHUB_ENV"
+      # One build moment for both apps (audit 07 H-03): each Gradle run read the clock, so the two APKs of one commit got
+      # different version codes and the shared module was compiled twice.
+      - name: Fix the build moment
+        run: printf 'SABBAQ_BUILD_EPOCH_MS=%s000' "$(date +%s)" >> "$GITHUB_ENV" && echo >> "$GITHUB_ENV"
       - name: Run release configuration preflight
-        run: ./gradlew --no-daemon :app:verifyReleaseConfiguration
-      - name: Build signed release artifacts
+        run: ./gradlew --no-daemon :app:verifyReleaseConfiguration :admin:verifyReleaseConfiguration
+      # One app per step: two R8 full-mode builds in one daemon is the memory peak of the whole workflow.
+      - name: Build signed drivers' release
         run: ./gradlew --no-daemon :app:assembleRelease
+      - name: Check the drivers' release carries no administration
+        run: python3 scripts/check_driver_apk.py app/build/outputs/apk/release/*.apk
       - name: Upload APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -363,3 +478,27 @@ jobs:
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
+      # After the drivers' APK is kept: a failure in the administration build never loses the drivers' release.
+      - name: Build signed administration release
+        run: ./gradlew --no-daemon :admin:assembleRelease
+      - name: Check the administration release's manifest
+        run: python3 scripts/check_admin_apk.py admin/build/outputs/apk/release/*.apk
+      # The administration app goes to the owner only (owner, 2026-11-23): this artifact, never the public releases
+      # bucket. The repository is public while CI runs, so the APK is encrypted to the owner's certificate first and
+      # only the encrypted file is uploaded (audit 25 H-06); scripts/decrypt_admin_apk.py opens it with the key kept
+      # outside the repository. It is kept 3 days.
+      - name: Encrypt administration APK
+        run: |
+          set -euo pipefail
+          for apk in admin/build/outputs/apk/release/*.apk; do
+            openssl cms -encrypt -binary -aes-256-cbc -in "$apk" -out "$apk.cms" -outform DER config/admin-apk-recipient.pem
+            rm -f "$apk"
+          done
+          ls admin/build/outputs/apk/release/*.apk.cms
+      - name: Upload administration APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sabbaq-admin-apk-${{ github.sha }}
+          path: admin/build/outputs/apk/release/*.apk.cms
+          if-no-files-found: error
+          retention-days: 3

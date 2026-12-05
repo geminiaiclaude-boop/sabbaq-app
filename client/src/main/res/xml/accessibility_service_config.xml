@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeWindowsChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault|flagReportViewIds|flagRetrieveInteractiveWindows"
+    android:canRetrieveWindowContent="true"
+    android:canPerformGestures="true"
+    android:isAccessibilityTool="false"
+    android:settingsActivity="app.sabbaq.ui.MainActivity"
+    android:packageNames="ee.mtakso.driver,me.com.easytaxista,com.PetraRide_Captain,com.petraride_captain"
+    android:description="@string/accessibility_service_description"
+    android:notificationTimeout="0" />

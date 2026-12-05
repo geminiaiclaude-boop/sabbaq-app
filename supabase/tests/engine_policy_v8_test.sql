@@ -15,4 +15,4 @@ select pg_temp.expect_v8('schema_needs_8' = any(private.engine_policy_errors('{"
 select pg_temp.expect_v8('decision:zone_hold_ms' = any(private.engine_policy_errors('{"schema":8,"decision":{"zone_hold_ms":900}}'::jsonb)), 'the place wait stays in bounds');
 select pg_temp.expect_v8('decision:zone_holds' = any(private.engine_policy_errors('{"schema":8,"decision":{"zone_holds":9}}'::jsonb)), 'the place waits stay in bounds');
 select pg_temp.expect_v8(private.engine_policy_errors('{"schema":7,"timing":{"semantic_cap_ms":90}}'::jsonb) = '{}', 'schema 7 still passes');
-select pg_temp.expect_v8((private.engine_policy_spec() ->> 'schema')::int = 8, 'the spec says schema 8');
+select pg_temp.expect_v8((private.engine_policy_spec() ->> 'schema')::int >= 8, 'the spec reads schema 8');

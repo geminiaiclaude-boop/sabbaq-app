@@ -36,14 +36,59 @@ class ScreenProfilesTest {
         "price":{"find":[{"in":"accept"}],"take":"currency_number","range":[1,800]},
         "minutes":{"find":[{"contains":"يبعد"}],"take":"number","range":[0,120]}}]}"""
 
+    /**
+     * 2026-11-19: v3/v4's marker «يبعُد دقائق» (written from field samples, whose whitespace is folded) never matched a
+     * phone: Jeeny's empty minutes value leaves two spaces. Whitespace is folded on both sides now.
+     */
+    @Test fun a_marker_matches_the_live_text_whatever_its_spacing() {
+        fun screen(minutesLine: String) = FakeNode(className = "android.widget.FrameLayout", rect = Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode(text = minutesLine, rect = Bounds(60, 1300, 1020, 1360)),
+            FakeNode(text = "قبول العرض", rect = Bounds(100, 2200, 980, 2290)),
+            FakeNode(text = "⃁ 12.73", rect = Bounds(60, 1500, 600, 1560)),
+        ))
+        val p = policy("""{"schema":5,"profiles":[{"id":"no_minutes","app":"jeeny","mode":"live",
+            "when":[{"starts":"قبول العرض"},{"text":"يبعُد  دقائق"}],"accept":{"find":[{"text":"قبول العرض"}]}}]}""").getOrThrow()
+        for (line in listOf("يبعُد دقائق", "يبعُد  دقائق", "يبعُد\nدقائق", "يبعُد \u2068\u2069 دقائق")) {
+            val read = ScreenProfiles.read(p.profiles, RideApp.JEENY, "24.1.0", screen(line), 2400, EngineConfig().lexicon().currency, p.tap)
+            assertNotNull("the marker matches «$line»", read)
+            assertNotNull(read!!.accept)
+        }
+        assertNull("still no match for another text", ScreenProfiles.read(p.profiles, RideApp.JEENY, "24.1.0", screen("يبعُد 5 كم"), 2400, EngineConfig().lexicon().currency, p.tap))
+    }
+
+    /** Audit H-6 (2026-11-24): «in»: "accept" with another condition passes that condition too. */
+    @Test fun in_accept_with_other_conditions_meets_them_all() {
+        val screen = FakeNode(className = "android.widget.FrameLayout", rect = Bounds(0, 0, 1080, 2400), children = listOf(
+            FakeNode(text = "⃁ 25.50", rect = Bounds(60, 1500, 600, 1560)),
+            FakeNode(text = "قبول 5 دقائق", rect = Bounds(100, 2200, 980, 2290)),
+        ))
+        val p = policy("""{"schema":5,"profiles":[{"id":"x","app":"jeeny","mode":"live","when":[{"starts":"قبول"}],
+            "accept":{"find":[{"starts":"قبول"}]},
+            "price":{"find":[{"in":"accept","contains":"ر.س"},{"contains":"⃁"}],"take":"number","range":[1,800]}}]}""").getOrThrow()
+        val read = ScreenProfiles.read(p.profiles, RideApp.JEENY, "24.1.0", screen, 2400, EngineConfig().lexicon().currency, p.tap)
+        assertEquals("the label holds no «ر.س»: the fare is the card's, not the label's 5", 25.50, read!!.price!!, 1e-9)
+    }
+
+    /** Audit M-12: a removal on a list with no built-in entries is no emptied list. */
+    @Test fun a_removal_on_the_extra_packages_list_keeps_the_policy() {
+        assertTrue(policy("""{"schema":6,"lists":{"apps.jeeny_packages":{"remove":["me.com.easytaxista.old"]}}}""").isSuccess)
+        val all = EnginePolicy.LISTS.getValue("jeeny.accept").base.joinToString(",", "[", "]") { "\"" + it + "\"" }
+        assertTrue("a list with built-in entries still may not be emptied",
+            policy("{\"schema\":1,\"lists\":{\"jeeny.accept\":{\"remove\":" + all + "}}}").isFailure)
+    }
+
     @Test fun the_card_is_never_the_tap_target_and_the_climb_is_the_servers() {
         val root = card()
         val label = (root.child(0)!!.child(2)!!.child(0))!!
         // A tall clickable parent is the card: the tap stays on the label.
         assertSame(label, ScreenProfiles.target(label, climb = 3, share = 0.25, height = 2400))
-        // The server may allow it (the old behaviour) or forbid climbing at all.
+        // The server may allow it (the old behaviour) or stop the climb at the direct parent.
         assertSame(root.child(0), ScreenProfiles.target(label, climb = 3, share = 1.0, height = 2400))
         assertSame(label, ScreenProfiles.target(label, climb = 0, share = 1.0, height = 2400))
+        // The climb counts the parents above the direct one: a clickable direct parent is the control even at 0.
+        val text = FakeNode(text = "قبول", rect = Bounds(100, 2200, 980, 2290))
+        val control = FakeNode(className = "android.view.View", isClickable = true, rect = Bounds(80, 2180, 1000, 2310), children = listOf(text))
+        assertSame(control, ScreenProfiles.target(text, climb = 0, share = 0.25, height = 2400))
         assertFalse(ScreenProfiles.parentAllowed(root.child(0), 0.25, 2400))
     }
 
@@ -95,7 +140,7 @@ class ScreenProfilesTest {
         val builtIn = RideApps.read(RideApp.JEENY, card(), 2400, EngineConfig(), null, { 0L }, minutesSettled = true)
         assertEquals(builtIn?.price, ride?.price)
         assertNotNull(what)
-        assertTrue(what!!, what == "agree" || what!!.startsWith("differ:"))
+        assertTrue(what!!, what!!.startsWith("agree") || what!!.startsWith("differ:"))
     }
 
     @Test fun a_profile_that_finds_no_accept_leaves_the_built_in_reader_alone() {

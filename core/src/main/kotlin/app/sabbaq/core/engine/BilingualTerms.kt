@@ -35,6 +35,28 @@ object BilingualTerms {
         listOf("حائل", "hail"),
         listOf("جازان", "jazan", "jizan"),
         listOf("نجران", "najran"),
+        // Audit 08 UPG-10: the cities and landmarks drivers write in both markets, Jordan's included. Matched as whole
+        // words only, like every other-language form, so «park» never catches «parking» nor «salt» «basalt».
+        listOf("الجبيل", "jubail"),
+        listOf("القطيف", "qatif"),
+        listOf("الدرعية", "diriyah"),
+        listOf("خميس مشيط", "khamis mushait"),
+        listOf("عمان", "amman"),
+        listOf("إربد", "irbid"),
+        listOf("الزرقاء", "zarqa"),
+        listOf("العقبة", "aqaba"),
+        listOf("مادبا", "madaba"),
+        listOf("السلط", "salt"),
+        listOf("مول", "mall"),
+        listOf("سوق", "souq", "souk", "market"),
+        listOf("حديقة", "park"),
+        listOf("شاطئ", "beach"),
+        listOf("برج", "tower"),
+        listOf("ملعب", "stadium"),
+        listOf("وزارة", "ministry"),
+        listOf("محكمة", "court"),
+        listOf("كلية", "college"),
+        listOf("مدرسة", "school"),
     )
 
     /** The built-in groups alone. */
@@ -64,11 +86,41 @@ object BilingualTerms {
             val group = index[key] ?: (if (key.startsWith("ال")) index[key.removePrefix("ال")] else index["ال$key"])
             return if (group == null) setOf(key) else group + key
         }
+
+        /**
+         * A keyword of several words, every one of them a known term (audit 08 UPG-10): «مطار جدة» is in
+         * «King Abdulaziz International Airport, Jeddah» when each part stands there as whole words in one of its
+         * forms, in any order. A part that is not a known term (a proper name, «مطار الملك خالد») makes it false: the
+         * keyword is then matched as the driver wrote it, never widened to «airport» alone. [spaced] is
+         * " " + [words] + " " of the address; [keyword] is folded.
+         */
+        fun compoundIn(spaced: String, keyword: String): Boolean {
+            val parts = words(keyword).split(' ').filter { it.isNotEmpty() && it !in CONNECTORS }
+            if (parts.size < 2) return false
+            var i = 0
+            var terms = 0
+            while (i < parts.size) {
+                // The longest known phrase from here («خميس مشيط» is one term, not two words).
+                val span = (minOf(3, parts.size - i) downTo 1).firstOrNull { n -> known(parts.subList(i, i + n).joinToString(" ")) } ?: return false
+                val forms = expand(parts.subList(i, i + span).joinToString(" "))
+                if (forms.none { wholeWordIn(spaced, it) }) return false
+                terms++
+                i += span
+            }
+            return terms >= 2
+        }
+
+        private fun known(term: String): Boolean = expand(term).size > 1
     }
+
+    /** Words that join the parts of a place name without being one («مطار في جدة», «port of Jeddah»). */
+    private val CONNECTORS = setOf("of", "in", "the", "at", "في", "قرب")
+
+    private val SPACES = Regex("\\s+")
 
     /** [folded] with every character that is not a letter or a digit as one space. */
     fun words(folded: String): String =
-        folded.map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").trim().replace(Regex("\\s+"), " ")
+        folded.map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").trim().replace(SPACES, " ")
 
     /**
      * True when [term] stands as whole words in [spaced] (" " + [words] + " "), with or without the Arabic article

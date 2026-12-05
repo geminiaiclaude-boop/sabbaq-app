@@ -28,6 +28,8 @@ data class DeviceHealth(
     val standbyRestricted: Boolean = false,
     /** Below the administration's minimum version: offers are not accepted until updated. */
     val updateRequired: Boolean = false,
+    /** The server itself refused the licence (banned, expired, another device), not a lease left unrenewed. */
+    val licenseRevoked: Boolean = false,
 ) {
     fun primaryIssue(): String = when {
         !accessibilityEnabled -> "a11y_disabled"
@@ -36,8 +38,9 @@ data class DeviceHealth(
         !targetInstalled && targetUnknownPackage -> "target_unknown_package"
         !targetInstalled -> "target_not_installed"
         !signedIn -> "signed_out"
-        // Without network the 15-minute license lease cannot be renewed, so an invalid license
-        // while offline is a connectivity problem, not a subscription one.
+        // The server's own refusal is the reason whatever the network does now; an invalid licence otherwise while
+        // offline is a connectivity problem (rule 1.6: the paid period is kept without the server, network/LicenseLease.kt).
+        !licenseValid && licenseRevoked -> "license_invalid"
         !networkAvailable -> "offline"
         !licenseValid -> "license_invalid"
         updateRequired -> "update_required"

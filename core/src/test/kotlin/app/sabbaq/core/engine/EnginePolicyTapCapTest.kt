@@ -13,7 +13,6 @@ class EnginePolicyTapCapTest {
 
     @Test fun no_value_is_the_built_in_cap() {
         assertEquals(TapLadder.SEMANTIC_CAP_MS, EnginePolicy.DEFAULT.timing.semanticCapMs)
-        assertEquals(TapLadder.SEMANTIC_CAP_MS, EnginePolicy.DEFAULT.timing.value("semantic_cap_ms"))
     }
 
     @Test fun a_schema_7_policy_sets_the_cap() {

@@ -16,6 +16,9 @@ create or replace function pg_temp.ev(p_driver text, p_stage text, p_reason text
 $$;
 
 reset role;
+-- The self-repair runs with no signed-in user (the writer and the skill use the service key): no account left set by an
+-- earlier file in the same run (0136 refuses an autoheal note from a signed-in caller).
+select set_config('request.jwt.claim.sub', '', false);
 delete from public.engine_policies;
 delete from private.autoheal_log;
 insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
@@ -34,6 +37,13 @@ insert into public.drivers (id, full_name, status, trial_until) values
 update public.drivers set created_at = now() - interval '10 days', device_id = 'ah-device-' || right(id::text, 1) where id::text like '58000000-%';
 update public.drivers set device_id = 'ah-device-1' where id = '58000000-0000-0000-0000-000000000004';
 update public.drivers set created_at = now() - interval '1 day' where id = '58000000-0000-0000-0000-000000000005';
+
+-- 0168: two of six taps confirmed on two phones is chance, not a broken screen (the 2026-12-01 false request).
+select pg_temp.ev('58000000-0000-0000-0000-000000000001', 'CLICK_RESULT', 'semantic', 4, 'ep0');
+select pg_temp.ev('58000000-0000-0000-0000-000000000001', 'CONFIRMATION_CONFIRMED', 'post_click_confirmed', 2, 'ep0');
+select pg_temp.ev('58000000-0000-0000-0000-000000000002', 'CLICK_RESULT', 'semantic', 2, 'ep0');
+select pg_temp.expect_ah(private.autoheal_job() = 'healthy', 'two of six confirmed asks for no repair');
+delete from public.offer_telemetry_events where ingested_by::text like '58000000-%';
 
 -- A driver without access breaking things is no signal.
 select pg_temp.ev('58000000-0000-0000-0000-000000000003', 'CLICK_RESULT', 'gesture', 50, 'ep0');

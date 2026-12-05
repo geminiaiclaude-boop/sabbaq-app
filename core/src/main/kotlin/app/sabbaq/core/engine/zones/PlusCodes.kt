@@ -17,11 +17,20 @@ object PlusCodes {
     private val PLUS = Regex(
         "(?<![23456789CFGHJMPQRVWXcfghjmpqrvwx+])([23456789CFGHJMPQRVWXcfghjmpqrvwx]{2,8}\\+[23456789CFGHJMPQRVWXcfghjmpqrvwx]{2,3})(?![23456789CFGHJMPQRVWXcfghjmpqrvwx])",
     )
-    private val NATIONAL = Regex("(?<![A-Za-z0-9])([A-Za-z]{4}[0-9]{4})(?![A-Za-z0-9])")
+    // Capital letters, as the National Address and every map writes the short code («RRRD2929», «JIMA4657»): a word and
+    // a number («Exit2030», «Gate1234») was read as a code and dropped the place found by name (audit A2-16).
+    private val NATIONAL = Regex("(?<![A-Za-z0-9])([A-Z]{4}[0-9]{4})(?![A-Za-z0-9])")
 
     /** The national short address in [text], lower-cased (`ja.connect` regex group 1). */
     fun nationalCode(text: String?): String? =
-        text?.takeIf { it.isNotBlank() }?.let { NATIONAL.find(it)?.groupValues?.get(1)?.lowercase() }
+        text?.takeIf { it.isNotBlank() }?.let { t ->
+            NATIONAL.findAll(t).map { it.groupValues[1] }.firstOrNull { it.take(4) !in NOT_A_CODE }?.lowercase()
+        }
+
+    // English words a sign writes in capitals before a number: «GATE1234», «EXIT2030» are no national address (audit 27
+    // M-06). A real code's four letters are a region and city abbreviation, never one of these.
+    private val NOT_A_CODE = setOf("EXIT", "GATE", "DOOR", "UNIT", "ROOM", "SHOP", "FLAT", "TOWR", "TOWER", "BLDG", "VILA",
+        "VILLA", "HALL", "ZONE", "AREA", "PARK", "LANE", "ROAD", "PLOT", "LEVL", "FLOR", "WING", "BLOK", "BOOT", "CODE")
 
     /**
      * `ja.connect`: the first Plus Code in [text] that decodes to an area no wider than 250 m;
@@ -45,7 +54,7 @@ object PlusCodes {
     private class Area(val lat: Double, val lng: Double, val latHalf: Double, val lngHalf: Double) {
         fun radiusM(): Double {
             val y = latHalf * 110540.0
-            val x = cos(Math.toRadians(lat)) * lngHalf * 111320.0
+            val x = cos(app.sabbaq.core.Num.toRadians(lat)) * lngHalf * 111320.0
             return sqrt(x * x + y * y)
         }
     }
@@ -66,7 +75,12 @@ object PlusCodes {
         return first < 180 && second < 360
     }
 
-    private fun isShort(code: String): Boolean = isValid(code) && code.indexOf('+') in 1..7
+    /**
+     * A short code as maps write it: 4 or 6 characters before «+» and a letter among them (audit 27 H-03: «25+45» and
+     * «24+99» on a card are sums or times, and were read as a 15 m point near the driver).
+     */
+    private fun isShort(code: String): Boolean =
+        isValid(code) && code.indexOf('+') in setOf(4, 6) && code.any { it.isLetter() } && code.length - code.indexOf('+') - 1 >= 2
 
     /** Decodes a full code to the centre of its area. */
     private fun decode(code: String): Area? {
@@ -106,15 +120,16 @@ object PlusCodes {
         else if (refLat - lat > half && lat + resolution <= 90.0) lat += resolution
         var lng = area.lng
         if (lng - refLng > half) lng -= resolution else if (refLng - lng > half) lng += resolution
+        // Back into −180…180 after the shift across the antimeridian (audit A2-16).
+        if (lng > 180.0) lng -= 360.0 else if (lng < -180.0) lng += 360.0
         return Area(lat, lng, area.latHalf, area.lngHalf)
     }
 
     /** The first ten digits (with '+') of the code for a point (`ja.connect` prefix builder). */
     private fun encodePairs(latIn: Double, lngIn: Double): String {
         var lat = latIn.coerceIn(-90.0, 90.0) + 90.0
-        var lngN = lngIn
-        while (lngN >= 180.0) lngN -= 360.0
-        while (lngN < -180.0) lngN += 360.0
+        // Wrapped by remainder, not by a loop: an infinite longitude never ends a loop (audit M-13).
+        val lngN = ((lngIn + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
         var lng = lngN + 180.0
         val sb = StringBuilder()
         var res = 20.0

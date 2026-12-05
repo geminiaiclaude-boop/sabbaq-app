@@ -1,20 +1,5 @@
--keepattributes *Annotation*, InnerClasses, Signature, EnclosingMethod
--dontnote kotlinx.serialization.**
-
--keepclassmembers @kotlinx.serialization.Serializable class ** {
-    *** Companion;
-    kotlinx.serialization.KSerializer serializer(...);
-}
--keepclasseswithmembers class **$$serializer { *; }
--keep,includedescriptorclasses class app.sabbaq.**$$serializer { *; }
--keepclassmembers class app.sabbaq.** {
-    *** Companion;
-}
-
--dontwarn okhttp3.internal.platform.**
--dontwarn org.conscrypt.**
--dontwarn org.bouncycastle.**
--dontwarn org.openjsse.**
+# The shared code's keep rules (serialization, the network library's warnings) come from client/consumer-rules.pro,
+# which the build applies to every app that ships :client (audit 07 N-05: they were copied here word for word).
 
 # --- Reverse-engineering resistance (owner, 2026-11-06) ---
 # Let R8 rename past access modifiers and flatten the package tree, so the decompiled result keeps
@@ -32,9 +17,15 @@
     public static void checkFieldIsNotNull(...);
 }
 
-# Line numbers stay so a crash can be located with the build's mapping file; source names do not.
+# Line numbers and file names stay: an engine error reported from a driver's phone names its file and line
+# (ErrorWhere) with no mapping file, which CI does not keep (owner 2026-11-17: the fix is remote, and this build is the
+# last update). The engine's classes keep their names for the same reason; the engine itself is published as readable
+# JavaScript (docs/REMOTE_ENGINE_CODE.md), so renaming it here would hide nothing.
 -keepattributes SourceFile,LineNumberTable
--renamesourcefileattribute SourceFile
+-keepnames class app.sabbaq.core.engine.** { *; }
+-keepnames class app.sabbaq.service.engine.** { *; }
+-keepnames class app.sabbaq.service.SabbaqA11yService { *; }
+-keepnames class app.sabbaq.fleet.RemoteEngine* { *; }
 
 # Drop every android.util.Log call from the release: no log statements survive to narrate the code,
 # and nothing the app logs can leak on a shipped build. These methods have no side effects to keep.

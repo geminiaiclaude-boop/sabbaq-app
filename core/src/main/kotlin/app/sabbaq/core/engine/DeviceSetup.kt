@@ -172,43 +172,64 @@ object DeviceSetup {
 
     /** This policy's words for the phone's settings screens (built in: the lists above). */
     class Words(p: EnginePolicy) {
-        val NO_RESTRICTIONS = p.list("setup.no_restrictions")
-        val BACKGROUND = p.list("setup.background")
-        val BACKGROUND_TEXT = p.list("setup.background_text")
-        val AUTO_LAUNCH = p.list("setup.auto_launch")
-        val AUTOSTART_WORDS = p.list("setup.autostart")
-        val VIVO_POWER = p.list("setup.vivo_power")
-        val QUICK_FREEZE = p.list("setup.quick_freeze")
-        val CLEANUP_LABELS = p.list("setup.cleanup")
-        val NEVER_SLEEPING = p.list("setup.never_sleeping")
-        val MEMORY_EXCLUDED = p.list("setup.memory_excluded")
-        val APP_LAUNCH = p.list("setup.app_launch")
-        val MANUAL_SHEET = p.list("setup.manual_sheet")
-        val BATTERY_ENTRY = p.list("setup.battery_entry")
-        val BATTERY_MENU = p.list("setup.battery_menu")
-        val APPS_MENU = p.list("setup.apps_menu")
-        val PICKER = p.list("setup.picker")
-        val VIVO_BATTERY_MENU = p.list("setup.vivo_battery_menu")
-        val SPECIAL_ACCESS = p.list("setup.special_access")
-        val TOOLBOX = p.list("setup.toolbox")
-        val MAIN_MENU = p.list("setup.main_menu")
-        val MEMORY_MENU = p.list("setup.memory_menu")
+        val NO_RESTRICTIONS = p.words("setup.no_restrictions")
+        val BACKGROUND = p.words("setup.background")
+        val BACKGROUND_TEXT = p.words("setup.background_text")
+        val AUTO_LAUNCH = p.words("setup.auto_launch")
+        val AUTOSTART_WORDS = p.words("setup.autostart")
+        val VIVO_POWER = p.words("setup.vivo_power")
+        val QUICK_FREEZE = p.words("setup.quick_freeze")
+        val CLEANUP_LABELS = p.words("setup.cleanup")
+        val NEVER_SLEEPING = p.words("setup.never_sleeping")
+        val MEMORY_EXCLUDED = p.words("setup.memory_excluded")
+        val APP_LAUNCH = p.words("setup.app_launch")
+        val MANUAL_SHEET = p.words("setup.manual_sheet")
+        val BATTERY_ENTRY = p.words("setup.battery_entry")
+        val BATTERY_MENU = p.words("setup.battery_menu")
+        val APPS_MENU = p.words("setup.apps_menu")
+        val PICKER = p.words("setup.picker")
+        val VIVO_BATTERY_MENU = p.words("setup.vivo_battery_menu")
+        val SPECIAL_ACCESS = p.words("setup.special_access")
+        val TOOLBOX = p.words("setup.toolbox")
+        val MAIN_MENU = p.words("setup.main_menu")
+        val MEMORY_MENU = p.words("setup.memory_menu")
     }
 
-    private class Item(val node: UiNode, val label: String, val toggle: Boolean?, val cy: Int)
+    private class Item(val node: UiNode, val label: String, val toggle: Boolean?, val cy: Int, val cx: Int = 0)
 
-    private class Screen(private val items: List<Item>, private val appNames: List<String>, val w: Words) {
-        private val app = items.filter { i -> appNames.any { it in i.label } }
+    private class Screen(private val items: List<Item>, private val appNames: List<String>, val w: Words, private val screenHeight: Int = 2400) {
+        private val app = items.filter { i -> appNames.any { isAppLabel(i.label, it) } }
         val hasApp get() = app.isNotEmpty()
         val hasToggle get() = items.any { it.toggle != null }
         val picker get() = hasAny(w.PICKER)
         fun hasAny(words: List<String>) = items.any { i -> words.any { it in i.label } }
 
-        private fun toggleNear(cy: Int): Boolean? = items.filter { it.toggle != null && kotlin.math.abs(it.cy - cy) <= ROW_PX }
-            .minByOrNull { kotlin.math.abs(it.cy - cy) }?.toggle
+        /**
+         * The switch of [label]'s row: the one inside the label's row container (its nearest ancestor of at most a fifth of
+         * the screen that holds a switch), whatever the density; else the nearest within [ROW_PX] (scaled with the screen
+         * from 2400 px), as before. A two-line row on a dense screen put the label's centre farther than 48 px from its switch.
+         */
+        private fun toggleOf(label: Item): Boolean? {
+            label.toggle?.let { return it }
+            var a = runCatching { label.node.parent() }.getOrNull()
+            var hops = 0
+            while (a != null && hops++ < 4) {
+                val b = runCatching { a.bounds() }.getOrNull()
+                if (b == null || b.bottom - b.top > screenHeight / 5) break
+                items.filter { it.toggle != null && it !== label && it.cy in b.top..b.bottom && it.cx in b.left..b.right }
+                    .minByOrNull { kotlin.math.abs(it.cy - label.cy) }?.let { return it.toggle }
+                a = runCatching { a!!.parent() }.getOrNull()
+            }
+            return toggleNear(label.cy)
+        }
 
-        fun isOn(labels: List<String>): Boolean? = items.filter { i -> labels.any { it in i.label } }.firstNotNullOfOrNull { toggleNear(it.cy) }
-        fun appSwitch(): Boolean? = app.firstNotNullOfOrNull { toggleNear(it.cy) }
+        private fun toggleNear(cy: Int): Boolean? {
+            val row = (ROW_PX * (screenHeight / 2400.0).coerceAtLeast(1.0)).toInt()
+            return items.filter { it.toggle != null && kotlin.math.abs(it.cy - cy) <= row }.minByOrNull { kotlin.math.abs(it.cy - cy) }?.toggle
+        }
+
+        fun isOn(labels: List<String>): Boolean? = items.filter { i -> labels.any { it in i.label } }.firstNotNullOfOrNull { toggleOf(it) }
+        fun appSwitch(): Boolean? = app.firstNotNullOfOrNull { toggleOf(it) }
         fun selected(labels: List<String>) = items.any { i -> labels.any { it in i.label } && (i.node.isSelected || i.toggle == true) }
         fun autostartListOn() = appSwitch() == true && hasAny(w.AUTOSTART_WORDS + w.AUTO_LAUNCH)
         fun backgroundAllowed(): Boolean = isOn(w.BACKGROUND) ?: hasAny(w.BACKGROUND_TEXT)
@@ -216,7 +237,7 @@ object DeviceSetup {
         fun entry(words: List<String>, tried: Set<String>): Pair<String, UiNode>? {
             for (i in items) {
                 val text = i.label.trim()
-                if (text !in words || text in tried || toggleNear(i.cy) != null) continue
+                if (text !in words || text in tried || toggleOf(i) != null) continue
                 target(i.node)?.let { return text to it }
             }
             return null
@@ -239,6 +260,19 @@ object DeviceSetup {
         }
 
         companion object {
+            /**
+             * The app's own row: its name as the whole label, diacritics aside, or followed only by a non-letter («سبّاق
+             * (2.0.7)»). «سباق» inside another app's name («سباق السيارات») is a game's row, not Sabbaq's (audit A1-18).
+             */
+            fun isAppLabel(label: String, name: String): Boolean {
+                val l = plain(label); val n = plain(name)
+                if (n.isEmpty() || !l.startsWith(n)) return false
+                val rest = l.substring(n.length).trimStart()
+                return rest.isEmpty() || !rest.first().isLetter()
+            }
+
+            private fun plain(text: String): String = text.lowercase().trim().filterNot { it in '\u064b'..'\u0652' || it == '\u0670' }
+
             fun of(root: UiNode, appNames: List<String>, w: Words): Screen {
                 val out = ArrayList<Item>()
                 val queue = ArrayDeque<UiNode>().apply { addLast(root) }
@@ -249,11 +283,16 @@ object DeviceSetup {
                     val toggle = readToggle(n)
                     if (label.isNotEmpty() || toggle != null) {
                         val b = runCatching { n.bounds() }.getOrNull()
-                        if (b != null && !b.isEmpty) out += Item(n, label, toggle, b.centerY)
+                        if (b != null && !b.isEmpty) out += Item(n, label, toggle, b.centerY, b.centerX)
                     }
-                    for (i in 0 until n.childCount) runCatching { n.child(i) }.getOrNull()?.let { queue.addLast(it) }
+                    for (i in 0 until n.childCount) {
+                        if (queue.size >= NODE_BUDGET) break
+                        if (visited + queue.size >= NODE_BUDGET) break
+                        runCatching { n.child(i) }.getOrNull()?.let { queue.addLast(it) }
+                    }
                 }
-                return Screen(out, appNames.map { it.lowercase() }, w)
+                val height = runCatching { root.bounds().bottom }.getOrDefault(0).takeIf { it > 0 } ?: 2400
+                return Screen(out, appNames.map { it.lowercase() }, w, height)
             }
 
             private fun readToggle(n: UiNode): Boolean? {

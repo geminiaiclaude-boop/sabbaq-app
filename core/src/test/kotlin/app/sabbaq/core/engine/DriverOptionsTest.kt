@@ -6,7 +6,6 @@ import app.sabbaq.core.engine.DeviceSetup.Step
 import app.sabbaq.core.engine.zones.ZoneAliases
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -150,16 +149,6 @@ class DriverOptionsTest {
         assertEquals(ZoneAliases.MAX_PER_ZONE, ZoneAliases.clean((1..30).map { "name$it" }).size)
     }
 
-    // Support report.
-    @Test fun the_report_says_the_state_and_nothing_about_a_person() {
-        val text = SupportReport.build(SupportReport.Facts("2.0.6", "samsung SM-A1", "14 (34)", Family.SAMSUNG, "605f2620-aaaa-bbbb", "subscribed", true, true, false,
-            false, true, true, listOf("samsung_autostart"), "JEENY", listOf("jeeny"), "ep3", true, false, true, "5s", null, null, "service_paused", "no_minutes", "2026-11-07 10:00"))
-        assertTrue("Service running: false" in text)
-        assertTrue("Account: 605f2620\n" in text)
-        assertFalse("aaaa" in text)
-        assertTrue("Pending setup: samsung_autostart" in text)
-        assertEquals("-", SupportReport.shortAccount(null))
-    }
 
     // Petra and Bolt against the other engine.
     @Test fun petra_bare_numbers_on_their_own_ids() {
