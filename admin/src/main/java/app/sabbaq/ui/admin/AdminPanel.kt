@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -81,7 +82,7 @@ enum class PaymentsPart { REQUESTS, REVENUE, CODES, BANK, AGENTS }
 enum class CommsPart { SUPPORT, NOTIFICATIONS, ANNOUNCEMENTS, SOCIAL, ROAD_ALERTS }
 
 /** The sub-pages of «الإعدادات». */
-enum class SettingsPart { SWITCHES, OFFER, ENGINE, REFERRALS, RELEASES, PLACES, LEARNING, PROFILES, ADMINS, AUDIT }
+enum class SettingsPart { SWITCHES, SECURITY, OFFER, ENGINE, REFERRALS, RELEASES, PLACES, LEARNING, PROFILES, ADMINS, AUDIT }
 
 /** What one section asks another to open: a driver's diagnosis, a notification to one driver, a chat. */
 sealed interface AdminRequest {
@@ -368,6 +369,7 @@ private fun AdminWorkspace(session: AdminSession) {
             is HomeTarget.SupportId -> open(AdminRequest.DiagnoseSupportId(target.id))
             is HomeTarget.StatsCard -> { section = AdminSection.STATS; statsFocus = target.key }
             HomeTarget.StuckDrivers -> open(AdminRequest.OpenJourney(app.sabbaq.admin.DriverJourneys.ACTIVE))
+            HomeTarget.Security -> { section = AdminSection.SETTINGS; settingsPart = SettingsPart.SECURITY }
         }
     }
     // Only what the role can use (0124); a section asked for outside it shows the home page.
@@ -458,6 +460,11 @@ private fun AdminWorkspace(session: AdminSession) {
                             else stringResource(R.string.ad_role_line, AdminRoles.label(session.role), AdminRoles.describe(session.role)),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    // Lock now, from every section: one tap, where a lock is looked for (owner, 2026-12-05).
+                    androidx.compose.material3.IconButton(onClick = { session.lock(if (ar) "أُقفلت اللوحة." else "The panel is locked.") },
+                        modifier = Modifier.testTag("admin-lock-top")) {
+                        Icon(Icons.Outlined.Lock, contentDescription = stringResource(R.string.ad_lock_now))
+                    }
                 }
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
@@ -499,8 +506,7 @@ private fun AdminWorkspace(session: AdminSession) {
             // Each section and part keeps its saved drafts while another one is open (review admin #14, #19).
             val pages = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
             pages.SaveableStateProvider(shownSection.name) { when (shownSection) {
-                AdminSection.HOME -> AdminHomeSection(h, homeFailure, homeLoading, onRefresh = { homeReload++ }, go = go, role = session.role,
-                    onLockNow = { session.lock(if (ar) "أُقفلت اللوحة." else "The panel is locked.") })
+                AdminSection.HOME -> AdminHomeSection(h, homeFailure, homeLoading, onRefresh = { homeReload++ }, go = go, role = session.role)
                 AdminSection.STATS -> AdminStatsSection(session, go, focus = statsFocus, onFocused = { statsFocus = null })
                 AdminSection.DRIVERS -> AdminDriversSection(session, consume, open)
                 AdminSection.PAYMENTS -> Column(Modifier.fillMaxSize()) {
@@ -542,7 +548,7 @@ private fun AdminWorkspace(session: AdminSession) {
                 }
                 AdminSection.DIAGNOSIS -> AdminTelemetrySection(session, consume, open)
                 AdminSection.SETTINGS -> Column(Modifier.fillMaxSize()) {
-                    AdminSubTabs(listOf(SettingsPart.SWITCHES to stringResource(R.string.ad_switches_tab), SettingsPart.OFFER to stringResource(R.string.adm_sec_policy), SettingsPart.ENGINE to (stringResource(R.string.ad_remote_engine)), SettingsPart.REFERRALS to (stringResource(R.string.ad_referrals_2)),
+                    AdminSubTabs(listOf(SettingsPart.SWITCHES to stringResource(R.string.ad_switches_tab), SettingsPart.SECURITY to stringResource(R.string.ad_security_tab), SettingsPart.OFFER to stringResource(R.string.adm_sec_policy), SettingsPart.ENGINE to (stringResource(R.string.ad_remote_engine)), SettingsPart.REFERRALS to (stringResource(R.string.ad_referrals_2)),
                         SettingsPart.RELEASES to (stringResource(R.string.ad_releases)), SettingsPart.PLACES to (stringResource(R.string.ad_places)),
                         SettingsPart.LEARNING to (stringResource(R.string.ad_learning)), SettingsPart.PROFILES to stringResource(R.string.adm_sec_profiles),
                         SettingsPart.ADMINS to (stringResource(R.string.ad_administrators)), SettingsPart.AUDIT to (stringResource(R.string.ad_audit_log))),
@@ -551,6 +557,7 @@ private fun AdminWorkspace(session: AdminSession) {
                     Box(Modifier.weight(1f)) {
                         pages.SaveableStateProvider("settings-" + settingsPart.name) { when (settingsPart) {
                             SettingsPart.SWITCHES -> AdminSwitchesSection(session)
+                            SettingsPart.SECURITY -> AdminSecuritySection(onLockNow = { session.lock(if (ar) "أُقفلت اللوحة." else "The panel is locked.") })
                             SettingsPart.OFFER -> AdminPolicySection(session, PolicyPart.OFFER)
                             SettingsPart.ENGINE -> AdminEngineSection(session)
                             SettingsPart.REFERRALS -> AdminPolicySection(session, PolicyPart.REFERRALS) { open(AdminRequest.OpenDriver(it)) }

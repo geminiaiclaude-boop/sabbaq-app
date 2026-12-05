@@ -938,8 +938,17 @@
     <string name="ad_admin_sign_out_all">تسجيل خروجه من كل الأجهزة</string>
     <string name="ad_lock_title">قفل اللوحة</string>
     <string name="ad_lock_after">بعد %1$d د خمول</string>
-    <string name="ad_quiet_nights">ليالٍ هادئة: إشعارات بلا صوت من 1 إلى 7 صباحًا، إلا تنبيهات الخادم</string>
+    <string name="ad_quiet_nights">إشعارات اللوحة بلا صوت من 1 إلى 7 صباحًا، إلا تنبيهات الخادم المهمة.</string>
     <string name="ad_lock_now">قفل اللوحة الآن</string>
+    <string name="ad_sec_screen_title">حماية الشاشة</string>
+    <string name="ad_sec_quiet_title">ليالٍ هادئة</string>
+    <string name="ad_sec_idle_sub">تُقفل اللوحة إن لم تلمسها هذه المدة، وتفتحها ببصمتك أو رمز جوالك.</string>
+    <string name="ad_sec_idle_title">القفل التلقائي</string>
+    <string name="ad_sec_phone_ok">قفل الشاشة مفعّل وتصحيح USB مطفأ: اللوحة لا تُفتح إلا ببصمتك أو رمز جوالك.</string>
+    <string name="ad_sec_phone_title">هذا الجوال</string>
+    <string name="ad_device_warning_open">فتح الأمان</string>
+    <string name="ad_device_warning_title">تنبيه أمان على هذا الجوال</string>
+    <string name="ad_security_tab">الأمان</string>
     <string name="admin_tampered">هذه نسخة معدّلة من تطبيق الإدارة، فلا تفتح اللوحة. ثبّت النسخة الأصلية.</string>
     <string name="jr_capped">تعرض الصفحة أحدث %1$d سائقًا من %2$d؛ الأعداد والنسب لهم وحدهم.</string>
     <string name="ad_reason_transfer">تحويل بنكي يدوي</string>
@@ -1175,7 +1184,7 @@
     <string name="ad_snapshot_share">مشاركتها</string>
     <string name="ad_device_no_lock">هذا الجوال بلا قفل شاشة: قفل اللوحة لا يسأل شيئًا. ضع رمزًا أو بصمة.</string>
     <string name="ad_device_adb">تصحيح USB مفعّل: يستطيع حاسوب موصول قراءة هذه الشاشة. أطفئه من خيارات المطوّر.</string>
-    <string name="ad_secure_screen">منع تصوير اللوحة وتسجيل شاشتها (مطفأ: تبقى لقطات الشاشة للدعم ممكنة)</string>
+    <string name="ad_secure_screen">يمنع تصوير اللوحة وتسجيل شاشتها. أطفئه إن احتجت لقطة شاشة للدعم.</string>
     <string name="ad_login_err_not_admin">هذا الحساب ليس من حسابات الإدارة. سجّل الدخول بحساب مدير.</string>
     <string name="ad_login_title_admin">الدخول إلى الإدارة</string>
     <string name="ad_login_admin_not_kept">دخلت، لكن تعذّر حفظ الجلسة على هذا الجوال: ستسجّل الدخول من جديد عند التشغيل التالي.</string>

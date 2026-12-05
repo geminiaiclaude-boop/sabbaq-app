@@ -126,7 +126,7 @@ class AdminFlowTest {
         val session = AdminSession()
         val names = listOf("home", "stats", "drivers", "payment-requests", "revenue", "codes", "bank", "agents", "support",
             "notifications", "announcements", "social", "road-alerts", "diagnosis", "switches", "offer", "engine", "referrals",
-            "releases", "places", "learning", "profiles", "admins", "audit")
+            "releases", "places", "learning", "profiles", "admins", "audit", "security")
         var shown by androidx.compose.runtime.mutableIntStateOf(0)
         compose.setContent {
             SabbaqTheme {
@@ -157,6 +157,7 @@ class AdminFlowTest {
                             "profiles" -> AdminProfilesSection(session)
                             "admins" -> AdminAdminsCard(session)
                             "audit" -> AdminAuditSection(session)
+                            "security" -> AdminSecuritySection(onLockNow = {})
                         }
                     }
                 }

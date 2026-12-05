@@ -106,6 +106,8 @@ internal sealed interface HomeTarget {
     data class StatsCard(val key: String) : HomeTarget
     /** The subscribers and trials who stopped, on the drivers' journey page. */
     data object StuckDrivers : HomeTarget
+    /** «الإعدادات ← الأمان». */
+    data object Security : HomeTarget
 }
 
 /**
@@ -115,7 +117,7 @@ internal sealed interface HomeTarget {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AdminHomeSection(home: AdminHome?, failure: String?, refreshing: Boolean, onRefresh: () -> Unit, go: (HomeTarget) -> Unit,
-                               role: String = AdminRoles.FULL, onLockNow: () -> Unit = {}) {
+                               role: String = AdminRoles.FULL) {
     fun reaches(target: HomeTarget) = AdminRoles.reaches(role, target)
     var query by rememberSaveable { mutableStateOf("") }
     LazyColumn(Modifier.fillMaxSize().testTag("admin-home"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -134,7 +136,8 @@ internal fun AdminHomeSection(home: AdminHome?, failure: String?, refreshing: Bo
                 modifier = Modifier.fillMaxWidth().testTag("admin-home-search"),
             )
         }
-        item(key = "lock") { AdminLockSettings(onLockNow) }
+        // Only a phone that puts the panel at risk is said here; the lock and its settings are «الإعدادات ← الأمان».
+        item(key = "device-warning") { AdminDeviceWarning { go(HomeTarget.Security) } }
         failure?.let { item(key = "failure") { SabbaqAnimatedMessage(it, SabbaqTone.Error) } }
         if (home == null) {
             item(key = "loading") {
@@ -561,46 +564,91 @@ internal fun AdminAdminsCard(session: AdminSession) {
     }
 }
 
+/** The phone the panel runs on (audit 22 §4.1): no screen lock leaves the lock without a guard; USB debugging lets a computer read it. */
+@Composable
+private fun rememberPhoneRisks(): Pair<Boolean, Boolean> {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val keyguard = remember { context.getSystemService(android.app.KeyguardManager::class.java) }
+    val noLock = keyguard?.isDeviceSecure != true
+    val adb = remember { runCatching { android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.ADB_ENABLED, 0) == 1 }.getOrDefault(false) }
+    return noLock to adb
+}
+
+/** On «الرئيسية» only when this phone puts the panel at risk, with the way to the security page; nothing otherwise. */
+@Composable
+internal fun AdminDeviceWarning(onOpen: () -> Unit) {
+    val (noLock, adb) = rememberPhoneRisks()
+    if (!noLock && !adb) return
+    app.sabbaq.ui.SabbaqCard(title = stringResource(R.string.ad_device_warning_title), destructive = true,
+        modifier = Modifier.testTag("admin-device-warning")) {
+        if (noLock) Text(stringResource(R.string.ad_device_no_lock), style = MaterialTheme.typography.bodySmall)
+        if (adb) Text(stringResource(R.string.ad_device_adb), style = MaterialTheme.typography.bodySmall)
+        app.sabbaq.ui.SabbaqButton(stringResource(R.string.ad_device_warning_open), onClick = onOpen,
+            style = app.sabbaq.ui.SabbaqButtonStyle.Secondary, fillWidth = false)
+    }
+}
+
 /**
- * The panel's own lock (audit 18 §8.3, §8.8): lock it now, how long it may sit idle, and quiet nights for the inbox's
- * notifications (sound only for the server's alarms between 01:00 and 07:00).
+ * «الإعدادات ← الأمان» (owner, 2026-12-05: the lock card sat second on «الرئيسية», settings rarely changed among the
+ * day's work): the phone's state, the idle lock, quiet nights and screen protection, each in its own card with what it
+ * does. Locking now is the lock in the panel's top bar, reachable from every section.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AdminLockSettings(onLockNow: () -> Unit) {
+internal fun AdminSecuritySection(onLockNow: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { context.getSharedPreferences(app.sabbaq.admin.AdminPrefs.FILE, android.content.Context.MODE_PRIVATE) }
     var idle by remember { mutableStateOf(prefs.getLong(app.sabbaq.admin.AdminPrefs.IDLE_MS, AdminSession.IDLE_LIMIT_MILLIS)) }
     var quiet by remember { mutableStateOf(prefs.getBoolean(app.sabbaq.admin.AdminPrefs.QUIET_NIGHTS, false)) }
     var secure by remember { mutableStateOf(prefs.getBoolean(app.sabbaq.admin.AdminPrefs.SECURE_SCREEN, false)) }
-    // The phone the panel runs on (audit 22 §4.1): no screen lock leaves the lock without a guard, and USB debugging lets
-    // a connected computer read the screen.
-    val keyguard = remember { context.getSystemService(android.app.KeyguardManager::class.java) }
-    val noLock = keyguard?.isDeviceSecure != true
-    val adb = remember { runCatching { android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.ADB_ENABLED, 0) == 1 }.getOrDefault(false) }
-    app.sabbaq.ui.SabbaqCard(title = stringResource(R.string.ad_lock_title)) {
-        if (noLock) Text(stringResource(R.string.ad_device_no_lock), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        if (adb) Text(stringResource(R.string.ad_device_adb), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf(60_000L, 5 * 60_000L, 15 * 60_000L).forEach { ms ->
-                app.sabbaq.ui.SabbaqChip(selected = idle == ms, onClick = {
-                    idle = ms; AdminSession.idleLimitMillis = ms
-                    prefs.edit().putLong(app.sabbaq.admin.AdminPrefs.IDLE_MS, ms).apply()
-                }, label = { Text(stringResource(R.string.ad_lock_after, (ms / 60_000L).toInt())) })
+    val (noLock, adb) = rememberPhoneRisks()
+    LazyColumn(Modifier.fillMaxSize().testTag("admin-security"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "phone") {
+            app.sabbaq.ui.SabbaqCard(title = stringResource(R.string.ad_sec_phone_title), destructive = noLock || adb) {
+                if (noLock) Text(stringResource(R.string.ad_device_no_lock), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                if (adb) Text(stringResource(R.string.ad_device_adb), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                if (!noLock && !adb) Text(stringResource(R.string.ad_sec_phone_ok), style = MaterialTheme.typography.bodyMedium)
+                app.sabbaq.ui.SabbaqButton(stringResource(R.string.ad_lock_now), onClick = onLockNow, style = app.sabbaq.ui.SabbaqButtonStyle.Secondary,
+                    modifier = Modifier.testTag("admin-lock-now"))
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.Switch(checked = quiet, onCheckedChange = { quiet = it; prefs.edit().putBoolean(app.sabbaq.admin.AdminPrefs.QUIET_NIGHTS, it).apply() })
-            Text(stringResource(R.string.ad_quiet_nights), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp))
+        item(key = "idle") {
+            app.sabbaq.ui.SabbaqCard(title = stringResource(R.string.ad_sec_idle_title), subtitle = stringResource(R.string.ad_sec_idle_sub)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(60_000L, 5 * 60_000L, 15 * 60_000L).forEach { ms ->
+                        app.sabbaq.ui.SabbaqChip(selected = idle == ms, onClick = {
+                            idle = ms; AdminSession.idleLimitMillis = ms
+                            prefs.edit().putLong(app.sabbaq.admin.AdminPrefs.IDLE_MS, ms).apply()
+                        }, label = { Text(stringResource(R.string.ad_lock_after, (ms / 60_000L).toInt())) })
+                    }
+                }
+            }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.Switch(checked = secure, onCheckedChange = {
+        item(key = "quiet") {
+            AdminSecuritySwitch(stringResource(R.string.ad_sec_quiet_title), stringResource(R.string.ad_quiet_nights), quiet, "admin-quiet-nights") {
+                quiet = it; prefs.edit().putBoolean(app.sabbaq.admin.AdminPrefs.QUIET_NIGHTS, it).apply()
+            }
+        }
+        item(key = "secure") {
+            AdminSecuritySwitch(stringResource(R.string.ad_sec_screen_title), stringResource(R.string.ad_secure_screen), secure, "admin-secure-screen") {
                 secure = it; prefs.edit().putBoolean(app.sabbaq.admin.AdminPrefs.SECURE_SCREEN, it).apply()
                 (context as? android.app.Activity)?.let(app.sabbaq.admin.AdminActivity::applySecureScreen)
-            })
-            Text(stringResource(R.string.ad_secure_screen), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp))
+            }
         }
-        app.sabbaq.ui.SabbaqButton(stringResource(R.string.ad_lock_now), onClick = onLockNow, style = app.sabbaq.ui.SabbaqButtonStyle.Secondary,
-            modifier = Modifier.testTag("admin-lock-now"))
+    }
+}
+
+/** One setting of the security page: its title and what it does on the left, its switch on the right; the row toggles. */
+@Composable
+private fun AdminSecuritySwitch(title: String, what: String, on: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+    app.sabbaq.ui.SabbaqCard {
+        Row(Modifier.fillMaxWidth().clickable { onChange(!on) }.testTag(tag), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(what, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            androidx.compose.material3.Switch(checked = on, onCheckedChange = onChange)
+        }
     }
 }

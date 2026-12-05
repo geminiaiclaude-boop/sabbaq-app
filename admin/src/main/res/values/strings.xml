@@ -938,8 +938,17 @@
     <string name="ad_admin_sign_out_all">Sign out on every phone</string>
     <string name="ad_lock_title">Panel lock</string>
     <string name="ad_lock_after">After %1$d min idle</string>
-    <string name="ad_quiet_nights">Quiet nights: silent notices 1–7 am, except the server’s alarms</string>
+    <string name="ad_quiet_nights">The panel’s notifications are silent from 1 to 7 am, except the server’s important alerts.</string>
     <string name="ad_lock_now">Lock the panel now</string>
+    <string name="ad_sec_screen_title">Screen protection</string>
+    <string name="ad_sec_quiet_title">Quiet nights</string>
+    <string name="ad_sec_idle_sub">The panel locks when left untouched this long; open it with your fingerprint or phone code.</string>
+    <string name="ad_sec_idle_title">Automatic lock</string>
+    <string name="ad_sec_phone_ok">Screen lock on and USB debugging off: the panel opens only with your fingerprint or phone code.</string>
+    <string name="ad_sec_phone_title">This phone</string>
+    <string name="ad_device_warning_open">Open security</string>
+    <string name="ad_device_warning_title">Security warning on this phone</string>
+    <string name="ad_security_tab">Security</string>
     <string name="admin_tampered">This is a modified copy of the administration app, so the panel does not open. Install the original.</string>
     <string name="jr_capped">The page shows the newest %1$d of %2$d drivers; the counts and shares are theirs only.</string>
     <string name="ad_reason_transfer">Manual bank transfer</string>
@@ -1175,7 +1184,7 @@
     <string name="ad_snapshot_share">Share it</string>
     <string name="ad_device_no_lock">This phone has no screen lock: the panel’s lock cannot ask anything. Set a PIN or a fingerprint.</string>
     <string name="ad_device_adb">USB debugging is on: a computer plugged in can read this screen. Turn it off in the developer options.</string>
-    <string name="ad_secure_screen">Keep the panel out of screenshots and screen recording (off: screenshots for support stay possible)</string>
+    <string name="ad_secure_screen">Blocks screenshots and screen recording of the panel. Turn it off when you need a screenshot for support.</string>
     <string name="ad_login_err_not_admin">This account is not an administration account. Sign in with an administrator account.</string>
     <string name="ad_login_title_admin">Sign in to the administration</string>
     <string name="ad_login_admin_not_kept">You are in, but this phone could not keep the session: you will sign in again at the next start.</string>
