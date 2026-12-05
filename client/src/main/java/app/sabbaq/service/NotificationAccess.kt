@@ -28,6 +28,9 @@ object NotificationAccess {
      */
     fun remindAfterLoss(context: Context) {
         if (!needed(app.sabbaq.Settings.engineConfig.targetApp) || isGranted(context)) return
+        // No notification can be shown without the permission (Android 13+): nothing is counted as sent then.
+        if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(context,
+                android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
         val prefs = context.getSharedPreferences("notification_access", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         if (now - prefs.getLong("loss_reminded_at", 0L) in 0 until 24 * 60 * 60_000L) return
@@ -48,7 +51,7 @@ object NotificationAccess {
             .setContentTitle(title).setContentText(body)
             .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(pending).setAutoCancel(true).build()
-        runCatching { NotificationManagerCompat.from(context).notify(1012, n) }
+        runCatching { context.getSystemService(android.app.NotificationManager::class.java)?.notify(1012, n) }
         runCatching { app.sabbaq.telemetry.TelemetryRepository.trace(app.sabbaq.core.TelemetryStage.PAUSED, "notif_access_reminded") }
     }
 
