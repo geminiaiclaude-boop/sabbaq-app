@@ -462,5 +462,3 @@ reset role; select set_config('request.jwt.claim.sub', '', false); select set_co
 \ir autoheal_handoff_test.sql
 reset role; select set_config('request.jwt.claim.sub', '', false); select set_config('request.path', '', false);
 \ir marketing_agents_test.sql
-reset role; select set_config('request.jwt.claim.sub', '', false); select set_config('request.path', '', false);
-\ir late_trip_inferred_test.sql

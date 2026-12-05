@@ -120,6 +120,12 @@ object RideApps {
             ?.let { r -> if (app != RideApp.BOLT && TripLength.needed(config)) TripLength.fill(r, frame, config) else r }
         val accept = ride?.acceptNode ?: return ride
         if (ride.isActiveRide) return ride
+        // An accept control the ride app has not enabled yet ignores the tap (JeenyScreenReader.acceptNotReady): whoever read
+        // it (a screen profile, Bolt's or Petra's reader), the card is an offer not drawn whole and is read again.
+        if (accept.isClickable && runCatching { !accept.isEnabled }.getOrDefault(false)) {
+            onMiss?.invoke("no_accept", MissedOffers.seen(ride.price != null, ride.minutes != null || ride.minutesSource == "unknown", false) + ",nr=1")
+            return null
+        }
         // Jeeny writes the minutes from its route to the rider: the card is drawn first with «يبعُد  دقائق» and the
         // number a moment later (Jeeny 24.1: ride_offer_eta is filled when the route arrives). With a time condition the
         // frame without the number is not decided: Jeeny's redraw with the number is read at once, so no wait is added,

@@ -235,6 +235,11 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         var chatScreen = false
         // Another named screen of Jeeny's (help centre, messages, incentives, side menu, the home screen): see below.
         var otherScreen = false
+        // The accept button was found but Jeeny has not enabled it yet: the card is still coming in, and a tap then is
+        // ignored. Every «tap refused» sample shows it (4 of 4, against 3 of 77 cards read without a tap), and the offer
+        // was taken again only after the 6 s confirmation window (39 taps in 14 days; owner 2026-12-04). The card is an
+        // offer not drawn whole: read again at once, and tapped when Jeeny's redraw enables the button.
+        var acceptNotReady = false
         var markedAccept: UiNode? = null
         var markedLabel: UiNode? = null
 
@@ -260,11 +265,14 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                     OFFER_SCREEN -> if (offerRoot == null) { offerScreen = true; offerRoot = node }
                     CHAT_SCREEN -> chatScreen = true
                     OFFER_ACCEPT -> if (markedAccept == null && node.isEnabledSafe() && offerRoot?.let { node in underOffer || within(node, it) } == true) {
-                        markedLabel = node
-                        markedAccept = ScreenProfiles.target(node, config.policy.tap.climbHops, config.policy.tap.maxTargetShare, screenHeight)
-                        // The named button is the offer's accept control, whatever word it shows: the walk may end on it
-                        // as on a known word (audit H-5).
-                        acceptFound = true
+                        val target = ScreenProfiles.target(node, config.policy.tap.climbHops, config.policy.tap.maxTargetShare, screenHeight)
+                        if (!target.isEnabledSafe()) acceptNotReady = true else {
+                            markedLabel = node
+                            markedAccept = target
+                            // The named button is the offer's accept control, whatever word it shows: the walk may end on it
+                            // as on a known word (audit H-5).
+                            acceptFound = true
+                        }
                     }
                     else -> if ("_screen" in rawDescription && !rawDescription.startsWith(OFFER_PREFIX)) otherScreen = true
                 }
@@ -450,6 +458,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                     // Jeeny's floating offer card is clickable and only opens the app (24.1.0): a target taller than
                     // the policy's share is the card, not the button, so the tap stays on the label itself (schema 5).
                     val target = ScreenProfiles.target(node, config.policy.tap.climbHops, config.policy.tap.maxTargetShare, screenHeight)
+                    // The button Jeeny has not enabled yet ignores a tap: wait for its enabling redraw (see acceptNotReady).
+                    if (!target.isEnabledSafe()) { acceptNotReady = true; enqueueChildren(node, queue, maxNodes, if (node == offerRoot || node in underOffer) underOffer else null); continue }
                     val own = node.bounds()
                     accept = target
                     clickX = own.centerX
@@ -582,7 +592,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
             else -> "no_price"
         }
         lastMissDetail = "p=${if (sawPrice) 1 else 0},m=${if (minutes != null) 1 else 0},a=${if (node != null) 1 else 0}," +
-            "aw=$acceptWord,as=${if (acceptStrong) 1 else 0},t=${if (activeRide) 1 else 0},n=$visited" + if (visited >= maxNodes) ",cap=1" else ""
+            "aw=$acceptWord,as=${if (acceptStrong) 1 else 0},t=${if (activeRide) 1 else 0},n=$visited" + (if (visited >= maxNodes) ",cap=1" else "") +
+            if (acceptNotReady && node == null) ",nr=1" else ""
         return null
     }
 
