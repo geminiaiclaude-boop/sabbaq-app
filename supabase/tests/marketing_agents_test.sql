@@ -198,3 +198,19 @@ exception when insufficient_privilege then null;
 end $$;
 reset role;
 select set_config('request.jwt.claim.sub', '', false);
+
+-- 0211: an install no account took is deleted once it can no longer be tied; a tied one stays; fingerprints go at 90 days.
+insert into private.agent_installs (install_id, agent_id, channel, seen_at)
+select '21000000-0000-0000-0000-00000000aa01', id, 'apk', now() - interval '40 days' from private.agents limit 1;
+insert into private.agent_installs (install_id, agent_id, channel, seen_at)
+select '21000000-0000-0000-0000-00000000aa02', id, 'apk', now() - interval '5 days' from private.agents limit 1;
+insert into private.agent_downloads (agent_id, day, key_hash)
+select id, current_date - 100, 'aaaaaaaaaaaaaaaa' from private.agents limit 1;
+insert into private.agent_downloads (agent_id, day, key_hash)
+select id, current_date - 10, 'bbbbbbbbbbbbbbbb' from private.agents limit 1;
+select private.agent_purge();
+select pg_temp.expect_ma(not exists (select 1 from private.agent_installs where install_id = '21000000-0000-0000-0000-00000000aa01'), 'an untied install past the window is deleted');
+select pg_temp.expect_ma(exists (select 1 from private.agent_installs where install_id = '21000000-0000-0000-0000-00000000aa02'), 'one still inside the window stays');
+select pg_temp.expect_ma(exists (select 1 from private.agent_installs where driver_id is not null), 'a tied install stays');
+select pg_temp.expect_ma(not exists (select 1 from private.agent_downloads where key_hash = 'aaaaaaaaaaaaaaaa'), 'a fingerprint past 90 days is deleted');
+select pg_temp.expect_ma(exists (select 1 from private.agent_downloads where key_hash = 'bbbbbbbbbbbbbbbb'), 'a recent fingerprint stays');
