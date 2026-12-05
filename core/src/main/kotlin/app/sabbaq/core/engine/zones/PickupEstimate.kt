@@ -14,10 +14,11 @@ import kotlin.math.floor
 object PickupEstimate {
     /**
      * Metres per minute on Jeeny's cards that show both the minutes and the distance to the rider (fleet samples, 50
-     * cards, 2026-12-04): the 5th percentile 258 and the 95th 864, median 518.
+     * cards, 2026-12-04): the slowest and the fastest of them all (191 and 969, median 518), not percentiles, so the
+     * estimate never says «surely within» or «surely beyond» for a pickup slower or faster than any card has shown.
      */
-    const val SLOW_M_PER_MIN = 258.0
-    const val FAST_M_PER_MIN = 864.0
+    const val SLOW_M_PER_MIN = 190.0
+    const val FAST_M_PER_MIN = 970.0
 
     /** A position older than this may be far from the driver: no estimate from it. */
     const val MAX_FIX_AGE_MS = 10L * 60_000L

@@ -13,8 +13,8 @@ import org.junit.Test
  */
 class PickupEstimateTest {
     @Test fun the_range_comes_from_the_measured_speeds() {
-        assertEquals(0..4, PickupEstimate.range(0.4, 0.9))            // 400 m at 864 m/min, 900 m at 258 m/min
-        assertEquals(5..24, PickupEstimate.range(5.0, 6.0))
+        assertEquals(0..5, PickupEstimate.range(0.4, 0.9))            // 400 m at 970 m/min, 900 m at 190 m/min
+        assertEquals(5..32, PickupEstimate.range(5.0, 6.0))
         assertNull(PickupEstimate.range(-1.0, 1.0))
         assertNull(PickupEstimate.range(2.0, 1.0))
         assertNull(PickupEstimate.range(1.0, Double.NaN))

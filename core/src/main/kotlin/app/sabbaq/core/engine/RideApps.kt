@@ -120,9 +120,10 @@ object RideApps {
             ?.let { r -> if (app != RideApp.BOLT && TripLength.needed(config)) TripLength.fill(r, frame, config) else r }
         val accept = ride?.acceptNode ?: return ride
         if (ride.isActiveRide) return ride
-        // An accept control the ride app has not enabled yet ignores the tap (JeenyScreenReader.acceptNotReady): whoever read
-        // it (a screen profile, Bolt's or Petra's reader), the card is an offer not drawn whole and is read again.
-        if (accept.isClickable && runCatching { !accept.isEnabled }.getOrDefault(false)) {
+        // A Jeeny accept control not enabled yet ignores the tap (JeenyScreenReader.acceptNotReady): whoever read it (a screen
+        // profile too), the card is an offer not drawn whole and is read again. Jeeny only: that is where the field showed
+        // it; Bolt and Petra have no field card yet, and a button of theirs that reports itself disabled would never be tapped.
+        if (app == RideApp.JEENY && accept.isClickable && runCatching { !accept.isEnabled }.getOrDefault(false)) {
             onMiss?.invoke("no_accept", MissedOffers.seen(ride.price != null, ride.minutes != null || ride.minutesSource == "unknown", false) + ",nr=1")
             return null
         }
