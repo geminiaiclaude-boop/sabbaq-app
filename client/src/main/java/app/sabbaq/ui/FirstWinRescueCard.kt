@@ -26,7 +26,7 @@ internal fun FirstWinRescueCard(isActive: Boolean, onOpenFilters: () -> Unit, on
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // Read again every minute (Gemini 279 #276: read once, the card never came at the 20th minute with the page open).
-    val tick by androidx.compose.runtime.produceState(0) { while (true) { kotlinx.coroutines.delay(60_000L); value++ } }
+    val tick by androidx.compose.runtime.produceState(0) { while (true) { kotlinx.coroutines.delay(60_000L); value = value + 1 } }
     var hiddenAt by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     var undo by remember { androidx.compose.runtime.mutableStateOf<app.sabbaq.core.engine.EngineConfig?>(null) }
     val cause = androidx.compose.runtime.produceState<FirstWinRescue.Cause?>(null, tick, hiddenAt) {

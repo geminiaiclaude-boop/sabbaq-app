@@ -102,7 +102,8 @@ private fun diagnosisText(v: FunnelVerdict): Pair<String, String> {
         "gate_clock_tampered" -> stringResource(R.string.diag_clock_t) to stringResource(R.string.diag_clock_b)
         "gate_app_tampered" -> stringResource(R.string.diag_tamper_t) to stringResource(R.string.diag_tamper_b)
         "gate_update_required" -> stringResource(R.string.upd_required_t) to
-            stringResource(R.string.upd_required_b, app.sabbaq.fleet.FleetRepository.release.value.latestName)
+            // Observed, not read once: the newest version's name follows the fleet's release as it changes.
+            stringResource(R.string.upd_required_b, app.sabbaq.fleet.FleetRepository.release.collectAsState().value.latestName)
         "no_ride_app_events" -> stringResource(R.string.diag_no_events_t) to stringResource(R.string.diag_no_events_b)
         "offer_not_read" -> stringResource(R.string.diag_not_read_t) to stringResource(R.string.diag_not_read_b, readReason(reason))
         "all_rejected" -> stringResource(R.string.diag_rejected_t) to stringResource(R.string.diag_rejected_b, reason?.let { reasonLabel(it) } ?: "—")
