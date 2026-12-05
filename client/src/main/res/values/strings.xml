@@ -1433,6 +1433,9 @@ Write your problem or question and our team will reply here during working hours
     <string name="acc_sessions_end_others">End the sign-in on all other phones (%1$d)</string>
     <string name="acc_sessions_ended">The other phones were signed out.</string>
     <string name="acc_sessions_end_failed">Could not sign them out. Try again.</string>
+    <string name="acc_sessions_close">Hide the phones</string>
+    <string name="acc_sessions_open">Show and manage the phones</string>
+    <string name="acc_sessions_idle_note">%1$s of them unused for more than 30 days.</string>
     <string name="acc_sessions_ended_idle">The sign-in on %1$s ended.</string>
     <string name="acc_sessions_end_idle_title">End the sign-in on %1$s unused for 30 days?</string>
     <string name="acc_sessions_end_idle">End the sign-in on unused phones (%1$d)</string>
@@ -1553,7 +1556,8 @@ Write your problem or question and our team will reply here during working hours
     <string name="ag_join_withdraw">Withdraw the application</string>
     <string name="ag_join_declined">Your last application was not accepted: %1$s</string>
     <string name="ag_join_again">You can apply again from %1$s.</string>
-    <string name="ag_join_err_closed">Applications are closed for now.</string>
+    <string name="ag_join_err_closed">The administration has paused joining the agency for now.</string>
+    <string name="ag_join_closed_admin">This is an administrator’s account, and an administrator is never an agent. Joining is open to drivers’ accounts; try it with a driver’s account.</string>
     <string name="ag_join_err_applied">You already have an application waiting.</string>
     <string name="ag_join_err_soon">You can apply again 7 days after a decline.</string>
     <string name="ag_join_err_agent">You are already an agent.</string>

@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -887,6 +889,7 @@ fun SettingsScreen(
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun DriverNavigationShell(
     destination: DriverDestination,
@@ -943,7 +946,9 @@ private fun DriverNavigationShell(
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 floatingActionButton = { if (destination != DriverDestination.Support) WhatsAppQuickButton() },
                 bottomBar = {
-                    SabbaqBottomBar(
+                    // Hidden while the keyboard is up (owner, 2026-12-05: the support message box went under the keyboard):
+                    // the bar's height plus the keyboard left the chat less room than its own lines.
+                    if (!androidx.compose.foundation.layout.WindowInsets.isImeVisible) SabbaqBottomBar(
                         items = bottomDriverDestinations,
                         isSelected = { destination == it.destination },
                         label = { stringResource(it.labelRes) },
@@ -952,8 +957,10 @@ private fun DriverNavigationShell(
                     )
                 },
             ) { padding ->
+                // The bar's padding is consumed, so a page's imePadding adds only the keyboard part the bar does not already
+                // take: it was added on top, and pushed the support message box under the keyboard.
                 Box(
-                    modifier = Modifier.fillMaxSize().padding(padding),
+                    modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
                     contentAlignment = Alignment.TopCenter,
                 ) { content() }
             }

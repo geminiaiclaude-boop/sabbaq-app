@@ -27,7 +27,7 @@ end $$;
 create temp table fs_road as select public.admin_set_feature_switch('road_alerts', false) r;
 create temp table fs_tune as select public.admin_set_feature_switch('timing_autotune', false) r;
 reset role;
-select pg_temp.expect_fs((select jsonb_array_length(r) = 11 from fs_list), 'eleven switches listed');
+select pg_temp.expect_fs((select jsonb_array_length(r) = 12 from fs_list), 'twelve switches listed (agents since 0216)');
 select pg_temp.expect_fs((select (s ->> 'blocked') = 'needs_google_key' from fs_list, jsonb_array_elements(r) s where s ->> 'key' = 'google_geocode'),
     'Google says it needs its key');
 select pg_temp.expect_fs((select (value ->> 'enabled')::boolean = false from public.app_config where key = 'road_alerts'), 'road alerts off in their own setting');

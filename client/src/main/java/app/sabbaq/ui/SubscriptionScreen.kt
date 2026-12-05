@@ -371,7 +371,6 @@ fun SubscriptionScreen(
         )
 
         SubscriptionHistoryCard()
-        SignedInPhonesCard()
 
         AccountSectionHeader(stringResource(R.string.sub_sec_device))
         DeviceCard(leaseInMemory = licenseInMemory, state = snapshot?.state)
@@ -390,6 +389,8 @@ fun SubscriptionScreen(
 
         AccountSectionHeader(stringResource(R.string.sub_sec_privacy))
         PrivacyCard(identity = profile?.identity, onSignOut = onSignOut)
+        // Who is signed in to the account belongs with sign-out and deletion, not with the subscription (owner, 2026-12-05).
+        SignedInPhonesCard()
         SabbaqCard(title = stringResource(R.string.sub_delete_title), destructive = true) {
             Text(
                 stringResource(R.string.sub_delete_body),

@@ -112,6 +112,8 @@ internal fun SignedInPhonesCard() {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var showAll by remember { mutableStateOf(false) }
+    // Folded by default: the count and any unused phone, then the list on request (owner: not a long list on «حسابي»).
+    var open by remember { mutableStateOf(false) }
     // The ending about to happen, asked first: one phone's sign-ins, the idle ones, or every other phone.
     var asking by remember { mutableStateOf<Ending?>(null) }
     val unnamed = stringResource(R.string.acc_sessions_unnamed)
@@ -162,6 +164,15 @@ internal fun SignedInPhonesCard() {
                 val groups = SignedInPhones.grouped(list)
                 Text(stringResource(R.string.acc_sessions_count, ArabicCount.phones(groups.size)), style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.testTag("account-sessions-count"))
+                if (!open) {
+                    val idleCount = groups.count { SignedInPhones.idle(it, now) }
+                    if (idleCount > 0) Text(stringResource(R.string.acc_sessions_idle_note, ArabicCount.phones(idleCount)),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    if (groups.size > 1) SabbaqButton(stringResource(R.string.acc_sessions_open), onClick = { open = true },
+                        style = SabbaqButtonStyle.Secondary, modifier = Modifier.testTag("account-sessions-open"))
+                    message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    return@SabbaqCard
+                }
                 val shown = if (showAll) groups else groups.take(SignedInPhones.SHOWN)
                 shown.forEachIndexed { i, g ->
                     if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -200,6 +211,10 @@ internal fun SignedInPhonesCard() {
                     style = SabbaqButtonStyle.Secondary, modifier = Modifier.testTag("account-sessions-end"),
                     onClick = { message = null; asking = Ending(null, null, others) })
                 message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                // Closed again in one tap, so nothing below the card is twenty rows away.
+                TextButton(onClick = { open = false; showAll = false }, modifier = Modifier.testTag("account-sessions-close")) {
+                    Text(stringResource(R.string.acc_sessions_close))
+                }
             }
         }
     }

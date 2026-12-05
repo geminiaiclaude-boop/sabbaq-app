@@ -1440,6 +1440,9 @@
     <string name="acc_sessions_end_others">إنهاء الدخول على كل الجوالات الأخرى (%1$d)</string>
     <string name="acc_sessions_ended">انتهى الدخول على الجوالات الأخرى.</string>
     <string name="acc_sessions_end_failed">تعذر إنهاء الدخول. أعد المحاولة.</string>
+    <string name="acc_sessions_close">إخفاء الجوالات</string>
+    <string name="acc_sessions_open">عرض الجوالات وإدارتها</string>
+    <string name="acc_sessions_idle_note">منها %1$s لم تُستعمل منذ أكثر من 30 يومًا.</string>
     <string name="acc_sessions_ended_idle">انتهى الدخول على %1$s.</string>
     <string name="acc_sessions_end_idle_title">إنهاء الدخول على %1$s لم تُستعمل منذ 30 يومًا؟</string>
     <string name="acc_sessions_end_idle">إنهاء الدخول على الجوالات غير المستعملة (%1$d)</string>
@@ -1560,7 +1563,8 @@
     <string name="ag_join_withdraw">سحب الطلب</string>
     <string name="ag_join_declined">لم يُقبل طلبك السابق: %1$s</string>
     <string name="ag_join_again">يمكنك التقديم مجددًا من %1$s.</string>
-    <string name="ag_join_err_closed">التقديم متوقف حاليًا.</string>
+    <string name="ag_join_err_closed">أوقفت الإدارة الانضمام للوكالة مؤقتًا.</string>
+    <string name="ag_join_closed_admin">هذا حساب مدير، والمدير لا يكون وكيلًا. التقديم مفتوح لحسابات السائقين؛ جرّبه بحساب سائق.</string>
     <string name="ag_join_err_applied">لديك طلب ينتظر البت.</string>
     <string name="ag_join_err_soon">يمكنك التقديم مجددًا بعد 7 أيام من الرفض.</string>
     <string name="ag_join_err_agent">أنت وكيل بالفعل.</string>

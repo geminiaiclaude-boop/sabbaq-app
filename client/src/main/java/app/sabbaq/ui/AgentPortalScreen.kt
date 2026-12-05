@@ -220,7 +220,9 @@ private fun AgentJoinSection(ap: app.sabbaq.agents.AgentApplication, onChanged: 
                     scope.launch { AgentRepository.withdraw(); busy = false; onChanged() }
                 }, style = SabbaqButtonStyle.Secondary, fillWidth = false)
             }
-            !ap.open -> Text(stringResource(R.string.ag_join_err_closed), style = MaterialTheme.typography.bodyMedium)
+            // Said by its reason: an administrator read «closed» and took agents for switched off (owner, 2026-12-05).
+            !ap.open -> Text(stringResource(if (ap.why == "admin") R.string.ag_join_closed_admin else R.string.ag_join_err_closed),
+                style = MaterialTheme.typography.bodyMedium)
             else -> {
                 if (ap.status == "declined") {
                     Text(stringResource(R.string.ag_join_declined, ap.reason.orEmpty()), style = MaterialTheme.typography.bodyMedium)
