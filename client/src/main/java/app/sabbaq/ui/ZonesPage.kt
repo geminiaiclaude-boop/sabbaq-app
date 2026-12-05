@@ -618,6 +618,8 @@ fun ZoneEditorDialog(
      * which know none, so its editor hides them (audit 24 H-03: one flag hid them from every driver too).
      */
     showAliases: Boolean = true,
+    /** A search already typed when the editor opens: the screen tests' preview searches «العليا» with it (UI smoke). */
+    initialQuery: String = "",
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -628,7 +630,7 @@ fun ZoneEditorDialog(
     val points = rememberSaveable(saver = PointsSaver) { mutableStateListOf<GeoPoint>().apply { initial?.points?.let(::addAll) } }
     var error by remember { mutableStateOf<String?>(null) }
     var circleKm by remember { mutableStateOf<Float?>(null) }
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
     var suggestions by remember { mutableStateOf<List<CityPlace>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
     // The last finished search found nothing: said under the field, never an empty silence.
