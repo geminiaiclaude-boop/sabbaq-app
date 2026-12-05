@@ -114,8 +114,12 @@ class OfferFlow(
         recordParseTime(parseMs)
         if (fromRoot) lastRootReadWasActiveRide = parsed?.isActiveRide == true
 
-        // Another offer on screen after the verdict: a trip that follows may be that one, taken by hand.
-        if (parsed?.acceptNode != null && vanished?.let { parsed.identity != it.pending.identity } == true) vanished = null
+        // Another offer on screen after the verdict: a trip that follows may be that one, taken by hand. Only an offer read
+        // whole is another offer: the tapped card leaving the screen is read in part (no fare or no minutes, so another
+        // identity), and it erased the verdict before the trip came; 29 taps in 14 days were judged «disappeared» with the
+        // trip shown a median 2.5 s later, no other offer and no tap between (fleet telemetry, 2026-12-04).
+        if (parsed?.acceptNode != null && parsed.price != null && (parsed.minutes != null || parsed.minutesSource == "unknown") &&
+            vanished?.let { parsed.identity != it.pending.identity } == true) vanished = null
         if (pending == null && parsed?.isActiveRide == true) {
             // The trip screen of the same ride app soon after a «disappeared» verdict, no tap since: the tap took
             // (2 of 7 field cases, 2026-11-11..13: the trip showed within ~25 s). Confirmed once, late.

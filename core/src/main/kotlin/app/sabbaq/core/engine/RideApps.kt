@@ -2,6 +2,7 @@ package app.sabbaq.core.engine
 
 import app.sabbaq.core.Bounds
 import app.sabbaq.core.Platform
+import app.sabbaq.core.engine.zones.PickupEstimate
 import kotlinx.serialization.Serializable
 
 /** The reference engine `targetApp`: which ride apps are watched; BOTH means all of them. */
@@ -100,6 +101,8 @@ object RideApps {
         onProfile: ((String, String) -> Unit)? = null,
         /** The window's package, for the id path's full view ids (DirectIdRead); without it the screen is walked. */
         packageName: String? = null,
+        /** The minutes to a pickup Jeeny has not timed yet, as a range (ZoneEngine.pickupMinutes); null = none. */
+        pickupMinutes: ((String) -> IntRange?)? = null,
     ): ParsedRide? {
         // Bolt and Petra by their ids first when the policy turned it on (Gemini 279 #39), on the live window: an offer it
         // cannot read whole for the driver's conditions goes to the walk as before.
@@ -111,7 +114,7 @@ object RideApps {
         // the system for each (Gemini 279 #41: without profiles every parent() was a call). The live node goes back on
         // the offer for its tap.
         val frame = SnapshotNode.of(root)
-        val ride = readScreen(app, frame, screenHeight, config, learnedIds, uptimeMs, hardDeadline, idleDeadline, abort, collectAddresses,
+        var ride = readScreen(app, frame, screenHeight, config, learnedIds, uptimeMs, hardDeadline, idleDeadline, abort, collectAddresses,
             minutesSettled, onMiss, appVersion, onProfile)?.let { r -> if (r.acceptNode is SnapshotNode) r.copy(acceptNode = SnapshotNode.live(r.acceptNode)) else r }
             // Jeeny's and Petra's trip length for the profit condition, from the frame the reader walked (Gemini 279 #269).
             ?.let { r -> if (app != RideApp.BOLT && TripLength.needed(config)) TripLength.fill(r, frame, config) else r }
@@ -122,8 +125,15 @@ object RideApps {
         // frame without the number is not decided: Jeeny's redraw with the number is read at once, so no wait is added,
         // and a driver without a time condition is decided on the first frame as before (owner 2026-11-24).
         if (config.timeFilterOn && ride.minutes == null) {
-            onMiss?.invoke("no_minutes", "wait=number")
-            return null
+            // Sabbaq's own estimate from the pickup's place when it settles the condition (zones.PickupEstimate); the
+            // number Jeeny writes later is read as before when it does not.
+            val settled = ride.pickup?.let { p -> runCatching { pickupMinutes?.invoke(p) }.getOrNull() }
+                ?.let { PickupEstimate.settle(it, config.minTime.toDouble(), config.maxTime.toDouble()) }
+            if (settled == null) {
+                onMiss?.invoke("no_minutes", "wait=number")
+                return null
+            }
+            ride = ride.copy(minutes = settled, minutesSource = "estimate")
         }
         // A saved touch point (turbo, gesture) lies on the button's visible part. A button with no visible part is still an
         // offer: Jeeny 23.18.6 reports whole windows at x −1079 (fleet samples 2026-11-05), and the accessibility click

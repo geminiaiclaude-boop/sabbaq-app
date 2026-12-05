@@ -585,7 +585,8 @@ class EngineHost(
                         RideApps.read(app, LiveNode(root), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() },
                             idleDeadline = idle, abort = abort, minutesSettled = settled,
                             onMiss = { r, d -> if (!abort.get()) miss = Miss(r, d, LiveNode(root), root.packageName?.toString()) },
-                            appVersion = version, onProfile = ::reportProfile, packageName = root.packageName?.toString())
+                            appVersion = version, onProfile = ::reportProfile, packageName = root.packageName?.toString(),
+                            pickupMinutes = pickupEstimate(cfg))
                     }.onFailure { EnginePolicyRepository.readerFailed(it) }.getOrNull()
                     // In shadow the remote engine reads the same screen afterwards, off this thread, and only compares.
                     if (parsed?.aborted != true) RemoteEngine.shadow(app, version, height, LiveNode(root), settled, parsed, cfg)
@@ -739,7 +740,8 @@ class EngineHost(
             val onMiss = { r: String, d: String? -> listener.onReadMiss("miss", r, d, LiveNode(active), active.packageName?.toString()) }
             parsed = readScreen(activeApp, active, height, cfg, settled = false, onMiss = onMiss, path = "root") {
                 RideApps.read(activeApp, LiveNode(active), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() },
-                    onMiss = onMiss, appVersion = profileVersion(activeApp, cfg, active), onProfile = ::reportProfile)
+                    onMiss = onMiss, appVersion = profileVersion(activeApp, cfg, active), onProfile = ::reportProfile,
+                    pickupMinutes = pickupEstimate(cfg))
             }
         }
         if (parsed?.fromFastIds == true) source = "fast_ids"
@@ -968,7 +970,7 @@ class EngineHost(
                 val read = if (root == null || app == null) null else runCatching {
                     readScreen(app, root, height, cfg, settled = true, path = "delay") {
                         RideApps.read(app, LiveNode(root), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() }, minutesSettled = true,
-                            appVersion = profileVersion(app, cfg, root))
+                            appVersion = profileVersion(app, cfg, root), pickupMinutes = pickupEstimate(cfg))
                     }
                 }.getOrNull()
                 postSafe("smart_delay_read") {
@@ -1030,7 +1032,7 @@ class EngineHost(
                     val read = if (root == null || app == null) null else runCatching {
                         readScreen(app, root, height, cfg, settled = true, path = "retry") {
                             RideApps.read(app, LiveNode(root), height, cfg, flow.learnedIds, { SystemClock.uptimeMillis() }, minutesSettled = true,
-                                appVersion = profileVersion(app, cfg, root))
+                                appVersion = profileVersion(app, cfg, root), pickupMinutes = pickupEstimate(cfg))
                         }
                     }.getOrNull()
                     postSafe("retry_read") {
@@ -1062,6 +1064,13 @@ class EngineHost(
      * The ride app's version, read only when the policy has screen profiles that may be limited to versions (schema 5):
      * that of the package whose [window] was read (WindowVersion), else the installed one.
      */
+    /**
+     * Sabbaq's own pickup minutes for a card Jeeny has not timed yet (zones.PickupEstimate), only for a time condition:
+     * without one the reader never asks.
+     */
+    internal fun pickupEstimate(cfg: EngineConfig): ((String) -> IntRange?)? =
+        if (!cfg.timeFilterOn) null else { pickup -> zones.pickupMinutes(pickup, cfg) }
+
     internal fun profileVersion(app: RideApp, cfg: EngineConfig, window: AccessibilityNodeInfo?): String? =
         if (cfg.policy.profiles.isEmpty()) null else windowVersion.of(runCatching { window?.packageName?.toString() }.getOrNull(),
             SystemClock.elapsedRealtime()) { runCatching { TelemetryRepository.installedVersion(app.name.lowercase()) }.getOrNull() }

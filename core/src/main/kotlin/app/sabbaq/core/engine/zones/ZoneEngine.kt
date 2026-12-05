@@ -8,6 +8,8 @@ import app.sabbaq.core.engine.ParsedRide
 interface ZoneEnvironment {
     /** Last known driver position (lat, lng), or null. */
     fun driverLocation(): DoubleArray?
+    /** How old [driverLocation] is, or null when unknown. */
+    fun driverFixAgeMs(): Long? = null
     fun poiIndex(): PoiIndex?
     /** Queue an address (or a national short address) for geocoding into the place cache. */
     fun requestGeocode(text: String)
@@ -324,6 +326,30 @@ class ZoneEngine(
     class Located(val point: DoubleArray?, val kind: String, val matchType: String?, val precisionM: Double, val pendingCode: String?,
                   /** The district outline when the destination was placed by the district its address names. */
                   val area: List<DoubleArray>? = null)
+
+    /**
+     * The minutes to [pickup] when Jeeny has not written them yet («يبعُد  دقائق»), as a range ([PickupEstimate]): only
+     * from a fresh driver position and a firm place (a code or an exact name; a guess or a district gives none). With
+     * no range the offer waits for Jeeny's number as before, and the address is looked up for the next card.
+     */
+    fun pickupMinutes(pickup: String, config: EngineConfig): IntRange? {
+        val loc = env.driverLocation() ?: return null
+        val dLat = loc.getOrNull(0) ?: return null
+        val dLng = loc.getOrNull(1) ?: return null
+        if (dLat == 0.0 && dLng == 0.0) return null
+        val age = env.driverFixAgeMs() ?: return null
+        if (age !in 0..PickupEstimate.MAX_FIX_AGE_MS) return null
+        val l = locate(pickup, dLat, dLng, config)
+        val p = l.point?.takeUnless { l.area != null || (l.kind == "text" && l.matchType != "exact") }
+        if (p == null) {
+            env.requestGeocode(l.pendingCode?.uppercase() ?: pickup)
+            return null
+        }
+        val road = env.roadFactor().takeIf { it.isFinite() }?.coerceIn(1.0, 3.0) ?: 1.0
+        val km = ZoneGeo.haversineKm(dLat, dLng, p[0], p[1])
+        val spreadKm = l.precisionM.coerceIn(0.0, 5_000.0) / 1000.0
+        return PickupEstimate.range((km - spreadKm).coerceAtLeast(0.0) * road, (km + spreadKm) * road)
+    }
 
     fun locate(dest: String, dLat: Double, dLng: Double, config: EngineConfig): Located {
         // The codes first: a Plus Code or a cached national address is the place, and the name search (a near-spelling

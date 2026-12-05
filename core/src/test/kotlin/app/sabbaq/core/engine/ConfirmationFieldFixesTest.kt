@@ -147,6 +147,17 @@ class ConfirmationFieldFixesTest {
         }
     }
 
+    /** The tapped card leaving the screen is read in part (no fare): it is no other offer, and the trip confirms late. */
+    @Test fun c2_the_card_leaving_the_screen_keeps_the_late_confirmation() {
+        val (flow, outcomes) = disappeared()
+        now += 500
+        frame(flow, ParsedRide(price = null, minutes = 4, acceptNode = accept, addressAmbiguous = true, clickX = 540, clickY = 2200), outcomes)
+        now += 2_000
+        frame(flow, trip, outcomes)
+        val last = outcomes.last()
+        assertTrue("the trip after the leaving card confirms the tap", last is PendingOutcome.Confirmed && last.late)
+    }
+
     /** C3: Jeeny's in-trip «تفاصيل الطلب» page (route, «الاتجاهات», no accept) is no missed offer. */
     @Test fun c3_the_trip_details_page_is_not_an_offer() {
         fun row(top: Int) = Bounds(40, top, 1040, top + 90)

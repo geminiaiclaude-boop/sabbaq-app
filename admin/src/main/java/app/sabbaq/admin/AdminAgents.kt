@@ -90,14 +90,14 @@ object AdminAgents {
 
     suspend fun load(): Result<AgentsPage> = AdminNetwork.adminRpc("admin_agents").mapCatching { page(it) }
 
-    internal fun applications(body: String): List<AgentApplicationRow> = (json.parseToJsonElement(body) as? JsonArray).orEmpty().mapNotNull { e ->
+    internal fun parseApplications(body: String): List<AgentApplicationRow> = (json.parseToJsonElement(body) as? JsonArray).orEmpty().mapNotNull { e ->
         val o = e as? JsonObject ?: return@mapNotNull null
         AgentApplicationRow(o.l("id"), o.s("driver_id").orEmpty(), o.s("name").orEmpty(), o.s("phone"), o.s("message"),
             o.s("status").orEmpty(), o.s("created_at").orEmpty().take(10), o.s("reason"), o.b("paid"))
     }
 
     suspend fun applications(status: String = "pending"): Result<List<AgentApplicationRow>> =
-        AdminNetwork.adminRpc("admin_agent_applications", buildJsonObject { put("p_status", status) }).mapCatching { applications(it) }
+        AdminNetwork.adminRpc("admin_agent_applications", buildJsonObject { put("p_status", status) }).mapCatching { parseApplications(it) }
 
     suspend fun decide(id: Long, approve: Boolean, reason: String?, pct: Double?): Result<Unit> =
         AdminNetwork.adminRpc("admin_agent_application_decide", buildJsonObject {

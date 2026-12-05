@@ -133,6 +133,8 @@ object ZoneStore : ZoneEnvironment {
     @Volatile private var cachedLoc: DoubleArray? = null
     @Volatile private var locLoaded = false
 
+    override fun driverFixAgeMs(): Long? = fixAgeMs()
+
     override fun driverLocation(): DoubleArray? {
         if (locLoaded) return cachedLoc?.copyOf()
         val p = prefs ?: return null

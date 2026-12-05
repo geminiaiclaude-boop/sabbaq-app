@@ -233,6 +233,8 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         // it knows what lies under the sheet without asking Android for any parent (each parent() is a call to the system).
         val underOffer = HashSet<UiNode>()
         var chatScreen = false
+        // Another named screen of Jeeny's (help centre, messages, incentives, side menu, the home screen): see below.
+        var otherScreen = false
         var markedAccept: UiNode? = null
         var markedLabel: UiNode? = null
 
@@ -264,6 +266,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
                         // as on a known word (audit H-5).
                         acceptFound = true
                     }
+                    else -> if ("_screen" in rawDescription && !rawDescription.startsWith(OFFER_PREFIX)) otherScreen = true
                 }
                 // An element's name is no text: it is never read as a word, a fare or an address.
                 enqueueChildren(node, queue, maxNodes, if (node == offerRoot || node in underOffer) underOffer else null)
@@ -511,6 +514,10 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         }
         // On a trip screen only an explicit accept word ("قبول" / "accept") makes an offer.
         if (activeRide && (accept == null || !acceptStrong)) return ParsedRide(isActiveRide = true, nodesVisited = visited)
+        // A named screen of Jeeny's without the named offer sheet is no offer: every offer card in the fleet's samples sits
+        // under «ride_offer_screen_root», and the help centre («3 دقيقة» in a ticket), the messages and the incentives
+        // were read as offers missing a field and sent as missed (samples 672, 676, 704, 717; owner 2026-12-04).
+        if (otherScreen && !offerScreen) { lastMiss = "not_offer_screen"; lastMissDetail = "named=1,n=$visited"; return null }
 
         val splitPrice = if (price != null || !switches.splitFare) null else SplitFare.nearest(fareNumbers.filter { it.value != minutes?.toDouble() }, fareUnits, fareEarnings, screenHeight)
         val finalPrice = (price ?: splitPrice ?: fallbackPrice ?: labelledPrice ?: if (currencySeen) currencyLessPrice else null)?.let { it + (bonus ?: 0.0) }
@@ -751,6 +758,7 @@ class JeenyScreenReader(private val config: EngineConfig, private val uptimeMs: 
         /** Jeeny's bonus line beside the earnings («⃁ 5.31 مكافأة», «Bonus»). */
         private val BONUS = Rx("مكافأة|مكافاة|${Rx.WORD_START}bonus${Rx.WORD_END}", true)
         const val OFFER_SCREEN = "ride_offer_screen_root"
+        private const val OFFER_PREFIX = "ride_offer_"
         const val OFFER_ACCEPT = "ride_offer_btn_accept"
         const val CHAT_SCREEN = "chat_screen_root"
 

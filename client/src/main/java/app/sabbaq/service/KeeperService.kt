@@ -190,7 +190,14 @@ class KeeperService : Service() {
             // past the saved paid period waits for the network with the engine gated. Stopping here told the driver
             // Sabbaq had stopped, and the watchdog restarted it into the same stop every 15 minutes without coverage.
             when (KeeperLicense.unconfirmed(restored, Settings.subscriptionEndsAtMs, EngineGate.licenceNow())) {
-                KeeperLicense.Action.STOP -> { stoppedOnItsOwn(); shutDown(); return }
+                // The server's answer is the stop, so the wish ends with it: kept running, the watchdog restarted the service
+                // into the same refusal every 15 minutes, with the stop alert each time, for days (3 drivers, 2026-12-02..05).
+                // No session: the driver signs in again. No access: the wish waits 48 h for a renewal (PendingStart).
+                KeeperLicense.Action.STOP -> {
+                    stoppedOnItsOwn()
+                    Settings.stopMonitoring(if (SupabaseClient.hasSavedSession()) "keeper_refused.no_access" else "session_refused")
+                    shutDown(); return
+                }
                 KeeperLicense.Action.PAUSE -> pauseForOutage()
                 KeeperLicense.Action.RUN -> Unit
             }
@@ -201,6 +208,7 @@ class KeeperService : Service() {
             updateNotification()
             VoiceAnnouncer.announce(VoiceKind.Status, if (resuming) VoiceLines.RESUMED else VoiceLines.STARTED)
         }
+        if (!disclosureStillAccepted()) return
         // Each step on its own: one throw ended the loop for good, and with it every licence re-check (KeeperLoop).
         KeeperLoop.step(::loopError) { registerNetworkCallback(); true }
         KeeperLoop.step(::loopError) { checkAccessibility(); true }
@@ -212,6 +220,7 @@ class KeeperService : Service() {
         while (currentCoroutineContext().isActive) {
             delay(60_000)
             if (!KeeperLoop.step(::loopError) { checkStillAllowed() }) break
+            if (!disclosureStillAccepted()) return
             // The full gate once a minute, as EngineGate.open promises: a debugger attached since, and the newest-seen time
             // moving on while the phone is offline (audit A3-02).
             KeeperLoop.step(::loopError) { EngineGate.refresh(this@KeeperService); true }
@@ -229,6 +238,24 @@ class KeeperService : Service() {
             // «لم يأتِك قبول بعد؟» once a day when Sabbaq is not on the screen (Gemini 279 #276).
             KeeperLoop.step(::loopError) { FirstWinRescueCheck.notifyIfDue(this@KeeperService); true }
         }
+    }
+
+    /**
+     * Running without the accessibility disclosure accepted taps nothing (the gate's «disclosure_required»), and the
+     * driver was never told: one phone ran 13 days so, 2,825 offers blocked and no accept (fleet 2026-11-21..12-04).
+     * The stop is the gate's own answer, said where the driver sees it: open Sabbaq, accept it, start again.
+     */
+    private fun disclosureStillAccepted(): Boolean {
+        if (Settings.a11yDisclosureAccepted || !Settings.monitoringWanted) return true
+        val ar = LocaleManager.isArabic()
+        val text = if (ar) "افتح سبّاق ووافق على إفصاح إمكانية الوصول، ثم شغّل المتابعة. بدون الموافقة لا يقبل سبّاق أي طلب."
+            else "Open Sabbaq and accept the accessibility disclosure, then start monitoring. Without it Sabbaq accepts no order."
+        Settings.stopMonitoring("no_disclosure")
+        monitoringLive = false
+        notifyAlert(STOP_NOTIFICATION_ID, if (ar) "توقفت متابعة الطلبات" else "Order monitoring stopped", text)
+        NotificationCenter.post(NotificationTemplates.monitoringStopped(text, System.currentTimeMillis()))
+        shutDown()
+        return false
     }
 
     private fun loopError(e: Throwable) {

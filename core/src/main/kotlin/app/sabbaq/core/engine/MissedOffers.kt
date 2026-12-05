@@ -131,7 +131,8 @@ object PendingStart {
 
     /** A failed start keeps the wish; an automatic retry that fails again keeps the first one's time. */
     fun remembers(cause: String): Boolean =
-        cause.startsWith("bubble_fail.") || cause.startsWith("tile_fail.") || cause == "start_failed" || cause.startsWith("auto_fail.")
+        cause.startsWith("bubble_fail.") || cause.startsWith("tile_fail.") || cause == "start_failed" || cause.startsWith("auto_fail.") ||
+            cause == "keeper_refused.no_access"
 
     fun forgets(cause: String): Boolean =
         cause in setOf("driver_stop", "bubble_stop", "tile_stop", "notification_stop", "signed_out", "session_refused", "goal_reached")
