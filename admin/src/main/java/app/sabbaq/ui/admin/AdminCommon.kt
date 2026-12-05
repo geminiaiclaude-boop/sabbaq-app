@@ -201,7 +201,7 @@ private val dateFormat: DateTimeFormatter get() = DateTimeFormatter.ofPattern("y
 private val fullFormat: DateTimeFormatter get() = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm", SabbaqLocale)
 
 /** A version, an id or a code kept left-to-right inside an Arabic sentence (MED-05.3): its dots and dashes stay in place. */
-internal fun ltr(text: String?): String = if (text.isNullOrEmpty()) text.orEmpty() else "⁦$text⁩"
+internal fun ltr(text: String?): String = if (text.isNullOrEmpty()) text.orEmpty() else "\u2066$text\u2069"
 
 /** A server timestamp in local time; text that is no timestamp is shown as it came (audit A6-20: raw UTC was 3 h off). */
 internal fun formatServerTime(raw: String?): String = raw?.let { r -> runCatching { java.time.OffsetDateTime.parse(r.trim().replace(' ', 'T')).toInstant() }.getOrNull()?.let(::formatDateTime) ?: r.take(16).replace('T', ' ') } ?: formatDateTime(null)

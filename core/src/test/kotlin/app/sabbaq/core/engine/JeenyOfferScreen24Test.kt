@@ -52,7 +52,7 @@ class JeenyOfferScreen24Test {
     @Test fun invisible_direction_marks_do_not_hide_the_fare() {
         val ride = read(screen(
             FakeNode(text = "‎5 mins away‏", rect = row(1400)),
-            FakeNode(text = "‪⁦⃁ 25.50⁩‬", rect = row(1500)),
+            FakeNode(text = "\u202A\u2066⃁ 25.50\u2069\u202C", rect = row(1500)),
             button("Accept Offer"),
         ))
         assertEquals(25.5, ride!!.price!!, 0.001)

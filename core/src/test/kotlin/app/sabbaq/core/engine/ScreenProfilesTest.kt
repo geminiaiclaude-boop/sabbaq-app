@@ -48,7 +48,7 @@ class ScreenProfilesTest {
         ))
         val p = policy("""{"schema":5,"profiles":[{"id":"no_minutes","app":"jeeny","mode":"live",
             "when":[{"starts":"قبول العرض"},{"text":"يبعُد  دقائق"}],"accept":{"find":[{"text":"قبول العرض"}]}}]}""").getOrThrow()
-        for (line in listOf("يبعُد دقائق", "يبعُد  دقائق", "يبعُد\nدقائق", "يبعُد ⁨⁩ دقائق")) {
+        for (line in listOf("يبعُد دقائق", "يبعُد  دقائق", "يبعُد\nدقائق", "يبعُد \u2068\u2069 دقائق")) {
             val read = ScreenProfiles.read(p.profiles, RideApp.JEENY, "24.1.0", screen(line), 2400, EngineConfig().lexicon().currency, p.tap)
             assertNotNull("the marker matches «$line»", read)
             assertNotNull(read!!.accept)

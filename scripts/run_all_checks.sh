@@ -28,6 +28,8 @@ run core bash scripts/core_engine_test.sh
 run unit bash scripts/app_unit_test.sh
 run resources python -I scripts/resource_check.py
 run unused python -I scripts/unused_imports_check.py
+# What only CI caught before (an ignored file the code reads, lint's permission, Compose and hidden-character errors).
+run cionly python -I scripts/ci_only_checks.py
 run deno bash scripts/edge_function_test.sh
 run enginejs bash scripts/engine_js/smoke.sh
 
@@ -62,6 +64,6 @@ for f in "$LOGS"/*.log; do
   name=$(basename "$f" .log)
   grep -q "^$name: FAILED" "$LOGS/summary.txt" || continue
   echo "--- $name ($f)"
-  grep -E ": error:|^[0-9]+\) |FAILED|EXPECTATION FAILED|ERROR:|problem\(s\)|Tests run:.*Failures|unused import|MIGRATION FAILED|SUITE FAILED" "$f" | head -60
+  grep -E ": error:|^[0-9]+\) |FAILED|EXPECTATION FAILED|untracked:|notify-permission:|produce-state:|state-flow-in-composition:|hidden-char:|ERROR:|problem\(s\)|Tests run:.*Failures|unused import|MIGRATION FAILED|SUITE FAILED" "$f" | head -60
 done
 exit $FAILED

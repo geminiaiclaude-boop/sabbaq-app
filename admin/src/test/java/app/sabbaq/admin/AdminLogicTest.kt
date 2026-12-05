@@ -139,7 +139,7 @@ class AdminLogicTest {
         // Audit A6-18: no host, a user part or a hidden direction mark is no contact link.
         assertTrue(!AdminInputs.isHttpsContact("https://"))
         assertTrue(!AdminInputs.isHttpsContact("https://user@evil.example"))
-        assertTrue(!AdminInputs.isHttpsContact("https://wa.me/‮966"))
+        assertTrue(!AdminInputs.isHttpsContact("https://wa.me/\u202E966"))
         assertTrue(!AdminInputs.isHttpsContact("https://" + "a".repeat(2050)))
     }
 

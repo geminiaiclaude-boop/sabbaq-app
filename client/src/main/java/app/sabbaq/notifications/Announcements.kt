@@ -42,7 +42,7 @@ object Announcements {
     // The server's rule, and on the phone a real https address too: no user part to disguise the host («user@evil»),
     // no control or direction marks (audit A4-20).
     fun validUrl(url: String): Boolean = url in APP_PAGES || (url.length <= 300 && WEB.matches(url) &&
-        url.none { it.isISOControl() || it in '​'..'‏' || it in '‪'..'‮' || it in '⁦'..'⁩' } &&
+        url.none { it.isISOControl() || it in '​'..'‏' || it in '\u202A'..'\u202E' || it in '\u2066'..'\u2069' } &&
         runCatching { java.net.URI(url) }.getOrNull()?.let { it.scheme == "https" && it.rawUserInfo == null && !it.host.isNullOrEmpty() } == true)
 
     /** Why the server would refuse this draft (its own codes), or null when it is accepted. */

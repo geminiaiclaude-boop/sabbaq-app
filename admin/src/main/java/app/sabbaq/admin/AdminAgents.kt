@@ -180,7 +180,7 @@ object AdminAgents {
 
     /** Every agent with their numbers, one line each (a byte-order mark first so spreadsheets read the Arabic). */
     fun agentsCsv(agents: List<AgentRow>, ar: Boolean): String = buildString {
-        append('﻿')
+        append('\uFEFF')
         append(AdminInputs.csvLine(if (ar) listOf("الاسم", "الجوال", "الحالة", "النسبة", "الرابط", "التنزيلات", "التثبيتات", "المسجّلون", "الدافعون", "العملة", "محجوز", "مستحق", "صُرف")
             else listOf("Name", "Phone", "Status", "Rate", "Link", "Downloads", "Installs", "Registered", "Paid", "Currency", "Held", "Payable", "Paid out"))).append('\n')
         agents.forEach { a ->
@@ -192,7 +192,7 @@ object AdminAgents {
 
     /** One agent's drivers (the administration sees them whole). */
     fun driversCsv(drivers: List<AgentDriverRow>, ar: Boolean): String = buildString {
-        append('﻿')
+        append('\uFEFF')
         append(AdminInputs.csvLine(if (ar) listOf("الرقم", "الاسم", "الجوال", "الطريق", "تاريخ الربط", "دفع", "قرار الإدارة")
             else listOf("No.", "Name", "Phone", "Channel", "Tied on", "Paid", "Administration's decision"))).append('\n')
         drivers.forEach { d -> append(AdminInputs.csvLine(listOf(d.n, d.name, d.phone, d.channel, d.attributedAt, if (d.paid) "1" else "0", d.state.orEmpty()))).append('\n') }

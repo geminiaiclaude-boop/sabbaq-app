@@ -7,6 +7,6 @@ import org.junit.Test
 class AnnouncementLinkTest {
     @Test fun an_announcement_link_must_name_its_host_plainly() {
         assertFalse(app.sabbaq.notifications.Announcements.validUrl("https://sabbaq.app@evil.example/x"))
-        assertFalse(app.sabbaq.notifications.Announcements.validUrl("https://example.com/‮gpj.apk"))
+        assertFalse(app.sabbaq.notifications.Announcements.validUrl("https://example.com/\u202Egpj.apk"))
     }
 }

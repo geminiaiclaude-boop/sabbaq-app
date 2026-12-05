@@ -61,7 +61,7 @@ class AdminAgentsTest {
         val row = AgentRow(1, "d", "=HYPERLINK(\"x\")", "0551", "active", null, 20.0, "l", null,
             AgentNumbersRow(1, 1, 1, 0, mapOf("JOD" to AgentMoneyRow(0, 2750, 0))))
         val csv = AdminAgents.agentsCsv(listOf(row), ar = false)
-        assertTrue(csv.startsWith("﻿"))
+        assertTrue(csv.startsWith("\uFEFF"))
         assertTrue("\"'=HYPERLINK" in csv)
         assertTrue("2.750 JOD" in csv)
     }
