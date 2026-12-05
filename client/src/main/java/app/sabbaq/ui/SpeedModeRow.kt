@@ -1,7 +1,6 @@
 package app.sabbaq.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.heightIn
@@ -47,8 +46,8 @@ internal fun SpeedModeRow(draft: FilterDraft, onDraftChange: (FilterDraft) -> Un
     val current = SpeedMode.of(draft)
     var askTurbo by remember { mutableStateOf(false) }
     val turboLabel = stringResource(R.string.afe_speed_turbo)
-    Column {
-        Text(stringResource(R.string.afe_speed_title), style = MaterialTheme.typography.titleSmall)
+    // A card like every other section of the page (owner, 2026-12-05).
+    SabbaqCard(title = stringResource(R.string.afe_speed_title)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(SpeedMode.NORMAL to R.string.afe_speed_normal, SpeedMode.TURBO to R.string.afe_speed_turbo,
                 SpeedMode.HUMAN to R.string.afe_speed_human).forEach { (mode, label) ->

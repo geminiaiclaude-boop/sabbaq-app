@@ -20,4 +20,30 @@ class SignedInPhonesTest {
         assertNull(SignedInPhones.parse("""{"message":"x"}"""))
         assertEquals(0, SignedInPhones.parse("[]")!!.size)
     }
+
+    /** 2026-12-05: OkHttp's own agent named every phone «okhttp/4.12.0»; the app now sends the phone's maker and model. */
+    @Test fun each_phone_by_its_name() {
+        val agent = app.sabbaq.network.DeviceAgent.build("2.0.4-20261205.1902", "14", "samsung", "SM-A525F")
+        assertEquals("Sabbaq/2.0.4-20261205.1902 (Android 14; Samsung SM-A525F)", agent)
+        assertEquals("Samsung SM-A525F", SignedInPhones.deviceName(agent))
+        assertEquals("Pixel 7", app.sabbaq.network.DeviceAgent.phone("Google", "Pixel 7"))
+        assertEquals("Google Pixel 7", app.sabbaq.network.DeviceAgent.phone("Google", "Google Pixel 7"))
+        // Not ASCII in a header would break every call: dropped, never sent.
+        assertEquals("Xiaomi 13", app.sabbaq.network.DeviceAgent.phone("Xiaomi", "13™"))
+        assertNull(SignedInPhones.deviceName("okhttp/4.12.0"))
+        assertNull(SignedInPhones.deviceName(null))
+    }
+
+    @Test fun this_phone_first_then_the_newest_and_idle_ones_said() {
+        val now = java.time.Instant.parse("2026-12-05T12:00:00Z")
+        val l = SignedInPhones.ordered(listOf(
+            SignedInPhone("old", now.minusSeconds(40L * 86_400), null, false),
+            SignedInPhone("me", now.minusSeconds(3_600), null, true),
+            SignedInPhone("new", now.minusSeconds(60), null, false)))
+        assertEquals(listOf("me", "new", "old"), l.map { it.id })
+        assertTrue(SignedInPhones.idle(l[2], now))
+        assertTrue(!SignedInPhones.idle(l[1], now))
+        // This phone is never idle, however old its last refresh.
+        assertTrue(!SignedInPhones.idle(SignedInPhone("me", now.minusSeconds(90L * 86_400), null, true), now))
+    }
 }
