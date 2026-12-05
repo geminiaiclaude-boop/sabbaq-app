@@ -188,7 +188,7 @@ end $$;
 reset role;
 
 -- The payments role reaches the agents; a driver reaches none of the administration's functions.
-select pg_temp.expect_ma((select count(*) from private.admin_role_functions where role = 'payments' and fn like 'admin_agent%') = 9, 'the payments role''s list');
+select pg_temp.expect_ma((select count(*) from private.admin_role_functions where role = 'payments' and fn like 'admin_agent%') = 11, 'the payments role''s list (0210: 9, 0212: the applications and their decision)');
 set role authenticated;
 select set_config('request.jwt.claim.sub', '21000000-0000-0000-0000-000000000006', false);
 do $$ begin

@@ -44,8 +44,8 @@ declare v_uid uuid := auth.uid(); v_last private.agent_applications; v_msg text;
 begin
     if v_uid is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
     if private.account_blocked(v_uid) then return jsonb_build_object('ok', false, 'error', 'blocked'); end if;
-    if not exists (select 1 from public.drivers where id = v_uid) then return jsonb_build_object('ok', false, 'error', 'no_driver'); end if;
     if exists (select 1 from public.admins where user_id = v_uid) then return jsonb_build_object('ok', false, 'error', 'admin_account'); end if;
+    if not exists (select 1 from public.drivers where id = v_uid) then return jsonb_build_object('ok', false, 'error', 'no_driver'); end if;
     if not (select enabled from private.agent_settings) then return jsonb_build_object('ok', false, 'error', 'closed'); end if;
     if exists (select 1 from private.agents where driver_id = v_uid and status <> 'revoked') then
         return jsonb_build_object('ok', false, 'error', 'already_agent');
