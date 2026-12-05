@@ -946,8 +946,6 @@
     <string name="ad_sec_idle_title">القفل التلقائي</string>
     <string name="ad_sec_phone_ok">قفل الشاشة مفعّل وتصحيح USB مطفأ: اللوحة لا تُفتح إلا ببصمتك أو رمز جوالك.</string>
     <string name="ad_sec_phone_title">هذا الجوال</string>
-    <string name="ad_device_warning_open">فتح الأمان</string>
-    <string name="ad_device_warning_title">تنبيه أمان على هذا الجوال</string>
     <string name="ad_security_tab">الأمان</string>
     <string name="admin_tampered">هذه نسخة معدّلة من تطبيق الإدارة، فلا تفتح اللوحة. ثبّت النسخة الأصلية.</string>
     <string name="jr_capped">تعرض الصفحة أحدث %1$d سائقًا من %2$d؛ الأعداد والنسب لهم وحدهم.</string>

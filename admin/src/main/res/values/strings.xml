@@ -946,8 +946,6 @@
     <string name="ad_sec_idle_title">Automatic lock</string>
     <string name="ad_sec_phone_ok">Screen lock on and USB debugging off: the panel opens only with your fingerprint or phone code.</string>
     <string name="ad_sec_phone_title">This phone</string>
-    <string name="ad_device_warning_open">Open security</string>
-    <string name="ad_device_warning_title">Security warning on this phone</string>
     <string name="ad_security_tab">Security</string>
     <string name="admin_tampered">This is a modified copy of the administration app, so the panel does not open. Install the original.</string>
     <string name="jr_capped">The page shows the newest %1$d of %2$d drivers; the counts and shares are theirs only.</string>

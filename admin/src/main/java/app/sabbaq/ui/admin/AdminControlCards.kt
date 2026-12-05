@@ -106,8 +106,6 @@ internal sealed interface HomeTarget {
     data class StatsCard(val key: String) : HomeTarget
     /** The subscribers and trials who stopped, on the drivers' journey page. */
     data object StuckDrivers : HomeTarget
-    /** «الإعدادات ← الأمان». */
-    data object Security : HomeTarget
 }
 
 /**
@@ -136,8 +134,6 @@ internal fun AdminHomeSection(home: AdminHome?, failure: String?, refreshing: Bo
                 modifier = Modifier.fillMaxWidth().testTag("admin-home-search"),
             )
         }
-        // Only a phone that puts the panel at risk is said here; the lock and its settings are «الإعدادات ← الأمان».
-        item(key = "device-warning") { AdminDeviceWarning { go(HomeTarget.Security) } }
         failure?.let { item(key = "failure") { SabbaqAnimatedMessage(it, SabbaqTone.Error) } }
         if (home == null) {
             item(key = "loading") {
@@ -574,24 +570,10 @@ private fun rememberPhoneRisks(): Pair<Boolean, Boolean> {
     return noLock to adb
 }
 
-/** On «الرئيسية» only when this phone puts the panel at risk, with the way to the security page; nothing otherwise. */
-@Composable
-internal fun AdminDeviceWarning(onOpen: () -> Unit) {
-    val (noLock, adb) = rememberPhoneRisks()
-    if (!noLock && !adb) return
-    app.sabbaq.ui.SabbaqCard(title = stringResource(R.string.ad_device_warning_title), destructive = true,
-        modifier = Modifier.testTag("admin-device-warning")) {
-        if (noLock) Text(stringResource(R.string.ad_device_no_lock), style = MaterialTheme.typography.bodySmall)
-        if (adb) Text(stringResource(R.string.ad_device_adb), style = MaterialTheme.typography.bodySmall)
-        app.sabbaq.ui.SabbaqButton(stringResource(R.string.ad_device_warning_open), onClick = onOpen,
-            style = app.sabbaq.ui.SabbaqButtonStyle.Secondary, fillWidth = false)
-    }
-}
-
 /**
  * «الإعدادات ← الأمان» (owner, 2026-12-05: the lock card sat second on «الرئيسية», settings rarely changed among the
  * day's work): the phone's state, the idle lock, quiet nights and screen protection, each in its own card with what it
- * does. Locking now is the lock in the panel's top bar, reachable from every section.
+ * does, with «قفل اللوحة الآن» on its first card. Nothing of the lock is on «الرئيسية» or the other sections (owner).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AdminPanelSettings
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -369,7 +368,6 @@ private fun AdminWorkspace(session: AdminSession) {
             is HomeTarget.SupportId -> open(AdminRequest.DiagnoseSupportId(target.id))
             is HomeTarget.StatsCard -> { section = AdminSection.STATS; statsFocus = target.key }
             HomeTarget.StuckDrivers -> open(AdminRequest.OpenJourney(app.sabbaq.admin.DriverJourneys.ACTIVE))
-            HomeTarget.Security -> { section = AdminSection.SETTINGS; settingsPart = SettingsPart.SECURITY }
         }
     }
     // Only what the role can use (0124); a section asked for outside it shows the home page.
@@ -459,11 +457,6 @@ private fun AdminWorkspace(session: AdminSession) {
                         Text(if (session.role == AdminRoles.FULL) stringResource(R.string.adm_panel_sub)
                             else stringResource(R.string.ad_role_line, AdminRoles.label(session.role), AdminRoles.describe(session.role)),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    // Lock now, from every section: one tap, where a lock is looked for (owner, 2026-12-05).
-                    androidx.compose.material3.IconButton(onClick = { session.lock(if (ar) "أُقفلت اللوحة." else "The panel is locked.") },
-                        modifier = Modifier.testTag("admin-lock-top")) {
-                        Icon(Icons.Outlined.Lock, contentDescription = stringResource(R.string.ad_lock_now))
                     }
                 }
                 Row(
