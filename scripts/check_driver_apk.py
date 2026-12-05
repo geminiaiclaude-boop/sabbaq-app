@@ -72,7 +72,10 @@ def signatures():
     if unexpected:
         sys.exit("the shared code names administration words no one allowed: " + ", ".join(unexpected))
     functions = set(re.findall(r'"(admin_[a-z0-9_]+)"', text)) - SHARED_ADMIN_WORDS
-    functions |= set(re.findall(r'adminRpc\(\s*"([a-z0-9_]+)"', text))
+    # A function the administration calls through adminRpc is the administration's only if the drivers' code does not
+    # call it too (maintenance_notice is read by both: the drivers see the notice, the administration edits it).
+    driver_calls = set(re.findall(r'rpc\w*\(\s*"([a-z0-9_]+)"', shared))
+    functions |= set(re.findall(r'adminRpc\(\s*"([a-z0-9_]+)"', text)) - driver_calls
     # Source names the shared code does not also have (a same-named file there is its own, not a leak).
     shared_names = {n for n, _ in kt_sources("client/src/main/java", "core/src")}
     source_files = sorted({n for n, _ in admin} - shared_names)
@@ -191,7 +194,8 @@ def check_dexes(blobs, sig):
         methods |= m
     hits = ["admin class %s" % c for c in sorted(classes)
             if c.startswith(("Lapp/sabbaq/admin/", "Lapp/sabbaq/ui/admin/")) or
-            (c.startswith("Lapp/sabbaq/") and "admin" in c.lower())]
+            # «admin» as a name part (AdminX, adminY, a package «admin»), never letters inside a word («loadMine»).
+            (c.startswith("Lapp/sabbaq/") and re.search(r"(?:^|[/$_.])[Aa]dmin|Admin", c))]
     hits += ["admin method %s" % m for m in sorted(FORBIDDEN_METHODS & methods)]
     hits += ["replay class %s" % c for c in sorted(classes) if c in REPLAY_CLASSES or c.startswith(tuple(r[:-1] + "$" for r in REPLAY_CLASSES))]
     hits += ["replay source file %s" % f for f in sorted(REPLAY_SOURCES & strings)]
