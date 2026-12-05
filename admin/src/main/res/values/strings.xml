@@ -1278,6 +1278,7 @@
     <string name="adm_g_policy_21">Saving…</string>
     <string name="adm_g_policy_22">Reload the policy</string>
     <string name="adm_g_policy_23">Loading…</string>
+    <string name="ad_support_inbox_title">Support inbox</string>
     <string name="adm_g_sup_1">Drivers\' in-app conversations. Your reply reaches the driver in the chat and as a phone notification. The list refreshes automatically every 20 seconds.</string>
     <string name="adm_g_sup_2">View</string>
     <string name="adm_g_sup_3">No conversations in this view.</string>

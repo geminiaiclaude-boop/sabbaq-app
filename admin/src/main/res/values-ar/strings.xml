@@ -1278,6 +1278,7 @@
     <string name="adm_g_policy_21">جارٍ الحفظ…</string>
     <string name="adm_g_policy_22">إعادة تحميل السياسة</string>
     <string name="adm_g_policy_23">جارٍ التحميل…</string>
+    <string name="ad_support_inbox_title">صندوق الدعم</string>
     <string name="adm_g_sup_1">محادثات السائقين داخل التطبيق. يصل ردك للسائق في المحادثة وكإشعار على جواله. تتحدث القائمة تلقائيًا كل 20 ثانية.</string>
     <string name="adm_g_sup_2">العرض</string>
     <string name="adm_g_sup_3">لا توجد محادثات في هذا العرض.</string>
