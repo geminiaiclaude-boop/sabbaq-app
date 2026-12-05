@@ -73,7 +73,7 @@ fun buildConfigString(value: String): String = buildString {
 
 // Base marketing version. Bump this for a real release; the build identity below stays unique
 // regardless, so two builds of the same base can never collide.
-val versionNameBase = "2.0.4"
+val versionNameBase = "2.0.5"
 
 // Explicit setting wins (manual release control); otherwise the build stamps its own.
 val configuredVersionCode = setting("SABBAQ_VERSION_CODE")?.let { raw ->
