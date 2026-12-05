@@ -490,7 +490,7 @@
     <string name="afe_profit_km">أقل أجرة لكل كم</string>
     <string name="afe_profit_min">أقل أجرة للدقيقة</string>
     <string name="afe_profit_commission">عمولة التطبيق</string>
-    <string name="afe_profit_note">بولت تكتب طول الرحلة؛ والعرض الذي لا يكتبه لا يُرفض بهذا الشرط أبدًا. والوقت يشمل الطريق إلى الراكب.</string>
+    <string name="afe_profit_note">بولت تكتب طول الرحلة؛ والعرض الذي لا يكتبه لا يُرفض بهذا الشرط أبدًا. والوقت يشمل الطريق إلى الراكب. وأجرة بولت على البطاقة صافي ربحك: اترك عمولة التطبيق 0 إلا إن كانت الأجرة المعروضة قبل العمولة.</string>
     <string name="afe_highfare_max_min">حتى وصول</string>
     <string name="afe_max_pickup_km">أقصى مسافة</string>
     <string name="afe_highfare_body">حين يظهر سعر الطلب ويبلغ هذا المبلغ، يتجاهل سبّاق حد وقت الوصول للراكب فقط. حدود السعر وكلمات الوجهة تبقى سارية.</string>
