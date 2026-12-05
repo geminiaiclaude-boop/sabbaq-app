@@ -66,6 +66,9 @@ fun cycle(row: Row, nodes: List<SampleReplay.Node>, label: String, rnd: Random):
         val accept = ride?.acceptNode ?: continue
         if (ride.isActiveRide) continue
         offer = true
+        // SABBAQ_PRINT=1 prints what was read, to check a sample's fare and minutes, not only that it reads as an offer.
+        if (System.getenv("SABBAQ_PRINT") != null && label.count { it == ':' } == 1)
+            println("READ $label price=${ride.price} minutes=${ride.minutes}")
         try { DecisionEngine.decide(ride, cfg, app == RideApp.BOLT) } catch (e: Throwable) { fail("decide:${e.javaClass.simpleName}", "$label ${where(e)}") }
         // The app aims at the button's visible part (TapStyle.visible), as EngineHost does with the physical screen.
         val b = TapStyle.visible(accept.bounds(), Bounds(0, 0, screenW, screenH))
