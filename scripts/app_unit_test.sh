@@ -12,13 +12,15 @@ jar() { find $C/$1 -name "$2" | grep -v sources | head -1; }
 P=$(mktemp)
 # Every folder the compile check leaves goes on exit, whatever happens (audit 07 H-06: the classes, the libraries'
 # jars and the stubs stayed in /tmp after each run).
-cleanup() { [ -s "$P" ] && sed -n '1p;2p;4p;5p;6p' "$P" | while read -r d; do [ -n "$d" ] && rm -rf "$d"; done; rm -rf "${WORK:-}" "$P" "$P.log"; }
+# Only the temporary folders: lines 1 and 2 may name a kept last version (build/checks/last-good), never deleted here.
+cleanup() { [ -s "$P" ] && sed -n '1p;2p;4p;5p;6p' "$P" | while read -r d; do [ -n "$d" ] && [[ "$d" != *last-good* ]] && rm -rf "$d"; done; rm -rf "${WORK:-}" "$P" "$P.log"; }
 trap cleanup EXIT
 # The compiler's own result decides; a crashed JVM prints no «: error:» line.
-if ! EMIT_PATHS="$P" bash scripts/app_compile_check.sh > "$P.log" 2>&1 || [ ! -s "$P" ]; then
-  grep ": error:" "$P.log" || tail -20 "$P.log"; echo "the modules do not compile"; exit 1
-fi
-CORE_OUT=$(sed -n 1p "$P"); CLIENT_OUT=$(sed -n 2p "$P"); LIBS=$(sed -n 3p "$P"); ADMIN_OUT=$(sed -n 4p "$P")
+# A module whose code does not compile skips its own tests only (2026-12-05: one failure stopped every module's tests,
+# so the next run found failures the first could have shown). Its compile errors are the compile check's to report.
+EMIT_PATHS="$P" bash scripts/app_compile_check.sh > "$P.log" 2>&1
+if [ ! -s "$P" ]; then tail -20 "$P.log"; echo "the compile check did not run"; exit 1; fi
+CORE_OUT=$(sed -n 1p "$P"); CLIENT_OUT=$(sed -n 2p "$P"); LIBS=$(sed -n 3p "$P"); ADMIN_OUT=$(sed -n 4p "$P"); BROKEN=" $(sed -n 7p "$P") "
 JUNIT="$(cygpath -m "$(jar junit/junit/4.13.2 'junit-4.13.2.jar')");$(cygpath -m "$(jar org.hamcrest/hamcrest-core '*.jar')")"
 CP_C="$(jar org.jetbrains.kotlin/kotlin-compiler-embeddable/2.1.21 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-stdlib/2.1.21 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-script-runtime/2.1.21 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-reflect/1.6.10 '*.jar'):$(jar org.jetbrains.kotlin/kotlin-daemon-embeddable/2.1.21 '*.jar'):$(jar org.jetbrains.kotlinx 'kotlinx-coroutines-core-jvm-1.10.2.jar'):$(jar org.jetbrains.intellij.deps 'trove4j*.jar'):$(jar org.jetbrains/annotations/13.0 '*.jar')"
 SER="$(jar org.jetbrains.kotlin/kotlin-serialization-compiler-plugin-embeddable/2.1.21 '*.jar')"
@@ -57,6 +59,7 @@ run_module() {
   grep -E "^[0-9]+\) |^Tests run|^OK|^\s+at app\.sabbaq|^(java|org\.junit|kotlin|junit)\.[A-Za-z.]*(Error|Exception|Failure)" "$WORK/$module.run" | cut -c1-400 | head -120
 }
 for m in ${MODULES:-client admin}; do
+  if [[ "$BROKEN" == *" $m "* ]]; then echo "== $m"; echo "$m: its code does not compile (see the compile check), its tests did not run"; STATUS=1; continue; fi
   case $m in
     client) run_module client "$CLIENT_OUT" "$CORE_OUT" ;;
     admin) run_module admin "$ADMIN_OUT" "$CLIENT_OUT;$CORE_OUT" ;;

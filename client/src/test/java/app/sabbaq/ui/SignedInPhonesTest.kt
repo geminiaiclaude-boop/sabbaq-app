@@ -26,7 +26,7 @@ class SignedInPhonesTest {
         val agent = app.sabbaq.network.DeviceAgent.build("2.0.4-20261205.1902", "14", "samsung", "SM-A525F")
         assertEquals("Sabbaq/2.0.4-20261205.1902 (Android 14; Samsung SM-A525F)", agent)
         assertEquals("Samsung SM-A525F", SignedInPhones.deviceName(agent))
-        assertEquals("Pixel 7", app.sabbaq.network.DeviceAgent.phone("Google", "Pixel 7"))
+        assertEquals("Google Pixel 7", app.sabbaq.network.DeviceAgent.phone("Google", "Pixel 7"))
         assertEquals("Google Pixel 7", app.sabbaq.network.DeviceAgent.phone("Google", "Google Pixel 7"))
         // Not ASCII in a header would break every call: dropped, never sent.
         assertEquals("Xiaomi 13", app.sabbaq.network.DeviceAgent.phone("Xiaomi", "13™"))

@@ -270,14 +270,12 @@ select private.tell_admins(array['full'], 'Alert title', 'Alert body', 'warning'
 insert into public.driver_notifications (driver_id, title, body) values (null, 'Broadcast', 'For drivers');
 set role authenticated;
 select set_config('request.jwt.claim.sub', '19000000-0000-0000-0000-0000000000a1', false);
-select pg_temp.expect_g(public.my_notifications_unread() >= 1, 'the administrator without a driver row has the alert unread');
-select pg_temp.expect_g(exists (select 1 from jsonb_array_elements(public.my_notifications(100)) e where e->>'title' = 'Alert title'),
-    'the alert is in the administrator''s inbox');
-select pg_temp.expect_g(not exists (select 1 from jsonb_array_elements(public.my_notifications(100)) e where e->>'title' = 'Broadcast'),
-    'a driver broadcast is not');
-select pg_temp.expect_g(public.mark_notifications_read(array(select (e->>'id')::uuid from jsonb_array_elements(public.my_notifications(100)) e)) >= 1,
-    'the administrator marks it read');
-select pg_temp.expect_g(public.my_notifications_unread() = 0, 'and nothing is left unread');
+-- Since 0217 the administration's alerts live in its own inbox (my_admin_notices) and never in the drivers' one.
+select pg_temp.expect_g(exists (select 1 from jsonb_array_elements(public.my_admin_notices() -> 'items') e where e->>'title' = 'Alert title'),
+    'the alert is in the administrator''s own inbox');
+select pg_temp.expect_g(not exists (select 1 from jsonb_array_elements(public.my_notifications(100)) e where e->>'title' in ('Alert title', 'Broadcast')),
+    'neither the alert nor a driver broadcast is in the drivers'' inbox');
+select pg_temp.expect_g(public.my_notifications_unread() = 0, 'and the drivers'' inbox counts nothing for the administrator');
 reset role;
 select pg_temp.expect_g(not exists (select 1 from public.push_queue where driver_id = '19000000-0000-0000-0000-0000000000a1'),
     'no push is queued for an account with no driver row');

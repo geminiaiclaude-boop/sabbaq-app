@@ -47,7 +47,8 @@ select pg_temp.expect_an((select admin_target from public.driver_notifications
 select pg_temp.expect_an((select admin_target from public.driver_notifications
                           where driver_id = '20800000-0000-0000-0000-000000000003') is null, 'a driver''s notice gets no target');
 select pg_temp.expect_an((select admin_target from public.driver_notifications
-                          where driver_id = '20800000-0000-0000-0000-000000000001' and title = 'ملاحظة عامة') is null, 'a notice of no place has none');
+                          where driver_id = '20800000-0000-0000-0000-000000000001' and title = 'ملاحظة عامة') = 'other',
+    'a notice of no place is still marked the administration''s (0217), with no page to open');
 
 set role authenticated;
 select set_config('request.jwt.claim.sub', '20800000-0000-0000-0000-000000000001', false);

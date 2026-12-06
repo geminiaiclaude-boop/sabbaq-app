@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.widthIn
@@ -321,12 +324,12 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
             app.sabbaq.ui.SabbaqCard(title = stringResource(R.string.ad_support_inbox_title), subtitle = stringResource(R.string.adm_g_sup_1)) {
                 OutlinedTextField(value = search, onValueChange = { search = it.take(40) }, singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("admin-support-search"),
-                    leadingIcon = { Icon(androidx.compose.material.icons.Icons.Outlined.Search, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                     trailingIcon = {
                         androidx.compose.material3.IconButton(onClick = { refreshTick++ }, enabled = !loadingList,
                             modifier = Modifier.testTag("admin-support-refresh")) {
                             if (loadingList) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                            else Icon(androidx.compose.material.icons.Icons.Outlined.Refresh,
+                            else Icon(Icons.Outlined.Refresh,
                                 contentDescription = app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_21))
                         }
                     },

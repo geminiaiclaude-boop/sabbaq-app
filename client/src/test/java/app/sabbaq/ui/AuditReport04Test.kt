@@ -332,7 +332,8 @@ class AuditReport04Test {
     /** 7.9: one amount format everywhere, and no size animation on the notifications list. */
     @Test fun r7_9_one_money_format() {
         assertTrue("return \"\${Money.format(minor)} \$currencyLabel\"" in src("app/sabbaq/ui/LoginScreen.kt"))
-        assertTrue("Column(Modifier.animateItem())" in src("app/sabbaq/ui/NotificationsPanel.kt"))
+        // Rows animate themselves once the first sync landed (2026-12-05: sliding into place on opening read as a broken page).
+        assertTrue("Column(if (refreshing) Modifier else Modifier.animateItem())" in src("app/sabbaq/ui/NotificationsPanel.kt"))
         assertFalse("formatServerPrice" in src("app/sabbaq/ui/SubscriptionScreen.kt"))
         assertTrue("val price = Money.format(priceMinor)" in src("app/sabbaq/ui/OnboardingModels.kt"))
         assertFalse("weight(1f).animateContentSize())" in src("app/sabbaq/ui/NotificationsPanel.kt"))

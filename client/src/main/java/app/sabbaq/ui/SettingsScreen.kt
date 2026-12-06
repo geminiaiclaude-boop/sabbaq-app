@@ -794,7 +794,7 @@ fun SettingsScreen(
                         // no maker steps never re-read the rows below after the driver came back from the settings.
                         @Suppress("UNUSED_VARIABLE") val refresh = deviceSetupTick
                         add(ReadinessItem(Icons.Outlined.BatteryChargingFull, stringResource(R.string.ss_perm_batt_title), batteryUnrestricted,
-                            stringResource(R.string.ss_setup_batt_done), stringResource(R.string.ss_ready_batt_why), stringResource(R.string.ss_allow), openBattery, optional = true))
+                            stringResource(R.string.ss_setup_batt_done), stringResource(R.string.ss_ready_batt_why), stringResource(R.string.ss_allow), openBattery).recommended())
                         add(ReadinessItem(Icons.Outlined.BatteryAlert, stringResource(R.string.keep_bubble_t),
                             app.sabbaq.fleet.FloatingBubble.permitted(context), stringResource(R.string.keep_bubble_done), stringResource(R.string.keep_bubble_b),
                             stringResource(R.string.ss_allow)) {
@@ -1004,9 +1004,16 @@ internal data class ReadinessItem(
     val missingText: String,
     val actionLabel: String,
     val onAction: () -> Unit,
-    /** A recommendation, never a condition: shown with its button, not counted missing (the battery exemption, owner 2026-12-05). */
-    val optional: Boolean = false,
-)
+) {
+    /**
+     * A recommendation, never a condition: shown with its button, not counted missing (the battery exemption, owner
+     * 2026-12-05). Outside the constructor so every call keeps passing its action last, as a trailing lambda.
+     */
+    var optional: Boolean = false
+        private set
+
+    fun recommended(): ReadinessItem = apply { optional = true }
+}
 
 private fun Context.isSabbaqAccessibilityEnabled(): Boolean {
     val expectedId = ComponentName(this, SabbaqA11yService::class.java).flattenToString()

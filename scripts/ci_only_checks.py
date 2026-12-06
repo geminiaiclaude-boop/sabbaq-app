@@ -299,8 +299,96 @@ def format_args():
     return sorted(found)
 
 
+SPLIT_PARTS = {
+    "SettingsScreen.kt": ["DashboardPage.kt", "SettingsPages.kt"],
+    "LoginScreen.kt": ["LoginCards.kt"],
+    "SubscriptionScreen.kt": ["AccountCards.kt", "SignedInPhones.kt"],
+    "SupabaseClient.kt": ["SupabaseWire.kt", "AuthSessionStore.kt", "NetworkInputs.kt", "SupabaseModels.kt", "SupabaseStorage.kt"],
+    "EngineHost.kt": ["EngineHostRemote.kt", "HostOrder.kt", "EngineHostAim.kt"],
+    "KeeperService.kt": ["KeeperNotifications.kt", "KeeperHealthMonitor.kt"],
+}
+
+
+def _kotlin_literal(s):
+    r"""A Kotlin string literal's text: its escapes (\n, \t, \", \$, \\) as the test sees them."""
+    out, i = [], 0
+    while i < len(s):
+        if s[i] == "\\" and i + 1 < len(s):
+            out.append({"n": "\n", "t": "\t", "r": "\r"}.get(s[i + 1], s[i + 1]))
+            i += 2
+        else:
+            out.append(s[i])
+            i += 1
+    return "".join(out)
+
+
+def source_asserts():
+    """9. source-assert (2026-12-05, the owner: one round must show every failure): the unit tests that assert a text is
+    (or is not) in a source file, evaluated here on the files without compiling. They failed only after compile was
+    fixed, a round later (a changed line the test still quoted). Same reading as the tests: CRLF folded, and the files
+    split out of a source (SplitSources) joined to it when the test reads through SplitSources."""
+    found = set()
+    pat = re.compile(r'assert(True|False)\(\s*(?:"[^"\n]*",\s*)?"((?:[^"\\\n]|\\.)*)"\s+in\s+src\("([^"]+)"\)\s*\)')
+    for module in ("client", "admin", "core"):
+        for d, _, fs in os.walk(os.path.join(ROOT, module, "src", "test")):
+            for f in fs:
+                if not f.endswith(".kt"):
+                    continue
+                p = os.path.join(d, f)
+                t = open(p, encoding="utf-8", errors="ignore").read()
+                split = "SplitSources.read" in t
+                for m in pat.finditer(t):
+                    want, text, path = m.group(1) == "True", _kotlin_literal(m.group(2)), m.group(3)
+                    tail = path.replace("\\", "/").lstrip("/")
+                    hits = []
+                    for base in (os.path.join(ROOT, module, "src", "main"), ROOT):
+                        for dd, _, ff in os.walk(base):
+                            if "/build" in dd.replace("\\", "/"):
+                                continue
+                            for x in ff:
+                                full = os.path.join(dd, x).replace("\\", "/")
+                                if full.endswith("/" + tail):
+                                    hits.append(full)
+                        if hits:
+                            break
+                    if len(set(hits)) != 1:
+                        continue
+                    target = hits[0]
+                    body = open(target, encoding="utf-8", errors="ignore").read()
+                    if split:
+                        for part in SPLIT_PARTS.get(os.path.basename(target), []):
+                            q = os.path.join(os.path.dirname(target), part)
+                            if os.path.exists(q):
+                                body += "\n" + open(q, encoding="utf-8", errors="ignore").read()
+                    body = body.replace("\r\n", "\n")
+                    if (text in body) != want:
+                        found.add(f"source-assert: {rel(p)}:{t.count(chr(10), 0, m.start()) + 1} expects "
+                                  f"{'' if want else 'no '}«{text[:70]}» in {tail}")
+    return sorted(found)
+
+
+def icon_imports():
+    """10. icon-import (2026-12-05): an Icons.Outlined.X (or Filled, Rounded, AutoMirrored…) used in a file that neither
+    imports that icon nor names it fully; compile stops there, and in the shared code it hides every later failure."""
+    found = set()
+    for f in kotlin_files():
+        if "/test/" in f.replace("\\", "/"):
+            continue
+        t = open(f, encoding="utf-8", errors="ignore").read()
+        for m in re.finditer(r"(?<![\w.])Icons\.((?:AutoMirrored\.)?(Outlined|Filled|Rounded|Sharp|TwoTone))\.([A-Z]\w*)", t):
+            group, style, name = m.group(1), m.group(2), m.group(3)
+            pkg = "androidx.compose.material.icons." + ("automirrored." if group.startswith("AutoMirrored") else "") + style.lower()
+            # An import under another name («import ….Settings as SettingsIcon») counts as the icon itself.
+            aliased = re.search(r"import\s+(?:androidx\.compose\.material\.icons\.[\w.]+)\s+as\s+%s\b" % re.escape(name), t)
+            if f"import {pkg}.{name}" not in t and f"import {pkg}.*" not in t and not aliased:
+                found.add(f"icon-import: {rel(f)}:{t.count(chr(10), 0, m.start()) + 1} Icons.{group}.{name} without import {pkg}.{name}")
+            if "import androidx.compose.material.icons.Icons" not in t:
+                found.add(f"icon-import: {rel(f)} uses Icons without import androidx.compose.material.icons.Icons")
+    return sorted(found)
+
+
 def main():
-    findings = untracked_but_read() + lint_rules() + release_config() + nested_scroll() + format_args()
+    findings = untracked_but_read() + lint_rules() + release_config() + nested_scroll() + format_args() + source_asserts() + icon_imports()
     for x in findings:
         print(x)
     print(f"ci-only checks: {len(findings)} finding(s)")
