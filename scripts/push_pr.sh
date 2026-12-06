@@ -16,7 +16,11 @@ python -I scripts/ci_only_checks.py | tail -20 || fail=1
 python -I scripts/unused_imports_check.py | tail -5 || fail=1
 python -I scripts/resource_check.py 2>&1 | tail -5 || fail=1
 git fetch -q gemini main 2>/dev/null
-if [ -n "$(git diff --name-only gemini/main...HEAD -- supabase/)" ]; then
+# The chain already passed on this very tree (scripts/run_all_checks.sh writes the tree it checked): not run again.
+checked_tree=$(cat build/checks/tree.txt 2>/dev/null)
+if [ -n "$checked_tree" ] && [ "$checked_tree" = "$(git rev-parse 'HEAD^{tree}')" ] && grep -q "^db: ok" build/checks/summary.txt 2>/dev/null; then
+  echo ">>> the database chain passed on this tree already (build/checks)"
+elif [ -n "$(git diff --name-only gemini/main...HEAD -- supabase/)" ]; then
   echo ">>> supabase/ changed: the database chain before pushing"
   SKIP="compile core unit resources unused cionly deno enginejs" bash scripts/run_all_checks.sh | sed -n '/=== Summary ===/,$p' | grep -v ": skipped"
   grep -q "^db: ok" build/checks/summary.txt 2>/dev/null || fail=1
