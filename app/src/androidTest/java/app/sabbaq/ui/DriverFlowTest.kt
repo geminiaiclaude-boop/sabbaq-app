@@ -215,8 +215,10 @@ class DriverFlowTest {
 
         waitForText("لنجهّز سبّاق معًا")
         // Operational readiness comes before offer filters in the production setup order.
-        compose.onNodeWithText("تأكد من اشتراكك").assertIsDisplayed()
-        compose.onNodeWithText("فتح حسابي").assertIsDisplayed()
+        compose.onNodeWithText("اسمح لسبّاق بمتابعة الطلبات").assertIsDisplayed()
+        compose.onNodeWithText("تفعيل الإذن").assertIsDisplayed()
+        // The subscription is the server's, not a step of the guide (owner, 2026-12-06).
+        compose.onAllNodesWithText("تأكد من اشتراكك").assertCountEquals(0)
         compose.onAllNodesWithText("قريب وسريع").assertCountEquals(0)
     }
 

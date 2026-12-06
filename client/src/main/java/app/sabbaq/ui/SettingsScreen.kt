@@ -433,11 +433,6 @@ fun SettingsScreen(
         destination = next
     }
 
-    fun navigateFromSetup(next: DriverDestination) {
-        returnToSetupAfterAction = true
-        navigateTo(next)
-    }
-
     // A page a support message linked (audit 31-14).
     val linked by InAppLinks.page.collectAsState()
     LaunchedEffect(linked) {
@@ -731,16 +726,17 @@ fun SettingsScreen(
                     SetupGuidePreferences.markDone(context)
                     navigateTo(DriverDestination.Dashboard)
                 }
+                // The guide takes a new driver once, in order, from installing to Sabbaq able to accept offers (owner,
+                // 2026-12-06), and asks only what this phone has: its maker and its Android version decide each step.
+                // The subscription is the server's (the trial starts by itself after sign-in); the recommendations are in
+                // «جاهزية الجهاز»; the floating button, location, microphone and updates are asked where they are used.
+                // A step whose setting this phone does not have (this maker, model or Android version) is not asked.
+                val makerSteps = DeviceSetupUi.steps().filter { deviceSetupTick >= 0 && it in DeviceSetupUi.guideSteps() &&
+                    (DeviceSetupUi.isDone(it) || DeviceSetupUi.tried(it) || DeviceSetupUi.available(context, it)) }
                 SetupGuidePage(
-                    steps = listOf(
-                        SetupStep(
-                            icon = Icons.Outlined.VerifiedUser,
-                            title = stringResource(R.string.ss_setup_sub_title),
-                            why = stringResource(R.string.ss_setup_sub_why),
-                            actionLabel = stringResource(R.string.ss_setup_open_account),
-                            done = hasAccess,
-                            onAction = { navigateFromSetup(DriverDestination.Account) },
-                        ),
+                    steps = listOfNotNull(
+                        // 1. Reading and accepting the offer. Android 13+ on a file install asks «السماح بالإعدادات المقيّدة»
+                        // inside this step (MainActivity's restricted-settings guidance), on that phone only.
                         SetupStep(
                             icon = Icons.Outlined.AccessibilityNew,
                             title = stringResource(R.string.ss_setup_a11y_title),
@@ -753,15 +749,8 @@ fun SettingsScreen(
                                 }
                             },
                         ),
-                        SetupStep(
-                            icon = Icons.Outlined.Notifications,
-                            title = stringResource(R.string.ss_setup_notif_title),
-                            why = stringResource(R.string.ss_setup_notif_why),
-                            actionLabel = stringResource(R.string.ss_allow_notifications),
-                            done = notificationsEnabled,
-                            onAction = onRequestNotificationPermission,
-                        ),
-                        SetupStep(
+                        // 2. Android's own battery limit, where this phone has the screen to lift it.
+                        if (PowerSetup.batteryAvailable(context)) SetupStep(
                             icon = Icons.Outlined.BatteryChargingFull,
                             title = stringResource(R.string.ss_setup_batt_title),
                             why = stringResource(R.string.ss_setup_batt_why),
@@ -770,9 +759,23 @@ fun SettingsScreen(
                             onAction = {
                                 if (!PowerSetup.open(context) { PowerSetup.batteryIntent(context) }) runtimeMessage = DriverStatus(context.getString(R.string.ss_power_open_failed), true)
                             },
-                        ),
-                    ) + listOfNotNull(
-                        if (PowerSetup.needsAutostart()) SetupStep(
+                        ) else null,
+                    ) + makerSteps.map { step ->
+                        // 3. The maker's own setting that stops apps, where the maker has one (handbook 51). Opened once
+                        // counts, kept: Sabbaq cannot always read it, and a done step that turned back put another button
+                        // under the driver's finger.
+                        SetupStep(
+                            icon = Icons.Outlined.RestartAlt,
+                            title = DeviceSetupUi.title(step),
+                            why = DeviceSetupUi.how(step),
+                            actionLabel = stringResource(R.string.ss_setup_open_setting),
+                            done = DeviceSetupUi.isDone(step) || DeviceSetupUi.tried(step),
+                            onAction = { DeviceSetupUi.open(context, step, orAppInfo = false); deviceSetupTick++ },
+                        )
+                    } + listOfNotNull(
+                        // 3, for a maker Sabbaq has no screens of but that has an auto-start setting (Asus, Meizu…).
+                        if (DeviceSetupUi.family == app.sabbaq.core.engine.DeviceSetup.Family.OTHER && PowerSetup.needsAutostart() &&
+                            (autostartDone || PowerSetup.autostartAvailable(context))) SetupStep(
                             icon = Icons.Outlined.RestartAlt,
                             title = stringResource(R.string.ss_setup_autostart_title),
                             why = stringResource(R.string.ss_setup_autostart_why),
@@ -784,23 +787,17 @@ fun SettingsScreen(
                                     autostartDone = true
                                 } else runtimeMessage = DriverStatus(context.getString(R.string.ss_power_open_failed), true)
                             },
-                        ) else null
-                    // The memory clean-up exclusion (Samsung «التطبيقات المستبعدة», other makers' clean-up on lock or quick freeze) is
-                    // not a start-up step (owner, 2026-12-05): «جاهزية الجهاز» recommends it, the guide never makes the driver go there.
-                    ) + DeviceSetupUi.steps().filter { deviceSetupTick >= 0 && it != app.sabbaq.core.engine.DeviceSetup.Step.AUTOSTART &&
-                        it != app.sabbaq.core.engine.DeviceSetup.Step.CLEANUP }.map { step ->
-                        // The phone maker's own steps in the same guide (audit 31-12): Transsion and Xiaomi switch Sabbaq's
-                        // accessibility off most when these are missing (handbook 51).
-                        SetupStep(
-                            icon = Icons.Outlined.RestartAlt,
-                            title = DeviceSetupUi.title(step),
-                            why = DeviceSetupUi.how(step),
-                            actionLabel = stringResource(R.string.ss_setup_open_setting),
-                            // Opened once counts in the guide; «جاهزية الجهاز» still asks to confirm what Sabbaq could not see.
-                            done = DeviceSetupUi.isDone(step) || DeviceSetupUi.tried(step),
-                            onAction = { DeviceSetupUi.open(context, step); deviceSetupTick++ },
-                        )
-                    },
+                        ) else null,
+                        // 4. Being told when Sabbaq stops. Asked only from Android 13: before it Android grants it by itself.
+                        if (android.os.Build.VERSION.SDK_INT >= 33) SetupStep(
+                            icon = Icons.Outlined.Notifications,
+                            title = stringResource(R.string.ss_setup_notif_title),
+                            why = stringResource(R.string.ss_setup_notif_why),
+                            actionLabel = stringResource(R.string.ss_allow_notifications),
+                            done = notificationsEnabled,
+                            onAction = onRequestNotificationPermission,
+                        ) else null,
+                    ),
                     onTryExample = { SetupGuidePreferences.markDone(context); navigateTo(DriverDestination.Simulator) },
                     onFinish = leaveGuide,
                     onLater = leaveGuide,

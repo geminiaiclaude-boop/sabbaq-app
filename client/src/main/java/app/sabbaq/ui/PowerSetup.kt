@@ -28,6 +28,15 @@ internal object PowerSetup {
     fun batteryIntent(context: Context): Intent =
         Intent(AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
 
+    /** Whether this phone can be asked for the battery exemption at all (some builds ship without the screen). */
+    fun batteryAvailable(context: Context): Boolean = isBatteryUnrestricted(context) ||
+        runCatching { batteryIntent(context).resolveActivity(context.packageManager) != null }.getOrDefault(false)
+
+    /** Whether one of the makers' auto-start screens is on this phone; the app info page does not count. */
+    fun autostartAvailable(context: Context): Boolean = AUTOSTART_SCREENS.any { component ->
+        runCatching { Intent().setComponent(component).resolveActivity(context.packageManager) != null }.getOrDefault(false)
+    }
+
     /** Brands known to block background restarts unless their own auto-start switch is on. */
     fun needsAutostart(manufacturer: String = Build.MANUFACTURER): Boolean =
         manufacturer.lowercase() in AUTOSTART_BRANDS

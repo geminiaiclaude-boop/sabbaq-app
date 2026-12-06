@@ -19,20 +19,41 @@ internal object DeviceSetupUi {
     /** Steps with a screen to check; Android itself answers the battery step on some skins (ReadinessItem above it). */
     fun steps(): List<Step> = DeviceSetup.steps(family).filterNot { it == Step.BATTERY && DeviceSetup.batteryIsDirect(family) }
 
+    /** The maker steps the setup guide asks: what stops Sabbaq on this maker's phones; the rest are recommendations. */
+    fun guideSteps(): Set<Step> = when (family) {
+        DeviceSetup.Family.SAMSUNG, DeviceSetup.Family.OTHER -> setOf(Step.BATTERY)
+        else -> setOf(Step.BATTERY, Step.AUTOSTART)
+    }
+
     fun isDone(step: Step): Boolean = Settings.deviceSetupDone(DeviceSetup.key(family, step))
     fun tried(step: Step): Boolean = Settings.deviceSetupTried(DeviceSetup.key(family, step))
     fun markManual(step: Step) = Settings.markDeviceSetupDone(DeviceSetup.key(family, step))
     fun autostartDone(): Boolean = Step.AUTOSTART in steps() && isDone(Step.AUTOSTART)
     fun pendingKeys(): List<String> = steps().filterNot(::isDone).map { DeviceSetup.key(family, it) }
 
-    /** Starts the check first, so the screen is read from the moment it opens. Returns whether a screen opened. */
-    fun open(context: Context, step: Step): Boolean {
+    /**
+     * Whether this phone has the maker's screen for [step] at all: the same maker ships it in some models and Android
+     * versions only. The setup guide asks a step only when it does (owner, 2026-12-06: the app info page opened instead,
+     * with nothing to do on it).
+     */
+    fun available(context: Context, step: Step): Boolean = intents(context, family, step).any { intent ->
+        runCatching { intent.resolveActivity(context.packageManager) != null }.getOrDefault(false)
+    }
+
+    /**
+     * Starts the check first, so the screen is read from the moment it opens. Returns whether a screen opened. Without
+     * [orAppInfo] only the maker's own screen opens; the app info page is a fallback for «جاهزية الجهاز», not the guide.
+     */
+    fun open(context: Context, step: Step, orAppInfo: Boolean = true): Boolean {
         val service = SabbaqA11yService.instance
         // Without the service nothing can read the screen: offer the driver's own word right away.
         if (service != null) service.beginDeviceSetupCheck(step) else Settings.markDeviceSetupTried(DeviceSetup.key(family, step))
-        return (intents(context, family, step) + PowerSetup.appDetailsIntent(context)).any { intent ->
+        val opened = (intents(context, family, step) + listOfNotNull(PowerSetup.appDetailsIntent(context).takeIf { orAppInfo })).any { intent ->
             runCatching { context.startActivity(SettingsHighlight.forApp(context, intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
         }
+        // Nothing to open on this phone: the step is passed, never left waiting on a screen that does not exist.
+        if (!opened) Settings.markDeviceSetupTried(DeviceSetup.key(family, step))
+        return opened
     }
 
     private fun component(pkg: String, cls: String) = Intent().setComponent(ComponentName(pkg, cls))
