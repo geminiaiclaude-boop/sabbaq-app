@@ -160,7 +160,7 @@ private fun AdminRoadAlertBroadcastCard(session: AdminSession, onSent: () -> Uni
             }
         }
         Text(if (ar) "النوع" else "Kind", style = MaterialTheme.typography.labelLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("checkpoint", "police").forEach { k ->
                 app.sabbaq.ui.SabbaqChip(selected = category == k, enabled = !busy, onClick = { category = k },
                     label = { Text(app.sabbaq.roadalerts.RoadAlerts.label(k, ar)) })

@@ -7,6 +7,7 @@
 #   SKIP="deno enginejs db"  leaves those checks out (names as in the summary).
 #   PGBIN=/c/PostgreSQL/16/bin PGPORT=55434  the isolated PostgreSQL for the database chain (skipped when absent).
 cd "$(dirname "$0")/.."
+source "$(dirname "${BASH_SOURCE[0]}")/checks_lock.sh"
 LOGS=${1:-build/checks}
 mkdir -p "$LOGS"
 : > "$LOGS/summary.txt"

@@ -2,6 +2,7 @@
 # Compiles the whole core module and its tests with the cached Kotlin compiler (no Gradle daemon,
 # serialization plugin included) and runs every JUnit test class. Usage: scripts/core_engine_test.sh
 set -e
+source "$(dirname "${BASH_SOURCE[0]}")/checks_lock.sh"
 C=~/.gradle/caches/modules-2/files-2.1
 . "$(dirname "$0")/_env.sh"
 J=$(sabbaq_java)

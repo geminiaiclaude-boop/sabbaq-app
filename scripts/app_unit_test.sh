@@ -4,6 +4,7 @@
 # android.jar stubs, so a test that reaches an Android API fails here exactly as it fails in CI. Prints JUnit's summary
 # per module; exit code 1 if any fails. MODULES="client" or "admin" runs one of them.
 set -u
+source "$(dirname "${BASH_SOURCE[0]}")/checks_lock.sh"
 cd "$(dirname "$0")/.."
 C=~/.gradle/caches/modules-2/files-2.1
 . scripts/_env.sh
