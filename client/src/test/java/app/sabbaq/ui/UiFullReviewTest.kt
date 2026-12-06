@@ -33,9 +33,9 @@ class UiFullReviewTest {
     @Test fun n05_badge_counts_only_what_blocks() {
         val now = 1_000_000L
         assertEquals(0, DashboardBadge.missing(accessibility = true, licenseInMemory = false, subscriptionEndsAtMs = now + 1,
-            nowMs = now, autostartDone = true))
+            nowMs = now, batteryUnrestricted = true, autostartDone = true))
         assertEquals(1, DashboardBadge.missing(accessibility = true, licenseInMemory = false, subscriptionEndsAtMs = now - 1,
-            nowMs = now, autostartDone = true))
+            nowMs = now, batteryUnrestricted = true, autostartDone = true))
         assertFalse("notificationsEnabled, licenseInMemory, batteryUnrestricted" in src("ui/SettingsScreen.kt"))
     }
 
@@ -228,9 +228,7 @@ class UiFullReviewTest {
         assertFalse(".recoverCatching { context.startActivity(PowerSetup.appDetailsIntent(context)) }" in screen)
         assertFalse("runCatching { context.startActivity(PowerSetup.autostartIntent(context)) }" in screen)
         assertEquals(3, Regex("if \\(PowerSetup\\.openAutostart\\(context\\)\\) \\{").findAll(screen).count())
-        // Four since the battery exemption stopped being a start condition (2026-12-05): its gate, its row among the missing
-        // requirements and its setup step are gone; the battery row of «جاهزية الجهاز» opens it through openBattery.
-        assertEquals(4, Regex("if \\(!PowerSetup\\.open\\(context\\)").findAll(screen).count())
+        assertEquals(6, Regex("if \\(!PowerSetup\\.open\\(context\\)").findAll(screen).count())
     }
 
     /** #12: the trial's real failures reach their own messages; before, all of them fell to the generic text. */

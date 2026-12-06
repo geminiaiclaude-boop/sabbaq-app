@@ -74,6 +74,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -203,6 +204,12 @@ fun SettingsScreen(
     var checkingActivation by remember { mutableStateOf(false) }
     var showActivationConsent by remember { mutableStateOf(false) }
     var showMissingPermissions by remember { mutableStateOf(false) }
+    // The battery gate before «ابدأ» (audit 32-08): asked once per screen life, «المتابعة مؤقتًا» never asks again here,
+    // and a driver who lifted the limit is started on return without a second tap.
+    var batteryGate by remember { mutableStateOf(false) }
+    var batteryGatePassed by rememberSaveable { mutableStateOf(false) }
+    var startAfterBattery by rememberSaveable { mutableStateOf(false) }
+    var resumeAfterBattery by remember { mutableStateOf(0) }
     var showResetFilters by remember { mutableStateOf(false) }
     var returnToSetupAfterAction by rememberSaveable { mutableStateOf(false) }
     val filterSaveMutex = remember { Mutex() }
@@ -310,6 +317,12 @@ fun SettingsScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 refreshRuntimePrerequisites()
+                // Back from the battery setting: started if the limit is lifted, said if not (the next tap starts anyway).
+                if (startAfterBattery) {
+                    startAfterBattery = false
+                    batteryGatePassed = true
+                    resumeAfterBattery++
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -471,7 +484,10 @@ fun SettingsScreen(
             showMissingPermissions = true
             return
         }
-        // The battery exemption is not a start condition (owner, 2026-12-05): «جاهزية الجهاز» recommends it, nothing asks for it here.
+        if (!batteryUnrestricted && !batteryGatePassed) {
+            batteryGate = true
+            return
+        }
         if (!notificationsEnabled) onRequestNotificationPermission()
         runtimeMessage = null
         // A paid period already saved on this phone starts at once: the server is asked in the
@@ -511,6 +527,14 @@ fun SettingsScreen(
         }
     }
 
+    LaunchedEffect(resumeAfterBattery) {
+        if (resumeAfterBattery == 0) return@LaunchedEffect
+        delay(350)
+        refreshRuntimePrerequisites()
+        if (batteryUnrestricted) requestActivation()
+        else runtimeMessage = DriverStatus(context.getString(R.string.ss_battery_still_limited), isError = true)
+    }
+
     fun confirmActivation() {
         showActivationConsent = false
         refreshRuntimePrerequisites()
@@ -548,6 +572,25 @@ fun SettingsScreen(
     }
     BackHandler(enabled = destination != DriverDestination.Dashboard) { goBack() }
 
+    if (batteryGate) {
+        AlertDialog(
+            onDismissRequest = { batteryGate = false },
+            icon = { Icon(Icons.Outlined.WarningAmber, contentDescription = null) },
+            title = { Text(stringResource(R.string.ss_battery_gate_title)) },
+            text = { Text(stringResource(R.string.ss_battery_gate_text), style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = {
+                TextButton(onClick = {
+                    batteryGate = false
+                    if (PowerSetup.open(context) { PowerSetup.batteryIntent(context) }) startAfterBattery = true
+                    else { batteryGatePassed = true; runtimeMessage = DriverStatus(context.getString(R.string.ss_power_open_failed), true) }
+                }, modifier = Modifier.testTag("battery-gate-allow")) { Text(stringResource(R.string.ss_battery_gate_allow)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { batteryGate = false; batteryGatePassed = true; requestActivation() },
+                    modifier = Modifier.testTag("battery-gate-later")) { Text(stringResource(R.string.ss_battery_gate_later)) }
+            },
+        )
+    }
     if (showMissingPermissions) {
         AlertDialog(
             onDismissRequest = { showMissingPermissions = false },
@@ -568,6 +611,10 @@ fun SettingsScreen(
                         stringResource(R.string.ss_perm_notif_why), stringResource(R.string.ss_allow)) {
                         showMissingPermissions = false
                         onRequestNotificationPermission()
+                    }
+                    if (!batteryUnrestricted) PermissionAction(Icons.Outlined.BatteryChargingFull, stringResource(R.string.ss_perm_batt_title),
+                        stringResource(R.string.ss_perm_batt_why), stringResource(R.string.ss_allow)) {
+                        if (!PowerSetup.open(context) { PowerSetup.batteryIntent(context) }) runtimeMessage = DriverStatus(context.getString(R.string.ss_power_open_failed), true)
                     }
                 }
             },
@@ -612,7 +659,7 @@ fun SettingsScreen(
     val missingCount = DashboardBadge.missing(
         accessibility = accessibilityEnabled, licenseInMemory = licenseInMemory,
         subscriptionEndsAtMs = Settings.subscriptionEndsAtMs, nowMs = System.currentTimeMillis(),
-        autostartDone = autostartDone,
+        batteryUnrestricted = batteryUnrestricted, autostartDone = autostartDone,
     )
     DriverNavigationShell(
         destination = destination,
@@ -714,6 +761,16 @@ fun SettingsScreen(
                             done = notificationsEnabled,
                             onAction = onRequestNotificationPermission,
                         ),
+                        SetupStep(
+                            icon = Icons.Outlined.BatteryChargingFull,
+                            title = stringResource(R.string.ss_setup_batt_title),
+                            why = stringResource(R.string.ss_setup_batt_why),
+                            actionLabel = stringResource(R.string.ss_allow),
+                            done = batteryUnrestricted,
+                            onAction = {
+                                if (!PowerSetup.open(context) { PowerSetup.batteryIntent(context) }) runtimeMessage = DriverStatus(context.getString(R.string.ss_power_open_failed), true)
+                            },
+                        ),
                     ) + listOfNotNull(
                         if (PowerSetup.needsAutostart()) SetupStep(
                             icon = Icons.Outlined.RestartAlt,
@@ -728,7 +785,10 @@ fun SettingsScreen(
                                 } else runtimeMessage = DriverStatus(context.getString(R.string.ss_power_open_failed), true)
                             },
                         ) else null
-                    ) + DeviceSetupUi.steps().filter { deviceSetupTick >= 0 && it != app.sabbaq.core.engine.DeviceSetup.Step.AUTOSTART }.map { step ->
+                    // The memory clean-up exclusion (Samsung «التطبيقات المستبعدة», other makers' clean-up on lock or quick freeze) is
+                    // not a start-up step (owner, 2026-12-05): «جاهزية الجهاز» recommends it, the guide never makes the driver go there.
+                    ) + DeviceSetupUi.steps().filter { deviceSetupTick >= 0 && it != app.sabbaq.core.engine.DeviceSetup.Step.AUTOSTART &&
+                        it != app.sabbaq.core.engine.DeviceSetup.Step.CLEANUP }.map { step ->
                         // The phone maker's own steps in the same guide (audit 31-12): Transsion and Xiaomi switch Sabbaq's
                         // accessibility off most when these are missing (handbook 51).
                         SetupStep(
@@ -794,7 +854,7 @@ fun SettingsScreen(
                         // no maker steps never re-read the rows below after the driver came back from the settings.
                         @Suppress("UNUSED_VARIABLE") val refresh = deviceSetupTick
                         add(ReadinessItem(Icons.Outlined.BatteryChargingFull, stringResource(R.string.ss_perm_batt_title), batteryUnrestricted,
-                            stringResource(R.string.ss_setup_batt_done), stringResource(R.string.ss_ready_batt_why), stringResource(R.string.ss_allow), openBattery).recommended())
+                            stringResource(R.string.ss_setup_batt_done), stringResource(R.string.ss_ready_batt_why), stringResource(R.string.ss_allow), openBattery))
                         add(ReadinessItem(Icons.Outlined.BatteryAlert, stringResource(R.string.keep_bubble_t),
                             app.sabbaq.fleet.FloatingBubble.permitted(context), stringResource(R.string.keep_bubble_done), stringResource(R.string.keep_bubble_b),
                             stringResource(R.string.ss_allow)) {
@@ -811,7 +871,7 @@ fun SettingsScreen(
                                 if (manual) DeviceSetupUi.notConfirmed() else DeviceSetupUi.how(step),
                                 stringResource(if (manual) R.string.ds_manual_action else R.string.ds_verify_action)) {
                                 if (manual) { DeviceSetupUi.markManual(step); deviceSetupTick++ } else DeviceSetupUi.open(context, step)
-                            })
+                            }.let { if (step == app.sabbaq.core.engine.DeviceSetup.Step.CLEANUP) it.recommended() else it })
                         }
                         if (DeviceSetupUi.family == app.sabbaq.core.engine.DeviceSetup.Family.OTHER && PowerSetup.needsAutostart()) add(ReadinessItem(Icons.Outlined.RestartAlt, stringResource(R.string.ss_ready_autostart_title), autostartDone,
                             stringResource(R.string.ss_setup_autostart_done), stringResource(R.string.ss_ready_autostart_why), stringResource(R.string.ss_setup_open_setting)) {

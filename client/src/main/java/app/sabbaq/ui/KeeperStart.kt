@@ -32,10 +32,12 @@ object DashboardBadge {
         licenseInMemory: Boolean,
         subscriptionEndsAtMs: Long,
         nowMs: Long,
+        batteryUnrestricted: Boolean,
         autostartDone: Boolean,
     ): Int = listOf(
         accessibility,
         KeeperStart.licensed(licenseInMemory, subscriptionEndsAtMs, nowMs),
+        batteryUnrestricted,
         autostartDone,
     ).count { !it }
 }
