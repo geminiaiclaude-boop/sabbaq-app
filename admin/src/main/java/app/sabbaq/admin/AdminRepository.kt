@@ -404,6 +404,32 @@ object AdminRepository {
 
     suspend fun removeRoadAlert(id: String): Result<String> = AdminNetwork.adminRpc("admin_remove_road_alert", buildJsonObject { put("p_id", id) })
 
+    /** The cities the drivers' phones reported in 14 days, with how many drivers each (0219). */
+    suspend fun driverCities(): Result<List<Pair<String, Int>>> = AdminNetwork.adminRpc("admin_driver_cities").mapCatching { body ->
+        (json.parseToJsonElement(body) as JsonArray).mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val city = o.str("city")?.takeIf { CITY.matches(it) } ?: return@mapNotNull null
+            city to (o.int("drivers") ?: 0)
+        }
+    }
+
+    /** The administration's road alert for [city] (0219): how many listening drivers it woke. */
+    suspend fun createRoadAlert(city: String, category: String, lat: Double, lng: Double, place: String, note: String, hours: Int): Result<Int> {
+        if (!CITY.matches(city) || category !in setOf("police", "checkpoint") || hours !in 1..24 || lat !in -90.0..90.0 || lng !in -180.0..180.0) return rejected()
+        return AdminNetwork.adminRpc("admin_create_road_alert", buildJsonObject {
+            put("p_city", city); put("p_category", category); put("p_lat", lat); put("p_lng", lng)
+            put("p_place_name", place.trim().take(80).ifEmpty { null }); put("p_note", note.trim().take(140).ifEmpty { null }); put("p_hours", hours)
+        }).mapCatching { text ->
+            val o = json.parseToJsonElement(text) as JsonObject
+            if (o.bool("ok") != true) throw FeatureException(FeatureFailure.REJECTED, o.str("error"))
+            o.int("listeners") ?: 0
+        }
+    }
+
+    /** A city's group name for the notifications (0219): «city:<id>», beside the fixed groups. */
+    fun citySegment(city: String): String? = city.takeIf { CITY.matches(it) }?.let { "city:$it" }
+    private val CITY = Regex("^[a-z0-9_-]{1,40}$")
+
     suspend fun setSocialLink(kind: String, url: String?, enabled: Boolean): Result<String> =
         AdminNetwork.adminRpc("admin_set_social_link", buildJsonObject { put("p_kind", kind); put("p_url", url); put("p_enabled", enabled) })
 
@@ -430,17 +456,23 @@ object AdminRepository {
             .mapCatching { body -> (json.parseToJsonElement(body) as JsonPrimitive).content.toInt() }
     }
 
-    suspend fun segmentCount(segment: DriverSegment): Result<Int> =
-        AdminNetwork.adminRpc("admin_segment_count", buildJsonObject { put("p_segment", segment.wire) })
+    suspend fun segmentCount(segment: DriverSegment): Result<Int> = segmentCount(segment.wire)
+
+    /** A group by its name on the wire: a fixed group's or a city's («city:<id>», 0219). */
+    suspend fun segmentCount(wire: String): Result<Int> =
+        AdminNetwork.adminRpc("admin_segment_count", buildJsonObject { put("p_segment", wire) })
             .mapCatching { body -> (json.parseToJsonElement(body) as JsonPrimitive).content.toInt() }
 
     /** How many drivers it reached, or a failure; one push wakes the whole group. */
-    suspend fun notifySegment(segment: DriverSegment, title: String, body: String, kind: String, action: String, expiryDays: Int, clientId: String): Result<Int> {
+    suspend fun notifySegment(segment: DriverSegment, title: String, body: String, kind: String, action: String, expiryDays: Int, clientId: String): Result<Int> =
+        notifySegment(segment.wire, title, body, kind, action, expiryDays, clientId)
+
+    suspend fun notifySegment(wire: String, title: String, body: String, kind: String, action: String, expiryDays: Int, clientId: String): Result<Int> {
         val cleanTitle = title.trim(); val cleanBody = body.trim()
         if (cleanTitle.length !in 2..80 || cleanBody.length !in 2..500 || kind !in notificationKinds() || action !in notificationActions() ||
             expiryDays !in notificationExpiry() || !UUID_PATTERN.matches(clientId)) return rejected()
         return AdminNetwork.adminRpc("admin_notify_segment", buildJsonObject {
-            put("p_segment", segment.wire); put("p_title", cleanTitle); put("p_body", cleanBody)
+            put("p_segment", wire); put("p_title", cleanTitle); put("p_body", cleanBody)
             put("p_kind", kind); put("p_action", action.ifEmpty { null }); put("p_days", expiryDays.takeIf { it > 0 }); put("p_client_id", clientId)
         }).mapCatching { text ->
             val o = json.parseToJsonElement(text) as JsonObject

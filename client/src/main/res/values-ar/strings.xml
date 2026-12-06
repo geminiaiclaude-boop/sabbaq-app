@@ -184,6 +184,7 @@
     <string name="ra_none_nearby">لا بلاغات في مدينتك الآن.</string>
     <string name="ra_none_mine">لم تبلّغ عن شيء بعد.</string>
     <string name="ra_closed">مغلق</string>
+    <string name="ra_by_admin">من الإدارة</string>
     <string name="ra_votes">أكّد %1$d أنه ما زال موجودًا · وقال %2$d إنه اختفى</string>
     <string name="ra_delete">احذف بلاغي</string>
     <string name="ra_still">ما زال موجودًا</string>

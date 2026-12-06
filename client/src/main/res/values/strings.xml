@@ -181,6 +181,7 @@
     <string name="ra_none_nearby">No reports in your city now.</string>
     <string name="ra_none_mine">You have not reported anything yet.</string>
     <string name="ra_closed">Closed</string>
+    <string name="ra_by_admin">From the administration</string>
     <string name="ra_votes">%1$d confirmed it is still there · %2$d said it is gone</string>
     <string name="ra_delete">Remove my report</string>
     <string name="ra_still">Still there</string>

@@ -110,6 +110,7 @@ private fun RoadAlertRow(a: RoadAlert, onVote: (String) -> Unit, onDelete: () ->
     val ar = LocaleManager.isArabic()
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(RoadAlerts.label(a.category, ar) + (a.placeName?.let { " · $it" } ?: ""), style = MaterialTheme.typography.titleSmall)
+        if (a.byAdmin) Text(stringResource(R.string.ra_by_admin), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         a.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         Text(when {
             !a.active -> stringResource(R.string.ra_closed)
