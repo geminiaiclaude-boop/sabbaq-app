@@ -1375,7 +1375,7 @@
     <string name="pay_never_how_title">كيف تشترك؟</string>
     <string name="pay_never_step1">اضغط «اشترك الآن» واختر الخطة المناسبة لك.</string>
     <string name="pay_whatsapp_subscribe">الاشتراك عبر واتساب</string>
-    <string name="zone_location_title">يحتاج سبّاق إلى موقعك</string>
+    <string name="zone_location_title">المناطق تعمل بموقعك: اسمح لسبّاق بمعرفة موقعك</string>
     <string name="zone_location_allow_button">السماح بالموقع</string>
     <string name="list_previous">السابق</string>
     <string name="list_next">التالي</string>

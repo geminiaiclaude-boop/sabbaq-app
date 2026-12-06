@@ -1368,7 +1368,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="pay_never_how_title">How to subscribe?</string>
     <string name="pay_never_step1">Press «Subscribe now» and choose the plan that suits you.</string>
     <string name="pay_whatsapp_subscribe">Subscribe via WhatsApp</string>
-    <string name="zone_location_title">Sabbaq needs your location</string>
+    <string name="zone_location_title">Zones work from your location: let Sabbaq know where you are</string>
     <string name="zone_location_allow_button">Allow location</string>
     <string name="list_previous">Previous</string>
     <string name="list_next">Next</string>
