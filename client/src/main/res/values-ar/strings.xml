@@ -213,6 +213,12 @@
     <string name="power_note">الاستئناف بعد إعادة التشغيل تلقائي إذا تركت المتابعة تعمل. وعند انقطاع الإنترنت تتوقف المتابعة مؤقتًا وتعود وحدها عند الاتصال.</string>
     <string name="pw_optional_title">ليبقى سبّاق يعمل (اختياري)</string>
     <string name="pw_optional_sub">سبّاق يعمل بدونها. هذه تقلّل احتمال أن يوقفه جوالك.</string>
+    <string name="pw_entry_title">ليبقى سبّاق يعمل في الخلفية</string>
+    <string name="pw_entry_missing">ينقص %1$s: قد يوقف جوالك سبّاق والشاشة مقفلة</string>
+    <string name="pw_entry_optional">جاهز. وبقيت %1$s اختيارية تقلّل احتمال توقفه</string>
+    <string name="pw_entry_ready">جاهز: لن يوقف جوالك سبّاق في الخلفية</string>
+    <string name="pw_entry_body">البطارية وإعدادات جوالك التي قد توقف سبّاق حين تقفل الشاشة أو بعد إعادة التشغيل.</string>
+    <string name="pw_entry_open">افتح التشغيل والطاقة</string>
     <string name="perms_ready_title">كل شيء جاهز</string>
     <string name="perms_needed_title">أذونات مطلوبة</string>
     <string name="perms_sub">يحتاجها سبّاق ليقرأ الطلب ويقبل المطابق لشروطك.</string>
@@ -335,12 +341,6 @@
     <string name="ss_ready_count_state">%1$d من %2$d جاهزة</string>
     <string name="ss_complete_setup_steps">أكمل الإعداد خطوة بخطوة</string>
     <string name="ss_setup_guide">دليل الإعداد</string>
-    <string name="ss_card_full_power_on">يعمل بكامل طاقته</string>
-    <string name="ss_card_full_power_off">ليعمل بكامل طاقته</string>
-    <string name="ss_card_full_power_on_sub">يستمر مع قفل الشاشة، ويعود تلقائيًا بعد إعادة تشغيل الجوال.</string>
-    <string name="ss_card_full_power_off_sub">حتى لا يوقفه أندرويد أثناء قفل الشاشة أو بعد إعادة التشغيل.</string>
-    <string name="ss_resume_after_restart">الاستئناف بعد إعادة التشغيل</string>
-    <string name="ss_resume_after_restart_ready">تلقائي إذا تركت المتابعة تعمل</string>
     <string name="ss_restore_welcome">أهلًا بعودتك</string>
     <string name="ss_restore_session_failed">الحساب محفوظ لكن تعذر تحديث الجلسة</string>
     <string name="ss_restore_checking">جارٍ التحقق من الجلسة والترخيص. ستبقى متابعة الطلبات متوقفة حتى يكتمل التحقق.</string>
@@ -581,6 +581,8 @@
     <string name="goal_none">كسبت اليوم %1$s من الطلبات التي قبلها سبّاق. اكتب هدفك لترى كم بقي.</string>
     <string name="goal_set">اكتب هدف اليوم</string>
     <string name="goal_change">غيّر الهدف</string>
+    <string name="goal_more">المزيد</string>
+    <string name="goal_less">أقل</string>
     <string name="goal_share_day">شارك يومي (صورة)</string>
     <string name="goal_amount">المبلغ الذي تريد كسبه اليوم</string>
     <string name="win_locked">طلبات قُبلت وشاشتك مقفلة: %1$d</string>

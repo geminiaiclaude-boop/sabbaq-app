@@ -52,7 +52,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccessibilityNew
-import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.BatteryAlert
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.RestartAlt
@@ -312,6 +311,7 @@ internal fun DashboardPage(
     onOpenBattery: () -> Unit = {},
     onOpenAutostart: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
+    onOpenPower: () -> Unit = {},
     notifAccessNeeded: Boolean = false,
     notifAccessOn: Boolean = true,
     onOpenNotifAccess: () -> Unit = {},
@@ -407,6 +407,7 @@ internal fun DashboardPage(
         onOpenZone = onOpenZone,
         modifier = Modifier.sabbaqEntrance(2),
     )
+    PowerEntryCard(needed = counted, optional = power.filter { it.optional }, onOpen = onOpenPower, modifier = Modifier.sabbaqEntrance(2))
     // «تشخيص الرصد» lives only in «النشاط والتشخيص», next to the statistics (owner, 2026-10-30).
     // A missing step is shown once, in the red card above; the two checklists below only confirm a ready phone.
     if (missing.isEmpty()) {
@@ -437,23 +438,6 @@ internal fun DashboardPage(
                 icon = Icons.Outlined.Tune,
             )
         }
-
-        val powerReady = counted.all { it.ready }
-        SabbaqCard(
-            title = if (powerReady) stringResource(R.string.ss_card_full_power_on) else stringResource(R.string.ss_card_full_power_off),
-            subtitle = if (powerReady) stringResource(R.string.ss_card_full_power_on_sub)
-                else stringResource(R.string.ss_card_full_power_off_sub),
-            modifier = Modifier.sabbaqEntrance(2),
-        ) {
-            counted.forEachIndexed { index, item ->
-                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                ReadinessRow(item)
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            ReadinessRow(ReadinessItem(Icons.Outlined.Autorenew, stringResource(R.string.ss_resume_after_restart), true,
-                stringResource(R.string.ss_resume_after_restart_ready), "", "", {}))
-        }
-        OptionalPowerCard(power.filter { it.optional }, Modifier.sabbaqEntrance(2))
     }
 
     // Voice alerts live in «الإعدادات ← الصوت والتنبيهات»; statistics live in «النشاط والتشخيص».
@@ -875,3 +859,27 @@ private val PRO_GOLD = Color(0xFFF7D774)
 private val PRO_GOLD_DEEP = Color(0xFFD9A526)
 /** «Ending soon» on the navy card: the light red that reads on navy (the theme's red is for white cards). */
 private val ENDING_ON_DARK = Color(0xFFFCA5A5)
+
+/**
+ * Under the driving conditions (owner, 2026-12-06): one card that says, in a driver's words, whether the phone may stop
+ * Sabbaq in the background, and opens «التشغيل والطاقة» where each setting is. The rows themselves live on that page.
+ */
+@Composable
+private fun PowerEntryCard(needed: List<ReadinessItem>, optional: List<ReadinessItem>, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val missing = needed.count { !it.ready }
+    val optionalLeft = optional.count { !it.ready }
+    SabbaqCard(
+        title = stringResource(R.string.pw_entry_title),
+        subtitle = when {
+            missing > 0 -> stringResource(R.string.pw_entry_missing, ArabicCount.steps(missing))
+            optionalLeft > 0 -> stringResource(R.string.pw_entry_optional, ArabicCount.steps(optionalLeft))
+            else -> stringResource(R.string.pw_entry_ready)
+        },
+        modifier = modifier.testTag("power-entry"),
+    ) {
+        Text(stringResource(R.string.pw_entry_body), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SabbaqButton(stringResource(R.string.pw_entry_open), onClick = onOpen,
+            style = if (missing > 0) SabbaqButtonStyle.Primary else SabbaqButtonStyle.Secondary, icon = Icons.Outlined.BatteryChargingFull)
+    }
+}

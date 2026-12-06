@@ -695,6 +695,7 @@ fun SettingsScreen(
                 onOpenSupport = { navigateTo(DriverDestination.Support) },
                 onOpenSetupGuide = { navigateTo(DriverDestination.Setup) },
                 onOpenHistory = { navigateTo(DriverDestination.History) },
+                onOpenPower = { navigateTo(DriverDestination.Power) },
                 batteryUnrestricted = batteryUnrestricted,
                 hibernationOff = hibernationOff,
                 onOpenHibernation = {

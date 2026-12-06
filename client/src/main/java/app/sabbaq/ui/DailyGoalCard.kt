@@ -49,13 +49,26 @@ internal fun DailyGoalCard(modifier: Modifier = Modifier) {
     val ar = app.sabbaq.LocaleManager.isArabic()
     val n = { v: Double -> if (v % 1.0 == 0.0) v.toLong().toString() else app.sabbaq.core.Platform.fixed(v, 1) }
     val money = { v: Double, c: app.sabbaq.notifications.FareText.Currency -> n(v) + " " + (if (ar) c.arShort else c.enShort) }
-    SabbaqCard(title = stringResource(R.string.goal_title), subtitle = stringResource(R.string.goal_explain), modifier = modifier.testTag("goal-card")) {
+    // 60% smaller (owner, 2026-12-06): the explanation only until a goal is set, then the line, the bar and one button;
+    // the day's details under «المزيد».
+    var more by remember { mutableStateOf(false) }
+    SabbaqCard(title = stringResource(R.string.goal_title), subtitle = if (goal > 0) null else stringResource(R.string.goal_explain),
+        modifier = modifier.testTag("goal-card")) {
         Column {
             val progress = app.sabbaq.core.ShiftGoal.progress(earned, goal)
             if (progress != null) {
                 Text(stringResource(R.string.goal_progress, money(earned, goalCurrency), money(goal, goalCurrency), (progress * 100).toInt()), style = MaterialTheme.typography.titleSmall)
                 LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
             } else Text(stringResource(R.string.goal_none, money(earned, goalCurrency)), style = MaterialTheme.typography.bodyMedium)
+            androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                TextButton(onClick = { editing = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("goal-set")) {
+                    Text(stringResource(if (goal > 0) R.string.goal_change else R.string.goal_set))
+                }
+                TextButton(onClick = { more = !more }, modifier = Modifier.heightIn(min = 48.dp).testTag("goal-more")) {
+                    Text(stringResource(if (more) R.string.goal_less else R.string.goal_more))
+                }
+            }
+            if (more) {
             // A fare in the other currency is said beside, never added to the goal (Gemini 279 #271).
             day?.earned?.filterKeys { it != goalCurrency }?.filterValues { it > 0.0 }?.forEach { (c, v) ->
                 Text(stringResource(R.string.goal_other_currency, money(v, c)), style = MaterialTheme.typography.bodySmall)
@@ -81,9 +94,6 @@ internal fun DailyGoalCard(modifier: Modifier = Modifier) {
             today?.let { d ->
                 if (d.lockedAccepts > 0) Text(stringResource(R.string.win_locked, d.lockedAccepts.toInt()), style = MaterialTheme.typography.bodySmall)
                 if (d.fastestTapMs > 0) Text(stringResource(R.string.win_fastest, app.sabbaq.core.Platform.fixed(d.fastestTapMs / 1000.0, 2)), style = MaterialTheme.typography.bodySmall)
-            }
-            TextButton(onClick = { editing = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("goal-set")) {
-                Text(stringResource(if (goal > 0) R.string.goal_change else R.string.goal_set))
             }
             // The day as an image for the drivers' groups (audit 33-15), once there is something real on it; with the
             // driver's invite code when they chose it (Gemini 279 #275).
@@ -119,6 +129,7 @@ internal fun DailyGoalCard(modifier: Modifier = Modifier) {
                     androidx.compose.material3.Checkbox(withCode, { withCode = it; WinLedger.setShareWithCode(context, it) }, modifier = Modifier.testTag("goal-share-code"))
                     Text(stringResource(R.string.goal_share_with_code), style = MaterialTheme.typography.bodySmall)
                 }
+            }
             }
         }
     }

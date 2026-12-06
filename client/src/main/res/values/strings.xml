@@ -210,6 +210,12 @@
     <string name="power_note">Resume after a restart is automatic if you leave monitoring on. When the internet drops, monitoring pauses and returns by itself when the connection is back.</string>
     <string name="pw_optional_title">To keep Sabbaq running (optional)</string>
     <string name="pw_optional_sub">Sabbaq works without these. They make it less likely that your phone stops it.</string>
+    <string name="pw_entry_title">Keeping Sabbaq running in the background</string>
+    <string name="pw_entry_missing">%1$s missing: your phone may stop Sabbaq while the screen is locked</string>
+    <string name="pw_entry_optional">Ready. %1$s optional left that make a stop less likely</string>
+    <string name="pw_entry_ready">Ready: your phone will not stop Sabbaq in the background</string>
+    <string name="pw_entry_body">The battery and your phone\u2019s settings that may stop Sabbaq when the screen locks or after a restart.</string>
+    <string name="pw_entry_open">Open Startup &amp; power</string>
     <string name="perms_ready_title">Everything is ready</string>
     <string name="perms_needed_title">Permissions needed</string>
     <string name="perms_sub">Sabbaq needs them to read the offer and accept the one matching your conditions.</string>
@@ -328,12 +334,6 @@
     <string name="ss_ready_count_state">%1$d of %2$d ready</string>
     <string name="ss_complete_setup_steps">Complete setup step by step</string>
     <string name="ss_setup_guide">Setup guide</string>
-    <string name="ss_card_full_power_on">Running at full power</string>
-    <string name="ss_card_full_power_off">For it to run at full power</string>
-    <string name="ss_card_full_power_on_sub">It keeps running while the screen is locked, and returns automatically after the phone restarts.</string>
-    <string name="ss_card_full_power_off_sub">So Android does not stop it while the screen is locked or after a restart.</string>
-    <string name="ss_resume_after_restart">Resume after restart</string>
-    <string name="ss_resume_after_restart_ready">Automatic if you leave monitoring running</string>
     <string name="ss_restore_welcome">Welcome back</string>
     <string name="ss_restore_session_failed">Account saved, but the session could not be refreshed</string>
     <string name="ss_restore_checking">Checking the session and license. Order monitoring stays off until the check completes.</string>
@@ -574,6 +574,8 @@
     <string name="goal_none">You earned %1$s today from the offers Sabbaq accepted. Write a goal to see how much is left.</string>
     <string name="goal_set">Write today\u2019s goal</string>
     <string name="goal_change">Change the goal</string>
+    <string name="goal_more">More</string>
+    <string name="goal_less">Less</string>
     <string name="goal_share_day">Share my day (image)</string>
     <string name="goal_amount">The amount you want to earn today</string>
     <string name="win_locked">Offers accepted while your screen was locked: %1$d</string>
