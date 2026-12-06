@@ -70,6 +70,14 @@ object ArabicCount {
 
     fun days(n: Int?): String = days(n ?: 0)
 
+    /** Phones, after «على» or «من» in Arabic (the signed-in phones card). */
+    fun phones(n: Int): String =
+        if (!ar()) english(n, "phone", "phones") else arabic(n, "جوال واحد", "جوالين", "جوالات", "جوالًا", "جوال")
+
+    /** How many times («signed in 3 times»). */
+    fun times(n: Int): String =
+        if (!ar()) english(n, "time", "times") else arabic(n, "مرة واحدة", "مرتين", "مرات", "مرة", "مرة")
+
     /** Days still left: «باقي يومان» / «2 days left». */
     fun daysLeft(n: Int): String = if (ar()) "باقي ${days(n)}" else if (n == 1) "1 day left" else "$n days left"
 

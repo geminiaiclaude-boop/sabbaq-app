@@ -109,7 +109,6 @@ internal fun AdvancedFiltersEditor(
             }
             RuleLogicBanner(draft)
         }
-        CityStarterCard(draft, onDraftChange)
         AvoidBandsCard()
         AutoDeclineCondition(draft, onDraftChange)
         ShiftScheduleCard()
@@ -117,6 +116,7 @@ internal fun AdvancedFiltersEditor(
         SpeedModeRow(draft, onDraftChange)
         SmartDelayCondition(draft, errors, onDraftChange)
         TurboCondition(draft, errors, onDraftChange)
+        AcceptPointCard(draft, errors, onDraftChange)
         StealthGesturesCondition(draft, onDraftChange)
         AutoOpenMapsCondition(draft, onDraftChange)
         if (draft.targetApp == app.sabbaq.core.engine.TargetApp.JEENY || draft.targetApp == app.sabbaq.core.engine.TargetApp.BOTH) {
@@ -437,30 +437,6 @@ internal fun StealthGesturesCondition(draft: FilterDraft, onDraftChange: (Filter
     ) { }
 }
 
-/**
- * A start measured from the driver's city (Gemini 279 #273, CityStarterPacks): offered only while no fare or time
- * condition is set, applied only by the driver's tap, and changed like any condition afterwards.
- */
-@Composable
-internal fun CityStarterCard(draft: FilterDraft, onDraftChange: (FilterDraft) -> Unit) {
-    if (draft.priceEnabled || draft.timeEnabled) return
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val pack = androidx.compose.runtime.remember {
-        app.sabbaq.core.engine.CityStarterPacks.forCity(runCatching { app.sabbaq.service.maps.MapPackStore.currentCity(context)?.id }.getOrNull())
-    } ?: return
-    val fare = "%.2f".format(java.util.Locale.ROOT, pack.minFare)
-    ProConditionCard(
-        title = stringResource(R.string.afe_city_start_title),
-        subtitle = stringResource(R.string.afe_city_start_sub, fare, pack.maxPickupMinutes, pack.samples),
-        enabled = false,
-        testKey = "city_start",
-        onEnabledChange = { on ->
-            if (on) onDraftChange(draft.copy(priceEnabled = true, minPrice = pack.minFare.toString(),
-                timeEnabled = true, maxTime = pack.maxPickupMinutes.toString()))
-        },
-    ) { }
-}
-
 /** After a confirmed ride, stops offers in the other ride app; the driver decides, and turns it back on. */
 @Composable
 internal fun TripModeCondition(draft: FilterDraft, onDraftChange: (FilterDraft) -> Unit) {
@@ -513,36 +489,68 @@ internal fun TurboCondition(
     keyPrefix: String = "",
     framed: Boolean = true,
 ) {
+    // The switch alone (owner, 2026-12-05: «افصل كل واحد في بطاقة»); where to tap is the card after it, [AcceptPointCard].
     ProConditionCard(
         title = stringResource(R.string.afe_turbo_title),
-        // Unframed in «شروط القيادة» like the rows around it: the title, the red switch with its warning, and the point.
-        subtitle = if (framed) stringResource(R.string.afe_turbo_sub) else null,
+        subtitle = stringResource(R.string.afe_turbo_sub),
         enabled = draft.turboEnabled,
         testKey = keyPrefix + "turbo",
         framed = framed,
         onEnabledChange = { onDraftChange(draft.copy(turboEnabled = it)) },
         risk = Risk.TURBO,
-        footer = {
-            val x = app.sabbaq.Settings.lastConfirmedTapX
-            val y = app.sabbaq.Settings.lastConfirmedTapY
-            TextButton(
-                onClick = { onDraftChange(draft.copy(clickX = x.toString(), clickY = y.toString())) },
-                enabled = x > 0 && y > 0,
-                modifier = Modifier.testTag(keyPrefix + "turbo-use-last"),
-            ) { Text(stringResource(R.string.afe_turbo_use_last)) }
-            TurboCalibration(keyPrefix)
-        },
-    ) { dimmed ->
-        CompactStepperValue(
-            "X", draft.clickX, "px", "10", KeyboardType.Number,
-            onValueChange = { onDraftChange(draft.copy(clickX = it)) }, testKey = keyPrefix + "turbo-x",
-            modifier = Modifier.weight(1f), error = errors["clickX"], dimmed = dimmed,
-        )
-        CompactStepperValue(
-            "Y", draft.clickY, "px", "10", KeyboardType.Number,
-            onValueChange = { onDraftChange(draft.copy(clickY = it)) }, testKey = keyPrefix + "turbo-y",
-            modifier = Modifier.weight(1f), error = errors["clickY"], dimmed = dimmed,
-        )
+    ) { }
+}
+
+/**
+ * «مكان زر القبول على الشاشة»: where the turbo tap lands, in its own card. Taken from the last accept Sabbaq confirmed,
+ * or set by finger on the ride app itself; the raw X and Y stay folded for whoever wants to type them.
+ */
+@Composable
+internal fun AcceptPointCard(
+    draft: FilterDraft,
+    errors: Map<String, String>,
+    onDraftChange: (FilterDraft) -> Unit,
+    keyPrefix: String = "",
+    framed: Boolean = true,
+) {
+    var numbers by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(errors["clickX"] != null || errors["clickY"] != null) }
+    val set = (draft.clickX.toIntOrNull() ?: 0) > 0 && (draft.clickY.toIntOrNull() ?: 0) > 0
+    val body: @Composable () -> Unit = {
+        Text(stringResource(if (set) R.string.afe_point_set else R.string.afe_point_unset),
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (set) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag(keyPrefix + "turbo-point-state"))
+        val x = app.sabbaq.Settings.lastConfirmedTapX
+        val y = app.sabbaq.Settings.lastConfirmedTapY
+        val last = x > 0 && y > 0
+        SabbaqButton(stringResource(R.string.afe_turbo_use_last), style = SabbaqButtonStyle.Secondary, enabled = last,
+            onClick = { onDraftChange(draft.copy(clickX = x.toString(), clickY = y.toString())) },
+            modifier = Modifier.heightIn(min = 48.dp).testTag(keyPrefix + "turbo-use-last"))
+        Text(stringResource(if (last) R.string.afe_point_last_hint else R.string.afe_point_last_none),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TurboCalibration(keyPrefix)
+        TextButton(onClick = { numbers = !numbers }, modifier = Modifier.heightIn(min = 48.dp).testTag(keyPrefix + "turbo-numbers")) {
+            Text(stringResource(if (numbers) R.string.afe_point_numbers_hide else R.string.afe_point_numbers))
+        }
+        if (numbers) androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CompactStepperValue(
+                stringResource(R.string.afe_point_x), draft.clickX, "px", "10", KeyboardType.Number,
+                onValueChange = { onDraftChange(draft.copy(clickX = it)) }, testKey = keyPrefix + "turbo-x",
+                modifier = Modifier.weight(1f), error = errors["clickX"], dimmed = false,
+            )
+            CompactStepperValue(
+                stringResource(R.string.afe_point_y), draft.clickY, "px", "10", KeyboardType.Number,
+                onValueChange = { onDraftChange(draft.copy(clickY = it)) }, testKey = keyPrefix + "turbo-y",
+                modifier = Modifier.weight(1f), error = errors["clickY"], dimmed = false,
+            )
+        }
+    }
+    if (framed) SabbaqCard(title = stringResource(R.string.afe_point_title), subtitle = stringResource(R.string.afe_point_sub),
+        modifier = Modifier.testTag(keyPrefix + "turbo-point")) { body() }
+    else androidx.compose.foundation.layout.Column(Modifier.testTag(keyPrefix + "turbo-point")) {
+        Text(stringResource(R.string.afe_point_title), style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.afe_point_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        body()
     }
 }
 

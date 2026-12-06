@@ -91,7 +91,8 @@ object AdminAlerts {
      * The page a notice opens, from its server target («autoheal:bolt:6.1» opens the self-repair card); an older server
      * sends none, and the notice's title names it as before (AdminDeepLink.targetOf).
      */
-    fun destination(alert: AdminAlert): String? = (alert.target ?: AdminDeepLink.targetOf(alert.title))?.substringBefore(':')
+    // «other» (0217) marks a notice as the administration's when its title names no page: it opens nothing.
+    fun destination(alert: AdminAlert): String? = (alert.target ?: AdminDeepLink.targetOf(alert.title))?.substringBefore(':')?.takeIf { it != "other" }
 
     /** How long ago, in whole units: (0, minutes) under an hour, (1, hours) under a day, (2, days); null without a time. */
     fun ago(at: Instant?, now: Instant): Pair<Int, Long>? {

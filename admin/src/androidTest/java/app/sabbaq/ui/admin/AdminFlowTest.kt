@@ -1,5 +1,7 @@
 package app.sabbaq.ui.admin
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
@@ -83,5 +85,88 @@ class AdminFlowTest {
         assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText(note, substring = true)).fetchSemanticsNodes().isEmpty())
         compose.runOnIdle { shownCount = 100 }
         compose.onNode(androidx.compose.ui.test.hasText(note, substring = true)).assertIsDisplayed()
+    }
+
+    /**
+     * «الإعلانات» and one driver's announcement draw the drivers' announcement card as a preview inside the page's scrolling
+     * list; the card scrolls itself, and an unbounded vertical scroll there threw and closed the admin app (2026-12-05).
+     */
+    @Test fun the_announcement_preview_draws_inside_a_scrolling_list() {
+        val long = (1..60).joinToString("\n") { "سطر $it" }
+        compose.setContent {
+            SabbaqTheme {
+                androidx.compose.foundation.lazy.LazyColumn {
+                    item {
+                        app.sabbaq.ui.AnnouncementCard(app.sabbaq.notifications.Announcement(0, "عنوان المعاينة", long, "campaign",
+                            listOf(app.sabbaq.notifications.AnnouncementButton("افتح", "app:account"))), onButton = {}, onClose = {})
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("عنوان المعاينة").assertIsDisplayed()
+    }
+
+    @Test fun the_announcement_preview_draws_inside_a_scrolling_column() {
+        compose.setContent {
+            SabbaqTheme {
+                androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    app.sabbaq.ui.AnnouncementCard(app.sabbaq.notifications.Announcement(0, "معاينة السائق", "نص", "campaign", emptyList()),
+                        onButton = {}, onClose = {})
+                }
+            }
+        }
+        compose.onNodeWithText("معاينة السائق").assertIsDisplayed()
+    }
+
+    /**
+     * Every section and part of the panel draws, one after another, with no account and no server: a section that throws
+     * while composing or measuring closes the whole admin app (2026-12-05, «الإعلانات»), and no test opened them before.
+     */
+    @Test fun every_section_draws_without_a_server() {
+        val session = AdminSession()
+        val names = listOf("home", "stats", "drivers", "payment-requests", "revenue", "codes", "bank", "agents", "support",
+            "notifications", "announcements", "social", "road-alerts", "diagnosis", "switches", "offer", "engine", "referrals",
+            "releases", "places", "learning", "profiles", "admins", "audit", "security")
+        var shown by androidx.compose.runtime.mutableIntStateOf(0)
+        compose.setContent {
+            SabbaqTheme {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                    androidx.compose.runtime.key(shown) {
+                        when (names[shown]) {
+                            "home" -> AdminHomeSection(null, null, false, onRefresh = {}, go = {})
+                            "stats" -> AdminStatsSection(session, {})
+                            "drivers" -> AdminDriversSection(session, { null }, {})
+                            "payment-requests" -> AdminScrollPage { AdminPaymentRequestsCard(session) }
+                            "revenue" -> AdminScrollPage { AdminRevenueCard(session) }
+                            "codes" -> AdminCodesSection(session) {}
+                            "bank" -> AdminScrollPage { AdminPaymentSettingsCard(session) }
+                            "agents" -> AdminAgentsSection(session) {}
+                            "support" -> AdminSupportSection(session, { null }, {}, onUnread = {})
+                            "notifications" -> AdminNotificationsSection(session, { null })
+                            "announcements" -> AdminAnnouncementsSection(session)
+                            "social" -> AdminSocialLinksSection(session)
+                            "road-alerts" -> AdminRoadAlertsSection(session)
+                            "diagnosis" -> AdminTelemetrySection(session, { null }, {})
+                            "switches" -> AdminSwitchesSection(session)
+                            "offer" -> AdminPolicySection(session, PolicyPart.OFFER)
+                            "engine" -> AdminEngineSection(session)
+                            "referrals" -> AdminPolicySection(session, PolicyPart.REFERRALS)
+                            "releases" -> AdminPolicySection(session, PolicyPart.RELEASES)
+                            "places" -> AdminPolicySection(session, PolicyPart.PLACES)
+                            "learning" -> AdminPolicySection(session, PolicyPart.LEARNING)
+                            "profiles" -> AdminProfilesSection(session)
+                            "admins" -> AdminAdminsCard(session)
+                            "audit" -> AdminAuditSection(session)
+                            "security" -> AdminSecuritySection(onLockNow = {})
+                        }
+                    }
+                }
+            }
+        }
+        for (i in names.indices) {
+            compose.runOnIdle { shown = i }
+            // A section that throws fails here, by name.
+            runCatching { compose.waitForIdle() }.onFailure { throw AssertionError("section ${names[i]} failed to draw", it) }
+        }
     }
 }

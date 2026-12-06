@@ -33,6 +33,8 @@ internal fun QuickConditionsPanel(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         // Turbo with the conditions it changes most (owner 2026-11-16): the same row and warning as «طلبات تناسبك».
         TurboCondition(draft, errors, onDraftChange, keyPrefix = QUICK_PREFIX, framed = false)
+        // Where it taps, only while turbo is on: the place matters to nobody else here.
+        if (draft.turboEnabled) AcceptPointCard(draft, errors, onDraftChange, keyPrefix = QUICK_PREFIX, framed = false)
     }
 }
 

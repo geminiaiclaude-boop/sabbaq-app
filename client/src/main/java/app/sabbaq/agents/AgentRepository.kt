@@ -41,7 +41,9 @@ data class AgentDriver(val n: Int, val name: String?, val phone: String?, val mo
  * driver's latest application ([status] pending, approved, declined, withdrawn or null, with the decline [reason] and
  * when a declined driver may apply again).
  */
-data class AgentApplication(val open: Boolean, val pct: Double, val status: String?, val reason: String?, val againAt: String?)
+/** [why] is why joining is closed (0216): «off» (the administration turned agents off) or «admin» (an administrator's account). */
+data class AgentApplication(val open: Boolean, val pct: Double, val status: String?, val reason: String?, val againAt: String?,
+    val why: String? = null)
 
 data class AgentPayout(val currency: String, val amountMinor: Long, val method: String, val paidAt: String, val voided: Boolean)
 
@@ -78,7 +80,7 @@ object AgentRepository {
         if (e is JsonNull) return null
         val o = e as? JsonObject ?: return null
         return AgentApplication((o["open"] as? JsonPrimitive)?.booleanOrNull == true, (o["pct"] as? JsonPrimitive)?.doubleOrNull ?: 0.0,
-            o.s("status"), o.s("reason"), o.s("again_at")?.take(10))
+            o.s("status"), o.s("reason"), o.s("again_at")?.take(10), o.s("why"))
     }
 
     /** Signed out: nothing of the agency stays on screen. */

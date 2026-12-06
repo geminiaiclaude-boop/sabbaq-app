@@ -6,7 +6,6 @@ import app.sabbaq.ui.SabbaqChip
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -20,6 +19,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -313,20 +318,32 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
     }
 
     LazyColumn(Modifier.fillMaxSize().testTag("admin-support"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // One card for finding a conversation (owner, 2026-12-05: the head was loose lines, a squeezed search and cut chips):
+        // the search with its refresh, then every filter as chips that wrap on a phone.
         item(key = "head") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.adm_g_sup_1),
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                AdminChoice(stringResource(R.string.adm_g_sup_2), listOf("open" to app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_14), "closed" to app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_15), "all" to app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_16)), filter, onSelect = { filter = it; page = 0 })
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(value = search, onValueChange = { search = it.take(40) }, singleLine = true, modifier = Modifier.weight(1f),
-                        placeholder = { Text(app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_17)) })
+            app.sabbaq.ui.SabbaqCard(title = stringResource(R.string.ad_support_inbox_title), subtitle = stringResource(R.string.adm_g_sup_1)) {
+                OutlinedTextField(value = search, onValueChange = { search = it.take(40) }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("admin-support-search"),
+                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    trailingIcon = {
+                        androidx.compose.material3.IconButton(onClick = { refreshTick++ }, enabled = !loadingList,
+                            modifier = Modifier.testTag("admin-support-refresh")) {
+                            if (loadingList) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            else Icon(Icons.Outlined.Refresh,
+                                contentDescription = app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_21))
+                        }
+                    },
+                    placeholder = { Text(app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_17)) })
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("open" to R.string.adm_t_sup_14, "closed" to R.string.adm_t_sup_15, "all" to R.string.adm_t_sup_16).forEach { (key, label) ->
+                        SabbaqChip(selected = filter == key, onClick = { filter = key; page = 0 }, label = { Text(app.sabbaq.admin.AdminText.get(label)) },
+                            modifier = Modifier.testTag("admin-support-filter-$key"))
+                    }
                     SabbaqChip(selected = waitingOnly, onClick = { waitingOnly = !waitingOnly; page = 0 },
-                        label = { Text(app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_18) + (waitingCount?.let { " $it" } ?: "")) })
+                        label = { Text(app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_18) + (waitingCount?.let { " · $it" } ?: "")) })
                     SabbaqChip(selected = unreadOnly, onClick = { unreadOnly = !unreadOnly; page = 0 },
-                        label = { Text(app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_19) + " ${unreadAll ?: threads.orEmpty().sumOf { it.unread }}") })
+                        label = { Text(app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_19) + " · ${unreadAll ?: threads.orEmpty().sumOf { it.unread }}") })
                 }
-                OutlinedButton(onClick = { refreshTick++ }, enabled = !loadingList) { Text(if (loadingList) app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_20) else app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_21)) }
                 AdminNoticeLine(notice)
             }
         }
@@ -339,7 +356,6 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
             else -> items(list, key = { it.driverId }) { thread ->
                 ThreadRow(thread, onClick = { notice = null; reply = ""; pendingClientId = null; conversation = null; older = emptyList(); olderMore = true
                     openedUnread = thread.unread; selected = thread.driverId })
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
         if (total > AdminRepository.INBOX_PAGE) item(key = "pager") {
@@ -348,32 +364,50 @@ internal fun AdminSupportSection(session: AdminSession, consume: () -> AdminRequ
     }
 }
 
-/** One conversation per row, like a phone's inbox: name, last message, how long ago, unread count. */
+/**
+ * One conversation per card, like a phone's inbox: the driver's initial, name (bold while unread), how long they have
+ * waited for us (calm, then a warning, then red), the last message, when, and the unread count.
+ */
 @Composable
 private fun ThreadRow(thread: AdminThread, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(thread.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    fontWeight = if (thread.unread > 0) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f, fill = false))
-                if (thread.closed) Text(stringResource(R.string.adm_g_sup_4), style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val colors = MaterialTheme.colorScheme
+    val unread = thread.unread > 0
+    Surface(onClick = onClick, shape = MaterialTheme.shapes.large, color = if (unread) colors.primaryContainer.copy(alpha = 0.35f) else colors.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (unread) colors.primary.copy(alpha = 0.35f) else colors.outlineVariant),
+        modifier = Modifier.fillMaxWidth().testTag("admin-support-thread")) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            androidx.compose.foundation.layout.Box(Modifier.size(42.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(if (thread.closed) colors.surfaceVariant else colors.primary),
+                contentAlignment = Alignment.Center) {
+                Text(thread.name.trim().take(1).ifEmpty { "؟" }, style = MaterialTheme.typography.titleMedium,
+                    color = if (thread.closed) colors.onSurfaceVariant else colors.onPrimary, fontWeight = FontWeight.Bold)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(thread.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f, fill = false))
+                    if (thread.closed) Text(stringResource(R.string.adm_g_sup_4), style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant)
+                }
+                Text(thread.preview?.let { (if (thread.previewFromAdmin) app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_23) else "") + it } ?: app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_24),
+                    style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = if (unread) colors.onSurface else colors.onSurfaceVariant)
                 // Waiting for a reply: under 15 minutes calm, up to an hour a warning, beyond in red.
                 val waited = thread.lastAt?.takeIf { !thread.closed && thread.preview != null && !thread.previewFromAdmin }
                     ?.let { java.time.Duration.between(it, java.time.Instant.now()).toMinutes().coerceAtLeast(0) }
-                if (waited != null) Text(
-                    if (LocaleManager.isArabic()) "ينتظر منذ " + (if (waited < 60) "$waited د" else "${waited / 60} س") else "waiting " + (if (waited < 60) "${waited}m" else "${waited / 60}h"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = when { waited < 15 -> MaterialTheme.colorScheme.primary; waited < 60 -> MaterialTheme.colorScheme.tertiary; else -> MaterialTheme.colorScheme.error })
+                if (waited != null) {
+                    val tone = when { waited < 15 -> colors.primary; waited < 60 -> colors.tertiary; else -> colors.error }
+                    Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(50), color = tone.copy(alpha = 0.12f)) {
+                        Text(if (LocaleManager.isArabic()) "ينتظر منذ " + (if (waited < 60) "$waited د" else "${waited / 60} س") else "waiting " + (if (waited < 60) "${waited}m" else "${waited / 60}h"),
+                            style = MaterialTheme.typography.labelSmall, color = tone, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                    }
+                }
             }
-            Text(thread.preview?.let { (if (thread.previewFromAdmin) app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_23) else "") + it } ?: app.sabbaq.admin.AdminText.get(R.string.adm_t_sup_24),
-                style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = if (thread.unread > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(app.sabbaq.admin.AdminConsole.ago(thread.lastAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (thread.unread > 0) Badge { Text(thread.unread.toString()) }
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(app.sabbaq.admin.AdminConsole.ago(thread.lastAt), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                if (unread) Badge { Text(thread.unread.toString()) }
+            }
         }
     }
 }

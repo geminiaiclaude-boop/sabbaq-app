@@ -3,7 +3,6 @@ package app.sabbaq.ui
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.testTag
@@ -12,10 +11,10 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -141,9 +140,11 @@ internal fun NotificationsSheet(onDismiss: () -> Unit, onAction: (NotificationAc
         NotificationCenter.markAllRead()
     }
     val unread = inbox.items.count { !it.read }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    // The system fits the page between its bars (owner, 2026-12-05: the page opened distorted and settled seconds later):
+    // drawn edge to edge, its header waited for the dialog window's insets, which arrive after the first frame.
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)) {
         Surface(Modifier.fillMaxSize().testTag("notifications-page"), color = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            Column(Modifier.fillMaxSize()) {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -183,7 +184,10 @@ internal fun NotificationsSheet(onDismiss: () -> Unit, onAction: (NotificationAc
                             label = { Text(filterLabel(f) + if (f != NotificationFilter.ALL && count > 0) " ($count)" else "") })
                     }
                 }
-                if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp))
+                // Its room is kept whether it shows or not, so the list does not move down and back up around the sync.
+                Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp).height(4.dp)) {
+                    if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
                 if (syncFailed) {
                     SabbaqMessage(
                         featureFailureText(failure, stringResource(R.string.np_admin_messages)) + stringResource(R.string.np_shown_saved),
@@ -210,7 +214,9 @@ internal fun NotificationsSheet(onDismiss: () -> Unit, onAction: (NotificationAc
                                 )
                             }
                             items(group, key = { it.id }) { notification ->
-                                Column(Modifier.animateItem()) {
+                                // Placed without animation until the first sync lands: the server's list replacing the saved one
+                                // slid every row into its new place, which read as a broken page.
+                                Column(if (refreshing) Modifier else Modifier.animateItem()) {
                                     NotificationRow(notification, onAction = { action ->
                                         NotificationCenter.markRead(listOf(notification.id))
                                         onAction(action)

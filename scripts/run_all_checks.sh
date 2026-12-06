@@ -39,17 +39,20 @@ db_chain() {
   local bin=${PGBIN:-/c/PostgreSQL/16/bin} port=${PGPORT:-55434} db="checks_$$" rc=0
   [ -x "$bin/psql.exe" ] || [ -x "$bin/psql" ] || { echo "no local PostgreSQL at $bin"; return 2; }
   local psql="$bin/psql"; [ -x "$bin/psql.exe" ] && psql="$bin/psql.exe"
-  "$psql" -p "$port" -U postgres -d postgres -q -c "create database $db" || return 2
+  # UTF-8 both ways: on Windows psql otherwise reads the migrations' Arabic as WIN1252 and the chain stops at 0013.
+  export PGCLIENTENCODING=UTF8
+  "$psql" -p "$port" -U postgres -d postgres -q -c "create database $db encoding 'UTF8' template template0" || return 2
   local q=("$psql" -p "$port" -U postgres -d "$db" -q -v ON_ERROR_STOP=1)
   "${q[@]}" -f supabase/tests/bootstrap.sql || rc=1
+  # Every migration is applied after one fails too, and every suite still runs (2026-12-05: a failed migration stopped
+  # the chain and hid every test after it). A suite failing after a failed migration names it.
+  local failed_migrations=""
   for m in supabase/migrations/*.sql; do
-    "${q[@]}" -f "$m" > /dev/null || { echo "MIGRATION FAILED: $m"; rc=1; break; }
+    "${q[@]}" -f "$m" > /dev/null || { echo "MIGRATION FAILED: $m"; failed_migrations="$failed_migrations $(basename "$m")"; rc=1; }
   done
-  if [ $rc -eq 0 ]; then
-    for t in license_test registration_admin_test saudi_commercial_trial_test account_deletion_test admin_whatsapp_test device_transfer_test; do
-      (cd supabase/tests && "${q[@]}" -f "$t.sql" > /dev/null) || { echo "SUITE FAILED: $t"; rc=1; }
-    done
-  fi
+  for t in license_test registration_admin_test saudi_commercial_trial_test account_deletion_test admin_whatsapp_test device_transfer_test; do
+    (cd supabase/tests && "${q[@]}" -f "$t.sql" > /dev/null) || { echo "SUITE FAILED: $t${failed_migrations:+ (after failed migrations:$failed_migrations)}"; rc=1; }
+  done
   "$psql" -p "$port" -U postgres -d postgres -q -c "drop database $db" > /dev/null 2>&1
   return $rc
 }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -142,6 +143,7 @@ internal object StagedSupportAttachment {
     fun remember(): Var = Var(value.collectAsState())
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun SupportPage() {
     val ui by SupportRepository.state.collectAsState()
@@ -204,10 +206,16 @@ internal fun SupportPage() {
         }
     }
 
+    // While typing only the conversation and the message box stay (owner, 2026-12-05: the box went under the keyboard on
+    // an ordinary phone); the list follows to the last message, as the administration's conversation does.
+    val typing = androidx.compose.foundation.layout.WindowInsets.isImeVisible
+    LaunchedEffect(typing) { if (typing && rows.isNotEmpty()) listState.scrollToItem(rows.size - 1 + if (ui.olderAvailable) 1 else 0) }
     Column(Modifier.fillMaxSize().imePadding()) {
-        SupportHeader(closed = ui.closed)
-        SupportGroupShortcut(Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
-        whatsapp?.let { number -> SupportWhatsappShortcut(number, Modifier.padding(horizontal = 14.dp, vertical = 2.dp)) }
+        if (!typing) {
+            SupportHeader(closed = ui.closed)
+            SupportGroupShortcut(Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+            whatsapp?.let { number -> SupportWhatsappShortcut(number, Modifier.padding(horizontal = 14.dp, vertical = 2.dp)) }
+        }
         if (ui.loadFailed) {
             SabbaqMessage(featureFailureText(ui.failure, stringResource(R.string.sup_conversation_noun)), isError = true,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
@@ -260,7 +268,7 @@ internal fun SupportPage() {
         val diagLine = stringResource(R.string.sup_diag_line, AccountId.of(app.sabbaq.network.SupabaseClient.accountId()) ?: "-",
             app.sabbaq.telemetry.TelemetryRepository.currentCorrelationId() ?: "-", app.sabbaq.BuildConfig.VERSION_NAME,
             android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL, android.os.Build.VERSION.SDK_INT)
-        if (!draft.contains(diagLine)) androidx.compose.material3.AssistChip(
+        if (!typing && !draft.contains(diagLine)) androidx.compose.material3.AssistChip(
             onClick = { draft = (if (draft.isBlank()) diagLine else draft.trimEnd() + "\n" + diagLine).take(SupportConversation.MAX_LENGTH) },
             label = { Text(stringResource(R.string.sup_attach_diag)) },
             modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp).testTag("support-attach-diag"),

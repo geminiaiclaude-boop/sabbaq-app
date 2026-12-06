@@ -84,6 +84,13 @@ object SupabaseClient {
         // لا تُمرَّر ترويسة Authorization إلى عنوان إعادة توجيه غير متوقع.
         .followRedirects(false)
         .followSslRedirects(false)
+        // The sign-in server stores the caller's User-Agent on each session; OkHttp's own («okhttp/4.12.0») named every
+        // phone the same in «الجوالات المسجّل دخولها» (owner, 2026-12-05). The phone's maker and model name it instead.
+        .addInterceptor { chain ->
+            val request = chain.request()
+            chain.proceed(if (request.header("User-Agent") != null) request
+                else request.newBuilder().header("User-Agent", DeviceAgent.value).build())
+        }
         .build()
 
     internal val jsonMediaType = "application/json; charset=utf-8".toMediaType()

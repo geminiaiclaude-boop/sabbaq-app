@@ -1,5 +1,6 @@
 package app.sabbaq.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
@@ -37,12 +38,18 @@ internal fun ProfileShareRow(onImported: () -> Unit = {}) {
     var sharing by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     var undo by remember { mutableStateOf<app.sabbaq.core.engine.EngineConfig?>(null) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { sharing = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("share-profile")) { Text(stringResource(R.string.psh_share)) }
-        TextButton(onClick = { importing = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("import-profile")) { Text(stringResource(R.string.psh_import)) }
+    // A card like every other section of «طلبات تناسبك», with real buttons (owner, 2026-12-05: plain text links before).
+    SabbaqCard(title = stringResource(R.string.psh_card_title), subtitle = stringResource(R.string.psh_card_sub)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SabbaqButton(stringResource(R.string.psh_share), onClick = { sharing = true }, style = SabbaqButtonStyle.Secondary,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("share-profile"))
+            SabbaqButton(stringResource(R.string.psh_import), onClick = { importing = true }, style = SabbaqButtonStyle.Secondary,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("import-profile"))
+        }
         undo?.let { before ->
-            TextButton(onClick = { scope.launch { if (Settings.saveEngineConfig(before)) { undo = null; onImported() } } },
-                modifier = Modifier.heightIn(min = 48.dp).testTag("import-undo")) { Text(stringResource(R.string.odl_avoid_undo)) }
+            SabbaqButton(stringResource(R.string.odl_avoid_undo), style = SabbaqButtonStyle.Secondary, fillWidth = false,
+                onClick = { scope.launch { if (Settings.saveEngineConfig(before)) { undo = null; onImported() } } },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("import-undo"))
         }
     }
     if (sharing) {
