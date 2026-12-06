@@ -524,24 +524,11 @@ private fun ActiveConditionsCockpit(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         ZoneConditions(draft, errors, onOpenZone)
         SabbaqAnimatedMessage(saveMessage?.message, saveMessage?.tone ?: SabbaqTone.Info)
-        // A link, plainly one (owner 2026-11-16): brand-coloured underlined words with an arrow; the whole row is the target.
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(MaterialTheme.shapes.medium)
-                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onOpenFilters)
-                .padding(horizontal = 4.dp).testTag("conditions-more-link"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(Icons.Outlined.FilterAlt, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-            Text(
-                stringResource(R.string.ss_conditions_more),
-                style = MaterialTheme.typography.titleSmall.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline),
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-        }
+        // The other conditions, said by name, behind a real button (owner 2026-12-06: the underlined line was not seen).
+        Text(stringResource(R.string.ss_conditions_more_hint), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SabbaqButton(stringResource(R.string.ss_conditions_more), onClick = onOpenFilters, style = SabbaqButtonStyle.Secondary,
+            icon = Icons.Outlined.FilterAlt, modifier = Modifier.testTag("conditions-more-link"))
     }
 }
 

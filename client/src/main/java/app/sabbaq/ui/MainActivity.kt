@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -883,6 +884,7 @@ private val sabbaqDrawerSections = listOf(
         SabbaqDrawerItem(DriverDestination.Dashboard, R.string.nav_dashboard, Icons.Outlined.Home),
         SabbaqDrawerItem(DriverDestination.Filters, R.string.nav_filters, Icons.Outlined.FilterAlt),
         SabbaqDrawerItem(DriverDestination.History, R.string.nav_history, Icons.Outlined.History),
+        SabbaqDrawerItem(DriverDestination.RoadAlerts, R.string.ra_nav, Icons.Outlined.Campaign),
     ),
     R.string.ma_sec_tools to listOf(
         SabbaqDrawerItem(DriverDestination.Simulator, R.string.nav_simulator, Icons.Outlined.Visibility),

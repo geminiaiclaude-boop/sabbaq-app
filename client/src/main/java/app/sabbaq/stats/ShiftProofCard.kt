@@ -31,7 +31,7 @@ object ShiftProofCard {
         var y = 760f
         if (day.acceptedFare > 0) { c.drawText((if (ar) "مجموع الأجرة: " else "Fares: ") + fare, w / 2f, y, line); y += 90f }
         if (day.lockedAccepts > 0) { c.drawText((if (ar) "والشاشة مقفلة: " else "With the screen locked: ") + day.lockedAccepts, w / 2f, y, line); y += 90f }
-        if (day.fastestTapMs > 0) { c.drawText((if (ar) "أسرع نقرة: " else "Fastest tap: ") + day.fastestTapMs + (if (ar) " م.ث" else " ms"), w / 2f, y, line) }
+        if (day.fastestTapMs > 0) { c.drawText((if (ar) "أسرع قبول: " else "Fastest accept: ") + app.sabbaq.core.Platform.fixed(day.fastestTapMs / 1000.0, 2) + (if (ar) " ثانية" else " s"), w / 2f, y, line) }
         inviteCode?.takeIf { it.isNotBlank() && it.length <= 16 }?.let { code ->
             c.drawText((if (ar) "رمز دعوتي في سبّاق: " else "My Sabbaq invite code: ") + code, w / 2f, h - 200f, line)
         }
