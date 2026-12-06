@@ -389,8 +389,6 @@ fun SubscriptionScreen(
 
         AccountSectionHeader(stringResource(R.string.sub_sec_privacy))
         PrivacyCard(identity = profile?.identity, onSignOut = onSignOut)
-        // Who is signed in to the account belongs with sign-out and deletion, not with the subscription (owner, 2026-12-05).
-        SignedInPhonesCard()
         SabbaqCard(title = stringResource(R.string.sub_delete_title), destructive = true) {
             Text(
                 stringResource(R.string.sub_delete_body),
@@ -405,6 +403,10 @@ fun SubscriptionScreen(
                 icon = Icons.Outlined.DeleteForever,
             )
         }
+        // Who is signed in belongs with sign-out and deletion (owner, 2026-12-05), and comes after them: it fills in from
+        // the server after the page is drawn, and above «حذف حسابي» its change of height moved the button under the finger
+        // (the flow test pressed something else, 2026-12-06).
+        SignedInPhonesCard()
     }
 }
 
