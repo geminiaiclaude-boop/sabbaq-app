@@ -27,6 +27,8 @@ data class RoadAlert(
     val id: String, val category: String, val lat: Double, val lng: Double, val placeName: String?, val note: String?,
     val stillThere: Int, val gone: Int, val status: String, val createdAt: String, val expiresAt: String,
     val mine: Boolean, val myVote: String?,
+    /** Placed by the administration for the city (0219); older servers send nothing and it is a driver's. */
+    val byAdmin: Boolean = false,
 ) {
     val active: Boolean get() = status == "active"
 }
@@ -117,7 +119,7 @@ object RoadAlerts {
             RoadAlert(s("id") ?: return@mapNotNull null, s("category") ?: return@mapNotNull null, d("lat") ?: return@mapNotNull null,
                 d("lng") ?: return@mapNotNull null, s("place_name"), s("note"), i("still_there_count"), i("gone_count"),
                 s("status") ?: "active", s("created_at").orEmpty(), s("expires_at").orEmpty(),
-                (o["mine"] as? JsonPrimitive)?.content == "true", s("my_vote"))
+                (o["mine"] as? JsonPrimitive)?.content == "true", s("my_vote"), (o["by_admin"] as? JsonPrimitive)?.content == "true")
         }
     }.getOrDefault(emptyList())
 
@@ -133,7 +135,8 @@ object RoadAlerts {
         val ar = LocaleManager.isArabic()
         val kind = label(nearest.category, ar)
         val dist = if (km < 1.0) (if (ar) "${(km * 1000).toInt()} م" else "${(km * 1000).toInt()} m") else (if (ar) "${"%.1f".format(km)} كم" else "${"%.1f".format(km)} km")
-        val title = if (ar) "تنبيه طريق: $kind" else "Road alert: $kind"
+        // The administration's alert says it is the administration's (0219).
+        val title = (if (ar) "تنبيه طريق: $kind" else "Road alert: $kind") + if (nearest.byAdmin) (if (ar) " (من الإدارة)" else " (from the administration)") else ""
         val text = listOfNotNull(nearest.placeName, if (ar) "على بعد $dist" else "$dist away").joinToString(" · ")
         notify(context, title, text)
         runCatching { app.sabbaq.voice.VoiceAnnouncer.announce(app.sabbaq.voice.VoiceKind.Problem, if (ar) "$kind على بعد $dist" else "$kind, $dist away") }

@@ -94,7 +94,14 @@ internal fun UpdateBanner(modifier: Modifier = Modifier) {
                 }
                 else -> Unit
             }
-            Text(stringResource(R.string.upd_install_hint), style = MaterialTheme.typography.labelSmall,
+            // Said only while Android still has to allow it (owner, 2026-12-06: shown to every driver, allowed or not).
+            var mayInstall by remember { mutableStateOf(ApkUpdater.mayInstall(context)) }
+            androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                mayInstall = ApkUpdater.mayInstall(context)
+                // Back from allowing it: the update goes on, no second press.
+                if (mayInstall && ApkUpdater.awaitingInstallPermission) ApkUpdater.start(context, release)
+            }
+            if (!mayInstall) Text(stringResource(R.string.upd_install_hint), style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(
                 onClick = { ApkUpdater.start(context, release) },

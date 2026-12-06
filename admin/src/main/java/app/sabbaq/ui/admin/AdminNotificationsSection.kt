@@ -73,19 +73,33 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
     var reload by remember { mutableIntStateOf(0) }
     var confirmDelete by remember { mutableStateOf<AdminNotification?>(null) }
     var segment by rememberSaveable { mutableStateOf<DriverSegment?>(null) }
+    // The drivers of one city (0219): their phones' last reported city; one group among the others.
+    var city by rememberSaveable { mutableStateOf<String?>(null) }
+    var cityPicking by rememberSaveable { mutableStateOf(false) }
+    var cities by remember { mutableStateOf<List<Pair<String, Int>>?>(null) }
+    var cityNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) {
+        AdminRepository.driverCities().fold({ cities = it }, { cities = emptyList() })
+        cityNames = runCatching { app.sabbaq.admin.AdminCities.all(context).associate { it.id to (if (LocaleManager.isArabic()) it.name_ar else it.name_en) } }
+            .getOrDefault(emptyMap())
+    }
+    fun cityLabel(c: String) = (if (LocaleManager.isArabic()) "سائقو " else "Drivers in ") + (cityNames[c] ?: c)
+    val groupWire = segment?.wire ?: city?.let { AdminRepository.citySegment(it) }
+    val groupLabel = segment?.let { AdminControl.segmentLabel(it) } ?: city?.let { cityLabel(it) }
     var segmentSize by remember { mutableStateOf<Int?>(null) }
     var confirmSegment by remember { mutableStateOf(false) }
     // One id per message, kept with the draft: a retry of the same message is the same message (review admin #36).
     var clientId by rememberSaveable { mutableStateOf(AdminRepository.newClientId()) }
     var draftKey by rememberSaveable { mutableStateOf("") }
-    val nowKey = listOf(title, body, kind, action, expiry, targetId, segment).joinToString("\u0001")
+    val nowKey = listOf(title, body, kind, action, expiry, targetId, segment, city).joinToString("\u0001")
     // The id is frozen while a send is on its way: nothing in the draft changes then (audit 19 H-06), and a retry is the
     // same message.
     LaunchedEffect(nowKey) { if (nowKey != draftKey && !sending) { draftKey = nowKey; clientId = AdminRepository.newClientId() } }
-    LaunchedEffect(segment) {
+    LaunchedEffect(groupWire) {
         segmentSize = null
         // A count that failed is said: the confirmation then says the group's size is unknown, not «every driver».
-        segment?.let { s -> AdminRepository.segmentCount(s).onSuccess { segmentSize = it }.onFailure {
+        groupWire?.let { w -> AdminRepository.segmentCount(w).onSuccess { segmentSize = it }.onFailure {
             notice = session.failureOf(it, app.sabbaq.admin.AdminText.get(R.string.adm_t_notif_1))
         } }
     }
@@ -106,11 +120,11 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
         })
     }
     fun laterAt(): java.time.Instant? = if (later) SendTime.at(day, time) else null
-    fun schedule(target: String, driver: String?, s: DriverSegment?, at: java.time.Instant) {
+    fun schedule(target: String, driver: String?, wire: String?, at: java.time.Instant) {
         scope.launch {
             sending = true
             // The draft's id, apart from sending now's (another server function): sent twice, scheduled once.
-            AdminRepository.scheduleNotification(target, driver, s?.wire, title, body, kind, action, expiry, at,
+            AdminRepository.scheduleNotification(target, driver, wire, title, body, kind, action, expiry, at,
                 java.util.UUID.nameUUIDFromBytes(("schedule:" + clientId).toByteArray()).toString()).fold(
                 onSuccess = {
                     notice = success(app.sabbaq.admin.AdminText.get(R.string.adm_t_notif_3, (formatDateTime(at)).toString()))
@@ -126,8 +140,8 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
     val titleFocus = remember { FocusRequester() }
     LaunchedEffect(AdminRequestTick.n) {
         when (val r = consume()) {
-            is AdminRequest.NotifyDriver -> { targetId = r.driverId; targetName = r.name; segment = null; runCatching { titleFocus.requestFocus() } }
-            AdminRequest.NotifyGroup -> { targetId = null; targetName = null; segment = DriverSegment.EXPIRING }
+            is AdminRequest.NotifyDriver -> { targetId = r.driverId; targetName = r.name; segment = null; city = null; runCatching { titleFocus.requestFocus() } }
+            AdminRequest.NotifyGroup -> { targetId = null; targetName = null; segment = DriverSegment.EXPIRING; city = null }
             else -> Unit
         }
     }
@@ -139,13 +153,13 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
         )
     }
 
-    fun sendSegment(s: DriverSegment) {
-        laterAt()?.let { schedule("segment", null, s, it); return }
+    fun sendSegment(wire: String, label: String) {
+        laterAt()?.let { schedule("segment", null, wire, it); return }
         scope.launch {
             sending = true
-            AdminRepository.notifySegment(s, title, body, kind, action, expiry, clientId).fold(
+            AdminRepository.notifySegment(wire, title, body, kind, action, expiry, clientId).fold(
                 onSuccess = { n ->
-                    notice = success(app.sabbaq.admin.AdminText.get(R.string.adm_t_notif_5, (app.sabbaq.ui.ArabicCount.drivers(n.toInt())).toString(), (AdminControl.segmentLabel(s)).toString()))
+                    notice = success(app.sabbaq.admin.AdminText.get(R.string.adm_t_notif_5, (app.sabbaq.ui.ArabicCount.drivers(n.toInt())).toString(), label))
                     title = ""; body = ""; kind = "info"; action = ""; expiry = 0
                     reload++
                 },
@@ -197,15 +211,30 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
             SabbaqCard(title = stringResource(R.string.adm_g_notif_1), subtitle = stringResource(R.string.adm_g_notif_2)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(stringResource(R.string.adm_g_notif_3), style = MaterialTheme.typography.labelLarge)
-                    Text(targetName ?: segment?.let { AdminControl.segmentLabel(it) + (segmentSize?.let { n -> " (" + app.sabbaq.ui.ArabicCount.drivers(n.toInt()) + ")" } ?: "") }
+                    Text(targetName ?: groupLabel?.let { it + (segmentSize?.let { n -> " (" + app.sabbaq.ui.ArabicCount.drivers(n.toInt()) + ")" } ?: "") }
                         ?: app.sabbaq.admin.AdminText.get(R.string.adm_t_notif_14), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                     if (targetId != null) TextButton(onClick = { targetId = null; targetName = null }) { Text(app.sabbaq.admin.AdminText.get(R.string.adm_t_notif_15)) }
                 }
                 if (targetId == null) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SabbaqChip(selected = segment == null, enabled = !sending, onClick = { segment = null }, label = { Text(app.sabbaq.admin.AdminText.get(R.string.adm_t_notif_16)) })
+                    SabbaqChip(selected = segment == null && city == null && !cityPicking, enabled = !sending,
+                        onClick = { segment = null; city = null; cityPicking = false }, label = { Text(app.sabbaq.admin.AdminText.get(R.string.adm_t_notif_16)) })
                     DriverSegment.entries.forEach { s ->
-                        SabbaqChip(selected = segment == s, enabled = !sending, onClick = { segment = s }, label = { Text(AdminControl.segmentLabel(s), maxLines = 1) },
-                            modifier = Modifier.testTag("admin-segment-${s.wire}"))
+                        SabbaqChip(selected = segment == s, enabled = !sending, onClick = { segment = s; city = null; cityPicking = false },
+                            label = { Text(AdminControl.segmentLabel(s), maxLines = 1) }, modifier = Modifier.testTag("admin-segment-${s.wire}"))
+                    }
+                    SabbaqChip(selected = city != null || cityPicking, enabled = !sending, onClick = { segment = null; cityPicking = true },
+                        label = { Text(if (LocaleManager.isArabic()) "مدينة" else "A city", maxLines = 1) }, modifier = Modifier.testTag("admin-segment-city"))
+                }
+                if (targetId == null && (cityPicking || city != null)) when (val list = cities) {
+                    null -> Text(if (LocaleManager.isArabic()) "جارٍ تحميل المدن…" else "Loading the cities…", style = MaterialTheme.typography.bodySmall)
+                    else -> if (list.isEmpty()) Text(if (LocaleManager.isArabic()) "لا مدن بعد: تظهر المدينة حين يبلّغ جوال سائق فيها."
+                        else "No cities yet: a city shows once a driver's phone reports it.", style = MaterialTheme.typography.bodySmall)
+                    else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        list.forEach { (c, n) ->
+                            SabbaqChip(selected = city == c, enabled = !sending, onClick = { city = c; segment = null },
+                                label = { Text((cityNames[c] ?: c) + " (" + app.sabbaq.ui.ArabicCount.drivers(n) + ")", maxLines = 1) },
+                                modifier = Modifier.testTag("admin-city-$c"))
+                        }
                     }
                 }
                 Text(stringResource(R.string.adm_g_notif_4), style = MaterialTheme.typography.bodySmall,
@@ -224,7 +253,7 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
                 SabbaqButton(
                     (if (at != null) app.sabbaq.admin.AdminText.get(R.string.adm_t_notif_18) else "") + when {
                         targetId != null -> app.sabbaq.admin.AdminText.get(R.string.adm_t_notif_19, (targetName).toString())
-                        segment != null -> app.sabbaq.admin.AdminText.get(R.string.adm_t_notif_20, (AdminControl.segmentLabel(segment!!)).toString())
+                        groupLabel != null -> app.sabbaq.admin.AdminText.get(R.string.adm_t_notif_20, groupLabel)
                         else -> app.sabbaq.admin.AdminText.get(R.string.adm_t_notif_21)
                     } + whenText,
                     onClick = {
@@ -237,7 +266,9 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
                         if (error == null) when {
                             targetId != null -> confirmDriver = true
                             // An empty group now may not be empty when a scheduled one is sent: its drivers are counted then.
-                            segment != null -> if (segmentSize == 0 && !later) notice = info(app.sabbaq.admin.AdminText.get(R.string.adm_t_notif_24)) else confirmSegment = true
+                            groupWire != null -> if (segmentSize == 0 && !later) notice = info(app.sabbaq.admin.AdminText.get(R.string.adm_t_notif_24)) else confirmSegment = true
+                            // «مدينة» chosen and no city picked: say so, never send to every driver.
+                            cityPicking -> error = if (LocaleManager.isArabic()) "اختر المدينة أولًا." else "Choose the city first."
                             else -> confirmBroadcast = true
                         }
                     },
@@ -256,7 +287,8 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
                 waiting.forEach { s ->
                     val who = when (s.target) {
                         "driver" -> s.driverName ?: stringResource(R.string.ad_scheduled_one_driver)
-                        "segment" -> s.segment?.let { w -> DriverSegment.entries.firstOrNull { it.wire == w }?.let(AdminControl::segmentLabel) } ?: s.segment.orEmpty()
+                        "segment" -> s.segment?.let { w -> DriverSegment.entries.firstOrNull { it.wire == w }?.let(AdminControl::segmentLabel)
+                            ?: w.removePrefix("city:").takeIf { w.startsWith("city:") }?.let { cityLabel(it) } } ?: s.segment.orEmpty()
                         else -> stringResource(R.string.ad_scheduled_all)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().testTag("admin-scheduled-${s.id}")) {
@@ -321,13 +353,14 @@ internal fun AdminNotificationsSection(session: AdminSession, consume: () -> Adm
         onConfirm = ::send,
         onDismiss = { confirmBroadcast = false },
     )
-    if (confirmSegment) segment?.let { s ->
+    if (confirmSegment) groupWire?.let { w ->
+        val label = groupLabel.orEmpty()
         AdminConfirm(
             title = stringResource(R.string.adm_g_notif_27),
-            text = (if (LocaleManager.isArabic()) "سيصل هذا الإشعار إلى ${segmentSize?.let { app.sabbaq.ui.ArabicCount.drivers(it.toInt()) } ?: "كل سائق"} في «${AdminControl.segmentLabel(s)}» (عدا الموقوفين). هل تريد الإرسال؟"
-                else "This notification will reach ${segmentSize?.let { app.sabbaq.ui.ArabicCount.drivers(it.toInt()) } ?: "every driver"} in «${AdminControl.segmentLabel(s)}» (suspended accounts excluded). Send it?") + scheduledFor,
+            text = (if (LocaleManager.isArabic()) "سيصل هذا الإشعار إلى ${segmentSize?.let { app.sabbaq.ui.ArabicCount.drivers(it.toInt()) } ?: "كل سائق"} في «$label» (عدا الموقوفين). هل تريد الإرسال؟"
+                else "This notification will reach ${segmentSize?.let { app.sabbaq.ui.ArabicCount.drivers(it.toInt()) } ?: "every driver"} in «$label» (suspended accounts excluded). Send it?") + scheduledFor,
             confirm = stringResource(R.string.adm_g_notif_28),
-            onConfirm = { sendSegment(s) },
+            onConfirm = { sendSegment(w, label) },
             onDismiss = { confirmSegment = false },
         )
     }

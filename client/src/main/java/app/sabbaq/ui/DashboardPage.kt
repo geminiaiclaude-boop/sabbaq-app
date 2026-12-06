@@ -52,7 +52,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccessibilityNew
-import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.BatteryAlert
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.RestartAlt
@@ -312,6 +311,7 @@ internal fun DashboardPage(
     onOpenBattery: () -> Unit = {},
     onOpenAutostart: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
+    onOpenPower: () -> Unit = {},
     notifAccessNeeded: Boolean = false,
     notifAccessOn: Boolean = true,
     onOpenNotifAccess: () -> Unit = {},
@@ -332,15 +332,17 @@ internal fun DashboardPage(
             stringResource(R.string.ss_setup_batt_done), stringResource(R.string.ss_ready_batt_why), stringResource(R.string.ss_allow), onOpenBattery))
         // Android 11+ pauses apps it considers unused; a row here, not a separate warning card.
         if (android.os.Build.VERSION.SDK_INT >= 30) add(ReadinessItem(Icons.Outlined.BatteryAlert, stringResource(R.string.keep_hib_t), hibernationOff,
-            stringResource(R.string.keep_hib_done), stringResource(R.string.keep_hib_b), stringResource(R.string.ss_setup_open_setting), onOpenHibernation))
+            stringResource(R.string.keep_hib_done), stringResource(R.string.keep_hib_b), stringResource(R.string.ss_setup_open_setting), onOpenHibernation).recommended())
         if (autostartNeeded) add(ReadinessItem(Icons.Outlined.RestartAlt, stringResource(R.string.ss_ready_autostart_title), autostartDone,
             stringResource(R.string.ss_setup_autostart_done), stringResource(R.string.ss_ready_autostart_why), stringResource(R.string.ss_setup_open_setting), onOpenAutostart))
         if (notifAccessNeeded) add(ReadinessItem(Icons.Outlined.Notifications, stringResource(R.string.ss_ready_notif_access_title), notifAccessOn,
-            stringResource(R.string.ss_ready_notif_access_done), stringResource(R.string.ss_ready_notif_access_why), stringResource(R.string.ss_setup_open_setting), onOpenNotifAccess))
+            stringResource(R.string.ss_ready_notif_access_done), stringResource(R.string.ss_ready_notif_access_why), stringResource(R.string.ss_setup_open_setting), onOpenNotifAccess).recommended())
     }
+    // A recommendation is shown in its own card and never counted missing (owner, 2026-12-06).
+    val counted = power.filterNot { it.optional }
     val readyCount = readiness.count { it.ready }
-    val allCount = readiness.size + power.size
-    val allReady = readyCount + power.count { it.ready }
+    val allCount = readiness.size + counted.size
+    val allReady = readyCount + counted.count { it.ready }
     if (isRestoringSession || sessionRestoreError) {
         SessionRestoreNotice(isRestoring = isRestoringSession, onRetry = onRetrySessionRestore)
     }
@@ -372,7 +374,7 @@ internal fun DashboardPage(
     )
     SabbaqAnimatedMessage(message?.message, message?.tone ?: SabbaqTone.Info)
     // What stops the work comes right under «ابدأ», not after the conditions (UX review 2026-11-09).
-    val missing = (readiness + power).filterNot { it.ready }
+    val missing = (readiness + counted).filterNot { it.ready }
     if (missing.isNotEmpty()) MissingPermissionsCard(missing, Modifier.sabbaqEntrance(1))
     FirstWinRescueCard(isActive = isActive, onOpenFilters = onOpenFilters, onOpenA11y = onOpenA11y,
         onOpenNotifAccess = onOpenNotifAccess, onOpenSupport = onOpenSupport)
@@ -405,6 +407,7 @@ internal fun DashboardPage(
         onOpenZone = onOpenZone,
         modifier = Modifier.sabbaqEntrance(2),
     )
+    PowerEntryCard(needed = counted, optional = power.filter { it.optional }, onOpen = onOpenPower, modifier = Modifier.sabbaqEntrance(2))
     // «تشخيص الرصد» lives only in «النشاط والتشخيص», next to the statistics (owner, 2026-10-30).
     // A missing step is shown once, in the red card above; the two checklists below only confirm a ready phone.
     if (missing.isEmpty()) {
@@ -434,22 +437,6 @@ internal fun DashboardPage(
                 style = if (readyCount < readiness.size) SabbaqButtonStyle.Secondary else SabbaqButtonStyle.Text,
                 icon = Icons.Outlined.Tune,
             )
-        }
-
-        val powerReady = power.all { it.ready }
-        SabbaqCard(
-            title = if (powerReady) stringResource(R.string.ss_card_full_power_on) else stringResource(R.string.ss_card_full_power_off),
-            subtitle = if (powerReady) stringResource(R.string.ss_card_full_power_on_sub)
-                else stringResource(R.string.ss_card_full_power_off_sub),
-            modifier = Modifier.sabbaqEntrance(2),
-        ) {
-            power.forEachIndexed { index, item ->
-                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                ReadinessRow(item)
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            ReadinessRow(ReadinessItem(Icons.Outlined.Autorenew, stringResource(R.string.ss_resume_after_restart), true,
-                stringResource(R.string.ss_resume_after_restart_ready), "", "", {}))
         }
     }
 
@@ -872,3 +859,27 @@ private val PRO_GOLD = Color(0xFFF7D774)
 private val PRO_GOLD_DEEP = Color(0xFFD9A526)
 /** «Ending soon» on the navy card: the light red that reads on navy (the theme's red is for white cards). */
 private val ENDING_ON_DARK = Color(0xFFFCA5A5)
+
+/**
+ * Under the driving conditions (owner, 2026-12-06): one card that says, in a driver's words, whether the phone may stop
+ * Sabbaq in the background, and opens «التشغيل والطاقة» where each setting is. The rows themselves live on that page.
+ */
+@Composable
+private fun PowerEntryCard(needed: List<ReadinessItem>, optional: List<ReadinessItem>, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val missing = needed.count { !it.ready }
+    val optionalLeft = optional.count { !it.ready }
+    SabbaqCard(
+        title = stringResource(R.string.pw_entry_title),
+        subtitle = when {
+            missing > 0 -> stringResource(R.string.pw_entry_missing, ArabicCount.steps(missing))
+            optionalLeft > 0 -> stringResource(R.string.pw_entry_optional, ArabicCount.steps(optionalLeft))
+            else -> stringResource(R.string.pw_entry_ready)
+        },
+        modifier = modifier.testTag("power-entry"),
+    ) {
+        Text(stringResource(R.string.pw_entry_body), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SabbaqButton(stringResource(R.string.pw_entry_open), onClick = onOpen,
+            style = if (missing > 0) SabbaqButtonStyle.Primary else SabbaqButtonStyle.Secondary, icon = Icons.Outlined.BatteryChargingFull)
+    }
+}

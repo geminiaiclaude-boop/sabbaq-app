@@ -7,6 +7,7 @@
 # Prints compiler errors, then the number of classes produced per module; exits 1 if any module failed to compile
 # (audit 07 H-06: it always exited 0).
 set +e
+source "$(dirname "${BASH_SOURCE[0]}")/checks_lock.sh"
 FAILED=0
 C=~/.gradle/caches/modules-2/files-2.1
 . "$(dirname "$0")/_env.sh"

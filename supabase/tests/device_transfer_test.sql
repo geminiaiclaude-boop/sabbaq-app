@@ -468,3 +468,5 @@ reset role; select set_config('request.jwt.claim.sub', '', false); select set_co
 \ir admin_notices_not_in_drivers_app_test.sql
 reset role; select set_config('request.jwt.claim.sub', '', false); select set_config('request.path', '', false);
 \ir driver_notices_to_admins_test.sql
+reset role; select set_config('request.jwt.claim.sub', '', false); select set_config('request.path', '', false);
+\ir city_broadcasts_test.sql

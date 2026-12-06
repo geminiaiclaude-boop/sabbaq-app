@@ -19,20 +19,41 @@ internal object DeviceSetupUi {
     /** Steps with a screen to check; Android itself answers the battery step on some skins (ReadinessItem above it). */
     fun steps(): List<Step> = DeviceSetup.steps(family).filterNot { it == Step.BATTERY && DeviceSetup.batteryIsDirect(family) }
 
+    /** The maker steps the setup guide asks: what stops Sabbaq on this maker's phones; the rest are recommendations. */
+    fun guideSteps(): Set<Step> = when (family) {
+        DeviceSetup.Family.SAMSUNG, DeviceSetup.Family.OTHER -> setOf(Step.BATTERY)
+        else -> setOf(Step.BATTERY, Step.AUTOSTART)
+    }
+
     fun isDone(step: Step): Boolean = Settings.deviceSetupDone(DeviceSetup.key(family, step))
     fun tried(step: Step): Boolean = Settings.deviceSetupTried(DeviceSetup.key(family, step))
     fun markManual(step: Step) = Settings.markDeviceSetupDone(DeviceSetup.key(family, step))
     fun autostartDone(): Boolean = Step.AUTOSTART in steps() && isDone(Step.AUTOSTART)
     fun pendingKeys(): List<String> = steps().filterNot(::isDone).map { DeviceSetup.key(family, it) }
 
-    /** Starts the check first, so the screen is read from the moment it opens. Returns whether a screen opened. */
-    fun open(context: Context, step: Step): Boolean {
+    /**
+     * Whether this phone has the maker's screen for [step] at all: the same maker ships it in some models and Android
+     * versions only. The setup guide asks a step only when it does (owner, 2026-12-06: the app info page opened instead,
+     * with nothing to do on it).
+     */
+    fun available(context: Context, step: Step): Boolean = intents(context, family, step).any { intent ->
+        runCatching { intent.resolveActivity(context.packageManager) != null }.getOrDefault(false)
+    }
+
+    /**
+     * Starts the check first, so the screen is read from the moment it opens. Returns whether a screen opened. Without
+     * [orAppInfo] only the maker's own screen opens; the app info page is a fallback for «جاهزية الجهاز», not the guide.
+     */
+    fun open(context: Context, step: Step, orAppInfo: Boolean = true): Boolean {
         val service = SabbaqA11yService.instance
         // Without the service nothing can read the screen: offer the driver's own word right away.
         if (service != null) service.beginDeviceSetupCheck(step) else Settings.markDeviceSetupTried(DeviceSetup.key(family, step))
-        return (intents(context, family, step) + PowerSetup.appDetailsIntent(context)).any { intent ->
+        val opened = (intents(context, family, step) + listOfNotNull(PowerSetup.appDetailsIntent(context).takeIf { orAppInfo })).any { intent ->
             runCatching { context.startActivity(SettingsHighlight.forApp(context, intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
         }
+        // Nothing to open on this phone: the step is passed, never left waiting on a screen that does not exist.
+        if (!opened) Settings.markDeviceSetupTried(DeviceSetup.key(family, step))
+        return opened
     }
 
     private fun component(pkg: String, cls: String) = Intent().setComponent(ComponentName(pkg, cls))
@@ -153,15 +174,15 @@ internal object DeviceSetupUi {
             else -> if (ar) "اختر «بدون قيود» لسبّاق. يتأكد سبّاق وحده." else "Choose «No restrictions» for Sabbaq. Sabbaq confirms it by itself."
         }
         Step.AUTOSTART -> when (family) {
-            Family.SAMSUNG -> if (ar) "أضف سبّاق إلى التطبيقات التي لا تخلد للنوم. يتأكد سبّاق وحده." else "Add Sabbaq to the apps never put to sleep. Sabbaq confirms it by itself."
+            Family.SAMSUNG -> if (ar) "إن لم تفتح سبّاق مدة قد تضعه سامسونج في السكون فيتوقف. أضفه إلى «التطبيقات التي لا تخلد للنوم». يتأكد سبّاق وحده." else "Left unopened a while, Samsung may put Sabbaq to sleep and it stops. Add it to «Never sleeping apps». Sabbaq confirms it by itself."
             Family.HUAWEI, Family.HONOR -> if (ar) "أطفئ الإدارة التلقائية لسبّاق، واترك خياراتها اليدوية مفعلة. يتأكد سبّاق وحده." else "Turn off automatic management for Sabbaq and keep its manual options on. Sabbaq confirms it by itself."
             Family.REALME -> if (ar) "اسمح لسبّاق بالنشاط في الخلفية. يتأكد سبّاق وحده." else "Allow Sabbaq to run in the background. Sabbaq confirms it by itself."
             else -> if (ar) "فعّل التشغيل التلقائي لسبّاق. يتأكد سبّاق وحده." else "Turn on auto-start for Sabbaq. Sabbaq confirms it by itself."
         }
         Step.CLEANUP -> when (family) {
-            Family.REALME -> if (ar) "أطفئ التجميد السريع لسبّاق. يتأكد سبّاق وحده." else "Turn off quick freeze for Sabbaq. Sabbaq confirms it by itself."
-            Family.SAMSUNG -> if (ar) "أضف سبّاق إلى التطبيقات المستثناة. يتأكد سبّاق وحده." else "Add Sabbaq to the excluded apps. Sabbaq confirms it by itself."
-            else -> if (ar) "امنع تنظيف سبّاق عند قفل الشاشة. يتأكد سبّاق وحده." else "Stop Sabbaq being cleaned on screen lock. Sabbaq confirms it by itself."
+            Family.REALME -> if (ar) "التجميد السريع قد يوقف سبّاق. أطفئه لسبّاق. يتأكد سبّاق وحده." else "Quick freeze may stop Sabbaq. Turn it off for Sabbaq. Sabbaq confirms it by itself."
+            Family.SAMSUNG -> if (ar) "«مسح الآن» في الذاكرة قد يغلق سبّاق. أضفه إلى «التطبيقات المستبعدة» ليبقى يعمل. يتأكد سبّاق وحده." else "«Clean now» in memory may close Sabbaq. Add it to «Excluded apps» to keep it running. Sabbaq confirms it by itself."
+            else -> if (ar) "تنظيف الجوال عند قفل الشاشة قد يغلق سبّاق. امنعه لسبّاق. يتأكد سبّاق وحده." else "Cleaning on screen lock may close Sabbaq. Stop it for Sabbaq. Sabbaq confirms it by itself."
         }
     }
 

@@ -83,6 +83,11 @@ object AdminErrors {
         "invalid_cap" to ("الحد غير صالح." to "The cap is not valid."),
         "invalid_code" to ("الرمز غير صالح." to "The code is not valid."),
         "invalid_guide" to ("النص ناقص أو طويل: العنوان حتى 80 حرفًا والشرح حتى 400 باللغتين." to "Missing or too long: the title up to 80 characters and the how-to up to 400, in both languages."),
+        // The administration's road alert (0219).
+        "invalid_category" to ("النوع شرطة أو حاجز مروري فقط." to "The kind is police or a traffic checkpoint only."),
+        "invalid_city" to ("المدينة غير صالحة." to "Not a valid city."),
+        "invalid_hours" to ("المدة من ساعة إلى 24 ساعة." to "The lifetime is 1 to 24 hours."),
+        "invalid_point" to ("الموقع غير صالح: انسخ الإحداثيات من خرائط جوجل." to "Not a valid place: copy the coordinates from Google Maps."),
         "invalid_settings" to ("الإعدادات غير صالحة: المدة من 5 دقائق إلى 24 ساعة." to "Not valid settings: the lifetime is 5 minutes to 24 hours."),
         "account_blocked" to ("الحساب محظور؛ ارفع الحظر أولًا." to "The account is blocked; lift the block first."),
         "invalid_correlation_id" to ("معرّف الطلب غير صالح." to "The request id is not valid."),

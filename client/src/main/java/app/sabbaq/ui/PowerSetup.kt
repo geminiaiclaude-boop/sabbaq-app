@@ -28,6 +28,15 @@ internal object PowerSetup {
     fun batteryIntent(context: Context): Intent =
         Intent(AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
 
+    /** Whether this phone can be asked for the battery exemption at all (some builds ship without the screen). */
+    fun batteryAvailable(context: Context): Boolean = isBatteryUnrestricted(context) ||
+        runCatching { batteryIntent(context).resolveActivity(context.packageManager) != null }.getOrDefault(false)
+
+    /** Whether one of the makers' auto-start screens is on this phone; the app info page does not count. */
+    fun autostartAvailable(context: Context): Boolean = AUTOSTART_SCREENS.any { component ->
+        runCatching { Intent().setComponent(component).resolveActivity(context.packageManager) != null }.getOrDefault(false)
+    }
+
     /** Brands known to block background restarts unless their own auto-start switch is on. */
     fun needsAutostart(manufacturer: String = Build.MANUFACTURER): Boolean =
         manufacturer.lowercase() in AUTOSTART_BRANDS
@@ -60,9 +69,11 @@ internal object PowerSetup {
     fun appDetailsIntent(context: Context): Intent =
         SettingsHighlight.forApp(context, Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
 
+    // Samsung has no auto-start setting: «بدون قيود» in its battery settings keeps Sabbaq running, a step of its own.
+    // Listed here, the step opened the app info page with nothing to do on it and counted as done (owner, 2026-12-06).
     private val AUTOSTART_BRANDS = setOf(
         "xiaomi", "redmi", "poco", "huawei", "honor", "oppo", "realme", "oneplus",
-        "vivo", "iqoo", "asus", "meizu", "letv", "tecno", "infinix", "itel", "samsung",
+        "vivo", "iqoo", "asus", "meizu", "letv", "tecno", "infinix", "itel",
     )
 
     private val AUTOSTART_SCREENS by lazy { listOf(
@@ -81,8 +92,6 @@ internal object PowerSetup {
         ComponentName("com.transsion.phonemaster", "com.cyin.himgr.autostart.AutoStartActivity"),
         // Battery screens the reference engine also queries (MIUI, Samsung, OnePlus, ColorOS, vivo).
         ComponentName("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"),
-        ComponentName("com.samsung.android.lool", "com.samsung.android.sm.ui.battery.BatteryActivity"),
-        ComponentName("com.samsung.android.sm", "com.samsung.android.sm.ui.battery.BatteryActivity"),
         ComponentName("com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"),
         ComponentName("com.coloros.oppoguardelf", "com.coloros.powermanager.fuelgaue.PowerUsageModelActivity"),
         ComponentName("com.vivo.abe", "com.vivo.applicationbehaviorengine.ui.ExcessivePowerManagerActivity"),
