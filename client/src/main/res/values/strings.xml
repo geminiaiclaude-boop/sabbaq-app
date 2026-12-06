@@ -276,8 +276,6 @@
     <string name="ss_dlg_reset_title">Restore the default conditions?</string>
     <string name="ss_dlg_reset_text">All saved conditions will be reset immediately, and monitoring will stop first if it is running. This cannot be undone except by entering the conditions again.</string>
     <string name="ss_reset">Reset</string>
-    <string name="ss_setup_sub_title">Confirm your subscription</string>
-    <string name="ss_setup_sub_why">Start your trial or activate your subscription from the My Account page.</string>
     <string name="ss_setup_open_account">Open My Account</string>
     <string name="ss_setup_a11y_title">Let Sabbaq monitor orders</string>
     <string name="ss_setup_a11y_why">Sabbaq reads the order screen in supported apps only to compare it with your conditions, and processes it on your device. We will explain the details before opening the settings.</string>

@@ -283,8 +283,6 @@
     <string name="ss_dlg_reset_title">استعادة الشروط الافتراضية؟</string>
     <string name="ss_dlg_reset_text">سيُعاد ضبط جميع الشروط المحفوظة فورًا، وستتوقف المتابعة أولًا إذا كانت تعمل. لا يمكن التراجع عن هذا إلا بإدخال الشروط من جديد.</string>
     <string name="ss_reset">إعادة الضبط</string>
-    <string name="ss_setup_sub_title">تأكد من اشتراكك</string>
-    <string name="ss_setup_sub_why">ابدأ تجربتك أو فعّل اشتراكك من صفحة حسابي.</string>
     <string name="ss_setup_open_account">فتح حسابي</string>
     <string name="ss_setup_a11y_title">اسمح لسبّاق بمتابعة الطلبات</string>
     <string name="ss_setup_a11y_why">يقرأ سبّاق شاشة الطلب في التطبيقات المدعومة فقط ليقارنها بشروطك، ويعالجها على جهازك. سنشرح لك التفاصيل قبل فتح الإعدادات.</string>

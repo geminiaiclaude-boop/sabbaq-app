@@ -700,7 +700,8 @@ fun SettingsScreen(
                 onOpenHibernation = {
                     if (!PowerSetup.open(context) { app.sabbaq.fleet.KeepAlive.hibernationIntent(context) }) runtimeMessage = DriverStatus(context.getString(R.string.ss_power_open_failed), true)
                 },
-                autostartNeeded = PowerSetup.needsAutostart(),
+                // Only where this phone has an auto-start screen: the app info page is no such screen (owner, 2026-12-06).
+                autostartNeeded = PowerSetup.needsAutostart() && (autostartDone || PowerSetup.autostartAvailable(context)),
                 autostartDone = autostartDone,
                 notifAccessNeeded = app.sabbaq.service.NotificationAccess.needed(Settings.engineConfig.targetApp),
                 notifAccessOn = notifAccessOn,
