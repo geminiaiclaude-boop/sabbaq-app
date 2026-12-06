@@ -128,22 +128,26 @@ internal fun SettingsHubPage(
             AcceptFeedbackCard(Modifier.sabbaqEntrance(1))
         }
 
-        SettingsSection.Power -> SabbaqCard(
-            title = if (power.all { it.ready || it.optional }) stringResource(R.string.power_ready_title) else stringResource(R.string.power_fix_title),
-            subtitle = if (power.all { it.ready || it.optional }) stringResource(R.string.power_ready_sub)
-                else stringResource(R.string.power_fix_sub),
-            modifier = Modifier.sabbaqEntrance(0),
-        ) {
-            power.forEachIndexed { index, item ->
-                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                ReadinessRow(item)
+        SettingsSection.Power -> {
+            val needed = power.filterNot { it.optional }
+            SabbaqCard(
+                title = if (needed.all { it.ready }) stringResource(R.string.power_ready_title) else stringResource(R.string.power_fix_title),
+                subtitle = if (needed.all { it.ready }) stringResource(R.string.power_ready_sub)
+                    else stringResource(R.string.power_fix_sub),
+                modifier = Modifier.sabbaqEntrance(0),
+            ) {
+                needed.forEachIndexed { index, item ->
+                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    ReadinessRow(item)
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text(
+                    stringResource(R.string.power_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Text(
-                stringResource(R.string.power_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            OptionalPowerCard(power.filter { it.optional }, Modifier.sabbaqEntrance(1))
         }
 
         SettingsSection.Permissions -> SabbaqCard(
@@ -255,5 +259,25 @@ private fun SettingsCategoryRow(
         }
         // Auto-mirrored: points right in English, left in Arabic (the way forward in each).
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * «ليبقى سبّاق يعمل (اختياري)» (owner, 2026-12-06): the recommendations, apart from what Sabbaq needs, each saying what
+ * happens without it; Sabbaq runs without them and never counts them missing.
+ */
+@Composable
+internal fun OptionalPowerCard(items: List<ReadinessItem>, modifier: Modifier = Modifier) {
+    if (items.isEmpty()) return
+    SabbaqCard(
+        title = stringResource(R.string.pw_optional_title),
+        subtitle = stringResource(R.string.pw_optional_sub),
+        style = SabbaqCardStyle.Muted,
+        modifier = modifier,
+    ) {
+        items.forEachIndexed { index, item ->
+            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            ReadinessRow(item)
+        }
     }
 }

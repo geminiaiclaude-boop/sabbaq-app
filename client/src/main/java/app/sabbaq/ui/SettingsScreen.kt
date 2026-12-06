@@ -860,16 +860,17 @@ fun SettingsScreen(
                             hibernationOff, stringResource(R.string.keep_hib_done), stringResource(R.string.keep_hib_b),
                             stringResource(R.string.ss_setup_open_setting)) {
                             if (!PowerSetup.open(context) { app.sabbaq.fleet.KeepAlive.hibernationIntent(context) }) runtimeMessage = DriverStatus(context.getString(R.string.ss_power_open_failed), true)
-                        })
+                        }.recommended())
                         DeviceSetupUi.steps().filter { deviceSetupTick >= 0 }.forEach { step ->
                             val manual = DeviceSetupUi.tried(step) && !DeviceSetupUi.isDone(step)
                             add(ReadinessItem(Icons.Outlined.RestartAlt, DeviceSetupUi.title(step), DeviceSetupUi.isDone(step), DeviceSetupUi.done(),
                                 if (manual) DeviceSetupUi.notConfirmed() else DeviceSetupUi.how(step),
                                 stringResource(if (manual) R.string.ds_manual_action else R.string.ds_verify_action)) {
                                 if (manual) { DeviceSetupUi.markManual(step); deviceSetupTick++ } else DeviceSetupUi.open(context, step)
-                            }.let { if (step == app.sabbaq.core.engine.DeviceSetup.Step.CLEANUP) it.recommended() else it })
+                            }.let { if (step !in DeviceSetupUi.guideSteps()) it.recommended() else it })
                         }
-                        if (DeviceSetupUi.family == app.sabbaq.core.engine.DeviceSetup.Family.OTHER && PowerSetup.needsAutostart()) add(ReadinessItem(Icons.Outlined.RestartAlt, stringResource(R.string.ss_ready_autostart_title), autostartDone,
+                        if (DeviceSetupUi.family == app.sabbaq.core.engine.DeviceSetup.Family.OTHER && PowerSetup.needsAutostart() &&
+                            (autostartDone || PowerSetup.autostartAvailable(context))) add(ReadinessItem(Icons.Outlined.RestartAlt, stringResource(R.string.ss_ready_autostart_title), autostartDone,
                             stringResource(R.string.ss_setup_autostart_done), stringResource(R.string.ss_ready_autostart_why), stringResource(R.string.ss_setup_open_setting)) {
                             if (PowerSetup.openAutostart(context)) {
                                 Settings.autostartConfirmed = true
@@ -882,7 +883,7 @@ fun SettingsScreen(
                             if (!app.sabbaq.service.NotificationAccess.open(context)) {
                                 runtimeMessage = DriverStatus(context.getString(R.string.ss_ready_notif_access_failed), true)
                             }
-                        })
+                        }.recommended())
                     },
                     themeMode = themeMode,
                     onThemeChange = onThemeChange,

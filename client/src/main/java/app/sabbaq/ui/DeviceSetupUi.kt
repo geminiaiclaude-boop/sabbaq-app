@@ -174,15 +174,15 @@ internal object DeviceSetupUi {
             else -> if (ar) "اختر «بدون قيود» لسبّاق. يتأكد سبّاق وحده." else "Choose «No restrictions» for Sabbaq. Sabbaq confirms it by itself."
         }
         Step.AUTOSTART -> when (family) {
-            Family.SAMSUNG -> if (ar) "أضف سبّاق إلى التطبيقات التي لا تخلد للنوم. يتأكد سبّاق وحده." else "Add Sabbaq to the apps never put to sleep. Sabbaq confirms it by itself."
+            Family.SAMSUNG -> if (ar) "إن لم تفتح سبّاق مدة قد تضعه سامسونج في السكون فيتوقف. أضفه إلى «التطبيقات التي لا تخلد للنوم». يتأكد سبّاق وحده." else "Left unopened a while, Samsung may put Sabbaq to sleep and it stops. Add it to «Never sleeping apps». Sabbaq confirms it by itself."
             Family.HUAWEI, Family.HONOR -> if (ar) "أطفئ الإدارة التلقائية لسبّاق، واترك خياراتها اليدوية مفعلة. يتأكد سبّاق وحده." else "Turn off automatic management for Sabbaq and keep its manual options on. Sabbaq confirms it by itself."
             Family.REALME -> if (ar) "اسمح لسبّاق بالنشاط في الخلفية. يتأكد سبّاق وحده." else "Allow Sabbaq to run in the background. Sabbaq confirms it by itself."
             else -> if (ar) "فعّل التشغيل التلقائي لسبّاق. يتأكد سبّاق وحده." else "Turn on auto-start for Sabbaq. Sabbaq confirms it by itself."
         }
         Step.CLEANUP -> when (family) {
-            Family.REALME -> if (ar) "أطفئ التجميد السريع لسبّاق. يتأكد سبّاق وحده." else "Turn off quick freeze for Sabbaq. Sabbaq confirms it by itself."
-            Family.SAMSUNG -> if (ar) "أضف سبّاق إلى التطبيقات المستثناة. يتأكد سبّاق وحده." else "Add Sabbaq to the excluded apps. Sabbaq confirms it by itself."
-            else -> if (ar) "امنع تنظيف سبّاق عند قفل الشاشة. يتأكد سبّاق وحده." else "Stop Sabbaq being cleaned on screen lock. Sabbaq confirms it by itself."
+            Family.REALME -> if (ar) "التجميد السريع قد يوقف سبّاق. أطفئه لسبّاق. يتأكد سبّاق وحده." else "Quick freeze may stop Sabbaq. Turn it off for Sabbaq. Sabbaq confirms it by itself."
+            Family.SAMSUNG -> if (ar) "«مسح الآن» في الذاكرة قد يغلق سبّاق. أضفه إلى «التطبيقات المستبعدة» ليبقى يعمل. يتأكد سبّاق وحده." else "«Clean now» in memory may close Sabbaq. Add it to «Excluded apps» to keep it running. Sabbaq confirms it by itself."
+            else -> if (ar) "تنظيف الجوال عند قفل الشاشة قد يغلق سبّاق. امنعه لسبّاق. يتأكد سبّاق وحده." else "Cleaning on screen lock may close Sabbaq. Stop it for Sabbaq. Sabbaq confirms it by itself."
         }
     }
 

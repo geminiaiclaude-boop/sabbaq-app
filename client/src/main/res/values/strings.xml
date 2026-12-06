@@ -208,6 +208,8 @@
     <string name="power_ready_sub">It keeps running with the screen locked, and returns automatically after the phone restarts.</string>
     <string name="power_fix_sub">So Android does not stop it while the screen is locked or after a restart.</string>
     <string name="power_note">Resume after a restart is automatic if you leave monitoring on. When the internet drops, monitoring pauses and returns by itself when the connection is back.</string>
+    <string name="pw_optional_title">To keep Sabbaq running (optional)</string>
+    <string name="pw_optional_sub">Sabbaq works without these. They make it less likely that your phone stops it.</string>
     <string name="perms_ready_title">Everything is ready</string>
     <string name="perms_needed_title">Permissions needed</string>
     <string name="perms_sub">Sabbaq needs them to read the offer and accept the one matching your conditions.</string>
@@ -785,8 +787,8 @@ Write your problem or question and our team will reply here during working hours
     <string name="rad_open_btn">2. Open the Sabbaq app info</string>
     <string name="rad_open_a11y_btn">1. Open Accessibility</string>
     <string name="rad_maker_samsung">On Samsung: Accessibility → Installed apps → Sabbaq.</string>
-    <string name="rad_maker_transsion">Tecno, Infinix and itel switch Sabbaq’s accessibility off to save power: after allowing it, finish «Device readiness» (battery and auto-start) so it stays on.</string>
-    <string name="rad_maker_xiaomi">Xiaomi, Redmi and POCO: after allowing it, finish «Device readiness» (auto-start and battery saver) so the system does not switch it off.</string>
+    <string name="rad_maker_transsion">Tecno, Infinix and itel switch Sabbaq’s accessibility off to save power: after allowing it, finish \u00ABStartup &amp; power\u00BB (battery and auto-start) so it stays on.</string>
+    <string name="rad_maker_xiaomi">Xiaomi, Redmi and POCO: after allowing it, finish \u00ABStartup &amp; power\u00BB (auto-start and battery saver) so the system does not switch it off.</string>
     <string name="rad_no_menu">No «Allow restricted settings»? Do step 1 first, then come back: the option does not show before it.</string>
     <string name="ps_activate">Enable %1$s</string>
     <string name="ps_on">Enabled</string>
@@ -1061,8 +1063,8 @@ Write your problem or question and our team will reply here during working hours
     <string name="upd_notif_body">Tap «Update now» to download and install the new version.</string>
     <string name="upd_downloading">Downloading… %1$d%%</string>
     <string name="upd_install_hint">First update only: Android opens \u00ABInstall unknown apps\u00BB. Turn on \u00ABAllow from this source\u00BB, then come back to Sabbaq and the install goes on by itself.</string>
-    <string name="keep_hib_t">Keep running when rarely opened</string>
-    <string name="keep_hib_b">Turn off “Pause app activity” so Android won’t stop it</string>
+    <string name="keep_hib_t">Not stopped when rarely used</string>
+    <string name="keep_hib_b">Left unopened for days, your phone may stop Sabbaq and remove its permissions. Turn off \u00ABRemove permissions if app is unused\u00BB.</string>
     <string name="keep_hib_done">Android won’t stop it for being unused</string>
     <string name="ss_ready_notif_access_title">Accept with the screen off</string>
     <string name="ss_ready_notif_access_done">Notification access is on: Sabbaq accepts Jeeny offers with the screen off or locked</string>
@@ -1415,7 +1417,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="ss_battery_gate_text">Android limits Sabbaq’s battery use, and may stop it while you drive, so offers are missed. Allow it once; Sabbaq starts by itself when you come back.</string>
     <string name="ss_battery_gate_allow">Allow now</string>
     <string name="ss_battery_gate_later">Continue for now</string>
-    <string name="ss_battery_still_limited">The battery limit is still on. Tap Start to continue for now, or allow it from Device readiness.</string>
+    <string name="ss_battery_still_limited">The battery limit is still on. Tap Start to continue for now, or allow it from \u00ABStartup &amp; power\u00BB.</string>
     <string name="zp_search_unreachable">Could not search: check the connection. Tap to try again.</string>
     <string name="zp_discard_title">Discard this zone?</string>
     <string name="zp_discard_text">The corners and names you added are not saved. Closing now loses them.</string>

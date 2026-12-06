@@ -332,15 +332,17 @@ internal fun DashboardPage(
             stringResource(R.string.ss_setup_batt_done), stringResource(R.string.ss_ready_batt_why), stringResource(R.string.ss_allow), onOpenBattery))
         // Android 11+ pauses apps it considers unused; a row here, not a separate warning card.
         if (android.os.Build.VERSION.SDK_INT >= 30) add(ReadinessItem(Icons.Outlined.BatteryAlert, stringResource(R.string.keep_hib_t), hibernationOff,
-            stringResource(R.string.keep_hib_done), stringResource(R.string.keep_hib_b), stringResource(R.string.ss_setup_open_setting), onOpenHibernation))
+            stringResource(R.string.keep_hib_done), stringResource(R.string.keep_hib_b), stringResource(R.string.ss_setup_open_setting), onOpenHibernation).recommended())
         if (autostartNeeded) add(ReadinessItem(Icons.Outlined.RestartAlt, stringResource(R.string.ss_ready_autostart_title), autostartDone,
             stringResource(R.string.ss_setup_autostart_done), stringResource(R.string.ss_ready_autostart_why), stringResource(R.string.ss_setup_open_setting), onOpenAutostart))
         if (notifAccessNeeded) add(ReadinessItem(Icons.Outlined.Notifications, stringResource(R.string.ss_ready_notif_access_title), notifAccessOn,
-            stringResource(R.string.ss_ready_notif_access_done), stringResource(R.string.ss_ready_notif_access_why), stringResource(R.string.ss_setup_open_setting), onOpenNotifAccess))
+            stringResource(R.string.ss_ready_notif_access_done), stringResource(R.string.ss_ready_notif_access_why), stringResource(R.string.ss_setup_open_setting), onOpenNotifAccess).recommended())
     }
+    // A recommendation is shown in its own card and never counted missing (owner, 2026-12-06).
+    val counted = power.filterNot { it.optional }
     val readyCount = readiness.count { it.ready }
-    val allCount = readiness.size + power.size
-    val allReady = readyCount + power.count { it.ready }
+    val allCount = readiness.size + counted.size
+    val allReady = readyCount + counted.count { it.ready }
     if (isRestoringSession || sessionRestoreError) {
         SessionRestoreNotice(isRestoring = isRestoringSession, onRetry = onRetrySessionRestore)
     }
@@ -372,7 +374,7 @@ internal fun DashboardPage(
     )
     SabbaqAnimatedMessage(message?.message, message?.tone ?: SabbaqTone.Info)
     // What stops the work comes right under «ابدأ», not after the conditions (UX review 2026-11-09).
-    val missing = (readiness + power).filterNot { it.ready }
+    val missing = (readiness + counted).filterNot { it.ready }
     if (missing.isNotEmpty()) MissingPermissionsCard(missing, Modifier.sabbaqEntrance(1))
     FirstWinRescueCard(isActive = isActive, onOpenFilters = onOpenFilters, onOpenA11y = onOpenA11y,
         onOpenNotifAccess = onOpenNotifAccess, onOpenSupport = onOpenSupport)
@@ -436,14 +438,14 @@ internal fun DashboardPage(
             )
         }
 
-        val powerReady = power.all { it.ready }
+        val powerReady = counted.all { it.ready }
         SabbaqCard(
             title = if (powerReady) stringResource(R.string.ss_card_full_power_on) else stringResource(R.string.ss_card_full_power_off),
             subtitle = if (powerReady) stringResource(R.string.ss_card_full_power_on_sub)
                 else stringResource(R.string.ss_card_full_power_off_sub),
             modifier = Modifier.sabbaqEntrance(2),
         ) {
-            power.forEachIndexed { index, item ->
+            counted.forEachIndexed { index, item ->
                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ReadinessRow(item)
             }
@@ -451,6 +453,7 @@ internal fun DashboardPage(
             ReadinessRow(ReadinessItem(Icons.Outlined.Autorenew, stringResource(R.string.ss_resume_after_restart), true,
                 stringResource(R.string.ss_resume_after_restart_ready), "", "", {}))
         }
+        OptionalPowerCard(power.filter { it.optional }, Modifier.sabbaqEntrance(2))
     }
 
     // Voice alerts live in «الإعدادات ← الصوت والتنبيهات»; statistics live in «النشاط والتشخيص».
