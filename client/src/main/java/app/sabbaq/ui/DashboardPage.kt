@@ -329,7 +329,7 @@ internal fun DashboardPage(
     // What keeps it running when the screen locks, the phone sleeps or restarts.
     val power = buildList {
         add(ReadinessItem(Icons.Outlined.BatteryChargingFull, stringResource(R.string.ss_perm_batt_title), batteryUnrestricted,
-            stringResource(R.string.ss_setup_batt_done), stringResource(R.string.ss_ready_batt_why), stringResource(R.string.ss_allow), onOpenBattery).recommended())
+            stringResource(R.string.ss_setup_batt_done), stringResource(R.string.ss_ready_batt_why), stringResource(R.string.ss_allow), onOpenBattery))
         // Android 11+ pauses apps it considers unused; a row here, not a separate warning card.
         if (android.os.Build.VERSION.SDK_INT >= 30) add(ReadinessItem(Icons.Outlined.BatteryAlert, stringResource(R.string.keep_hib_t), hibernationOff,
             stringResource(R.string.keep_hib_done), stringResource(R.string.keep_hib_b), stringResource(R.string.ss_setup_open_setting), onOpenHibernation))
@@ -339,10 +339,8 @@ internal fun DashboardPage(
             stringResource(R.string.ss_ready_notif_access_done), stringResource(R.string.ss_ready_notif_access_why), stringResource(R.string.ss_setup_open_setting), onOpenNotifAccess))
     }
     val readyCount = readiness.count { it.ready }
-    // A recommendation (the battery exemption) is shown but never counted, so «ابدأ» never reads it as missing.
-    val counted = power.filterNot { it.optional }
-    val allCount = readiness.size + counted.size
-    val allReady = readyCount + counted.count { it.ready }
+    val allCount = readiness.size + power.size
+    val allReady = readyCount + power.count { it.ready }
     if (isRestoringSession || sessionRestoreError) {
         SessionRestoreNotice(isRestoring = isRestoringSession, onRetry = onRetrySessionRestore)
     }
@@ -374,7 +372,7 @@ internal fun DashboardPage(
     )
     SabbaqAnimatedMessage(message?.message, message?.tone ?: SabbaqTone.Info)
     // What stops the work comes right under «ابدأ», not after the conditions (UX review 2026-11-09).
-    val missing = (readiness + counted).filterNot { it.ready }
+    val missing = (readiness + power).filterNot { it.ready }
     if (missing.isNotEmpty()) MissingPermissionsCard(missing, Modifier.sabbaqEntrance(1))
     FirstWinRescueCard(isActive = isActive, onOpenFilters = onOpenFilters, onOpenA11y = onOpenA11y,
         onOpenNotifAccess = onOpenNotifAccess, onOpenSupport = onOpenSupport)
@@ -438,7 +436,7 @@ internal fun DashboardPage(
             )
         }
 
-        val powerReady = power.all { it.ready || it.optional }
+        val powerReady = power.all { it.ready }
         SabbaqCard(
             title = if (powerReady) stringResource(R.string.ss_card_full_power_on) else stringResource(R.string.ss_card_full_power_off),
             subtitle = if (powerReady) stringResource(R.string.ss_card_full_power_on_sub)
@@ -526,24 +524,11 @@ private fun ActiveConditionsCockpit(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         ZoneConditions(draft, errors, onOpenZone)
         SabbaqAnimatedMessage(saveMessage?.message, saveMessage?.tone ?: SabbaqTone.Info)
-        // A link, plainly one (owner 2026-11-16): brand-coloured underlined words with an arrow; the whole row is the target.
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(MaterialTheme.shapes.medium)
-                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onOpenFilters)
-                .padding(horizontal = 4.dp).testTag("conditions-more-link"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(Icons.Outlined.FilterAlt, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-            Text(
-                stringResource(R.string.ss_conditions_more),
-                style = MaterialTheme.typography.titleSmall.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline),
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-        }
+        // The other conditions, said by name, behind a real button (owner 2026-12-06: the underlined line was not seen).
+        Text(stringResource(R.string.ss_conditions_more_hint), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SabbaqButton(stringResource(R.string.ss_conditions_more), onClick = onOpenFilters, style = SabbaqButtonStyle.Secondary,
+            icon = Icons.Outlined.FilterAlt, modifier = Modifier.testTag("conditions-more-link"))
     }
 }
 

@@ -13,6 +13,9 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--apk', required=True)
 parser.add_argument('--package', required=True)
 parser.add_argument('--out', required=True)
+# «1/2» or «2/2»: every other screen, so CI runs the screens on two emulators side by side (owner, 2026-12-05: one
+# emulator took most of the 25-minute round). Each half installs fresh, so its first screen is a first launch.
+parser.add_argument('--part', default='1/1')
 args = parser.parse_args()
 out = pathlib.Path(args.out)
 out.mkdir(parents=True, exist_ok=True)
@@ -255,6 +258,10 @@ cases = [
     ('zone-editor', 'zone-editor', False, 1.0, None),
     ('login-offline', 'login', False, 1.0, 'offline'),
 ]
+part_no, part_of = (int(x) for x in args.part.split('/'))
+assert 1 <= part_no <= part_of, f'bad --part {args.part}'
+cases = cases[part_no - 1::part_of]
+print(f'Part {part_no}/{part_of}: ' + ', '.join(c[0] for c in cases), flush=True)
 current_env = 'unset'
 for name, screen, dark, font_scale, env in cases:
     print(f'Capturing {args.package} {name}', flush=True)
@@ -590,11 +597,13 @@ def capture_motion(tag, extras, delays):
     print(f'motion {tag}: {motion[tag]}', flush=True)
     assert len(set(digests)) > 1, f'No motion captured: {tag}'
 
-capture_motion('intro', None, [0.1, 0.3, 0.3, 0.3])
-capture_motion('cinematic-opening', ['--es', 'screen', 'cinematic-opening', '--ez', 'dark', 'false'], [1.2, 0.5, 0.5, 0.5])
-capture_motion('welcome', ['--es', 'screen', 'welcome', '--ez', 'dark', 'false'], [1.5, 0.5, 0.5, 0.5])
-capture_motion('dashboard', ['--es', 'screen', 'dashboard', '--ez', 'dark', 'false'], [1.0, 0.5, 0.5, 0.5])
-(out / 'motion.json').write_text(json.dumps(motion, indent=2))
+# The motion checks run once, in the first part.
+if part_no == 1:
+    capture_motion('intro', None, [0.1, 0.3, 0.3, 0.3])
+    capture_motion('cinematic-opening', ['--es', 'screen', 'cinematic-opening', '--ez', 'dark', 'false'], [1.2, 0.5, 0.5, 0.5])
+    capture_motion('welcome', ['--es', 'screen', 'welcome', '--ez', 'dark', 'false'], [1.5, 0.5, 0.5, 0.5])
+    capture_motion('dashboard', ['--es', 'screen', 'dashboard', '--ez', 'dark', 'false'], [1.0, 0.5, 0.5, 0.5])
+    (out / 'motion.json').write_text(json.dumps(motion, indent=2))
 (out / 'results.json').write_text(json.dumps(results, indent=2))
 print(json.dumps(results, indent=2), flush=True)
 

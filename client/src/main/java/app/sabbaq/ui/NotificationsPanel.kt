@@ -145,8 +145,11 @@ internal fun NotificationsSheet(onDismiss: () -> Unit, onAction: (NotificationAc
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)) {
         Surface(Modifier.fillMaxSize().testTag("notifications-page"), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize()) {
+                // The title has its own line with the close button only; the two actions sit on the line under it. In one row
+                // the actions were measured first and left the title a sliver, so «الإشعارات» broke letter by letter until
+                // «تحديد الكل كمقروء» went away once read (owner, 2026-12-06, from the phone's screenshot).
                 Row(
-                    Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 6.dp),
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -157,15 +160,20 @@ internal fun NotificationsSheet(onDismiss: () -> Unit, onAction: (NotificationAc
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (unread > 0) TextButton(onClick = NotificationCenter::markAllRead) { Text(stringResource(R.string.np_mark_all_read)) }
-                    // «مسح الإشعارات»: every one, read or not, after a confirmation.
-                    if (inbox.items.isNotEmpty()) TextButton(onClick = { askClearAll = true }, modifier = Modifier.testTag("notifications-clear-all")) {
-                        Text(stringResource(R.string.np_clear_all))
-                    }
                     // A visible way out of the full-screen sheet (Gemini 279 #17): the phone's back works too, but a
                     // driver using gesture navigation or a screen reader needs a control to find.
                     IconButton(onClick = onDismiss, modifier = Modifier.testTag("notifications-close")) {
                         Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.np_close_cd))
+                    }
+                }
+                if (unread > 0 || inbox.items.isNotEmpty()) Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (unread > 0) TextButton(onClick = NotificationCenter::markAllRead) { Text(stringResource(R.string.np_mark_all_read)) }
+                    // «مسح الإشعارات»: every one, read or not, after a confirmation.
+                    if (inbox.items.isNotEmpty()) TextButton(onClick = { askClearAll = true }, modifier = Modifier.testTag("notifications-clear-all")) {
+                        Text(stringResource(R.string.np_clear_all))
                     }
                 }
                 if (askClearAll) androidx.compose.material3.AlertDialog(

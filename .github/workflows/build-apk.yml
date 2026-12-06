@@ -218,8 +218,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - suite: screens
-            command: python3 scripts/android_ui_smoke.py --apk ci-input/app/build/outputs/apk/debug/app-debug.apk --package app.sabbaq.driver.debug --out ui-screenshots/screens
+          # The drivers' screens on two emulators side by side, every other screen each (owner, 2026-12-05: one emulator
+          # was the longest part of the round).
+          - suite: screens-1
+            command: python3 scripts/android_ui_smoke.py --apk ci-input/app/build/outputs/apk/debug/app-debug.apk --package app.sabbaq.driver.debug --out ui-screenshots/screens-1 --part 1/2
+          - suite: screens-2
+            command: python3 scripts/android_ui_smoke.py --apk ci-input/app/build/outputs/apk/debug/app-debug.apk --package app.sabbaq.driver.debug --out ui-screenshots/screens-2 --part 2/2
           # The administration app starts and draws its sign-in page (review 2026-11-24: launched nowhere before).
           - suite: admin
             # Then its own screens driven on the same emulator (Gemini 279 #95: AdminFlowTest).

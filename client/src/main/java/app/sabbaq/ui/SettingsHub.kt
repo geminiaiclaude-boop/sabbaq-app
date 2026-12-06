@@ -78,9 +78,11 @@ internal fun SettingsHubPage(
     onOpenSimulator: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSetupGuide: () -> Unit,
+    openSection: SettingsSection? = null,
 ) {
-    var section by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
-    BackHandler(enabled = section != null) { section = null }
+    var section by rememberSaveable { mutableStateOf(openSection) }
+    // A section opened straight from the side menu goes back where the driver came from, not to the settings list.
+    BackHandler(enabled = section != null && section != openSection) { section = null }
     val current = section
     if (current == null) {
         SabbaqPageHeader(stringResource(R.string.settings_title), stringResource(R.string.settings_intro))

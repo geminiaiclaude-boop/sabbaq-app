@@ -49,7 +49,7 @@ internal fun DailyGoalCard(modifier: Modifier = Modifier) {
     val ar = app.sabbaq.LocaleManager.isArabic()
     val n = { v: Double -> if (v % 1.0 == 0.0) v.toLong().toString() else app.sabbaq.core.Platform.fixed(v, 1) }
     val money = { v: Double, c: app.sabbaq.notifications.FareText.Currency -> n(v) + " " + (if (ar) c.arShort else c.enShort) }
-    SabbaqCard(title = stringResource(R.string.goal_title), modifier = modifier.testTag("goal-card")) {
+    SabbaqCard(title = stringResource(R.string.goal_title), subtitle = stringResource(R.string.goal_explain), modifier = modifier.testTag("goal-card")) {
         Column {
             val progress = app.sabbaq.core.ShiftGoal.progress(earned, goal)
             if (progress != null) {
@@ -80,7 +80,7 @@ internal fun DailyGoalCard(modifier: Modifier = Modifier) {
             }
             today?.let { d ->
                 if (d.lockedAccepts > 0) Text(stringResource(R.string.win_locked, d.lockedAccepts.toInt()), style = MaterialTheme.typography.bodySmall)
-                if (d.fastestTapMs > 0) Text(stringResource(R.string.win_fastest, d.fastestTapMs.toInt()), style = MaterialTheme.typography.bodySmall)
+                if (d.fastestTapMs > 0) Text(stringResource(R.string.win_fastest, app.sabbaq.core.Platform.fixed(d.fastestTapMs / 1000.0, 2)), style = MaterialTheme.typography.bodySmall)
             }
             TextButton(onClick = { editing = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("goal-set")) {
                 Text(stringResource(if (goal > 0) R.string.goal_change else R.string.goal_set))
