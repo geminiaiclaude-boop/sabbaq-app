@@ -64,6 +64,9 @@ internal data class SetupStep(
 )
 
 /** Walks the driver through setup with one focused, priority-ordered action at a time. */
+/** How long a guide button waits after it appears before it takes a tap. */
+private const val SETTLE_MS = 600L
+
 @Composable
 internal fun SetupGuidePage(
     steps: List<SetupStep>,
@@ -75,6 +78,15 @@ internal fun SetupGuidePage(
     val doneCount = steps.count { it.done }
     val current = steps.indexOfFirst { !it.done }
     val allDone = current == -1
+    // A button that has just taken the place of another does not take a tap yet (owner, 2026-12-06): a step that turned
+    // done put «انتقل إلى حالة العمل» where «فتح الإعداد» was, a re-read turned it back, and the press meant for the
+    // first opened the second's setting.
+    var settled by remember { mutableStateOf(false) }
+    LaunchedEffect(current) {
+        settled = false
+        delay(SETTLE_MS)
+        settled = true
+    }
     var successMessage by remember { mutableStateOf<String?>(null) }
     var observedDoneCount by remember { mutableStateOf(doneCount) }
 
@@ -107,7 +119,7 @@ internal fun SetupGuidePage(
 
     if (allDone) {
         SabbaqCard(title = stringResource(R.string.sg_all_ready), subtitle = stringResource(R.string.sg_all_ready_sub), modifier = Modifier.sabbaqEntrance(1)) {
-            SabbaqButton(stringResource(R.string.sg_go_dashboard), onClick = onFinish)
+            SabbaqButton(stringResource(R.string.sg_go_dashboard), onClick = { if (settled) onFinish() })
             SabbaqButton(stringResource(R.string.sg_try_example), onClick = onTryExample, style = SabbaqButtonStyle.Secondary, icon = Icons.Outlined.Visibility)
         }
         return
@@ -147,7 +159,7 @@ internal fun SetupGuidePage(
             Text(stringResource(R.string.sg_priority), style = MaterialTheme.typography.labelLarge, color = colors.secondary)
             Spacer(Modifier.size(4.dp))
             Text(step.why, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            SabbaqButton(step.actionLabel, onClick = step.onAction)
+            SabbaqButton(step.actionLabel, onClick = { if (settled) step.onAction() })
         }
         Text(
             stringResource(R.string.sg_after_step),
