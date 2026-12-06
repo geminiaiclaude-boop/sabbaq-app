@@ -249,9 +249,15 @@ object ApkUpdater {
         }.toSet()
     }
 
+    /** The driver was sent to allow installing updates; back in Sabbaq with it allowed, the install goes on by itself. */
+    @Volatile var awaitingInstallPermission = false
+
+    fun mayInstall(context: Context): Boolean = Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls()
+
     private fun install(context: Context, file: File, code: Long): Boolean {
-        if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
+        if (!mayInstall(context)) {
             UpdateTelemetry.state("needs_install_permission", code)
+            awaitingInstallPermission = true
             return runCatching {
                 context.startActivity(app.sabbaq.ui.SettingsHighlight.forApp(context, Intent(AndroidSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -261,6 +267,7 @@ object ApkUpdater {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", file)
         // The version being installed, as every other update step reports it (audit A4-25).
         UpdateTelemetry.state("install_started", code)
+        awaitingInstallPermission = false
         UpdateNotifier.dismiss(context)
         return runCatching {
             context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")

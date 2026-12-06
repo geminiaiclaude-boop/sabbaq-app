@@ -1062,7 +1062,7 @@ Write your problem or question and our team will reply here during working hours
     <string name="upd_notif_required_t">Update Sabbaq to version %1$s to keep accepting</string>
     <string name="upd_notif_body">Tap «Update now» to download and install the new version.</string>
     <string name="upd_downloading">Downloading… %1$d%%</string>
-    <string name="upd_install_hint">Android will ask you to allow Sabbaq to install the update, then tap Install. Monitoring resumes on its own afterwards.</string>
+    <string name="upd_install_hint">First update only: Android opens \u00ABInstall unknown apps\u00BB. Turn on \u00ABAllow from this source\u00BB, then come back to Sabbaq and the install goes on by itself.</string>
     <string name="keep_hib_t">Keep running when rarely opened</string>
     <string name="keep_hib_b">Turn off “Pause app activity” so Android won’t stop it</string>
     <string name="keep_hib_done">Android won’t stop it for being unused</string>
@@ -1070,9 +1070,6 @@ Write your problem or question and our team will reply here during working hours
     <string name="ss_ready_notif_access_done">Notification access is on: Sabbaq accepts Jeeny offers with the screen off or locked</string>
     <string name="ss_ready_notif_access_why">Turn on «Notification access» for Sabbaq. With the screen off or locked, Jeeny shows its offer as a notification, and Sabbaq accepts it from there. Sabbaq ignores every notification that is not a ride app’s offer.</string>
     <string name="ss_ready_notif_access_failed">Could not open the setting. Open Settings → Notifications → Notification access, and turn on Sabbaq.</string>
-    <string name="keep_bubble_t">Floating Sabbaq button</string>
-    <string name="keep_bubble_b">A floating control over other apps: start or stop Sabbaq and open it without leaving the ride app. With this permission Android also treats Sabbaq as visible and does not stop it.</string>
-    <string name="keep_bubble_done">The floating button is allowed</string>
     <string name="float_button">Floating button</string>
     <string name="float_pick_sabbaq">Pick «Sabbaq» in the list, then turn on “display over other apps”.</string>
     <string name="float_state_on">Shown over other apps</string>

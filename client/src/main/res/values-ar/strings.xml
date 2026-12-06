@@ -1069,7 +1069,7 @@
     <string name="upd_notif_required_t">حدّث سبّاق إلى الإصدار %1$s ليستمر القبول</string>
     <string name="upd_notif_body">اضغط «تحديث الآن» لتنزيل النسخة الجديدة وتثبيتها.</string>
     <string name="upd_downloading">جارٍ التنزيل… %1$d٪</string>
-    <string name="upd_install_hint">سيطلب أندرويد السماح لسبّاق بتثبيت التحديث، ثم اضغط «تثبيت». تعود المتابعة تلقائيًا بعد التحديث.</string>
+    <string name="upd_install_hint">أول تحديث فقط: سيفتح أندرويد صفحة «تثبيت التطبيقات غير المعروفة». فعّل «السماح من هذا المصدر» ثم ارجع إلى سبّاق، ويكمل التثبيت وحده.</string>
     <string name="keep_hib_t">البقاء يعمل عند قلة الاستخدام</string>
     <string name="keep_hib_b">أطفئ «إيقاف نشاط التطبيق مؤقتًا» حتى لا يوقفه أندرويد</string>
     <string name="keep_hib_done">لن يوقفه أندرويد لقلة الاستخدام</string>
@@ -1077,9 +1077,6 @@
     <string name="ss_ready_notif_access_done">الوصول إلى الإشعارات مفعّل: يقبل سبّاق عروض جيني والشاشة مطفأة أو مقفلة</string>
     <string name="ss_ready_notif_access_why">فعّل «الوصول إلى الإشعارات» لسبّاق. والشاشة مطفأة أو مقفلة تعرض جيني العرض إشعارًا، فيقبله سبّاق منه. يتجاهل سبّاق كل إشعار ليس عرضًا من تطبيقات الرحلات.</string>
     <string name="ss_ready_notif_access_failed">تعذر فتح الإعداد. افتح الإعدادات ← الإشعارات ← الوصول إلى الإشعارات، وفعّل سبّاق.</string>
-    <string name="keep_bubble_t">زر سبّاق العائم</string>
-    <string name="keep_bubble_b">زر تحكم عائم فوق التطبيقات: شغّل سبّاق أو أوقفه وافتحه دون مغادرة تطبيق الرحلات. ومع هذا الإذن يعامل أندرويد سبّاق كتطبيق ظاهر فلا يوقفه.</string>
-    <string name="keep_bubble_done">الزر العائم مسموح</string>
     <string name="float_button">الزر العائم</string>
     <string name="float_pick_sabbaq">اختر «سبّاق» من القائمة ثم فعّل «الظهور فوق التطبيقات».</string>
     <string name="float_state_on">ظاهر فوق التطبيقات</string>

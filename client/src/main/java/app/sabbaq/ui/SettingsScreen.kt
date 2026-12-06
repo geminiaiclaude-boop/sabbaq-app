@@ -856,11 +856,8 @@ fun SettingsScreen(
                         @Suppress("UNUSED_VARIABLE") val refresh = deviceSetupTick
                         add(ReadinessItem(Icons.Outlined.BatteryChargingFull, stringResource(R.string.ss_perm_batt_title), batteryUnrestricted,
                             stringResource(R.string.ss_setup_batt_done), stringResource(R.string.ss_ready_batt_why), stringResource(R.string.ss_allow), openBattery))
-                        add(ReadinessItem(Icons.Outlined.BatteryAlert, stringResource(R.string.keep_bubble_t),
-                            app.sabbaq.fleet.FloatingBubble.permitted(context), stringResource(R.string.keep_bubble_done), stringResource(R.string.keep_bubble_b),
-                            stringResource(R.string.ss_allow)) {
-                            app.sabbaq.fleet.FloatingBubble.openPermission(context)
-                        })
+                        // The floating button's permission is asked where the button is turned on («الزر العائم» on the
+                        // dashboard, the turbo calibration), never listed here as missing (owner, 2026-12-06).
                         if (android.os.Build.VERSION.SDK_INT >= 30) add(ReadinessItem(Icons.Outlined.BatteryAlert, stringResource(R.string.keep_hib_t),
                             hibernationOff, stringResource(R.string.keep_hib_done), stringResource(R.string.keep_hib_b),
                             stringResource(R.string.ss_setup_open_setting)) {
